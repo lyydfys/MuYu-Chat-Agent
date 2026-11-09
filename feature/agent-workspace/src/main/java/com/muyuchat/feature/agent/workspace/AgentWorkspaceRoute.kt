@@ -89,6 +89,14 @@ fun AgentWorkspaceRoute(
     LaunchedEffect(initialTaskId) {
         initialTaskId?.let(viewModel::selectTask)
     }
+    // This route no longer owns a task list: the chat drawer lists tasks and opens one detail at a
+    // time. A caller that neither asks for settings nor names a task has nothing to show, so it is
+    // sent back instead of being left on an empty surface. That is the honest outcome of "open the
+    // workspace with no task" after the list moved to the chat.
+    val hasContent = settingsOnly || initialTaskId != null
+    LaunchedEffect(hasContent) {
+        if (!hasContent) onBack()
+    }
     var memoryManagementOpen by rememberSaveable { mutableStateOf(false) }
     var workflowRunOpen by rememberSaveable { mutableStateOf(false) }
     val workflowRunHolder = remember(workflowAdmin) {
