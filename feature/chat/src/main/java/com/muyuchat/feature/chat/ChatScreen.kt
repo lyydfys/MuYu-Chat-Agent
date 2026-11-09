@@ -169,6 +169,7 @@ fun ChatScreen(
     val onOpenSettings = actions.shell.onOpenSettings
     val onOpenAgent = actions.shell.onOpenAgent
     val onOpenAgentSettings = actions.shell.onOpenAgentSettings
+    val agentTraceLoader = actions.conversation.agentTraceLoader
     val onOpenAgentWorkspace = actions.shell.onOpenAgentWorkspace
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
     val onOpenVideoWorkspace = actions.shell.onOpenVideoWorkspace
@@ -481,6 +482,7 @@ fun ChatScreen(
                 // animations inside one conversation are unchanged.
                 key(state.activeConversationId ?: "") {
                     ChatMessageListSection(
+                        agentTraceLoader = agentTraceLoader,
                         listState = listState,
                         state = state,
                         composerOverlap = bottomChromeHeight,

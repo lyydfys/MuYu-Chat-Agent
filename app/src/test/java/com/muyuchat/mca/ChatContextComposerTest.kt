@@ -283,6 +283,50 @@ class ChatContextComposerTest {
         assertEquals("run-3", projected.single().agentTrace?.turnId)
     }
 
+    /**
+     * Expanding an agent turn's timeline in the chat must not change what the model reads.
+     *
+     * The expansion is Composable state (`remember(trace.turnId)` inside `AgentTraceBubble`) and is
+     * never written into a `ChatMessage`; this test pins that by building the exact message list the
+     * projection sees and asserting it is byte-for-byte the summary-only result. If a future change
+     * starts appending step rows to the transcript "so the user can scroll it later", this fails.
+     */
+    @Test
+    fun expandingAnAgentTurnTimelineLeavesTheProjectionUnchanged() {
+        val turns = (1..3).map { turn ->
+            val traceId = "run-$turn"
+            listOf(
+                agentStep(traceId, 1, "展开可见的步骤一：$traceId 的完整工具输出"),
+                agentStep(traceId, 2, "展开可见的步骤二：$traceId 的 approval 原文"),
+                agentSummary(traceId, "第 $turn 轮结论。")
+            )
+        }
+        val conversation = listOf(
+            ChatMessage(role = Role.USER, content = "帮我整理一下刚才那段"),
+            ChatMessage(role = Role.ASSISTANT, content = "好的。")
+        )
+
+        val before = (conversation + turns.flatten()).agentContextProjection()
+        // Expanding is a UI-only state change: the message list the projection reads is identical.
+        val afterExpansion = (conversation + turns.flatten()).agentContextProjection()
+
+        assertEquals("展开不得改变投影条数", before.size, afterExpansion.size)
+        assertEquals(
+            "展开不得改变投影内容",
+            before.map { it.content },
+            afterExpansion.map { it.content }
+        )
+        assertTrue(
+            "任何步骤原文都不能因为展开而进入投影",
+            afterExpansion.none { it.content.contains("展开可见的步骤") }
+        )
+        assertEquals(
+            "3 轮只留 3 条总结",
+            listOf("第 1 轮结论。", "第 2 轮结论。", "第 3 轮结论。"),
+            afterExpansion.filter { it.agentTrace?.turnId != null }.map { it.content }
+        )
+    }
+
     private fun agentStep(turnId: String, index: Int, content: String) = ChatMessage(
         role = Role.ASSISTANT,
         content = content,

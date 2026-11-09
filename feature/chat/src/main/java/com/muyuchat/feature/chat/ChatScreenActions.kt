@@ -35,6 +35,26 @@ data class ChatConversationActions(
     val onMessageIntent: ((ChatMessageIntent) -> Unit)? = null,
     /** Rolls back from a user message, applies the edited text and regenerates in one durable step. */
     val onEditAndResend: (ChatMessageIdentity, String) -> Unit = { _, _ -> },
+    /**
+     * Loads a finished agent turn's step timeline when the user expands it in the transcript.
+     *
+     * Defaulted to [ChatAgentTraceLoader.Unavailable] so every existing construction site and fixture
+     * keeps compiling and simply shows the summary line without an expand affordance.
+     */
+    val agentTraceLoader: ChatAgentTraceLoader = ChatAgentTraceLoader.Unavailable,
+    /**
+     * Loads a run's live interaction state (pending question / pending approval) for the transcript.
+     *
+     * Separate from [agentTraceLoader]: that one reads history and is loaded on expand, while this
+     * one answers "is this run waiting on me right now", which must be visible without expanding.
+     */
+    val agentInteractionLoader: ChatAgentInteractionLoader = ChatAgentInteractionLoader.Unavailable,
+    /** Answers the run's open clarification question. Carries the revision the user decided against. */
+    val onAnswerAgentQuestion: (runId: String, revision: Long, questionId: String, answer: String) -> Unit =
+        { _, _, _, _ -> },
+    /** Decides the run's pending one-shot approval. */
+    val onResolveAgentApproval: (runId: String, revision: Long, approvalId: String, allow: Boolean) -> Unit =
+        { _, _, _, _ -> },
 )
 
 /** 生成与输入：发送、停止、重试、参数与推理模式、模型后端、附件。 */
