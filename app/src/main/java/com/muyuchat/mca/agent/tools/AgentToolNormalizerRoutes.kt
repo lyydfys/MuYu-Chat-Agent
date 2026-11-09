@@ -25,6 +25,9 @@ object AgentToolNormalizerRoutes {
             setOf(AgentDeviceOpenUrlTool.TOOL_KEY) to AgentDeviceOpenUrlArgumentNormalizer(),
             setOf(AgentDeviceClipboardTool.TOOL_KEY) to AgentDeviceClipboardArgumentNormalizer(),
             setOf(AgentScreenTool.TOOL_KEY) to AgentScreenArgumentNormalizer(),
+            // `browser` keeps a flat model-facing schema while the browser protocol wants
+            // `{op, args:{…}}`; its normalizer owns the flat shape and the executor wraps it.
+            setOf(AGENT_BROWSER_TOOL_KEY) to AgentBrowserArgumentNormalizer(),
             setOf(
                 AgentExtendedToolArgumentNormalizer.WORKSPACE_WRITE_TEXT,
                 AgentExtendedToolArgumentNormalizer.WORKSPACE_EDIT_TEXT,

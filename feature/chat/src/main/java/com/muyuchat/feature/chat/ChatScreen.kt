@@ -36,6 +36,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -55,7 +57,12 @@ import kotlinx.coroutines.sync.Mutex
 @OptIn(ExperimentalLayoutApi::class)
 fun ChatScreen(
     state: ChatUiState,
-    offlineTranslationStatus: String = "未安装",
+    /**
+     * 离线翻译包状态文案。空串表示「调用方没给出状态」，由本组件在转发处兜底成「未安装」。
+     *
+     * 默认值不能直接写死中文：默认参数在调用点求值，不在 composition 里，调不了 stringResource。
+     */
+    offlineTranslationStatus: String = "",
     offlineTranslationInstalled: Boolean = false,
     offlineTranslationInstalling: Boolean = false,
     offlineTranslationDownloading: Boolean = false,
@@ -161,6 +168,7 @@ fun ChatScreen(
     val onOpenRecommendedModels = actions.shell.onOpenRecommendedModels
     val onOpenSettings = actions.shell.onOpenSettings
     val onOpenAgent = actions.shell.onOpenAgent
+    val onOpenAgentSettings = actions.shell.onOpenAgentSettings
     val onOpenAgentWorkspace = actions.shell.onOpenAgentWorkspace
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
     val onOpenVideoWorkspace = actions.shell.onOpenVideoWorkspace
@@ -507,7 +515,7 @@ fun ChatScreen(
 
             if (state.conversationReadOnly) {
                 Text(
-                    "此会话仅供查看。可从历史菜单创建角色分支。",
+                    stringResource(R.string.chat_session_read_only),
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .onSizeChanged { bottomChromeHeightPx = it.height }
@@ -623,7 +631,9 @@ fun ChatScreen(
                 onDismiss = { showImages = false },
                 state = state,
                 actions = actions,
-                offlineTranslationStatus = offlineTranslationStatus,
+                // 空串在这里兜底成真正的文案，这样默认值不必是硬编码中文。
+                offlineTranslationStatus = offlineTranslationStatus
+                    .ifBlank { stringResource(R.string.chat_not_installed) },
                 offlineTranslationInstalled = offlineTranslationInstalled,
                 offlineTranslationInstalling = offlineTranslationInstalling,
                 offlineTranslationDownloading = offlineTranslationDownloading,
@@ -665,6 +675,7 @@ fun ChatScreen(
                 onOpenQuickStart = { showQuickStart = true },
                 onOpenModels = onOpenModels,
                 onOpenPresets = onOpenPresets,
+                onOpenAgentSettings = onOpenAgentSettings,
                 onOpenAgent = onOpenAgent,
                 onOpenApi = onOpenApi,
                 onOpenSettings = onOpenSettings,

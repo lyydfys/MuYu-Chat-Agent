@@ -260,6 +260,9 @@ internal fun mainChatScreenActions(
                     host.onTab(AppTab.SETTINGS)
                 },
             onOpenAgent = { host.onTab(AppTab.AGENT) },
+            // The five Agent configuration surfaces get their own tab so the app menu has one
+            // row for them, next to 预设管理. Same route, same view model, settingsOnly = true.
+            onOpenAgentSettings = { host.onTab(AppTab.AGENT_SETTINGS) },
             onOpenAgentWorkspace = { host.onTab(AppTab.AGENT_WORKSPACE) },
             onOpenDshWorkspace = { host.onTab(AppTab.DSH_WORKSPACE) },
             onOpenVideoWorkspace = { host.onTab(AppTab.VIDEO_WORKSPACE) },

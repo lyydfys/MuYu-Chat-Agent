@@ -330,6 +330,9 @@ class ChatViewModel(
 
     fun openAgent() = capabilities.shell.onOpenAgent()
 
+    /** The five Agent configuration surfaces; forwarded like every other shell navigation. */
+    fun openAgentSettings() = capabilities.shell.onOpenAgentSettings()
+
     fun openAgentWorkspace() = capabilities.shell.onOpenAgentWorkspace()
 
     fun openDshWorkspace() = capabilities.shell.onOpenDshWorkspace()
@@ -467,6 +470,7 @@ class ChatViewModel(
             onOpenRecommendedModels = ::openRecommendedModels,
             onOpenSettings = ::openSettings,
             onOpenAgent = ::openAgent,
+            onOpenAgentSettings = ::openAgentSettings,
             onOpenAgentWorkspace = ::openAgentWorkspace,
             onOpenDshWorkspace = ::openDshWorkspace,
             onOpenVideoWorkspace = ::openVideoWorkspace,

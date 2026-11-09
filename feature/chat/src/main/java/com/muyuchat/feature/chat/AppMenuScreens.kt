@@ -79,6 +79,8 @@ internal fun McaAppMenuPage(
     onClose: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenPresets: () -> Unit,
+    /** Opens the five Agent configuration surfaces (MCP / skills / tool packages / memory / workflows). */
+    onOpenAgentSettings: () -> Unit,
     onOpenAgent: () -> Unit,
     onOpenApi: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -149,6 +151,20 @@ internal fun McaAppMenuPage(
                 )
                 AppMenuRow(icon = { Icon(McaIcons.Folder, null) }, title = "模型管理", subtitle = "本地高速/兼容引擎与魔塔下载", onClick = onOpenModels)
                 AppMenuRow(icon = { Icon(McaIcons.Tune, null) }, title = "预设管理", subtitle = "酒馆预设导入与本地/云端对话模型绑定", onClick = onOpenPresets)
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Build, null) },
+                    title = "Agent 配置",
+                    subtitle = "MCP 服务器、技能、工具包、记忆空间与工作流",
+                    onClick = {
+                        // Navigate first, then close. The tab page renders *behind* the menu, so the
+                        // menu must be dismissed for the page to be visible -- but dismissing first
+                        // runs the drawer's dismiss animation and the same recomposition also writes
+                        // appMenuOpen, which can land after the pending tab change and leave the
+                        // user on the previous tab. Navigation wins the ordering.
+                        onOpenAgentSettings()
+                        onClose()
+                    }
+                )
                 AppMenuRow(icon = { McaLogoMark(size = 22.dp, cornerRadius = 7.dp) }, title = "智能调参", subtitle = "测速、推荐与高级参数", onClick = onOpenAgent)
                 // D3: 原先「MCA」卡与本机状态卡各有一行「本地 API」，副标题语义不同、易被当成
                 // 两个功能。现在只保留这一行，并把本机启用状态折进副标题，信息不丢、入口唯一。

@@ -34,7 +34,18 @@ enum class AppTab(val title: String) {
      * no existing enum ordinal, persistence mapping or tab key is renamed or shifted. The page
      * shares the same preset records and binding writes as the model-hub presets tab.
      */
-    PRESETS("预设管理")
+    PRESETS("预设管理"),
+
+    /**
+     * Agent configuration surfaces (MCP servers, skills, tool packages, memory, workflows).
+     *
+     * Appended last, after [PRESETS], on the same rule every other overlay followed: no existing
+     * enum ordinal, persistence mapping or tab key is renamed or shifted. This tab renders the five
+     * settings screens through `AgentWorkspaceRoute(settingsOnly = true)` — the same view model and
+     * the same callback surface the independent workspace uses, so configuration has one
+     * implementation and two entry points rather than two implementations.
+     */
+    AGENT_SETTINGS("Agent 配置")
 }
 
 /**

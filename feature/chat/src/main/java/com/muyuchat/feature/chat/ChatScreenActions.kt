@@ -127,6 +127,12 @@ data class ChatShellActions(
     val onOpenRecommendedModels: () -> Unit,
     /** Opens the standalone tavern preset manager page from the app menu. */
     val onOpenPresets: () -> Unit = {},
+    /**
+     * Opens the five Agent configuration surfaces (MCP / skills / tool packages / memory / workflows)
+     * from the app menu. Separate from [onOpenAgent] (smart tuning) and [onOpenAgentWorkspace]
+     * (the task workspace).
+     */
+    val onOpenAgentSettings: () -> Unit = {},
     val onOpenSettings: () -> Unit,
     val onOpenAgent: () -> Unit,
     /** Opens the independent Agent workspace; [onOpenAgent] keeps opening smart tuning. */

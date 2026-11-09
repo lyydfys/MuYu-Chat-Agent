@@ -7,15 +7,20 @@
             android:name=".QwenImage21QnnSmokeActivity"
             android:exported="true"
             android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Debug-only MediaTek smoke harness.
+
+          It deliberately does NOT declare MAIN/LAUNCHER: a second launcher activity makes the
+          system resolve `am start` for the package to a chooser, so every debug launch of the
+          *real* app had to disambiguate first and could silently land on this harness instead.
+          It is still startable by explicit component:
+
+            adb shell am start -n com.muyuchat.mca/.debug.MediaTekChainSmokeActivity
+        -->
         <activity
             android:name=".debug.MediaTekChainSmokeActivity"
             android:exported="true"
             android:label="MCA MTK Chain Test"
-            android:theme="@style/Theme.MuYuChatAgent">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

@@ -18,6 +18,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muyuchat.core.agent.contract.AgentModelCatalogPort
 import com.muyuchat.core.agent.contract.AgentWorkspaceCommands
 import com.muyuchat.core.agent.contract.AgentWorkspaceQueries
+import com.muyuchat.feature.agent.workspace.ui.AgentSettingsContent
 import com.muyuchat.feature.agent.workspace.ui.AgentWorkspaceContent
 
 /**
@@ -45,6 +46,15 @@ fun AgentWorkspaceRoute(
     workflowLaunch: AgentWorkflowLaunchPort = AgentWorkflowLaunchPort.Unavailable,
     workflowSchedule: AgentWorkflowSchedulePort = AgentWorkflowSchedulePort.Unavailable,
     networkPreference: AgentNetworkPreferencePort = AgentNetworkPreferencePort.Unavailable,
+    /**
+     * Renders only the five settings surfaces (MCP / skills / tool packages / memory / workflows).
+     *
+     * The independent workspace tab passes `false` (the default) and keeps the task list; a
+     * settings entry point from elsewhere in the app passes `true` so the same view model and the
+     * same callback surface drive configuration without the task chrome. One route, one intent
+     * mapping — a second route would duplicate forty callbacks and silently drift.
+     */
+    settingsOnly: Boolean = false,
     viewModel: AgentWorkspaceViewModel = viewModel(
         factory = AgentWorkspaceViewModelFactory.create(
             queries = queries,
@@ -211,6 +221,10 @@ fun AgentWorkspaceRoute(
             onBack = { memoryManagementOpen = false },
             modifier = modifier
         )
+        return
+    }
+    if (settingsOnly) {
+        AgentSettingsContent(state = state, actions = actions, modifier = modifier)
         return
     }
     AgentWorkspaceContent(
