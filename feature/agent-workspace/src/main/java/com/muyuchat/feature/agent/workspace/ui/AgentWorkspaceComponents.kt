@@ -1,5 +1,9 @@
 package com.muyuchat.feature.agent.workspace.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import com.muyuchat.feature.agent.workspace.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -206,5 +211,15 @@ internal fun AgentMetaText(
         modifier = modifier,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+/** Shared MCA mark; the drawer header and footer keep using it. */
+@Composable
+internal fun BrandMark(size: Dp = 78.dp) {
+    Image(
+        painter = painterResource(R.drawable.ic_agent_brand),
+        contentDescription = "MCA 品牌标志",
+        modifier = Modifier.size(size)
     )
 }

@@ -78,12 +78,10 @@ fun AgentWorkspaceContent(
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (presentation.detail == null) {
-                AgentWorkspaceHomeScreen(
-                    state = presentation,
-                    actions = actions,
-                    initialScrollIndex = homeScrollAnchor,
-                    modifier = Modifier.fillMaxSize()
-                )
+                // No task list here any more: the chat owns task history and opens one task's detail
+                // through `initialTaskId`, so this surface never has to render "all tasks". A blank
+                // surface is the honest result of asking for a detail that was not selected.
+                Modifier.fillMaxSize()
             } else {
                 AgentTaskDetailScreen(
                     state = presentation,
