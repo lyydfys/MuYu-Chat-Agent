@@ -1,5 +1,7 @@
 package com.muyuchat.feature.chat
 
+import androidx.compose.runtime.Composable
+
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -57,6 +59,23 @@ data class ChatConversationActions(
         { _, _, _, _ -> },
     /** Lists the agent tasks started from this chat, for the drawer. */
     val agentTaskLoader: ChatAgentTaskLoader = ChatAgentTaskLoader.Unavailable,
+    /**
+     * Reports the conversation's in-flight agent run.
+     *
+     * Read while the user is looking at the transcript so a running turn is visible instead of
+     * silent; returning null means nothing is running and polling stops.
+     */
+    val agentLiveRunLoader: ChatAgentLiveRunLoader = ChatAgentLiveRunLoader.Unavailable,
+    /**
+     * Renders one task's full detail in place of the conversation.
+     *
+     * A slot rather than a port: the detail is 699 lines of timeline/approval/question UI that lives
+     * in `feature:agent-workspace`, which this module may not import. The host injects it, exactly
+     * like the settings tab, so there is one detail implementation.
+     *
+     * `null` means this host has none, and tapping a task falls back to the previous behaviour.
+     */
+    val agentTaskDetail: (@Composable (taskId: String, onClose: () -> Unit) -> Unit)? = null,
 )
 
 /** 生成与输入：发送、停止、重试、参数与推理模式、模型后端、附件。 */

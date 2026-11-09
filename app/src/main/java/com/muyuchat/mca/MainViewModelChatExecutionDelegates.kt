@@ -191,6 +191,30 @@ internal fun MainViewModel.importAgentTaskPackage(
     }
 }
 
+/**
+ * The agent run each conversation most recently started, so the transcript can show it working.
+ *
+ * In-memory on purpose: it only has to bridge "submitted" to "summary landed" inside one process.
+ * After a restart the finished summary is written back by the journal anyway, and a run that was
+ * interrupted is reported by the task list.
+ */
+private val liveAgentRuns = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/** Records that [runId] is now the conversation's in-flight agent turn. */
+internal fun MainViewModel.noteAgentRunStarted(chatSessionId: String?, runId: String?) {
+    if (chatSessionId.isNullOrBlank() || runId.isNullOrBlank()) return
+    liveAgentRuns[chatSessionId] = runId
+}
+
+/** The in-flight run for one conversation, or null when nothing is running there. */
+internal fun MainViewModel.liveAgentRunFor(chatSessionId: String): String? =
+    liveAgentRuns[chatSessionId]
+
+/** Forgets a run once it settled; the finished summary takes over the transcript. */
+internal fun MainViewModel.forgetAgentRun(chatSessionId: String) {
+    liveAgentRuns.remove(chatSessionId)
+}
+
 fun MainViewModel.selectTab(tab: AppTab) {
     uiStateStore.navigationWriter().update { it.copy(tab = tab) }
     if (tab == AppTab.MODELS) {

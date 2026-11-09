@@ -2,6 +2,7 @@ package com.muyuchat.feature.agent.workspace
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import com.muyuchat.feature.agent.workspace.memory.MemoryItemReader
 import com.muyuchat.feature.agent.workspace.workflow.WorkflowRunRoute
 import com.muyuchat.feature.agent.workspace.workflow.WorkflowRunStateHolder
@@ -55,6 +56,16 @@ fun AgentWorkspaceRoute(
      * mapping — a second route would duplicate forty callbacks and silently drift.
      */
     settingsOnly: Boolean = false,
+    /**
+     * Opens one task's detail immediately instead of the task list.
+     *
+     * The chat reaches a task's detail through this route rather than through a second detail
+     * implementation: `AgentTaskDetailScreen` is 699 lines of timeline, approvals, questions and
+     * artifact rows, and duplicating it would guarantee the two views disagree about the same run.
+     * Selecting the task moves the view model's own surface to DETAIL, so no extra rendering mode is
+     * needed here.
+     */
+    initialTaskId: String? = null,
     viewModel: AgentWorkspaceViewModel = viewModel(
         factory = AgentWorkspaceViewModelFactory.create(
             queries = queries,
@@ -74,6 +85,10 @@ fun AgentWorkspaceRoute(
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // Keyed on the id so returning to the list and opening the same task again re-selects it.
+    LaunchedEffect(initialTaskId) {
+        initialTaskId?.let(viewModel::selectTask)
+    }
     var memoryManagementOpen by rememberSaveable { mutableStateOf(false) }
     var workflowRunOpen by rememberSaveable { mutableStateOf(false) }
     val workflowRunHolder = remember(workflowAdmin) {

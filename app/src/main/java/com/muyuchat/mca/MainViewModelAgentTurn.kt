@@ -38,10 +38,12 @@ internal suspend fun MainViewModel.submitAgentTurn(
     binding: AgentModelBinding?,
     history: List<ChatMessage> = emptyList(),
     seedFileName: String = "chat-history.txt"
-): String? {
+): AgentTurnSubmission {
     val goal = input.trim()
-    if (goal.isEmpty()) return null
-    if (binding == null) return "请先选择一个可用于 Agent 的模型。" + NO_AGENT_MODEL_HINT
+    if (goal.isEmpty()) return AgentTurnSubmission(failure = null)
+    if (binding == null) {
+        return AgentTurnSubmission(failure = "请先选择一个可用于 Agent 的模型。" + NO_AGENT_MODEL_HINT)
+    }
     val command = CreateAgentTask(
         commandId = "chat-agent-" + stableAgentTurnId(goal, sessionId.orEmpty()),
         goal = goal,
@@ -69,14 +71,18 @@ internal suspend fun MainViewModel.submitAgentTurn(
         history = history,
         seedFileName = seedFileName
     )
-    if (created is AgentCommandResult.Rejected) return created.error.safeMessage
+    if (created is AgentCommandResult.Rejected) {
+        return AgentTurnSubmission(failure = created.error.safeMessage)
+    }
     created as AgentCommandResult.Accepted
 
     // `CreateAgentTask` deliberately does not start a run (its contract says so), so a created task
     // sits idle until this second command. Without it the user's turn is accepted into the database
     // and nothing ever happens — the exact failure seen on device.
     val receipt = created.creationReceipt
-        ?: return "Agent 任务已创建，但拿不到任务锚点，无法启动执行。"
+        ?: return AgentTurnSubmission(
+            failure = "Agent 任务已创建，但拿不到任务锚点，无法启动执行。"
+        )
     return when (
         val started = agentWorkspacePorts.runtime.startRun(
             StartAgentRun(
@@ -86,10 +92,27 @@ internal suspend fun MainViewModel.submitAgentTurn(
             )
         )
     ) {
-        is AgentCommandResult.Accepted -> null
-        is AgentCommandResult.Rejected -> started.error.safeMessage
+        // The run id is what the transcript needs to show the turn working; without it the chat is
+        // silent until the summary lands, which reads as a frozen screen.
+        is AgentCommandResult.Accepted -> AgentTurnSubmission(
+            failure = null,
+            runId = started.runId
+        )
+
+        is AgentCommandResult.Rejected -> AgentTurnSubmission(failure = started.error.safeMessage)
     }
 }
+
+/**
+ * Outcome of handing one chat turn to the agent.
+ *
+ * [runId] is null when the turn never started (a rejection or a blank input); [failure] is null when
+ * it did. Both null means "nothing to do" — a blank input.
+ */
+internal data class AgentTurnSubmission(
+    val failure: String? = null,
+    val runId: String? = null
+)
 
 /**
  * Deterministic command id for one (input, session) pair.

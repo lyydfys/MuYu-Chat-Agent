@@ -170,6 +170,10 @@ fun ChatScreen(
     val onOpenAgent = actions.shell.onOpenAgent
     val onOpenAgentSettings = actions.shell.onOpenAgentSettings
     val agentTaskLoader = actions.conversation.agentTaskLoader
+    val agentTaskActions = actions.shell.agentTaskActions
+    val onImportAgentTaskPackage = actions.shell.onImportAgentTaskPackage
+    val agentTaskDetail = actions.conversation.agentTaskDetail
+    val agentLiveRunLoader = actions.conversation.agentLiveRunLoader
     val agentTraceLoader = actions.conversation.agentTraceLoader
     val onOpenAgentWorkspace = actions.shell.onOpenAgentWorkspace
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
@@ -311,6 +315,30 @@ fun ChatScreen(
     // exists during the migration, so `onOpenAgentWorkspace` remains the fallback when no loader is
     // wired (see the drawer callback below).
     var showAgentTasks by rememberSaveable { mutableStateOf(false) }
+    // Which task's detail is open in place of the conversation; null means the chat itself.
+    var openAgentTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The conversation's in-flight agent run, polled while it exists. A one-second cadence is enough:
+    // the counter and the newest step are the only moving parts, and a faster loop would cost a
+    // database read per frame for no visible gain.
+    var agentLiveRun by remember { mutableStateOf<ChatAgentLiveRunUi?>(null) }
+    LaunchedEffect(state.activeConversationId, agentLiveRunLoader) {
+        val sessionId = state.activeConversationId
+        if (sessionId == null || agentLiveRunLoader === ChatAgentLiveRunLoader.Unavailable) {
+            agentLiveRun = null
+            return@LaunchedEffect
+        }
+        // Never exits while the conversation is open. Breaking on the first null would mean a run
+        // submitted a minute later is never noticed: the effect's keys did not change, so nothing
+        // restarts it. The idle tick is cheap — the tracked-id lookup is an in-memory map read, and
+        // only a live run reaches the database.
+        while (true) {
+            val live = agentLiveRunLoader.load(sessionId)
+            agentLiveRun = live
+            kotlinx.coroutines.delay(
+                if (live == null) LIVE_RUN_IDLE_POLL_MILLIS else LIVE_RUN_POLL_MILLIS
+            )
+        }
+    }
     var showBackgroundSettings by rememberSaveable { mutableStateOf(false) }
     var pendingBackgroundScope by rememberSaveable { mutableStateOf(ChatBackgroundScope.ASSISTANT) }
     // App contract readers verify these tokens in ChatScreen.kt:
@@ -602,15 +630,34 @@ fun ChatScreen(
                 )
             }
 
+            agentLiveRun?.let { live ->
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    AgentLiveRunCard(
+                        run = live,
+                        modifier = Modifier.padding(bottom = bottomChromeHeight, start = 12.dp, end = 12.dp)
+                    )
+                }
+            }
+
+            val detailHost = agentTaskDetail
+            val detailTaskId = openAgentTaskId
+            if (detailHost != null && detailTaskId != null) {
+                detailHost(detailTaskId) { openAgentTaskId = null }
+            }
+
             if (showAgentTasks) {
                 ChatAgentTaskListPage(
                     loader = agentTaskLoader,
+                    actions = agentTaskActions.copy(onImport = onImportAgentTaskPackage),
                     onOpenTask = { taskId ->
-                        // The task list is a read-only index: opening a task leaves the chat, which
-                        // is still the only place a task's runs can be steered from today.
                         showAgentTasks = false
-                        onOpenAgentWorkspace()
-                        taskId
+                        if (agentTaskDetail != null) {
+                            // Opened in place: the user never leaves the conversation for a task
+                            // they started from it.
+                            openAgentTaskId = taskId
+                        } else {
+                            onOpenAgentWorkspace()
+                        }
                     }
                 )
             }
@@ -751,3 +798,9 @@ private data class PendingImagePromptSubmit(
     val messageCount: Int,
     val jobIds: Set<String>
 )
+
+/** How often the transcript re-reads a live agent run: fast enough to see steps land. */
+private const val LIVE_RUN_POLL_MILLIS = 1_000L
+
+/** Idle cadence: no run yet, but one may start at any moment from the composer. */
+private const val LIVE_RUN_IDLE_POLL_MILLIS = 2_000L

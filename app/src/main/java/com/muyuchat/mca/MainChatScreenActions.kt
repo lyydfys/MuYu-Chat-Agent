@@ -162,6 +162,13 @@ internal fun mainChatScreenActions(
             agentTaskLoader = com.muyuchat.mca.agent.projection.RoomAgentTaskLoader(
                 viewModel.agentWorkspacePorts.runtime.queries
             ),
+            // A submitted agent turn is invisible until its summary lands, which reads as a frozen
+            // chat. This reports the in-flight run so the transcript can show it working.
+            agentLiveRunLoader = com.muyuchat.mca.agent.projection.RoomAgentLiveRunLoader(
+                queries = viewModel.agentWorkspacePorts.runtime.queries,
+                runIdFor = viewModel::liveAgentRunFor,
+                onSettled = viewModel::forgetAgentRun
+            ),
         ),
         generation = ChatGenerationActions(
             onInputChange = viewModel::onInputChange,

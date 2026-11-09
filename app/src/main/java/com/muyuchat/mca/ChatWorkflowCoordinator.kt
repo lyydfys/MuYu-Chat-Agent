@@ -138,7 +138,7 @@ internal class ChatWorkflowCoordinator(
                     role = Role.USER,
                     content = preparedInput.text
                 )
-                val failure = viewModel.submitAgentTurn(
+                val submission = viewModel.submitAgentTurn(
                     input = preparedInput.text,
                     sessionId = state.activeChatSessionId,
                     displayTitle = preparedInput.text,
@@ -150,6 +150,10 @@ internal class ChatWorkflowCoordinator(
                         System.currentTimeMillis()
                     )
                 )
+                // Recorded before the message is persisted so the transcript starts showing the run
+                // on the same frame the user's turn appears.
+                viewModel.noteAgentRunStarted(state.activeChatSessionId, submission.runId)
+                val failure = submission.failure
                 if (failure != null) {
                     viewModel.showStatus(failure)
                 } else {

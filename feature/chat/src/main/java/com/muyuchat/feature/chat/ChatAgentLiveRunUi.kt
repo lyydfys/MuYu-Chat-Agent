@@ -1,0 +1,44 @@
+package com.muyuchat.feature.chat
+
+/**
+ * The agent turn that is running *right now* in this conversation.
+ *
+ * ## Why this exists
+ *
+ * Submitting an agent turn creates a task and starts a run, then returns. The chat's next visible
+ * thing is the finished summary, which can be a minute or more later. With nothing on screen in
+ * between, a working agent and a dead one look identical — the user's report was "仿佛卡死"
+ * (feels frozen), and that is the correct read of an empty waiting screen.
+ *
+ * Mika and IRIDIS both answer this the same way: the running turn is *visible from the moment it is
+ * accepted*, with its state and step progress, and the finished summary replaces it. This type is the
+ * small, flat window the transcript needs to do that.
+ *
+ * Display-only; it never enters a `ChatMessage`, same as [ChatAgentStepUi].
+ */
+data class ChatAgentLiveRunUi(
+    val runId: String,
+    /** One short line: "正在执行" / "等待你答复" / "等待授权" / ... Already localised by the app. */
+    val statusLabel: String,
+    /** Steps the run has recorded so far. The counter is the cheapest "it is alive" signal. */
+    val stepCount: Int,
+    /** Newest steps, oldest first, for the expanded view. Bounded by the loader. */
+    val recentSteps: List<ChatAgentStepUi> = emptyList(),
+    /** True while the run is still able to progress on its own (i.e. not waiting on the user). */
+    val running: Boolean = true
+)
+
+/**
+ * Loads the conversation's in-flight agent run, or null when there is none.
+ *
+ * Called repeatedly while a run is live, so an implementation must be cheap: one task page read and
+ * one run snapshot. Returning null is the normal terminal signal — the caller stops polling.
+ */
+fun interface ChatAgentLiveRunLoader {
+    suspend fun load(chatSessionId: String): ChatAgentLiveRunUi?
+
+    companion object {
+        /** No live surface: the transcript shows only finished turns. */
+        val Unavailable: ChatAgentLiveRunLoader = ChatAgentLiveRunLoader { null }
+    }
+}
