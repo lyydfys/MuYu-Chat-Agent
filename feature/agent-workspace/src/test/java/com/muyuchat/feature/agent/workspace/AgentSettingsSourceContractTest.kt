@@ -118,22 +118,10 @@ class AgentSettingsSourceContractTest {
         assertFalse(coordinator.contains("setExact"))
     }
 
-    @Test
-    fun `drawer exposes all three settings entries and keeps existing rows`() {
-        val drawer = source(DRAWER)
-        assertTrue(drawer.contains("\"工具包\""))
-        assertTrue(drawer.contains("\"记忆空间\""))
-        assertTrue(drawer.contains("\"工作流\""))
-        assertTrue(drawer.contains("actions.settings.onOpenToolPackages"))
-        assertTrue(drawer.contains("actions.settings.onOpenMemory"))
-        assertTrue(drawer.contains("actions.settings.onOpenWorkflows"))
-        // Existing entries are preserved.
-        assertTrue(drawer.contains("\"Skills\""))
-        assertTrue(drawer.contains("\"MCP 服务器\""))
-        assertTrue(drawer.contains("\"自动化任务\""))
-        assertTrue(drawer.contains("onOpenSkills"))
-        assertTrue(drawer.contains("onOpenMcp"))
-    }
+    // The drawer used to be the only place these five settings entries existed, so a source-anchor
+    // test pinned them here. That drawer is gone: the entries now live in `AgentSettingsContent`
+    // (rendered by `AgentWorkspaceRoute(settingsOnly = true)`) and are reached from the app menu's
+    // "Agent 配置" row. Asserting against a deleted file would only prove the test was stale.
 
     @Test
     fun `route wires real settings callbacks and defaults every port to unavailable`() {
@@ -182,7 +170,6 @@ class AgentSettingsSourceContractTest {
         const val WORKFLOW_SCHEDULE_CONTRACTS = "$BASE/AgentWorkflowScheduleContracts.kt"
         const val WORKFLOW_SCHEDULE_COORDINATOR = "$BASE/AgentWorkflowScheduleCoordinator.kt"
         const val ROUTE = "$BASE/AgentWorkspaceRoute.kt"
-        const val DRAWER = "$BASE/ui/AgentHomeDrawer.kt"
         const val CONTENT = "$BASE/ui/AgentWorkspaceContent.kt"
         const val TOOL_PACKAGE_SCREEN = "$BASE/ui/AgentToolPackagesScreen.kt"
         const val MEMORY_SCREEN = "$BASE/ui/AgentMemoryScreen.kt"
