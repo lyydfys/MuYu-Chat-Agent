@@ -177,14 +177,18 @@ internal fun MainViewModel.exportAgentTaskPackage(taskId: String) {
 }
 
 /**
- * Imports a task package.
+ * Imports one task package from a document the host already picked.
  *
- * Deliberately not wired yet: import requires a SAF *source* Uri, which means owning an
- * `ActivityResultLauncher` — that lives in the Activity, not the view model. Until that plumbed
- * through, the chat's import entry reports unavailability instead of silently doing nothing.
+ * The picker itself lives in the Activity (it needs an `ActivityResultLauncher`); this side only
+ * receives the resolved reference and hands it to the same package service the workspace uses, so
+ * validation and the import transaction stay one implementation.
  */
-internal fun MainViewModel.importAgentTaskPackage() {
-    // No-op by design; see the KDoc above. The workspace keeps the working import path.
+internal fun MainViewModel.importAgentTaskPackage(
+    source: com.muyuchat.feature.agent.workspace.AgentDocumentRef
+) {
+    viewModelScope.launch {
+        agentWorkspacePorts.packageActions.importPackage(source)
+    }
 }
 
 fun MainViewModel.selectTab(tab: AppTab) {

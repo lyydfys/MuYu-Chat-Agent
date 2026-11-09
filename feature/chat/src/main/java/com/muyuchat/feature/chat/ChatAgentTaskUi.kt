@@ -52,8 +52,13 @@ fun interface ChatAgentTaskLoader {
  * only expresses the intent.
  */
 data class ChatAgentTaskActions(
-    /** Opens the system picker and imports one task package. */
-    val onImport: () -> Unit = {},
+    /**
+     * Opens the system picker and imports one task package.
+     *
+     * Returns whether a picker was actually started. `false` means this host has no document
+     * launcher wired, and the list can say so instead of a tap that visibly does nothing.
+     */
+    val onImport: () -> Boolean = { false },
     /** Offers the task as a `.zip` package through the host's document launcher. */
     val onExport: (taskId: String) -> Unit = {},
     /** Requests deletion; the host owns the confirmation dialog and the cancel policy. */

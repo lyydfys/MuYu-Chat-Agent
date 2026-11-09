@@ -58,6 +58,9 @@ internal fun ChatAgentTaskListPage(
 ) {
     var page by remember { mutableStateOf<ChatAgentTaskPageUi?>(null) }
     var includeArchived by remember { mutableStateOf(false) }
+    // Set when the host has no document launcher: a tap that silently does nothing is worse than
+    // saying the feature is unavailable on this build.
+    var importUnavailable by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
@@ -112,7 +115,7 @@ internal fun ChatAgentTaskListPage(
             Text(
                 text = "导入",
                 modifier = Modifier
-                    .clickable { actions.onImport() }
+                    .clickable { importUnavailable = !actions.onImport() }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
@@ -127,6 +130,13 @@ internal fun ChatAgentTaskListPage(
             )
         }
         HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
+        if (importUnavailable) {
+            Text(
+                text = "这个构建没有接入文件选择器，无法导入任务包。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         val tasks = page?.tasks.orEmpty()
         when {

@@ -173,6 +173,15 @@ data class ChatShellActions(
     val onChangeAgentMode: (Boolean) -> Unit = {},
     /** Task-package and delete intents from the chat's agent task list. */
     val agentTaskActions: ChatAgentTaskActions = ChatAgentTaskActions(),
+    /**
+     * Starts the SAF source picker for a task package and imports it when one is chosen.
+     *
+     * Lives on the shell rather than inside [ChatAgentTaskActions] because it needs an
+     * `ActivityResultLauncher`, which only the host Activity can create — `feature:chat` cannot
+     * reach `rememberLauncherForActivityResult` for a host-owned contract. Returns `false` when this
+     * host has no picker wired, so the list can say so instead of a tap that does nothing.
+     */
+    val onImportAgentTaskPackage: () -> Boolean = { false },
     /** Drops the next-turn research override (used when Agent mode is armed instead). */
     val onClearWebSearchResearchMode: () -> Unit = {},
     val onToggleWebSearchForTurn: () -> Unit = {},

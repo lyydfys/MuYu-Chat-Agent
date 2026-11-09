@@ -11,6 +11,7 @@ import com.muyuchat.feature.chat.ChatContentActions
 import com.muyuchat.feature.chat.ChatConversationActions
 import com.muyuchat.feature.chat.ChatGenerationActions
 import com.muyuchat.feature.chat.ChatImageActions
+import com.muyuchat.feature.agent.workspace.AgentDocumentLauncher
 import com.muyuchat.feature.chat.ChatScreenActions
 import com.muyuchat.feature.chat.ChatShellActions
 import com.muyuchat.feature.chat.ImageGenerationUiLoraSelection
@@ -55,6 +56,11 @@ import com.muyuchat.feature.chat.WorldBookImportScope
 @Composable
 internal fun rememberMainChatScreenActions(
     viewModel: MainViewModel,
+    /**
+     * Host-owned SAF pickers. `feature:chat` cannot create an ActivityResultLauncher, so the import
+     * intent arrives here as a capability instead of being constructed in the feature module.
+     */
+    documentLauncher: AgentDocumentLauncher,
     onExportChatSession: (String) -> Unit,
     onImportAssistantCardFile: () -> Unit,
     onImportKnowledgeDocument: (String) -> Unit,
@@ -78,6 +84,7 @@ internal fun rememberMainChatScreenActions(
         host.setAppMenuOpen = setAppMenuOpen
         host.setStartModelsInRecommended = setStartModelsInRecommended
         host.setStartSettingsInWebSearch = setStartSettingsInWebSearch
+        host.documentLauncher = documentLauncher
     }
     return remember(viewModel, host) { mainChatScreenActions(viewModel, host) }
 }
@@ -100,6 +107,7 @@ internal class MainChatScreenActionHost {
     var setAppMenuOpen: (Boolean) -> Unit = {}
     var setStartModelsInRecommended: (Boolean) -> Unit = {}
     var setStartSettingsInWebSearch: (Boolean) -> Unit = {}
+    var documentLauncher: AgentDocumentLauncher = AgentDocumentLauncher.Unavailable
 }
 
 /**
@@ -303,10 +311,22 @@ internal fun mainChatScreenActions(
             // workspace coordinator, so the confirmation dialog and the delete policy stay the ones
             // the workspace already defines rather than a second implementation.
             agentTaskActions = com.muyuchat.feature.chat.ChatAgentTaskActions(
-                onImport = viewModel::importAgentTaskPackage,
                 onExport = viewModel::exportAgentTaskPackage,
                 onRequestDelete = viewModel::requestDeleteAgentTask
             ),
+            onImportAgentTaskPackage = {
+                // Read through `host` so a rebuilt launcher never leaves a stale one behind, same
+                // as every other host-owned callback in this bundle.
+                val launcher = host.documentLauncher
+                if (launcher === AgentDocumentLauncher.Unavailable) {
+                    false
+                } else {
+                    launcher.openDocument { source ->
+                        if (source != null) viewModel.importAgentTaskPackage(source)
+                    }
+                    true
+                }
+            },
             onClearWebSearchResearchMode = viewModel::clearWebSearchResearchModeForNextTurn,
             onToggleWebSearchForTurn = viewModel::toggleWebSearchForNextTurn,
             onDeleteFileAsset = viewModel::deleteFileAsset,
