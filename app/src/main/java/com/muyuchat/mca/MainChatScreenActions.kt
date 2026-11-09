@@ -131,6 +131,29 @@ internal fun mainChatScreenActions(
             onSearchContextSummarySources = viewModel::contextSummaryEvidenceForQuery,
             onMessageIntent = viewModel::handleChatMessageIntent,
             onEditAndResend = viewModel::editAndResendMessage,
+            // Expanding an agent turn reads that run's event page on demand. The chat never gets a
+            // live subscription: a finished turn's steps do not change, and one query per expanded
+            // bubble beats one open flow per agent message in every conversation.
+            agentTraceLoader = com.muyuchat.mca.agent.projection.RoomAgentTraceLoader(
+                viewModel.agentWorkspacePorts.runtime.queries
+            ),
+            agentInteractionLoader =
+                com.muyuchat.mca.agent.projection.RoomAgentInteractionLoader(
+                    viewModel.agentWorkspacePorts.runtime.queries
+                ),
+            // Both commands are optimistic-concurrency writes; the revision travels with the card
+            // so the decision is applied against the state the user actually saw.
+            onAnswerAgentQuestion = { runId, revision, questionId, answer ->
+                viewModel.submitAgentQuestionAnswer(runId, revision, questionId, answer)
+            },
+            onResolveAgentApproval = { runId, revision, approvalId, allow ->
+                viewModel.submitAgentApprovalDecision(runId, revision, approvalId, allow)
+            },
+            // The drawer lists the tasks started from this chat. Paged rather than observed: the list
+            // only has to be right when it is opened.
+            agentTaskLoader = com.muyuchat.mca.agent.projection.RoomAgentTaskLoader(
+                viewModel.agentWorkspacePorts.runtime.queries
+            ),
         ),
         generation = ChatGenerationActions(
             onInputChange = viewModel::onInputChange,
@@ -276,6 +299,14 @@ internal fun mainChatScreenActions(
             onOpenBrowserTask = viewModel::startBrowserTask,
             onSelectWebSearchResearchMode = viewModel::selectWebSearchResearchModeForNextTurn,
             onChangeAgentMode = viewModel::changeAgentMode,
+            // Task-package and delete intents come from the chat's agent task list. They reuse the
+            // workspace coordinator, so the confirmation dialog and the delete policy stay the ones
+            // the workspace already defines rather than a second implementation.
+            agentTaskActions = com.muyuchat.feature.chat.ChatAgentTaskActions(
+                onImport = viewModel::importAgentTaskPackage,
+                onExport = viewModel::exportAgentTaskPackage,
+                onRequestDelete = viewModel::requestDeleteAgentTask
+            ),
             onClearWebSearchResearchMode = viewModel::clearWebSearchResearchModeForNextTurn,
             onToggleWebSearchForTurn = viewModel::toggleWebSearchForNextTurn,
             onDeleteFileAsset = viewModel::deleteFileAsset,

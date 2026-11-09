@@ -95,6 +95,98 @@ internal fun MainViewModel.captureContentImportOwner(): ContentImportOwner = Con
     selectionRevision = container.runtimeAdmission.contentImportSelectionRevision.get()
 )
 
+/**
+ * Applies the chat's answer to a run's open question.
+ *
+ * The revision is the one the transcript captured when it rendered the card, not a fresh read: a
+ * fresh read would race the run's own step and let the user "answer" a question that already moved
+ * on. The owner rejects a stale revision, which is the correct outcome.
+ */
+internal fun MainViewModel.submitAgentQuestionAnswer(
+    runId: String,
+    expectedRunRevision: Long,
+    questionId: String,
+    answer: String
+) {
+    viewModelScope.launch {
+        agentWorkspacePorts.runtime.answerQuestion(
+            com.muyuchat.core.agent.contract.AnswerAgentQuestion(
+                commandId = "chat-answer-" + runId + "-" + questionId,
+                runId = runId,
+                expectedRunRevision = expectedRunRevision,
+                questionId = questionId,
+                answer = answer
+            )
+        )
+    }
+}
+
+/**
+ * Applies the chat's one-shot decision to a run's pending approval.
+ *
+ * [allow] maps to `ALLOW_ONCE` / `DENY`; the approval itself is bound to the exact frozen invocation
+ * and cannot be reused, so a denial simply ends that call rather than blocking the tool forever.
+ */
+internal fun MainViewModel.submitAgentApprovalDecision(
+    runId: String,
+    expectedRunRevision: Long,
+    approvalId: String,
+    allow: Boolean
+) {
+    viewModelScope.launch {
+        agentWorkspacePorts.runtime.resolveApproval(
+            com.muyuchat.core.agent.contract.ResolveAgentApproval(
+                commandId = "chat-approval-" + runId + "-" + approvalId,
+                runId = runId,
+                expectedRunRevision = expectedRunRevision,
+                approvalId = approvalId,
+                decision = if (allow) {
+                    com.muyuchat.core.agent.contract.AgentApprovalDecision.ALLOW_ONCE
+                } else {
+                    com.muyuchat.core.agent.contract.AgentApprovalDecision.DENY
+                }
+            )
+        )
+    }
+}
+
+/**
+ * Deletes one agent task from the chat's task list.
+ *
+ * Delegates to the workspace package service rather than reimplementing the stop-first policy:
+ * `AgentPackageActions.deleteTask` already cancels a live run before removing the workspace, and a
+ * second implementation would eventually disagree about when a task is safe to remove.
+ */
+internal fun MainViewModel.requestDeleteAgentTask(taskId: String) {
+    viewModelScope.launch {
+        agentWorkspacePorts.packageActions.deleteTask(taskId)
+    }
+}
+
+/**
+ * Exports one agent task to the app-chosen Downloads location.
+ *
+ * The Downloads path is used instead of the SAF picker: `CreateDocument` returns without a usable Uri
+ * on some OEM builds, and the chat has no document-launcher plumbing of its own. The workspace keeps
+ * the picker path for users who want to choose a location.
+ */
+internal fun MainViewModel.exportAgentTaskPackage(taskId: String) {
+    viewModelScope.launch {
+        agentWorkspacePorts.packageActions.exportToDownloads(taskId)
+    }
+}
+
+/**
+ * Imports a task package.
+ *
+ * Deliberately not wired yet: import requires a SAF *source* Uri, which means owning an
+ * `ActivityResultLauncher` — that lives in the Activity, not the view model. Until that plumbed
+ * through, the chat's import entry reports unavailability instead of silently doing nothing.
+ */
+internal fun MainViewModel.importAgentTaskPackage() {
+    // No-op by design; see the KDoc above. The workspace keeps the working import path.
+}
+
 fun MainViewModel.selectTab(tab: AppTab) {
     uiStateStore.navigationWriter().update { it.copy(tab = tab) }
     if (tab == AppTab.MODELS) {

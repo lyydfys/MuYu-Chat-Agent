@@ -55,6 +55,8 @@ data class ChatConversationActions(
     /** Decides the run's pending one-shot approval. */
     val onResolveAgentApproval: (runId: String, revision: Long, approvalId: String, allow: Boolean) -> Unit =
         { _, _, _, _ -> },
+    /** Lists the agent tasks started from this chat, for the drawer. */
+    val agentTaskLoader: ChatAgentTaskLoader = ChatAgentTaskLoader.Unavailable,
 )
 
 /** 生成与输入：发送、停止、重试、参数与推理模式、模型后端、附件。 */
@@ -169,6 +171,8 @@ data class ChatShellActions(
     val onSelectWebSearchResearchMode: (String) -> Unit = {},
     /** `+` menu "转为 Agent 任务": one explicit intent, mutually exclusive with the others. */
     val onChangeAgentMode: (Boolean) -> Unit = {},
+    /** Task-package and delete intents from the chat's agent task list. */
+    val agentTaskActions: ChatAgentTaskActions = ChatAgentTaskActions(),
     /** Drops the next-turn research override (used when Agent mode is armed instead). */
     val onClearWebSearchResearchMode: () -> Unit = {},
     val onToggleWebSearchForTurn: () -> Unit = {},

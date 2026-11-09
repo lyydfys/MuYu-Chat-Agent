@@ -169,6 +169,7 @@ fun ChatScreen(
     val onOpenSettings = actions.shell.onOpenSettings
     val onOpenAgent = actions.shell.onOpenAgent
     val onOpenAgentSettings = actions.shell.onOpenAgentSettings
+    val agentTaskLoader = actions.conversation.agentTaskLoader
     val agentTraceLoader = actions.conversation.agentTraceLoader
     val onOpenAgentWorkspace = actions.shell.onOpenAgentWorkspace
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
@@ -306,6 +307,10 @@ fun ChatScreen(
     }
     var showQuickStart by rememberSaveable { mutableStateOf(false) }
     var showFileLibrary by rememberSaveable { mutableStateOf(false) }
+    // The agent task list opens in the chat instead of leaving for the workspace tab. The tab still
+    // exists during the migration, so `onOpenAgentWorkspace` remains the fallback when no loader is
+    // wired (see the drawer callback below).
+    var showAgentTasks by rememberSaveable { mutableStateOf(false) }
     var showBackgroundSettings by rememberSaveable { mutableStateOf(false) }
     var pendingBackgroundScope by rememberSaveable { mutableStateOf(ChatBackgroundScope.ASSISTANT) }
     // App contract readers verify these tokens in ChatScreen.kt:
@@ -404,7 +409,12 @@ fun ChatScreen(
                     // Navigate first, then close the drawer. Closing first can suspend forever
                     // when the drawer was already dismissed by the same gesture, which left the
                     // Agent/DSH entries silently doing nothing on a real device.
-                    onOpenAgentWorkspace()
+                    if (agentTaskLoader !== ChatAgentTaskLoader.Unavailable) {
+                        showAgentTasks = true
+                    } else {
+                        // No loader: keep the previous exit rather than showing an empty page.
+                        onOpenAgentWorkspace()
+                    }
                     scope.launch { drawerState.close() }
                 },
                 onOpenDshWorkspace = {
@@ -589,6 +599,19 @@ fun ChatScreen(
                 QuickStartDialog(
                     onDismiss = { showQuickStart = false },
                     onChooseModel = { showQuickStart = false; onOpenRecommendedModels() }
+                )
+            }
+
+            if (showAgentTasks) {
+                ChatAgentTaskListPage(
+                    loader = agentTaskLoader,
+                    onOpenTask = { taskId ->
+                        // The task list is a read-only index: opening a task leaves the chat, which
+                        // is still the only place a task's runs can be steered from today.
+                        showAgentTasks = false
+                        onOpenAgentWorkspace()
+                        taskId
+                    }
                 )
             }
 
