@@ -124,7 +124,9 @@ class AgentDataAssembly(
         stepDao = daos.step,
         approvalDao = daos.approval,
         questionDao = daos.question,
-        artifactDao = daos.artifact
+        artifactDao = daos.artifact,
+        // The live card shows "which tool is running"; the step row itself has no tool key.
+        invocationDao = daos.invocation
     )
 
     val commandLedger: AgentCommandLedger = RoomAgentCommandLedger(

@@ -162,7 +162,15 @@ internal fun mainChatScreenActions(
             agentLiveRunLoader = com.muyuchat.mca.agent.projection.RoomAgentLiveRunLoader(
                 queries = viewModel.agentWorkspacePorts.runtime.queries,
                 runIdFor = viewModel::liveAgentRunFor,
-                onSettled = viewModel::forgetAgentRun
+                onSettled = viewModel::forgetAgentRun,
+                // Room-backed so the card can name the tool ("读取文件") rather than only counting
+                // steps. The queries interface deliberately does not grow this: it is a contract
+                // in `core:agent-contract`, and the table read is an app-data concern.
+                toolKeysFor = { runId ->
+                    (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
+                        ?.toolKeysByStep(runId)
+                        .orEmpty()
+                }
             ),
         ),
         generation = ChatGenerationActions(

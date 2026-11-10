@@ -27,7 +27,15 @@ import kotlinx.coroutines.flow.first
 class RoomAgentLiveRunLoader(
     private val queries: AgentWorkspaceQueries,
     private val runIdFor: (chatSessionId: String) -> String?,
-    private val onSettled: (chatSessionId: String) -> Unit = {}
+    private val onSettled: (chatSessionId: String) -> Unit = {},
+    /**
+     * Tool key per step, so the card can say *what* is running instead of only a step number.
+     *
+     * A separate lambda rather than a method on [AgentWorkspaceQueries]: that interface lives in
+     * `core:agent-contract`, and adding a member would force every implementation and test fake to
+     * grow one for a display-only concern. Defaulted to "no keys", which degrades to the step kind.
+     */
+    private val toolKeysFor: suspend (runId: String) -> Map<String, String> = { emptyMap() }
 ) : ChatAgentLiveRunLoader {
 
     override suspend fun load(chatSessionId: String): ChatAgentLiveRunUi? {
@@ -45,10 +53,16 @@ class RoomAgentLiveRunLoader(
             return null
         }
 
-        return liveRunOf(snapshot)
+        // Which tool each step ran, for the one-line title. A failed read must not blank the card:
+        // the counter and status alone are still better than nothing.
+        val toolKeys = runCatching { toolKeysFor(runId) }.getOrDefault(emptyMap())
+        return liveRunOf(snapshot, toolKeys)
     }
 
-    private fun liveRunOf(snapshot: AgentRunSnapshot): ChatAgentLiveRunUi {
+    private fun liveRunOf(
+        snapshot: AgentRunSnapshot,
+        toolKeys: Map<String, String>
+    ): ChatAgentLiveRunUi {
         val steps = snapshot.steps
             .sortedBy { it.index }
             .map { step ->
@@ -56,7 +70,9 @@ class RoomAgentLiveRunLoader(
                     sequence = step.index.toLong(),
                     type = step.kind.name,
                     summary = stepStatusLine(step.status.name, step.index),
-                    atMillis = step.startedAtMillis
+                    atMillis = step.startedAtMillis,
+                    // The human half: "读取文件" instead of a bare step number.
+                    title = AgentStepTitle.of(toolKeys[step.stepId], step.kind.name)
                 )
             }
         val waitingOnUser = snapshot.activeQuestion != null || snapshot.pendingApproval != null

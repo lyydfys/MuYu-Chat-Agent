@@ -22,7 +22,15 @@ class RoomAgentWorkspaceQueries(
     private val stepDao: AgentStepDao,
     private val approvalDao: AgentApprovalDao,
     private val questionDao: AgentQuestionDao,
-    private val artifactDao: AgentArtifactDao
+    private val artifactDao: AgentArtifactDao,
+    /**
+     * Tool key per step, for the live card's one-line "what is it doing".
+     *
+     * Null by default so every existing construction site (including tests) keeps compiling and
+     * simply reports no tool key; the live card then falls back to the step kind instead of
+     * printing an invented tool name.
+     */
+    private val invocationDao: AgentInvocationDao? = null
 ) : AgentWorkspaceQueries {
     override fun observeTasks(query: AgentTaskQuery): Flow<AgentTaskPage> {
         require(query.limit in 1..AgentDataLimits.MAX_TASK_PAGE_LIMIT) {
@@ -77,8 +85,21 @@ class RoomAgentWorkspaceQueries(
             }
         }.filterNotNull()
 
-    override fun observeEvents(runId: String, afterSequence: Long, limit: Int): Flow<AgentEventPage> {
-        require(afterSequence >= 0L) { "afterSequence must not be negative" }
+    /**
+     * Tool key for each of this run's steps, keyed by `stepId`.
+     *
+     * One query per call, on the live-card poll path only. The card needs "which tool is running"
+     * to say something a person understands; the step row itself carries no tool key, and reading
+     * the frozen arguments payload would be far more expensive for a line that only needs the
+     * verb. Returns an empty map when no invocation DAO was supplied.
+     */
+    suspend fun toolKeysByStep(runId: String): Map<String, String> {
+        val dao = invocationDao ?: return emptyMap()
+        return dao.listByRun(runId, AgentDataLimits.MAX_STEP_PAGE_LIMIT)
+            .associate { it.stepId to it.toolKey }
+    }
+
+    override fun observeEvents(runId: String, afterSequence: Long, limit: Int): Flow<AgentEventPage> {        require(afterSequence >= 0L) { "afterSequence must not be negative" }
         require(limit in 1..AgentDataLimits.MAX_EVENT_PAGE_LIMIT) {
             "event page limit must be in 1..${AgentDataLimits.MAX_EVENT_PAGE_LIMIT}"
         }

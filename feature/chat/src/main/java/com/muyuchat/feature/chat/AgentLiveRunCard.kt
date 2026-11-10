@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -52,6 +53,18 @@ internal fun AgentLiveRunCard(
 ) {
     var expanded by remember(run.runId) { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
+
+    // Read once in the composable scope: the counter carries a format argument, and the toggle label
+    // depends on `expanded`, so picking a single resource id here keeps both out of the `Text`
+    // argument list and out of the `clickable` lambda.
+    val stepCountLabel = stringResource(R.string.agent_live_run_card_step_count, run.stepCount)
+    val detailsToggleLabel = stringResource(
+        if (expanded) {
+            R.string.agent_live_run_card_hide_details
+        } else {
+            R.string.agent_live_run_card_show_details
+        }
+    )
 
     // One infinite transition for the whole card rather than per-dot: the dot is the only animated
     // element, and a single driver keeps the card cheap while it is on screen for a long run.
@@ -96,13 +109,13 @@ internal fun AgentLiveRunCard(
             )
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Text(
-                text = "${run.stepCount} 步",
+                text = stepCountLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (run.recentSteps.isNotEmpty()) {
                 Text(
-                    text = if (expanded) "收起" else "详情",
+                    text = detailsToggleLabel,
                     modifier = Modifier
                         .clickable { expanded = !expanded }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
@@ -114,9 +127,14 @@ internal fun AgentLiveRunCard(
 
         // The newest step is always visible: with the card collapsed this is the single line that
         // tells the user the run is moving rather than repeating one long tool call.
+        //
+        // The title leads and the journal's own line follows it, because the two say different
+        // things: "读取文件" is what is happening, "第 2 步已完成" is how far along it got. Showing
+        // only the counter — which is what this card did first — reads as an unlabelled progress
+        // bar, and the user cannot tell a file read from a tap on a real phone.
         run.recentSteps.lastOrNull()?.let { step ->
             Text(
-                text = step.summary,
+                text = step.headline(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -127,14 +145,15 @@ internal fun AgentLiveRunCard(
                 run.recentSteps.forEach { step ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = step.type,
+                            text = step.title.ifBlank { step.type },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium,
+                            color = accent
                         )
                         Text(
                             text = step.summary,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -142,3 +161,12 @@ internal fun AgentLiveRunCard(
         }
     }
 }
+
+/**
+ * One line for a step: the human title, then the journal's own status when they differ.
+ *
+ * Falls back to the summary alone when no title could be derived, so an unknown tool still shows
+ * something instead of an empty row.
+ */
+private fun ChatAgentStepUi.headline(): String =
+    if (title.isBlank() || title == summary) summary else "$title · $summary"

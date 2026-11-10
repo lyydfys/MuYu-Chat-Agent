@@ -25,7 +25,17 @@ data class ChatAgentStepUi(
     val type: String,
     /** One short line: what happened. Already bounded by the journal's 4 KiB event summary cap. */
     val summary: String,
-    val atMillis: Long
+    val atMillis: Long,
+    /**
+     * What this step is doing, in words a person would use ("读取文件", "启动应用").
+     *
+     * Separate from [summary] on purpose. [summary] is the journal's own line and is often a
+     * model-facing token (`第 2 步已完成` or a JSON fragment); this is the human half, derived from
+     * the tool key the way IRIDIS' `StepTitle` does it. Defaulted to blank so every existing fixture
+     * and loader keeps compiling, and so a caller with no tool key shows the summary alone rather
+     * than an invented title.
+     */
+    val title: String = ""
 )
 
 /** A finished agent turn's expandable detail: its step timeline, newest last. */
