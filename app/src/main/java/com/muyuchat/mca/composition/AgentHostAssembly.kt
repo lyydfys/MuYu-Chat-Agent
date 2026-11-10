@@ -486,10 +486,11 @@ internal class AgentHostAssembly(
             // native runner may ignore coroutine cancellation and keep its lease while STOPPING.
             stopLiveModelAttempts = { runId -> localModelPort.stopRun(runId) },
             runObserver = { run ->
-                // The agent drives the phone, so MCA is in the background for most of a run: this is
-                // the only surface that stays visible while another app is in front.
-                agentRunStatusNotifier.update(run)
                 val outcome = agentRunProcessGuard.update(run)
+                // After the guard, not before: when a run stops being self-propelling the guard
+                // releases the foreground service, and that release removes the notification this
+                // writes into. Writing first would be erased on the same state change.
+                agentRunStatusNotifier.update(run)
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can
                     // retry once foreground admission is available again.
