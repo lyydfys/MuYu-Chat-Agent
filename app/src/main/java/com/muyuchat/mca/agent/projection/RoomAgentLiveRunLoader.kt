@@ -79,6 +79,10 @@ class RoomAgentLiveRunLoader(
         return ChatAgentLiveRunUi(
             runId = snapshot.run.runId,
             statusLabel = liveStatusLabel(snapshot, waitingOnUser),
+            // The typed reason already existed on the run; nothing published it, so every stop read
+            // as an unexplained "已暂停". BUDGET_LIMIT in particular looks like a failure but is a
+            // limit the user can raise or work around.
+            reasonLabel = AgentStopReasonText.of(snapshot.run.reason.name),
             stepCount = steps.size,
             recentSteps = steps.takeLast(RECENT_STEPS),
             running = !waitingOnUser

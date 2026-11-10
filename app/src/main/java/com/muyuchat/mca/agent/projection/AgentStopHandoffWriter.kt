@@ -55,6 +55,18 @@ internal object AgentStopHandoffWriter {
     private const val NONE = "无"
 
     /**
+     * Pause reasons a "继续" reply can actually resume.
+     *
+     * A user stop and a foreground restriction are recoverable by acting; a spent budget or a
+     * protocol error is not, and telling the user to say "继续" there would be false.
+     */
+    private val RESUMABLE = setOf(
+        com.muyuchat.core.agent.contract.AgentPauseReason.USER_REQUESTED,
+        com.muyuchat.core.agent.contract.AgentPauseReason.FOREGROUND_SERVICE_UNAVAILABLE,
+        com.muyuchat.core.agent.contract.AgentPauseReason.RESOURCE_BUSY
+    )
+
+    /**
      * Returns the handoff message for a paused [run], or `null` when nothing may be written.
      *
      * Rejects, in order, each for its own reason:
@@ -98,11 +110,22 @@ internal object AgentStopHandoffWriter {
             append(" 步 / 调用 ")
             append(toolCalls)
             append(" 次工具。")
+            // The typed reason was always on the run and never surfaced: a PAUSED run was described
+            // to the user as if they had pressed stop, even when the runtime paused it for
+            // BUDGET_LIMIT or MODEL_PROTOCOL_ERROR. That is exactly what made a failed task read as
+            // "打开 QQ 永远是失败的，也看不到具体原因".
+            AgentStopReasonText.of(run.reason.name).takeIf { it.isNotBlank() }?.let {
+                append("原因：")
+                append(it)
+                append("。")
+            }
             append("看到 ")
             append(sawWhat)
             append("；还差 ")
             append(leftToDo)
-            append("。说「继续」我可以接着做。")
+            // "说继续" is true only when the pause is resumable. A budget or protocol pause cannot be
+            // continued by asking again, so promising it would send the user into a dead end.
+            append(if (run.reason in RESUMABLE) "。说「继续」我可以接着做。" else "。")
         }.take(MAX_RENDERED_CHARS)
 
         return ChatMessage(

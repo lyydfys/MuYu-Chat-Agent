@@ -12,6 +12,7 @@ import com.muyuchat.core.agent.contract.AgentModelProgressSink
 import com.muyuchat.core.agent.contract.AgentModelRequest
 import com.muyuchat.core.agent.contract.AgentModelResult
 import com.muyuchat.core.agent.contract.AgentPauseReason
+
 import com.muyuchat.core.agent.contract.AgentRetryability
 import com.muyuchat.core.agent.contract.AgentRun
 import com.muyuchat.core.agent.contract.AgentTask
@@ -43,6 +44,8 @@ import com.muyuchat.core.agent.runtime.protocol.toExecutionMessage
 import com.muyuchat.core.agent.runtime.protocol.AgentProtocolErrorCodes
 import com.muyuchat.core.agent.runtime.protocol.StrictAgentJsonCodec
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 
 /**
  * Deterministic PROMPTED_V1 step coordinator.
@@ -436,8 +439,39 @@ class AgentPromptedLoopCoordinator(
                     tools = catalog.snapshot()
                 )
                 val modelStartedAt = clock.nowMillis()
+                // Bound the call itself, not only the elapsed time afterwards.
+                //
+                // `budgetPolicy.chargeModelAttempt` + `checkModelWallTime` below can only run once
+                // `infer` returns. A provider that never answers (a socket that stops responding,
+                // a suspended DNS lookup) therefore never reaches them: the run stays RUNNING on a
+                // `model.attempt_started` event that has no successor, and every later turn queues
+                // behind the single owner slot. That is the exact wedge a user described as
+                // "打开 QQ 永远是失败的" — observed on device as seq stopping at
+                // `model.attempt_started` with no follow-up event.
+                val modelTimeoutMillis = currentRun.budget.modelWallTimeMillis
                 val modelResult = try {
-                    modelPort.infer(request, progress)
+                    withTimeout(modelTimeoutMillis) { modelPort.infer(request, progress) }
+                } catch (timeout: TimeoutCancellationException) {
+                    return pause(
+                        currentRun,
+                        entries,
+                        stepIndex,
+                        repairs,
+                        spent,
+                        AgentBudgetDecision.Exceeded(
+                            kind = AgentBudgetKind.MODEL_WALL_TIME,
+                            error = AgentError(
+                                code = AgentErrorCodes.BUDGET_TIME_LIMIT,
+                                category = AgentErrorCategory.RESOURCE,
+                                retryability = AgentRetryability.AFTER_USER_ACTION,
+                                safeMessage = "模型超过 ${modelTimeoutMillis}ms 没有响应，任务已暂停。",
+                                correlationId = currentRun.runId,
+                                causeRef = "model_wall_timeout",
+                                possibleSideEffects = false
+                            ),
+                            pauseReason = AgentPauseReason.BUDGET_LIMIT
+                        )
+                    )
                 } finally {
                     attemptRegistry.clear(currentRun.runId)
                 }

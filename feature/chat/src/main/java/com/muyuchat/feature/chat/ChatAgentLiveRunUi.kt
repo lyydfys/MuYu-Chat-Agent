@@ -20,6 +20,14 @@ data class ChatAgentLiveRunUi(
     val runId: String,
     /** One short line: "正在执行" / "等待你答复" / "等待授权" / ... Already localised by the app. */
     val statusLabel: String,
+    /**
+     * Why the run is in this state, when the runtime knows and the user can act on it.
+     *
+     * Empty means "nothing to explain" — a run that is simply working has no reason line. This
+     * exists because "Agent 已暂停" alone left a user unable to tell a stop they caused from a
+     * failure they could fix; the runtime already carried the typed reason and nothing published it.
+     */
+    val reasonLabel: String = "",
     /** Steps the run has recorded so far. The counter is the cheapest "it is alive" signal. */
     val stepCount: Int,
     /** Newest steps, oldest first, for the expanded view. Bounded by the loader. */

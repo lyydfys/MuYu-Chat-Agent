@@ -2,11 +2,13 @@ package com.muyuchat.mca.agent.projection
 
 import com.muyuchat.core.agent.contract.AgentEvent
 import com.muyuchat.core.agent.contract.AgentEventTypes
+import com.muyuchat.core.agent.contract.AgentPauseReason
 import com.muyuchat.core.agent.contract.AgentRun
 import com.muyuchat.core.agent.contract.AgentRunState
 import com.muyuchat.core.engine.AgentTurnTrace
 import com.muyuchat.core.engine.Role
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,8 +39,14 @@ class AgentStopHandoffWriterTest {
         summary = summary
     )
 
-    private fun run(state: AgentRunState): AgentRun =
-        com.muyuchat.mca.agent.data.AgentTestFixtures.run(runId = RUN_ID, state = state)
+    private fun run(
+        state: AgentRunState,
+        reason: AgentPauseReason = AgentPauseReason.NONE
+    ): AgentRun = com.muyuchat.mca.agent.data.AgentTestFixtures.run(
+        runId = RUN_ID,
+        state = state,
+        reason = reason
+    )
 
     private val busyEvents = listOf(
         event(type = AgentEventTypes.MODEL_ATTEMPT_SETTLED, summary = "我先看看工作区", sequence = 1L),
@@ -49,7 +57,10 @@ class AgentStopHandoffWriterTest {
     @Test
     fun `a paused run produces a visible handoff`() {
         val message = AgentStopHandoffWriter.messageFor(
-            run = run(AgentRunState.PAUSED),
+            // A user stop is the reason that actually offers "继续"; the fixture default (NONE) is
+            // not a state a real PAUSED run can be in, and asking to continue a spent budget would
+            // be a promise the runtime cannot keep.
+            run = run(AgentRunState.PAUSED, AgentPauseReason.USER_REQUESTED),
             events = busyEvents,
             chatSessionId = SESSION_ID,
             createdAtMillis = 3_000L
@@ -62,6 +73,21 @@ class AgentStopHandoffWriterTest {
         assertTrue("must say how many tools: $text", text.contains("1 次工具"))
         assertTrue("must offer the continue affordance: $text", text.contains("继续"))
         assertTrue("must stay one short line, was ${text.length}", text.length <= 200)
+    }
+
+    @Test
+    fun `a budget pause explains itself and does not promise a continue that cannot work`() {
+        val message = AgentStopHandoffWriter.messageFor(
+            run = run(AgentRunState.PAUSED, AgentPauseReason.BUDGET_LIMIT),
+            events = busyEvents,
+            chatSessionId = SESSION_ID
+        )
+        requireNotNull(message)
+        val text = message.content
+        // The reason was always on the run and never shown: a task that ran out of budget read as
+        // an unexplained stop, which is the reported "永远是 agent 已暂停，看不到原因".
+        assertTrue("must name the cause: $text", text.contains("上限"))
+        assertFalse("must not offer a resume that cannot work: $text", text.contains("继续"))
     }
 
     @Test

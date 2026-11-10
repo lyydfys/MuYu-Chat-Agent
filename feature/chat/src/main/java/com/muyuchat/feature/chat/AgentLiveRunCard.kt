@@ -125,6 +125,17 @@ internal fun AgentLiveRunCard(
             }
         }
 
+        // The reason leads when there is one: a stopped run whose cause is hidden is what made a
+        // user report "打开 QQ 永远失败，也看不到具体原因". It sits in the error colour so it does
+        // not read as another progress line.
+        if (run.reasonLabel.isNotBlank()) {
+            Text(
+                text = run.reasonLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
         // The newest step is always visible: with the card collapsed this is the single line that
         // tells the user the run is moving rather than repeating one long tool call.
         //
