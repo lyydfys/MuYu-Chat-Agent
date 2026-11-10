@@ -658,10 +658,20 @@ internal class AgentHostAssembly(
         val selfPropelling =
             run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING ||
                 run.state == com.muyuchat.core.agent.contract.AgentRunState.QUEUED
+        // Only the run that owns the capsule may take it down.
+        //
+        // `runObserver` fires for *every* committed run, so a superseded or earlier run reaching a
+        // terminal state used to hide the capsule while the current run was still working — verified
+        // by a stack trace showing this exact `else` branch during a live RUNNING run. Tracking the
+        // shown run id makes the hide decision belong to the same run that showed it.
         if (!selfPropelling) {
-            controller.hideAgentOverlay()
+            if (overlayRunId == null || overlayRunId == run.runId) {
+                overlayRunId = null
+                controller.hideAgentOverlay()
+            }
             return
         }
+        overlayRunId = run.runId
         controller.showAgentOverlay(
             headline = AGENT_OVERLAY_HEADLINE,
             detail = com.muyuchat.mca.agent.projection.AgentStopReasonText
@@ -670,6 +680,9 @@ internal class AgentHostAssembly(
             stop = { agentOwnerScope.launch { requestOverlayStop(run) } }
         )
     }
+
+    /** The run the capsule currently belongs to; null when nothing is showing. */
+    private var overlayRunId: String? = null
 
     /**
      * The capsule's stop button.
