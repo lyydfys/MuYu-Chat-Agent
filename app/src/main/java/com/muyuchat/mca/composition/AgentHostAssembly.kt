@@ -656,9 +656,14 @@ internal class AgentHostAssembly(
         }.getOrNull() ?: return
         // No accessibility binding means no overlay window; the in-app card still covers it.
         if (!controller.isRunning) return
+        // Only a run that is actually executing gets a capsule.
+        //
+        // `QUEUED` used to count as self-propelling too, which produced a capsule that flashed for
+        // ~200 ms and vanished: a run created at 05:18 sat in QUEUED with zero events, so it showed
+        // and was hidden again on the next observer tick. Queue time is not progress, and a capsule
+        // that appears before any work happens teaches the user to distrust it.
         val selfPropelling =
-            run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING ||
-                run.state == com.muyuchat.core.agent.contract.AgentRunState.QUEUED
+            run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING
         // Only the run that owns the capsule may take it down.
         //
         // `runObserver` fires for *every* committed run, so a superseded or earlier run reaching a
