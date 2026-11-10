@@ -62,53 +62,86 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
      */
     fun show(headline: String, detail: String = "", stop: () -> Unit) {
         onStop = stop
-        main.post {
-            val existing = root
-            if (existing != null) {
-                applyText(headline, detail)
-                return@post
-            }
-            val wm = service.getSystemService(WindowManager::class.java) ?: return@post
-            val card = buildCard()
-            val container = FrameLayout(service).apply {
-                clipToPadding = false
-                setPadding(dp(10), dp(10), dp(10), dp(14))
-            }
-            container.addView(
-                card,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
-                    dp(42)
-                )
-            )
+        // Run inline when already on the main thread.
+        //
+        // `main.post` never ran the body on device: `show requested` was logged and neither the
+        // success nor the rejected branch ever followed, which means the message was queued on a
+        // handler whose looper was not pumping. Window changes are main-thread work, and every
+        // caller here is already on the main thread, so the post added a hop and lost the call.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            showNow(headline, detail)
+        } else {
+            main.post { showNow(headline, detail) }
+        }
+    }
+
+    private fun showNow(headline: String, detail: String) {
+        val existing = root
+        if (existing != null) {
             applyText(headline, detail)
-            runCatching {
-                wm.addView(container, windowParams())
-            }.onSuccess {
-                root = container
-                // Fade in: appearing instantly over another app reads as a glitch, not as status.
-                card.alpha = 0f
-                card.animate().alpha(1f).setDuration(220L).start()
-            }.onFailure {
-                titleView = null
-                statusView = null
-                dotView = null
-            }
+            return
+        }
+        val wm = service.getSystemService(WindowManager::class.java)
+        if (wm == null) {
+            android.util.Log.w(OVERLAY_TAG, "no WindowManager on the a11y service")
+            return
+        }
+        val card = buildCard()
+        val container = FrameLayout(service).apply {
+            clipToPadding = false
+            setPadding(dp(10), dp(10), dp(10), dp(14))
+        }
+        container.addView(
+            card,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(42))
+        )
+        applyText(headline, detail)
+        runCatching {
+            wm.addView(container, windowParams())
+        }.onSuccess {
+            android.util.Log.w(OVERLAY_TAG, "overlay attached")
+            root = container
+            card.alpha = 0f
+            card.animate().alpha(1f).setDuration(220L).start()
+        }.onFailure { error ->
+            android.util.Log.w(
+                OVERLAY_TAG,
+                "addView rejected: " + (error.message ?: error.javaClass.simpleName)
+            )
+            titleView = null
+            statusView = null
+            dotView = null
         }
     }
 
     /** Updates text only; a no-op when nothing is showing. */
-    fun update(headline: String, detail: String = "") = main.post { applyText(headline, detail) }
+    fun update(headline: String, detail: String = "") = onMainThread { applyText(headline, detail) }
 
-    fun hide() = main.post {
-        val view = root ?: return@post
+    fun hide() = onMainThread { hideNow() }
+
+    private fun hideNow() {
+        val view = root ?: return
         val wm = service.getSystemService(WindowManager::class.java)
         runCatching { wm?.removeView(view) }
+        android.util.Log.w(OVERLAY_TAG, "overlay hidden")
         root = null
         titleView = null
         statusView = null
         dotView = null
         onStop = null
+    }
+
+    /**
+     * Runs [block] on the main thread, inline when already there.
+     *
+     * Same reason as [show]: a queued handler hop lost the call entirely on device.
+     */
+    private inline fun onMainThread(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            main.post { block() }
+        }
     }
 
     /**
@@ -118,8 +151,12 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
      * would flicker, and the capsule's position must stay stable across the agent's turn.
      */
     fun setHiddenForCapture(hidden: Boolean) {
-        main.post {
+        // Must be synchronous: the screenshot is taken immediately after this returns, so a queued
+        // visibility change would capture the capsule at its old state.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             root?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        } else {
+            main.post { root?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE }
         }
     }
 
@@ -242,6 +279,7 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
     ).toInt()
 
     private companion object {
+        const val OVERLAY_TAG = "A11yAgentOverlay"
         const val STOP_LABEL = "停止"
 
         /**
