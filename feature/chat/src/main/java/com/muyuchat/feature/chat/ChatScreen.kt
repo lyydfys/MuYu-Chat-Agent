@@ -169,13 +169,11 @@ fun ChatScreen(
     val onOpenSettings = actions.shell.onOpenSettings
     val onOpenAgent = actions.shell.onOpenAgent
     val onOpenAgentSettings = actions.shell.onOpenAgentSettings
-    val agentTaskLoader = actions.conversation.agentTaskLoader
     val agentTaskActions = actions.shell.agentTaskActions
     val onImportAgentTaskPackage = actions.shell.onImportAgentTaskPackage
     val agentTaskDetail = actions.conversation.agentTaskDetail
     val agentLiveRunLoader = actions.conversation.agentLiveRunLoader
     val agentTraceLoader = actions.conversation.agentTraceLoader
-    val onOpenAgentWorkspace = actions.shell.onOpenAgentWorkspace
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
     val onOpenVideoWorkspace = actions.shell.onOpenVideoWorkspace
     val onOpenApi = actions.shell.onOpenApi
@@ -311,10 +309,9 @@ fun ChatScreen(
     }
     var showQuickStart by rememberSaveable { mutableStateOf(false) }
     var showFileLibrary by rememberSaveable { mutableStateOf(false) }
-    // The agent task list opens in the chat instead of leaving for the workspace tab. The tab still
-    // exists during the migration, so `onOpenAgentWorkspace` remains the fallback when no loader is
-    // wired (see the drawer callback below).
-    var showAgentTasks by rememberSaveable { mutableStateOf(false) }
+    // The standalone task list is gone: agent work is an in-chat mode, and the only list a user
+    // needs is the one the run itself draws into the transcript. Task details still open in place
+    // here, which is why `openAgentTaskId` stays.
     // Which task's detail is open in place of the conversation; null means the chat itself.
     var openAgentTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     // The conversation's in-flight agent run, polled while it exists. A one-second cadence is enough:
@@ -435,18 +432,7 @@ fun ChatScreen(
                     showImages = true
                     scope.launch { drawerState.close() }
                 },
-                onOpenAgentWorkspace = {
-                    // Navigate first, then close the drawer. Closing first can suspend forever
-                    // when the drawer was already dismissed by the same gesture, which left the
-                    // Agent/DSH entries silently doing nothing on a real device.
-                    if (agentTaskLoader !== ChatAgentTaskLoader.Unavailable) {
-                        showAgentTasks = true
-                    } else {
-                        // No loader: keep the previous exit rather than showing an empty page.
-                        onOpenAgentWorkspace()
-                    }
-                    scope.launch { drawerState.close() }
-                },
+                // No agent-workspace exit: history rows are the whole surface of this drawer.
                 onOpenDshWorkspace = {
                     onOpenDshWorkspace()
                     scope.launch { drawerState.close() }
@@ -610,6 +596,8 @@ fun ChatScreen(
                 webSearchResearchModeLabel = state.webSearchResearchModeLabel,
                 webSearchResearchOverridden = state.webSearchResearchOverridden,
                 webSearchProviderLabel = state.webSearchProviderLabel,
+                webSearchIsPublicCheckSource = state.webSearchIsPublicCheckSource,
+                webSearchTriggerMode = state.webSearchTriggerMode,
                 visionCapabilityLabel = state.visionCapabilityLabel,
                 visionCapabilityDetail = state.visionCapabilityDetail,
                 visionCapabilityReady = state.visionCapabilityReady,
@@ -647,22 +635,6 @@ fun ChatScreen(
                 detailHost(detailTaskId) { openAgentTaskId = null }
             }
 
-            if (showAgentTasks) {
-                ChatAgentTaskListPage(
-                    loader = agentTaskLoader,
-                    actions = agentTaskActions.copy(onImport = onImportAgentTaskPackage),
-                    onOpenTask = { taskId ->
-                        showAgentTasks = false
-                        if (agentTaskDetail != null) {
-                            // Opened in place: the user never leaves the conversation for a task
-                            // they started from it.
-                            openAgentTaskId = taskId
-                        } else {
-                            onOpenAgentWorkspace()
-                        }
-                    }
-                )
-            }
 
             state.pendingImageTranslationDraft?.let { draft ->
                 ChatImageTranslationDraftDialog(

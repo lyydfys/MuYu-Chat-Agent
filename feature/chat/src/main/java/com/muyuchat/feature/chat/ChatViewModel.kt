@@ -333,8 +333,6 @@ class ChatViewModel(
     /** The five Agent configuration surfaces; forwarded like every other shell navigation. */
     fun openAgentSettings() = capabilities.shell.onOpenAgentSettings()
 
-    fun openAgentWorkspace() = capabilities.shell.onOpenAgentWorkspace()
-
     fun openDshWorkspace() = capabilities.shell.onOpenDshWorkspace()
 
     fun openVideoWorkspace() = capabilities.shell.onOpenVideoWorkspace()
@@ -389,6 +387,16 @@ class ChatViewModel(
             onSearchContextSummarySources = ::searchContextSummarySources,
             onMessageIntent = capabilities.conversation.onMessageIntent,
             onEditAndResend = ::editAndResend,
+            // Agent surfaces must be forwarded explicitly. This bundle is rebuilt here, so a field
+            // left out silently falls back to its `Unavailable` default on the host's value — which
+            // is exactly how the live-run card, the trace timeline and the question/approval prompts
+            // all became invisible while the code that reads them looked correct.
+            agentTraceLoader = capabilities.conversation.agentTraceLoader,
+            agentInteractionLoader = capabilities.conversation.agentInteractionLoader,
+            onAnswerAgentQuestion = capabilities.conversation.onAnswerAgentQuestion,
+            onResolveAgentApproval = capabilities.conversation.onResolveAgentApproval,
+            agentLiveRunLoader = capabilities.conversation.agentLiveRunLoader,
+            agentTaskDetail = capabilities.conversation.agentTaskDetail,
         ),
         generation = ChatGenerationActions(
             onInputChange = ::changeInput,
@@ -471,7 +479,6 @@ class ChatViewModel(
             onOpenSettings = ::openSettings,
             onOpenAgent = ::openAgent,
             onOpenAgentSettings = ::openAgentSettings,
-            onOpenAgentWorkspace = ::openAgentWorkspace,
             onOpenDshWorkspace = ::openDshWorkspace,
             onOpenVideoWorkspace = ::openVideoWorkspace,
             onOpenApi = ::openApi,

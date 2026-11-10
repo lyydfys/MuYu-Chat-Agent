@@ -12,11 +12,10 @@ class ChatWorkspaceNavigationTest {
         model.screenActions.shell.onOpenDshWorkspace()
         assertEquals(listOf("initial:dsh"), calls)
 
-        model.screenActions.shell.onOpenAgentWorkspace()
         model.screenActions.shell.onOpenAgent()
         model.screenActions.shell.onOpenVideoWorkspace()
         assertEquals(
-            listOf("initial:dsh", "initial:agent", "initial:tuning", "initial:video"),
+            listOf("initial:dsh", "initial:tuning", "initial:video"),
             calls,
         )
     }
@@ -62,7 +61,6 @@ class ChatWorkspaceNavigationTest {
             onOpenRecommendedModels = {},
             onOpenSettings = {},
             onOpenAgent = { calls += "$owner:tuning" },
-            onOpenAgentWorkspace = { calls += "$owner:agent" },
             onOpenDshWorkspace = { calls += "$owner:dsh" },
             onOpenVideoWorkspace = { calls += "$owner:video" },
             onOpenApi = {},

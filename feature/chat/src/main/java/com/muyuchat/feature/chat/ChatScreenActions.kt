@@ -58,7 +58,6 @@ data class ChatConversationActions(
     val onResolveAgentApproval: (runId: String, revision: Long, approvalId: String, allow: Boolean) -> Unit =
         { _, _, _, _ -> },
     /** Lists the agent tasks started from this chat, for the drawer. */
-    val agentTaskLoader: ChatAgentTaskLoader = ChatAgentTaskLoader.Unavailable,
     /**
      * Reports the conversation's in-flight agent run.
      *
@@ -170,14 +169,12 @@ data class ChatShellActions(
     val onOpenPresets: () -> Unit = {},
     /**
      * Opens the five Agent configuration surfaces (MCP / skills / tool packages / memory / workflows)
-     * from the app menu. Separate from [onOpenAgent] (smart tuning) and [onOpenAgentWorkspace]
+     * from the app menu. Separate from [onOpenAgent] (smart tuning)
      * (the task workspace).
      */
     val onOpenAgentSettings: () -> Unit = {},
     val onOpenSettings: () -> Unit,
     val onOpenAgent: () -> Unit,
-    /** Opens the independent Agent workspace; [onOpenAgent] keeps opening smart tuning. */
-    val onOpenAgentWorkspace: () -> Unit = {},
     /** Opens the independent official-DSH workspace; it is a separate mode, not smart tuning. */
     val onOpenDshWorkspace: () -> Unit = {},
     /** Opens the native video workspace below the DSH entry; video runs outlive the page. */

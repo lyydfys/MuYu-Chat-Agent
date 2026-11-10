@@ -157,11 +157,6 @@ internal fun mainChatScreenActions(
             onResolveAgentApproval = { runId, revision, approvalId, allow ->
                 viewModel.submitAgentApprovalDecision(runId, revision, approvalId, allow)
             },
-            // The drawer lists the tasks started from this chat. Paged rather than observed: the list
-            // only has to be right when it is opened.
-            agentTaskLoader = com.muyuchat.mca.agent.projection.RoomAgentTaskLoader(
-                viewModel.agentWorkspacePorts.runtime.queries
-            ),
             // A submitted agent turn is invisible until its summary lands, which reads as a frozen
             // chat. This reports the in-flight run so the transcript can show it working.
             agentLiveRunLoader = com.muyuchat.mca.agent.projection.RoomAgentLiveRunLoader(
@@ -301,7 +296,6 @@ internal fun mainChatScreenActions(
             // The five Agent configuration surfaces get their own tab so the app menu has one
             // row for them, next to 预设管理. Same route, same view model, settingsOnly = true.
             onOpenAgentSettings = { host.onTab(AppTab.AGENT_SETTINGS) },
-            onOpenAgentWorkspace = { host.onTab(AppTab.AGENT_WORKSPACE) },
             onOpenDshWorkspace = { host.onTab(AppTab.DSH_WORKSPACE) },
             onOpenVideoWorkspace = { host.onTab(AppTab.VIDEO_WORKSPACE) },
             onOpenApi = { host.onTab(AppTab.API) },

@@ -8,16 +8,13 @@ enum class AppTab(val title: String) {
     SETTINGS("系统设置"),
 
     /**
-     * Independent Agent workspace (architecture 13.1). Appended last on purpose: no existing enum
-     * ordinal or persistence mapping is renamed or shifted. Chat history tab restore never stores
-     * the ordinal (verified in the navigation evidence), so appending is safe.
-     */
-    AGENT_WORKSPACE("Agent"),
-
-    /**
-     * Independent official DSH mode (proposal agent-dsh-embedded-v1). Appended after
-     * AGENT_WORKSPACE on purpose: no existing enum ordinal, persistence mapping or tab key is
-     * renamed or shifted. DSH keeps its own official kernel, frontend and session data.
+     * Independent official DSH mode (proposal agent-dsh-embedded-v1). DSH keeps its own official
+     * kernel, frontend and session data.
+     *
+     * The former `AGENT_WORKSPACE` entry that used to sit above this one is gone: agent work is an
+     * in-chat mode now, and the standalone page duplicated a capability the conversation owns. No
+     * tab ordinal is persisted (the navigation evidence covers this), so removing the entry shifts
+     * nothing that is stored.
      */
     DSH_WORKSPACE("DSH"),
 
