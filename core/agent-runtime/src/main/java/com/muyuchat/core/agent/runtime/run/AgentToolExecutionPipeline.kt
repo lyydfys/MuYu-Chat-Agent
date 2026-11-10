@@ -1,5 +1,6 @@
 package com.muyuchat.core.agent.runtime.run
 
+import com.muyuchat.core.agent.contract.AgentBudget
 import com.muyuchat.core.agent.contract.AgentErrorCodes
 import com.muyuchat.core.agent.contract.AgentEventTypes
 import com.muyuchat.core.agent.contract.AgentRun
@@ -17,7 +18,9 @@ import com.muyuchat.core.agent.runtime.journal.AgentToolInvocationUpdate
 import com.muyuchat.core.agent.runtime.protocol.StrictAgentJsonCodec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * Execution half of the single tool-invocation pipeline (N03 stage 4).
@@ -66,8 +69,9 @@ class AgentToolExecutionPipeline(
         val began = begin(authorization, run, task, stepIndex, emit, readRun)
         if (began is Begin.Refused) return began.outcome
         val started = began as Begin.Started
+        // The run's own budget, not a constant: a policy may widen or tighten the tool deadline.
         val result = try {
-            invoke(started)
+            invoke(started, run.budget.toolTimeoutMillis)
         } catch (cancelled: CancellationException) {
             settleCancelled(started, started.run, emit)
             throw cancelled
@@ -215,10 +219,46 @@ class AgentToolExecutionPipeline(
      * concurrently; a crash becomes a typed UNKNOWN observation (possible side effects stay visible)
      * and only coroutine cancellation propagates.
      */
-    internal suspend fun invoke(started: Begin.Started): AgentToolResult = try {
-        started.executor.execute(started.command, started.context)
+    /**
+     * Calls the executor, bounded by the task's [AgentBudget.toolTimeoutMillis].
+     *
+     * ## Why a timeout is load-bearing here
+ *
+     * A built-in tool that talks to another Android service (the accessibility engine behind
+     * `device.screen`) can suspend forever: the service is bound when the call starts and never
+     * answers. Without a bound the pipeline stays inside `begin`'s `tool.started` and the run keeps
+     * its `RUNNING` state indefinitely — no `tool.result`, no terminal event, and the journal stops
+     * advancing. On a real device this froze three separate runs mid-step and looked exactly like
+     * "the app is stuck", which is the defect this bound exists to prevent.
+     *
+     * A timeout is reported as `UNKNOWN` rather than `FAILED` on purpose: the tool was invoked, so
+     * whatever it did to the phone before the deadline is not knowable from here. That is the same
+     * honesty rule the crash branch follows, and it routes the run to the review path instead of
+     * silently continuing as if nothing happened.
+     *
+     * `CancellationException` still propagates: a user stop or a superseded run is control flow, not
+     * a tool outcome, and swallowing it would defeat the stop action.
+     */
+    internal suspend fun invoke(
+        started: Begin.Started,
+        timeoutMillis: Long = AgentBudget().toolTimeoutMillis
+    ): AgentToolResult = try {
+        withTimeout(timeoutMillis) {
+            started.executor.execute(started.command, started.context)
+        }
     } catch (cancelled: CancellationException) {
-        throw cancelled
+        // `withTimeout` reports expiry as its own CancellationException subclass; distinguish it so a
+        // normal cancel keeps propagating while a deadline becomes a typed tool outcome.
+        if (cancelled is TimeoutCancellationException) {
+            AgentToolResult(
+                status = AgentToolResultStatus.UNKNOWN,
+                summary = "Tool did not answer within ${timeoutMillis}ms; side effects are unknown.",
+                errorCode = AgentErrorCodes.TOOL_TIMEOUT,
+                possibleSideEffects = true
+            )
+        } else {
+            throw cancelled
+        }
     } catch (_: Throwable) {
         AgentToolResult(
             status = AgentToolResultStatus.UNKNOWN,

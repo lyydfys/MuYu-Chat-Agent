@@ -242,7 +242,13 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
             val gate = Semaphore(MAX_PARALLEL_READ_ONLY_CALLS)
             val tasks = dispatching.map { call ->
                 val invoke: suspend () -> AgentToolResult = {
-                    gate.withPermit { pipeline.invoke(requireNotNull(call.started)) }
+                    // Same deadline as the single-call path: this phase bypasses `execute` and calls
+                    // `invoke` directly, so omitting the budget here would leave a parallel batch
+                    // callable forever with no bound — the exact freeze the timeout exists to stop.
+                    gate.withPermit {
+                        val started = requireNotNull(call.started)
+                        pipeline.invoke(started, started.run.budget.toolTimeoutMillis)
+                    }
                 }
                 if (dispatcher == null) async { invoke() } else async(dispatcher) { invoke() }
             }
