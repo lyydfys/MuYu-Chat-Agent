@@ -662,8 +662,16 @@ internal class AgentHostAssembly(
         // ~200 ms and vanished: a run created at 05:18 sat in QUEUED with zero events, so it showed
         // and was hidden again on the next observer tick. Queue time is not progress, and a capsule
         // that appears before any work happens teaches the user to distrust it.
+        // A capsule means "the phone is being driven right now", which needs two facts: the run is
+        // executing, and it has actually recorded work.
+        //
+        // `lastSequence == 0` is a zombie: on device a run created at 05:48 was still `RUNNING` with
+        // zero events an hour later, and it flashed a capsule that vanished in 230 ms. A run with no
+        // events has done nothing yet, so there is nothing to watch and nothing to take down — it
+        // must not create the capsule at all.
         val selfPropelling =
-            run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING
+            run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING &&
+                run.lastSequence > 0L
         // Only the run that owns the capsule may take it down.
         //
         // `runObserver` fires for *every* committed run, so a superseded or earlier run reaching a
