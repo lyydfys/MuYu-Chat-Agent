@@ -89,6 +89,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -669,6 +670,19 @@ internal class AgentHostAssembly(
         // different run owns, and `null` (nothing active) means there is nothing to take down either.
         if (!selfPropelling) {
             val activeRunId = agentRunProcessGuard.activeStopAction()?.runId
+            // One run finishing must not leave the capsule down while another still holds the
+            // active slot. `runObserver` only fires on commits, so nothing would bring it back:
+            // verified on device as `settling run=X state=SUCCEEDED overlayRunId=X` followed by
+            // `overlay hidden`, while the newest run was still RUNNING at seq=16.
+            if (activeRunId != null && activeRunId != run.runId) {
+                overlayRunId = activeRunId
+                controller.showAgentOverlay(
+                    headline = AGENT_OVERLAY_HEADLINE,
+                    detail = AGENT_OVERLAY_RUNNING,
+                    stop = { agentOwnerScope.launch { requestOverlayStopById(activeRunId) } }
+                )
+                return
+            }
             if (activeRunId == null && overlayRunId == run.runId) {
                 overlayRunId = null
                 controller.hideAgentOverlay()
@@ -687,6 +701,29 @@ internal class AgentHostAssembly(
 
     /** The run the capsule currently belongs to; null when nothing is showing. */
     private var overlayRunId: String? = null
+
+    /**
+     * Stops [runId] from the capsule when only its id is known.
+     *
+     * The revision is read at click time, not captured when the capsule was drawn: a run's revision
+     * advances on every committed step, so a captured one would be stale within seconds and the
+     * owner would reject the cancel. For the viewer this is the difference between a stop button
+     * that works and one that silently does nothing.
+     */
+    private suspend fun requestOverlayStopById(runId: String) {
+        val runtime = agentRuntimeRef ?: return
+        val revision = runCatching { runtime.queries.observeRun(runId).first().run.revision }
+            .getOrNull() ?: return
+        runCatching {
+            runtime.requestCancel(
+                com.muyuchat.core.agent.contract.CancelAgentRun(
+                    commandId = "overlay-stop-" + runId,
+                    runId = runId,
+                    expectedRunRevision = revision
+                )
+            )
+        }
+    }
 
     /**
      * The capsule's stop button.
