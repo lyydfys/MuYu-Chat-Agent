@@ -115,19 +115,38 @@ class DshA11yController private constructor() : A11yEngine {
      * to, and the caller (the chat card) still shows the same information in-app.
      */
     fun showAgentOverlay(headline: String, detail: String, stop: () -> Unit) {
+        // Remembered so a rebind can restore the capsule. Android unbinds and rebinds an
+        // accessibility service routinely (config change, memory pressure, MIUI power policy), and
+        // without this the capsule vanished mid-run while the agent kept working — the exact
+        // "I cannot see what it is doing" state this surface exists to prevent.
+        overlayContent = OverlayContent(headline, detail, stop)
         agentOverlay?.show(headline, detail, stop)
     }
 
     /** Hides the capsule; safe to call when nothing is showing. */
     fun hideAgentOverlay() {
+        overlayContent = null
         agentOverlay?.hide()
     }
+
+    /** Latest capsule content, replayed after a rebind. */
+    private var overlayContent: OverlayContent? = null
+
+    private class OverlayContent(
+        val headline: String,
+        val detail: String,
+        val stop: () -> Unit
+    )
 
     internal fun attach(service: DshA11yService) {
         attached = service
         invalidateTree()
         lastGeometry = null
         touchTracker.releaseAll()
+        // Restore the capsule if a run was showing one when the service was rebound.
+        overlayContent?.let { content ->
+            agentOverlay?.show(content.headline, content.detail, content.stop)
+        }
     }
 
     internal fun detach(service: DshA11yService) {
