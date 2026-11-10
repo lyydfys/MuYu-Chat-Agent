@@ -534,26 +534,6 @@ class AgentRuntimeAssembly(
 
     // ---- K14 task package + delete operations (composition-only transports) ----
 
-    /**
-     * Settles runs that stopped progressing, without the once-per-process gate.
-     *
-     * [reconcileStartup] is deliberately gated: on cold start a worker wake must not race the UI into
-     * re-expiring records that were just settled. That gate makes it unsuitable for a repeating
-     * sweep, so this exposes the same reconciler ungated for the stalled-run watchdog.
-     *
-     * It is safe to repeat because [AgentStartupRecovery] decides per run what recovery applies:
-     * a run parked on a question or an approval keeps its grace, a terminal run is a no-op, and only
-     * a run that can no longer make progress is moved to PAUSED. Nothing here resumes work.
-     */
-    suspend fun reconcileStalledRuns() {
-        AgentStartupRecovery(
-            journal = journal,
-            records = data.recoveryRecords,
-            artifactReconciler = com.muyuchat.mca.agent.platform.AgentArtifactReconciler.Never,
-            parkTokens = data.parkTokens,
-            questionReader = data.runtimeReaders
-        ).reconcile()
-    }
 
     private val packageMaintenance by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         data.createPackageMaintenance(::cancelForDeletion)

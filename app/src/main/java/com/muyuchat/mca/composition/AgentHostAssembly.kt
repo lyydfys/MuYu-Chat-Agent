@@ -128,18 +128,6 @@ internal class AgentHostAssembly(
         SupervisorJob(parentScope.coroutineContext[Job])
     }
 
-    /**
-     * Settles runs that stopped progressing, on a timer instead of only at cold start.
-     *
-     * Class-level rather than local to [runtime]: [reconcileProcessStartup] is what starts it, and
-     * that is a member function which cannot see locals of another function.
-     */
-    private val stalledRunWatchdog by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        com.muyuchat.mca.agent.platform.AgentStalledRunWatchdog(
-            scope = agentOwnerScope,
-            reconcile = { runtime().reconcileStalledRuns() }
-        )
-    }
 
     private val agentOwnerScope: CoroutineScope by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         CoroutineScope(parentScope.coroutineContext + agentOwnerJob)
@@ -647,10 +635,6 @@ internal class AgentHostAssembly(
         if (!rearmed) {
             Log.w(STARTUP_TAG, "schedules are durable but their wakes are not armed")
         }
-        // Cold start settles a wedged run once; without this the same wedge that appears *during* a
-        // session (a tool that never answers) blocks every later turn until the user restarts the
-        // app. On device that looked like the whole Agent feature silently dying.
-        stalledRunWatchdog.start()
     }
 
     /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */
