@@ -57,6 +57,14 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
                     normalized["text"] = AgentArgValue.Text(text)
                 }
 
+                "launch" -> {
+                    // The app name/package is the whole request; without it there is nothing to
+                    // start, and a name longer than the shared text cap is not a real app label.
+                    val target = optionalText(fields, "text", AgentScreenTool.MAX_TEXT_CHARS)
+                        ?: return reject("device.screen launch needs the app name or package id.")
+                    normalized["text"] = AgentArgValue.Text(target)
+                }
+
                 "scroll" -> {
                     val forward = when (val value = fields["forward"]) {
                         null -> true
@@ -75,6 +83,7 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
             "read", "screenshot" -> setOf("action")
             "tap" -> setOf("action", "x", "y", "text")
             "input" -> setOf("action", "text")
+            "launch" -> setOf("action", "text")
             "scroll" -> setOf("action", "forward", "distance")
             else -> setOf("action")
         }
@@ -117,7 +126,8 @@ class AgentScreenArgumentNormalizer : AgentToolArgumentNormalizer {
     private class RejectedField(message: String) : RuntimeException(message)
 
     private companion object {
-        val ACTIONS: Set<String> = setOf("read", "screenshot", "tap", "input", "scroll", "back", "home")
+        val ACTIONS: Set<String> =
+            setOf("read", "screenshot", "tap", "input", "scroll", "back", "home", "launch")
         const val AGENT_MAX_COORDINATE: Long = 100_000L
     }
 }

@@ -401,7 +401,13 @@ internal class AgentHostAssembly(
             // DshA11yController the DSH capability lane uses, so there is exactly one tapper and one
             // typer in the app. Registered unconditionally — with the service disabled every call
             // answers SCREEN_SERVICE_DISABLED instead of silently succeeding.
-            deviceScreenPort = com.muyuchat.mca.agent.tools.AndroidAgentScreenPort(),
+            // The port has no Context of its own; launch is pure PackageManager work, so the host
+            // supplies it here instead of threading an Application through the tool layer.
+            deviceScreenPort = com.muyuchat.mca.agent.tools.AndroidAgentScreenPort(
+                launchApp = { target ->
+                    com.muyuchat.mca.agent.tools.launchAppOnDevice(application, target)
+                }
+            ),
             // `terminal.exec` rides the app-private workspace as its cwd. The sandbox reports
             // isAvailable only after a real probe (workspace writable + a known binary actually runs),
             // so on a device/ABI where that fails the tool stays unregistered instead of advertising
@@ -466,6 +472,7 @@ internal class AgentHostAssembly(
         val chatBindingStore = com.muyuchat.mca.agent.projection.FileAgentTaskChatBindingStore(
             java.io.File(application.filesDir, "agent/chat-bindings")
         )
+        val agentRunStatusNotifier = com.muyuchat.mca.agent.platform.AgentRunStatusNotifier(application)
         AgentRuntimeAssembly(
             data = data,
             modelPort = modelPort,
@@ -479,6 +486,9 @@ internal class AgentHostAssembly(
             // native runner may ignore coroutine cancellation and keep its lease while STOPPING.
             stopLiveModelAttempts = { runId -> localModelPort.stopRun(runId) },
             runObserver = { run ->
+                // The agent drives the phone, so MCA is in the background for most of a run: this is
+                // the only surface that stays visible while another app is in front.
+                agentRunStatusNotifier.update(run)
                 val outcome = agentRunProcessGuard.update(run)
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can

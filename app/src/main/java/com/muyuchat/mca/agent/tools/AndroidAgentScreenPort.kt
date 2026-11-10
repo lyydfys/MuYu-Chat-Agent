@@ -65,7 +65,15 @@ class AndroidAgentScreenPort internal constructor(
      */
     private val encodeImage: (ByteArray) -> String? = { bytes -> encodeScreenshotForModel(bytes) },
     /** Reads the PNG the capture wrote. Returns null when the file is gone or unreadable. */
-    private val readScreenshot: (String) -> ByteArray? = ::readScreenshotBytes
+    private val readScreenshot: (String) -> ByteArray? = ::readScreenshotBytes,
+    /**
+     * Starts another app. A seam for the same reason as [engineProvider]: this class has no Context,
+     * and launching is plain `PackageManager` work that needs no accessibility tree. Defaults to an
+     * honest failure so fixtures stay honest instead of pretending a launch happened.
+     */
+    private val launchApp: (String) -> AgentScreenOutcome = {
+        AgentScreenOutcome.Failed("this host has no app launcher")
+    }
 ) : AgentScreenPort {
 
     override suspend fun act(action: AgentScreenAction): AgentScreenOutcome {
@@ -78,6 +86,7 @@ class AndroidAgentScreenPort internal constructor(
             is AgentScreenAction.Scroll -> scroll(engine, action)
             AgentScreenAction.GlobalBack -> globalAction(engine, A11yCommand.Back, "back")
             AgentScreenAction.GlobalHome -> globalAction(engine, A11yCommand.Home, "home")
+            is AgentScreenAction.LaunchApp -> launchApp(action.target)
             is AgentScreenAction.Rejected -> AgentScreenOutcome.Failed(action.reason)
         }
     }

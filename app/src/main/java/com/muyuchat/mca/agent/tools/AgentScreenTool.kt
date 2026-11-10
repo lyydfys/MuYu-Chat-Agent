@@ -155,6 +155,9 @@ class AgentScreenTool(
 
             "back" -> AgentScreenAction.GlobalBack
             "home" -> AgentScreenAction.GlobalHome
+            // Starting an app is not an accessibility problem: every app publishes a launch intent,
+            // so the model names the app instead of hunting for its icon on a home page.
+            "launch" -> AgentScreenAction.LaunchApp(root.optString("text").trim())
             else -> {
                 if (action.isEmpty()) null else AgentScreenAction.Rejected("unknown action '$action'")
             }
@@ -176,7 +179,7 @@ class AgentScreenTool(
 
         /** What the approval prompt shows. Deliberately covers the tool's whole reach. */
         internal const val DEVICE_SCOPE_SUMMARY: String =
-            "读取或操作当前屏幕（点击、输入、滚动、返回、回到桌面、截图）"
+            "读取或操作当前屏幕（点击、输入、滚动、返回、回到桌面、截图、启动应用）"
 
         /**
          * Largest screenshot `data:` URL this tool will put in a result.
@@ -206,6 +209,7 @@ class AgentScreenTool(
                                 .put("scroll")
                                 .put("back")
                                 .put("home")
+                                .put("launch")
                         )
                     )
                     .put("x", JSONObject().put("type", "integer").put("minimum", 0))
@@ -225,8 +229,10 @@ class AgentScreenTool(
                 "URL, for screens with no readable controls (games, self-drawn UI) — it falls back " +
                 "to the text when the image is unavailable. tap presses a point (x,y) or a " +
                 "control by its text; input types into the focused field; scroll moves a scrollable " +
-                "area; back and home press the system actions. Requires the user to enable the MCA " +
-                "accessibility service. Every action is a real interaction with the phone.",
+                "area; back and home press the system actions; launch starts an app by name or " +
+                "package id via its launch intent (use this instead of looking for a desktop icon). " +
+                "read/tap/input/scroll/back/home need the MCA accessibility service; launch does not. " +
+                "Every action is a real interaction with the phone.",
             schemaJson = SCHEMA_JSON,
             schemaHash = AgentToolJson.sha256Hex(SCHEMA_JSON),
             sideEffect = AgentToolSideEffect.EXTERNAL_SIDE_EFFECT,
@@ -273,6 +279,15 @@ sealed interface AgentScreenAction {
     data class Scroll(val forward: Boolean, val distance: Int) : AgentScreenAction
     data object GlobalBack : AgentScreenAction
     data object GlobalHome : AgentScreenAction
+
+    /**
+     * Starts another app by visible name or package id.
+     *
+     * Resolved through `PackageManager` rather than by finding an icon: on a real device the agent
+     * spent its whole turn budget scrolling home-screen pages for an icon that lived in the app
+     * drawer, and never started the app at all.
+     */
+    data class LaunchApp(val target: String) : AgentScreenAction
     data class Rejected(val reason: String) : AgentScreenAction
 }
 
