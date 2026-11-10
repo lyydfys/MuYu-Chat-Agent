@@ -217,26 +217,71 @@ internal fun AgentRunOwner.promoteNextWaiting() {
 internal fun AgentRunOwner.launchExecution(runId: String, epoch: Long, resume: AgentLoopResume?) {
         active = ActiveExecution(runId, epoch, null)
         val job = scope.launch {
-            val snapshot = journal.readRun(runId) ?: return@launch
-            // A cancel that landed between scheduling and job start must not run the model.
-            if (snapshot.run.state != AgentRunState.RUNNING) return@launch
-            val result = try {
-                executor.execute(snapshot.run, snapshot.task, resume, AgentModelProgressSink { })
-            } catch (cancelled: CancellationException) {
-                return@launch
-            } catch (failure: Throwable) {
-                processor.submit(AgentCommandPriority.CONTROL) {
-                    applyLoopFailure(runId, failure)
-                    AgentCommandResult.Accepted(0L, runId)
+            // Every early exit below has to give the slot back.
+            //
+            // The slot is the owner's single admission token: `schedule()` puts anything else on
+            // a waiting queue that only drains when this slot is released. A bare `return@launch`
+            // therefore did not just skip one run - it wedged every later one. On device that was
+            // a run stuck at `RUNNING / lastSequence = 0` forever while new turns were accepted by
+            // the owner and never executed.
+            var handedBack = false
+            try {
+                val snapshot = journal.readRun(runId)
+                if (snapshot == null) {
+                    handedBack = true
+                    releaseSlotAndPromote(runId)
+                    return@launch
                 }
-                return@launch
-            }
-            processor.submit(AgentCommandPriority.CONTROL) {
-                applyLoopResult(runId, result)
-                AgentCommandResult.Accepted(result.run.revision, runId)
+                // A cancel that landed between scheduling and job start must not run the model.
+                if (snapshot.run.state != AgentRunState.RUNNING) {
+                    handedBack = true
+                    releaseSlotAndPromote(runId)
+                    return@launch
+                }
+                val result = try {
+                    executor.execute(snapshot.run, snapshot.task, resume, AgentModelProgressSink { })
+                } catch (cancelled: CancellationException) {
+                    handedBack = true
+                    releaseSlotAndPromote(runId)
+                    return@launch
+                } catch (failure: Throwable) {
+                    processor.submit(AgentCommandPriority.CONTROL) {
+                        applyLoopFailure(runId, failure)
+                        AgentCommandResult.Accepted(0L, runId)
+                    }
+                    // applyLoopFailure settles the run and releases the slot on its own path.
+                    handedBack = true
+                    return@launch
+                }
+                processor.submit(AgentCommandPriority.CONTROL) {
+                    applyLoopResult(runId, result)
+                    AgentCommandResult.Accepted(result.run.revision, runId)
+                }
+                handedBack = true
+            } finally {
+                // Belt and braces: an unexpected throw must not leave the slot held either.
+                if (!handedBack) runCatching { releaseSlotAndPromote(runId) }
             }
         }
         active = active?.copy(job = job)
+    }
+
+    /**
+     * Gives the admission slot back and lets the next queued run start.
+     *
+     * Releases only when the slot still belongs to [runId], so a late exit from a superseded
+     * execution cannot steal the slot from the run that legitimately holds it now.
+     */
+    internal suspend fun AgentRunOwner.releaseSlotAndPromote(runId: String) {
+        if (activeRunIdValue != runId && active?.runId != runId) return
+        // A run that is stopping keeps the slot on purpose: its native/foreground settlement is the
+        // only thing allowed to release it (`AgentRunStopSettlementTest` pins this contract). The
+        // slot exists to stop a second execution starting beside one that is still winding down.
+        val state = runCatching { journal.readRun(runId)?.run?.state }.getOrNull()
+        if (state == AgentRunState.STOPPING || state == AgentRunState.PAUSING) return
+        active = null
+        activeRunIdValue = null
+        promoteNextWaiting()
     }
 
 internal suspend fun AgentRunOwner.settlePause(runId: String) {
