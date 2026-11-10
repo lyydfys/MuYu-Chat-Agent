@@ -1,4 +1,4 @@
-﻿package com.muyuchat.core.dsh.a11y.android
+package com.muyuchat.core.dsh.a11y.android
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -94,6 +94,35 @@ class DshA11yController private constructor() : A11yEngine {
     /** Convenience for the app composition root; equivalent to wrapping this engine. */
     fun routes(): DshCapabilityRouteTable = DshA11yCapabilityRoutes(this).routeTable()
 
+    /**
+     * The floating status capsule shown while an agent task drives the phone.
+     *
+     * Owned here rather than in the app because the capsule must be hidden around screenshots, and
+     * every screenshot goes through [dispatch] below. Hosting it anywhere else would mean the model
+     * could observe a bar describing itself.
+     */
+    private val agentOverlay: A11yAgentOverlay?
+        get() = attached?.let { service ->
+            overlayRef ?: A11yAgentOverlay(service).also { overlayRef = it }
+        }
+
+    private var overlayRef: A11yAgentOverlay? = null
+
+    /**
+     * Shows or refreshes the agent capsule over whatever app is in front.
+     *
+     * A no-op when the accessibility service is not bound: without it there is no window to attach
+     * to, and the caller (the chat card) still shows the same information in-app.
+     */
+    fun showAgentOverlay(headline: String, detail: String, stop: () -> Unit) {
+        agentOverlay?.show(headline, detail, stop)
+    }
+
+    /** Hides the capsule; safe to call when nothing is showing. */
+    fun hideAgentOverlay() {
+        agentOverlay?.hide()
+    }
+
     internal fun attach(service: DshA11yService) {
         attached = service
         invalidateTree()
@@ -103,6 +132,10 @@ class DshA11yController private constructor() : A11yEngine {
 
     internal fun detach(service: DshA11yService) {
         if (attached !== service) return
+        // The window belongs to this service: leaving it registered across an unbind would leak a
+        // view into a dead WindowManager.
+        overlayRef?.hide()
+        overlayRef = null
         attached = null
         invalidateTree()
         lastGeometry = null
@@ -171,13 +204,22 @@ class DshA11yController private constructor() : A11yEngine {
             is A11yCommand.Tap -> tap(service, command, geometry)
             is A11yCommand.Input -> input(service, command)
             is A11yCommand.Scroll -> scroll(service, command)
-            is A11yCommand.Screenshot -> DshA11yScreenshotCapture.capture(
-                service = service,
-                displayId = command.displayId,
-                grid = command.grid,
-                geometry = geometry,
-                mainHandler = mainHandler
-            )
+            is A11yCommand.Screenshot -> {
+                // The capsule must not be part of the model's own observation: a bar describing
+                // what the agent is doing would appear in the screenshot it reasons about.
+                agentOverlay?.setHiddenForCapture(true)
+                try {
+                    DshA11yScreenshotCapture.capture(
+                        service = service,
+                        displayId = command.displayId,
+                        grid = command.grid,
+                        geometry = geometry,
+                        mainHandler = mainHandler
+                    )
+                } finally {
+                    agentOverlay?.setHiddenForCapture(false)
+                }
+            }
 
             is A11yCommand.Swipe -> executeOps(
                 service,

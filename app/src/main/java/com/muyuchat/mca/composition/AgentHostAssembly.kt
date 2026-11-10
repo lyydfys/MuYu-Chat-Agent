@@ -492,6 +492,7 @@ internal class AgentHostAssembly(
                 // releases the foreground service, and that release removes the notification this
                 // writes into. Writing first would be erased on the same state change.
                 agentRunStatusNotifier.update(run)
+                updateAgentOverlay(run)
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can
                     // retry once foreground admission is available again.
@@ -637,8 +638,57 @@ internal class AgentHostAssembly(
         }
     }
 
-    /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */
-    fun close() {
+    /**
+     * Keeps the floating capsule in step with the run.
+     *
+     * This is the only surface that stays visible while the agent drives *another* app, which is
+     * most of a real task: the chat card and even the notification shade sit behind whatever the
+     * agent opened. The capsule mirrors the same status and reason the card shows, so a user
+     * watching the phone sees the run working over QQ instead of an app that looks hijacked.
+     *
+     * Hidden the moment the run stops being self-propelling: a stopped run already explains
+     * itself in the transcript and the notification, and a floating bar left behind is litter.
+     */
+    private fun updateAgentOverlay(run: com.muyuchat.core.agent.contract.AgentRun) {
+        val controller = runCatching {
+            com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
+        }.getOrNull() ?: return
+        // No accessibility binding means no overlay window; the in-app card still covers it.
+        if (!controller.isRunning) return
+        val selfPropelling =
+            run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING ||
+                run.state == com.muyuchat.core.agent.contract.AgentRunState.QUEUED
+        if (!selfPropelling) {
+            controller.hideAgentOverlay()
+            return
+        }
+        controller.showAgentOverlay(
+            headline = AGENT_OVERLAY_HEADLINE,
+            detail = com.muyuchat.mca.agent.projection.AgentStopReasonText
+                .of(run.reason.name)
+                .ifBlank { AGENT_OVERLAY_RUNNING },
+            stop = { agentOwnerScope.launch { requestOverlayStop(run) } }
+        )
+    }
+
+    /**
+     * The capsule's stop button.
+     *
+     * Goes through the same cancel command the notification action uses, so stopping from over
+     * another app behaves exactly like stopping from the shade.
+     */
+    private suspend fun requestOverlayStop(run: com.muyuchat.core.agent.contract.AgentRun) {
+        runCatching {
+            agentRuntimeRef?.requestCancel(
+                com.muyuchat.core.agent.contract.CancelAgentRun(
+                    commandId = "overlay-stop-" + run.runId,
+                    runId = run.runId,
+                    expectedRunRevision = run.revision
+                )
+            )
+        }
+    }
+    /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */    fun close() {
         synchronized(this) {
             agentPackageServiceRef = null
             agentSkillAdminRef = null
@@ -733,6 +783,13 @@ internal class AgentHostAssembly(
             protocolMode = com.muyuchat.core.agent.contract.AgentProtocolMode.PROMPTED_V1,
             modelDisplayName = profile.modelId
         )
+    }
+
+
+    private companion object {
+        /** Deliberately generic: the capsule floats over other apps and cannot leak the goal. */
+        const val AGENT_OVERLAY_HEADLINE = "MCA Agent"
+        const val AGENT_OVERLAY_RUNNING = "正在执行"
     }
 
 }
