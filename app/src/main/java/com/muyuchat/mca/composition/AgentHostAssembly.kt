@@ -745,17 +745,15 @@ internal class AgentHostAssembly(
      * another app behaves exactly like stopping from the shade.
      */
     private suspend fun requestOverlayStop(run: com.muyuchat.core.agent.contract.AgentRun) {
-        runCatching {
-            agentRuntimeRef?.requestCancel(
-                com.muyuchat.core.agent.contract.CancelAgentRun(
-                    commandId = "overlay-stop-" + run.runId,
-                    runId = run.runId,
-                    expectedRunRevision = run.revision
-                )
-            )
-        }
+        // Read the revision at click time, never the one captured when the capsule was drawn.
+        //
+        // The run's revision advances on every committed step, and a user takes seconds to reach
+        // for the button. Reusing the observed revision therefore makes the owner reject the cancel
+        // as stale, which on device looks exactly like "the stop button does nothing".
+        requestOverlayStopById(run.runId)
     }
-    /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */    fun close() {
+    /** Rejects new Agent work, settles in-flight records and cancels the owner scope. */
+    fun close() {
         synchronized(this) {
             agentPackageServiceRef = null
             agentSkillAdminRef = null
