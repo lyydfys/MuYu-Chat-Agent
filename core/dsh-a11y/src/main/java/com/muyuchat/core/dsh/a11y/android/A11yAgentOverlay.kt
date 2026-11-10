@@ -51,8 +51,10 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
     private var dotView: View? = null
     private var onStop: (() -> Unit)? = null
 
-    /** True when the capsule is currently on screen. */
     fun isShowing(): Boolean = root != null
+
+    /** True when the window is attached but hidden for a capture. */
+    fun isHiddenForCapture(): Boolean = root?.visibility == View.INVISIBLE
 
     /**
      * Shows or updates the capsule.

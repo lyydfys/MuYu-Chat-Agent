@@ -661,11 +661,15 @@ internal class AgentHostAssembly(
         // Only the run that owns the capsule may take it down.
         //
         // `runObserver` fires for *every* committed run, so a superseded or earlier run reaching a
-        // terminal state used to hide the capsule while the current run was still working — verified
-        // by a stack trace showing this exact `else` branch during a live RUNNING run. Tracking the
-        // shown run id makes the hide decision belong to the same run that showed it.
+        // terminal state hid the capsule while the current run was still working — confirmed by a
+        // stack trace showing this exact branch during a live RUNNING run.
+        //
+        // The guard asks the process guard which run actually holds the active slot, rather than
+        // comparing remembered ids: a settling foreign run must never take down a capsule that a
+        // different run owns, and `null` (nothing active) means there is nothing to take down either.
         if (!selfPropelling) {
-            if (overlayRunId == null || overlayRunId == run.runId) {
+            val activeRunId = agentRunProcessGuard.activeStopAction()?.runId
+            if (activeRunId == null && overlayRunId == run.runId) {
                 overlayRunId = null
                 controller.hideAgentOverlay()
             }
