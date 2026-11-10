@@ -192,27 +192,36 @@ internal fun MainViewModel.importAgentTaskPackage(
 }
 
 /**
- * The agent run each conversation most recently started, so the transcript can show it working.
+ * The agent run the chat most recently started, so the transcript can show it working.
  *
- * In-memory on purpose: it only has to bridge "submitted" to "summary landed" inside one process.
- * After a restart the finished summary is written back by the journal anyway, and a run that was
- * interrupted is reported by the task list.
+ * ## Why a single slot rather than a per-conversation map
+ *
+ * The first version keyed this by chat session id, which is the value the send path knows
+ * (`activeChatSessionId`). The transcript polls with the value *it* knows
+ * (`ChatUiState.activeConversationId`). Those are usually equal, but not always — a first message in
+ * a fresh conversation has no stored id yet — and a mismatch made this lookup silently return null,
+ * so the card never appeared and the chat looked frozen while the agent was in fact working.
+ *
+ * The runtime also serializes agent runs behind one owner slot, so at most one can be live. A single
+ * volatile reference is therefore both simpler and immune to the key mismatch. The parameter is kept
+ * on the accessors so callers and the loader signature stay unchanged.
  */
-private val liveAgentRuns = java.util.concurrent.ConcurrentHashMap<String, String>()
+private val liveAgentRun = java.util.concurrent.atomic.AtomicReference<String?>(null)
 
-/** Records that [runId] is now the conversation's in-flight agent turn. */
-internal fun MainViewModel.noteAgentRunStarted(chatSessionId: String?, runId: String?) {
-    if (chatSessionId.isNullOrBlank() || runId.isNullOrBlank()) return
-    liveAgentRuns[chatSessionId] = runId
+/** Records that [runId] is now the in-flight agent turn. */
+internal fun MainViewModel.noteAgentRunStarted(runId: String?) {
+    if (runId.isNullOrBlank()) return
+    liveAgentRun.set(runId)
 }
 
-/** The in-flight run for one conversation, or null when nothing is running there. */
-internal fun MainViewModel.liveAgentRunFor(chatSessionId: String): String? =
-    liveAgentRuns[chatSessionId]
+/** The in-flight run, or null when nothing is running. */
+@Suppress("UNUSED_PARAMETER")
+internal fun MainViewModel.liveAgentRunFor(chatSessionId: String): String? = liveAgentRun.get()
 
 /** Forgets a run once it settled; the finished summary takes over the transcript. */
+@Suppress("UNUSED_PARAMETER")
 internal fun MainViewModel.forgetAgentRun(chatSessionId: String) {
-    liveAgentRuns.remove(chatSessionId)
+    liveAgentRun.set(null)
 }
 
 fun MainViewModel.selectTab(tab: AppTab) {

@@ -151,8 +151,10 @@ internal class ChatWorkflowCoordinator(
                     )
                 )
                 // Recorded before the message is persisted so the transcript starts showing the run
-                // on the same frame the user's turn appears.
-                viewModel.noteAgentRunStarted(state.activeChatSessionId, submission.runId)
+                // on the same frame the user's turn appears. Not keyed by session: the transcript
+                // polls with its own notion of the active conversation, and a key mismatch there is
+                // exactly what kept the card from ever rendering.
+                viewModel.noteAgentRunStarted(submission.runId)
                 val failure = submission.failure
                 if (failure != null) {
                     viewModel.showStatus(failure)

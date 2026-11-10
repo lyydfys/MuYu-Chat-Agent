@@ -31,10 +31,10 @@ class RoomAgentLiveRunLoader(
 ) : ChatAgentLiveRunLoader {
 
     override suspend fun load(chatSessionId: String): ChatAgentLiveRunUi? {
-        if (chatSessionId.isBlank()) return null
-        // The send path records the run it just started. Recovering the run from the task table was
-        // the alternative, but the task selection is not exposed as a service and a second instance
-        // of the file-backed chat binding would carry its own cache.
+        // No session guard: the caller's conversation id can legitimately be empty (a first message
+        // in an unsaved conversation), and refusing here is what kept the card from ever appearing.
+        // What the run is, is decided by [runIdFor]; the argument is passed through only so the
+        // settled callback can hand it back.
         val runId = runIdFor(chatSessionId) ?: return null
         val snapshot = runCatching { queries.observeRun(runId).first() }.getOrNull() ?: return null
 

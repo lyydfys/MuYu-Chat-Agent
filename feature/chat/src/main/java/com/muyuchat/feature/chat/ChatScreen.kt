@@ -322,8 +322,10 @@ fun ChatScreen(
     // database read per frame for no visible gain.
     var agentLiveRun by remember { mutableStateOf<ChatAgentLiveRunUi?>(null) }
     LaunchedEffect(state.activeConversationId, agentLiveRunLoader) {
-        val sessionId = state.activeConversationId
-        if (sessionId == null || agentLiveRunLoader === ChatAgentLiveRunLoader.Unavailable) {
+        // An empty key is fine: the loader resolves the run from the app's own bookkeeping, not from
+        // the conversation id, so a first message in an unsaved conversation still shows the card.
+        val sessionId = state.activeConversationId.orEmpty()
+        if (agentLiveRunLoader === ChatAgentLiveRunLoader.Unavailable) {
             agentLiveRun = null
             return@LaunchedEffect
         }
