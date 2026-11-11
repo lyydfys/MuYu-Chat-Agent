@@ -1,7 +1,24 @@
 package com.muyuchat.feature.agent.workspace.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.McaButton
+import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceSurface
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
@@ -50,42 +67,123 @@ fun AgentSettingsContent(
         AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> AgentWorkspaceSurface.MCP
         else -> state.surface
     }
-    when (requested) {
-        AgentWorkspaceSurface.MCP -> AgentMcpScreen(
-            state = state.mcp,
+    Column(modifier = modifier.fillMaxSize()) {
+        // Without this row the settings entry could only ever show MCP: all five screens exist and
+        // each one is complete, but nothing inside them navigates to a sibling, so 技能 / 工具包 /
+        // 记忆 / 工作流 were reachable only from the (now removed) workspace tab. A user opening
+        // "Agent 配置" therefore saw MCP forever — which reads as four missing pages, not as a
+        // missing switcher.
+        AgentSettingsSurfaceTabs(
+            current = requested,
             actions = actions,
-            modifier = modifier
+            state = state
         )
+        Box(Modifier.weight(1f)) {
+            when (requested) {
+                AgentWorkspaceSurface.MCP -> AgentMcpScreen(
+                    state = state.mcp,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AgentWorkspaceSurface.SKILLS -> AgentSkillsScreen(
-            state = state.skills,
-            actions = actions,
-            modifier = modifier
-        )
+                AgentWorkspaceSurface.SKILLS -> AgentSkillsScreen(
+                    state = state.skills,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AgentWorkspaceSurface.TOOL_PACKAGES -> AgentToolPackagesScreen(
-            state = state.settings.toolPackages,
-            actions = actions,
-            modifier = modifier
-        )
+                AgentWorkspaceSurface.TOOL_PACKAGES -> AgentToolPackagesScreen(
+                    state = state.settings.toolPackages,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AgentWorkspaceSurface.MEMORY -> AgentMemoryScreen(
-            state = state.settings.memory,
-            actions = actions,
-            modifier = modifier
-        )
+                AgentWorkspaceSurface.MEMORY -> AgentMemoryScreen(
+                    state = state.settings.memory,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AgentWorkspaceSurface.WORKFLOWS -> AgentWorkflowsScreen(
-            state = state.settings.workflows,
-            launch = state.settings.workflowLaunch,
-            schedule = state.settings.workflowSchedule,
-            actions = actions,
-            modifier = modifier
-        )
+                AgentWorkspaceSurface.WORKFLOWS -> AgentWorkflowsScreen(
+                    state = state.settings.workflows,
+                    launch = state.settings.workflowLaunch,
+                    schedule = state.settings.workflowSchedule,
+                    actions = actions,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        // Unreachable: HOME/DETAIL were mapped to MCP above. Kept so the `when` stays exhaustive
-        // when a new surface is added.
-        AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> Unit
+                // Unreachable: HOME/DETAIL were mapped to MCP above. Kept so the `when` stays
+                // exhaustive when a new surface is added.
+                AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * The five-way switcher at the top of the settings surface.
+ *
+ * Only opens: closing an individual settings screen is the caller's back affordance, and leaving it
+ * to the tabs would let two screens be "open" at once, since `surface` is a single projection of
+ * five independent `visible` flags.
+ */
+@Composable
+private fun AgentSettingsSurfaceTabs(
+    current: AgentWorkspaceSurface,
+    actions: AgentWorkspaceActions,
+    state: AgentWorkspaceUiState
+) {
+    val entries = listOf(
+        AgentWorkspaceSurface.MCP to "MCP",
+        AgentWorkspaceSurface.SKILLS to "技能",
+        AgentWorkspaceSurface.TOOL_PACKAGES to "工具包",
+        AgentWorkspaceSurface.MEMORY to "记忆",
+        AgentWorkspaceSurface.WORKFLOWS to "工作流"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        entries.forEach { (surface, label) ->
+            val selected = surface == current
+            McaButton(
+                style = if (selected) McaButtonStyle.Primary else McaButtonStyle.Outlined,
+                shape = ButtonDefaults.textShape,
+                onClick = {
+                    // Close every other settings surface first, then open the chosen one.
+                    //
+                    // `state.surface` is a projection of five independent `visible` flags resolved
+                    // by a fixed priority (MCP > SKILLS > TOOL_PACKAGES > MEMORY > WORKFLOWS). Opening
+                    // a tab without closing the others therefore does nothing visible: the higher
+                    // priority surface keeps winning. On device exactly that happened — tapping 工具包
+                    // / 记忆 / 工作流 left the SKILLS content in place, while tapping MCP appeared to
+                    // work only because MCP is the highest-priority surface anyway.
+                    if (surface != AgentWorkspaceSurface.MCP) actions.onCloseMcp()
+                    if (surface != AgentWorkspaceSurface.SKILLS) actions.onCloseSkills()
+                    if (surface != AgentWorkspaceSurface.TOOL_PACKAGES) {
+                        actions.settings.onCloseToolPackages()
+                    }
+                    if (surface != AgentWorkspaceSurface.MEMORY) actions.settings.onCloseMemory()
+                    if (surface != AgentWorkspaceSurface.WORKFLOWS) actions.settings.onCloseWorkflows()
+                    when (surface) {
+                        AgentWorkspaceSurface.MCP -> actions.onOpenMcp()
+                        AgentWorkspaceSurface.SKILLS -> actions.onOpenSkills()
+                        AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onOpenToolPackages()
+                        AgentWorkspaceSurface.MEMORY -> actions.settings.onOpenMemory()
+                        AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onOpenWorkflows()
+                        else -> Unit
+                    }
+                },
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("agent-settings-tab-" + surface.name)
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
