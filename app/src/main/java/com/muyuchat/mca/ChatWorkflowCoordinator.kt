@@ -45,7 +45,10 @@ internal class ChatWorkflowCoordinator(
         expectedTarget: ChatMessageIdentity? = null
     ): Boolean {
         val state = store.state.value
-        if (rejectWhileConversationMutationInProgress()) return false
+        if (rejectWhileConversationMutationInProgress()) {
+            android.util.Log.w("MCA-SEND", "rejected: conversation mutation in progress")
+            return false
+        }
         if (expectedTarget != null) {
             val targetIndex = expectedTarget.resolveIndex(state.messages, state.activeChatSessionId)
             val lastAssistant = state.messages.indexOfLast { it.role == Role.ASSISTANT }
@@ -114,19 +117,47 @@ internal class ChatWorkflowCoordinator(
 
     fun sendMessage(viewModel: MainViewModel): Boolean {
         val state = store.current
-        if (rejectWhileConversationMutationInProgress()) return false
+        android.util.Log.w(
+            "MCA-SEND",
+            "entered: agentMode=" + state.agentModeEnabled +
+                " isGenerating=" + state.isGenerating
+        )
+        if (rejectWhileConversationMutationInProgress()) {
+            android.util.Log.w("MCA-SEND", "rejected: conversation mutation in progress")
+            return false
+        }
         if (viewModel.assistantImageContinuationCoordinator.hasUnresolvedAssistantImageToolTurn(state.activeChatSessionId)) {
+            android.util.Log.w("MCA-SEND", "rejected: unresolved assistant image tool turn")
             showStatus("请先确认、取消或等待上一张角色请求的图片完成。")
             return false
         }
         val preparedInput = viewModel.prepareChatInput(state)
-        if ((preparedInput.text.isBlank() && preparedInput.imageAttachments.isEmpty()) || state.isGenerating) return false
+        if ((preparedInput.text.isBlank() && preparedInput.imageAttachments.isEmpty()) ||
+            state.isGenerating
+        ) {
+            android.util.Log.w(
+                "MCA-SEND",
+                "rejected: blank=" + preparedInput.text.isBlank() +
+                    " images=" + preparedInput.imageAttachments.size +
+                    " isGenerating=" + state.isGenerating
+            )
+            return false
+        }
         // Agent mode turns this send into an agent task instead of a model call. An image-bearing turn
         // stays on the model path rather than silently dropping its attachments, because images are not
         // part of the agent contract.
         if (state.agentModeEnabled && preparedInput.imageAttachments.isEmpty()) {
             viewModel.viewModelScope.launch {
+                // Everything from the send tap to this line is "resolve the agent model binding".
+                // Measured because the first on-screen feedback took ~19s while the run row already
+                // reported RUNNING with seq=0 — i.e. the delay sits *before* the first event.
+                val sendTappedAt = System.currentTimeMillis()
                 val choices = viewModel.agentWorkspacePorts.modelCatalog.observeModelChoices().first()
+                android.util.Log.w(
+                    "MCA-SEND",
+                    "model choices resolved after " +
+                        (System.currentTimeMillis() - sendTappedAt) + "ms, choices=" + choices.size
+                )
                 val binding = com.muyuchat.mca.agent.inference.ChatAgentModelBinding.resolve(
                     choices = choices,
                     selectedCloudChatModelId = state.selectedCloudChatModelId
@@ -154,6 +185,11 @@ internal class ChatWorkflowCoordinator(
                 // on the same frame the user's turn appears. Not keyed by session: the transcript
                 // polls with its own notion of the active conversation, and a key mismatch there is
                 // exactly what kept the card from ever rendering.
+                android.util.Log.w(
+                    "MCA-SEND",
+                    "startRun returned after " + (System.currentTimeMillis() - sendTappedAt) +
+                        "ms, runId=" + (submission.runId ?: "<null>")
+                )
                 viewModel.noteAgentRunStarted(submission.runId)
                 val failure = submission.failure
                 if (failure != null) {
