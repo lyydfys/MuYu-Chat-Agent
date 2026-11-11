@@ -20,6 +20,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -243,22 +246,46 @@ class AgentToolExecutionPipeline(
         started: Begin.Started,
         timeoutMillis: Long = AgentBudget().toolTimeoutMillis
     ): AgentToolResult = try {
-        withTimeout(timeoutMillis) {
-            started.executor.execute(started.command, started.context)
+        // A deadline that holds even when the tool cannot be cancelled.
+        //
+        // `withTimeout` alone is cooperative: it asks the tool's coroutine to stop and waits for it
+        // to reach a suspension point. A tool that blocks *without ever suspending* — on device the
+        // accessibility dump, a synchronous `getRootInActiveWindow()` IPC on the main thread —
+        // never reaches one, so the timeout fired into the void: the run stayed at `tool.started`
+        // with no `tool.result`, and because that run held the owner's single admission slot, every
+        // later turn queued behind it. From the user's side the whole app looked frozen.
+        //
+        // Racing the work against a plain `delay` in a sibling coroutine makes the deadline win on
+        // time rather than on the tool's willingness to cooperate. The abandoned call keeps running
+        // on its own dispatcher; the run moves on with UNKNOWN side effects, which is the honest
+        // answer for a tool that was cut off mid-flight.
+        coroutineScope {
+            val work = async { started.executor.execute(started.command, started.context) }
+            val timer = async {
+                kotlinx.coroutines.delay(timeoutMillis)
+                true
+            }
+            val timedOut = kotlinx.coroutines.selects.select<Boolean> {
+                work.onAwait { false }
+                timer.onAwait { it }
+            }
+            if (!timedOut) {
+                work.await()
+            } else {
+                work.cancel()
+                AgentToolResult(
+                    status = AgentToolResultStatus.UNKNOWN,
+                    summary = "Tool did not answer within ${timeoutMillis}ms; side effects are unknown.",
+                    errorCode = AgentErrorCodes.TOOL_TIMEOUT,
+                    possibleSideEffects = true
+                )
+            }
         }
     } catch (cancelled: CancellationException) {
-        // `withTimeout` reports expiry as its own CancellationException subclass; distinguish it so a
-        // normal cancel keeps propagating while a deadline becomes a typed tool outcome.
-        if (cancelled is TimeoutCancellationException) {
-            AgentToolResult(
-                status = AgentToolResultStatus.UNKNOWN,
-                summary = "Tool did not answer within ${timeoutMillis}ms; side effects are unknown.",
-                errorCode = AgentErrorCodes.TOOL_TIMEOUT,
-                possibleSideEffects = true
-            )
-        } else {
-            throw cancelled
-        }
+        // A user stop or a superseded run is control flow, not a tool outcome: rethrow so the owner
+        // settles the run as cancelled instead of reporting a completed tool result. The deadline is
+        // handled by the race above, not by catching this exception type.
+        throw cancelled
     } catch (_: Throwable) {
         AgentToolResult(
             status = AgentToolResultStatus.UNKNOWN,
