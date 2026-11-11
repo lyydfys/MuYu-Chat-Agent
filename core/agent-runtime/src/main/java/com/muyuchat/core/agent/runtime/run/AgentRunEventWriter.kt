@@ -77,7 +77,16 @@ private val EVENT_CODEC =
 class AgentRunEventWriter(
     private val journal: AgentJournal,
     private val clock: AgentMonotonicClock,
-    private val ids: AgentIdGenerator
+    private val ids: AgentIdGenerator,
+    /**
+     * Wall-clock source for the event's `createdAtMillis`.
+     *
+     * An audit event's timestamp is a date: it is stored, replayed into transcripts, and compared
+     * against other runs' events across process restarts. [clock] is monotonic — its origin is
+     * arbitrary (boot, on Android) — so using it here wrote ~10-days-after-1970 values into every
+     * `agent_events` row and broke any ordering that spanned a reboot.
+     */
+    private val dateClock: AgentDateClock = AgentSystemDateClock
 ) : AgentRunEventSink {
 
     override suspend fun append(
@@ -91,7 +100,7 @@ class AgentRunEventWriter(
             runId = run.runId,
             sequence = run.lastSequence + 1L,
             type = type,
-            createdAtMillis = clock.nowMillis(),
+            createdAtMillis = dateClock.nowMillis(),
             causationId = causationId,
             summary = summary
         )
