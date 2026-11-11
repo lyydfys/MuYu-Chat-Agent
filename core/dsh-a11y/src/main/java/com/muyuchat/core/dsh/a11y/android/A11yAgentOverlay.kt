@@ -270,8 +270,19 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply {
-        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        // Anchored to the top-right corner, not centred.
+        //
+        // The capsule is WRAP_CONTENT, so a centred window moves its own left edge whenever the
+        // line lengths change ("正在执行" vs "已达上限"). That made the stop button's x position
+        // unpredictable from outside: on device a tap at a coordinate measured from one frame
+        // produced no CancelAgentRun command at all (the command ledger stayed empty), because the
+        // chip had shifted between the measurement and the tap. With END gravity plus a fixed
+        // margin, the chip's centre is a function of screen width only.
+        gravity = Gravity.TOP or Gravity.END
         y = dp(22)
+        // WindowManager.LayoutParams has no margin fields; with END gravity a negative x moves the
+        // window inboard by that many pixels.
+        x = -dp(12)
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(
