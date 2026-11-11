@@ -89,6 +89,23 @@ class AgentStepWatchdog(
     fun activeStepCount(): Int = synchronized(lock) { startedAtMillis.size }
 
     /**
+     * Forgets every registered step.
+     *
+     * The coordinator owns one watchdog for its whole lifetime while runs come and go, and a run can
+     * exit without closing its open steps: a pause, a cancel, an exception, or an early
+     * `return@launch`. Those entries survive into the next run, and because "overdue" is decided by
+     * the *highest* open index, a stale high index from the previous run made every new run look
+     * overdue from its very first iteration. On device that surfaced as a run that emitted one
+     * `tool.catalog_resolved` event and then paused with `BUDGET_LIMIT` — with a budget that was
+     * completely unspent — which reads to the user as "agent 已暂停" for no visible reason.
+     */
+    fun forgetAll() {
+        synchronized(lock) {
+            startedAtMillis.clear()
+        }
+    }
+
+    /**
      * Overdue test that survives a non-monotonic clock.
      *
      * A backward jump makes `now - startedAt` negative, which is never treated as an expiry. The

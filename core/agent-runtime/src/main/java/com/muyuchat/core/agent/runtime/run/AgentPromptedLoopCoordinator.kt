@@ -104,6 +104,11 @@ class AgentPromptedLoopCoordinator(
             return executeInternal(run, task, resume, progress)
         } finally {
             releaseRunCatalog(catalogProvider, run)
+            // One watchdog serves every run this coordinator executes, and a run can exit leaving
+            // steps registered (pause, cancel, exception). Stale entries from a finished run then
+            // make the next run look overdue before it does any work: on device that was a single
+            // `tool.catalog_resolved` followed by `PAUSED / BUDGET_LIMIT` with an untouched budget.
+            stepWatchdog.forgetAll()
         }
     }
 

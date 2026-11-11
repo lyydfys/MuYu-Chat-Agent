@@ -201,6 +201,29 @@ class AgentStepWatchdogTest {
         assertEquals(overdue.sorted(), overdue)
     }
 
+    /**
+     * One watchdog serves many runs, so a run that exits without closing its steps must not poison
+     * the next one. `isCurrentStepOverdue` keys off the highest open index, which made a leftover
+     * high index report the *new* run as overdue before it did any work — on device that was one
+     * `tool.catalog_resolved` event followed by a `BUDGET_LIMIT` pause with a budget entirely
+     * unspent.
+     */
+    @Test
+    fun `a stale step from a previous run makes the next run look overdue until forgotten`() {
+        val watchdog = watchdog()
+        // Previous run reached step 4 and exited without closing it.
+        watchdog.onStepStarted(0)
+        watchdog.onStepStarted(4)
+        clock.advance(200_000L)
+        assertTrue("the leftover high index is overdue", watchdog.isCurrentStepOverdue())
+
+        watchdog.forgetAll()
+        clock.advance(0L)
+        assertEquals("nothing is registered after a reset", 0, watchdog.activeStepCount())
+        assertFalse("a fresh run cannot be overdue", watchdog.isCurrentStepOverdue())
+        assertTrue(watchdog.timedOutSteps().isEmpty())
+    }
+
     /** Deterministic clock that may also be rewound, unlike the shared manual clock. */
     private class ManualClock(startMillis: Long) {
         private val current = AtomicLong(startMillis)
