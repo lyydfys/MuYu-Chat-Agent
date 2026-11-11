@@ -43,12 +43,24 @@ class RoomAgentLiveRunLoader(
         // in an unsaved conversation), and refusing here is what kept the card from ever appearing.
         // What the run is, is decided by [runIdFor]; the argument is passed through only so the
         // settled callback can hand it back.
-        val runId = runIdFor(chatSessionId) ?: return null
-        val snapshot = runCatching { queries.observeRun(runId).first() }.getOrNull() ?: return null
+        val runId = runIdFor(chatSessionId)
+        if (runId == null) {
+            // The card never rendering is the difference between "the agent is working" and "the
+            // chat is frozen", so the two failure branches say which one happened rather than
+            // returning null silently. Android logging is allowed here: this class lives in `app`.
+            android.util.Log.w("MCA-LIVE", "no live run id for session='" + chatSessionId + "'")
+            return null
+        }
+        val snapshot = runCatching { queries.observeRun(runId).first() }.getOrNull()
+        if (snapshot == null) {
+            android.util.Log.w("MCA-LIVE", "run " + runId + " has no readable snapshot")
+            return null
+        }
 
         // A settled run is not "live": the finished summary is written back into the conversation by
         // the journal, and showing both would duplicate the turn.
         if (snapshot.run.state.isTerminal) {
+            android.util.Log.w("MCA-LIVE", "run " + runId + " is terminal: " + snapshot.run.state)
             onSettled(chatSessionId)
             return null
         }
