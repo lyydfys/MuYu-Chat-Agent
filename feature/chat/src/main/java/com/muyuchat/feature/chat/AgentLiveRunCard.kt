@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,20 @@ internal fun AgentLiveRunCard(
 ) {
     var expanded by remember(run.runId) { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
+
+    // The card's own clock, independent of the loader's state emissions.
+    //
+    // Compose skips a recomposition when the new state is `equals` to the stored one. During a quiet
+    // stretch every poll returns the same `ChatAgentLiveRunUi`, so without this ticker the elapsed
+    // line below would never appear or advance. Restarted per run so a different run never inherits
+    // the previous card's clock.
+    var nowMillis by remember(run.runId) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(run.runId, run.running) {
+        while (run.running) {
+            nowMillis = System.currentTimeMillis()
+            kotlinx.coroutines.delay(QUIET_TICK_MILLIS)
+        }
+    }
 
     // Read once in the composable scope: the counter carries a format argument, and the toggle label
     // depends on `expanded`, so picking a single resource id here keeps both out of the `Text`
@@ -158,7 +173,14 @@ internal fun AgentLiveRunCard(
         // that has wedged, and that is the exact ambiguity users reported as "仿佛卡死". This line is
         // deliberately quiet below a threshold: an agent that takes twenty seconds per step is
         // normal, and flashing a warning for it would train the user to ignore the warning.
-        val quietLabel = run.quietForLabel()
+        //
+        // The elapsed value is derived from a ticking `nowMillis` rather than computed once: the
+        // loader only emits a new state when the run's own fields change, so during a quiet stretch
+        // every poll returns a `ChatAgentLiveRunUi` that is `equals` to the last one — Compose
+        // stores it as unchanged and never recomposes, which left this line permanently absent. A
+        // clock inside the card is what makes "quiet for 3 minutes" appear at three minutes rather
+        // than only when some other field happens to move.
+        val quietLabel = run.quietForLabel(nowMillis)
         if (quietLabel.isNotBlank()) {
             Text(
                 text = quietLabel,
@@ -199,18 +221,18 @@ private fun ChatAgentStepUi.headline(): String =
     if (title.isBlank() || title == summary) summary else "$title · $summary"
 
 /**
- * "· 已 20 秒没有新动静", or empty when the run is fresh enough that saying so would be noise.
+ * "已 20 秒没有新动静", or empty when the run is fresh enough that saying so would be noise.
  *
  * Only for a still-running card: a paused or settling run explains itself through `reasonLabel`, and
  * an elapsed counter on top of that would be a second, contradictory story.
  *
- * Thresholds are coarse on purpose. The card cannot poll a clock; it re-renders when the loader
- * produces a new state, so the number is a snapshot, not a ticking timer. Rounded buckets keep that
- * honest — "20 秒" that stays 20 seconds for a while beats a value that implies live precision.
+ * [nowMillis] is supplied by the caller's own ticker rather than read here, so the value can advance
+ * while the run's own fields are unchanged. Rounded buckets keep it honest: a per-frame exact
+ * millisecond count would imply live precision the card does not have.
  */
-private fun ChatAgentLiveRunUi.quietForLabel(): String {
+private fun ChatAgentLiveRunUi.quietForLabel(nowMillis: Long): String {
     if (!running || lastActivityAtMillis <= 0L) return ""
-    val quietMillis = System.currentTimeMillis() - lastActivityAtMillis
+    val quietMillis = nowMillis - lastActivityAtMillis
     if (quietMillis < QUIET_NOTICE_MILLIS) return ""
     val seconds = quietMillis / 1_000L
     return when {
@@ -222,3 +244,6 @@ private fun ChatAgentLiveRunUi.quietForLabel(): String {
 
 /** Below this, a quiet run is normal pace rather than something worth reporting. */
 private const val QUIET_NOTICE_MILLIS: Long = 20_000L
+
+/** How often the card re-derives the elapsed line while a run is live. */
+private const val QUIET_TICK_MILLIS: Long = 5_000L
