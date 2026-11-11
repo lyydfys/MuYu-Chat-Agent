@@ -42,7 +42,7 @@ internal suspend fun AgentRunOwner.recordParkToken(
             invocationId = invocationId,
             questionId = questionId,
             transcriptJson = AgentParkTranscriptCodec.encode(transcript),
-            createdAtMillis = dateClock.nowMillis()
+            createdAtMillis = clock.nowMillis()
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -220,7 +220,7 @@ private suspend fun AgentRunOwner.pauseLostResume(
         state = AgentRunState.PAUSED,
         reason = reason,
         revision = run.revision + 1,
-        updatedAtMillis = dateClock.nowMillis()
+        updatedAtMillis = clock.nowMillis()
     )
     val committed = try {
         journal.commit(

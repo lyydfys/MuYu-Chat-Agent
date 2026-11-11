@@ -108,18 +108,7 @@ class AgentRunOwner(
      * keeps harnesses that own no database on the historical in-memory park contract.
      */
     internal val parkTokens: AgentParkTokenStore = NoAgentParkTokenStore,
-    internal val stopJoinTimeoutMillis: Long = DEFAULT_STOP_JOIN_TIMEOUT_MILLIS,
-    /**
-     * Wall-clock source for the run/task **date** fields only.
-     *
-     * [clock] is monotonic — immune to time changes, correct for budgets, deadlines and leases — but
-     * its origin is arbitrary (boot, on Android). Writing that into `createdAtMillis` stored dates
-     * ~10 days after 1970: the notification shade showed 1970, and a run created before a reboot
-     * sorted *after* one created following it. Stored dates get wall time; durations do not.
-     *
-     * Declared last, with a default, so it never shifts a positional argument at existing call sites.
-     */
-    internal val dateClock: AgentDateClock = AgentSystemDateClock
+    internal val stopJoinTimeoutMillis: Long = DEFAULT_STOP_JOIN_TIMEOUT_MILLIS
 ) {
     init {
         require(stopJoinTimeoutMillis > 0L) { "stopJoinTimeoutMillis must be positive" }

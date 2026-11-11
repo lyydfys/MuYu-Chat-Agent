@@ -175,7 +175,7 @@ private suspend fun AgentRunOwner.failClosedPendingResume(run: AgentRun, pending
                 state = AgentRunState.PAUSED,
                 reason = pending.failClosedReason,
                 revision = run.revision + 1,
-                updatedAtMillis = dateClock.nowMillis()
+                updatedAtMillis = clock.nowMillis()
             )
             try {
                 journal.commit(
@@ -373,7 +373,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.PAUSED,
                     reason = result.reason,
                     revision = current.revision + 1,
-                    updatedAtMillis = dateClock.nowMillis(),
+                    updatedAtMillis = clock.nowMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, paused, AgentDisplayStatus.PAUSED)
@@ -387,7 +387,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.NEEDS_REVIEW,
                     reason = AgentPauseReason.UNKNOWN,
                     revision = current.revision + 1,
-                    updatedAtMillis = dateClock.nowMillis(),
+                    updatedAtMillis = clock.nowMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, review, AgentDisplayStatus.NEEDS_REVIEW)
@@ -400,7 +400,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.FAILED,
                     reason = AgentPauseReason.NONE,
                     revision = current.revision + 1,
-                    updatedAtMillis = dateClock.nowMillis(),
+                    updatedAtMillis = clock.nowMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, failed, AgentDisplayStatus.FAILED)
@@ -413,7 +413,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                         state = AgentRunState.INTERRUPTED,
                         reason = AgentPauseReason.INTERRUPTED,
                         revision = current.revision + 1,
-                        updatedAtMillis = dateClock.nowMillis(),
+                        updatedAtMillis = clock.nowMillis(),
                         spentBudget = result.run.spentBudget
                     )
                     commitOrRelease(runId, interrupted, AgentDisplayStatus.INTERRUPTED)
@@ -435,7 +435,7 @@ internal suspend fun AgentRunOwner.completeRun(
             state = AgentRunState.SUCCEEDED,
             reason = AgentPauseReason.NONE,
             revision = current.revision + 1,
-            updatedAtMillis = dateClock.nowMillis(),
+            updatedAtMillis = clock.nowMillis(),
             spentBudget = result.run.spentBudget
         )
         commitOrRelease(
@@ -598,7 +598,7 @@ private suspend fun AgentRunOwner.failApprovalWait(
         state = AgentRunState.FAILED,
         reason = AgentPauseReason.NONE,
         revision = current.revision + 1,
-        updatedAtMillis = dateClock.nowMillis()
+        updatedAtMillis = clock.nowMillis()
     )
     try {
         journal.commit(
@@ -661,7 +661,7 @@ internal suspend fun AgentRunOwner.appendTerminalEventIfNeeded(
             runId = updated.runId,
             sequence = snapshot.run.lastSequence + 1,
             type = AgentEventTypes.RUN_TERMINAL,
-            createdAtMillis = dateClock.nowMillis(),
+            createdAtMillis = clock.nowMillis(),
             summary = if (display == AgentDisplayStatus.SUCCEEDED) {
                 boundedTerminalSummary(terminalSummary) ?: display.name
             } else {
@@ -705,7 +705,7 @@ internal suspend fun AgentRunOwner.applyLoopFailure(runId: String, failure: Thro
             state = AgentRunState.FAILED,
             reason = AgentPauseReason.NONE,
             revision = current.revision + 1,
-            updatedAtMillis = dateClock.nowMillis()
+            updatedAtMillis = clock.nowMillis()
         )
         try {
             journal.commit(

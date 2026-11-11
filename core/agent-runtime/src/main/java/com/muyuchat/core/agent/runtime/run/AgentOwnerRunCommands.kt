@@ -62,8 +62,7 @@ import kotlinx.coroutines.launch
 internal suspend fun AgentRunOwner.createTaskLocked(command: CreateAgentTask): AgentCommandResult {
         val fingerprint = fingerprintCreate(command)
         replay(command.commandId, fingerprint)?.let { return it }
-        // Date field: wall clock, not the monotonic one. See AgentRunOwner.dateClock.
-        val now = dateClock.nowMillis()
+        val now = clock.nowMillis()
         val task = AgentTask(
             taskId = ids.nextId("task"),
             workspaceId = ids.nextId("ws"),
@@ -97,10 +96,7 @@ internal suspend fun AgentRunOwner.startRunLocked(command: StartAgentRun): Agent
         }
         capacityRejection()?.let { return it }
         val spec = specProvider.specFor(task)
-        // A run's birth is a date, not an instant on a monotonic timeline: this value is stored,
-        // shown in the notification shade and sorted across restarts. `clock` here would write
-        // "milliseconds since boot" and land the row ~10 days after 1970.
-        val now = dateClock.nowMillis()
+        val now = clock.nowMillis()
         val run = AgentRun(
             runId = ids.nextId("run"),
             taskId = task.taskId,
