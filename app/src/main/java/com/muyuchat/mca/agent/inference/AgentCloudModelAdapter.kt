@@ -417,6 +417,17 @@ internal class OpenAiResponsesBoundedTransport(
             )
         )
         onCall(AgentCloudCallHandle { call.cancel() })
+        // Coroutine cancellation must actually stop the socket.
+        //
+        // `call.execute()` is a blocking call on Dispatchers.IO: cancelling the surrounding coroutine
+        // does not interrupt it, it only marks the job cancelled and returns once the socket gives up.
+        // The idle timeout eventually unblocks the read, but a provider that accepted the request and
+        // then went quiet — or one whose wall-time budget expired first — left `infer` hanging past
+        // the caller's `withTimeout`. Registering a cancellation handler makes the cancelled job
+        // cancel the OkHttp call, which is the only thing that closes the connection promptly.
+        val cancellationHook = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) runCatching { call.cancel() }
+        }
         try {
             call.execute().use { response ->
                 val body = response.body
@@ -526,6 +537,10 @@ internal class OpenAiResponsesBoundedTransport(
         } catch (failure: java.io.IOException) {
             if (call.isCanceled()) AgentCloudStreamTerminal.Cancelled
             else AgentCloudStreamTerminal.EofBeforeTerminal("")
+        } finally {
+            // The handler is only meaningful while this attempt is on the wire; leaving it attached
+            // to a completed job would keep a reference to the OkHttp call for every finished turn.
+            cancellationHook?.let { handle -> runCatching { handle.dispose() } }
         }
     }
 }

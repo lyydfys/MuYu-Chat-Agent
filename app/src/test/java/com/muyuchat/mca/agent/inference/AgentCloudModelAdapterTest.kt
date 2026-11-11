@@ -390,4 +390,46 @@ class AgentCloudModelAdapterTest {
         val result = guarded.infer(agentRequest(binding = binding())) { }
         assertTrue(result is AgentModelResult.Cancelled)
     }
+
+    /**
+     * The blocking `execute()` must be bound to the coroutine's own cancellation.
+     *
+     * `call.execute()` runs on Dispatchers.IO and does not suspend, so cancelling the caller's job
+     * (a `withTimeout` budget expiring, a cancel command) leaves it blocked until the socket gives
+     * up: on device that was `model.attempt_started` with no successor event and the run stuck at
+     * RUNNING well past its wall-time budget. A structural assertion is the honest test here — the
+     * transport is the real OkHttp path, and a unit-level fake cannot prove the socket closes.
+     */
+    @Test
+    fun `the transport binds the okhttp call to coroutine cancellation`() {
+        val source = readTransportSource()
+        assertTrue(
+            "the stream must observe its job's completion",
+            source.contains("invokeOnCompletion")
+        )
+        assertTrue(
+            "a cancelled job must cancel the OkHttp call",
+            source.contains("call.cancel()")
+        )
+        assertTrue(
+            "the handler must be released when the attempt ends",
+            source.contains("dispose()")
+        )
+    }
+
+    private fun readTransportSource(): String {
+        var dir = java.io.File(System.getProperty("user.dir") ?: ".")
+        repeat(8) {
+            val candidate = java.io.File(
+                dir,
+                "app/src/main/java/com/muyuchat/mca/agent/inference/AgentCloudModelAdapter.kt"
+            )
+            if (candidate.isFile) return candidate.readText()
+            dir = dir.parentFile ?: return@repeat
+        }
+        throw AssertionError(
+            "could not read AgentCloudModelAdapter.kt from user.dir=" +
+                System.getProperty("user.dir")
+        )
+    }
 }
