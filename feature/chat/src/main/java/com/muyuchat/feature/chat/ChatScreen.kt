@@ -443,6 +443,10 @@ fun ChatScreen(
                     onOpenVideoWorkspace()
                     scope.launch { drawerState.close() }
                 },
+                onOpenAgentSettings = {
+                    onOpenAgentSettings()
+                    scope.launch { drawerState.close() }
+                },
                 onSelectConversation = { id ->
                     onSelectConversation(id)
                     scope.launch { drawerState.close() }

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  History drawer copy (English).
+
+  Same names as values/strings_chat_chat_history_drawer_screens.xml, one entry for one entry, and
+  every entry carries the same placeholder set as its Chinese counterpart.
+
+  Translation notes:
+  - The four workspace entries are a vertical stack of drawer rows, so they stay nouns ("Images",
+    "Video"); the announced accessibility labels next to them are actions ("Open the image
+    workspace") because a screen reader reads them out of row context.
+  - "图片" / "视频" are the drawer row labels, not commands: "Images" and "Video" match the row
+    weight of the neighbouring Agent and DSH entries, which are product names left untranslated.
+  - "聊天" on the floating pill is paired with a compose glyph and starts a new conversation, so
+    "Chat" keeps the row one word, as in Chinese, while the action stays readable.
+  - "选择分支角色" picks the character the new branch runs as (not a git branch), so the English
+    title names the character explicitly.
+  - The two destructive dialogs keep the Chinese reassurance that model files survive; that clause
+    is the whole point of the sentence and is not dropped.
+  - No apostrophes are used, so no escaping is needed.
+
+  Section headers are not in this file: the group titles above the conversation rows (Pinned /
+  Today / Yesterday / Last 7 days / Earlier / Search results) moved with the HistorySectionKind
+  enum to strings_chat_chat_history_drawer_sections.xml, and the sort key is the enum ordinal
+  rather than any prose, so switching language cannot reorder the groups. Still not extracted:
+  the row menu and row metadata in ChatHistoryDrawerRows.kt, so those stay Chinese in the
+  English UI.
+-->
+<resources>
+
+    <!-- Header: search mode -->
+    <string name="chat_history_drawer_screens_search_history">Search history</string>
+    <string name="chat_history_drawer_screens_clear_search">Clear search</string>
+    <string name="chat_history_drawer_screens_close_search">Close search</string>
+
+    <!-- Header: title mode -->
+    <string name="chat_history_drawer_screens_open_app_menu">Open app menu</string>
+
+    <!-- Workspace entries (images, Agent, DSH, video) -->
+    <string name="chat_history_drawer_screens_feature_images">Images</string>
+    <string name="chat_history_drawer_screens_open_images_workspace">Open the image workspace</string>
+    <string name="chat_history_drawer_screens_open_agent_workspace">Open the Agent workspace</string>
+    <string name="chat_history_drawer_screens_open_dsh_workspace">Open the DSH workspace</string>
+    <string name="chat_history_drawer_screens_feature_video">Video</string>
+    <string name="chat_history_drawer_screens_open_video_workspace">Open the video workspace</string>
+
+    <!-- Recent conversations -->
+    <string name="chat_history_drawer_screens_recent_section">Recent</string>
+    <string name="chat_history_drawer_screens_empty_history">No history yet. Your first message is saved here automatically.</string>
+    <string name="chat_history_drawer_screens_empty_search_result">No matching conversations.</string>
+
+    <!-- New conversation pill at the bottom -->
+    <string name="chat_history_drawer_screens_new_chat">Chat</string>
+
+    <!-- Delete conversation dialog -->
+    <string name="chat_history_drawer_screens_delete_conversation_title">Delete conversation</string>
+    <!-- %1$s = conversation display name, possibly renamed by the user -->
+    <string name="chat_history_drawer_screens_delete_conversation_message">Delete “%1$s”? This does not remove model files.</string>
+    <string name="chat_history_drawer_screens_delete">Delete</string>
+
+    <!-- Branch character dialog -->
+    <string name="chat_history_drawer_screens_branch_title">Select the branch character</string>
+    <string name="chat_history_drawer_screens_branch_message">The original record stays read only; the new branch starts from an empty conversation.</string>
+
+    <!-- Rename conversation dialog -->
+    <string name="chat_history_drawer_screens_rename_conversation_title">Rename conversation</string>
+    <string name="chat_history_drawer_screens_conversation_title_label">Conversation title</string>
+    <string name="chat_history_drawer_screens_save">Save</string>
+
+    <!-- Clear all history dialog -->
+    <string name="chat_history_drawer_screens_clear_history_title">Clear all history</string>
+    <string name="chat_history_drawer_screens_clear_history_message">Clear every chat record? The current model and model files are not deleted.</string>
+    <string name="chat_history_drawer_screens_clear">Clear</string>
+
+    <!-- Cancel button shared by all four dialogs, a single entry -->
+    <string name="chat_history_drawer_screens_cancel">Cancel</string>
+
+    <!-- Agent settings (MCP / skills / tool packages / memory / workflows). A separate entry from
+         the removed Agent workspace row: this opens configuration, which has no in-chat equivalent. -->
+    <string name="chat_history_drawer_screens_feature_agent_settings">Agent settings</string>
+    <string name="chat_history_drawer_screens_open_agent_settings">Open Agent settings</string>
+</resources>

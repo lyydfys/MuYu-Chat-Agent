@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  历史抽屉（ChatHistoryDrawer，见 ChatHistoryDrawerScreens.kt）的文案（简体中文，默认资源集）。
+
+  覆盖范围：抽屉头部（标题态与搜索态）、四个工作区入口、最近会话列表的两种空态、
+  底部新建对话胶囊，以及删除 / 分支角色 / 重命名 / 清空全部这四个对话框。
+  英文集在 values-en 里，名字一一对应，每条的占位符集合一致。
+
+  句子里的变量用位置占位符（%1$s / %1$d），因为英文语序可能和中文不同。
+
+  别名共用的条目：
+  - search_history 同时用于搜索框的占位提示与搜索图标的无障碍名称；
+  - cancel / delete 在四个对话框里共用，避免同一句话出现四种译法。
+
+  品牌名不建条目：抽屉里的 MCA、Agent、DSH 是产品名，代码里保持字面量，
+  换语言时也不该翻译。
+
+  分组标题不在这里：会话列表的分组标题（置顶 / 今天 / 昨天 / 7 天内 / 更早 /
+  搜索结果）随 HistorySectionKind 枚举搬到
+  strings_chat_chat_history_drawer_sections.xml，排序键是枚举 ordinal 而不是文案，
+  所以中英文切换不会改变分组顺序。仍未抽取的只剩行内菜单与行的次要信息
+  （ChatHistoryDrawerRows.kt），英文界面下那些位置仍是中文。
+-->
+<resources>
+
+    <!-- 头部：搜索态 -->
+    <string name="chat_history_drawer_screens_search_history">搜索历史</string>
+    <string name="chat_history_drawer_screens_clear_search">清空搜索</string>
+    <string name="chat_history_drawer_screens_close_search">关闭搜索</string>
+
+    <!-- 头部：标题态 -->
+    <string name="chat_history_drawer_screens_open_app_menu">打开应用菜单</string>
+
+    <!-- 工作区入口（图片、Agent、DSH、视频） -->
+    <string name="chat_history_drawer_screens_feature_images">图片</string>
+    <string name="chat_history_drawer_screens_open_images_workspace">打开图片工作区</string>
+    <string name="chat_history_drawer_screens_open_agent_workspace">打开 Agent 工作区</string>
+    <string name="chat_history_drawer_screens_open_dsh_workspace">打开 DSH 工作区</string>
+    <string name="chat_history_drawer_screens_feature_video">视频</string>
+    <string name="chat_history_drawer_screens_open_video_workspace">打开视频工作区</string>
+
+    <!-- 最近会话 -->
+    <string name="chat_history_drawer_screens_recent_section">最近</string>
+    <string name="chat_history_drawer_screens_empty_history">暂无历史记录。发送第一条消息后会自动保存在这里。</string>
+    <string name="chat_history_drawer_screens_empty_search_result">没有找到匹配的对话。</string>
+
+    <!-- 底部新建对话胶囊 -->
+    <string name="chat_history_drawer_screens_new_chat">聊天</string>
+
+    <!-- 删除对话对话框 -->
+    <string name="chat_history_drawer_screens_delete_conversation_title">删除对话</string>
+    <!-- %1$s = 会话显示名（可能被用户重命名过） -->
+    <string name="chat_history_drawer_screens_delete_conversation_message">确定删除“%1$s”吗？此操作不会删除模型文件。</string>
+    <string name="chat_history_drawer_screens_delete">删除</string>
+
+    <!-- 分支角色对话框 -->
+    <string name="chat_history_drawer_screens_branch_title">选择分支角色</string>
+    <string name="chat_history_drawer_screens_branch_message">原始记录保持只读，新分支从空对话开始。</string>
+
+    <!-- 重命名对话对话框 -->
+    <string name="chat_history_drawer_screens_rename_conversation_title">重命名对话</string>
+    <string name="chat_history_drawer_screens_conversation_title_label">对话标题</string>
+    <string name="chat_history_drawer_screens_save">保存</string>
+
+    <!-- 清空全部历史对话框 -->
+    <string name="chat_history_drawer_screens_clear_history_title">清空全部历史</string>
+    <string name="chat_history_drawer_screens_clear_history_message">确定清空所有聊天记录吗？当前模型和模型文件不会被删除。</string>
+    <string name="chat_history_drawer_screens_clear">清空</string>
+
+    <!-- 四个对话框共用的取消按钮，只此一条 -->
+    <string name="chat_history_drawer_screens_cancel">取消</string>
+
+    <!-- Agent settings (MCP / skills / tool packages / memory / workflows). A separate entry from
+         the removed Agent workspace row: this opens configuration, which has no in-chat equivalent. -->
+    <string name="chat_history_drawer_screens_feature_agent_settings">Agent 配置</string>
+    <string name="chat_history_drawer_screens_open_agent_settings">打开 Agent 配置</string>
+</resources>
