@@ -151,6 +151,22 @@ internal fun AgentLiveRunCard(
             )
         }
 
+        // How long since the run last committed anything.
+        //
+        // The step line above proves the run *has* done something; it cannot say whether it is doing
+        // anything now. A run waiting minutes on one provider answer shows the same step line as one
+        // that has wedged, and that is the exact ambiguity users reported as "仿佛卡死". This line is
+        // deliberately quiet below a threshold: an agent that takes twenty seconds per step is
+        // normal, and flashing a warning for it would train the user to ignore the warning.
+        val quietLabel = run.quietForLabel()
+        if (quietLabel.isNotBlank()) {
+            Text(
+                text = quietLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         if (expanded) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 run.recentSteps.forEach { step ->
@@ -181,3 +197,28 @@ internal fun AgentLiveRunCard(
  */
 private fun ChatAgentStepUi.headline(): String =
     if (title.isBlank() || title == summary) summary else "$title · $summary"
+
+/**
+ * "· 已 20 秒没有新动静", or empty when the run is fresh enough that saying so would be noise.
+ *
+ * Only for a still-running card: a paused or settling run explains itself through `reasonLabel`, and
+ * an elapsed counter on top of that would be a second, contradictory story.
+ *
+ * Thresholds are coarse on purpose. The card cannot poll a clock; it re-renders when the loader
+ * produces a new state, so the number is a snapshot, not a ticking timer. Rounded buckets keep that
+ * honest — "20 秒" that stays 20 seconds for a while beats a value that implies live precision.
+ */
+private fun ChatAgentLiveRunUi.quietForLabel(): String {
+    if (!running || lastActivityAtMillis <= 0L) return ""
+    val quietMillis = System.currentTimeMillis() - lastActivityAtMillis
+    if (quietMillis < QUIET_NOTICE_MILLIS) return ""
+    val seconds = quietMillis / 1_000L
+    return when {
+        seconds < 60L -> "已 $seconds 秒没有新动静"
+        seconds < 3600L -> "已 ${seconds / 60} 分钟没有新动静"
+        else -> "已 ${seconds / 3600} 小时没有新动静"
+    }
+}
+
+/** Below this, a quiet run is normal pace rather than something worth reporting. */
+private const val QUIET_NOTICE_MILLIS: Long = 20_000L

@@ -85,6 +85,9 @@ class RoomAgentLiveRunLoader(
             reasonLabel = AgentStopReasonText.of(snapshot.run.reason.name),
             stepCount = steps.size,
             recentSteps = steps.takeLast(RECENT_STEPS),
+            // The run row's own commit timestamp: it moves on every journaled event, so its distance
+            // from now is the honest "has this thing done anything lately" signal.
+            lastActivityAtMillis = snapshot.run.updatedAtMillis,
             running = !waitingOnUser
         )
     }

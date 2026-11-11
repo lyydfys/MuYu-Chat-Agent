@@ -30,6 +30,16 @@ data class ChatAgentLiveRunUi(
     val reasonLabel: String = "",
     /** Steps the run has recorded so far. The counter is the cheapest "it is alive" signal. */
     val stepCount: Int,
+    /**
+     * When the run last committed anything, in epoch millis; `0` when unknown.
+     *
+     * The step counter tells the user the run has *done* something, not that it is doing something
+     * now. A run waiting minutes on one provider call shows the same step count as a wedged one,
+     * which is exactly the "仿佛卡死" ambiguity this card exists to remove. The card renders an
+     * elapsed-since-progress line from this, so "quiet for 20s" and "quiet for 3 minutes" stop
+     * looking identical.
+     */
+    val lastActivityAtMillis: Long = 0L,
     /** Newest steps, oldest first, for the expanded view. Bounded by the loader. */
     val recentSteps: List<ChatAgentStepUi> = emptyList(),
     /** True while the run is still able to progress on its own (i.e. not waiting on the user). */
