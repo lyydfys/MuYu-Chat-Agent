@@ -1,0 +1,9 @@
+{
+ "android_usage": "/usage",
+ "android_overlay": "/overlay",
+ "android_package": "/package",
+ "android_app": "/app",
+ "android_setting": "/setting",
+ "android_screenshot": "/screenshot",
+ "android_input": "/input"
+}

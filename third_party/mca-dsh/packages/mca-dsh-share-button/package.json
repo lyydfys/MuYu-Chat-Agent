@@ -1,0 +1,20 @@
+{
+  "name": "@mca/dsh-share-button",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Declaration that places the MCA share action in the official composer bar.",
+  "mcaDsh": {
+    "version": 1,
+    "actions": {
+      "conversation.input.dock": [
+        {
+          "id": "mca-share-card",
+          "label": "分享",
+          "labelLong": "分享此对话"
+        }
+      ]
+    }
+  }
+}

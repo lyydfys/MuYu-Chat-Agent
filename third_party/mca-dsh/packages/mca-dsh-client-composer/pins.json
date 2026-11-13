@@ -1,0 +1,34 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-client-composer",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "ba2c6b3aabac02e5583fd177fcf3718124e6ba76c55608909f04fcc5cfa24c0f",
+      "size": 538
+    },
+    {
+      "path": "build.mjs",
+      "sha256": "2457b4da3e40848e573c483723fbd7c6af58f91c3b270bcfc6949a3e7b9e15ba",
+      "size": 5245
+    },
+    {
+      "path": "src/logic.mjs",
+      "sha256": "7de729138b08d69e78a5cff99fd5ed0e7caac0281c861002a5c8d0cb950bd5d6",
+      "size": 2316
+    },
+    {
+      "path": "src/plugin.mjs",
+      "sha256": "b8d1f92dcf36636faa0f5e8a2553da78027f3876a1cefdcb5044850eb0090e44",
+      "size": 8318
+    },
+    {
+      "path": "lib/client.js",
+      "sha256": "ff793629ff5b65af0327d41c486ece4b72641bc21479b79a89f0c29eb920775f",
+      "size": 7246
+    }
+  ],
+  "bundle": [
+    "lib/client.js"
+  ]
+}

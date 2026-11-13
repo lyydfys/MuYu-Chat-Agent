@@ -1,0 +1,12 @@
+{
+ "browser_caps": "/browser",
+ "browser_open": "/browser",
+ "browser_tabs": "/browser",
+ "browser_snapshot": "/browser",
+ "browser_find": "/browser",
+ "browser_click": "/browser",
+ "browser_type": "/browser",
+ "browser_read": "/browser",
+ "browser_nav": "/browser",
+ "browser_scroll": "/browser"
+}

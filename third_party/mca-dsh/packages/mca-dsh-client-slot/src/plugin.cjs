@@ -1,0 +1,246 @@
+/**
+ * @mca/dsh-client-slot - the browser-side plugin body.
+ *
+ * This file is the SOURCE. `build.mjs` wraps it into the `__ModuleLoader__.load({ id, factory })` shape the
+ * official loader requires and writes `lib/client.js`.
+ *
+ * Written as CJS on purpose: the loader's factory receives `(require)`, and every official bundle (85 of 85) uses
+ * that form. `require` resolves from the host's `staticModules` table first, which is where `react` lives - so
+ * this plugin gets the SAME React instance the official components use, not a private copy.
+ *
+ * What it does in this first slice, stated precisely so nobody overreads it:
+ *   - reads the contribution table the host published on `window.__MCA_SLOT__` (written by the host-side plugin),
+ *   - registers one React component per declared action into the surface that action names,
+ *   - renders the action's label inside a button, wired through `ctx.slots.register({ name, id, locale, inject })`.
+ *
+ * It does NOT invent contributions, does NOT bypass surface validation, and registers nothing when the table is
+ * absent or malformed - an absent table means the host-side half is not installed, which is a NOT_RUN condition,
+ * not something to paper over with placeholder UI.
+ */
+
+const TABLE_KEY = '__MCA_SLOT__';
+
+/** Bounded wait for a contribution table published AFTER the plugins batch loaded (DSH_B_LINE_EVIDENCE). */
+const RETRY_ATTEMPTS = 24;
+const RETRY_INTERVAL_MS = 250;
+
+/**
+ * Read the host-published table defensively; anything unexpected yields null.
+ *
+ * The shape comes from the host half, NOT from this file's preference. Measured from
+ * `packages/mca-dsh-slot/index.mjs`:
+ *
+ *     discoverContributions() returns { actions: { [surface]: [action] }, strip, panels, packages }
+ *     and that whole object is what gets serialised into `globalThis.__MCA_SLOT__`
+ *
+ * There is no `protocol` field and no `surfaces` field in that payload. My first version required
+ * `protocol === 1` and read `surfaces`, which would have rejected every real host table and registered
+ * nothing - a mismatch I had documented as a defect class and then committed myself. The reader now accepts
+ * exactly what the host produces.
+ */
+function readTable(global) {
+    try {
+        const value = global[TABLE_KEY];
+        if (value === null || typeof value !== 'object') return null;
+        // `actions` is the host's field name; `surfaces` is accepted only as a defensive alias for an older
+        // host build, never as the primary.
+        const actions = value.actions !== null && typeof value.actions === 'object'
+            ? value.actions
+            : (value.surfaces !== null && typeof value.surfaces === 'object' ? value.surfaces : null);
+        if (actions === null) return null;
+        return { actions, strip: value.strip, panels: value.panels };
+    } catch (error) {
+        return null;
+    }
+}
+
+/** Turn the host table into `[surface, actions[]]` pairs, skipping anything that does not look like an action. */
+function surfaceEntries(table) {
+    const out = [];
+    for (const surface of Object.keys(table.actions)) {
+        const actions = table.actions[surface];
+        if (!Array.isArray(actions)) continue;
+        const usable = actions.filter((action) =>
+            action !== null && typeof action === 'object' &&
+            typeof action.id === 'string' && action.id.length > 0 &&
+            typeof action.label === 'string' && action.label.length > 0);
+        if (usable.length > 0) out.push([surface, usable]);
+    }
+    return out;
+}
+
+/**
+ * Cordis client plugin entry.
+ *
+ * `inject: ["slots"]` is the service name the official packages use - measured across 71 of them. An earlier
+ * version of this file injected the renderer package instead, which is not the same thing: the registration
+ * surface is the `slots` service, owned by `@deepseek-ai/dsh-cordis-client-runner/lib/client.js` (`register`
+ * x116). Injecting the renderer would have expressed a dependency on something this plugin never touches.
+ *
+ * Registration goes through `ctx.slots.inject(surface, fn)` first, exactly as official bundles do:
+ *
+ *     const todoDockEntry = {
+ *       name: "conversation-todo-dock",
+ *       inject: ["slots"],
+ *       apply(ctx) {
+ *         ctx.slots.inject("conversation.input.dock", () =>
+ *           ctx.slots.register({ name: "conversation.input.dock", id: "todo", order: 0, locale: NS }, TodoDock))
+ *       }
+ *     }
+ *
+ * `slots.inject(surface, fn)` runs `fn` when that surface is available. Calling `register` directly, as an earlier
+ * version did, risks registering into a surface that does not exist yet and losing the registration entirely.
+ */
+function apply(ctx) {
+    const table = readTable(typeof window === 'undefined' ? {} : window);
+    const warned = [];
+
+    function warn(message) {
+        // Log once per message: a missing table re-evaluated on every mount would spam the console.
+        if (warned.indexOf(message) !== -1) return;
+        warned.push(message);
+        try {
+            if (typeof ctx?.logger?.warn === 'function') ctx.logger.warn('mca-slot: ' + message);
+        } catch (ignored) {
+            /* logging is advisory */
+        }
+    }
+
+    if (table === null) {
+        // THE PUBLISHER MAY SIMPLY BE LATE - measured, not hypothetical.
+        //
+        // On the served page the plugins batch reads `__MCA_SLOT__` at offset ~1,765 while `mca-mobile` publishes it at
+        // ~39,444, so activation normally runs BEFORE the table exists. `readTable` caches nothing, so waiting briefly
+        // is enough.
+        //
+        // This re-enters `apply(ctx)` rather than duplicating the registration loop: a first pass with `table === null`
+        // registers NOTHING, so a second pass cannot double-register. That keeps the whole change inside this block.
+        //
+        // Bounded on purpose, and identical to the old surrender once the attempts run out: the entry still ACTIVATES
+        // (a bare return would be counted as "did not activate", DSH_PARITY 127), the timer is cleared on dispose, and
+        // an absent publisher therefore leaks nothing.
+        warn('no contribution table on ' + TABLE_KEY + ' yet; waiting up to ' + (RETRY_ATTEMPTS * RETRY_INTERVAL_MS) + 'ms for the publisher');
+
+        let attempts = 0;
+        let timer = null;
+        let stopped = false;
+
+        const poll = () => {
+            if (stopped) return;
+            attempts += 1;
+            if (readTable(globalThis) !== null) {
+                // The table arrived: run the real registration path.
+                stopped = true;
+                try {
+                    apply(ctx);
+                } catch (error) {
+                    warn('re-registering after the table arrived failed: ' + String(error?.message ?? error));
+                }
+                return;
+            }
+            if (attempts >= RETRY_ATTEMPTS) {
+                warn('no contribution table on ' + TABLE_KEY + ' after ' + attempts +
+                    ' attempts - the host half is not installed, so nothing is registered');
+                return;
+            }
+            timer = setTimeout(poll, RETRY_INTERVAL_MS);
+        };
+
+        // A timer may be absent (a minimal loader stub, an older WebView). Activation must never throw because of it:
+        // without a timer the retry simply does not happen, and the behaviour is the old surrender exactly.
+        const canSchedule = typeof setTimeout === 'function';
+        if (canSchedule) {
+            timer = setTimeout(poll, RETRY_INTERVAL_MS);
+        } else {
+            warn('a timer is unavailable, so a late contribution table cannot be picked up');
+        }
+
+        return function dispose() {
+            stopped = true;
+            if (timer !== null && typeof clearTimeout === 'function') {
+                clearTimeout(timer);
+            }
+            timer = null;
+        };
+    }
+
+    const entries = surfaceEntries(table);
+    if (entries.length === 0) {
+        warn('contribution table is present but declares no usable action');
+        return function dispose() {};
+    }
+
+    const slots = ctx.slots;
+    if (slots === null || typeof slots !== 'object') {
+        // Without the slots service there is no registration surface at all. Present it as an activation with a
+        // warning rather than a failed entry.
+        warn('the "slots" service is unavailable, so no contribution can be registered');
+        return function dispose() {};
+    }
+
+    let order = 0;
+    for (const pair of entries) {
+        const surface = pair[0];
+        const actions = pair[1];
+        for (const action of actions) {
+            const id = 'mca:' + action.id;
+            const options = {
+                name: surface,
+                id,
+                order,
+                locale: 'mcaSlot',
+                inject: () => ({ label: action.label })
+            };
+            order += 1;
+            try {
+                if (typeof slots.inject === 'function') {
+                    // Preferred: only register once the surface exists.
+                    slots.inject(surface, () => slots.register(options, mcaActionButton));
+                } else {
+                    // Defensive: an older registry without `inject`. Registering eagerly is the only option, and is
+                    // reported so a missing surface is visible rather than silent.
+                    warn('slots.inject is unavailable; registering ' + action.id + ' eagerly');
+                    slots.register(options, mcaActionButton);
+                }
+            } catch (error) {
+                // One surface failing must not take the others down; report and continue.
+                warn('registering ' + action.id + ' on ' + surface + ' failed: ' + String(error?.message ?? error));
+            }
+        }
+    }
+}
+
+/**
+ * The component. Written as a plain function so the renderer's `jsx(Comp, props)` call can consume it; it returns
+ * a React element via `require("react/jsx-runtime").jsx`, which is the same element factory the official
+ * components use.
+ *
+ * The `require` happens INSIDE the component rather than at module scope: the factory's `require` is only valid
+ * while the module is materialising, and hoisting it to the top of `apply` (as an earlier version did) makes it
+ * easy to assume a module-level binding exists when it does not.
+ */
+function mcaActionButton(props) {
+    const jsxRuntime = require('react/jsx-runtime');
+    const label = typeof props?.label === 'string' ? props.label : '';
+    const onClick = function () {
+        try {
+            // No action is executed in this slice: the host-side invoke route is a separate step. Reporting the
+            // click keeps the button honest rather than pretending to run something.
+            if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('mca-slot-action', { detail: { label } }));
+            }
+        } catch (ignored) {
+            /* a click handler must never throw into React's tree */
+        }
+    };
+    return jsxRuntime.jsx('button', {
+        type: 'button',
+        'data-mca-slot-action': '1',
+        onClick,
+        children: label
+    });
+}
+
+exports.apply = apply;
+// The service the official packages inject for slot registration - `inject: ["slots"]`, measured across 71 of them.
+exports.inject = ['slots'];

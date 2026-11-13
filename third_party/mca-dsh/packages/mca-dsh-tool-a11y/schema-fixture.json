@@ -1,0 +1,609 @@
+{
+  "schema": "mca.dsh.schema-fixture.v1",
+  "source": "third_party/dsh/android-tools/@deepseek-ai/dsh-tool-accessibility/lib/index.js",
+  "note": "Verbatim output.schema literals. The rewrite must reproduce these exactly; strategy names how each was obtained.",
+  "sharedSchemas": [
+    "swipeOutput",
+    "touchOutput"
+  ],
+  "tools": {
+    "android_a11y_status": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          },
+          "foregroundPackage": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "nodeCount": {
+            "type": "number"
+          },
+          "canScreenshot": {
+            "type": "boolean"
+          },
+          "canReadScreen": {
+            "type": "boolean"
+          },
+          "canGesture": {
+            "type": "boolean"
+          },
+          "apiLevel": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_screen": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "desc": {
+                  "type": "string"
+                },
+                "cls": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "clickable": {
+                  "type": "boolean"
+                },
+                "input": {
+                  "type": "boolean"
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "scrollable": {
+                  "type": "boolean"
+                },
+                "depth": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_tap": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "matchedText": {
+            "type": "string"
+          },
+          "matchedDesc": {
+            "type": "string"
+          },
+          "bounds": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              }
+            }
+          },
+          "nodeIndex": {
+            "type": "number"
+          },
+          "clickableAncestor": {
+            "type": "boolean"
+          },
+          "compared": {
+            "type": "boolean"
+          },
+          "pageChanged": {
+            "type": "boolean"
+          },
+          "newTitle": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "desc": {
+                  "type": "string"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "nodeIndex": {
+                  "type": "number"
+                },
+                "clickable": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_type": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "focused": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_scroll": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "compared": {
+            "type": "boolean"
+          },
+          "atEdge": {
+            "type": "string"
+          },
+          "nodeCountBefore": {
+            "type": "number"
+          },
+          "nodeCountAfter": {
+            "type": "number"
+          },
+          "firstTextBefore": {
+            "type": "string"
+          },
+          "firstTextAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_swipe": {
+      "strategy": "shared:swipeOutput",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "finger": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "fx": {
+                  "type": "number"
+                },
+                "fy": {
+                  "type": "number"
+                },
+                "elapsedMs": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "direction": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "compared": {
+            "type": "boolean"
+          },
+          "atEdge": {
+            "type": "string"
+          },
+          "nodeCountBefore": {
+            "type": "number"
+          },
+          "nodeCountAfter": {
+            "type": "number"
+          },
+          "firstTextBefore": {
+            "type": "string"
+          },
+          "firstTextAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_hold": {
+      "strategy": "shared:touchOutput",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "finger": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "fx": {
+                  "type": "number"
+                },
+                "fy": {
+                  "type": "number"
+                },
+                "elapsedMs": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_touch": {
+      "strategy": "shared:touchOutput",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "finger": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "fx": {
+                  "type": "number"
+                },
+                "fy": {
+                  "type": "number"
+                },
+                "elapsedMs": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_gesture": {
+      "strategy": "shared:touchOutput",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "finger": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "fx": {
+                  "type": "number"
+                },
+                "fy": {
+                  "type": "number"
+                },
+                "elapsedMs": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_touch_status": {
+      "strategy": "inline",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "screenW": {
+            "type": "number"
+          },
+          "screenH": {
+            "type": "number"
+          },
+          "maxFingers": {
+            "type": "number"
+          },
+          "holdTimeoutMs": {
+            "type": "number"
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "finger": {
+                  "type": "number"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "fx": {
+                  "type": "number"
+                },
+                "fy": {
+                  "type": "number"
+                },
+                "elapsedMs": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_back": {
+      "strategy": "factory-schema (read verbatim in the debug dump of the unnamed registration)",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    },
+    "android_home": {
+      "strategy": "factory-schema (read verbatim in the debug dump of the unnamed registration)",
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      }
+    }
+  },
+  "coverage": "12 of 12 tools"
+}

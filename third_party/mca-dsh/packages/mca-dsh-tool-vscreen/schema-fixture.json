@@ -1,0 +1,169 @@
+{
+ "schema": "mca.dsh.schema-fixture.v2",
+ "source": "@deepseek-ai/dsh-tool-vscreen",
+ "provenance": "runtime reflection: the package's own apply() was executed with a recording ctx.tools, so these schemas are what defineTool received, including the one built by resultSchema()",
+ "families": {
+  "vscreen": {
+   "referencePackage": "@deepseek-ai/dsh-tool-vscreen",
+   "license": "MIT",
+   "tools": {
+    "android_vscreen_create": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"displayId\": {\"type\": \"number\"}, \"width\": {\"type\": \"number\"}, \"height\": {\"type\": \"number\"}, \"dpi\": {\"type\": \"number\"}, \"orientation\": {\"type\": \"string\"}, \"reused\": {\"type\": \"boolean\"}, \"hint\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "orientation": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "description": "朝向：portrait（9:16 竖屏，默认）/ landscape（16:9 横屏），也接受 0=竖屏、1=横屏；不传则按 width/height 判断"
+       },
+       "width": {
+        "type": "number",
+        "description": "可选。虚拟屏宽度（px），仅用于表示方向（宽>高=横屏）；实际尺寸归一化为 9:16/16:9"
+       },
+       "height": {
+        "type": "number",
+        "description": "可选。虚拟屏高度（px），仅用于表示方向（高>宽=竖屏）；实际尺寸归一化为 9:16/16:9"
+       },
+       "dpi": {
+        "type": "number",
+        "description": "虚拟屏密度（dpi），缺省 420"
+       }
+      }
+     }
+    },
+    "android_vscreen_status": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"displayId\": {\"type\": \"number\"}, \"width\": {\"type\": \"number\"}, \"height\": {\"type\": \"number\"}, \"running\": {\"type\": \"boolean\"}, \"hasFrame\": {\"type\": \"boolean\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {}
+     }
+    },
+    "android_vscreen_launch": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"package\": {\"type\": \"string\"}, \"component\": {\"type\": \"string\"}, \"launchedActivity\": {\"type\": \"string\"}, \"displayId\": {\"type\": \"number\"}, \"compared\": {\"type\": \"boolean\"}, \"screenChanged\": {\"type\": \"boolean\"}, \"waitedMs\": {\"type\": \"number\"}, \"hint\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "app": {
+        "type": "string",
+        "description": "应用包名或应用名"
+       }
+      },
+      "required": [
+       "app"
+      ]
+     }
+    },
+    "android_vscreen_tap": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "x": {
+        "type": "number",
+        "description": "点击 x"
+       },
+       "y": {
+        "type": "number",
+        "description": "点击 y"
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ]
+     }
+    },
+    "android_vscreen_swipe": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "x1": {
+        "type": "number",
+        "description": "起点 x"
+       },
+       "y1": {
+        "type": "number",
+        "description": "起点 y"
+       },
+       "x2": {
+        "type": "number",
+        "description": "终点 x"
+       },
+       "y2": {
+        "type": "number",
+        "description": "终点 y"
+       },
+       "durationMs": {
+        "type": "number",
+        "description": "滑动时长毫秒（缺省 300）"
+       }
+      },
+      "required": [
+       "x1",
+       "y1",
+       "x2",
+       "y2"
+      ]
+     }
+    },
+    "android_vscreen_key": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"key\": {\"type\": \"string\"}, \"keycode\": {\"type\": \"number\"}, \"accepted\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "oneOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "number"
+         }
+        ],
+        "description": "back/home/enter/menu/volume_up/volume_down/app_switch（也接受 KEYCODE_BACK 这类写法或键码 4）"
+       }
+      },
+      "required": [
+       "key"
+      ]
+     }
+    },
+    "android_vscreen_close": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {}
+     }
+    }
+   }
+  }
+ },
+ "gating": {
+  "always": [],
+  "requiresPrivilege": [
+   "android_vscreen_create",
+   "android_vscreen_status",
+   "android_vscreen_launch",
+   "android_vscreen_tap",
+   "android_vscreen_swipe",
+   "android_vscreen_key",
+   "android_vscreen_close"
+  ],
+  "predicate": "process.env.ROOT_AVAILABLE === \"1\" || process.env.SHIZUKU_AVAILABLE === \"1\""
+ }
+}

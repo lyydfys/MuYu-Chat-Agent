@@ -1,0 +1,92 @@
+{
+ "android_usage": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "android_overlay": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ },
+ "android_package": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ },
+ "android_app": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ },
+ "android_setting": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ },
+ "android_screenshot": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "android_input": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ }
+}

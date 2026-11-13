@@ -1,0 +1,40 @@
+{
+  "name": "@mca/dsh-tool-vscreen",
+  "version": "1.0.0",
+  "description": "MCA vscreen tools for the model, served through the App-local capability bridge. Replaces @deepseek-ai/dsh-tool-vscreen.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/transport.js",
+    "lib/contract-tools.js",
+    "schema-fixture.json",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "actions": {}
+  },
+  "mcaDshToolkit": {
+    "kind": "tool",
+    "replaces": "@deepseek-ai/dsh-tool-vscreen",
+    "protocol": "app-local-capability-bridge",
+    "env": [
+      "APP_NOTIFY_PORT",
+      "APP_LOCAL_TOKEN"
+    ],
+    "deferred": []
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6",
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/contract.test.mjs test/transport.test.mjs"
+  }
+}

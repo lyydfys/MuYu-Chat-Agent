@@ -1,0 +1,28 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-client-slot",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "fe2b7ce1eb707e461500b07c5ebdfd7afa9296d302c8182778ed8e79d3ab73de",
+      "size": 536
+    },
+    {
+      "path": "build.mjs",
+      "sha256": "677bdb086db181b92c3e0abecbf4b7665373c554993e1918b0b616a26e62cdcb",
+      "size": 10802
+    },
+    {
+      "path": "src/plugin.cjs",
+      "sha256": "46ea49dfe7ed178bfabbff338c72670359429664d62845a1e13483b1601be3f4",
+      "size": 11423
+    }
+  ],
+  "bundle": [
+    {
+      "path": "lib/client.js",
+      "sha256": "6fc156c27479a619363e5d5a39b63c95e630bfe6a667947a4946f5fbf9502e13",
+      "size": 3850
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-share-button",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "e52cab3c6f7d11eb90a7877da380c50b43a4eaaa77bbd520ebd1c2786d96d33f",
+      "size": 448
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/contribution.test.mjs",
+      "sha256": "7a5217fbe3eb20f1a250aad25cfe516553d7ce9b384c4582ac71e845586c7971",
+      "size": 4430
+    }
+  ]
+}

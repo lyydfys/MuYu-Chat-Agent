@@ -1,0 +1,7 @@
+{
+ "shizuku_shell": "/shell",
+ "shizuku_status": "/status",
+ "android_notify": "/notify",
+ "android_setting_app": "/setting",
+ "android_clipboard": "/clipboard"
+}

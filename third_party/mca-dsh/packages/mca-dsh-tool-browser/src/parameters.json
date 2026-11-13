@@ -1,0 +1,130 @@
+{
+ "browser_caps": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "browser_open": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['url']"
+  }
+ },
+ "browser_tabs": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['op']"
+  }
+ },
+ "browser_snapshot": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "browser_find": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['query']"
+  }
+ },
+ "browser_click": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['ref']"
+  }
+ },
+ "browser_type": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['ref', 'text']"
+  }
+ },
+ "browser_read": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "browser_nav": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['op']"
+  }
+ },
+ "browser_scroll": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['direction']"
+  }
+ }
+}

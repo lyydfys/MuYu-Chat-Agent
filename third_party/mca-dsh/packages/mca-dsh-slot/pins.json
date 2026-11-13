@@ -1,0 +1,21 @@
+{
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "92bb19014fa0aa5ff5e0995836e8581efb0c98e58997cbbaad38fd463670cbca",
+      "size": 169
+    },
+    {
+      "path": "index.mjs",
+      "sha256": "266513bad06865b3152a4e267dc93c5a48fa2c56234abd70b43e9fa579049a6e",
+      "size": 21316
+    },
+    {
+      "path": "lib/manifest.mjs",
+      "sha256": "9a3af0ecfa4e56a51b62189a185e430e4af0929c0d156f838509487f96e3eed0",
+      "size": 18375
+    }
+  ],
+  "package": "@mca/dsh-slot",
+  "schema": "mca-dsh-package-pins/1"
+}

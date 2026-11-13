@@ -1,0 +1,10 @@
+{
+  "name": "@mca/dsh-host-slot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Host-side half of the MCA slot protocol: bounded contribution aggregation, typed views, metered invoke with contained degradation.",
+  "license": "Apache-2.0",
+  "main": "index.mjs",
+  "exports": "./index.mjs"
+}

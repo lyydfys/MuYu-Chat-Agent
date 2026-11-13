@@ -1,0 +1,40 @@
+{
+  "name": "@mca/dsh-tool-a11y",
+  "version": "1.0.0",
+  "description": "MCA accessibility tools for the model: read the screen, tap, type, scroll, swipe, hold, gesture and capture. Speaks to the App-local capability bridge over loopback with the per-process local token.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/transport.js",
+    "lib/contract-tools.js",
+    "schema-fixture.json",
+    "README.md"
+  ],
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "actions": {}
+  },
+  "mcaDshToolkit": {
+    "kind": "tool",
+    "replaces": "@deepseek-ai/dsh-tool-accessibility",
+    "contractFixture": "schema-fixture.json",
+    "protocol": "app-local-capability-bridge",
+    "env": [
+      "APP_A11Y_PORT",
+      "APP_LOCAL_TOKEN"
+    ]
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6",
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/contract.test.mjs test/transport.test.mjs"
+  }
+}

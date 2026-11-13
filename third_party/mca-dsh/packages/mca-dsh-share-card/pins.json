@@ -1,0 +1,23 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-share-card",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "a50b0fb57671e0e813d84c83dc925d0a66badb526471a227edccefb8d1bc809c",
+      "size": 345
+    },
+    {
+      "path": "src/card.mjs",
+      "sha256": "35027b81351121f05741f2f0a661fd8864e289a4d3479be446dbe6502b26b7a1",
+      "size": 12206
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/share-card.test.mjs",
+      "sha256": "6ecf6f15ce50de301cc778b118fda68ee5b1cd522b3e30ecb06ca86a111d10d4",
+      "size": 7322
+    }
+  ]
+}

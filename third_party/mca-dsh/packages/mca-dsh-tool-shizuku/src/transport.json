@@ -1,0 +1,4 @@
+{
+ "portEnv": "APP_NOTIFY_PORT",
+ "portDefault": 3081
+}

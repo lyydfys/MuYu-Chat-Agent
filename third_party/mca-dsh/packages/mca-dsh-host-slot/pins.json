@@ -1,0 +1,16 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-host-slot",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "290c63e29b203432dffac232f7e6210b05be4bbb63d355c0b60f2a80b9578f28",
+      "size": 325
+    },
+    {
+      "path": "index.mjs",
+      "sha256": "698fd3eea0910fe98dcf4202e03af8606dfb8cb7ad82eea43c2c24f888052c05",
+      "size": 10553
+    }
+  ]
+}

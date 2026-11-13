@@ -1,0 +1,68 @@
+{
+ "shizuku_shell": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['command']"
+  }
+ },
+ "shizuku_status": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "android_notify": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['title', 'text']"
+  }
+ },
+ "android_setting_app": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['key']"
+  }
+ },
+ "android_clipboard": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['action']"
+  }
+ }
+}

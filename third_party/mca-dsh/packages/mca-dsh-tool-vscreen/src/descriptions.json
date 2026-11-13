@@ -1,0 +1,9 @@
+{
+ "android_vscreen_create": "创建一块独立于主屏的真正虚拟屏（createVirtualDisplay）。之后用 android_vscreen_launch 把 App 启动到虚拟屏，用 android_vscreen_see 看虚拟屏画面，用 android_vscreen_tap/swipe/key 在虚拟屏上操作，用户可在悬浮窗实时看到虚拟屏。适合游戏/无控件界面（如 Unity）或想不打扰主屏地运行自动化任务。需要 root 或 Shizuku 特权 + Android 11+。首次调用会自动启动虚拟屏服务。**尺寸固定为手机比例 9:16（竖屏）或 16:9（横屏）**：用 orientation 指定即可（portrait/landscape），也可以传 width/height 表示方向（宽>高=横屏），服务端会把尺寸归一化到 9:16/16:9，不会出现 19:9 这类怪比例。切换横竖屏需先 android_vscreen_close 再 create。",
+ "android_vscreen_status": "查询当前虚拟屏状态（displayId/尺寸/是否运行）。",
+ "android_vscreen_launch": "把应用启动到指定虚拟屏。app 参数填应用包名（如 com.tencent.mm），或应用显示名会尝试解析包名。启动成功后该应用只显示在虚拟屏上，主屏不变，且用户可在悬浮窗看到。返回 package/component/displayId，并用启动前后的虚拟屏截图对比给出 compared/screenChanged：screenChanged=false 表示命令成功但画面没变（目标 app 可能不支持副屏，如起来即退出的 SplashActivity）。",
+ "android_vscreen_tap": "在虚拟屏上点击（绝对像素坐标，来自 android_vscreen_see 截图 ×scaleX/Y）。",
+ "android_vscreen_swipe": "在虚拟屏上滑动（绝对像素坐标，起点→终点）。",
+ "android_vscreen_key": "向虚拟屏发送按键。key 取值：back / home / enter / menu / volume_up / volume_down / app_switch；也接受 KEYCODE_BACK、BACK、4 等别名写法。",
+ "android_vscreen_close": "关闭/销毁虚拟屏（释放虚拟屏与抓帧器），虚拟屏上的应用回到主屏。"
+}

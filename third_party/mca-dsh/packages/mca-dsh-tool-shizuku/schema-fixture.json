@@ -1,0 +1,126 @@
+{
+ "schema": "mca.dsh.schema-fixture.v2",
+ "source": "@deepseek-ai/dsh-tool-shizuku",
+ "provenance": "runtime reflection: the package's own apply() was executed with a recording ctx.tools, so these schemas are what defineTool received, including the one built by resultSchema()",
+ "families": {
+  "shizuku": {
+   "referencePackage": "@deepseek-ai/dsh-tool-shizuku",
+   "license": "MIT",
+   "tools": {
+    "shizuku_shell": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"exit_code\": {\"type\": \"number\"}, \"stdout\": {\"type\": \"string\"}, \"stderr\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "command": {
+        "type": "string",
+        "description": "要执行的 shell 命令。会以系统/root 权限运行，请写清楚、可审计。"
+       },
+       "timeout_ms": {
+        "type": "number",
+        "description": "超时毫秒，默认 30000，最大 120000。"
+       }
+      },
+      "required": [
+       "command"
+      ]
+     }
+    },
+    "shizuku_status": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"available\": {\"type\": \"boolean\"}, \"channel\": {\"type\": \"string\"}, \"detail\": {\"type\": \"string\"}}, \"required\": [\"available\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {}
+     }
+    },
+    "android_notify": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"posted\": {\"type\": \"boolean\"}, \"visible\": {\"type\": \"boolean\"}, \"evidence\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "通知标题，简短（建议不超过 20 字）。"
+       },
+       "text": {
+        "type": "string",
+        "description": "通知正文，说明发生了什么或需要用户做什么。"
+       }
+      },
+      "required": [
+       "title",
+       "text"
+      ]
+     }
+    },
+    "android_setting_app": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"error\": {\"type\": \"string\"}, \"namespace\": {\"type\": \"string\"}, \"key\": {\"type\": \"string\"}, \"value\": {\"type\": \"string\"}, \"oldValue\": {\"type\": \"string\"}, \"newValue\": {\"type\": \"string\"}, \"stream\": {\"type\": \"string\"}, \"level\": {\"type\": \"number\"}, \"max\": {\"type\": \"number\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "action": {
+        "type": "string",
+        "description": "get=读当前值（走特权 shell）；put=写入（缺省，走 App WRITE_SETTINGS）",
+        "enum": [
+         "get",
+         "put"
+        ]
+       },
+       "key": {
+        "type": "string",
+        "description": "Settings.System 的 key（见工具描述常用清单）"
+       },
+       "value": {
+        "type": "string",
+        "description": "put 时要写入的值（数字或字符串）；action=get 时可省略"
+       }
+      },
+      "required": [
+       "key"
+      ]
+     }
+    },
+    "android_clipboard": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"content\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}}, \"required\": [\"ok\"]}",
+     "parameters": {
+      "type": "object",
+      "properties": {
+       "action": {
+        "type": "string",
+        "description": "read=读取剪贴板内容；write=写入剪贴板（需带 content）",
+        "enum": [
+         "read",
+         "write"
+        ]
+       },
+       "content": {
+        "type": "string",
+        "description": "write 时要写入的文本内容"
+       }
+      },
+      "required": [
+       "action"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "gating": {
+  "always": [
+   "shizuku_status",
+   "android_notify",
+   "android_setting_app",
+   "android_clipboard"
+  ],
+  "requiresPrivilege": [
+   "shizuku_shell"
+  ],
+  "predicate": "process.env.ROOT_AVAILABLE === \"1\" || process.env.SHIZUKU_AVAILABLE === \"1\""
+ }
+}

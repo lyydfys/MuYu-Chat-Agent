@@ -1,0 +1,62 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-tool-shizuku",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "59e502dfbcd0e54b2b267b3fcd35f89449c8c365d5d1ce289641569b0fdaf3a3",
+      "size": 974
+    },
+    {
+      "path": "build.mjs",
+      "sha256": "65e707a2cf58a6379f6dc215e566942a9cd754f78d0cbbaed40174e02f2e762d",
+      "size": 1862
+    },
+    {
+      "path": "lib/index.js",
+      "sha256": "169f51a35acfc0f5a51cd57d9c09a43afca36ce9ffe839779591db86c5c495ec",
+      "size": 6887
+    },
+    {
+      "path": "lib/transport.js",
+      "sha256": "033cc3e11deea0c001e323da50cbed7fa9037edd3993f8de8b6b64eba2eb2001",
+      "size": 5634
+    },
+    {
+      "path": "lib/contract-tools.js",
+      "sha256": "cde473cb119474632d60881d05c59384f88f76ff61e621cb0d06bc2d68f24f65",
+      "size": 10294
+    },
+    {
+      "path": "schema-fixture.json",
+      "sha256": "2732b963053932d23acfb4ef72bbe6f5effbbce38e3aedc72fb1ec30839e1c38",
+      "size": 4527
+    },
+    {
+      "path": "src/parameters.json",
+      "sha256": "cf7d84bb480a282d6065b5fb599062bd80dc4f967c0829895ba56d3c47981672",
+      "size": 1076
+    },
+    {
+      "path": "src/descriptions.json",
+      "sha256": "d18dcfe50d4ed91fa51e2f2b3ee08dbd132956d0406e6001dea259462bea8b73",
+      "size": 2331
+    },
+    {
+      "path": "src/endpoints.json",
+      "sha256": "c85ad25e5a414ea3cde7b66d8044135c7c9d7a6c11d9ecf027289b3540efa4dc",
+      "size": 162
+    },
+    {
+      "path": "test/contract.test.mjs",
+      "sha256": "c660fde2d3c2aba5e3369e6a1506731eff817928d716e33a0647f0529c69017c",
+      "size": 4926
+    },
+    {
+      "path": "test/transport.test.mjs",
+      "sha256": "726c5d2e8db34106e2267fb7c620d9bb5cd118d8d7e6d67a2c2b17a5d7993a09",
+      "size": 10387
+    }
+  ],
+  "note": "The contract is generated from schema-fixture.json, produced by runtime reflection of the reference package. lib/contract-tools.js is pinned because its bytes are what the loader ships."
+}

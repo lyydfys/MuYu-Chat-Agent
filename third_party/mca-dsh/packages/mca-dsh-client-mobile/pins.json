@@ -1,0 +1,28 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-client-mobile",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "6b4b4eadeb33fc750b9cdd781a0d6e71edf7dd583fd28df6ea96c56978639cbf",
+      "size": 338
+    },
+    {
+      "path": "contract.mjs",
+      "sha256": "420c5b3a094573fd5d707c2783822240873e46236a4aac29b04f1fa8bb4f653b",
+      "size": 4535
+    }
+  ],
+  "assets": [
+    {
+      "path": "dsh-seam/mca-mobile/mobile.js",
+      "sha256": "ca04b0cb706fa85a4ce3472efc732aecc9faab1bbbe16aa15a814c0f427ab444",
+      "size": 37282
+    },
+    {
+      "path": "dsh-seam/mca-mobile/mobile.css",
+      "sha256": "20d707d80c2d0f403cac5be824eacba2c27880663eb86e009a5bc7613286722e",
+      "size": 6545
+    }
+  ]
+}

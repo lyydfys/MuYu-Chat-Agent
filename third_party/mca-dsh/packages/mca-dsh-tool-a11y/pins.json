@@ -1,0 +1,67 @@
+{
+  "schema": "mca-dsh-package-pins/1",
+  "package": "@mca/dsh-tool-a11y",
+  "coreFiles": [
+    {
+      "path": "package.json",
+      "sha256": "fce90f8d31c5cfbc753ef2df7d413399100ea7226d99af2330e24e43c0c13bde",
+      "size": 1079
+    },
+    {
+      "path": "build.mjs",
+      "sha256": "bac84f20192be9a2926048f3219a6d249f49ced405ca6eeef99807dd5e3649fd",
+      "size": 4952
+    },
+    {
+      "path": "lib/index.js",
+      "sha256": "213cdeb0a91fb5e9f453f8691baefea388dcbf1c82bd3bc9bd498252cbc15d76",
+      "size": 5856
+    },
+    {
+      "path": "lib/transport.js",
+      "sha256": "454b01e09a80863fcf5e3855ab706af706ba9de70c126c0df845b0c33226ceb1",
+      "size": 5839
+    },
+    {
+      "path": "lib/contract-tools.js",
+      "sha256": "21528f32096bf585a01b25063d0a46822a962a2917fd53f72701c46ff59e4f8c",
+      "size": 24172
+    },
+    {
+      "path": "src/transport.mjs",
+      "sha256": "454b01e09a80863fcf5e3855ab706af706ba9de70c126c0df845b0c33226ceb1",
+      "size": 5839
+    },
+    {
+      "path": "src/parameters.json",
+      "sha256": "2c84bf04d30e55e3d6146c9b3bfbb34ae2eb918c80c6b44be4cf18d6ba9f6f2d",
+      "size": 3315
+    },
+    {
+      "path": "src/descriptions.json",
+      "sha256": "06a664e0775ee15baab2ea738ce1e7b5b5ca2a544c7dd1cad61d5ec541860e26",
+      "size": 6053
+    },
+    {
+      "path": "src/endpoints.json",
+      "sha256": "e49b873b15bce23b82901dfa503840c390851bb443b033f804c13a79d3599736",
+      "size": 354
+    },
+    {
+      "path": "schema-fixture.json",
+      "sha256": "2f1c37c8ba79c0bf938475f8ed76bbaeddac83e30c9177b5c8443acf0e12c2d1",
+      "size": 14220
+    },
+    {
+      "path": "test/contract.test.mjs",
+      "sha256": "c7293c2df56f5eb873c02b4f422b5481922201338810018e2628d88deb9f119d",
+      "size": 5253
+    },
+    {
+      "path": "test/transport.test.mjs",
+      "sha256": "7add08660c0e6dbb1fb6a515609b6d75ae3d8767b7999dddf6708d72fee2e3ca",
+      "size": 9049
+    }
+  ],
+  "note": "The model-facing contract is generated from schema-fixture.json; lib/contract-tools.js is pinned because its bytes are what the loader ships."
+}

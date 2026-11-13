@@ -1,0 +1,170 @@
+{
+ "schema": "mca.dsh.schema-fixture.v2",
+ "source": "payload.zip:dshroot/lib/node_modules/@deepseek-ai/dsh-tool-browser (runtime reflection)",
+ "provenance": "the reference package's own apply() was executed with a recording ctx.tools, so these schemas are what defineTool received; operations and timeouts are measured from our App's DshBrowserCall enum",
+ "envelope": {
+  "method": "POST",
+  "path": "/browser",
+  "carries": "one operation plus its arguments"
+ },
+ "families": {
+  "browser": {
+   "referencePackage": "@deepseek-ai/dsh-tool-browser",
+   "license": "MIT",
+   "tools": {
+    "browser_caps": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"surface\": {\"type\": \"string\"}, \"engine\": {\"type\": \"string\"}, \"webviewUa\": {\"type\": \"string\"}, \"maxNodes\": {\"type\": \"number\"}, \"maxName\": {\"type\": \"number\"}, \"maxText\": {\"type\": \"number\"}, \"refScheme\": {\"type\": \"string\"}, \"viewport\": {\"type\": \"object\", \"additionalProperties\": true}, \"notes\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}}}",
+     "operations": [
+      "caps"
+     ],
+     "primaryOperation": "caps",
+     "operationModel": "single"
+    },
+    "browser_open": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"url\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"pageGeneration\": {\"type\": \"number\"}, \"loadState\": {\"type\": \"string\"}, \"ready\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}, \"tabId\": {\"type\": \"string\"}}}",
+     "operations": [
+      "open"
+     ],
+     "primaryOperation": "open",
+     "operationModel": "single"
+    },
+    "browser_tabs": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}, \"count\": {\"type\": \"number\"}, \"activeTabId\": {\"type\": \"string\"}, \"tabId\": {\"type\": \"string\"}, \"newTabId\": {\"type\": \"string\"}, \"closed\": {\"type\": \"string\"}, \"url\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"loadState\": {\"type\": \"string\"}, \"pageGeneration\": {\"type\": \"number\"}, \"hasSnapshot\": {\"type\": \"boolean\"}, \"tabs\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": true}}}}",
+     "operations": [
+      "tabs.list",
+      "tabs.new",
+      "tabs.switch",
+      "tabs.close"
+     ],
+     "primaryOperation": null,
+     "operationModel": "expands"
+    },
+    "browser_snapshot": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"full\": {\"type\": \"boolean\"}, \"unchanged\": {\"type\": \"boolean\"}, \"tabId\": {\"type\": \"string\"}, \"url\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"pageGeneration\": {\"type\": \"number\"}, \"nodeCount\": {\"type\": \"number\"}, \"nodes\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": true}}, \"added\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": true}}, \"removed\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"changed\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": true}}, \"unchangedCount\": {\"type\": \"number\"}, \"truncated\": {\"type\": \"boolean\"}, \"text\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"newText\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"textChanged\": {\"type\": \"boolean\"}, \"viewport\": {\"type\": \"object\", \"additionalProperties\": true}, \"refScheme\": {\"type\": \"string\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "snapshot"
+     ],
+     "primaryOperation": "snapshot",
+     "operationModel": "single"
+    },
+    "browser_find": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"query\": {\"type\": \"string\"}, \"matched\": {\"type\": \"number\"}, \"candidates\": {\"type\": \"array\", \"items\": {\"type\": \"object\", \"additionalProperties\": true}}, \"pageGeneration\": {\"type\": \"number\"}, \"url\": {\"type\": \"string\"}, \"tabId\": {\"type\": \"string\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "find"
+     ],
+     "primaryOperation": "find",
+     "operationModel": "single"
+    },
+    "browser_click": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"ref\": {\"type\": \"string\"}, \"changed\": {\"type\": \"boolean\"}, \"via\": {\"type\": \"string\"}, \"newText\": {\"type\": \"array\", \"items\": {\"type\": \"string\"}}, \"fromGeneration\": {\"type\": \"number\"}, \"toGeneration\": {\"type\": \"number\"}, \"url\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"pageGeneration\": {\"type\": \"number\"}, \"loadState\": {\"type\": \"string\"}, \"clickedAt\": {\"type\": \"array\", \"items\": {\"type\": \"number\"}}, \"delta\": {\"type\": \"object\", \"additionalProperties\": true}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "click"
+     ],
+     "primaryOperation": "click",
+     "operationModel": "single"
+    },
+    "browser_type": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"ref\": {\"type\": \"string\"}, \"value\": {\"type\": \"string\"}, \"via\": {\"type\": \"string\"}, \"dispatched\": {\"type\": \"boolean\"}, \"changed\": {\"type\": \"boolean\"}, \"pageGeneration\": {\"type\": \"number\"}, \"fromGeneration\": {\"type\": \"number\"}, \"toGeneration\": {\"type\": \"number\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "type"
+     ],
+     "primaryOperation": "type",
+     "operationModel": "single"
+    },
+    "browser_read": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"ref\": {\"type\": \"string\"}, \"text\": {\"type\": \"string\"}, \"chars\": {\"type\": \"number\"}, \"truncated\": {\"type\": \"boolean\"}, \"field\": {\"type\": \"boolean\"}, \"tag\": {\"type\": \"string\"}, \"type\": {\"type\": \"string\"}, \"value\": {\"type\": \"string\"}, \"placeholder\": {\"type\": \"string\"}, \"disabled\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "read"
+     ],
+     "primaryOperation": "read",
+     "operationModel": "single"
+    },
+    "browser_nav": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"op\": {\"type\": \"string\"}, \"url\": {\"type\": \"string\"}, \"title\": {\"type\": \"string\"}, \"pageGeneration\": {\"type\": \"number\"}, \"loadState\": {\"type\": \"string\"}, \"closed\": {\"type\": \"boolean\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}, \"hint\": {\"type\": \"string\"}}}",
+     "operations": [
+      "nav"
+     ],
+     "primaryOperation": "nav",
+     "operationModel": "subOp",
+     "subOperations": [
+      "back",
+      "forward",
+      "reload",
+      "close",
+      "down",
+      "up",
+      "top",
+      "bottom"
+     ]
+    },
+    "browser_scroll": {
+     "strategy": "reflected",
+     "schema": "{\"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"ok\": {\"type\": \"boolean\"}, \"scrollY\": {\"type\": \"number\"}, \"innerHeight\": {\"type\": \"number\"}, \"docHeight\": {\"type\": \"number\"}, \"reason\": {\"type\": \"string\"}, \"error\": {\"type\": \"string\"}}}",
+     "operations": [
+      "scroll"
+     ],
+     "primaryOperation": "scroll",
+     "operationModel": "single"
+    }
+   }
+  }
+ },
+ "operations": {
+  "wireValues": [
+   "caps",
+   "open",
+   "snapshot",
+   "find",
+   "click",
+   "type",
+   "read",
+   "nav",
+   "scroll",
+   "tabs.list",
+   "tabs.new",
+   "tabs.switch",
+   "tabs.close"
+  ],
+  "tabs": [
+   "tabs.list",
+   "tabs.new",
+   "tabs.switch",
+   "tabs.close"
+  ],
+  "navSubOperations": [
+   "back",
+   "forward",
+   "reload",
+   "close",
+   "down",
+   "up",
+   "top",
+   "bottom"
+  ],
+  "note": "tabs.* are distinct wire values; nav is one wire value whose sub-operation travels as an argument"
+ },
+ "gating": {
+  "always": [
+   "browser_caps",
+   "browser_click",
+   "browser_find",
+   "browser_nav",
+   "browser_open",
+   "browser_read",
+   "browser_scroll",
+   "browser_snapshot",
+   "browser_tabs",
+   "browser_type"
+  ],
+  "requiresPrivilege": []
+ }
+}

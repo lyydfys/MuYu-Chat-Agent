@@ -1,0 +1,88 @@
+{
+ "android_vscreen_create": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "android_vscreen_status": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ },
+ "android_vscreen_launch": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['app']"
+  }
+ },
+ "android_vscreen_tap": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['x', 'y']"
+  }
+ },
+ "android_vscreen_swipe": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['x1', 'y1', 'x2', 'y2']"
+  }
+ },
+ "android_vscreen_key": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  },
+  "required": {
+   "type": "string",
+   "description": "['key']"
+  }
+ },
+ "android_vscreen_close": {
+  "type": {
+   "type": "string",
+   "description": "object"
+  },
+  "properties": {
+   "type": "string",
+   "description": ""
+  }
+ }
+}

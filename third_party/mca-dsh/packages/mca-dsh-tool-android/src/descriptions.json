@@ -1,0 +1,9 @@
+{
+ "android_usage": "查询手机各应用的使用时长（UsageStats）：返回最近 N 天每个应用的前台使用时长（毫秒/分钟），按时长降序。可用于回答「今天/本周哪些应用用得最多」「某应用用了多久」等问题。App 需已授予「使用情况访问」权限。",
+ "android_overlay": "控制 DeepSeek Harness 的小鲸鱼悬浮窗：show=显示悬浮窗（小鲸鱼图标，点击展开引擎状态面板）；hide=隐藏；status=查询悬浮窗与引擎运行状态。需已授予悬浮窗权限。",
+ "android_package": "Android 包管理：列出已安装应用、安装 APK、卸载应用、清除应用数据、授予/撤销运行时权限。底层走 pm 命令（root su 或 Shizuku 特权通道）。install 会自动把 APK 拷到 /data/local/tmp 并用 install-create/install-write/install-commit 会话式安装（单发 pm install 在 ColorOS 上会卡死，且 system_server 读不了 /storage/emulated/0），并校验 pm 输出确实含 Success，失败会如实报错而不是静默假成功。",
+ "android_app": "Android 应用管理：启动应用、强制停止应用、查看当前前台应用。底层走 am/dumpsys（root su 或 Shizuku 特权通道）。",
+ "android_setting": "Android 系统设置读写：settings get/put/list，namespace 为 global/system/secure。改设置影响系统行为，请谨慎。",
+ "android_screenshot": "截取当前屏幕，保存为 PNG，返回文件路径。默认存到 /sdcard/DeepSeekHarness/screenshots/。",
+ "android_input": "模拟用户输入（需特权通道 root/Shizuku）：点击坐标、滑动、输入文本、发送按键事件。用于自动化操作当前屏幕。坐标以屏幕像素为单位。text 动作：纯 ASCII 走系统 input text；含中文/emoji 等非 ASCII 字符时自动改为「写剪贴板 + 粘贴」——input text 通道会静默丢弃非 ASCII 字符且不报错，绝不能用它输入中文。中文也可直接用无障碍版 android_type。"
+}

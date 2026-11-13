@@ -1,0 +1,9 @@
+{
+ "android_vscreen_create": "/vscreen/create",
+ "android_vscreen_status": "/vscreen/status",
+ "android_vscreen_launch": "/vscreen/launch",
+ "android_vscreen_tap": "/vscreen/tap",
+ "android_vscreen_swipe": "/vscreen/swipe",
+ "android_vscreen_key": "/vscreen/key",
+ "android_vscreen_close": "/vscreen/close"
+}

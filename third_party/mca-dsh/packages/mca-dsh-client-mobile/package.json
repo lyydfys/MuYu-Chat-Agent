@@ -1,0 +1,10 @@
+{
+  "name": "@mca/dsh-client-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Contract record for the MCA mobile adaptation layer: which toggles the injected JS actually honours, and which assets implement them.",
+  "license": "Apache-2.0",
+  "main": "contract.mjs",
+  "exports": "./contract.mjs"
+}

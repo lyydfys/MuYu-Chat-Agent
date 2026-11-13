@@ -1,0 +1,14 @@
+{
+ "android_a11y_status": "/status",
+ "android_screen": "/dump",
+ "android_tap": "/tap",
+ "android_type": "/input",
+ "android_scroll": "/scroll",
+ "android_swipe": "/swipe",
+ "android_hold": "/hold",
+ "android_touch": "/touch",
+ "android_gesture": "/gesture",
+ "android_touch_status": "/touch-status",
+ "android_back": "/back",
+ "android_home": "/home"
+}

@@ -1,0 +1,149 @@
+{
+ "android_a11y_status": {},
+ "android_screen": {},
+ "android_tap": {
+  "text": {
+   "type": "string",
+   "description": "控件文字（模糊包含匹配）"
+  },
+  "desc": {
+   "type": "string",
+   "description": "控件内容描述（模糊包含匹配）"
+  },
+  "x": {
+   "type": "number",
+   "description": "屏幕绝对 x 坐标（像素）"
+  },
+  "y": {
+   "type": "number",
+   "description": "屏幕绝对 y 坐标（像素）"
+  },
+  "fx": {
+   "type": "number",
+   "description": "分数 x 坐标（0~1，相对屏幕宽度比例；推荐，避免截图缩放误差）"
+  },
+  "fy": {
+   "type": "number",
+   "description": "分数 y 坐标（0~1，相对屏幕高度比例；推荐，避免截图缩放误差）"
+  }
+ },
+ "android_type": {
+  "text": {
+   "type": "string",
+   "description": "要输入的文本"
+  },
+  "paste": {
+   "type": "boolean",
+   "description": "是否用剪贴板粘贴方式输入（WebView/网页输入框建议 true；默认 false 用 setText）"
+  }
+ },
+ "android_scroll": {
+  "direction": {
+   "type": "string",
+   "description": "滚动方向"
+  }
+ },
+ "android_swipe": {
+  "x1": {
+   "type": "number",
+   "description": "起点 x（像素）"
+  },
+  "y1": {
+   "type": "number",
+   "description": "起点 y（像素）"
+  },
+  "x2": {
+   "type": "number",
+   "description": "终点 x（像素）"
+  },
+  "y2": {
+   "type": "number",
+   "description": "终点 y（像素）"
+  },
+  "fx1": {
+   "type": "number",
+   "description": "起点分数 x（0~1，推荐）"
+  },
+  "fy1": {
+   "type": "number",
+   "description": "起点分数 y（0~1，推荐）"
+  },
+  "fx2": {
+   "type": "number",
+   "description": "终点分数 x（0~1，推荐）"
+  },
+  "fy2": {
+   "type": "number",
+   "description": "终点分数 y（0~1，推荐）"
+  },
+  "durationMs": {
+   "type": "number",
+   "description": "滑动时长毫秒（默认 300）"
+  },
+  "finger": {
+   "type": "number",
+   "description": "可选：指定手指（0~7）；若该手指正按住则从当前位置滑到终点并抬起"
+  }
+ },
+ "android_hold": {
+  "x": {
+   "type": "number",
+   "description": "按住 x（像素）"
+  },
+  "y": {
+   "type": "number",
+   "description": "按住 y（像素）"
+  },
+  "fx": {
+   "type": "number",
+   "description": "分数 x（0~1，推荐）"
+  },
+  "fy": {
+   "type": "number",
+   "description": "分数 y（0~1，推荐）"
+  },
+  "durationMs": {
+   "type": "number",
+   "description": "按住时长毫秒（默认 500）"
+  },
+  "finger": {
+   "type": "number",
+   "description": "可选：指定手指（0~7）"
+  }
+ },
+ "android_touch": {
+  "action": {
+   "type": "string",
+   "description": "down=按下保持 / move=按住移动 / up=抬起"
+  },
+  "finger": {
+   "type": "number",
+   "description": "手指编号 0~7（多指的关键：每根手指一个编号）"
+  },
+  "x": {
+   "type": "number",
+   "description": "目标 x（像素）"
+  },
+  "y": {
+   "type": "number",
+   "description": "目标 y（像素）"
+  },
+  "fx": {
+   "type": "number",
+   "description": "分数 x（0~1，推荐）"
+  },
+  "fy": {
+   "type": "number",
+   "description": "分数 y（0~1，推荐）"
+  }
+ },
+ "android_gesture": {
+  "strokes": {
+   "type": "array",
+   "description": "笔类型"
+  }
+ },
+ "android_touch_status": {},
+ "android_back": {},
+ "android_home": {}
+}

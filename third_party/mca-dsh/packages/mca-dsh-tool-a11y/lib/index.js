@@ -1,0 +1,151 @@
+/**
+ * @mca/dsh-tool-a11y - the twelve accessibility tools, served through MCA's own capability bridge.
+ *
+ * WHAT THIS REPLACES
+ *
+ * The reference package reached Android two ways: the accessibility tools over its own loopback HTTP port, and the rest
+ * through `app_process`/`rish` shell calls. MCA already runs a typed capability server with a per-process token, so this
+ * package has exactly one transport and no shell. That is the point of the rewrite: one Android capability path, ours.
+ *
+ * WHAT MUST NOT CHANGE
+ *
+ * The model-facing contract is fixed by `lib/contract-tools.js`, generated from measured fixtures. Tool ids, parameter
+ * names and descriptions, and output schemas are identical to what the model already learned. This file adds behaviour
+ * only: how each tool turns arguments into one bounded request, and how the reply is trimmed to fields the declared
+ * schema allows.
+ *
+ * RESULT DISCIPLINE
+ *
+ * `output.schema` is `additionalProperties: false`, so every result is built field by field from an explicit allow list.
+ * Spreading the server body wholesale would make results invalid as soon as our server emitted one extra diagnostic
+ * field - which it does: the wire vocabulary is 55 fields, far wider than any single tool declares.
+ */
+
+import { defineTool } from "@deepseek-ai/dsh-tools";
+
+import { TOOL_CONTRACT } from "./contract-tools.js";
+import { call, unwrap, pick, coords, GUIDE_TEXT, hasToken } from "./transport.js";
+
+export const name = "mca-tool-a11y";
+
+/**
+ * Cordis needs `tools` to register a tool at all. There is deliberately no `webServer` or `http` injection: every route
+ * this package talks to lives in the App, not in the Node host.
+ */
+export const inject = ["tools"];
+
+/** Absolute pixel coordinates, forwarded as numbers. */
+const ABS = ["x", "y"];
+/** Fractional coordinates, forwarded as numbers; preferred by the description because they survive screenshot scaling. */
+const FRAC = ["fx", "fy"];
+
+/**
+ * Fields each tool may return, derived from the contract's own schema text.
+ *
+ * Reading them out of the generated schema instead of listing them twice means the allow list cannot disagree with the
+ * declaration the model was given.
+ */
+function declaredFields(schemaText) {
+  const out = new Set();
+  for (const m of schemaText.matchAll(/(\w+):\s*\{\s*(?:type|required):/g)) {
+    if (m[1] !== "type" && m[1] !== "required") out.add(m[1]);
+  }
+  return [...out];
+}
+
+const ALLOW = Object.fromEntries(
+  TOOL_CONTRACT.map((t) => [t.id, declaredFields(t.outputSchema)])
+);
+
+/**
+ * Inverse of the contract's parameter map: what the capability server expects in its query string.
+ *
+ * The server takes lowercase scalar names; two of our parameter names differ (`durationMs` -> `duration`, `paste` ->
+ * `paste`). Anything not listed is forwarded under its own name, so a new parameter cannot silently vanish.
+ */
+const RENAMES = {
+  durationMs: "duration",
+};
+
+function queryFor(toolId, args) {
+  const spec = TOOL_CONTRACT.find((t) => t.id === toolId);
+  const params = {};
+  for (const pname of Object.keys(spec.parameters)) {
+    const value = args[pname];
+    if (value === undefined || value === null) continue;
+    const key = RENAMES[pname] || pname;
+    if (typeof value === "boolean") {
+      params[key] = value ? "true" : "false";
+    } else if (typeof value === "object") {
+      params[key] = JSON.stringify(value);
+    } else {
+      params[key] = String(value);
+    }
+  }
+  return params;
+}
+
+/**
+ * One tool body.
+ *
+ * A tool never throws: a refused capability becomes `{ ok: false, error }`, which the model can read and act on. Turning a
+ * bridge failure into an exception would abort the whole turn over a capability the user may not have enabled yet.
+ */
+async function run(toolId, args) {
+  const spec = TOOL_CONTRACT.find((t) => t.id === toolId);
+  const reply = await call(spec.endpoint, queryFor(toolId, args));
+  const result = unwrap(reply);
+  if (!result.ok) {
+    return { ok: false, error: result.error };
+  }
+  const kept = pick(result.body, ALLOW[toolId]);
+  return { ok: true, ...kept };
+}
+
+/**
+ * Tools whose arguments must be validated before a request is sent, so the model gets a specific correction instead of a
+ * server-side rejection.
+ */
+function requireAnyOf(toolId, args, groups) {
+  for (const group of groups) {
+    if (group.every((key) => args[key] === undefined || args[key] === null)) {
+      return {
+        ok: false,
+        error: `${toolId} 需要至少一个参数：${group.join(" / ")}`,
+      };
+    }
+  }
+  return null;
+}
+
+export function apply(ctx) {
+  for (const spec of TOOL_CONTRACT) {
+    ctx.tools.register(
+      defineTool({
+        name: spec.id,
+        description: spec.description,
+        parameters: spec.parameters,
+        output: { schema: JSON.parse(spec.outputSchema) },
+        async execute(args) {
+          // Two tools take position input; asking for one axis without the other is the common mistake, and catching it
+          // here names the missing axis instead of failing inside the service.
+          if (spec.id === "android_hold" || spec.id === "android_swipe") {
+            const needsX = (args.x !== undefined || args.fx !== undefined);
+            const needsY = (args.y !== undefined || args.fy !== undefined);
+            if (!needsX || !needsY) {
+              return { ok: false, error: `${spec.id} 需要 x/y 或 fx/fy（两条轴都要）` };
+            }
+          }
+          if (spec.id === "android_tap") {
+            const any = requireAnyOf(spec.id, args, [["text", "desc", "x", "y", "fx", "fy"]]);
+            if (any) return any;
+          }
+          return run(spec.id, args);
+        },
+      })
+    );
+  }
+}
+
+/** Exposed for tests: the allow lists actually in force, keyed by tool id. */
+export const _internals = { ALLOW, queryFor, declaredFields, GUIDE_TEXT, hasToken };
