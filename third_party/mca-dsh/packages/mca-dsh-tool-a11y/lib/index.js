@@ -25,6 +25,7 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 
 import { TOOL_CONTRACT } from "./contract-tools.js";
 import { call, unwrap, pick, coords, GUIDE_TEXT, hasToken } from "./transport.js";
+import { RiskLevel, gateDecision, gradeDeviceOperation } from "../../_shared/risk.mjs";
 
 export const name = "mca-tool-a11y";
 
@@ -139,7 +140,11 @@ function renderToolResult(_args, value) {
   return [{ type: "text", text: "操作成功。" + (detail === "{}" ? "" : "\n" + detail) }];
 }
 
-export function apply(ctx) {
+export function apply(ctx, config) {
+  const policy = config && typeof config === "object" ? config : {};
+  const requireApproval = policy.requireApprovalForHighImpact === true;
+  const approve = typeof policy.approveHighImpact === "function" ? policy.approveHighImpact : null;
+
   for (const spec of TOOL_CONTRACT) {
     ctx.tools.register(
       defineTool({
@@ -148,6 +153,35 @@ export function apply(ctx) {
         parameters: spec.parameters,
         output: { schema: JSON.parse(spec.outputSchema), render: renderToolResult },
         async execute(args) {
+          // Risk gate: HighImpact operations may require confirmation. Inert unless the host enables it, and never a silent yes -
+          // if the feature is on but no approver is available, the call stops instead of proceeding.
+          if (requireApproval) {
+            const level = gradeDeviceOperation(spec.id, {
+              packageName: args && typeof args.package === "string" ? args.package : undefined,
+              text: args && typeof args.text === "string" ? args.text : undefined
+            });
+            let approved = false;
+            let available = approve !== null;
+            if (available) {
+              try {
+                approved = (await approve({ toolId: spec.id, level, args })) === true;
+              } catch {
+                approved = false;
+              }
+            }
+            if (level === RiskLevel.HighImpact) {
+              const decision = gateDecision({ level, required: true, approvalAvailable: available, approved });
+              if (!decision.proceed) {
+                return {
+                  ok: false,
+                  error: decision.reason === "approval-unavailable"
+                    ? `${spec.id} 需要确认，但当前没有可用的审批通道`
+                    : `${spec.id} 的高影响操作未获批准`
+                };
+              }
+            }
+          }
+
           // Two tools take position input; asking for one axis without the other is the common mistake, and catching it
           // here names the missing axis instead of failing inside the service.
           if (spec.id === "android_hold" || spec.id === "android_swipe") {
