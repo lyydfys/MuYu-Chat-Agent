@@ -71,3 +71,24 @@ export function gradeDeviceOperation(toolId, context = {}) {
 export function requiresApproval(level) {
   return level === RiskLevel.HighImpact;
 }
+
+/**
+ * Decides what a tool should do about an approval requirement.
+ *
+ * Kept as a pure function so the policy is testable without a host: the caller supplies whether it could even ask, and what the
+ * answer was. The rule that matters is the second branch - an approval that COULD NOT BE ASKED must not silently become consent,
+ * because that is how a safety gate turns into a no-op the day the approval service is missing.
+ *
+ * @param {{level: string, approvalAvailable?: boolean, approved?: boolean, required?: boolean}} input
+ * @returns {{proceed: boolean, reason: string}}
+ */
+export function gateDecision(input) {
+  const level = input?.level;
+  const required = input?.required === true && level === RiskLevel.HighImpact;
+
+  if (!required) return { proceed: true, reason: "no-approval-needed" };
+  if (input.approvalAvailable !== true) return { proceed: false, reason: "approval-unavailable" };
+  if (input.approved === true) return { proceed: true, reason: "approved" };
+  return { proceed: false, reason: "not-approved" };
+}
+

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { RiskLevel, gradeDeviceOperation, requiresApproval } from "../risk.mjs";
+import { RiskLevel, gateDecision, gradeDeviceOperation, requiresApproval } from "../risk.mjs";
 
 test("observation tools are read only", () => {
   for (const tool of ["android_a11y_status", "android_screen", "android_dump", "android_screenshot", "android_usage"]) {
@@ -50,4 +50,32 @@ test("grading never yields a refusal", () => {
   assert.equal(requiresApproval(RiskLevel.ReadOnly), false);
   assert.equal(requiresApproval(RiskLevel.SideEffect), false);
   assert.equal(requiresApproval(RiskLevel.HighImpact), true);
+});
+
+test("gating proceeds when nothing needs confirmation", () => {
+  for (const level of [RiskLevel.ReadOnly, RiskLevel.SideEffect]) {
+    const decision = gateDecision({ level, required: true, approvalAvailable: false });
+    assert.equal(decision.proceed, true);
+    assert.equal(decision.reason, "no-approval-needed");
+  }
+});
+
+test("a high-impact call proceeds only when it was approved", () => {
+  const approved = gateDecision({ level: RiskLevel.HighImpact, required: true, approvalAvailable: true, approved: true });
+  assert.deepEqual(approved, { proceed: true, reason: "approved" });
+
+  const denied = gateDecision({ level: RiskLevel.HighImpact, required: true, approvalAvailable: true, approved: false });
+  assert.deepEqual(denied, { proceed: false, reason: "not-approved" });
+});
+
+test("an approval that could not be asked is never consent", () => {
+  // The failure mode this guards: a missing approval service silently becoming a yes.
+  const unavailable = gateDecision({ level: RiskLevel.HighImpact, required: true, approvalAvailable: false, approved: true });
+  assert.deepEqual(unavailable, { proceed: false, reason: "approval-unavailable" });
+});
+
+test("an unconfigured gate leaves behaviour unchanged", () => {
+  // required defaults to false, so shipping this cannot change what any tool does today.
+  assert.equal(gateDecision({ level: RiskLevel.HighImpact }).proceed, true);
+  assert.equal(gateDecision({ level: RiskLevel.HighImpact, required: false }).proceed, true);
 });
