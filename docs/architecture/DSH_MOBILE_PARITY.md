@@ -56,7 +56,8 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M09 | 原生插件槽（输入框胶囊、状态条、消息菜单、面板）由 App 渲染而非 WebView | App 侧 | 需新建原生槽位宿主；当前无落点 | `NOT_STARTED` |
 | M10 | 分享卡 + 端到端加密会话回放链接 | **MCA 插件**（`@mca/dsh-share-card` 已实现 AES-GCM 端到端分享卡协议；`@mca/dsh-share-button` 声明 dock 动作）；界面上的「分享」是**官方**按钮，非本项目实现 | `third_party/mca-dsh/packages/mca-dsh-share-card`、`mca-dsh-share-button`；**未装机**（设备 @mca 只有 5 个包，不含 share），overlay 无 share 行 | `PLANNED`（2026-11-14 复核：代码在盘上、未接线） |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
-| M12 | 主题预设 / 壁纸 / 应用图标 / 启动页 / 会话字号 | App 侧 + 官方部分 | 官方 `payload: .../dsh-client-ui-theme/`；App 侧图标/启动页为既有 Android 资源，**壁纸与会话字号未核实** | `NOT_STARTED` |
+| M12 | 主题预设 + 会话字号 | 官方 `dsh-client-ui-theme`（`FontSizeRow` / `AppearanceRow`） | 设置 → 通用设置；2026-11-14 真机实测：字号 14→15 生效、外观 浅色→深色 生效（body 背景 `rgb(255,255,255)`→`rgb(21,21,23)`，`colorScheme: light`→`dark`） | `IMPLEMENTED` |
+| M12b | 壁纸 | 未找到官方落点 | 官方主题包只覆盖配色与字体，没有壁纸能力 | `NOT_STARTED` |
 
 ### 2.1 官方已有项的真实边界
 
