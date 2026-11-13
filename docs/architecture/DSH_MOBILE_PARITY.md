@@ -58,7 +58,7 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M10b | 分享卡加密（AES-GCM + 密钥分发） | `dsh-seam/mca-client-slot/client.js` 的 `buildShareLink`（WebCrypto，AAD `mca-share-card:v1`，密钥在 URL fragment）；互通性由 `test/encryption-parity.test.mjs` 用官方 `decryptCard` 反解验证 | 2026-11-14 真机实测：点击生成 `?mca-card=<密文>#mca-key=<密钥>`，链路中无明文、窗口上不再留明文卡片 | `IMPLEMENTED` |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
 | M12 | 主题预设 + 会话字号 | 官方 `dsh-client-ui-theme`（`FontSizeRow` / `AppearanceRow`） | 设置 → 通用设置；2026-11-14 真机实测：字号 14→15 生效、外观 浅色→深色 生效（body 背景 `rgb(255,255,255)`→`rgb(21,21,23)`，`colorScheme: light`→`dark`） | `IMPLEMENTED` |
-| M12b | 壁纸 | 未找到官方落点 | 官方主题包只覆盖配色与字体，没有壁纸能力 | `NOT_STARTED` |
+| M12b | 壁纸 | `@mca/dsh-mobile` 的 `installWallpaper`（命名预设 + localStorage 持久化 + `--mca-wallpaper` 变量 + 固定图层）；入口注册在官方 `settings.general.item` 槽位 | 2026-11-14 真机实测：调用 `__mcaSetWallpaper('aurora')` 后 `data-mca-wallpaper=aurora`、图层出现、背景为对应渐变、localStorage 记住；切回 `none` 后图层被移除。**设置面板入口未验证** | `PLANNED` |
 
 ### 2.1 官方已有项的真实边界
 

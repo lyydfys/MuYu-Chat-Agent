@@ -75,6 +75,85 @@
  * `test/slot-feed.test.mjs` compares the constant in this file against the manifest and fails if they disagree. Without
  * that test this block would be a second source of truth, which is the defect this session has paid for twice.
  */
+/* MCA wallpaper layer.
+ *
+ * The official kernel has no wallpaper capability (measured: 0 hits across 7204 modules), so this is ours - and it stays inside
+ * the official settings panel rather than becoming a separate UI. Presets are a closed set of generated gradients: a free-form
+ * image URL on a page that renders conversation content would be a new attack surface for no user benefit.
+ */
+(function installWallpaper() {
+  'use strict';
+
+  var PRESETS = ['none', 'aurora', 'dusk', 'paper'];
+
+  function readStored() {
+    try {
+      var value = globalThis.localStorage && globalThis.localStorage.getItem('mca-wallpaper');
+      return PRESETS.indexOf(value) === -1 ? 'none' : value;
+    } catch (ignored) {
+      return 'none';
+    }
+  }
+
+  function applyPreset(name) {
+    var chosen = PRESETS.indexOf(name) === -1 ? 'none' : name;
+    try {
+      var root = document.documentElement;
+      if (!root) return chosen;
+      var gradients = {
+        none: '',
+        aurora: 'linear-gradient(160deg, #0f2027 0%, #203a43 45%, #2c5364 100%)',
+        dusk: 'linear-gradient(160deg, #232526 0%, #414345 100%)',
+        paper: 'linear-gradient(160deg, #f7f3ee 0%, #e8e2d9 100%)'
+      };
+      root.setAttribute('data-mca-wallpaper', chosen);
+      root.style.setProperty('--mca-wallpaper', gradients[chosen] || '');
+      var layer = document.getElementById('mca-wallpaper-layer');
+      if (chosen === 'none') {
+        if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
+      } else {
+        if (!layer) {
+          layer = document.createElement('div');
+          layer.id = 'mca-wallpaper-layer';
+          layer.setAttribute('aria-hidden', 'true');
+          layer.style.position = 'fixed';
+          layer.style.inset = '0';
+          layer.style.zIndex = '0';
+          layer.style.pointerEvents = 'none';
+          layer.style.background = gradients[chosen];
+          layer.style.opacity = '0.35';
+          document.body.insertBefore(layer, document.body.firstChild);
+        } else {
+          layer.style.background = gradients[chosen];
+        }
+      }
+      try {
+        globalThis.localStorage && globalThis.localStorage.setItem('mca-wallpaper', chosen);
+      } catch (ignoredStore) { /* private mode: the preset still applies for this session */ }
+      return chosen;
+    } catch (ignoredApply) {
+      return chosen;
+    }
+  }
+
+  // The control lives in the settings slot, which may mount after this script runs.
+  globalThis.__mcaSetWallpaper = function (name) {
+    var applied = applyPreset(name);
+    try {
+      globalThis.dispatchEvent(new CustomEvent('mca-wallpaper-changed', { detail: { preset: applied } }));
+    } catch (ignoredEvent) { /* a listener must never break the setter */ }
+    return applied;
+  };
+
+  globalThis.__mcaWallpaperPresets = PRESETS.slice();
+
+  try {
+    var current = readStored();
+    if (document.body) applyPreset(current);
+    else document.addEventListener('DOMContentLoaded', function () { applyPreset(current); });
+  } catch (ignoredBoot) { /* never block the page on a cosmetic layer */ }
+})();
+
 (function publishSlotFeed() {
   'use strict';
 

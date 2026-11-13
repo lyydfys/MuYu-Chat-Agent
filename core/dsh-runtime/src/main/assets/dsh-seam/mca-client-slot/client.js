@@ -100,6 +100,7 @@ window.__ModuleLoader__.load({
 		function apply(ctx) {
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
 	    installShareAction();
+	    registerWallpaperSetting(ctx);
 		    const warned = [];
 
 		    function warn(message) {
@@ -333,6 +334,48 @@ window.__ModuleLoader__.load({
 	 * `mca-slot-action` is dispatched by the dock button itself (it carries `data-mca-slot-action`). Nothing else handles it, so
 	 * without this listener the button is decoration.
 	 */
+
+	/**
+	 * Registers the wallpaper control into the official settings panel.
+	 *
+	 * `settings.general.item` is a documented settings slot, so the entry appears beside language and font size instead of in a
+	 * separate UI we would have to maintain. Cycling writes through `window.__mcaSetWallpaper`, owned by the mobile seam.
+	 */
+	function registerWallpaperSetting(ctx) {
+	    const slots = ctx?.slots;
+	    if (!slots || typeof slots.inject !== 'function') return;
+	    const presets = Array.isArray(globalThis.__mcaWallpaperPresets) ? globalThis.__mcaWallpaperPresets : ['none'];
+	    const labels = { none: '无壁纸', aurora: '极光', dusk: '暮色', paper: '纸感' };
+	    const component = function wallpaperRow() {
+	        const jsxRuntime = require('react/jsx-runtime');
+	        const [current, setCurrent] = require('react').useState(
+	            (typeof globalThis.__mcaWallpaper === 'string' ? globalThis.__mcaWallpaper : 'none'));
+	        const next = function () {
+	            const index = presets.indexOf(current);
+	            const chosen = presets[(index + 1) % presets.length];
+	            try {
+	                if (typeof globalThis.__mcaSetWallpaper === 'function') globalThis.__mcaSetWallpaper(chosen);
+	            } catch (ignoredSet) { /* the row must stay usable even if the seam is absent */ }
+	            setCurrent(chosen);
+	        };
+	        return jsxRuntime.jsx('button', {
+	            type: 'button',
+	            'data-mca-setting': 'wallpaper',
+	            onClick: next,
+	            children: '壁纸：' + (labels[current] || current)
+	        });
+	    };
+	    try {
+	        slots.inject('settings.general.item', () => slots.register({
+	            name: 'settings.general.item',
+	            id: 'mca-wallpaper',
+	            order: 900
+	        }, component));
+	    } catch (error) {
+	        warn('registering the wallpaper setting failed: ' + String(error?.message ?? error));
+	    }
+	}
+
 	function installShareAction() {
 	    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 	    if (window.__mcaShareActionInstalled === true) return;
