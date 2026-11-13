@@ -28,7 +28,16 @@ fun interface A11yEngine {
  * `routes.install(platformRouteTableBuilder)` or `routes.routeTable()` merged into the platform
  * table. The same table may be served on `APP_A11Y_PORT`; the official package only uses that port.
  */
-class DshA11yCapabilityRoutes(private val engine: A11yEngine) {
+class DshA11yCapabilityRoutes(
+    private val engine: A11yEngine,
+    /**
+     * Reports the graded risk of an incoming command.
+     *
+     * Additive on purpose: the wire response stays byte-identical, so the tool contract cannot drift while M08 learns to route
+     * HighImpact commands through the official approval. A default no-op keeps every existing construction site valid.
+     */
+    private val onGraded: (path: String, level: DeviceRiskLevel) -> Unit = { _, _ -> }
+) {
 
     /** Adds every accessibility route to [builder]; a duplicate owner fails at build time. */
     fun install(builder: DshCapabilityRouteTable.Builder): DshCapabilityRouteTable.Builder {
@@ -41,6 +50,9 @@ class DshA11yCapabilityRoutes(private val engine: A11yEngine) {
     /** Builds a standalone table (useful when the platform merges per-domain tables). */
     fun routeTable(): DshCapabilityRouteTable = install(DshCapabilityRouteTable.builder()).build()
 
+    /** Maps a route path to the model-facing tool id, e.g. `/tap` -> `android_tap`. */
+    internal fun toolIdFor(path: String): String = "android_" + path.trimStart('/')
+
     private fun handlerFor(path: String): DshCapabilityRouteHandler =
         DshCapabilityRouteHandler { request ->
             val outcome = when {
@@ -50,7 +62,12 @@ class DshA11yCapabilityRoutes(private val engine: A11yEngine) {
                     )
                 )
 
-                else -> execute(request)
+                else -> {
+                    // Graded before execution so a later approval hand-off has the level already; the report never changes the
+                    // outcome and never throws into the request path.
+                    runCatching { onGraded(path, DeviceOperationRisk.grade(toolIdFor(path))) }
+                    execute(request)
+                }
             }
             DshCapabilityRouteResponse.Json(statusCode = 200, bodyJson = A11yWire.encode(outcome))
         }
