@@ -14,8 +14,8 @@
     },
     {
       "path": "lib/index.js",
-      "sha256": "ea486a59c68c39889fc2d5da6504e2a28b36806a3c79f7e5fb99777b792270f5",
-      "size": 8213
+      "sha256": "179ef71b2d42711547eaddecc426e3216988532b0dcacf255aac4bf79e0896ab",
+      "size": 8294
     },
     {
       "path": "lib/transport.js",

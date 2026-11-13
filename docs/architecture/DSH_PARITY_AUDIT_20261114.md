@@ -215,3 +215,38 @@ Enabled services:{{com.muyuchat.mca/com.muyuchat.core.dsh.a11y.android.DshA11ySe
    （`run-as … sh -c 'tr \0 \n < /proc/<pid>/environ'` 可用；注意 PowerShell 里 `$pid` 是只读变量，要换名）
 2. 对 `127.0.0.1:<appPort>` 与 `127.0.0.1:<a11yPort>` 分别请求 `/status`，打印 status + body
 3. 对照 `A11yWire.kt` 的键名，确定包该打哪个端口/路由，再改 `endpoint` 或 `TRANSPORT`
+
+---
+
+## 2026-11-14 05:25 端到端验证通过：模型真实调用工具并读回字段
+
+前提：新载荷 `32f9da5cae5b3db8` + 重装 APK；无障碍服务被系统承认
+（`Enabled services:{{com.muyuchat.mca/…DshA11yService}}`）。
+
+在 DSH 控制台里让模型执行：
+
+> 调用 android_a11y_status，把 ok、running、package 三个字段的取值原样告诉我
+
+模型的回复：
+
+```
+running：true
+package：com.muyuchat.mca
+其余同时返回的字段：nodeCount: 23、canScreenshot: true、apiLevel: 36
+```
+
+**这是第一次由模型自己发起、经由我们的工具包、从 App 能力桥取回真实结构化数据并如实转述。**
+
+### 失败 → 成功的完整链条（四轮累积）
+
+| 阶段 | 现象 | 根因 |
+| --- | --- | --- |
+| 1 | 模型看不到任何 `android_*` 工具 | 工具包只在载荷里，不在 `profiles/web/node_modules` |
+| 2 | 调用报 `userRender is not a function` | 声明了 `output` 却没给 `output.render` |
+| 3 | 调用成功但只有 `操作成功。` | `declaredFields` 正则只认旧 JS 表达式，JSON 后 ALLOW 全空 |
+| 4 | 字段正常回显 | —— |
+
+### 保真小问题（已修，待随下次构建验证）
+
+模型指出「返回的 JSON 里没有 ok 字段」。确实如此：渲染器把 `ok` 从明细里排除了，只靠「操作成功。」这句转述。
+`ok` 是 schema 声明的字段，模型被问到就该能原样引用，不应从散文里推断。渲染器已改为**保留 `ok`**。

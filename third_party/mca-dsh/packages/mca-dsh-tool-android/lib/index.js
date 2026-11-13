@@ -152,12 +152,10 @@ function renderToolResult(_args, value) {
   if (value.ok === false) {
     return [{ type: "text", text: "执行失败：" + (value.error || value.code || "未知错误") }];
   }
-  const rest = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (key !== "ok") rest[key] = item;
-  }
-  const detail = Object.keys(rest).length === 0 ? "" : "\n" + JSON.stringify(rest).slice(0, 4000);
-  return [{ type: "text", text: "操作成功。" + detail }];
+  // `ok` stays in the detail even though the line above already says the call succeeded: it is a declared field, and a model
+  // asked for its value must be able to quote it rather than infer it from prose.
+  const detail = JSON.stringify(value).slice(0, 4000);
+  return [{ type: "text", text: "操作成功。" + (detail === "{}" ? "" : "\n" + detail) }];
 }
 
 export function apply(ctx) {
