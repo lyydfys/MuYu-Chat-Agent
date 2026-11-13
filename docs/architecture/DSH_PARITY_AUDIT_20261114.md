@@ -71,3 +71,43 @@
 
 **对标未完成，真实剩余 = 9 项功能位 + 1 项真机演练。** 其中 **3 项（M01/M02/M03）只差一次真机验证**，是性价比最高的一批；
 2 项（M09/M10）属新建，1 项（M06）卡在定义。同时**三处文档陈述需要就地修正**，否则下一轮还会按过期信息判断。
+
+---
+
+## 补充：2026-11-14 02:00 真机部署验证
+
+M01–M03 的**部署**已单独验证并归档：rtifacts/dsh-verify/20261114-mobile-seam-deploy/VERIFICATION.md
+
+结论摘要：
+
+- mobile adaptation seam mobile=active，indexBytes=84089（原始 index 约 1 KB）→ 注入生效
+- 设备上 @mca/dsh-mobile/index.mjs 含 --mca-kb-height / isualViewport / .xterm-helper-textarea / enterRemap / ocusGuard 全部特征串 → 跑的是仓库这份实现
+- overlay 含 - id: mca-mobile；profiles/web/node_modules/@mca/ 有 5 个包
+
+**状态不变**：M01–M03 仍记 ` PLANNED `。部署已证、**行为未证**（键盘避让 / 终端键盘保持 / Enter 语义都需手动操作截图）。
+另：sha=9d836e38010a 是**注入后 index 的哈希**，不是 mobile.js 的哈希，两者不可直接比较。
+
+---
+
+## 2026-11-14 03:00 新发现：DSH 工作区无法完成一轮对话（阻塞项）
+
+在真机上尝试让 DSH 工作区跑一轮真实对话时，连续撞到两个错误：
+
+| 顺序 | 现象 | 含义 |
+| --- | --- | --- |
+| 1 | `MISSING_CREDENTIAL` — llm-deepseek: no API key for provider route "deepseek-official" | 未选模型时，官方默认走 `deepseek-official` 供应商，需要 DEEPSEEK_API_KEY |
+| 2 | 选中我们的 `DeepSeekFlash [PROMPTED_TOOL_V1]`（overlay 里配置的 `mca-cloud:…`）后：`MODEL_SWITCH_COMPACTION_FAILED` | 切换模型触发上下文压缩，压缩余量不足 |
+
+- overlay 里**确实配了** MCA 模型（`models: - id: "mca-cloud:2a384a64-…"`、`contextWindow: 128000`）
+- 模型选择器里也能看到并选中它（`选择模型，当前 DeepSeekFlash [PROMPTED_TOOL_V1]`）
+- 但「新会话 + 选中我们的模型 + 发送」**仍然**报 `MODEL_SWITCH_COMPACTION_FAILED`
+
+**这意味着：DSH 控制台当前发不出一条能跑通的对话。** 这比任何单项 M 项都更影响「体验对标」，也阻塞了
+「让模型自己在 DSH 回合里调用 39 个工具」这条验证路径。
+
+### 下一步要查的
+
+1. 该错误发生在切换模型的压缩补偿上，还是请求本身超出 `contextWindow`
+2. MCA 网关（`127.0.0.1:46739`）是否收到请求、返回了什么
+3. 是否需要给适配器模型声明更大的 `contextWindow`，或调整压缩余量（`headroomTokens`）
+4. 若确认是「默认未选模型 → 落到 deepseek-official」，则应让控制台**默认预选** MCA 模型（产品决策）
