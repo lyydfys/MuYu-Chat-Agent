@@ -1,4 +1,4 @@
-{
+﻿{
   "schema": "mca-dsh-package-pins/1",
   "package": "@mca/dsh-client-mobile",
   "coreFiles": [
@@ -17,7 +17,7 @@
     {
       "path": "dsh-seam/mca-mobile/mobile.js",
       "sha256": "ca04b0cb706fa85a4ce3472efc732aecc9faab1bbbe16aa15a814c0f427ab444",
-      "size": 37282
+      "size": 40363
     },
     {
       "path": "dsh-seam/mca-mobile/mobile.css",
