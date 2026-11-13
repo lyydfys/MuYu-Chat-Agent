@@ -50,7 +50,7 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M03 | Enter 插入换行；Ctrl/Cmd+Enter 发送 | MCA 插件 | 同上；`enterRemap` **默认已开启**（2026-11-14 核实：`mobile.js` 中 `enterRemap: flag('enterRemap', true)`，此前记为「默认关」）——真实缺口是**未在真机验证**，不是未开启 | `IMPLEMENTED`（2026-11-14 真机，见 `artifacts/dsh-verify/20261114-mobile-parity-device/VERIFICATION.md`） |
 | M04 | 窄屏侧栏 → 抽屉/汉堡 + 遮罩 | **官方已有** | `payload: dshroot/lib/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js`（`const drawer = viewport < 768 && !windowsTitlebar;`、`drawerMask`、`computeColumns`） | `IMPLEMENTED` |
 | M05 | steering：模型工作中插话 + 排队消息的「立即发送」/「转为插话」 | **MCA 插件**（`@mca/dsh-client-composer`；三态按钮为本项目实现，非官方 UI） | `payload: .../dsh-client-ui-conversation/lib/index.js`（`BUSY_ENTER_BEHAVIORS = ["queue","steer"]`，默认 `queue`）；当前取值 `payload: dshhome/profiles/web/cordis.patch.yml`（`busyEnter: steer`）+ `dshhome/settings.yaml` | `IMPLEMENTED`（2026-11-14 真机，见 `artifacts/dsh-verify/20261114-mobile-parity-device/VERIFICATION.md`） |
-| M06 | 一轮结束后过程/工具步骤折叠成一行 | 官方**部分** | `payload: .../dsh-client-ui-trajectory/lib/client.js`（`collapse`/`collapsed` 大量命中）与 `.../dsh-client-ui-tool/lib/client.js`；**「一轮结束后自动折叠为一行」这一具体行为未核实** | `NOT_STARTED` |
+| M06 | 对话折叠（工作步骤收起） | 官方 dsh-client-ui-trajectory 的 collapse；设置面板已有「工作步骤收起时机 / 收起后显示的回复」 | 2026-11-14 记录设置项文本；**行为未在真机观察** | PLANNED |
 | M07 | 审批卡语义（允许一次 / 本会话允许） | 官方已有 | `payload: .../dsh-client-ui-approval/lib/client.js`（`once` / `session` / `always` 均为高频词） | `IMPLEMENTED` |
 | M08 | 手机控制：三级确认、按应用规则、「解除限制」页 | App 侧 | `app/` + `feature/` 设备控制既有实现（见 [DSH_PARITY.md](DSH_PARITY.md) §④「危险命令守门人」「Shizuku / Root 通道」）；三级确认/按应用规则/解除限制页**未核实** | `NOT_STARTED` |
 | M09 | 原生插件槽（输入框胶囊、状态条、消息菜单、面板）由 App 渲染而非 WebView | App 侧 | 需新建原生槽位宿主；当前无落点 | `NOT_STARTED` |
@@ -1373,3 +1373,29 @@ ode --check 通过；share-button 包的 3 个测试文件 16 项全过。
   这不是「忠实切分」，只是「能分享」。
 - **真机未验证**：本轮没有重建 APK/装机，所以状态仍记为 PLANNED，不是 IMPLEMENTED。
 - 加密未接：卡片是明文的规范 JSON；AES-GCM 与密钥分发（generateKey / exportKey）还没有接上。
+
+## 2026-11-14 07:05 M06 复核：官方已有「工作步骤收起」设置
+
+第 10 轮抓取设置面板文本时，实际读到过这两项（当时未意识到这正是 M06）：
+
+`
+工作步骤展示      选择希望看到多少工具调用细节        详细
+工作步骤收起时机   选择何时自动收起工作步骤          回答结束后
+收起后显示的回复   工作步骤收起后，保留哪些助手回复   全部回复
+`
+
+对照 M06 的行文「dsh-client-ui-trajectory 的 collapse/collapsed」——**官方轨迹组件本来就实现了折叠**，并且暴露了
+「何时收起」与「收起后保留什么」两个设置项。
+
+### 判定
+
+M06 从 NOT_STARTED 改为 **PLANNED**：
+
+- **落点存在**：官方 dsh-client-ui-trajectory + 设置面板的两个选项
+- **未验证**：还没有在真机上观察到「回答结束后工作步骤自动收起」的实际行为（本轮想再开设置面板复核，
+  侧边栏已收起，未能打开）
+
+### 下一轮第一步
+
+打开设置 → 通用设置，确认「工作步骤收起时机」当前值与可选项，然后在**有工具调用的回合**里观察工作步骤是否按该设置收起，
+用 DOM 证据（步骤容器的高度/可见性）而不是肉眼判断。
