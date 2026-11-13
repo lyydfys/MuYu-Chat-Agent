@@ -248,6 +248,44 @@ window.__ModuleLoader__.load({
 		    });
 		}
 
+	/** base64url without padding, matching @mca/dsh-share-card's encoding. */
+	function toBase64Url(bytes) {
+	    let binary = '';
+	    bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
+	    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	}
+
+	/** AES-GCM seal, mirroring encryptCard: 12-byte IV, 128-bit tag, AAD "mca-share-card:v1". */
+	async function encryptShareCard(plain, key) {
+	    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+	    const aad = new TextEncoder().encode('mca-share-card:v1');
+	    const sealed = await globalThis.crypto.subtle.encrypt(
+	        { name: 'AES-GCM', iv: iv, additionalData: aad, tagLength: 128 },
+	        key,
+	        new TextEncoder().encode(plain)
+	    );
+	    return { v: 1, iv: toBase64Url(iv), data: toBase64Url(new Uint8Array(sealed)) };
+	}
+
+	/**
+	 * Builds the share link: payload in the query, key in the fragment.
+	 *
+	 * The fragment is deliberate - browsers do not send it to a server, so the key never leaves the device in a request.
+	 */
+	async function buildShareLink(plain) {
+	    if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+	        // No silent plaintext fallback: an unencrypted card is a privacy downgrade the user did not ask for.
+	        throw new Error('WebCrypto unavailable; refusing to share an unencrypted card');
+	    }
+	    const key = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+	    const rawKey = await globalThis.crypto.subtle.exportKey('raw', key);
+	    const keyText = toBase64Url(new Uint8Array(rawKey));
+	    const payload = await encryptShareCard(plain, key);
+	    const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+	    const base = (typeof location !== 'undefined' && location.origin ? location.origin : '') + '/';
+	    return { link: base + '?mca-card=' + encoded + '#mca-key=' + keyText, payload: payload };
+	}
+
 	/**
 	 * Serialises a share card in the canonical shape written by @mca/dsh-share-card.
 	 *
@@ -311,11 +349,17 @@ window.__ModuleLoader__.load({
 	                createdAt: Date.now(),
 	                turns: [{ role: 'user', text: body }]
 	            });
-	            window.__mcaLastShareCard = card;
-	            try {
-	                if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(card);
-	            } catch (ignoredClipboard) { /* clipboard needs a gesture; the card stays on the window */ }
-	            window.dispatchEvent(new CustomEvent('mca-share-card', { detail: { card } }));
+	            buildShareLink(card).then(function (result) {
+	                window.__mcaLastShareLink = result.link;
+	                try {
+	                    if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(result.link);
+	                } catch (ignoredClipboard) { /* clipboard needs a gesture; the link stays on the window */ }
+	                window.dispatchEvent(new CustomEvent('mca-share-card', { detail: { link: result.link } }));
+	            }).catch(function (error) {
+	                try {
+	                    if (typeof console !== 'undefined') console.warn('[mca-slot] share link failed: ' + String(error && error.message));
+	                } catch (ignoredLog2) { /* logging is advisory */ }
+	            });
 	        } catch (error) {
 	            try {
 	                if (typeof console !== 'undefined') console.warn('[mca-slot] share card failed: ' + String(error && error.message));

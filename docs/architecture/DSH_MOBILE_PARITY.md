@@ -55,7 +55,7 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M08 | 手机控制：三级确认、按应用规则、「解除限制」页 | App 侧 | `app/` + `feature/` 设备控制既有实现（见 [DSH_PARITY.md](DSH_PARITY.md) §④「危险命令守门人」「Shizuku / Root 通道」）；三级确认/按应用规则/解除限制页**未核实** | `NOT_STARTED` |
 | M09 | 原生插件槽（输入框胶囊、状态条、消息菜单、面板）由 App 渲染而非 WebView | App 侧 | 需新建原生槽位宿主；当前无落点 | `NOT_STARTED` |
 | M10 | 分享（入口 + 卡片生成） | `@mca/dsh-share-button` 声明 → `__MCA_SLOT__` → 客户端槽位渲染；处理器在 `dsh-seam/mca-client-slot/client.js` 的 `installShareAction` | 2026-11-14 真机实测：点击 dock 的「分享」生成规范卡片，含真实对话内容 | `IMPLEMENTED` |
-| M10b | 分享卡加密（AES-GCM + 密钥分发） | `@mca/dsh-share-card` 已有 `generateKey`/`exportKey`/`serialiseCard` | 卡片目前是明文 JSON，加密链路未接 | `NOT_STARTED` |
+| M10b | 分享卡加密（AES-GCM + 密钥分发） | `dsh-seam/mca-client-slot/client.js` 的 `buildShareLink`（WebCrypto，AAD `mca-share-card:v1`，密钥在 URL fragment）；互通性由 `test/encryption-parity.test.mjs` 用官方 `decryptCard` 反解验证 | 2026-11-14 真机实测：点击生成 `?mca-card=<密文>#mca-key=<密钥>`，链路中无明文、窗口上不再留明文卡片 | `IMPLEMENTED` |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
 | M12 | 主题预设 + 会话字号 | 官方 `dsh-client-ui-theme`（`FontSizeRow` / `AppearanceRow`） | 设置 → 通用设置；2026-11-14 真机实测：字号 14→15 生效、外观 浅色→深色 生效（body 背景 `rgb(255,255,255)`→`rgb(21,21,23)`，`colorScheme: light`→`dark`） | `IMPLEMENTED` |
 | M12b | 壁纸 | 未找到官方落点 | 官方主题包只覆盖配色与字体，没有壁纸能力 | `NOT_STARTED` |
