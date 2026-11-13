@@ -17,8 +17,13 @@ import com.muyuchat.core.dsh.runtime.process.AndroidDshBundledSkillSource
 import com.muyuchat.core.dsh.runtime.process.AndroidDshNodeHost
 import com.muyuchat.core.dsh.runtime.process.DefaultDshProcessRunner
 import com.muyuchat.core.dsh.runtime.process.DshBundledSkillInstallResult
+import com.muyuchat.core.dsh.runtime.process.DshClientComposerInstaller
+import com.muyuchat.core.dsh.runtime.process.DshClientSlotInstaller
 import com.muyuchat.core.dsh.runtime.process.DshBundledSkillInstaller
 import com.muyuchat.core.dsh.runtime.process.DshBundledSkillRoot
+import com.muyuchat.core.dsh.runtime.process.DshMobileSeamInstaller
+import com.muyuchat.core.dsh.runtime.process.DshMobileSeamState
+import com.muyuchat.core.dsh.runtime.process.DshToolPackageInstaller
 import com.muyuchat.core.dsh.runtime.process.DshNodeExecStrategy
 import com.muyuchat.core.dsh.runtime.process.DshNodeExecutable
 import com.muyuchat.core.dsh.runtime.process.DshNodeHost
@@ -123,6 +128,19 @@ internal class DshAndroidRuntimeAssembly(
     private val bundledSkills =
         DshBundledSkillInstaller(AndroidDshBundledSkillSource(context))
 
+    /**
+     * Installer of the mobile adaptation seam (a home-level Cordis plugin plus one overlay row).
+     *
+     * It runs after every successful seed: the seam edits the seeded overlay, so it must not run
+     * before the seeder created that file (a first-run home without the template marker would be
+     * classified as lost data by the seeder). The asset texts are read here, in the platform layer,
+     * so the installer itself stays Android-free and JVM-testable.
+     */
+    private val mobileSeam = DshMobileSeamInstaller(config.homeDir, disabled = config.mobileSeamDisabled)
+    private val toolPackageInstaller = DshToolPackageInstaller(config.homeDir)
+    private val clientSlot = DshClientSlotInstaller(config.homeDir)
+    private val clientComposer = DshClientComposerInstaller(config.homeDir)
+
     override val payload: DshPayloadProvisioner =
         DshPayloadInstaller(config, AssetDshPayloadSource(context, config))
 
@@ -164,6 +182,10 @@ internal class DshAndroidRuntimeAssembly(
         when (val outcome = seeder.seed(endpoint)) {
             DshSeedOutcome.Seeded -> {
                 installBundledSkills()
+                installMobileSeam()
+                installClientSlot()
+                installClientComposer()
+                installToolPackages()
                 true
             }
             is DshSeedOutcome.Failed -> {
@@ -181,6 +203,10 @@ internal class DshAndroidRuntimeAssembly(
         when (val outcome = seeder.seedAccountOnly()) {
             DshSeedOutcome.Seeded -> {
                 installBundledSkills()
+                installMobileSeam()
+                installClientSlot()
+                installClientComposer()
+                installToolPackages()
                 true
             }
             is DshSeedOutcome.Failed -> {
@@ -188,6 +214,166 @@ internal class DshAndroidRuntimeAssembly(
                 false
             }
         }
+
+    /**
+     * Writes MCA's own tool packages into the profile's `node_modules` so the overlay rows that name them resolve.
+     *
+     * Why every generation: the package tree is replaced atomically on each boot, so an upgrade cannot leave a half
+     * written entry module behind, and a downgrade cannot keep a newer contract. The overlay row for
+     * `@mca/dsh-tool-a11y` is emitted by [DshOverlayComposer]; if this install fails the loader skips that row, which is
+     * the honest behaviour - the reference package stays disabled, so the accessibility tools are absent rather than
+     * silently served by an implementation we did not ship.
+     */
+    private fun installToolPackages() {
+        for ((specifier, files) in MCA_TOOL_PACKAGES) {
+            val state = runCatching {
+                toolPackageInstaller.install(specifier, files) { relative ->
+                    runCatching {
+                        context.assets.open("$TOOL_PACKAGE_ASSET_ROOT/$specifier/$relative")
+                            .use { it.readBytes() }
+                    }.getOrNull()
+                }
+            }.getOrElse { failure ->
+                DshToolPackageInstaller.State.Failed(
+                    DshToolPackageInstaller.FailureCode.WRITE_FAILED,
+                    "install raised ${failure.javaClass.simpleName}"
+                )
+            }
+            when (state) {
+                is DshToolPackageInstaller.State.Active ->
+                    log("dsh: tool package ${state.packageSpecifier} -> ${state.relativePath} " +
+                        "(${state.fileCount} files, ${state.bytes} bytes)")
+                is DshToolPackageInstaller.State.Pending ->
+                    log("dsh: tool package $specifier pending ${state.code.name}: ${state.detail}")
+                is DshToolPackageInstaller.State.Failed ->
+                    log("dsh: tool package $specifier FAILED ${state.code.name}: ${state.detail}")
+            }
+        }
+    }
+
+    /**
+     * Installs the MCA mobile adaptation seam for this generation.
+     *
+     * Never a boot refusal: an absent or failed seam only means the official UI keeps its stock
+     * mobile behaviour, which is exactly what a build without these assets ships. The typed fact
+     * is logged and kept for the console projection, never turned into a fake success.
+     */
+    private fun installMobileSeam() {
+        val mobileJs = runCatching {
+            context.assets.open(MOBILE_SEAM_JS_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val mobileCss = runCatching {
+            context.assets.open(MOBILE_SEAM_CSS_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val state = if (mobileJs.isNullOrBlank() || mobileCss.isNullOrBlank()) {
+            DshMobileSeamState.Failed(
+                DshMobileSeamState.FailureCode.SOURCE_REJECTED,
+                "the mobile adaptation assets are not packaged in this build"
+            )
+        } else {
+            runCatching { mobileSeam.install(mobileJs, mobileCss) }.getOrElse { failure ->
+                DshMobileSeamState.Failed(
+                    DshMobileSeamState.FailureCode.PLUGIN_WRITE_FAILED,
+                    "mobile seam install raised ${failure.javaClass.simpleName}"
+                )
+            }
+        }
+        if (state !is DshMobileSeamState.Active) {
+            log("dsh: mobile adaptation seam not active: ${state.summary}")
+        } else {
+            log("dsh: mobile adaptation seam ${state.summary}")
+        }
+    }
+
+    /**
+     * Installs the browser-side slot bundle as a real profile package.
+     *
+     * Runs beside the mobile seam and for the same reason: the loader resolves an insert row by PACKAGE NAME from
+     * the profile's `node_modules`, and silently skips a row whose name is a relative file (device evidence
+     * 2026-10-25). So the row added by [DshOverlayComposer] needs a real directory here.
+     *
+     * Failure is logged, never faked. A missing bundle means the slot row resolves to nothing, which is visible in
+     * the log and in [DshClientSlotInstaller.inspect]; it is not reported as an active surface.
+     */
+    private fun installClientSlot() {
+        val bundle = runCatching {
+            context.assets.open(CLIENT_SLOT_BUNDLE_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val host = runCatching {
+            context.assets.open(CLIENT_SLOT_HOST_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val manifest = runCatching {
+            context.assets.open(CLIENT_SLOT_MANIFEST_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        if (bundle.isNullOrBlank() || host.isNullOrBlank() || manifest.isNullOrBlank()) {
+            log("dsh: slot bundle not installed - assets missing from this build (NOT_RUN)")
+            return
+        }
+        val failure = runCatching { clientSlot.install(bundle, host, manifest) }
+            .getOrElse { error -> "WRITE_FAILED: install raised ${error.javaClass.simpleName}" }
+        if (failure != null) {
+            log("dsh: slot bundle not active: $failure")
+            return
+        }
+        val inspection = clientSlot.inspect()
+        log(
+            "dsh: slot bundle ${if (inspection.installed) "installed" else "NOT installed"}" +
+                " (manifest ${inspection.packageBytes} B, bundle ${inspection.bundleBytes} B)" +
+                (inspection.problem?.let { ", $it" } ?: "")
+        )
+    }
+
+    /**
+     * Installs the three-way composer control as a real profile package.
+     *
+     * Same reasoning as [installClientSlot]: [DshOverlayComposer] emits an insert row naming
+     * `@mca/dsh-client-composer`, and the loader only resolves that name from a directory under the profile's
+     * `node_modules`. Failure is logged, never faked - an absent bundle means the row resolves to nothing, which is
+     * visible here and in [DshClientComposerInstaller.inspect], and is not reported as an active surface.
+     */
+    private fun installClientComposer() {
+        val bundle = runCatching {
+            context.assets.open(CLIENT_COMPOSER_BUNDLE_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val host = runCatching {
+            context.assets.open(CLIENT_COMPOSER_HOST_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        val manifest = runCatching {
+            context.assets.open(CLIENT_COMPOSER_MANIFEST_ASSET)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+        if (bundle.isNullOrBlank() || host.isNullOrBlank() || manifest.isNullOrBlank()) {
+            log("dsh: composer bundle not installed - assets missing from this build (NOT_RUN)")
+            return
+        }
+        val failure = runCatching { clientComposer.install(bundle, host, manifest) }
+            .getOrElse { error -> "WRITE_FAILED: install raised ${error.javaClass.simpleName}" }
+        if (failure != null) {
+            log("dsh: composer bundle not active: $failure")
+            return
+        }
+        val inspection = clientComposer.inspect()
+        log(
+            "dsh: composer bundle ${if (inspection.installed) "installed" else "NOT installed"}" +
+                " (manifest ${inspection.packageBytes} B, bundle ${inspection.bundleBytes} B)" +
+                (inspection.problem?.let { ", $it" } ?: "")
+        )
+    }
 
     /**
      * Copies the APK's bundled skills into the managed home after a successful seed.
@@ -316,6 +502,42 @@ internal class DshAndroidRuntimeAssembly(
 
     private companion object {
         const val TAG = "McaDsh"
+
+        /**
+         * Mobile adaptation assets packaged in `:core:dsh-runtime` and copied into the DSH home by
+         * [DshMobileSeamInstaller]. They are only ever read as text here; the payload bytes are
+         * never touched.
+         */
+        const val MOBILE_SEAM_JS_ASSET = "dsh-seam/mca-mobile/mobile.js"
+        const val MOBILE_SEAM_CSS_ASSET = "dsh-seam/mca-mobile/mobile.css"
+
+        /** Root of the MCA tool packages, laid out as `<root>/<specifier>/<file>`. */
+        const val TOOL_PACKAGE_ASSET_ROOT = "dsh-seam/mca-tool-a11y"
+
+        /**
+         * The MCA tool packages written into `profiles/web/node_modules` on every seed, with the files each one ships.
+         *
+         * A package is listed here only if the overlay has a row naming it; the file list is explicit so an asset that
+         * exists but is never copied cannot be mistaken for something the loader will find.
+         */
+        val MCA_TOOL_PACKAGES: Map<String, List<String>> = mapOf(
+            "@mca/dsh-tool-a11y" to listOf(
+                "package.json",
+                "lib/index.js",
+                "lib/transport.js",
+                "lib/contract-tools.js"
+            )
+        )
+
+        /** Browser-side slot bundle, installed as a real profile package by DshClientSlotInstaller. */
+        const val CLIENT_SLOT_BUNDLE_ASSET = "dsh-seam/mca-client-slot/client.js"
+        const val CLIENT_SLOT_HOST_ASSET = "dsh-seam/mca-client-slot/host.mjs"
+        const val CLIENT_SLOT_MANIFEST_ASSET = "dsh-seam/mca-client-slot/package.json"
+
+        /** Browser-side composer bundle, installed as a real profile package by DshClientComposerInstaller. */
+        const val CLIENT_COMPOSER_BUNDLE_ASSET = "dsh-seam/mca-composer/client.js"
+        const val CLIENT_COMPOSER_HOST_ASSET = "dsh-seam/mca-composer/host.mjs"
+        const val CLIENT_COMPOSER_MANIFEST_ASSET = "dsh-seam/mca-composer/package.json"
 
         /**
          * Names emitted by scripts/dsh/stage.ps1. Keep this list and the staging script in sync;

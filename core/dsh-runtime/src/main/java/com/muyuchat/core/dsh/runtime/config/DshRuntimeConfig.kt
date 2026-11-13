@@ -52,6 +52,12 @@ class DshRuntimeConfig(
      * makes the seeder compose the honest advisory shell path instead of claiming confinement.
      */
     val sandboxRunnerFile: File? = null,
+    /**
+     * When true the MCA mobile adaptation seam is written with `disabled: true`, so the official loader skips it and the
+     * page is the official one. Verified on device: with it on, the seam's log lines vanish and the official frontend
+     * still reaches readyState complete.
+     */
+    val mobileSeamDisabled: Boolean = false,
     /** Bind address. Only concrete loopback literals are accepted. */
     val host: String = "127.0.0.1",
     /** 0 lets the official web server pick a free port. */
@@ -134,6 +140,8 @@ class DshRuntimeConfig(
         manifestAsset = manifestAsset,
         nodeLibraryName = nodeLibraryName,
         sandboxRunnerFile = sandboxRunnerFile,
+        // Carried across an isolated generation too, or a generation would silently re-enable a seam the caller switched off.
+        mobileSeamDisabled = mobileSeamDisabled,
         host = host,
         port = port,
         authLineTimeoutMillis = authLineTimeoutMillis,

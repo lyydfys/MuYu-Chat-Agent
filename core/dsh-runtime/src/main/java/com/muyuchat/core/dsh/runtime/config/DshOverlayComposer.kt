@@ -1,5 +1,8 @@
 package com.muyuchat.core.dsh.runtime.config
 
+import com.muyuchat.core.dsh.runtime.process.DshClientComposerInstaller
+import com.muyuchat.core.dsh.runtime.process.DshClientSlotInstaller
+
 /**
  * One model row as the overlay writer sees it. The seeder's catalog adapter owns discovery and
  * failures; this type is only the immutable row needed to render `llm-pi-ai`.
@@ -145,16 +148,20 @@ internal object DshOverlayComposer {
         // these inserts the agent never sees the android/shizuku/accessibility/vscreen/browser
         // tool families, no matter how healthy the bridge is. Each package self-gates its roster
         // on APP_NOTIFY_PORT / APP_A11Y_PORT / APP_LOCAL_TOKEN and the root/Shizuku flags.
-        appendLine("    - id: tool-shizuku")
-        appendLine("      name: '@deepseek-ai/dsh-tool-shizuku'")
-        appendLine("    - id: tool-android")
-        appendLine("      name: '@deepseek-ai/dsh-tool-android'")
-        appendLine("    - id: tool-accessibility")
-        appendLine("      name: '@deepseek-ai/dsh-tool-accessibility'")
-        appendLine("    - id: tool-vscreen")
-        appendLine("      name: '@deepseek-ai/dsh-tool-vscreen'")
-        appendLine("    - id: tool-browser")
-        appendLine("      name: '@deepseek-ai/dsh-tool-browser'")
+        // MCA's own tool packages. They ship INSIDE the payload (dshroot/lib/node_modules/@mca/dsh-tool-*), verified
+        // against their pins at assembly time, because a bare specifier resolves relative to the payload's node_modules -
+        // and the isolated trial runs the candidate payload directly. The reference @deepseek-ai/dsh-tool-* packages were
+        // never published to the registry, so a payload rebuilt from it cannot carry them.
+        appendLine("    - id: mca-tool-shizuku")
+        appendLine("      name: '@mca/dsh-tool-shizuku'")
+        appendLine("    - id: mca-tool-a11y")
+        appendLine("      name: '@mca/dsh-tool-a11y'")
+        appendLine("    - id: mca-tool-android")
+        appendLine("      name: '@mca/dsh-tool-android'")
+        appendLine("    - id: mca-tool-vscreen")
+        appendLine("      name: '@mca/dsh-tool-vscreen'")
+        appendLine("    - id: mca-tool-browser")
+        appendLine("      name: '@mca/dsh-tool-browser'")
         // The official bash tool rebuilds its env from shellEnv contributors and drops ambient
         // DSH_* values; the bundled `bash` dispatcher needs DSH_PAYLOAD_DIR. The registry accepts
         // only DSH_* keys and aborts the whole registration on any other name, so TMPDIR is not
@@ -165,5 +172,27 @@ internal object DshOverlayComposer {
         appendLine("      name: '@mca/dsh-shell-env'")
         appendLine("      config:")
         appendLine("        payloadDir: ${yamlScalar(config.payloadDir.absolutePath)}")
+        // The browser-side slot bundle. Its `dsh.client` declaration makes the host publish a boot row for it, so
+        // the page loads `lib/client.js` and the bundle registers into official slots through `ctx.slots.inject`.
+        //
+        // It is inert until something publishes a contribution table: with no `window.__MCA_SLOT__` the bundle
+        // registers nothing and logs one warning. So this row changes no visible behaviour on its own, which is the
+        // "off means the official page" property the A-line requires.
+        //
+        // The package must be a real directory under profiles/web/node_modules (the loader silently skips a row
+        // whose name is a relative .mjs file - device evidence 2026-10-25), which is why
+        // DshClientSlotInstaller writes it there rather than pointing at an asset path.
+        appendLine("    - id: ${DshClientSlotInstaller.BLOCK_ID}")
+        appendLine("      name: '${DshClientSlotInstaller.MODULE_SPECIFIER}'")
+        //
+        // Three-way composer submit control (queue / steer / interrupt-and-send).
+        //
+        // It registers into `conversation.input.right`, which @deepseek-ai/dsh-client-ui-conversation declares as
+        // `{ kind: "list", scope: "session" }`. A list child accepts multiple registrants, so the official composer
+        // keeps its own controls and ours appears beside them; no official file is modified.
+        //
+        // Same real-package requirement as the row above, for the same measured reason.
+        appendLine("    - id: ${DshClientComposerInstaller.BLOCK_ID}")
+        appendLine("      name: '${DshClientComposerInstaller.MODULE_SPECIFIER}'")
     }
 }

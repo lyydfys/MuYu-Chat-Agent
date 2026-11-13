@@ -216,24 +216,24 @@ class DshConfigCompositionPolicyTest {
         assertTrue(DshComposedConfigInspector.violations(facts, requireMcaProvider = true).isEmpty())
 
         val withoutBrowser = GENERATED.replace(
-            "    - id: tool-browser\n      name: '@deepseek-ai/dsh-tool-browser'\n",
+            "    - id: mca-tool-browser\n      name: '@mca/dsh-tool-browser'\n",
             ""
         )
         val missing = DshComposedConfigInspector.inspect(withoutBrowser)
         assertTrue(
             DshComposedConfigInspector.violations(missing, requireMcaProvider = true)
-                .any { it.contains("tool-browser") }
+                .any { it.contains("mca-tool-browser") }
         )
 
         val withoutAccessibility = GENERATED.replace(
-            "    - id: tool-accessibility\n      name: '@deepseek-ai/dsh-tool-accessibility'\n",
+            "    - id: mca-tool-a11y\n      name: '@mca/dsh-tool-a11y'\n",
             ""
         )
         assertTrue(
             DshComposedConfigInspector.violations(
                 DshComposedConfigInspector.inspect(withoutAccessibility),
                 requireMcaProvider = true
-            ).any { it.contains("tool-accessibility") }
+            ).any { it.contains("mca-tool-a11y") }
         )
     }
 
@@ -311,16 +311,16 @@ class DshConfigCompositionPolicyTest {
             appendLine("      config:")
             appendLine("        cwd: \"/data/user/0/com.muyuchat.mca/files/dsh/workspace\"")
             appendLine("        timeoutMs: 60000")
-            appendLine("    - id: tool-shizuku")
-            appendLine("      name: '@deepseek-ai/dsh-tool-shizuku'")
-            appendLine("    - id: tool-android")
-            appendLine("      name: '@deepseek-ai/dsh-tool-android'")
-            appendLine("    - id: tool-accessibility")
-            appendLine("      name: '@deepseek-ai/dsh-tool-accessibility'")
-            appendLine("    - id: tool-vscreen")
-            appendLine("      name: '@deepseek-ai/dsh-tool-vscreen'")
-            appendLine("    - id: tool-browser")
-            appendLine("      name: '@deepseek-ai/dsh-tool-browser'")
+            appendLine("    - id: mca-tool-shizuku")
+            appendLine("      name: '@mca/dsh-tool-shizuku'")
+            appendLine("    - id: mca-tool-android")
+            appendLine("      name: '@mca/dsh-tool-android'")
+            appendLine("    - id: mca-tool-a11y")
+            appendLine("      name: '@mca/dsh-tool-a11y'")
+            appendLine("    - id: mca-tool-vscreen")
+            appendLine("      name: '@mca/dsh-tool-vscreen'")
+            appendLine("    - id: mca-tool-browser")
+            appendLine("      name: '@mca/dsh-tool-browser'")
         }.toString()
     }
 }

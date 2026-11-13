@@ -86,7 +86,9 @@ class DshEcosystemOverlayRowTest {
             assertEquals(
                 "all five official mobile tool rows stay inserted",
                 5,
-                firstMerge.lines().count { it.trimStart().startsWith("- id: tool-") }
+                // The rows are MCA's own packages now (`mca-tool-*`), so the prefix follows the identity that ships. The
+                // count is unchanged: five tool rows must still be present after a merge.
+                firstMerge.lines().count { it.trimStart().startsWith("- id: mca-tool-") }
             )
 
             assertTrue(

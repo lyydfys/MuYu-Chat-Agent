@@ -48,16 +48,20 @@ internal object DshManagedOverlay {
     )
 
     /**
-     * The five official mobile tool packages the pinned reference overlay inserts. MCA keeps them
-     * enabled: the capability bridge replaces the reference App-side HTTP implementation they call,
-     * never the DSH-side tool definitions/schemas the agent needs.
+     * MCA's five mobile tool packages, inserted by the overlay and kept enabled.
+     *
+     * History a reader needs, because the identity changed while the function did not: these rows used to name the five
+     * `@deepseek-ai/dsh-tool-*` packages. Those were never published to the public registry, so a payload rebuilt from the
+     * official closure cannot carry them at all. MCA now ships `@mca/dsh-tool-*` packages inside the payload with the SAME
+     * model-facing contract - ids, parameters, output schemas and descriptions - and the capability bridge still replaces
+     * only the App-side implementation those tools call, never the DSH-side definitions the agent needs.
      */
     val MOBILE_TOOL_PACKAGES: List<Pair<String, String>> = listOf(
-        "tool-shizuku" to "@deepseek-ai/dsh-tool-shizuku",
-        "tool-android" to "@deepseek-ai/dsh-tool-android",
-        "tool-accessibility" to "@deepseek-ai/dsh-tool-accessibility",
-        "tool-vscreen" to "@deepseek-ai/dsh-tool-vscreen",
-        "tool-browser" to "@deepseek-ai/dsh-tool-browser"
+        "mca-tool-shizuku" to "@mca/dsh-tool-shizuku",
+        "mca-tool-android" to "@mca/dsh-tool-android",
+        "mca-tool-a11y" to "@mca/dsh-tool-a11y",
+        "mca-tool-vscreen" to "@mca/dsh-tool-vscreen",
+        "mca-tool-browser" to "@mca/dsh-tool-browser"
     )
 
     /**

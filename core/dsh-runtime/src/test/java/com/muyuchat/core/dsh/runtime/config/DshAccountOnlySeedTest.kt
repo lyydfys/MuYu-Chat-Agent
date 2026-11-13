@@ -166,11 +166,11 @@ class DshAccountOnlySeedTest {
 
     private companion object {
         val TOOL_PACKAGES = listOf(
-            "tool-shizuku" to "@deepseek-ai/dsh-tool-shizuku",
-            "tool-android" to "@deepseek-ai/dsh-tool-android",
-            "tool-accessibility" to "@deepseek-ai/dsh-tool-accessibility",
-            "tool-vscreen" to "@deepseek-ai/dsh-tool-vscreen",
-            "tool-browser" to "@deepseek-ai/dsh-tool-browser"
+            "mca-tool-shizuku" to "@mca/dsh-tool-shizuku",
+            "mca-tool-android" to "@mca/dsh-tool-android",
+            "mca-tool-a11y" to "@mca/dsh-tool-a11y",
+            "mca-tool-vscreen" to "@mca/dsh-tool-vscreen",
+            "mca-tool-browser" to "@mca/dsh-tool-browser"
         )
     }
 
