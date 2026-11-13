@@ -95,9 +95,9 @@ vscreen 的 6 个在无 root/Shizuku 时按设计不注册。载荷 153.4 MB，A
 
 | DSHA 能力 | 状态 | 说明 |
 |---|---|---|
-| 安装与修复页 | ❌ | 无 |
+| 安装与修复页 | ✅ | **2026-11-14 修正**（原文：❌「无」）——维护台已实现并接入组合根：`DshMaintenanceConsoleAdapter`，`MainActivity` 通过 `maintenanceConsolePort` 接线 |
 | 诊断报告 | ✅ | 既有导出诊断 |
-| 启动恢复 / 安全启动 | 🟡 | 有「上次启动未完成」恢复页与阶段诊断；无安全启动 profile |
+| 启动恢复 / 安全启动 | ✅ | **2026-11-14 修正**（原文：🟡「无安全启动 profile」）——已实现并接线：`DshSafeModePhase`、`DshMaintenanceConsoleIntent.EnterSafeMode`/`ExitSafeMode`、`owner.safeMode.currentState()`；另有「上次启动未完成」恢复页与阶段诊断 |
 | 配置快照回滚 | 🟡 | 规则层完成，写入点未接 |
 | 独立应急 DSH | ❌ | 无 |
 | 脚本增量热更新 + 离线验签 | ❌ | 无 |

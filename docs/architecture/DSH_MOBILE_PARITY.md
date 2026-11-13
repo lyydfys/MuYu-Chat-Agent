@@ -45,9 +45,9 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 
 | ID | 体验（外部 dsh-Go 左列） | 实现形态 | 落点 / 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| M01 | soft-keyboard adaptation（`visualViewport` → CSS 变量如 `--kb-height`），切换会话时不自动聚焦 | MCA 插件 | `core/dsh-runtime/src/main/assets/dsh-seam/mca-mobile/mobile.js`（694 行）；经官方 `webServer.tapIndex` 注入（`payload: dshroot/lib/node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js` 第 450–456 行） | `PLANNED` |
+| M01 | soft-keyboard adaptation（`visualViewport` → CSS 变量 `--mca-kb-height`，文档此前误写为 `--kb-height`），切换会话时不自动聚焦 | MCA 插件 | `core/dsh-runtime/src/main/assets/dsh-seam/mca-mobile/mobile.js`（694 行）；经官方 `webServer.tapIndex` 注入（`payload: dshroot/lib/node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js` 第 450–456 行） | `PLANNED` |
 | M02 | 点终端界面时终端键盘不被丢弃（xterm 隐藏 textarea） | MCA 插件 | 同上（`.xterm-helper-textarea` 语义选择器） | `PLANNED` |
-| M03 | Enter 插入换行；Ctrl/Cmd+Enter 发送 | MCA 插件 | 同上（`enterRemap` 开关，默认关，需真机验证后再开） | `PLANNED` |
+| M03 | Enter 插入换行；Ctrl/Cmd+Enter 发送 | MCA 插件 | 同上；`enterRemap` **默认已开启**（2026-11-14 核实：`mobile.js` 中 `enterRemap: flag('enterRemap', true)`，此前记为「默认关」）——真实缺口是**未在真机验证**，不是未开启 | `PLANNED` |
 | M04 | 窄屏侧栏 → 抽屉/汉堡 + 遮罩 | **官方已有** | `payload: dshroot/lib/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js`（`const drawer = viewport < 768 && !windowsTitlebar;`、`drawerMask`、`computeColumns`） | `IMPLEMENTED` |
 | M05 | steering：模型工作中插话 + 排队消息的「立即发送」/「转为插话」 | 官方**部分**（配置项存在，无选择 UI） | `payload: .../dsh-client-ui-conversation/lib/index.js`（`BUSY_ENTER_BEHAVIORS = ["queue","steer"]`，默认 `queue`）；当前取值 `payload: dshhome/profiles/web/cordis.patch.yml`（`busyEnter: steer`）+ `dshhome/settings.yaml` | `PLANNED` |
 | M06 | 一轮结束后过程/工具步骤折叠成一行 | 官方**部分** | `payload: .../dsh-client-ui-trajectory/lib/client.js`（`collapse`/`collapsed` 大量命中）与 `.../dsh-client-ui-tool/lib/client.js`；**「一轮结束后自动折叠为一行」这一具体行为未核实** | `NOT_STARTED` |
@@ -167,12 +167,14 @@ MCA 移动适配以**home 级 Cordis 插件** `@mca/dsh-mobile` 交付，经官�
 
 | 顺序 | 动作 | 完成判据 |
 | --- | --- | --- |
-| 1 | 修掉或回退 `agent/projection` 的未完成改动，使 `:app:assembleDebug` 成功（B1） | `assembleDebug` 退出 0 且产出新 APK |
+| ~~1~~ | ~~修掉或回退 `agent/projection` 的未完成改动，使 `:app:assembleDebug` 成功（B1）~~ **已完成（2026-11-14 核实）** | 判据满足：`app-debug.apk` 2026-11-13 19:43，1,039.9 MB；本轮多次 `BUILD SUCCESSFUL` |
 | 2 | 安装新 APK 并驱动一次 DSH host start（seed），使 `files/dsh/home/profiles/web/cordis.patch.yml` 存在（B2） | `run-as … ls files/dsh/home/profiles/web` 成功 |
 | 3 | 验证注入：served index 含 `data-mca-mobile`，profile overlay 含 `id: mca-mobile` | 服务端 HTML 抓取 + overlay 文本 |
 | 4 | 逐行真机取证 | 每个 `M*` 在 `artifacts/dsh-verify/<date>/shots/` 有截图 + `VERDICT.md` 绑定 APK 与 payload 哈希 |
 
 第 4 步之前，本表没有任何一行可以被称作「已验证」。
+
+> **2026-11-14 审计**：第 1 步（`assembleDebug`）已完成，见 `DSH_PARITY_AUDIT_20261114.md`。第 2–4 步仍未完成；M01–M03 至今没有真机截图，因此仍记 `PLANNED`。
 
 ## 5. 非声明
 
