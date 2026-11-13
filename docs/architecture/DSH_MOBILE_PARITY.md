@@ -1295,3 +1295,26 @@ explains.
 也可能需要走 `更多字体设置` 里的滑块。未证实。
 
 **M12 维持 `NOT_STARTED`。** 变更的只是理由：从「没有落点」变成「落点存在且可达，交互生效待验证」。
+
+## 2026-11-14 06:30 M10 分享：现有三块各自是什么
+
+| 件 | 性质 | 现状 |
+| --- | --- | --- |
+| `@mca/dsh-share-card` | **协议库**（`src/card.mjs`，AES-GCM 分享卡，7.3 KB 测试） | 有实现、有测试，但**不是插件**，没有任何 `apply()` |
+| `@mca/dsh-share-button` | **纯声明**：`package.json` 的 `mcaDsh.actions` 把 `mca-share-card` 放进 `conversation.input.dock` | 无可执行代码 |
+| `@mca/dsh-client-slot` | 浏览器半边**已经消费** `[surface, actions[]]` 表并 `ctx.slots.inject` 到对应槽位 | 可用；Node 半边按设计留空，动作表由官方 `@mca/dsh-host-slot` 汇总 |
+
+### 所以 M10 的真实缺口（两条，不含糊）
+
+1. **声明包没装机**：`@mca/dsh-share-button` 不在 `profiles/web/node_modules`，也不在安装器名单里，
+   所以 `mcaDsh.actions` 根本不会被汇总 —— 界面上那个「分享」是**官方**按钮。
+2. **没有动作处理器**：即便声明被汇总、按钮被渲染，点击后要「生成分享卡」也需要一个 handler；
+   目前 `share-card` 库无人调用。
+
+### 下一步（可执行）
+
+1. 把 `@mca/dsh-share-button` 加进客户端包安装名单（与 composer/slot 同路径），并补 overlay 行
+2. 在客户端槽位里为 `mca-share-card` 动作注册 handler：读当前会话 → `buildShareCard()` → 展示/复制
+3. 真机验证：出现**两个**分享入口可区分（官方 vs MCA），点击 MCA 的能拿到卡片文本
+
+**M10 维持 `PLANNED`**：落点在盘上且已定位清楚，但没有一条链路通到界面。
