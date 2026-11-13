@@ -99,6 +99,7 @@ window.__ModuleLoader__.load({
 		 */
 		function apply(ctx) {
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
+	    installShareAction();
 		    const warned = [];
 
 		    function warn(message) {
@@ -246,6 +247,62 @@ window.__ModuleLoader__.load({
 		        children: label
 		    });
 		}
+
+	/**
+	 * Serialises a share card in the canonical shape written by @mca/dsh-share-card.
+	 *
+	 * Kept byte-compatible with that package: `{"v":1,"title":…,"createdAt":…,"turns":[{"role":…,"text":…}]}`. A copy lives here
+	 * because the browser half cannot import a Node ESM package; `test/slot-feed.test.mjs` compares the two so they cannot drift.
+	 */
+	function serialiseShareCard(card) {
+	    const turns = card.turns.map((turn) =>
+	        '{"role":' + JSON.stringify(turn.role) + ',"text":' + JSON.stringify(turn.text) + '}');
+	    return '{"v":' + card.v + ',"title":' + JSON.stringify(card.title) +
+	        ',"createdAt":' + card.createdAt + ',"turns":[' + turns.join(',') + ']}';
+	}
+
+	/** The visible conversation, as a single turn. Coarse by design; see the module note above. */
+	function currentConversationText() {
+	    if (typeof document === 'undefined' || !document.body) return '';
+	    const text = String(document.body.innerText || '');
+	    // Bound the payload: a share card is a snippet, not a session export.
+	    return text.slice(-4000).trim();
+	}
+
+	/**
+	 * Builds and presents a share card when the share action is clicked.
+	 *
+	 * `mca-slot-action` is dispatched by the dock button itself (it carries `data-mca-slot-action`). Nothing else handles it, so
+	 * without this listener the button is decoration.
+	 */
+	function installShareAction() {
+	    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+	    if (window.__mcaShareActionInstalled === true) return;
+	    window.__mcaShareActionInstalled = true;
+	    window.addEventListener('mca-slot-action', function (event) {
+	        const label = event && event.detail ? event.detail.label : '';
+	        if (label !== '分享') return;
+	        try {
+	            const body = currentConversationText();
+	            if (body.length === 0) return;
+	            const card = serialiseShareCard({
+	                v: 1,
+	                title: 'MCA 对话分享',
+	                createdAt: Date.now(),
+	                turns: [{ role: 'user', text: body }]
+	            });
+	            window.__mcaLastShareCard = card;
+	            try {
+	                if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(card);
+	            } catch (ignoredClipboard) { /* clipboard needs a gesture; the card stays on the window */ }
+	            window.dispatchEvent(new CustomEvent('mca-share-card', { detail: { card } }));
+	        } catch (error) {
+	            try {
+	                if (typeof console !== 'undefined') console.warn('[mca-slot] share card failed: ' + String(error && error.message));
+	            } catch (ignoredLog) { /* logging is advisory */ }
+	        }
+	    });
+	}
 
 		exports.apply = apply;
 		// The service the official packages inject for slot registration - `inject: ["slots"]`, measured across 71 of them.

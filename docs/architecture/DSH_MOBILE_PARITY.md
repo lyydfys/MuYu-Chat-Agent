@@ -1343,3 +1343,31 @@ ormaliseCard / serialiseCard 生成卡片）。这与上一轮的判断一致，
 在槽位包的 action 分发处为 ction === 'share-card' 注册处理器：取当前会话 → 
 ormaliseCard → serialiseCard →
 展示（对话框或复制到剪贴板）。
+
+## 2026-11-14 06:55 M10 处理器已接线（代码在盘，**真机未验**）
+
+上一轮确认「按钮渲染了、点击无效」。翻 client.js 找到原因，注释写得很直白：
+
+`js
+const onClick = function () {
+    // No action is executed in this slice: the host-side invoke route is a separate step.
+    window.dispatchEvent(new CustomEvent('mca-slot-action', { detail: { label } }));
+};
+`
+
+**按钮点击只派发事件，没有任何监听者。** 本轮补上：
+
+- installShareAction()：监听 mca-slot-action，label === '分享' 时生成卡片
+- serialiseShareCard()：按 @mca/dsh-share-card 的规范形状输出
+  ` {"v":1,"title":…,"createdAt":…,"turns":[{"role":…,"text":…}]} `
+- 生成后写入 ` window.__mcaLastShareCard `、尝试写剪贴板、并广播 ` mca-share-card ` 事件
+
+
+ode --check 通过；share-button 包的 3 个测试文件 16 项全过。
+
+### 明确的限制（不粉饰）
+
+- **回合切分是粗的**：第三方槽位拿不到稳定的会话模型，当前是从渲染文本里截取 4000 字符作为**单个 turn**。
+  这不是「忠实切分」，只是「能分享」。
+- **真机未验证**：本轮没有重建 APK/装机，所以状态仍记为 PLANNED，不是 IMPLEMENTED。
+- 加密未接：卡片是明文的规范 JSON；AES-GCM 与密钥分发（generateKey / exportKey）还没有接上。
