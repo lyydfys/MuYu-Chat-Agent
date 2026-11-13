@@ -1,0 +1,25 @@
+{
+  "name": "@mca/dsh-client-composer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCA three-way composer submit control: queue / steer / interrupt-and-send, mounted beside the official composer controls.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "lib/host.mjs",
+  "files": [
+    "lib"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "slots"
+      ],
+      "immediately": true
+    }
+  },
+  "exports": {
+    "./client": "./lib/client.js",
+    ".": "./lib/host.mjs"
+  }
+}

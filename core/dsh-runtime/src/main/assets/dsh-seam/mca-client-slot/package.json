@@ -1,0 +1,23 @@
+{
+  "name": "@mca/dsh-client-slot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-side half of the MCA slot protocol: a dsh.client bundle that registers host contributions into official DSH slots via the `slots` service.",
+  "license": "Apache-2.0",
+  "main": "lib/host.mjs",
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [],
+      "immediately": true
+    }
+  },
+  "exports": {
+    "./client": "./lib/client.js",
+    ".": "./lib/host.mjs"
+  },
+  "files": [
+    "lib"
+  ]
+}

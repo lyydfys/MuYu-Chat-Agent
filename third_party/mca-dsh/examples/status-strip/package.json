@@ -1,0 +1,16 @@
+{
+  "name": "@mca-example/status-strip",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example: a single always-present status line under the composer. Illustrates `strip`, which is capped at one entry with a 24-code-point text budget.",
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "strip": [
+      {
+        "id": "device",
+        "text": "本机运行 · 离线可用"
+      }
+    ]
+  }
+}

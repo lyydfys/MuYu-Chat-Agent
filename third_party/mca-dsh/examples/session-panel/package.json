@@ -1,0 +1,20 @@
+{
+  "name": "@mca-example/session-panel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example: a panel entry for the session surface. Illustrates `panels`, capped at four entries with a 16-code-point title budget.",
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "panels": [
+      {
+        "id": "run-summary",
+        "title": "本轮摘要"
+      },
+      {
+        "id": "tool-ledger",
+        "title": "工具调用"
+      }
+    ]
+  }
+}

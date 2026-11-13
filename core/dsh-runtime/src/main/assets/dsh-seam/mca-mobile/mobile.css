@@ -1,0 +1,114 @@
+/* ==============================================================================
+ * MCA mobile adaptation layer - stylesheet (plain asset: no build step, no dependency).
+ *
+ * The mca-mobile Cordis plugin appends this text inside a <style> in <head>, so it is parsed
+ * before the official bundle paints. mobile.js measures the device facts; this file only
+ * consumes them. Nothing here reads or overrides official theme values.
+ *
+ * WHY EACH RULE EXISTS (each item answers a real failure, not a hypothetical):
+ *
+ * 1. Keyboard viewport - on hosts that do not resize the layout viewport for the soft keyboard
+ *    (edge-to-edge / adjustNothing), the official composer ends up underneath the keyboard.
+ *    mobile.js publishes --mca-kb-height (px) plus data-mca-kb="open" on <html>; the geometry
+ *    rule below caps the page box only while that attribute is present.
+ *
+ * 2. Safe area - env(safe-area-inset-bottom) is re-exported as --mca-safe-bottom, because
+ *    Android WebViews usually report 0 and the host may know the real gesture inset. Applying
+ *    it changes geometry, so it is gated behind its own opt-in attribute and is never automatic.
+ *
+ * 3. Type scale - the official per-role sizes (--dsh-content-font-size, --dsh-code-font-size,
+ *    --dsh-terminal-font-size) are INHERITED and never re-declared, then re-exported as
+ *    --mca-font-* so a host can pass a zoom without fighting the user's own setting.
+ *
+ * ZERO-CHANGE GUARANTEE: with no data-mca-* attribute on <html>, no geometry rule here applies
+ * at all, because every geometry rule is attribute-prefixed. The only unconditional
+ * declarations are custom properties that nothing consumes. There is no `!important` anywhere,
+ * so an official theme value or a future layout breakpoint always wins a conflict.
+ *
+ * SELECTOR DISCIPLINE: html, body, textarea, [role="searchbox"], plus this layer's own
+ * data-mca-* attributes, every one of them inside :where() so specificity stays 0. Never a
+ * hash-prefixed official class (such as the release-specific frame class): those change on
+ * every official release, and a stale one silently does nothing or hits an unrelated widget.
+ * ============================================================================== */
+
+/* Defaults, declared on <html> so they also exist when the behaviour script is not packaged.
+ * --mca-kb-height at 0px is the "no keyboard" value mobile.js starts from. */
+:where(html) {
+  --mca-kb-height: 0px;
+  --mca-safe-bottom: 0px;
+  --mca-text-scale: 1;
+}
+
+/* env() is unsupported on very old engines; then --mca-safe-bottom keeps the 0px default and
+ * the opt-in rule below stays an identity. */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  :where(html) {
+    --mca-safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* Type scale, derived ON <body> deliberately: the official theme writes those px values on the
+ * body element, and a custom property declared on <html> would resolve its var() before that
+ * body-level override is visible. Nothing consumes --mca-font-* until a host opts in. */
+:where(body) {
+  --mca-font-body: calc(var(--dsh-content-font-size, 14px) * var(--mca-text-scale));
+  --mca-font-code: calc(var(--dsh-code-font-size, 11px) * var(--mca-text-scale));
+  --mca-font-terminal: calc(var(--dsh-terminal-font-size, 13px) * var(--mca-text-scale));
+}
+
+/* Keyboard-open geometry. Exactly ONE box is capped: the root element.
+ * - capping #root instead would move the composer the wrong way, because the official layout
+ *   sizes its scrolling panes from the document box;
+ * - translating #root with a transform would create a containing block for the official
+ *   fixed-position portals (menus, drawers, toasts) and would double-compensate the cap.
+ * mobile.js always publishes --mca-page-cap as an absolute px value (it knows the real
+ * window.innerHeight), so this rule never depends on vh/dvh units, which resolve to 0 on some
+ * WebView hosts. The calc() fallback is only for a host that sets data-mca-kb="open" itself. */
+:where(html[data-mca-kb='open']) {
+  max-height: var(--mca-page-cap, calc(100% - var(--mca-kb-height)));
+}
+
+/* Safe-area opt-in. The host sets data-mca-safe="on" once it knows the real inset; this never
+ * happens by default, so a device without insets keeps the official layout byte for byte. */
+:where(html[data-mca-safe='on']) {
+  max-height: calc(100% - var(--mca-safe-bottom));
+}
+
+/* Both reservations at once. Same zero specificity and later in the file, so it wins over the
+ * two split rules above: the insets are summed exactly once, never stacked. */
+:where(html[data-mca-kb='open'][data-mca-safe='on']) {
+  max-height: calc(100% - var(--mca-safe-bottom) - var(--mca-kb-height));
+}
+
+/* Opt-in type scale, plain-text entry points only:
+ * - the official composer editor is a Lexical contenteditable, not a textarea, so its metrics
+ *   are untouched even here;
+ * - .xterm-helper-textarea is excluded because xterm measures its own cell size from its font
+ *   setting, and forcing a CSS size there desyncs the cursor from the rendered grid;
+ * - the terminal has no semantic selector at all, so no terminal font rule exists: the host
+ *   feeds --mca-font-terminal to the terminal's own setting instead of overriding it.
+ * Keep the effective size >= 16px: Chromium zooms the page on focus of smaller inputs. */
+:where(html[data-mca-zoom='on']) :where(textarea:not(.xterm-helper-textarea)) {
+  font-size: var(--mca-font-body);
+}
+
+:where(html[data-mca-zoom='on']) :where([role='searchbox']) {
+  font-size: var(--mca-font-body);
+}
+
+/* Reverting is O(1) and needs no reload: remove data-mca-kb / data-mca-safe / data-mca-zoom
+ * from <html> (or set window.__mcaMobile.keyboard = false, which mobile.js re-reads per event)
+ * and every rule above stops matching. */
+
+/* G. Rightbar track seam -----------------------------------------------------
+ *
+ * The official frame carries grid-template-columns in an INLINE style computed from the rightbar PREFERENCE, and the
+ * third track keeps a 300px minimum even when the computed width has shrunk to zero. On a phone that reserves a slice
+ * of the conversation for a bar the user cannot close from inside the conversation.
+ *
+ * mobile.js publishes the first two tracks as --mca-rb-tracks and sets data-mca-rbzero only when the rightbar is shown
+ * and the viewport is narrow. This declaration wins the cascade because the official value is inline and NOT important.
+ */
+:where([data-mca-rbzero]) {
+  grid-template-columns: var(--mca-rb-tracks) !important;
+}

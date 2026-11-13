@@ -1,0 +1,24 @@
+{
+  "name": "@mca-example/message-actions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example: two per-message actions for a rendered assistant turn. Illustrates `actions` on a message surface with the per-surface budget of two.",
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "actions": {
+      "conversation.chat.assistant-actions": [
+        {
+          "id": "copy-plain",
+          "label": "纯文本",
+          "labelLong": "复制为纯文本"
+        },
+        {
+          "id": "export-note",
+          "label": "导出",
+          "labelLong": "导出为笔记文件"
+        }
+      ]
+    }
+  }
+}

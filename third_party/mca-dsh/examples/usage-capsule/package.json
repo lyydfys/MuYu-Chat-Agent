@@ -1,0 +1,19 @@
+{
+  "name": "@mca-example/usage-capsule",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example: one composer capsule that shows a usage counter. Illustrates `actions` on a real composer surface.",
+  "license": "Apache-2.0",
+  "mcaDsh": {
+    "version": 1,
+    "actions": {
+      "conversation.composer.bar": [
+        {
+          "id": "usage",
+          "label": "用量",
+          "labelLong": "查看本次用量"
+        }
+      ]
+    }
+  }
+}
