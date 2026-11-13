@@ -465,6 +465,23 @@ internal class DshAndroidRuntimeAssembly(
 
     private fun prepareLinkFarm(payloadRoot: File) {
         val binDir = File(payloadRoot, "bin")
+        // The packaged payload records `bin` as a zero-byte placeholder ENTRY rather than a directory, so a freshly extracted
+        // tree has a regular file where the link farm expects a directory. Nothing else creates it, and the guard below then
+        // returns silently: no bin/node, no bin/bash, and every bash tool call fails with "spawn bash EACCES" (measured from a
+        // session transcript). An empty placeholder is replaced; a non-empty file is reported instead of destroyed.
+        if (binDir.exists() && !binDir.isDirectory) {
+            val size = binDir.length()
+            if (size == 0L) {
+                runCatching {
+                    Files.deleteIfExists(binDir.toPath())
+                    binDir.mkdirs()
+                }.onFailure {
+                    log("dsh: payload bin placeholder not replaced (${it.javaClass.simpleName})")
+                }
+            } else {
+                log("dsh: payload bin is a non-empty file ($size B); left alone")
+            }
+        }
         if (!binDir.isDirectory) return
         for (mapping in TOOL_LINKS) {
             val native = File(nativeLibraryDir, mapping.libraryName)
