@@ -1227,3 +1227,37 @@ but was *post-measurement residual*, not a baseline. That value should be read a
 not as "normal". The file is not wrong; its live-state block simply captured the residue, which this section now
 explains.
 
+## 2026-11-14 06:10 导航事实与一个方法论纠正
+
+### 左侧边栏**可以**打开
+
+之前两轮测「点不到侧边栏」，结论是错的。真机上存在**两个同名按钮** `打开侧边栏`：
+
+| 元素 | 位置 | 可见性 |
+| --- | --- | --- |
+| 抽屉内部的那个 | x=-36 | hidden（随抽屉一起隐藏） |
+| 头部里那个 | x=12, 28×28 | **visible** |
+
+按元素去重时先命中的是隐藏的那个，于是坐标全算到了屏幕外。
+
+### 关键方法论纠正：坐标点击无效，`element.click()` 有效
+
+- `Input.dispatchMouseEvent`（带 `pointerType: touch`）点在可见按钮上：抽屉**不打开**（`x` 仍为 -280）
+- 同一个元素调用 `el.click()`：抽屉**立刻打开**（`x: 0`，`visibility: visible`）
+
+`scripts/dsh/a2/cdp.mjs` 的点击辅助走的正是 `element.click()`，所以它一直能点开东西；而我手工用坐标派发事件的几次尝试
+都失败，并因此误判了 M02（终端）与 M12（设置）「入口不可达」。
+
+**今后判据**：先 `element.click()`，只有在需要验证真实指针命中时才用坐标事件，且必须两种都测。
+
+### 侧边栏内容（打开后实测）
+
+`新建会话`、`收起侧边栏`、`插件`、`自动化任务`、`更多`、`搜索会话`、`视图选项`、`添加工作区`、会话列表。
+
+**没有看到 `设置` 条目**，`更多` 用坐标点击也未展开菜单（需要改用 `element.click()` 再试）。
+
+### 对 M12 的影响
+
+`@deepseek-ai/dsh-client-ui-settings` 的插槽契约写明设置面板占据 `sidebar.settings`，即设置就在这个侧边栏里。
+侧边栏现在是可达的，剩下的只是找到并点开设置条目 —— **不是能力缺失**。下一轮用 `element.click()` 逐个点开
+`更多`/`设置` 即可完成 M12 的设备侧验证。
