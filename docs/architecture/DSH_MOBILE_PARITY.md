@@ -45,16 +45,16 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 
 | ID | 体验（外部 dsh-Go 左列） | 实现形态 | 落点 / 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| M01 | soft-keyboard adaptation（`visualViewport` → CSS 变量 `--mca-kb-height`，文档此前误写为 `--kb-height`），切换会话时不自动聚焦 | MCA 插件 | `core/dsh-runtime/src/main/assets/dsh-seam/mca-mobile/mobile.js`（694 行）；经官方 `webServer.tapIndex` 注入（`payload: dshroot/lib/node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js` 第 450–456 行） | `PLANNED` |
+| M01 | soft-keyboard adaptation（`visualViewport` → CSS 变量 `--mca-kb-height`，文档此前误写为 `--kb-height`），切换会话时不自动聚焦 | MCA 插件 | `core/dsh-runtime/src/main/assets/dsh-seam/mca-mobile/mobile.js`（694 行）；经官方 `webServer.tapIndex` 注入（`payload: dshroot/lib/node_modules/@deepseek-ai/dsh-host-webserver/lib/index.js` 第 450–456 行） | `IMPLEMENTED`（2026-11-14 真机，见 `artifacts/dsh-verify/20261114-mobile-parity-device/VERIFICATION.md`） |
 | M02 | 点终端界面时终端键盘不被丢弃（xterm 隐藏 textarea） | MCA 插件 | 同上（`.xterm-helper-textarea` 语义选择器） | `PLANNED` |
-| M03 | Enter 插入换行；Ctrl/Cmd+Enter 发送 | MCA 插件 | 同上；`enterRemap` **默认已开启**（2026-11-14 核实：`mobile.js` 中 `enterRemap: flag('enterRemap', true)`，此前记为「默认关」）——真实缺口是**未在真机验证**，不是未开启 | `PLANNED` |
+| M03 | Enter 插入换行；Ctrl/Cmd+Enter 发送 | MCA 插件 | 同上；`enterRemap` **默认已开启**（2026-11-14 核实：`mobile.js` 中 `enterRemap: flag('enterRemap', true)`，此前记为「默认关」）——真实缺口是**未在真机验证**，不是未开启 | `IMPLEMENTED`（2026-11-14 真机，见 `artifacts/dsh-verify/20261114-mobile-parity-device/VERIFICATION.md`） |
 | M04 | 窄屏侧栏 → 抽屉/汉堡 + 遮罩 | **官方已有** | `payload: dshroot/lib/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js`（`const drawer = viewport < 768 && !windowsTitlebar;`、`drawerMask`、`computeColumns`） | `IMPLEMENTED` |
-| M05 | steering：模型工作中插话 + 排队消息的「立即发送」/「转为插话」 | 官方**部分**（配置项存在，无选择 UI） | `payload: .../dsh-client-ui-conversation/lib/index.js`（`BUSY_ENTER_BEHAVIORS = ["queue","steer"]`，默认 `queue`）；当前取值 `payload: dshhome/profiles/web/cordis.patch.yml`（`busyEnter: steer`）+ `dshhome/settings.yaml` | `PLANNED` |
+| M05 | steering：模型工作中插话 + 排队消息的「立即发送」/「转为插话」 | **MCA 插件**（`@mca/dsh-client-composer`；三态按钮为本项目实现，非官方 UI） | `payload: .../dsh-client-ui-conversation/lib/index.js`（`BUSY_ENTER_BEHAVIORS = ["queue","steer"]`，默认 `queue`）；当前取值 `payload: dshhome/profiles/web/cordis.patch.yml`（`busyEnter: steer`）+ `dshhome/settings.yaml` | `IMPLEMENTED`（2026-11-14 真机，见 `artifacts/dsh-verify/20261114-mobile-parity-device/VERIFICATION.md`） |
 | M06 | 一轮结束后过程/工具步骤折叠成一行 | 官方**部分** | `payload: .../dsh-client-ui-trajectory/lib/client.js`（`collapse`/`collapsed` 大量命中）与 `.../dsh-client-ui-tool/lib/client.js`；**「一轮结束后自动折叠为一行」这一具体行为未核实** | `NOT_STARTED` |
 | M07 | 审批卡语义（允许一次 / 本会话允许） | 官方已有 | `payload: .../dsh-client-ui-approval/lib/client.js`（`once` / `session` / `always` 均为高频词） | `IMPLEMENTED` |
 | M08 | 手机控制：三级确认、按应用规则、「解除限制」页 | App 侧 | `app/` + `feature/` 设备控制既有实现（见 [DSH_PARITY.md](DSH_PARITY.md) §④「危险命令守门人」「Shizuku / Root 通道」）；三级确认/按应用规则/解除限制页**未核实** | `NOT_STARTED` |
 | M09 | 原生插件槽（输入框胶囊、状态条、消息菜单、面板）由 App 渲染而非 WebView | App 侧 | 需新建原生槽位宿主；当前无落点 | `NOT_STARTED` |
-| M10 | 分享卡 + 端到端加密会话回放链接 | 未定 | 无落点（涉及加密与分享链路，需产品决策） | `NOT_STARTED` |
+| M10 | 分享卡 + 端到端加密会话回放链接 | **MCA 插件**（`@mca/dsh-share-card` 已实现 AES-GCM 端到端分享卡协议；`@mca/dsh-share-button` 声明 dock 动作）；界面上的「分享」是**官方**按钮，非本项目实现 | `third_party/mca-dsh/packages/mca-dsh-share-card`、`mca-dsh-share-button`；**未装机**（设备 @mca 只有 5 个包，不含 share），overlay 无 share 行 | `PLANNED`（2026-11-14 复核：代码在盘上、未接线） |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
 | M12 | 主题预设 / 壁纸 / 应用图标 / 启动页 / 会话字号 | App 侧 + 官方部分 | 官方 `payload: .../dsh-client-ui-theme/`；App 侧图标/启动页为既有 Android 资源，**壁纸与会话字号未核实** | `NOT_STARTED` |
 
