@@ -261,10 +261,30 @@ window.__ModuleLoader__.load({
 	        ',"createdAt":' + card.createdAt + ',"turns":[' + turns.join(',') + ']}';
 	}
 
-	/** The visible conversation, as a single turn. Coarse by design; see the module note above. */
+	/**
+	 * The visible conversation, as a single turn. Coarse by design; see the module note above.
+	 *
+	 * Reads the transcript's own scroll container rather than the whole page: the first device run produced a card whose text was
+	 * page chrome (工作区, 探索未至之境, 预览版 …). The container is found by shape - the tallest scroll body that is not the sidebar -
+	 * and the body is only a fallback for a page that has no transcript yet.
+	 */
 	function currentConversationText() {
-	    if (typeof document === 'undefined' || !document.body) return '';
-	    const text = String(document.body.innerText || '');
+	    if (typeof document === 'undefined') return '';
+	    let best = null;
+	    let bestArea = 0;
+	    try {
+	        document.querySelectorAll('[class]').forEach(function (el) {
+	            const name = String(el.className || '');
+	            if (!/scroll/i.test(name)) return;
+	            const rect = el.getBoundingClientRect();
+	            if (rect.width < 200 || rect.height < 100) return;
+	            const area = rect.width * rect.height;
+	            if (area > bestArea) { bestArea = area; best = el; }
+	        });
+	    } catch (ignoredScan) { /* a missing container is not fatal */ }
+	    const source = best || document.body;
+	    if (!source) return '';
+	    const text = String(source.innerText || '');
 	    // Bound the payload: a share card is a snippet, not a session export.
 	    return text.slice(-4000).trim();
 	}

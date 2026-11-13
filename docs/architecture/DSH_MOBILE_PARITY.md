@@ -54,7 +54,8 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M07 | 审批卡语义（允许一次 / 本会话允许） | 官方已有 | `payload: .../dsh-client-ui-approval/lib/client.js`（`once` / `session` / `always` 均为高频词） | `IMPLEMENTED` |
 | M08 | 手机控制：三级确认、按应用规则、「解除限制」页 | App 侧 | `app/` + `feature/` 设备控制既有实现（见 [DSH_PARITY.md](DSH_PARITY.md) §④「危险命令守门人」「Shizuku / Root 通道」）；三级确认/按应用规则/解除限制页**未核实** | `NOT_STARTED` |
 | M09 | 原生插件槽（输入框胶囊、状态条、消息菜单、面板）由 App 渲染而非 WebView | App 侧 | 需新建原生槽位宿主；当前无落点 | `NOT_STARTED` |
-| M10 | 分享卡 + 端到端加密会话回放链接 | **MCA 插件**（`@mca/dsh-share-card` 已实现 AES-GCM 端到端分享卡协议；`@mca/dsh-share-button` 声明 dock 动作）；界面上的「分享」是**官方**按钮，非本项目实现 | `third_party/mca-dsh/packages/mca-dsh-share-card`、`mca-dsh-share-button`；**未装机**（设备 @mca 只有 5 个包，不含 share），overlay 无 share 行 | `PLANNED`（2026-11-14 复核：代码在盘上、未接线） |
+| M10 | 分享（入口 + 卡片生成） | `@mca/dsh-share-button` 声明 → `__MCA_SLOT__` → 客户端槽位渲染；处理器在 `dsh-seam/mca-client-slot/client.js` 的 `installShareAction` | 2026-11-14 真机实测：点击 dock 的「分享」生成规范卡片，含真实对话内容 | `IMPLEMENTED` |
+| M10b | 分享卡加密（AES-GCM + 密钥分发） | `@mca/dsh-share-card` 已有 `generateKey`/`exportKey`/`serialiseCard` | 卡片目前是明文 JSON，加密链路未接 | `NOT_STARTED` |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
 | M12 | 主题预设 + 会话字号 | 官方 `dsh-client-ui-theme`（`FontSizeRow` / `AppearanceRow`） | 设置 → 通用设置；2026-11-14 真机实测：字号 14→15 生效、外观 浅色→深色 生效（body 背景 `rgb(255,255,255)`→`rgb(21,21,23)`，`colorScheme: light`→`dark`） | `IMPLEMENTED` |
 | M12b | 壁纸 | 未找到官方落点 | 官方主题包只覆盖配色与字体，没有壁纸能力 | `NOT_STARTED` |
@@ -1332,7 +1333,8 @@ __MCA_SLOT__ = { protocol: 1,
 也就是说 **mca-mobile 确实发布了动作表**，槽位包也确实注册了。页面上存在一个 **class 为空的「分享」按钮**
 （官方按钮都带哈希类名，这一个没有），说明**我们的动作已经渲染出来了**。
 
-点击它：出现 1 个 ole="dialog"，但内容只有「工作区」——不是分享卡。
+点击它：出现 1 个 
+ole="dialog"，但内容只有「工作区」——不是分享卡。
 
 **结论：从声明 → 动作表 → 渲染这条链路已经通了；缺的是点击后的处理器**（应当调用 @mca/dsh-share-card
 的 
