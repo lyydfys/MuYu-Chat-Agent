@@ -24,7 +24,9 @@ export const inject = ["tools"];
 /** Fields a tool may return, read out of the schema the model was given so the two cannot disagree. */
 function declaredFields(schema) {
   const out = new Set();
-  for (const match of schema.matchAll(/(\w+):\s*\{\s*(?:type|required):/g)) {
+  for (const match of schema.matchAll(/* JSON first: the schema is emitted as JSON text, so property names and the value keyword carry quotes. Quotes are
+   optional on both so the same scan still reads the older expression-shaped fixture. */
+  /"?([A-Za-z_]\w*)"?\s*:\s*\{\s*"?(?:type|required)"?\s*:/g)) {
     if (match[1] !== "type" && match[1] !== "required") out.add(match[1]);
   }
   return [...out];

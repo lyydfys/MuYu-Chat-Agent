@@ -171,3 +171,47 @@ output: { schema, render(args, value) { return userRender(args, value); } }
 3. 重新生成 → 重 pin → 重建载荷 → 重建 APK → 装机 → 让模型**真实调用**一次并用返回字段验证
 4. 顺带把 `headroomTokens: 8192` 的 compaction 覆盖写进 composer（本轮是在设备上手改 overlay 验证的，
    已验证能解决 `MODEL_SWITCH_COMPACTION_FAILED`，但尚未进代码）
+
+---
+
+## 2026-11-14 05:00 a11y 成功分支：调用成功但字段为空
+
+### 已确认的事实
+
+`settings put secure enabled_accessibility_services …` 会被系统在进程被强杀后清空（实测 `null` / `0`，
+且 `ConnectionRecord … DEAD`）。重新开启后系统承认了服务：
+
+```
+Enabled services:{{com.muyuchat.mca/com.muyuchat.core.dsh.a11y.android.DshA11yService}}
+```
+
+随后模型调用 `android_a11y_status` 得到：
+
+> 这次 android_a11y_status 调用成功了 … 原文只有一句：**操作成功。**
+
+即：**失败分支不再是问题**（上一轮的「无障碍服务未开启」已消失），但结果里 `running` / `package` 全为空。
+
+### 已排除的可能
+
+- **不是渲染丢了字段**：渲染器会把除 `ok` 外的所有键原样输出；输出为空说明结果对象里只有 `ok`。
+- **不是应用不返回该字段**：`A11yWire.kt:44` 明确 `put("running", status.running)`，
+  `DshA11yController.kt:117` 暴露 `isRunning`，`A11yRoutesTest.kt:39` 也断言了该字段。
+- **不是 ALLOW 表漏写**：`ALLOW` 由每个工具输出 schema 的属性名自动派生（`declaredFields`），schema 里有 `running`。
+
+### 因此指向路由/端口，而不是字段
+
+包里的 `android_a11y_status` 打到 `/status`。应用端口上的 `/status` 返回的是 **App 自己的状态**
+（`{"ok":true,"running":true,"nodeCount":23,"apiLevel":37}`），而无障碍状态由 a11y 能力表提供
+（`DshCapabilityAssembly.kt:801` 挂载 `DshA11yController.instance.routes()`）。
+
+两种情况都会让 `running` 被 pick 到，所以「一个字段都没有」说明**这次响应体两种形状都不匹配**——可能是 a11y 路由在
+另一个端口（`APP_A11Y_PORT`），或者返回了信封里的另一层。
+
+### 下一轮的第一步（精确）
+
+从设备上用载荷自带 node 直接打桥，把**原始响应体**打出来，而不是靠推断：
+
+1. 取 `com.muyuchat.mca:dsh` 进程的 `APP_LOCAL_TOKEN` / `APP_A11Y_PORT` / `APP_NOTIFY_PORT`
+   （`run-as … sh -c 'tr \0 \n < /proc/<pid>/environ'` 可用；注意 PowerShell 里 `$pid` 是只读变量，要换名）
+2. 对 `127.0.0.1:<appPort>` 与 `127.0.0.1:<a11yPort>` 分别请求 `/status`，打印 status + body
+3. 对照 `A11yWire.kt` 的键名，确定包该打哪个端口/路由，再改 `endpoint` 或 `TRANSPORT`

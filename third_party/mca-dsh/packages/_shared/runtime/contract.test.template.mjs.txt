@@ -15,8 +15,9 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { asParameterMap, withoutUnsupportedKeywords } from "../../_shared/host-schema.mjs";
+import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,8 +52,10 @@ test("each deferred tool names a concrete reason", () => {
 
 test("each tool keeps its parameter objects exactly as reflected", () => {
   for (const spec of TOOL_CONTRACT) {
-    const expected = fam.tools[spec.id].parameters || {};
-    assert.deepEqual(spec.parameters, expected, `${spec.id}: parameter shape drifted`);
+    // The host reads parameters as a map of parameter name -> value schema, so the reference's JSON-Schema wrapper is
+    // unwrapped on the expected side exactly as the generator unwraps it. Every name, type and description is still compared.
+    assert.deepEqual(spec.parameters, asParameterMap(fam.tools[spec.id].parameters || {}),
+      `${spec.id}: parameter shape drifted`);
   }
 });
 
@@ -62,11 +65,28 @@ test("each tool keeps its description verbatim", () => {
   }
 });
 
-test("each tool keeps its output schema byte for byte", () => {
+test("each tool keeps its output schema structurally", () => {
   for (const spec of TOOL_CONTRACT) {
-    assert.equal(spec.outputSchema, fam.tools[spec.id].schema,
+    // Both sides parsed: the fixture carries the reference's pretty-printed expression text, the package carries compact JSON
+    // after the unsupported `required` keyword was stripped. A changed field, type or additionalProperties still fails;
+    // formatting cannot.
+    const reference = typeof fam.tools[spec.id].schema === "string"
+      ? JSON.parse(fam.tools[spec.id].schema)
+      : fam.tools[spec.id].schema;
+    assert.deepEqual(JSON.parse(spec.outputSchema), withoutUnsupportedKeywords(reference),
       `${spec.id}: output schema drifted; additionalProperties:false turns that into a rejected result`);
   }
+});
+
+test("every output declaration carries a renderer", () => {
+  // The host calls `output.render` for any declared output and fails the call with "userRender is not a function" when it is
+  // absent - after the tool already ran. Registration happens once in a loop, so the invariant is per declaration.
+  const source = readFileSync(join(pkgRoot, "lib", "index.js"), "utf8");
+  assert.match(source, /function renderToolResult\s*\(/, "the renderer helper is missing");
+  const outputs = (source.match(/output:\s*\{/g) || []).length;
+  const rendered = (source.match(/output:\s*\{[^}]*render:\s*renderToolResult/g) || []).length;
+  assert.ok(outputs > 0, "the module declares no output");
+  assert.equal(rendered, outputs, `${outputs} output declaration(s), only ${rendered} carry a renderer`);
 });
 
 test("each tool carries a served route", () => {

@@ -47,7 +47,9 @@ const FRAC = ["fx", "fy"];
  */
 function declaredFields(schemaText) {
   const out = new Set();
-  for (const m of schemaText.matchAll(/(\w+):\s*\{\s*(?:type|required):/g)) {
+  for (const m of schemaText.matchAll(/* JSON first: the schema is emitted as JSON text, so property names and the value keyword carry quotes. Quotes are
+   optional on both so the same scan still reads the older expression-shaped fixture. */
+  /"?([A-Za-z_]\w*)"?\s*:\s*\{\s*"?(?:type|required)"?\s*:/g)) {
     if (m[1] !== "type" && m[1] !== "required") out.add(m[1]);
   }
   return [...out];

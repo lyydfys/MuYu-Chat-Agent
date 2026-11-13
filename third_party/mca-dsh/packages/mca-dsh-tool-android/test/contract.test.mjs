@@ -15,12 +15,11 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { asParameterMap, withoutUnsupportedKeywords } from "../../_shared/host-schema.mjs";
+import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withoutUnsupportedKeywords } from '../../_shared/host-schema.mjs';
-import { asParameterMap } from '../../_shared/host-schema.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(here, "..");
@@ -68,9 +67,9 @@ test("each tool keeps its description verbatim", () => {
 
 test("each tool keeps its output schema structurally", () => {
   for (const spec of TOOL_CONTRACT) {
-    // Both sides parsed: the fixture holds the reference's pretty-printed expression text, the package carries compact JSON
-    // after the unsupported `required` keyword was stripped. Any difference in a field, a type or additionalProperties still
-    // fails; whitespace cannot.
+    // Both sides parsed: the fixture carries the reference's pretty-printed expression text, the package carries compact JSON
+    // after the unsupported `required` keyword was stripped. A changed field, type or additionalProperties still fails;
+    // formatting cannot.
     const reference = typeof fam.tools[spec.id].schema === "string"
       ? JSON.parse(fam.tools[spec.id].schema)
       : fam.tools[spec.id].schema;
@@ -79,16 +78,11 @@ test("each tool keeps its output schema structurally", () => {
   }
 });
 
-test("every registration declares an output renderer", () => {
-  // The host calls `output.render` unconditionally for any tool that declares an output; when it was missing, the tool ran and
-  // then reported "userRender is not a function", which reads like a tool failure but is a registration defect.
-  // The host calls `output.render` unconditionally whenever an output is declared; a schema-only output made every call fail
-  // with "userRender is not a function" after the tool had already run. Checking the generated source keeps this runnable
-  // without the installed npm closure, which is the only place @deepseek-ai/dsh-tools exists.
+test("every output declaration carries a renderer", () => {
+  // The host calls `output.render` for any declared output and fails the call with "userRender is not a function" when it is
+  // absent - after the tool already ran. Registration happens once in a loop, so the invariant is per declaration.
   const source = readFileSync(join(pkgRoot, "lib", "index.js"), "utf8");
   assert.match(source, /function renderToolResult\s*\(/, "the renderer helper is missing");
-  // Registration happens once per module, inside a loop over the contract, so the invariant is per DECLARATION: every
-  // `output:` must carry a renderer. A new tool cannot slip in without one, and the loop cannot be partially rendered.
   const outputs = (source.match(/output:\s*\{/g) || []).length;
   const rendered = (source.match(/output:\s*\{[^}]*render:\s*renderToolResult/g) || []).length;
   assert.ok(outputs > 0, "the module declares no output");
