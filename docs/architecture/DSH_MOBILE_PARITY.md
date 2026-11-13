@@ -1226,3 +1226,4 @@ The B-line evidence file records `innerHeight = 689` as **live state at generati
 but was *post-measurement residual*, not a baseline. That value should be read as "while the keyboard was up",
 not as "normal". The file is not wrong; its live-state block simply captured the residue, which this section now
 explains.
+
