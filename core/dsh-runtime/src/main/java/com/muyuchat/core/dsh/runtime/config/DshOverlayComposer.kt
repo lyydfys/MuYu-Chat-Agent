@@ -31,6 +31,16 @@ internal object DshOverlayComposer {
     /** 15 minutes: above a phone local-model prefill, below an indefinitely stuck backend. */
     private const val STREAM_IDLE_TIMEOUT_MILLIS = 900_000
 
+/**
+ * Tokens the official compaction service keeps free above the completion budget, overriding its 65536 default.
+ *
+ * The default assumes a window much larger than the completion budget. An MCA model advertising 128000 context with a 64000
+ * completion budget leaves 64000 for messages, so the default reserve drives the pressure budget negative and the host refuses
+ * to switch to that model at all (MODEL_SWITCH_COMPACTION_FAILED, measured on device in a fresh session). The completion budget
+ * already covers the next request, so this reserve only absorbs growth.
+ */
+private const val COMPACTION_HEADROOM_TOKENS = 8192
+
     fun compose(
         config: DshRuntimeConfig,
         baseUrl: String?,
@@ -91,6 +101,14 @@ internal object DshOverlayComposer {
         appendLine("- id: workspace-controller")
         appendLine("  config:")
         appendLine("    documentsDirectory: ${yamlScalar(config.workspaceDir.absolutePath)}")
+        // The official compaction reserve defaults to 65536 tokens. An MCA model that advertises a 128k window with a 64k
+        // completion budget then has no pressure budget left (128000 - 64000 - 65536 < 0), and the host refuses to switch to
+        // it with MODEL_SWITCH_COMPACTION_FAILED - measured on device, in a brand new session, before any turn ran. The
+        // adapter's own completion budget already covers the next request, so the reserve only has to absorb growth: 8192
+        // keeps every advertised model usable instead of silently requiring one with a smaller completion budget.
+        appendLine("- id: compaction-basic")
+        appendLine("  config:")
+        appendLine("    headroomTokens: $COMPACTION_HEADROOM_TOKENS")
         if (baseUrl != null) {
             appendLine("- id: llm-pi-ai")
             appendLine("  config:")

@@ -37,6 +37,7 @@ internal object DshManagedOverlay {
         "session-telemetry-otel",
         "permission",
         "workspace-controller",
+        "compaction-basic",
         "llm-pi-ai",
         "insert"
     )
