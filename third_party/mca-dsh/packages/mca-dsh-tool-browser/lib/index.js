@@ -137,6 +137,27 @@ async function run(spec, args) {
   return { ok: true, ...pick(result.body, ALLOW[spec.id]) };
 }
 
+/**
+ * Renders a tool result for the model.
+ *
+ * Required: the host calls `output.render` for every declared output and fails the call with "userRender is not a function"
+ * when it is absent, even though the tool itself ran. The text stays factual - the tool's own error on failure, otherwise a
+ * success line with the returned fields - so the model can answer questions about the result instead of seeing only "ok".
+ */
+function renderToolResult(_args, value) {
+  if (value === null || value === undefined) return [{ type: "text", text: "工具未返回结果。" }];
+  if (typeof value !== "object") return [{ type: "text", text: String(value) }];
+  if (value.ok === false) {
+    return [{ type: "text", text: "执行失败：" + (value.error || value.code || "未知错误") }];
+  }
+  const rest = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key !== "ok") rest[key] = item;
+  }
+  const detail = Object.keys(rest).length === 0 ? "" : "\n" + JSON.stringify(rest).slice(0, 4000);
+  return [{ type: "text", text: "操作成功。" + detail }];
+}
+
 export function apply(ctx) {
   // The reference gates a privileged subset on root/Shizuku. Reproducing that predicate keeps the roster identical on a
   // device without privilege instead of offering tools that would fail on their first call.
@@ -148,7 +169,7 @@ export function apply(ctx) {
         name: spec.id,
         description: spec.description,
         parameters: spec.parameters,
-        output: { schema: JSON.parse(spec.outputSchema) },
+        output: { schema: JSON.parse(spec.outputSchema), render: renderToolResult },
         async execute(args) {
           return rejectEarly(spec, args) || run(spec, args);
         },

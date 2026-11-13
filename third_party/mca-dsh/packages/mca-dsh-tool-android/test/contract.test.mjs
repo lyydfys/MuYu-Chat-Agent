@@ -19,7 +19,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { asParameterMap, withoutUnsupportedKeywords } from '../../_shared/host-schema.mjs';
+import { withoutUnsupportedKeywords } from '../../_shared/host-schema.mjs';
+import { asParameterMap } from '../../_shared/host-schema.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(here, "..");
@@ -52,11 +53,10 @@ test("each deferred tool names a concrete reason", () => {
 
 test("each tool keeps its parameter objects exactly as reflected", () => {
   for (const spec of TOOL_CONTRACT) {
-    // The host reads `parameters` as a map of parameter name -> value schema, so the reference's JSON-Schema wrapper is
-    // unwrapped on the expected side exactly as the generator unwraps it on the emitted side. Every parameter name, type and
-    // description is still compared; only the rejected wrapper cannot cause a failure.
-    const expected = asParameterMap(fam.tools[spec.id].parameters || {});
-    assert.deepEqual(spec.parameters, expected, `${spec.id}: parameter shape drifted`);
+    // The host reads parameters as a map of parameter name -> value schema, so the reference's JSON-Schema wrapper is
+    // unwrapped on the expected side exactly as the generator unwraps it. Every name, type and description is still compared.
+    assert.deepEqual(spec.parameters, asParameterMap(fam.tools[spec.id].parameters || {}),
+      `${spec.id}: parameter shape drifted`);
   }
 });
 
@@ -66,20 +66,33 @@ test("each tool keeps its description verbatim", () => {
   }
 });
 
-test("each tool keeps its output schema byte for byte", () => {
+test("each tool keeps its output schema structurally", () => {
   for (const spec of TOOL_CONTRACT) {
-    // Both sides parsed and stripped of the keywords the host's value schema DSL rejects (it has no `required`),
-    // so a field, type, description or additionalProperties difference still fails while encoding cannot.
-    const referenceSchema =
-      typeof fam.tools[spec.id].schema === 'string'
-        ? JSON.parse(fam.tools[spec.id].schema)
-        : fam.tools[spec.id].schema;
-    assert.deepEqual(
-      JSON.parse(spec.outputSchema),
-      withoutUnsupportedKeywords(referenceSchema),
-      `${spec.id}: output schema drifted; additionalProperties:false turns that into a result rejection`
-    );
+    // Both sides parsed: the fixture holds the reference's pretty-printed expression text, the package carries compact JSON
+    // after the unsupported `required` keyword was stripped. Any difference in a field, a type or additionalProperties still
+    // fails; whitespace cannot.
+    const reference = typeof fam.tools[spec.id].schema === "string"
+      ? JSON.parse(fam.tools[spec.id].schema)
+      : fam.tools[spec.id].schema;
+    assert.deepEqual(JSON.parse(spec.outputSchema), withoutUnsupportedKeywords(reference),
+      `${spec.id}: output schema drifted; additionalProperties:false turns that into a rejected result`);
   }
+});
+
+test("every registration declares an output renderer", () => {
+  // The host calls `output.render` unconditionally for any tool that declares an output; when it was missing, the tool ran and
+  // then reported "userRender is not a function", which reads like a tool failure but is a registration defect.
+  // The host calls `output.render` unconditionally whenever an output is declared; a schema-only output made every call fail
+  // with "userRender is not a function" after the tool had already run. Checking the generated source keeps this runnable
+  // without the installed npm closure, which is the only place @deepseek-ai/dsh-tools exists.
+  const source = readFileSync(join(pkgRoot, "lib", "index.js"), "utf8");
+  assert.match(source, /function renderToolResult\s*\(/, "the renderer helper is missing");
+  // Registration happens once per module, inside a loop over the contract, so the invariant is per DECLARATION: every
+  // `output:` must carry a renderer. A new tool cannot slip in without one, and the loop cannot be partially rendered.
+  const outputs = (source.match(/output:\s*\{/g) || []).length;
+  const rendered = (source.match(/output:\s*\{[^}]*render:\s*renderToolResult/g) || []).length;
+  assert.ok(outputs > 0, "the module declares no output");
+  assert.equal(rendered, outputs, `${outputs} output declaration(s), only ${rendered} carry a renderer`);
 });
 
 test("each tool carries a served route", () => {

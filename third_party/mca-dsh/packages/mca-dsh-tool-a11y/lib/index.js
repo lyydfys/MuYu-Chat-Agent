@@ -118,6 +118,27 @@ function requireAnyOf(toolId, args, groups) {
   return null;
 }
 
+/**
+ * Renders a tool result for the model.
+ *
+ * Required by the host whenever an output is declared: it calls `output.render` unconditionally and reports "userRender is
+ * not a function" when it is missing, even though the tool ran. The text stays factual - the tool's own error on failure,
+ * otherwise a success line with the returned fields - so the model can answer questions about the result.
+ */
+function renderToolResult(_args, value) {
+  if (value === null || value === undefined) return [{ type: "text", text: "工具未返回结果。" }];
+  if (typeof value !== "object") return [{ type: "text", text: String(value) }];
+  if (value.ok === false) {
+    return [{ type: "text", text: "执行失败：" + (value.error || value.code || "未知错误") }];
+  }
+  const rest = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (key !== "ok") rest[key] = item;
+  }
+  const detail = Object.keys(rest).length === 0 ? "" : "\n" + JSON.stringify(rest).slice(0, 4000);
+  return [{ type: "text", text: "操作成功。" + detail }];
+}
+
 export function apply(ctx) {
   for (const spec of TOOL_CONTRACT) {
     ctx.tools.register(
@@ -125,7 +146,7 @@ export function apply(ctx) {
         name: spec.id,
         description: spec.description,
         parameters: spec.parameters,
-        output: { schema: JSON.parse(spec.outputSchema) },
+        output: { schema: JSON.parse(spec.outputSchema), render: renderToolResult },
         async execute(args) {
           // Two tools take position input; asking for one axis without the other is the common mistake, and catching it
           // here names the missing axis instead of failing inside the service.

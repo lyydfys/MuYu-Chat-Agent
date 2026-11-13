@@ -14,8 +14,8 @@
     },
     {
       "path": "lib/index.js",
-      "sha256": "b321b19648952ac6a3b10961ddb05a7037336d18db434852dc405222a610d1bf",
-      "size": 6887
+      "sha256": "9eb71389351d320ab820da2d4fc3521c4ccb1fe88f681bd97523290552cea09b",
+      "size": 7983
     },
     {
       "path": "lib/transport.js",
@@ -49,8 +49,8 @@
     },
     {
       "path": "test/contract.test.mjs",
-      "sha256": "0e23d53c6068626b3586e33955e0685ec7040a6c51e0ea84df1fad88fc9eede5",
-      "size": 4926
+      "sha256": "a8a3c78965eeed63ec24beaac0bd13562eb5cb3fbad4cd585f8a6a21728214f0",
+      "size": 6263
     },
     {
       "path": "test/transport.test.mjs",
