@@ -174,6 +174,10 @@ private const val COMPACTION_HEADROOM_TOKENS = 8192
         appendLine("      name: '@mca/dsh-tool-shizuku'")
         appendLine("    - id: mca-tool-a11y")
         appendLine("      name: '@mca/dsh-tool-a11y'")
+        // M08: high-impact device operations (settings/payment surfaces, destructive text) are confirmed through the official
+        // approval UI. The flag is what makes the package's gate active; without it the package behaves exactly as before.
+        appendLine("      config:")
+        appendLine("        requireApprovalForHighImpact: true")
         appendLine("    - id: mca-tool-android")
         appendLine("      name: '@mca/dsh-tool-android'")
         appendLine("    - id: mca-tool-vscreen")

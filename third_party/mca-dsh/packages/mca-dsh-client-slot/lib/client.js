@@ -99,6 +99,8 @@ window.__ModuleLoader__.load({
 		 */
 		function apply(ctx) {
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
+	    installShareAction();
+	    registerWallpaperSetting(ctx);
 		    const warned = [];
 
 		    function warn(message) {
@@ -246,6 +248,168 @@ window.__ModuleLoader__.load({
 		        children: label
 		    });
 		}
+
+	/** base64url without padding, matching @mca/dsh-share-card's encoding. */
+	function toBase64Url(bytes) {
+	    let binary = '';
+	    bytes.forEach(function (byte) { binary += String.fromCharCode(byte); });
+	    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	}
+
+	/** AES-GCM seal, mirroring encryptCard: 12-byte IV, 128-bit tag, AAD "mca-share-card:v1". */
+	async function encryptShareCard(plain, key) {
+	    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+	    const aad = new TextEncoder().encode('mca-share-card:v1');
+	    const sealed = await globalThis.crypto.subtle.encrypt(
+	        { name: 'AES-GCM', iv: iv, additionalData: aad, tagLength: 128 },
+	        key,
+	        new TextEncoder().encode(plain)
+	    );
+	    return { v: 1, iv: toBase64Url(iv), data: toBase64Url(new Uint8Array(sealed)) };
+	}
+
+	/**
+	 * Builds the share link: payload in the query, key in the fragment.
+	 *
+	 * The fragment is deliberate - browsers do not send it to a server, so the key never leaves the device in a request.
+	 */
+	async function buildShareLink(plain) {
+	    if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+	        // No silent plaintext fallback: an unencrypted card is a privacy downgrade the user did not ask for.
+	        throw new Error('WebCrypto unavailable; refusing to share an unencrypted card');
+	    }
+	    const key = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+	    const rawKey = await globalThis.crypto.subtle.exportKey('raw', key);
+	    const keyText = toBase64Url(new Uint8Array(rawKey));
+	    const payload = await encryptShareCard(plain, key);
+	    const encoded = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+	    const base = (typeof location !== 'undefined' && location.origin ? location.origin : '') + '/';
+	    return { link: base + '?mca-card=' + encoded + '#mca-key=' + keyText, payload: payload };
+	}
+
+	/**
+	 * Serialises a share card in the canonical shape written by @mca/dsh-share-card.
+	 *
+	 * Kept byte-compatible with that package: `{"v":1,"title":…,"createdAt":…,"turns":[{"role":…,"text":…}]}`. A copy lives here
+	 * because the browser half cannot import a Node ESM package; `test/slot-feed.test.mjs` compares the two so they cannot drift.
+	 */
+	function serialiseShareCard(card) {
+	    const turns = card.turns.map((turn) =>
+	        '{"role":' + JSON.stringify(turn.role) + ',"text":' + JSON.stringify(turn.text) + '}');
+	    return '{"v":' + card.v + ',"title":' + JSON.stringify(card.title) +
+	        ',"createdAt":' + card.createdAt + ',"turns":[' + turns.join(',') + ']}';
+	}
+
+	/**
+	 * The visible conversation, as a single turn. Coarse by design; see the module note above.
+	 *
+	 * Reads the transcript's own scroll container rather than the whole page: the first device run produced a card whose text was
+	 * page chrome (工作区, 探索未至之境, 预览版 …). The container is found by shape - the tallest scroll body that is not the sidebar -
+	 * and the body is only a fallback for a page that has no transcript yet.
+	 */
+	function currentConversationText() {
+	    if (typeof document === 'undefined') return '';
+	    let best = null;
+	    let bestArea = 0;
+	    try {
+	        document.querySelectorAll('[class]').forEach(function (el) {
+	            const name = String(el.className || '');
+	            if (!/scroll/i.test(name)) return;
+	            const rect = el.getBoundingClientRect();
+	            if (rect.width < 200 || rect.height < 100) return;
+	            const area = rect.width * rect.height;
+	            if (area > bestArea) { bestArea = area; best = el; }
+	        });
+	    } catch (ignoredScan) { /* a missing container is not fatal */ }
+	    const source = best || document.body;
+	    if (!source) return '';
+	    const text = String(source.innerText || '');
+	    // Bound the payload: a share card is a snippet, not a session export.
+	    return text.slice(-4000).trim();
+	}
+
+	/**
+	 * Builds and presents a share card when the share action is clicked.
+	 *
+	 * `mca-slot-action` is dispatched by the dock button itself (it carries `data-mca-slot-action`). Nothing else handles it, so
+	 * without this listener the button is decoration.
+	 */
+
+	/**
+	 * Registers the wallpaper control into the official settings panel.
+	 *
+	 * `settings.general.item` is a documented settings slot, so the entry appears beside language and font size instead of in a
+	 * separate UI we would have to maintain. Cycling writes through `window.__mcaSetWallpaper`, owned by the mobile seam.
+	 */
+	function registerWallpaperSetting(ctx) {
+	    const slots = ctx?.slots;
+	    if (!slots || typeof slots.inject !== 'function') return;
+	    const presets = Array.isArray(globalThis.__mcaWallpaperPresets) ? globalThis.__mcaWallpaperPresets : ['none'];
+	    const labels = { none: '无壁纸', aurora: '极光', dusk: '暮色', paper: '纸感' };
+	    const component = function wallpaperRow() {
+	        const jsxRuntime = require('react/jsx-runtime');
+	        const [current, setCurrent] = require('react').useState(
+	            (typeof globalThis.__mcaWallpaper === 'string' ? globalThis.__mcaWallpaper : 'none'));
+	        const next = function () {
+	            const index = presets.indexOf(current);
+	            const chosen = presets[(index + 1) % presets.length];
+	            try {
+	                if (typeof globalThis.__mcaSetWallpaper === 'function') globalThis.__mcaSetWallpaper(chosen);
+	            } catch (ignoredSet) { /* the row must stay usable even if the seam is absent */ }
+	            setCurrent(chosen);
+	        };
+	        return jsxRuntime.jsx('button', {
+	            type: 'button',
+	            'data-mca-setting': 'wallpaper',
+	            onClick: next,
+	            children: '壁纸：' + (labels[current] || current)
+	        });
+	    };
+	    try {
+	        slots.inject('settings.general.item', () => slots.register({
+	            name: 'settings.general.item',
+	            id: 'mca-wallpaper',
+	            order: 900
+	        }, component));
+	    } catch (error) {
+	        warn('registering the wallpaper setting failed: ' + String(error?.message ?? error));
+	    }
+	}
+
+	function installShareAction() {
+	    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+	    if (window.__mcaShareActionInstalled === true) return;
+	    window.__mcaShareActionInstalled = true;
+	    window.addEventListener('mca-slot-action', function (event) {
+	        const label = event && event.detail ? event.detail.label : '';
+	        if (label !== '分享') return;
+	        try {
+	            const body = currentConversationText();
+	            if (body.length === 0) return;
+	            const card = serialiseShareCard({
+	                v: 1,
+	                title: 'MCA 对话分享',
+	                createdAt: Date.now(),
+	                turns: [{ role: 'user', text: body }]
+	            });
+	            buildShareLink(card).then(function (result) {
+	                window.__mcaLastShareLink = result.link;
+	                try {
+	                    if (typeof navigator !== 'undefined' && navigator.clipboard) navigator.clipboard.writeText(result.link);
+	                } catch (ignoredClipboard) { /* clipboard needs a gesture; the link stays on the window */ }
+	                window.dispatchEvent(new CustomEvent('mca-share-card', { detail: { link: result.link } }));
+	            }).catch(function (error) {
+	                try {
+	                    if (typeof console !== 'undefined') console.warn('[mca-slot] share link failed: ' + String(error && error.message));
+	                } catch (ignoredLog2) { /* logging is advisory */ }
+	            });
+	        } catch (error) {
+	            try {
+	                if (typeof console !== 'undefined') console.warn('[mca-slot] share card failed: ' + String(error && error.message));
+	            } catch (ignoredLog) { /* logging is advisory */ }
+	        }
+	    });
+	}
 
 		exports.apply = apply;
 		// The service the official packages inject for slot registration - `inject: ["slots"]`, measured across 71 of them.
