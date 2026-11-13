@@ -1399,3 +1399,30 @@ M06 从 NOT_STARTED 改为 **PLANNED**：
 
 打开设置 → 通用设置，确认「工作步骤收起时机」当前值与可选项，然后在**有工具调用的回合**里观察工作步骤是否按该设置收起，
 用 DOM 证据（步骤容器的高度/可见性）而不是肉眼判断。
+
+## 2026-11-14 07:15 剩余三项的证据化复核（内容级扫描）
+
+按「先证明官方确实没有，再动手写」的标准，扫描载荷 dshroot/lib/node_modules/@deepseek-ai/**/*.js|mjs
+共 **7204 个文件的内容**（不是文件名）：
+
+| 概念 | 命中文件数 | 判定 |
+| --- | --- | --- |
+| wallpaper | **0** | 官方内核**没有**壁纸能力 → M12b 是真缺口，需要我们自己实现 |
+| ackgroundImage | 8 | 全部在 dsh-client-ui-sidebar-documentpreview（Excel 预览），与 App 壁纸无关 |
+| 
+ativeSlot / 
+ative-slot | **0** | 原生槽位宿主不存在 → M09 是真缺口 |
+| confirmLevel / dangerLevel / 	hreeLevel | **0** | 分级确认语义不在内核 |
+| per-app | 3 | 全在 dsh-host-open-in-app，含义是「用外部应用打开链接」，**不是**设备 per-app 规则 |
+
+### 因此
+
+- **M12b / M09 确认是新建工作**，不是「我没找到」
+- **M08 需要再细分**：官方有 permission 预设（read-only / workspace-write / danger-full-access）与逐工具审批，
+  这是「三级」，但它管的是**文件沙箱与工具审批**，不是**设备操作**（点击/输入哪个 App）的分级确认。
+  M08 的差异点是「设备控制」这一侧，需要单独设计。
+
+### 下一轮
+
+M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁纸 → 我们用 @mca/dsh-mobile 提供壁纸层，
+并通过官方设置面板的 section 槽位暴露入口（不新建独立 UI）。
