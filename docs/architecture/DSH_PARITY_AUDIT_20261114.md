@@ -250,3 +250,53 @@ package：com.muyuchat.mca
 
 模型指出「返回的 JSON 里没有 ok 字段」。确实如此：渲染器把 `ok` 从明细里排除了，只靠「操作成功。」这句转述。
 `ok` 是 schema 声明的字段，模型被问到就该能原样引用，不应从散文里推断。渲染器已改为**保留 `ok`**。
+
+---
+
+## 2026-11-14 06:40 可靠性 ⑧ 真机演练：跑通了流程，但任务没有真正完成
+
+### 做法
+
+在 DSH 控制台（新会话）发出：
+
+> 演练：用 bash 在工作区创建 mca-rehearsal.txt，写入内容 ok，然后读回来确认。做完用一句话总结你实际做了什么。
+
+### 结果
+
+- 回合确实执行了：`已完成，用时 17秒`，`2 轮 6 步`
+- 轨迹里能看到 `write` 工具调用与其参数
+- **但文件不存在**：
+
+```
+run-as com.muyuchat.mca sh -c 'find files/dsh -name mca-rehearsal.txt'
+（无输出）
+files/dsh/workspace/deepseek-harness/default-workspace/   → 空目录
+```
+
+- 助手的最终回复不是总结，而是把**历史渲染文本当成了自己的输出**：
+
+```
+Previously called tool "write" (id ptc:dsh:1:8:0) with arguments
+(context only, not a tool-call format): {"file_path":"/data/data/com.muyuchat.mca/…"}
+```
+
+### 缺陷定性
+
+这段文本来自 `DshTranscriptMapper.historicalToolCalls`（`DshTranscriptMapper.kt:399-418`），是**有意写成散文**的：
+
+> History is context, not a template: a callable-looking history envelope made MiMo copy it instead of
+> `<<<MCA_TOOL_CALLS_V1>>>` (the raw text landed in the transcript and no tool ran). Plain prose cannot be mistaken for the
+> call protocol.
+
+设计意图是对的（避免被当作可调用信封复制），但**实测表明散文同样会被复制**：模型把「此前调用过某工具」的上下文当成了自己要
+输出/已经输出的内容，于是既没有继续执行，也没有给出总结。
+
+结果层面：**文件没写在，任务未完成；但回合被判为「已完成」**。这比报错更危险——用户会以为做完了。
+
+### 下一步（精确）
+
+1. 从轨迹里取**第 2 轮**的完整记录，确认 `write` 是否真的被协议接受（还是被判定格式非法后仅回注历史）
+2. 若是格式非法：查 `DshPromptedToolProtocol` 对该次输出的解析与回注逻辑，确认模型是被错误信息误导还是缺少纠错回合
+3. 修法方向（未定）：历史块要么带上更强的「这是过去」标记，要么在工具未真正执行时**不允许回合以「已完成」收尾**
+
+**可靠性 ⑧ 状态：`FAILED`（不是 NOT_RUN）。** 流程跑通了，验收点没达成。
