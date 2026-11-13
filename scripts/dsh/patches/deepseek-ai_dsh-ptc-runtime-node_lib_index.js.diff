@@ -1,0 +1,22 @@
+--- a/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js
++++ b/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js
+@@ -1113,6 +1113,19 @@
+ 		}, this.controller.signal);
+ 		if (this.closed) return;
+ 		const env = Object.fromEntries(Object.keys(process.env).filter((key) => !STARTUP_ENVIRONMENT_NAMES.has(key.toUpperCase()) && key.toUpperCase() !== "ELECTRON_RUN_AS_NODE").map((key) => [key, void 0]));
++		/*
++			Android 适配（本项目）：worker 跑的就是同一个 runtime/bin/node，该二进制的动态库
++			（libz/libcrypto/libicu…）不在系统搜索路径里，靠 LD_LIBRARY_PATH 提供；OPENSSL_CONF 同理
++			（不设会去读 Termux 的 openssl.cnf → EACCES，见 v1.7.5 的 Termux 共存修复）。
++			上面刻意把 env 清空是内核的既定契约（worker 的 `process.env` 从空开始），但 node 原生
++			`undefined` 值会被丢弃 → 在 Android 上 worker 直接起不来：
++			CANNOT LINK EXECUTABLE ".../runtime/bin/node": library "libz.so.1" not found
++			所以只把这两项按需补回，不放开其余环境变量。
++			*/
++			if (process.platform === "android") for (const key of ["LD_LIBRARY_PATH", "OPENSSL_CONF"]) {
++				const value = process.env[key];
++				if (value !== void 0) env[key] = value;
++			}
+ 		if (packaged) {
+ 			env.DSH_PTC_RUNTIME_NODE = "1";
+ 			env.NODE_OPTIONS = heapFlag;

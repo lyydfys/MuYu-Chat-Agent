@@ -1,0 +1,15 @@
+--- a/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
++++ b/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
+@@ -982,6 +982,12 @@
+ 			const { subprocess, workingDirectory } = this.execution(agent);
+ 			const cwd = await workingDirectory.ensure(agent, signal);
+ 			const shell = request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
++			// Android 适配（本项目补丁）：请求的 shell 不可用时回落默认，而不是直接报错。
++			// 为什么必须这样：终端页把用户上次选的 shell 路径存在 localStorage（dsh.terminal.shell）
++			// 并每次恢复时回传；那条路径一旦失效（如 Termux 已卸载/重装）就会**永久**打不开终端 ——
++			// 用户看到的只是一个「重试」按钮，而重试用的是同一个死路径。
++			// 回落后终端能正常打开，用户再从终端页里重新选一个可用 shell 即可。
++			if (shell === void 0) shell = await resolveShell(subprocess, this.config.shell, signal);
+ 			if (shell === void 0) throw new Error("Selected shell is not available in this execution environment");
+ 			const handle = await subprocess.spawnTerminal({
+ 				argv: [shell.path, ...shell.args],

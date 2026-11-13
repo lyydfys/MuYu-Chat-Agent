@@ -119,7 +119,15 @@ if ($PayloadZip -ne '') {
     $stageTemp = $PayloadZip
     Write-Host "payload source: $PayloadZip"
 } else {
-    if (-not (Test-Path $Apk)) { Fail "reference APK not found: $Apk (pass -Apk or -PayloadZip)" }
+    if (-not (Test-Path $Apk)) {
+  # The default input is a third-party reference APK that is no longer on disk, so this branch is the normal case
+  # rather than an error path. Point at the sanctioned successor instead of leaving the reader to guess.
+  Fail ("reference APK not found: $Apk (pass -Apk or -PayloadZip).`n" +
+        "  The reference-APK path is retired: the shipped payload is audited and assembled from an official npm" + "`n" +
+        "  closure by scripts/dsh/build-payload.py. Run that first:`n" +
+        "      python scripts/dsh/build-payload.py --check --npm-root <installed closure>`n" +
+        "  and use -PayloadZip here only when you already have a payload archive to verify.")
+}
     $apkPath = (Resolve-Path $Apk).Path
     $apkSize = (Get-Item $apkPath).Length
     $apkSha = Get-Sha256File $apkPath

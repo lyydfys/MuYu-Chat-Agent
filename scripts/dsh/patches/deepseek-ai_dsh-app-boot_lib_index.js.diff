@@ -1,0 +1,43 @@
+--- a/@deepseek-ai/dsh-app-boot/lib/index.js
++++ b/@deepseek-ai/dsh-app-boot/lib/index.js
+@@ -5261,15 +5261,39 @@
+ 	const startupLogs = [];
+ 	const diagnostics = new Context();
+ 	diagnostics.logger = ctx.logger;
++	// DSH_ANDROID_PLUGIN_LOG：内核把 warn/error 收进局部 startupLogs，启动成功即丢弃 ——
++	// 真机表现为「插件装上了、服务没注册、日志一片干净」，极难排查。
++	// 这里顺手追加到 $DSH_HOME/logs/plugins.log（与内核 startup-*.log 同目录）。
++	const androidPluginLog = (() => {
++		try {
++			const dir = dshHomePath("logs");
++			mkdirSync(dir, { recursive: true });
++			return join(dir, "plugins.log");
++		} catch {
++			return void 0;
++		}
++	})();
+ 	diagnostics.logger.exporter({
+ 		levels: { default: 2 },
+ 		export: ({ ts, name, type, args }) => {
+-			if (type === "warn" || type === "error") startupLogs.push({
++			if (type === "warn" || type === "error") {
++				startupLogs.push({
+ 				ts,
+ 				name,
+ 				type,
+ 				args
+ 			});
++				if (androidPluginLog !== void 0) {
++					try {
++						// 简单限长：超过 1MB 就重开，避免长期运行把手机塞满
++						if (statSync(androidPluginLog).size > 1e6) writeFileSync(androidPluginLog, "");
++					} catch {}
++					try {
++						const detail = args.map((arg) => arg instanceof Error ? arg.stack || arg.message : typeof arg === "string" ? arg : inspect(arg)).join(" ");
++						fs.appendFileSync(androidPluginLog, `${new Date(ts).toISOString()} [${type}] ${name ?? "-"}: ${detail}\n`);
++					} catch {}
++				}
++			}
+ 		}
+ 	});
+ 	let stage = "host preparation failed";

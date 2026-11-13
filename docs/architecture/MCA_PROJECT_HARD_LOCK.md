@@ -131,6 +131,7 @@ app composition root：创建、注入、装配上述依赖；不承载这些层
 | 底层运行时 | [BackendRuntimeOwner.kt](../../core/engine/src/main/java/com/muyuchat/core/engine/runtime/BackendRuntimeOwner.kt) | 底层实例与生命周期，不能由页面平行创建 |
 | 共享主题 | [McaTheme.kt](../../core/designsystem/src/main/java/com/muyuchat/core/designsystem/McaTheme.kt) | 已有审美语言、主题能力和共享范围 |
 | 快速验证 | [verify-code.ps1](../../scripts/verify-code.ps1) / [架构检查脚本](../../tools/architecture/check_architecture_rules.py) | 任务选择、真实作用范围、失败与空执行 |
+| 检索可信度 | [check_git_grep_coverage.py](../../tools/verification/check_git_grep_coverage.py) | `git grep` 只看已跟踪文件；工作区常有数百未跟踪源文件，用它做"有没有引用"会得到假阴性 |
 
 ## 5. 唯一 owner、生命周期与并发硬锁
 

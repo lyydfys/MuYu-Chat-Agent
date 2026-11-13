@@ -1,0 +1,26 @@
+--- a/@deepseek-ai/dsh-api-session-controller/lib/index.js
++++ b/@deepseek-ai/dsh-api-session-controller/lib/index.js
+@@ -25,6 +25,9 @@
+ import { isUserInvocable } from "@deepseek-ai/dsh-skill";
+ import { FsError } from "@deepseek-ai/dsh-fs";
+ import mime from "mime-types";
++// DSH-Android (#53)：同一 (sessionId, atSeq) 在 5 秒内的并发/重复 fork 复用同一个子会话。
++// 手机端连点「分支」或慢网络重试会在同一秒创建多个相同子会话（会话列表裂成多个重复对话）。
++const dshAndroidForkDedupe = new Map();
+ //#region lib/types/agent.js
+ /** Agent activation, composition, and initial model route owned by API Session. */
+ var __addDisposableResource$6 = function(env, value, async) {
+@@ -4037,7 +4040,12 @@
+ 			if (request.allowMigration === false && this.ctx.sessions.get(request.sessionId) === void 0) {
+ 				if ((await this.ctx.get("sessionPersistence")?.stat(request.sessionId))?.formatStatus === "migration-required" && this.ctx.sessions.get(request.sessionId) === void 0) throw new RemoteError("session/migration-required", "Open the source Session to complete migration before forking", { sessionId: request.sessionId });
+ 			}
+-			return this.commands.fork(request);
++			return this.commands.forkDedupe.get(dedupeKey);
++			if (hit !== void 0) {
++				if (now - hit.at < 5000) return hit.promise;
++				dshAndroidForkDedupe.delete(dedupeKey);
++			}
++			const promise = this.commands.fork(request);
+ 		}
+ 		/**
+ 		* Admit one prompt after explicitly resuming its Session.

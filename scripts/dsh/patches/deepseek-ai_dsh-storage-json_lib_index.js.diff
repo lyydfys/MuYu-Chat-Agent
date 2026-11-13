@@ -1,0 +1,21 @@
+--- a/@deepseek-ai/dsh-storage-json/lib/index.js
++++ b/@deepseek-ai/dsh-storage-json/lib/index.js
+@@ -50,6 +50,18 @@
+ 	const handle = await open(path, "r");
+ 	try {
+ 		await handle.sync();
++	} catch (error) {
++		/*
++		 * Android 适配：目录 fsync 是「尽力而为」。Android 的只读根目录（open("/") 成功、
++		 * fsync 返回 EINVAL），以及部分 FUSE 挂载（ENOTSUP/EOPNOTSUPP）都不支持目录持久化同步；
++		 * 不让它们通过就会让**整个 JSON 存储后端写失败**。ENOSPC / EIO 仍照常抛出。
++		 */
++		const code = error instanceof Error && "code" in error ? error.code : void 0;
++		if (code === "EINVAL" || code === "ENOTSUP" || code === "EOPNOTSUPP") {
++			/* v8 ignore next -- Android-only directory fsync; POSIX tests never hit it. */
++			return;
++		}
++		throw error;
+ 	} finally {
+ 		await handle.close();
+ 	}

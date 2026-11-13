@@ -32,8 +32,6 @@ PATCHED = {
     "dsh-app-boot": ["lib/index.js"],
     "dsh-attachment-local": ["lib/index.js"],
     "dsh-bash-local": ["lib/index.js"],
-    "dsh-client-ui-layout": ["lib/client.js"],
-    "dsh-client-ui-model-selection": ["lib/client.js"],
     "dsh-fs-local": ["lib/index.js"],
     "dsh-llm-deepseek": ["lib/index.js"],
     "dsh-ptc-runtime-node": ["lib/index.js"],

@@ -1,0 +1,107 @@
+--- a/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
++++ b/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
+@@ -1,7 +1,7 @@
+ import z from "@deepseek-ai/schemastery";
+ import { SessionFormatUnsupportedMigrationError, createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from "@deepseek-ai/dsh-session-format-catalog";
+ import { readdirSync } from "node:fs";
+-import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, truncate } from "node:fs/promises";
++import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, truncate } from "node:fs/promises";
+ import { basename, dirname, isAbsolute, join, parse, resolve, toNamespacedPath } from "node:path";
+ import { performance } from "node:perf_hooks";
+ import { scheduler } from "node:timers/promises";
+@@ -1911,6 +1911,18 @@
+ 	const handle = await internals.fs.open(path, "r");
+ 	try {
+ 		await handle.sync();
++	} catch (error) {
++		/*
++		 * Android 适配：目录 fsync 是「尽力而为」——只读根目录返回 EINVAL、部分 FUSE 挂载返回
++		 * ENOTSUP/EOPNOTSUPP，都不代表会话数据没落盘（文件本身的 fsync 已经做过）；
++		 * 不让它们通过会让**会话发布整体失败**。ENOSPC / EIO 仍照常抛出。
++		 */
++		const code = error instanceof Error && "code" in error ? error.code : void 0;
++		if (code === "EINVAL" || code === "ENOTSUP" || code === "EOPNOTSUPP") {
++			/* v8 ignore next -- Android-only directory fsync; POSIX tests never hit it. */
++			return;
++		}
++		throw error;
+ 	} finally {
+ 		await handle.close();
+ 	}
+@@ -2038,10 +2050,35 @@
+ 	try {
+ 		await internals.fs.link(staged, currentPath);
+ 	} catch (error) {
+-		/* v8 ignore else -- a non-collision filesystem error propagates unchanged. */
+-		if (isEEXIST(error)) return false;
+-		/* v8 ignore next -- the filesystem error is already complete. */
+-		throw error;
++		const code = error instanceof Error && "code" in error ? error.code : void 0;
++		/*
++		 * Android 适配：/data 与 FUSE 外部存储上 hardlink 不可用（EPERM/EXDEV/ENOSYS/EACCES）。
++		 * 这里**不能**退化成 rename：本函数的契约是用 EEXIST 区分"目标已存在"（返回 false），
++		 * rename 会静默覆盖已有代际文件，破坏独占发布语义。
++		 * 改为"独占创建 + 写入"：open(..., "wx") 在目标已存在时同样抛 EEXIST，语义等价。
++		 */
++		if (code === "EPERM" || code === "EXDEV" || code === "ENOSYS" || code === "EACCES") {
++			let handle;
++			try {
++				handle = await open(currentPath, "wx");
++			} catch (openError) {
++				/* v8 ignore else -- the exclusive create reports collision exactly like link. */
++				if (isEEXIST(openError)) return false;
++				throw openError;
++			}
++			try {
++				await handle.writeFile(await readFile(staged));
++				/* 与 writeSyncedTemp 保持同一权限位（0700），避免新写文件带上宽松的默认权限。 */
++				await handle.chmod(448);
++			} finally {
++				await handle.close();
++			}
++		} else {
++			/* v8 ignore else -- a non-collision filesystem error propagates unchanged. */
++			if (isEEXIST(error)) return false;
++			/* v8 ignore next -- the filesystem error is already complete. */
++			throw error;
++		}
+ 	}
+ 	await syncDirectory(dirname(currentPath), internals);
+ 	return true;
+@@ -3231,7 +3268,23 @@
+ 		const tmp = await this.writeSyncedTempFile(finalPath, content);
+ 		let linked = false;
+ 		try {
+-			await link(tmp, finalPath);
++			/*
++			 * Android 适配：/data 分区不支持 hardlink（link() 直接报 EPERM/EXDEV），
++			 * 改为 rename() 发布；目标路径已由上面的 rejectExistingLog 保证不存在，语义等价。
++			 */
++			if (process.platform !== "win32") {
++				let viaLink = false;
++				try {
++					await link(tmp, finalPath);
++					viaLink = true;
++				} catch (error) {
++					const code = error instanceof Error && "code" in error ? error.code : void 0;
++					if (code !== "EPERM" && code !== "EXDEV" && code !== "ENOSYS" && code !== "EACCES") throw error;
++				}
++				if (!viaLink) await rename(tmp, finalPath);
++			} else {
++				await link(tmp, finalPath);
++			}
+ 			linked = true;
+ 		} finally {
+ 			/* v8 ignore next -- link failure is the TOCTOU/IO race guarded above; not reachable in test */
+@@ -3294,6 +3347,11 @@
+ 		const handle = await open(dir, "r");
+ 		try {
+ 			await handle.sync();
++		} catch (error) {
++			/* Android 适配：同 syncDirectory —— 目录 fsync 尽力而为（EINVAL/ENOTSUP/EOPNOTSUPP 跳过）。 */
++			const code = error instanceof Error && "code" in error ? error.code : void 0;
++			if (code === "EINVAL" || code === "ENOTSUP" || code === "EOPNOTSUPP") return;
++			throw error;
+ 		} finally {
+ 			await handle.close();
+ 		}

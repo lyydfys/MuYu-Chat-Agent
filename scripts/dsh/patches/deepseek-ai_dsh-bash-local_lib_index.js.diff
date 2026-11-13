@@ -1,0 +1,27 @@
+--- a/@deepseek-ai/dsh-bash-local/lib/index.js
++++ b/@deepseek-ai/dsh-bash-local/lib/index.js
+@@ -66,6 +66,24 @@
+ var LocalBashExecutor = class LocalBashExecutor extends ShellExecutor {
+ 	config;
+ 	static inject = ["subprocess"];
++	/*
++	 * Android 适配：基类默认返回 undefined（= 不受限的执行器），而 0.1.7 的两个插件
++	 * 都要求受限执行器：
++	 *   · dsh-permission-presets：构造时就检查 ctx.shell.sandboxMode，为 undefined 直接抛
++	 *     “the mounted bash executor does not confine (no sandboxMode)”；
++	 *   · dsh-tool-bash：受限但拿不到 ctx.sandboxPolicy 时 fail-closed。
++	 * 显式报告 workspace-write（与默认 ask 审批预设一致），与 0.1.5 时期的补丁相同；
++	 * 这样 sandbox-policy（dsh-base 自带、不依赖原生）能正常提供 ctx.sandboxPolicy。
++	 *
++	 * ⚠ v1.15 订正：本执行器只 inject subprocess，**从不调用 ctx.sandbox**，所以
++	 * sandbox 服务是否启用与 bash 无关。旧版本注释声称“真正需要 koffi 的 sandbox
++	 * 执行服务依旧保持禁用”——**该判断是错的，并且已经造成严重后果**：
++	 * 禁掉 sandbox 会让 ptc-runtime 永久 pending，进而使所有 agent preset 会话
++	 * create/resume 失败（见 .dsh/cordis.patch.yml 顶部说明）。sandbox 现已恢复启用。
++	 */
++	get sandboxMode() {
++		return "workspace-write";
++	}
+ 	static Config = z.object({
+ 		cwd: z.string().volatile(),
+ 		timeoutMs: z.number().default(12e4).volatile(),

@@ -1,0 +1,40 @@
+--- a/@deepseek-ai/dsh-fs-local/lib/index.js
++++ b/@deepseek-ai/dsh-fs-local/lib/index.js
+@@ -124,6 +124,18 @@
+ /* v8 ignore stop */
+ function isPermissionError(error) {
+ 	return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
++}
++/**
++* Hard-link publication is unavailable on some filesystems, and Android refuses
++* `link()` outright for app-private (f2fs + SELinux `untrusted_app`) and
++* FUSE-backed targets while accepting `rename()` in the same directory. Those
++* refusals carry a filesystem errno, never `EEXIST` — `EEXIST` must keep its
++* meaning of "a concurrent creator won", which the no-replace contract routes to
++* `FS_NOT_OBSERVED`.
++*/
++function isHardlinkUnsupported(error) {
++	if (!(error instanceof Error) || !("code" in error)) return false;
++	return error.code === "EACCES" || error.code === "EPERM" || error.code === "ENOTSUP" || error.code === "EOPNOTSUPP" || error.code === "EXDEV" || error.code === "EMLINK";
+ }
+ function throwIfAborted(signal, verb) {
+ 	if (signal?.aborted) throw new FsError(`${verb} aborted`, "FS_ABORTED");
+@@ -517,7 +529,7 @@
+ }
+ /**
+ * Atomically replace a file through a private, synced staging file in the same directory.
+-* POSIX protects the staging directory and file with `0o700` and `0o600`. A new Windows file
++* `rename()` cannot express no-replace on POSIX protects the staging directory and file with `0o700` and `0o600`. A new Windows file
+ * inherits the destination directory's DACL; a replacement copies the existing target's DACL
+ * onto the empty temp before writing and preserves the target descriptor at publication.
+ * Node write errors become FsError; permission refusals use FS_PERMISSION_DENIED and other I/O uses FS_IO_ERROR.
+@@ -579,7 +591,8 @@
+ 		if (options.createIfAbsent) try {
+ 			await linkFile(tempPath, absolutePath);
+ 		} catch (error) {
+-			await throwGuardedCreateFailure(error, absolutePath, displayPath, inspectPublicationTarget);
++			if (isHardlinkUnsupported(error)) await publishCreateWithoutHardlink(tempPath, absolutePath, createIfAbsent.displayPath, inspectPublicationTarget, error);
++			else await throwGuardedCreateFailure(error, absolutePath, displayPath, inspectPublicationTarget);
+ 		}
+ 		else if (platform === "win32" && existingDestination) try {
+ 			await replaceFile(absolutePath, tempPath);

@@ -69,6 +69,16 @@ third_party/dsh/FILES.tsv       # full payload file list for audit (git-ignored)
 scripts/dsh/payload-lock.json   # committed pin: apk/payload/executables/critical-file sha256
 ```
 
+**Measured warning (2026-11-11) about the five `libdshgit*` / `libdshpython` rows above.** The
+*native-library layout* lists them because `stage.ps1` maps those names unconditionally, but the
+payload this project actually ships (kernel `0.2.2-rc.1`, `payload.zip` sha256 `879c64a4…`,
+42,228 entries) contains **no** `bin/git`, `git/libexec/git-core/git-remote-http(s)` or
+`python/bin/python3.14` entry to link them against. `scripts/dsh/payload-lock.json` therefore pins
+only three executables (`node`, `rg`, `curl`), and
+`DshAndroidRuntimeAssembly.prepareLinkFarm` skips a mapping whose payload parent directory does
+not exist. Do not read the listing above as "the payload carries git and python3.14"; it does not.
+`bin`, `git`, `python` are 0-byte *file* entries in the archive, not directories.
+
 `PackageManager` extracts `jniLibs/*/lib*.so` into `app.info.nativeLibraryDir` at install
 time, which is outside the writable app home and therefore executable on `targetSdk 36`.
 Everything else (the kernel tree, `runtime/lib/*.so`, `dshhome` template) is extracted from

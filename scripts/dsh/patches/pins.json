@@ -1,0 +1,157 @@
+{
+  "patches": [
+    {
+      "after": "4975c6a85f701c33078eed4ed95e3adb57bf32622833330c9d99caf693064357",
+      "afterSize": 159735,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js",
+      "before": "4cf6c66e65cce865d270fa89405b96d048ffa62e493e4ffbd1a826be2207a4cd",
+      "file": "deepseek-ai_dsh-api-session-controller_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "bf11041fc34245db184542be1d30934ecb8805255174c2cf4e3405ee9a5a175e",
+      "afterSize": 37048,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js",
+      "before": "0cefb34efc0cae1da14dfbcdcad6c899422e052add9238d0442a97d71ed98cdf",
+      "file": "deepseek-ai_dsh-api-terminal-controller_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "cab8428943aff5a9113dda530840f93be6652a42f1ea0f456ae541838d557b35",
+      "afterSize": 226710,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js",
+      "before": "346f832224737cd9ab1b5e37d111ae232fdd78b5ab892fa3179c112baf6f0a22",
+      "file": "deepseek-ai_dsh-app-boot_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "73f590c41076e9f883b38f47a4159932f858aa729ee8f483be2b8919fd7634d0",
+      "afterSize": 51737,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-attachment-local/lib/index.js",
+      "before": "ff717f87226b59d6224aff67796b43d5fd72b98d0e74fa91a952affaf3285f9d",
+      "file": "deepseek-ai_dsh-attachment-local_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "5628f1a6e2f944de32ff26356a371ef2c3067a74d5d4acbdd6f694ba24252d73",
+      "afterSize": 13807,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-bash-local/lib/index.js",
+      "before": "6d9b4426b8455198b79de398f57c0f5693e7292411059b66d5ac5eba608b59cb",
+      "file": "deepseek-ai_dsh-bash-local_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "ec8abacdb6bcb8e183fdc6e4932866934f429dc31485bdb7836bf17fe3737591",
+      "afterSize": 49352,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-fs-local/lib/index.js",
+      "before": "d6d3115d4584a236746929d654ede98a0bc365fa4247567ba110971657fd7f90",
+      "file": "deepseek-ai_dsh-fs-local_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "4ff6ec8b3bc5340fdd49ab9dcecbd6747de77997f46898d0834b17b249d1f8f2",
+      "afterSize": 128552,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js",
+      "before": "955dc7bc7ca6c857ff4a7e373b87c143b96a4c43fc80325b67dc0982600dcc75",
+      "file": "deepseek-ai_dsh-llm-deepseek_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "c2017fde41879f9c28b0cc31ab147a74da9d676ed0c599bba018639d87f7b74a",
+      "afterSize": 65474,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js",
+      "before": "952ffdd55654ccaedce2a9c004b68028fdcb31085987cc969d02438076260738",
+      "file": "deepseek-ai_dsh-ptc-runtime-node_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "b87e6f2abaee302ac5daa6454c26df8adc7b2e4e841c753e211e9286c82b07f0",
+      "afterSize": 150068,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js",
+      "before": "69efef5f84dddf947032bc1425067878fa610416c8885acde2ded9b01230c9b7",
+      "file": "deepseek-ai_dsh-session-persistence-jsonl_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "2a3415d960c212187d95d38ef8322442223af6558a497fa9416fe0508c5aa753",
+      "afterSize": 27301,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-storage-json/lib/index.js",
+      "before": "39e6857f984570267a96fc52c08c04e520b15c322336f6f95838554f6ce16dec",
+      "file": "deepseek-ai_dsh-storage-json_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "b823f830da910a39b9ea2b7be09ec4f98c543931289e01e092e55a4087a4a453",
+      "afterSize": 72738,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js",
+      "before": "2964d94d6aa735f79e5cd5f54035a9d73b371e8060dda7e3bf666593428c04f4",
+      "file": "deepseek-ai_dsh-subprocess-local_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "d148c659c6f998297974a449b0ff760fd8f078010e48655544cd2e1edfcd2cbd",
+      "afterSize": 57850,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-B2zsQ1Dz.js",
+      "before": "6df08adc4a27f278878a5f4cde8b551b51e647b922ac7d6591fd62d272ced153",
+      "file": "deepseek-ai_dsh-subprocess-local_lib_runner-launch-B2zsQ1Dz.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "ddd5ed04ec02d629cf90443d87de33a7b89a0a907b7624574df74222af1085f2",
+      "afterSize": 57686,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js",
+      "before": "b660d88ee7c4f2bc9a11b7705b21c91e36b88b07bb1a245f0d317085286c8152",
+      "file": "deepseek-ai_dsh-tool-fs-search_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "e35ca1cbffe3bed730a3bbe8b3e6340f3eb698be00af2341d1a5d34d4c5f1a27",
+      "afterSize": 1046,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html",
+      "before": "d3581179edd3dde7208abdd098fa8a95387f84ec3076bea0d2b53e4e91f2d4ec",
+      "file": "deepseek-ai_dsh-web-frontend_dist_index.html.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "15c582844759598ed70f447d5aa01cafe32d1a77ad6a4c30fe0255d3840acd3b",
+      "afterSize": 3692,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/node-addon-system/lib/flock.js",
+      "before": "e42af00c298d56322c073bf7cc66485096028318ab645a2e69dc2aa7481ba646",
+      "file": "deepseek-ai_node-addon-system_lib_flock.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "bd702fc96757c81c0e1e0308ed39110efd04984893f072d70a62724d3370cdc6",
+      "afterSize": 1865,
+      "appliesTo": "dshroot/lib/node_modules/node-addon-require-builtin/lib/index.js",
+      "before": "73966bb0f824b021f77b03f02e00905a532554aad3c6c5a14c2a743aeb4a34a9",
+      "file": "node-addon-require-builtin_lib_index.js.diff",
+      "kind": "modify"
+    },
+    {
+      "after": "5e6f24b560be8055aedbe8c55899d4c0730cd19b68354587921d78e3ba5c9b88",
+      "afterSize": 24595,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-attachment-local/lib/sharp-shim.js",
+      "before": null,
+      "file": "deepseek-ai_dsh-attachment-local_lib_sharp-shim.js.diff",
+      "kind": "added"
+    },
+    {
+      "after": "0b9b5ce61bd2b81e10bd1097f727e6d75f4ee2bfb16450236ceee31259c95f13",
+      "afterSize": 15198,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/mobile.css",
+      "before": null,
+      "file": "deepseek-ai_dsh-web-frontend_dist_mobile.css.diff",
+      "kind": "added"
+    },
+    {
+      "after": "1defc2086829c08affadc83b5cee0831d79995440147a30a2916b5aeeeacaa96",
+      "afterSize": 13131,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/mobile.js",
+      "before": null,
+      "file": "deepseek-ai_dsh-web-frontend_dist_mobile.js.diff",
+      "kind": "added"
+    }
+  ],
+  "schema": "mca-dsh-patch-pins/1"
+}

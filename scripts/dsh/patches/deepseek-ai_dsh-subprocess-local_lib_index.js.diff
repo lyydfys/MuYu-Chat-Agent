@@ -1,0 +1,296 @@
+--- a/@deepseek-ai/dsh-subprocess-local/lib/index.js
++++ b/@deepseek-ai/dsh-subprocess-local/lib/index.js
+@@ -1,6 +1,6 @@
+ import { C as bindManagedProcess, D as createProcessInspector, E as validateSubprocessSpec, O as controlPipe, S as loadLinuxExecve, T as spawnSubprocess, _ as parseWindowsRunnerResult, c as runnerStdio, d as cleanupLinuxLaunchFiles, l as spawnRunnerInvocation, m as deserializeRunnerError, n as WINDOWS_RUNNER_SELECTION, o as runnerEnvironment, p as createLinuxLaunchFiles, s as runnerInvocationAvailable, u as targetEnvironment, w as childEnv, y as readLinuxStartupError } from "./runner-launch-B2zsQ1Dz.js";
+ import { logSpillFailure, prepareManagedProcessBinding } from "./output.js";
+-import { closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
++import { closeSync, constants, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+ import { access, stat } from "node:fs/promises";
+ import { constants as constants$1, devNull, tmpdir, userInfo } from "node:os";
+ import { basename, delimiter, extname, isAbsolute, join, resolve } from "node:path";
+@@ -905,6 +905,274 @@
+ 	if (number === void 0 || number === 0) return null;
+ 	for (const [name, value] of Object.entries(constants$1.signals)) if (value === number) return name;
+ 	return null;
++}
++function signalNumberCompat(name) {
++	if (name === void 0 || name === null || name === "") return void 0;
++	const number = constants$1.signals[name];
++	return typeof number === "number" ? number : void 0;
++}
++/**
++ * Android 兼容的 node-pty 替代（本项目补丁，自老 overlay 回移）。
++ * payload 红线不带原生模块，`node-pty` 在 Android 上装不了/编不了，而这已是终端页的
++ * **第三道坑**（前两道：默认 shell 是死路径、`process.platform==='android'` 不被
++ * createProcessInspector 认）。
++ *
++ * v1.19.7 第 13 轮重写（第 4 层坑：之前只做到"不报错"，终端其实不可用）：
++ *   旧实现用普通管道模拟 node-pty 面 ⇒ ① 没有 TTY：shell 跑在脚本模式，不打提示符、不回显；
++ *   ② stdout 走管道时全缓冲（4KB）⇒ 命令输出一个字节都到不了终端页
++ *      （真机证据：pty.data 事件全程 0 条，屏幕恒空白）；③ mksh 从管道读 stdin 按块缓冲
++ *      ⇒ 连命令本身都可能不执行。用户报的"打进去的字上不了屏"就是这三条。
++ *   现在：Node 直接开 /dev/ptmx + 从设备 /dev/pts/N 当子进程 stdio ⇒ 真 TTY
++ *   （提示符、回显、行缓冲、交互式程序都能跑，输出即时到屏）。纯 JS，不需要原生模块/NDK。
++ *   任何一步失败（老 ROM 无 ptmx / pts 打不开 / SELinux 拒绝）→ 回退管道。
++ *   resize 仍是 no-op（要对从设备做 TIOCSWINSZ ioctl，Node 没这能力），xterm 按 80x24 渲染。
++ */
++const PTY_PROBE_LIMIT = 64;
++/** 最近一次伪终端分配失败的原因（仅用于日志，便于真机排查）。 */
++let ptyFailureReason = "未尝试";
++
++/** 把 open 失败的原因说清楚（Android 上常见：SELinux 拒绝会给出没有 code 的错误）。 */
++function describePtyError(error) {
++	if (error === null || error === undefined) return "null";
++	const code = error.code === undefined ? "" : String(error.code);
++	const name = error.name === undefined ? "" : String(error.name);
++	const message = error.message === undefined ? "" : String(error.message);
++	return [code, name, message].filter((part) => part !== "").join("|").slice(0, 160);
++}
++
++/** 开 PTY 主设备并找出它对应的从设备（/dev/pts/N）。失败返回 null（调用方回退管道）。 */
++function openAndroidPty() {
++	let master = null;
++	try {
++		master = openSync("/dev/ptmx", "r+");
++	} catch (error) {
++		ptyFailureReason = "ptmx:" + describePtyError(error);
++		return null;
++	}
++	let lastError = "none";
++	for (let n = 0; n < PTY_PROBE_LIMIT; n++) {
++		let candidate = null;
++		try {
++			candidate = openSync("/dev/pts/" + n, "r+");
++		} catch (error) {
++			lastError = (error && error.code) || "?";
++			continue;
++		}
++		try {
++			const stats = fstatSync(candidate);
++			if (typeof stats.rdev === "number" && stats.rdev !== 0) { ptyFailureReason = "ok:/dev/pts/" + n; return { master, slaveFd: candidate }; }
++			lastError = "rdev0";
++		} catch (error) {
++			lastError = "fstat:" + (error && error.code);
++		}
++		try { closeSync(candidate); } catch {}
++	}
++	try { closeSync(master); } catch {}
++	ptyFailureReason = "no-pts(" + lastError + ")";
++	return null;
++}
++
++/** 真 TTY 路径：从设备当子进程 stdio，主设备承接读写。 */
++function spawnWithPty(pty, file, args, options) {
++	let child = null;
++	try {
++		child = spawn(file, args, {
++			cwd: options.cwd,
++			env: options.env,
++			stdio: [pty.slaveFd, pty.slaveFd, pty.slaveFd]
++		});
++	} catch {
++		try { closeSync(pty.slaveFd); } catch {}
++		try { closeSync(pty.master); } catch {}
++		return null;
++	}
++	try { closeSync(pty.slaveFd); } catch {}
++	const master = pty.master;
++	const dataCallbacks = new Set();
++	const exitCallbacks = new Set();
++	let closed = false;
++	let pumping = false;
++	function pump() {
++		if (closed || pumping) return;
++		pumping = true;
++		const buffer = Buffer.alloc(65536);
++		const loop = () => {
++			if (closed) { pumping = false; return; }
++			let read = 0;
++			try {
++				read = readSync(master, buffer, 0, buffer.length, null);
++			} catch (error) {
++				const code = error && error.code;
++				if (code === "EAGAIN" || code === "EWOULDBLOCK") { setTimeout(loop, 16); return; }
++				if (code === "EIO" || code === "EBADF") { pumping = false; return; }
++				setTimeout(loop, 32);
++				return;
++			}
++			if (read <= 0) { setTimeout(loop, 16); return; }
++			const text = buffer.toString("utf8", 0, read);
++			for (const callback of dataCallbacks) {
++				try { callback(text); } catch {}
++			}
++			setImmediate(loop);
++		};
++		loop();
++	}
++	child.on("exit", (code, signal) => {
++		closed = true;
++		try { closeSync(master); } catch {}
++		const outcome = { exitCode: code, signal: signalNumberCompat(signal) };
++		for (const callback of exitCallbacks) {
++			try { callback(outcome); } catch {}
++		}
++	});
++	return {
++		pid: child.pid,
++		onData(callback) {
++			dataCallbacks.add(callback);
++			pump();
++			return { dispose() { dataCallbacks.delete(callback); } };
++		},
++		onExit(callback) {
++			exitCallbacks.add(callback);
++			return { dispose() { exitCallbacks.delete(callback); } };
++		},
++		write(data) {
++			if (closed) return;
++			try { writeSync(master, String(data === undefined || data === null ? "" : data)); } catch {}
++		},
++		kill(signal) {
++			try { child.kill(signal); } catch {}
++		},
++		resize() {}
++	};
++}
++
++/**
++ * 回退路径：普通管道 + **纯 JS 行规程模拟**。
++ *
++ * 为什么需要它（第 13 轮真机实测）：Android 上普通 App **拿不到伪终端**
++ *   —— `/dev/ptmx` 能开，但 `/dev/pts/*` 在该 App 的命名空间里根本不存在（ENOENT，
++ *   SELinux/namespace 限制）。没有 TTY 时 mksh 不进交互模式：不打提示符、不回显，
++ *   而且 stdout 走管道是全缓冲 —— 屏幕永远空白、敲字毫无反应。
++ * 所以这里自己补上终端该有的三件事：
++ *   ① **本地回显**：写进去的可打印字符立刻回吐给网页（能看见自己敲了什么）；
++ *   ② **行编辑**：退格删字符、Ctrl+U 清行、Ctrl+C 中断、Ctrl+D 结束输入；
++ *   ③ **回车翻译**：把 `\r` 翻成 `\n`（shell 从管道读时要的是 `\n`）。
++ * 另外调用方（终端控制器）会用 `/system/bin/sh -i` 起 shell，交互式 shell 的
++ * 提示符与命令输出照样从 stdout 出来（有 4KB 缓冲的代价，已在此注明）。
++ */
++function spawnWithPipes(file, args, options) {
++	/* 交互式 shell 的"像终端"补丁：没有 TTY 时 mksh 不打提示符，还会打两句
++	   "can't find tty fd / won't have full job control" 警告（用户会看到）。这里
++	   给交互式 shell 补 PS1、清掉 ENV、补 TERM —— 屏幕上就是干净的 `$` 提示符。 */
++	const isShell = typeof file === "string" && /(^|\/)(sh|bash|mksh)$/u.test(file);
++	const env = isShell && Array.isArray(args) && args.includes("-i")
++		? {
++			...options.env,
++			/* Android 的 mksh 通过 ENV 读 /system/etc/mkshrc，那个文件会因为"没有 tty"
++			   打两句警告并重设 PS1。指到 /dev/null 即可跳过它，屏幕上是干净的提示符。 */
++			ENV: "/dev/null",
++			PS1: (options.env && options.env.PS1) || "\\$ ",
++			TERM: (options.env && options.env.TERM) || "xterm-256color"
++		}
++		: options.env;
++	const child = spawn(file, args, {
++		cwd: options.cwd,
++		env,
++		stdio: ["pipe", "pipe", "pipe"]
++	});
++	const dataCallbacks = new Set();
++	const emit = (text) => {
++		for (const callback of dataCallbacks) {
++			try { callback(text); } catch {}
++		}
++	};
++	let line = "";
++	let closed = false;
++	child.on("exit", () => { closed = true; });
++	return {
++		pid: child.pid,
++		onData(callback) {
++			dataCallbacks.add(callback);
++			child.stdout.on("data", (chunk) => callback(chunk.toString("utf8")));
++			child.stderr.on("data", (chunk) => callback(chunk.toString("utf8")));
++			return { dispose() { dataCallbacks.delete(callback); } };
++		},
++		onExit(callback) {
++			const handler = (code, signal) => callback({
++				exitCode: code,
++				signal: signalNumberCompat(signal)
++			});
++			child.on("exit", handler);
++			return { dispose() { child.off("exit", handler); } };
++		},
++		write(data) {
++			if (closed) return;
++			const text = String(data === undefined || data === null ? "" : data);
++			let toShell = "";
++			for (const ch of text) {
++				if (ch === "\r" || ch === "\n") {
++					emit("\r\n");
++					line = "";
++					toShell += "\n";
++					continue;
++				}
++				if (ch === "\u007f" || ch === "\b") {
++					if (line.length > 0) {
++						line = line.slice(0, -1);
++						emit("\b \b");
++					}
++					continue;
++				}
++				if (ch === "\u0003") { // Ctrl+C：清行 + 中断前台进程
++					line = "";
++					emit("^C\r\n");
++					try { child.kill("SIGINT"); } catch {}
++					continue;
++				}
++				if (ch === "\u0004") { // Ctrl+D：结束 stdin
++					line = "";
++					try { child.stdin.end(); } catch {}
++					continue;
++				}
++				if (ch === "\u0015") { // Ctrl+U：清整行
++					for (let i = 0; i < line.length; i++) emit("\b \b");
++					line = "";
++					continue;
++				}
++				if (ch === "\u0009") { // Tab：无补全能力，原样送给 shell
++					line += ch;
++					toShell += ch;
++					continue;
++				}
++				/* eslint-disable no-control-regex */
++				if (/[\u0000-\u001f]/.test(ch)) continue; // 其余控制字符（含方向键 ESC 序列）丢弃
++				line += ch;
++				toShell += ch;
++				emit(ch);
++			}
++			if (toShell !== "" && child.stdin.writable) child.stdin.write(toShell);
++		},
++		kill(signal) {
++			try { child.kill(signal); } catch {}
++		},
++		resize() {}
++	};
++}
++
++/** 选择走真 TTY 还是「管道 + JS 行规程」。 */
++function spawnPtyCompat(file, args, options) {
++	const pty = process.platform === "android" ? openAndroidPty() : null;
++	if (pty !== null) {
++		const handle = spawnWithPty(pty, file, args, options);
++		if (handle !== null) return handle;
++		console.log("[pty] 真 TTY 路径不可用（spawn 失败），改用管道 + JS 行规程：" + file);
++	} else {
++		/* Android 普通 App 通常走到这里：/dev/ptmx 能开，但 /dev/pts/* 在该 App 的
++		   命名空间里不存在（ENOENT）⇒ 拿不到伪终端。管道 + 行规程是可行的降级。 */
++		console.log("[pty] 无可用伪终端（" + String(ptyFailureReason) + "），改用管道 + JS 行规程：" + file);
++	}
++	return spawnWithPipes(file, args, options);
+ }
+ /**
+ * A local terminal whose native managed range or fallback process-session
+@@ -1653,7 +1921,9 @@
+ 				options.cwd = scope.cwd;
+ 				options.env = scope.env;
+ 			}
+-			terminal = requireNodePty().spawn(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);
++			// ⚠ 本项目补丁：原来这里是 requireNodePty().spawn(...) —— 那行在 Android 上必然报
++			// 「Cannot find module 'node-pty'」（payload 不带原生模块）。改用上面的管道实现。
++			terminal = spawnPtyCompat(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);
+ 		} catch (error) {
+ 			scope?.cleanup();
+ 			activity?.dispose();

@@ -1,0 +1,55 @@
+--- a/node-addon-require-builtin/lib/index.js
++++ b/node-addon-require-builtin/lib/index.js
+@@ -1,4 +1,11 @@
+ "use strict";
++/* Android fallback applied by scripts/dsh/patch-payload-android.mjs.
++ *
++ * Upstream resolves a Node-API addon through optional platform packages. No Android build is
++ * published, and dsh-app-boot's internalModules() has no try/catch, so a missing addon is fatal.
++ * MCA starts Node with --expose-internals, where the same ids resolve via require(); the native
++ * binding is still preferred when present.
++ */
+ var __importDefault = (this && this.__importDefault) || function (mod) {
+     return (mod && mod.__esModule) ? mod : { "default": mod };
+ };
+@@ -7,16 +14,35 @@
+ exports.isAllowedInternalId = isAllowedInternalId;
+ exports.getBindingInfo = getBindingInfo;
+ const node_path_1 = __importDefault(require("node:path"));
+-const { createEntryApi } = require('node-addon-native-custom-loader');
+-const api = createEntryApi(node_path_1.default.resolve(__dirname, '..'));
++const node_module_1 = require("node:module");
++const requireInternal = (0, node_module_1.createRequire)(__filename);
++let api = null;
++let nativeFailure = null;
++try {
++    const { createEntryApi } = require('node-addon-native-custom-loader');
++    api = createEntryApi(node_path_1.default.resolve(__dirname, '..'));
++}
++catch (error) {
++    nativeFailure = error;
++}
+ function requireBuiltin(moduleId) {
+-    return api.requireBuiltin(moduleId);
++    if (api)
++        return api.requireBuiltin(moduleId);
++    return requireInternal(moduleId);
+ }
+ function isAllowedInternalId(moduleId) {
+-    return api.isAllowedInternalId(moduleId);
++    if (api)
++        return api.isAllowedInternalId(moduleId);
++    // Under --expose-internals the set of reachable ids is decided by Node itself.
++    return true;
+ }
+ function getBindingInfo() {
+-    return api.getBindingInfo();
++    if (api)
++        return api.getBindingInfo();
++    return {
++        binding: 'js-fallback',
++        reason: nativeFailure ? String(nativeFailure && nativeFailure.message || nativeFailure) : 'native binding unavailable',
++    };
+ }
+ exports.default = {
+     requireBuiltin,
