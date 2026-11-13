@@ -1318,3 +1318,28 @@ explains.
 3. 真机验证：出现**两个**分享入口可区分（官方 vs MCA），点击 MCA 的能拿到卡片文本
 
 **M10 维持 `PLANNED`**：落点在盘上且已定位清楚，但没有一条链路通到界面。
+
+## 2026-11-14 06:45 M10 真机接线现状：按钮在，处理器不在
+
+设备实测（CDP 读取页面运行时）：
+
+`js
+__MCA_SLOT__ = { protocol: 1,
+  surfaces: { 'conversation.input.dock': [
+    { id: 'mca-share-card', label: '分享', action: 'share-card', provider: '@mca/dsh-share-button' } ] } }
+`
+
+也就是说 **mca-mobile 确实发布了动作表**，槽位包也确实注册了。页面上存在一个 **class 为空的「分享」按钮**
+（官方按钮都带哈希类名，这一个没有），说明**我们的动作已经渲染出来了**。
+
+点击它：出现 1 个 ole="dialog"，但内容只有「工作区」——不是分享卡。
+
+**结论：从声明 → 动作表 → 渲染这条链路已经通了；缺的是点击后的处理器**（应当调用 @mca/dsh-share-card
+的 
+ormaliseCard / serialiseCard 生成卡片）。这与上一轮的判断一致，但现在是**实测证据**而不是推断。
+
+### 下一步（明确）
+
+在槽位包的 action 分发处为 ction === 'share-card' 注册处理器：取当前会话 → 
+ormaliseCard → serialiseCard →
+展示（对话框或复制到剪贴板）。
