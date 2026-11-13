@@ -111,3 +111,63 @@ M01–M03 的**部署**已单独验证并归档：rtifacts/dsh-verify/20261114-
 2. MCA 网关（`127.0.0.1:46739`）是否收到请求、返回了什么
 3. 是否需要给适配器模型声明更大的 `contextWindow`，或调整压缩余量（`headroomTokens`）
 4. 若确认是「默认未选模型 → 落到 deepseek-official」，则应让控制台**默认预选** MCA 模型（产品决策）
+
+---
+
+## 2026-11-14 04:00 A2 最后一公里的两个真机缺陷
+
+### 缺陷一（已修复）：工具包没被装到 profile，模型看不到任何工具
+
+真机现象：配置树里五条 `mca-tool-*` 行都在，但模型回答「我当前可用的工具里没有任何 android_*」。
+
+原因链：
+
+1. overlay 用**裸包名**引用插件，裸包名按 **profile 自己的 `node_modules`** 解析；
+2. 五个工具包只在**载荷**里（`payload/dshroot/lib/node_modules/@mca/...`），不在 `home/profiles/web/node_modules`；
+3. 负责搬运的 `installToolPackages()` 用错了资产路径
+   （`dsh-seam/mca-tool-a11y/@mca/dsh-tool-a11y/package.json`——根目录写死成单族，且把 `@mca/` 作用域拼进路径），
+   而且只声明了一个包。所以它每次 seed 都失败，四个族根本没有条目。
+
+修复：改为**以载荷为唯一真源**，把五个包整目录复制进 `profiles/web/node_modules`（文件列表由遍历得出）。
+
+真机验证（新 APK）：
+
+```
+dsh: tool package @mca/dsh-tool-a11y     -> profiles/web/node_modules/@mca/dsh-tool-a11y (12 files, 85981 bytes)
+dsh: tool package @mca/dsh-tool-android  -> ... (11 files, 5353 bytes)
+dsh: tool package @mca/dsh-tool-browser  -> ... (11 files, 6517 bytes)
+dsh: tool package @mca/dsh-tool-shizuku  -> ... (11 files, 4906 bytes)
+dsh: tool package @mca/dsh-tool-vscreen  -> ... (11 files, 5292 bytes)
+```
+
+随后让模型回答可用工具，回复里列出了 `android_a11y_status`、`android_tap`、`android_swipe`、`android_touch`、
+`android_type`、`android_usage`、`android_setting_app` —— **39 个工具第一次真正进入模型视野**。
+
+### 缺陷二（已定位、未落地）：`output.render` 缺失导致调用结果无法渲染
+
+真机现象：模型**调用成功**但返回
+
+```
+Error: tool "android_a11y_status" returned invalid output: output.render failed: userRender is not a function
+```
+
+原因：`@deepseek-ai/dsh-tools` 在声明了 `output` 时会无条件调用 `options.output.render`：
+
+```js
+const userRender = options.output.render;
+output: { schema, render(args, value) { return userRender(args, value); } }
+```
+
+我们的包只给了 `{ schema }`。参考包每个工具都带 `render:`（accessibility 包内 10 处），但它**不在反射出的契约里**
+（契约只记录 schema），所以一直没被发现。
+
+处理状态：渲染器已写好（失败时回显错误、成功时回显字段），但**未落地** —— 生成后的契约测试仍按「只有 schema」的
+形状断言，有 7 个用例失败。为避免把半改状态留在仓库，包目录已回退到已提交版本（JS 40 suites / 334 assertions / 0 failures）。
+
+### 下一轮要做的（明确）
+
+1. 在 `_shared/runtime/index.js` 模板与 `mca-dsh-tool-a11y/lib/index.js` 里同时加 `output.render`
+2. 更新 5 个族的契约测试：断言 `output` 同时具备 `schema` 与 `render`，并断言 render 的输出形状
+3. 重新生成 → 重 pin → 重建载荷 → 重建 APK → 装机 → 让模型**真实调用**一次并用返回字段验证
+4. 顺带把 `headroomTokens: 8192` 的 compaction 覆盖写进 composer（本轮是在设备上手改 overlay 验证的，
+   已验证能解决 `MODEL_SWITCH_COMPACTION_FAILED`，但尚未进代码）

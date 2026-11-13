@@ -225,13 +225,27 @@ internal class DshAndroidRuntimeAssembly(
      * silently served by an implementation we did not ship.
      */
     private fun installToolPackages() {
-        for ((specifier, files) in MCA_TOOL_PACKAGES) {
+        // The verified payload is the single source of truth for these packages: they are assembled into it from source and
+        // pin-checked at build time, so copying from there keeps one copy of the truth instead of a second set of APK assets.
+        val sourceRoot = File(config.payloadDir, "dshroot/lib/node_modules")
+        for (specifier in MCA_TOOL_PACKAGES) {
+            val source = File(sourceRoot, specifier)
+            val files = if (source.isDirectory) {
+                source.walkTopDown()
+                    .filter { it.isFile }
+                    .map { it.relativeTo(source).path.replace(File.separatorChar, '/') }
+                    .sorted()
+                    .toList()
+            } else {
+                emptyList()
+            }
+            if (files.isEmpty()) {
+                log("dsh: tool package $specifier MISSING from the payload at ${source.absolutePath}")
+                continue
+            }
             val state = runCatching {
                 toolPackageInstaller.install(specifier, files) { relative ->
-                    runCatching {
-                        context.assets.open("$TOOL_PACKAGE_ASSET_ROOT/$specifier/$relative")
-                            .use { it.readBytes() }
-                    }.getOrNull()
+                    runCatching { File(source, relative).readBytes() }.getOrNull()
                 }
             }.getOrElse { failure ->
                 DshToolPackageInstaller.State.Failed(
@@ -511,22 +525,23 @@ internal class DshAndroidRuntimeAssembly(
         const val MOBILE_SEAM_JS_ASSET = "dsh-seam/mca-mobile/mobile.js"
         const val MOBILE_SEAM_CSS_ASSET = "dsh-seam/mca-mobile/mobile.css"
 
-        /** Root of the MCA tool packages, laid out as `<root>/<specifier>/<file>`. */
-        const val TOOL_PACKAGE_ASSET_ROOT = "dsh-seam/mca-tool-a11y"
-
         /**
-         * The MCA tool packages written into `profiles/web/node_modules` on every seed, with the files each one ships.
+         * The MCA tool packages copied into `profiles/web/node_modules` on every seed.
          *
-         * A package is listed here only if the overlay has a row naming it; the file list is explicit so an asset that
-         * exists but is never copied cannot be mistaken for something the loader will find.
+         * The loader is the reason both halves must exist: the overlay names these packages by bare specifier, and a bare
+         * specifier resolves against the profile's own node_modules. A package present only in the payload tree therefore
+         * resolves for whatever the payload boots directly, but not for the profile - which is how the tool rows were
+         * composed into the config while the model still saw none of their tools.
+         *
+         * The payload is the source of truth for the bytes: these packages are assembled into it from source and verified
+         * against their pins, so nothing is duplicated into APK assets.
          */
-        val MCA_TOOL_PACKAGES: Map<String, List<String>> = mapOf(
-            "@mca/dsh-tool-a11y" to listOf(
-                "package.json",
-                "lib/index.js",
-                "lib/transport.js",
-                "lib/contract-tools.js"
-            )
+        val MCA_TOOL_PACKAGES: List<String> = listOf(
+            "@mca/dsh-tool-a11y",
+            "@mca/dsh-tool-android",
+            "@mca/dsh-tool-browser",
+            "@mca/dsh-tool-shizuku",
+            "@mca/dsh-tool-vscreen"
         )
 
         /** Browser-side slot bundle, installed as a real profile package by DshClientSlotInstaller. */
