@@ -143,7 +143,37 @@ function renderToolResult(_args, value) {
 export function apply(ctx, config) {
   const policy = config && typeof config === "object" ? config : {};
   const requireApproval = policy.requireApprovalForHighImpact === true;
-  const approve = typeof policy.approveHighImpact === "function" ? policy.approveHighImpact : null;
+  const injected = typeof policy.approveHighImpact === "function" ? policy.approveHighImpact : null;
+  // Official seam: ApprovalService.request resolves to a closed outcome where "allowed-once" is the only grant. Anything else -
+  // cancelled, unavailable, or a value outside the vocabulary - is not consent, which is why the comparison is exact.
+  const service = ctx && ctx.approval && typeof ctx.approval.request === "function" ? ctx.approval : null;
+
+  /**
+   * Builds the approver for one call. Returns null when nothing can answer, which the gate reports as approval-unavailable.
+   */
+  const approverFor = (spec, args, exec) => {
+    if (injected) return () => injected({ toolId: spec.id, level: RiskLevel.HighImpact, args });
+    if (!service) return null;
+    if (!exec || !exec.agent) return null;
+    return async () => {
+      const outcome = await service.request({
+        agent: exec.agent,
+        toolName: spec.id,
+        reason: `${spec.id} 的目标是高影响界面（${describeTarget(args)}）`,
+        signal: exec.signal
+      });
+      return outcome === "allowed-once";
+    };
+  };
+
+  /** Names what made the call high impact, for the question the user is asked. */
+  const describeTarget = (args) => {
+    const pkg = args && typeof args.package === "string" ? args.package : "";
+    const text = args && typeof args.text === "string" ? args.text.slice(0, 40) : "";
+    if (pkg) return pkg;
+    if (text) return "输入：" + text;
+    return "未指明目标";
+  };
 
   for (const spec of TOOL_CONTRACT) {
     ctx.tools.register(
@@ -152,7 +182,7 @@ export function apply(ctx, config) {
         description: spec.description,
         parameters: spec.parameters,
         output: { schema: JSON.parse(spec.outputSchema), render: renderToolResult },
-        async execute(args) {
+        async execute(args, exec) {
           // Risk gate: HighImpact operations may require confirmation. Inert unless the host enables it, and never a silent yes -
           // if the feature is on but no approver is available, the call stops instead of proceeding.
           if (requireApproval) {
@@ -161,11 +191,13 @@ export function apply(ctx, config) {
               text: args && typeof args.text === "string" ? args.text : undefined
             });
             let approved = false;
-            let available = approve !== null;
+            const approver = approverFor(spec, args, exec);
+            const available = approver !== null;
             if (available) {
               try {
-                approved = (await approve({ toolId: spec.id, level, args })) === true;
+                approved = (await approver()) === true;
               } catch {
+                // A throwing approver is not an approval.
                 approved = false;
               }
             }

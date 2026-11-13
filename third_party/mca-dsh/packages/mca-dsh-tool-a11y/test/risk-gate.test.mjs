@@ -27,7 +27,9 @@ test("the gate is inert unless the host opts in", () => {
 test("an enabled gate with no approver stops the call", () => {
   assert.match(SOURCE, /approval-unavailable/,
     "the unavailable branch must exist: a gate that fails open is a no-op exactly when it is needed");
-  assert.match(SOURCE, /let available = approve !== null/, "availability must be measured, not assumed");
+  assert.match(SOURCE, /const available = approver !== null/, "availability must be measured, not assumed");
+  assert.match(SOURCE, /if \(!service\) return null/, "a missing service must produce no approver");
+  assert.match(SOURCE, /outcome === "allowed-once"/, "only allowed-once is a grant; every other outcome is not consent");
 });
 
 test("only high-impact operations are gated", () => {
