@@ -89,4 +89,51 @@ class DeviceOperationRiskTest {
             )
         }
     }
+
+    @Test
+    fun `a per-app allow rule skips the confirmation for that package only`() {
+        val level = DeviceOperationRisk.grade("android_tap", packageName = "com.android.settings")
+        assertEquals(DeviceRiskLevel.HighImpact, level)
+
+        val allowed = DeviceOperationRisk.effectiveLevel(
+            level,
+            packageName = "com.android.settings",
+            allowRulePackages = setOf("com.android.settings")
+        )
+        assertEquals(DeviceRiskLevel.SideEffect, allowed)
+        assertFalse(DeviceOperationRisk.requiresApproval(allowed))
+
+        // The same rule must not leak to another package.
+        val other = DeviceOperationRisk.effectiveLevel(
+            level,
+            packageName = "com.example.wallet",
+            allowRulePackages = setOf("com.android.settings")
+        )
+        assertEquals(DeviceRiskLevel.HighImpact, other)
+        assertTrue(DeviceOperationRisk.requiresApproval(other))
+    }
+
+    @Test
+    fun `a rule never downgrades a level that already needs no confirmation`() {
+        assertEquals(
+            DeviceRiskLevel.ReadOnly,
+            DeviceOperationRisk.effectiveLevel(DeviceRiskLevel.ReadOnly, "com.android.settings", setOf("com.android.settings"))
+        )
+        assertEquals(
+            DeviceRiskLevel.SideEffect,
+            DeviceOperationRisk.effectiveLevel(DeviceRiskLevel.SideEffect, "com.example.notes", setOf("com.example.notes"))
+        )
+    }
+
+    @Test
+    fun `rule matching is case and space insensitive`() {
+        assertEquals(
+            DeviceRiskLevel.SideEffect,
+            DeviceOperationRisk.effectiveLevel(
+                DeviceRiskLevel.HighImpact,
+                packageName = "  Com.Android.Settings ",
+                allowRulePackages = setOf(" com.android.settings ")
+            )
+        )
+    }
 }

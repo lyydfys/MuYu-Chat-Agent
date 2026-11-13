@@ -77,4 +77,24 @@ object DeviceOperationRisk {
 
     /** True when the call must be confirmed through the official approval UI before it runs. */
     fun requiresApproval(level: DeviceRiskLevel): Boolean = level == DeviceRiskLevel.HighImpact
+
+    /**
+     * Applies the user's per-app allow rule on top of the grading.
+     *
+     * A rule SKIPS the confirmation step for one package; it never upgrades a call to allowed-by-default for a different package,
+     * and it never turns a grading into a refusal. That keeps the invariant intact: grading and rules only decide how many steps a
+     * call takes.
+     *
+     * @param allowRulePackages packages the user allowed for this session
+     */
+    fun effectiveLevel(
+        level: DeviceRiskLevel,
+        packageName: String?,
+        allowRulePackages: Set<String> = emptySet()
+    ): DeviceRiskLevel {
+        if (level != DeviceRiskLevel.HighImpact) return level
+        val target = packageName?.trim()?.lowercase().orEmpty()
+        if (target.isEmpty()) return level
+        return if (allowRulePackages.any { it.trim().lowercase() == target }) DeviceRiskLevel.SideEffect else level
+    }
 }
