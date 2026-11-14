@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.dsh.runtime.nativeslot.NativeSlotHostController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * Native half of the slot feature (M09): reads what the page published, draws it with real views, and sends the activation back.
@@ -22,6 +26,10 @@ import com.muyuchat.core.dsh.runtime.nativeslot.NativeSlotHostController
  * [NativeSlotHostController] where it is unit-tested; this file only draws and moves strings across the WebView boundary.
  */
 object DshNativeSlotBridge {
+
+    /** How often, and how many times, to look for a publication that arrives after the page renders. */
+    private const val PROBE_ATTEMPTS = 240
+    private const val PROBE_INTERVAL_MS = 750L
 
     /**
      * Reads `window.__MCA_NATIVE_SLOTS__` as JSON.
@@ -39,6 +47,29 @@ object DshNativeSlotBridge {
                 onResult(unquote(raw))
             }
         }.onFailure { onResult(null) }
+    }
+
+    /** Suspending form of [probe], so a caller can look repeatedly without nesting callbacks. */
+    suspend fun probeNow(webView: WebView?): String? = suspendCancellableCoroutine { continuation ->
+        probe(webView) { raw -> if (continuation.isActive) continuation.resume(raw) }
+    }
+
+    /**
+     * Probes until something is published or the attempts run out.
+     *
+     * The web half publishes while the page is still settling, which is reliably AFTER the composable is first attached. A single
+     * probe therefore sees nothing and, without this loop, would never look again - that race is why the bar stayed empty even with a
+     * correct declaration.
+     */
+    suspend fun probeUntilPublished(webView: WebView?, onPublished: (String) -> Unit) {
+        repeat(PROBE_ATTEMPTS) {
+            val raw = probeNow(webView)
+            if (!raw.isNullOrBlank()) {
+                onPublished(raw)
+                return
+            }
+            delay(PROBE_INTERVAL_MS)
+        }
     }
 
     /**
@@ -83,9 +114,8 @@ fun DshNativeSlotBar(
     val controller = remember { NativeSlotHostController() }
     var model by remember { mutableStateOf(controller.model()) }
 
-    // Re-probe whenever the page signals it has finished loading something new.
-    androidx.compose.runtime.LaunchedEffect(webView, refreshKey) {
-        DshNativeSlotBridge.probe(webView) { raw ->
+    LaunchedEffect(webView, refreshKey) {
+        DshNativeSlotBridge.probeUntilPublished(webView) { raw ->
             model = controller.applyPublished(raw)
         }
     }
