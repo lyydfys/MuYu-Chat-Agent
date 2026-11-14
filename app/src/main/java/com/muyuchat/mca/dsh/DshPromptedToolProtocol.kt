@@ -351,9 +351,15 @@ internal object DshPromptedToolProtocol {
         while (payloadStart < raw.length && raw[payloadStart] == '>') payloadStart++
         val end = raw.indexOf(END_MARKER, payloadStart)
         val payloadEnd = if (end >= 0) end else raw.length
-        if (end >= 0 && raw.substring(end + END_MARKER.length).isNotBlank()) {
-            return DshPromptedParse.Malformed(raw)
-        }
+        // Trailing text after the end marker is IGNORED, not fatal.
+        //
+        // The old rule rejected the whole response for any non-blank tail, on the theory that a half-formed call might execute.
+        // But the end marker is precisely what proves the envelope is complete, and device evidence shows the model routinely
+        // continues past it by echoing the prompt's own trailing <system-reminder> block - a complete, valid tool_calls payload
+        // arriving together with prose that follows it. Rejecting that produced PI_AI_ERROR for perfectly good calls.
+        //
+        // Safety is unchanged: the payload is still held to the strict JSON / known-tool / size rules below, so a truncated or
+        // invented call still fails. Only text AFTER a present end marker is discarded.
         val payload = raw.substring(payloadStart, payloadEnd).trim()
         if (payload.isEmpty()) return DshPromptedParse.Malformed(raw)
         val root = runCatching { JSONObject(payload) }.getOrNull() ?: return DshPromptedParse.Malformed(raw)

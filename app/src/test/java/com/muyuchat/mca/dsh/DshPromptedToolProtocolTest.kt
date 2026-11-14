@@ -514,9 +514,11 @@ class DshPromptedToolProtocolTest {
     }
 
     @Test
-    fun `envelope must be the tail and must have a closing marker`() {
+    fun `trailing text after the marker is ignored but a closing marker is required`() {
+        // Device evidence: the model completes a valid envelope and then keeps writing, echoing the prompt's own trailing
+        // <system-reminder> block. The call is complete by definition once the end marker is present, so the tail is noise.
         val trailing = envelope("read" to "{}") + "\nand more prose"
-        assertTrue(DshPromptedToolProtocol.parse(trailing, listOf("read"), TEST_CALL_ID, limits) is DshPromptedParse.Malformed)
+        assertTrue(DshPromptedToolProtocol.parse(trailing, listOf("read"), TEST_CALL_ID, limits) is DshPromptedParse.Calls)
 
         val unclosed = DshPromptedToolProtocol.START_MARKER + "\n{\"tool_calls\":["
         assertTrue(DshPromptedToolProtocol.parse(unclosed, listOf("read"), TEST_CALL_ID, limits) is DshPromptedParse.Malformed)
