@@ -397,3 +397,48 @@ turn/end: {"reason":{"kind":"error", ...}}
 - **查分类**：空响应与「信封非法」被归为同一类，导致错误信息误导（写着 envelope，其实是没响应）。这两者应当区分——一条诚实的错误信息能省掉整轮排查。
 
 **本轮没有改动代码**，但把「以为在验证 M08，其实在验证别的东西」这件事钉死了。
+
+## 2026-11-14 10:15 无障碍工具消失的根因（已修复并真机验证）
+
+### 现象
+
+加审批门控后，模型报「没有 android_a11y_status」，且实际工具列表只剩 android 一族的 5 个。
+
+### 我先后提出的两个假设
+
+1. ~~overlay 的 config: 行让 cordis 校验失败~~ —— 回退后**工具仍然缺失**，假设错误
+2. **读取未注册的 cordis 服务会抛异常** —— 正确
+
+### 真因
+
+门控在 pply() 里直接写：
+
+`js
+const service = ctx && ctx.approval && typeof ctx.approval.request === 'function' ? ctx.approval : null;
+`
+
+ctx.approval 在服务未注册时**抛异常**，而它位于 pply() 顶层 → 整个插件挂载失败。
+另外四族不受影响，正是因为它们从不碰 ctx.approval。
+
+### 修法
+
+`js
+let service = null;
+try {
+  const candidate = ctx ? ctx.approval : null;
+  if (candidate && typeof candidate.request === 'function') service = candidate;
+} catch { service = null; }
+`
+
+结果恰好符合门控设计：没有审批者 → pproval-unavailable → 拒绝执行，而非默认放行。
+
+### 真机验证（载荷 5b511306f6f7b723 + 新 APK）
+
+模型列出的可用工具包含 12 个无障碍工具：
+ndroid_back / home / screen / scroll / swipe / tap / type / hold / touch / touch_status / gesture 等。
+
+**工具回归确认。**
+
+### 教训
+
+**插件装载路径上的任何一行代码都必须假设服务可能不存在。** 一个未捕获的 getter 异常，代价是 12 个核心工具消失三轮。
