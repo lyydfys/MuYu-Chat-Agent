@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,6 +42,7 @@ import com.muyuchat.core.dsh.contract.console.DshConsoleOfficialSurface
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
 import com.muyuchat.feature.dsh.workspace.DshConsoleUiState
+import com.muyuchat.feature.dsh.workspace.R
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muyuchat.core.dsh.contract.console.DshConsolePort
 import com.muyuchat.core.dsh.contract.console.DshEmergencyRecoveryPort
@@ -136,6 +138,8 @@ fun DshConsoleRoute(
                 // Web kernel choice: system WebView (default) or GeckoView, with the effective
                 // kernel reported so an unsupported ABI never looks like a silent failure.
                 DshWebKernelSection()
+                // Share lives in the console, not in the official conversation.
+                DshShareSection()
                 // Read-only plugin inventory. The official plugin manager owns installation, so this
                 // block only lists what is already there and links to the official page.
                 DshPluginsSection(
@@ -177,7 +181,49 @@ internal sealed interface DshPluginCatalog {
     data object Empty : DshPluginCatalog
     data object MissingDependencies : DshPluginCatalog
     data object NotCreatedYet : DshPluginCatalog
-    data class Unreadable(val reason: String) : DshPluginCatalog
+    data class Unreadable(val cause: DshPluginUnreadableCause) : DshPluginCatalog
+}
+
+/**
+ * Machine-readable cause of an unreadable plugin inventory.
+ *
+ * [parseInstalledPlugins] and [readPluginInventory] run outside the composition and are given no
+ * Context, so they must never build user-facing text: a sentence frozen in the parser stays Chinese
+ * on an English device. They report this closed set instead, and the Compose edge turns the value
+ * into the matching string resource ([DshPluginUnreadableCause.label]). The console therefore reads
+ * a stable signal, never localized copy, and the row follows the device language.
+ */
+internal enum class DshPluginUnreadableCause {
+    /** The document root is not a JSON object. */
+    ROOT_NOT_OBJECT,
+    /** A complete value was parsed and the document still has content after it. */
+    TRAILING_CONTENT,
+    /** An object key is not a quoted string. */
+    OBJECT_KEY_NOT_QUOTED,
+    /** An object key is not followed by `:`. */
+    OBJECT_KEY_MISSING_COLON,
+    /** `dependencies` exists but is not an object. */
+    DEPENDENCIES_NOT_OBJECT,
+    /** The dependency list ends with a comma right before `}`. */
+    DEPENDENCIES_TRAILING_COMMA,
+    /** A dependency name is not a quoted string. */
+    DEPENDENCY_NAME_NOT_QUOTED,
+    /** A dependency name is not followed by `:`. */
+    DEPENDENCY_MISSING_COLON,
+    /** A dependency version is neither a string nor a skippable JSON value. */
+    DEPENDENCY_VERSION_NOT_PARSABLE,
+    /** The dependency list has neither `,` nor `}` where it needs one. */
+    DEPENDENCIES_MISSING_SEPARATOR,
+    /** The `dependencies` object was opened but never closed. */
+    DEPENDENCIES_NOT_CLOSED,
+    /** A non-dependency object value could not be skipped structurally. */
+    OBJECT_VALUE_NOT_PARSABLE,
+    /** The outer object has neither `,` nor `}` where it needs one. */
+    OBJECT_MISSING_SEPARATOR,
+    /** Reading `package.json` failed (I/O), not a JSON problem. */
+    FILE_NOT_READ,
+    /** `package.json` is larger than the read ceiling. */
+    FILE_OVERSIZED
 }
 
 /** Display bound of one plugin list; the parser/render never grows without a ceiling. */
@@ -196,6 +242,9 @@ internal const val DSH_PROFILE_NODE_MODULES_RELATIVE: String = "dsh/home/profile
  * small, strict recursive-descent reader for the one shape that matters. It never evaluates
  * anything, skips every unrelated value structurally, and reports a typed state for: blank file,
  * missing `dependencies`, malformed JSON and truncation.
+ *
+ * Every failure is one [DshPluginUnreadableCause] value. This function is pure and non-@Composable,
+ * so it deliberately carries no text: the caller resolves the cause to a resource string.
  */
 internal fun parseInstalledPlugins(
     packageJsonText: String,
@@ -206,7 +255,7 @@ internal fun parseInstalledPlugins(
     val scanner = DshJsonScanner(text)
     scanner.skipWhitespace()
     if (scanner.atEnd() || scanner.peek() != '{') {
-        return DshPluginCatalog.Unreadable("根节点不是 JSON 对象")
+        return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.ROOT_NOT_OBJECT)
     }
     scanner.advance() // '{'
     scanner.skipWhitespace()
@@ -215,19 +264,26 @@ internal fun parseInstalledPlugins(
         // would report it as malformed JSON instead of MissingDependencies.
         scanner.advance()
         scanner.skipWhitespace()
-        if (!scanner.atEnd()) return DshPluginCatalog.Unreadable("JSON 之后存在多余内容")
+        if (!scanner.atEnd()) return DshPluginCatalog.Unreadable(
+            DshPluginUnreadableCause.TRAILING_CONTENT
+        )
         return DshPluginCatalog.MissingDependencies
     }
     var dependencies: List<DshInstalledPlugin>? = null
     var truncated = false
     while (true) {
         scanner.skipWhitespace()
-        val key = scanner.readString() ?: return DshPluginCatalog.Unreadable("对象键不是合法字符串")
+        val key = scanner.readString()
+            ?: return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.OBJECT_KEY_NOT_QUOTED)
         scanner.skipWhitespace()
-        if (!scanner.consume(':')) return DshPluginCatalog.Unreadable("对象键后缺少冒号")
+        if (!scanner.consume(':')) {
+            return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.OBJECT_KEY_MISSING_COLON)
+        }
         scanner.skipWhitespace()
         if (key == "dependencies") {
-            if (scanner.peek() != '{') return DshPluginCatalog.Unreadable("dependencies 不是对象")
+            if (scanner.peek() != '{') {
+                return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.DEPENDENCIES_NOT_OBJECT)
+            }
             scanner.advance()
             val rows = mutableListOf<DshInstalledPlugin>()
             // A trailing comma before the closing brace is malformed JSON, not an empty tail.
@@ -236,19 +292,29 @@ internal fun parseInstalledPlugins(
                 scanner.skipWhitespace()
                 if (scanner.peek() == '}') {
                     if (trailingComma) {
-                        return DshPluginCatalog.Unreadable("依赖列表末尾有多余逗号")
+                        return DshPluginCatalog.Unreadable(
+                            DshPluginUnreadableCause.DEPENDENCIES_TRAILING_COMMA
+                        )
                     }
                     break
                 }
                 val name = scanner.readString()
-                    ?: return DshPluginCatalog.Unreadable("依赖名不是合法字符串")
+                    ?: return DshPluginCatalog.Unreadable(
+                        DshPluginUnreadableCause.DEPENDENCY_NAME_NOT_QUOTED
+                    )
                 scanner.skipWhitespace()
-                if (!scanner.consume(':')) return DshPluginCatalog.Unreadable("依赖名后缺少冒号")
+                if (!scanner.consume(':')) {
+                    return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.DEPENDENCY_MISSING_COLON)
+                }
                 scanner.skipWhitespace()
                 val version = if (scanner.peek() == '"') {
                     scanner.readString().orEmpty()
                 } else {
-                    if (!scanner.skipValue()) return DshPluginCatalog.Unreadable("依赖版本无法解析")
+                    if (!scanner.skipValue()) {
+                        return DshPluginCatalog.Unreadable(
+                            DshPluginUnreadableCause.DEPENDENCY_VERSION_NOT_PARSABLE
+                        )
+                    }
                     ""
                 }
                 if (rows.size < maxPlugins) {
@@ -264,7 +330,9 @@ internal fun parseInstalledPlugins(
                         trailingComma = true
                     }
                     '}' -> break
-                    else -> return DshPluginCatalog.Unreadable("依赖列表缺少逗号或右括号")
+                    else -> return DshPluginCatalog.Unreadable(
+                        DshPluginUnreadableCause.DEPENDENCIES_MISSING_SEPARATOR
+                    )
                 }
             }
             // The inner loop stops *at* the closing brace of the dependencies object; consuming it
@@ -272,11 +340,11 @@ internal fun parseInstalledPlugins(
             // every document look like it had trailing content.
             scanner.skipWhitespace()
             if (!scanner.consume('}')) {
-                return DshPluginCatalog.Unreadable("dependencies 对象没有闭合")
+                return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.DEPENDENCIES_NOT_CLOSED)
             }
             dependencies = rows
         } else if (!scanner.skipValue()) {
-            return DshPluginCatalog.Unreadable("对象值无法解析")
+            return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.OBJECT_VALUE_NOT_PARSABLE)
         }
         scanner.skipWhitespace()
         when (scanner.peek()) {
@@ -285,11 +353,13 @@ internal fun parseInstalledPlugins(
                 scanner.advance()
                 break
             }
-            else -> return DshPluginCatalog.Unreadable("对象缺少逗号或右括号")
+            else -> return DshPluginCatalog.Unreadable(DshPluginUnreadableCause.OBJECT_MISSING_SEPARATOR)
         }
     }
     scanner.skipWhitespace()
-    if (!scanner.atEnd()) return DshPluginCatalog.Unreadable("JSON 之后存在多余内容")
+    if (!scanner.atEnd()) return DshPluginCatalog.Unreadable(
+        DshPluginUnreadableCause.TRAILING_CONTENT
+    )
     return when {
         dependencies == null -> DshPluginCatalog.MissingDependencies
         dependencies.isEmpty() -> DshPluginCatalog.Empty
@@ -447,15 +517,21 @@ internal data class DshPluginInventory(
     val installedDirectories: List<String>
 )
 
+/**
+ * Reads the official plugin inventory off the main thread.
+ *
+ * Like [parseInstalledPlugins] this is not a @Composable and gets no Context, so the two failures
+ * it can own are [DshPluginUnreadableCause] values rather than text; the console localizes them.
+ */
 internal fun readPluginInventory(appFilesDir: File): DshPluginInventory {
     val packageFile = File(appFilesDir, DSH_PROFILE_PACKAGE_RELATIVE)
     val catalog = when {
         !packageFile.isFile -> DshPluginCatalog.NotCreatedYet
         packageFile.length() > DSH_PLUGIN_PACKAGE_MAX_BYTES ->
-            DshPluginCatalog.Unreadable("package.json 超过读取上限")
+            DshPluginCatalog.Unreadable(DshPluginUnreadableCause.FILE_OVERSIZED)
         else -> runCatching {
             parseInstalledPlugins(packageFile.readText(Charsets.UTF_8))
-        }.getOrElse { DshPluginCatalog.Unreadable("package.json 无法读取") }
+        }.getOrElse { DshPluginCatalog.Unreadable(DshPluginUnreadableCause.FILE_NOT_READ) }
     }
     return DshPluginInventory(catalog, listInstalledPluginDirectories(appFilesDir))
 }
@@ -511,30 +587,44 @@ private fun DshPluginsSection(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "插件（只读）",
+            text = stringResource(R.string.dsh_console_route_plugin_section_title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "列表来自官方 DSH 家的 profiles/web/package.json 与已安装目录；" +
-                "安装、升级、删除都由官方插件管理器负责，本版不提供安装/删除。",
+            text = stringResource(R.string.dsh_console_route_plugin_section_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         when (val current = inventory) {
             null -> DshConsoleRowView(
-                DshConsoleRow(label = "插件清单", value = "正在读取…")
+                DshConsoleRow(
+                    label = stringResource(R.string.dsh_console_route_plugin_inventory_label),
+                    value = stringResource(R.string.dsh_console_route_plugin_inventory_reading)
+                )
             )
             else -> {
                 DshPluginsCatalogRows(current)
                 DshConsoleRowView(
                     DshConsoleRow(
-                        label = "已安装目录",
+                        label = stringResource(R.string.dsh_console_route_installed_dirs_label),
                         value = if (current.installedDirectories.isEmpty()) {
-                            "无（或不可读）"
+                            stringResource(R.string.dsh_console_route_installed_dirs_none)
                         } else {
-                            current.installedDirectories.take(8).joinToString("、") +
-                                if (current.installedDirectories.size > 8) " 等 ${current.installedDirectories.size} 个" else ""
+                            // The row caps the list at eight names; the tail keeps the real total
+                            // instead of pretending the directories after the cap do not exist.
+                            val shown = current.installedDirectories.take(8).joinToString(
+                                stringResource(R.string.dsh_console_route_dir_list_separator)
+                            )
+                            if (current.installedDirectories.size > 8) {
+                                stringResource(
+                                    R.string.dsh_console_route_installed_dirs_more,
+                                    shown,
+                                    current.installedDirectories.size
+                                )
+                            } else {
+                                shown
+                            }
                         }
                     )
                 )
@@ -549,7 +639,7 @@ private fun DshPluginsSection(
                 onClick = { refreshKey += 1 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("重新读取")
+                Text(stringResource(R.string.dsh_console_route_plugins_reload))
             }
             McaButton(
                 style = McaButtonStyle.Outlined,
@@ -557,7 +647,7 @@ private fun DshPluginsSection(
                 onClick = { onIntent(openSurface) },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("打开官方插件页")
+                Text(stringResource(R.string.dsh_console_route_plugins_open_official))
             }
         }
         if (pluginAdminPort != null) {
@@ -568,63 +658,132 @@ private fun DshPluginsSection(
             )
         }
         Text(
-            text = "每行都由官方插件管理器管理；MCA 只显示已声明的依赖与已安装目录。",
+            text = stringResource(R.string.dsh_console_route_plugins_footer),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
+/**
+ * Localized sentence fragment of one unreadable cause.
+ *
+ * This is the single place a [DshPluginUnreadableCause] becomes copy. The parser stays
+ * language-free, so the row follows the device language instead of the language the parser was
+ * written in, and no caller has to match on localized text to learn why the catalog is unreadable.
+ */
+@Composable
+private fun DshPluginUnreadableCause.label(): String = stringResource(
+    when (this) {
+        DshPluginUnreadableCause.ROOT_NOT_OBJECT ->
+            R.string.dsh_console_route_catalog_cause_root_not_object
+        DshPluginUnreadableCause.TRAILING_CONTENT ->
+            R.string.dsh_console_route_catalog_cause_trailing_content
+        DshPluginUnreadableCause.OBJECT_KEY_NOT_QUOTED ->
+            R.string.dsh_console_route_catalog_cause_key_not_quoted
+        DshPluginUnreadableCause.OBJECT_KEY_MISSING_COLON ->
+            R.string.dsh_console_route_catalog_cause_key_missing_colon
+        DshPluginUnreadableCause.DEPENDENCIES_NOT_OBJECT ->
+            R.string.dsh_console_route_catalog_cause_dependencies_not_object
+        DshPluginUnreadableCause.DEPENDENCIES_TRAILING_COMMA ->
+            R.string.dsh_console_route_catalog_cause_dependencies_trailing_comma
+        DshPluginUnreadableCause.DEPENDENCY_NAME_NOT_QUOTED ->
+            R.string.dsh_console_route_catalog_cause_dependency_name_not_quoted
+        DshPluginUnreadableCause.DEPENDENCY_MISSING_COLON ->
+            R.string.dsh_console_route_catalog_cause_dependency_missing_colon
+        DshPluginUnreadableCause.DEPENDENCY_VERSION_NOT_PARSABLE ->
+            R.string.dsh_console_route_catalog_cause_dependency_version_not_parsable
+        DshPluginUnreadableCause.DEPENDENCIES_MISSING_SEPARATOR ->
+            R.string.dsh_console_route_catalog_cause_dependencies_missing_separator
+        DshPluginUnreadableCause.DEPENDENCIES_NOT_CLOSED ->
+            R.string.dsh_console_route_catalog_cause_dependencies_not_closed
+        DshPluginUnreadableCause.OBJECT_VALUE_NOT_PARSABLE ->
+            R.string.dsh_console_route_catalog_cause_object_value_not_parsable
+        DshPluginUnreadableCause.OBJECT_MISSING_SEPARATOR ->
+            R.string.dsh_console_route_catalog_cause_object_missing_separator
+        DshPluginUnreadableCause.FILE_NOT_READ ->
+            R.string.dsh_console_route_catalog_cause_file_not_read
+        DshPluginUnreadableCause.FILE_OVERSIZED ->
+            R.string.dsh_console_route_catalog_cause_file_oversized
+    }
+)
+
 @Composable
 private fun DshPluginsCatalogRows(inventory: DshPluginInventory) {
+    // Row label and version fallback are plain String arguments of DshConsoleRow, and ifBlank runs
+    // in a non-composable lambda, so both are resolved once at the top of this composable.
+    val rowLabel = stringResource(R.string.dsh_console_route_plugin_inventory_label)
+    val versionUnknown = stringResource(R.string.dsh_console_route_plugin_version_unknown)
     when (val catalog = inventory.catalog) {
         DshPluginCatalog.NotCreatedYet -> DshConsoleRowView(
             DshConsoleRow(
-                label = "插件清单",
-                value = "DSH 家尚未创建（首次运行官方 DSH 后出现）",
+                label = rowLabel,
+                value = stringResource(R.string.dsh_console_route_catalog_not_created),
                 tone = DshConsoleTone.NEUTRAL
             )
         )
         DshPluginCatalog.MissingDependencies -> DshConsoleRowView(
             DshConsoleRow(
-                label = "插件清单",
-                value = "package.json 没有 dependencies；由官方插件管理器维护",
+                label = rowLabel,
+                value = stringResource(R.string.dsh_console_route_catalog_missing_dependencies),
                 tone = DshConsoleTone.NEUTRAL
             )
         )
         DshPluginCatalog.Empty -> DshConsoleRowView(
             DshConsoleRow(
-                label = "插件清单",
-                value = "当前没有已声明的插件",
+                label = rowLabel,
+                value = stringResource(R.string.dsh_console_route_catalog_empty),
                 tone = DshConsoleTone.NEUTRAL
             )
         )
-        is DshPluginCatalog.Unreadable -> DshConsoleRowView(
-            DshConsoleRow(
-                label = "插件清单",
-                value = "无法解析：${catalog.reason}",
-                tone = DshConsoleTone.NEGATIVE
+        is DshPluginCatalog.Unreadable -> {
+            // The parser only reports a cause; the copy of that cause is resolved here, at the
+            // Compose edge, so an English device reads an English sentence for the same cause.
+            val cause = catalog.cause.label()
+            DshConsoleRowView(
+                DshConsoleRow(
+                    label = rowLabel,
+                    value = stringResource(R.string.dsh_console_route_catalog_unreadable, cause),
+                    tone = DshConsoleTone.NEGATIVE
+                )
             )
-        )
+        }
         is DshPluginCatalog.Listed -> {
             DshConsoleRowView(
                 DshConsoleRow(
-                    label = "已声明插件",
-                    value = "${catalog.plugins.size} 个" +
-                        if (catalog.truncated) "（列表已截断）" else ""
+                    label = stringResource(R.string.dsh_console_route_declared_plugins_label),
+                    value = if (catalog.truncated) {
+                        stringResource(
+                            R.string.dsh_console_route_declared_plugins_count_truncated,
+                            catalog.plugins.size
+                        )
+                    } else {
+                        stringResource(
+                            R.string.dsh_console_route_declared_plugins_count,
+                            catalog.plugins.size
+                        )
+                    }
                 )
             )
-            catalog.plugins.take(DSH_PLUGIN_ROWS_VISIBLE).forEach { plugin ->
+            // A plain for loop keeps the per-row text in composable scope instead of resolving a
+            // string inside a non-composable forEach lambda.
+            for (plugin in catalog.plugins.take(DSH_PLUGIN_ROWS_VISIBLE)) {
                 DshConsoleRowView(
                     DshConsoleRow(
                         label = plugin.name,
-                        value = plugin.version.ifBlank { "版本未知" } + " · 由官方插件管理器管理"
+                        value = stringResource(
+                            R.string.dsh_console_route_plugin_row_managed,
+                            plugin.version.ifBlank { versionUnknown }
+                        )
                     )
                 )
             }
             if (catalog.plugins.size > DSH_PLUGIN_ROWS_VISIBLE) {
                 Text(
-                    text = "仅显示前 $DSH_PLUGIN_ROWS_VISIBLE 个；其余请到官方插件页查看。",
+                    text = stringResource(
+                        R.string.dsh_console_route_plugins_rows_visible_note,
+                        DSH_PLUGIN_ROWS_VISIBLE
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -650,6 +809,9 @@ private fun DshPluginAdminBlock(
     installedDirectories: List<String>,
     onChanged: () -> Unit
 ) {
+    // report() is a local non-@Composable function and the submit lambda is a coroutine body, so
+    // neither can call stringResource. They read the same resources through the Context instead.
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var version by remember { mutableStateOf("") }
@@ -659,13 +821,30 @@ private fun DshPluginAdminBlock(
 
     fun report(result: DshPluginAdminResult) {
         message = when (result) {
-            is DshPluginAdminResult.Succeeded ->
-                (if (result.operation == DshPluginOperation.INSTALL) "已安装 " else "已删除 ") +
-                    result.plugin + "（下次启动运行时生效）"
-            is DshPluginAdminResult.Rejected -> "未执行：" + result.reason
-            is DshPluginAdminResult.Failed ->
-                "失败（" + result.reasonCode + "）" +
-                    if (result.detail.isBlank()) "" else "：" + result.detail
+            is DshPluginAdminResult.Succeeded -> context.getString(
+                if (result.operation == DshPluginOperation.INSTALL) {
+                    R.string.dsh_console_route_plugin_admin_installed
+                } else {
+                    R.string.dsh_console_route_plugin_admin_removed
+                },
+                result.plugin
+            )
+            is DshPluginAdminResult.Rejected -> context.getString(
+                R.string.dsh_console_route_plugin_admin_rejected,
+                result.reason
+            )
+            is DshPluginAdminResult.Failed -> if (result.detail.isBlank()) {
+                context.getString(
+                    R.string.dsh_console_route_plugin_admin_failed,
+                    result.reasonCode
+                )
+            } else {
+                context.getString(
+                    R.string.dsh_console_route_plugin_admin_failed_detail,
+                    result.reasonCode,
+                    result.detail
+                )
+            }
         }
     }
 
@@ -675,7 +854,10 @@ private fun DshPluginAdminBlock(
         message = null
         scope.launch {
             val result = runCatching { action() }.getOrElse { error ->
-                DshPluginAdminResult.Rejected(error.message ?: "调用失败")
+                DshPluginAdminResult.Rejected(
+                    error.message
+                        ?: context.getString(R.string.dsh_console_route_plugin_admin_call_failed)
+                )
             }
             report(result)
             busy = false
@@ -688,7 +870,7 @@ private fun DshPluginAdminBlock(
     }
 
     Text(
-        text = "安装 / 删除（由随包的 pnpm 在官方 profile 内执行）",
+        text = stringResource(R.string.dsh_console_route_plugin_admin_title),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary
     )
@@ -697,7 +879,7 @@ private fun DshPluginAdminBlock(
         onValueChange = { name = it },
         singleLine = true,
         enabled = !busy,
-        label = { Text("插件名，例如 dsh-plugin-market 或 @scope/name") },
+        label = { Text(stringResource(R.string.dsh_console_route_plugin_name_label)) },
         modifier = Modifier.fillMaxWidth()
     )
     McaTextField(
@@ -705,7 +887,7 @@ private fun DshPluginAdminBlock(
         onValueChange = { version = it },
         singleLine = true,
         enabled = !busy,
-        label = { Text("版本（可留空 = 最新）") },
+        label = { Text(stringResource(R.string.dsh_console_route_plugin_version_label)) },
         modifier = Modifier.fillMaxWidth()
     )
     DshPluginName.rejectReason(name)?.takeIf { name.isNotBlank() }?.let { reason ->
@@ -725,12 +907,18 @@ private fun DshPluginAdminBlock(
             onClick = { submit { port.install(name.trim(), version.trim().ifBlank { null }) } },
             modifier = Modifier.weight(1f)
         ) {
-            Text(if (busy) "处理中縲" else "安装")
+            Text(
+                text = if (busy) {
+                    stringResource(R.string.dsh_console_route_plugin_admin_processing)
+                } else {
+                    stringResource(R.string.dsh_console_route_plugin_admin_install)
+                }
+            )
         }
     }
     if (installedDirectories.isNotEmpty()) {
         Text(
-            text = "已安装目录",
+            text = stringResource(R.string.dsh_console_route_installed_dirs_label),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -750,7 +938,7 @@ private fun DshPluginAdminBlock(
                     enabled = !busy,
                     onClick = { pendingRemove = directory }
                 ) {
-                    Text("删除")
+                    Text(stringResource(R.string.dsh_console_route_plugin_delete))
                 }
             }
         }
@@ -765,16 +953,20 @@ private fun DshPluginAdminBlock(
     pendingRemove?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("删除插件") },
-            text = { Text("确定从官方 profile 中删除 " + target + " 吗？") },
+            title = { Text(stringResource(R.string.dsh_console_route_plugin_delete_title)) },
+            text = {
+                Text(stringResource(R.string.dsh_console_route_plugin_delete_message, target))
+            },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRemove = null
                     submit { port.remove(target) }
-                }) { Text("删除") }
+                }) { Text(stringResource(R.string.dsh_console_route_plugin_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) { Text("取消") }
+                TextButton(onClick = { pendingRemove = null }) {
+                    Text(stringResource(R.string.dsh_console_route_cancel))
+                }
             }
         )
     }
@@ -796,12 +988,12 @@ private fun DshTerminalEntry(onOpen: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "原生终端",
+            text = stringResource(R.string.dsh_console_route_terminal_title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "在应用内直接操作 DSH 的 shell（PTY 由运行时提供），支持多标签、扩展键行与双指缩放。",
+            text = stringResource(R.string.dsh_console_route_terminal_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -810,7 +1002,7 @@ private fun DshTerminalEntry(onOpen: () -> Unit) {
             onClick = onOpen,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("打开终端")
+            Text(stringResource(R.string.dsh_console_route_terminal_open))
         }
     }
 }
@@ -823,6 +1015,9 @@ private fun DshTerminalEntry(onOpen: () -> Unit) {
  */
 @Composable
 private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
+    // The launch bodies and the button onClick are non-@Composable scopes; the failure fallback is
+    // resolved here so both paths reuse the same translated sentence.
+    val runFailedMessage = stringResource(R.string.dsh_console_route_recovery_run_failed)
     val scope = rememberCoroutineScope()
     var advice by remember { mutableStateOf<DshRecoveryAdvice?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -837,12 +1032,15 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            text = "应急恢复",
+            text = stringResource(R.string.dsh_console_route_recovery_title),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
         when (current) {
-            null -> Text("正在评估…", style = MaterialTheme.typography.bodySmall)
+            null -> Text(
+                text = stringResource(R.string.dsh_console_route_recovery_evaluating),
+                style = MaterialTheme.typography.bodySmall
+            )
             is DshRecoveryAdvice.Unavailable -> Text(
                 text = current.reason,
                 style = MaterialTheme.typography.bodySmall,
@@ -851,7 +1049,10 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
             is DshRecoveryAdvice.Actionable -> {
                 Text(current.reason, style = MaterialTheme.typography.bodySmall)
                 Text(
-                    text = "计划：" + current.steps.joinToString(" → "),
+                    text = stringResource(
+                        R.string.dsh_console_route_recovery_plan,
+                        current.steps.joinToString(" → ")
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -865,7 +1066,7 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
                             busy = true
                             scope.launch {
                                 message = runCatching { port.run(false) }
-                                    .getOrElse { it.message ?: "执行失败" }
+                                    .getOrElse { it.message ?: runFailedMessage }
                                 busy = false
                                 advice = runCatching { port.advice() }.getOrNull()
                             }
@@ -873,7 +1074,13 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (busy) "恢复中…" else "执行应急恢复")
+                    Text(
+                        text = if (busy) {
+                            stringResource(R.string.dsh_console_route_recovery_running)
+                        } else {
+                            stringResource(R.string.dsh_console_route_recovery_run)
+                        }
+                    )
                 }
             }
         }
@@ -885,20 +1092,27 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("确认应急恢复") },
-            text = { Text("该计划会把当前 DSH 家目录移到一旁（不会删除），然后重新播种。配置与插件状态需要重新建立。") },
+            title = { Text(stringResource(R.string.dsh_console_route_recovery_confirm_title)) },
+            text = {
+                Text(stringResource(R.string.dsh_console_route_recovery_confirm_message))
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     busy = true
                     scope.launch {
-                        message = runCatching { port.run(true) }.getOrElse { it.message ?: "执行失败" }
+                        message = runCatching { port.run(true) }
+                            .getOrElse { it.message ?: runFailedMessage }
                         busy = false
                         advice = runCatching { port.advice() }.getOrNull()
                     }
-                }) { Text("执行") }
+                }) { Text(stringResource(R.string.dsh_console_route_recovery_confirm_run)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } }
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) {
+                    Text(stringResource(R.string.dsh_console_route_cancel))
+                }
+            }
         )
     }
 }

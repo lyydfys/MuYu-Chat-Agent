@@ -119,7 +119,7 @@ test('index.html is still 1,046 bytes and carries no truncated fragment and no i
 });
 
 test('the mobile assets are still the recorded sizes', () => {
-  for (const [name, want] of [['mobile.js', 40363], ['mobile.css', 6545]]) {
+  for (const [name, want] of [['mobile.js', 40345], ['mobile.css', 6545]]) {
     const p = join(ASSETS, name);
     assert.ok(existsSync(p), name + ' is missing');
     assert.equal(statSync(p).size, want, name + ' size drifted from the recorded ' + want);

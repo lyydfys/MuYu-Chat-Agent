@@ -42,6 +42,7 @@ import com.muyuchat.feature.dsh.workspace.DshBlockReason
 import com.muyuchat.feature.dsh.workspace.DshDownloadInspection
 import com.muyuchat.feature.dsh.workspace.DshDownloadPolicy
 import com.muyuchat.feature.dsh.workspace.DshDownloadRequest
+import com.muyuchat.feature.dsh.workspace.ui.DshWorkspaceWebViewHandle
 import com.muyuchat.feature.dsh.workspace.DshFirstFrameGate
 import com.muyuchat.feature.dsh.workspace.DshNavigationPolicy
 import com.muyuchat.feature.dsh.workspace.DshPopupAbandonReason
@@ -334,6 +335,7 @@ internal fun DshWebViewHost(
         runCatching { view.removeAllViews() }
         runCatching { view.destroy() }
         if (webViewHolder.value === view) webViewHolder.value = null
+        DshWorkspaceWebViewHandle.detach(view)
     }
 
     val fileLauncher = rememberLauncherForActivityResult(DshFileChooserContract()) { uris ->
@@ -432,6 +434,8 @@ internal fun DshWebViewHost(
             ).also { view ->
                 webViewHolder.value = view
                 controller.attach(view)
+                // The console shares the live conversation; it is a different screen, so it needs this handle.
+                DshWorkspaceWebViewHandle.attach(view)
                 if (accountReplyActive) {
                     // One bridge, two string parameters, no other capability. The callback arrives on
                     // the WebView bridge thread, so hop to the view thread before touching gate state.

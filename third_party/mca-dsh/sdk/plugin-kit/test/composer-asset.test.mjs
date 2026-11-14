@@ -50,12 +50,16 @@ test('the installer path matches the module specifier the overlay row names', { 
     'the overlay row id must be present');
 });
 
-test('the overlay emits the composer row using the installer constants', { skip: !HAVE }, () => {
+test('the overlay does NOT mount the composer row', { skip: !HAVE }, () => {
   const kt = readFileSync(COMPOSER, 'utf8');
-  assert.ok(kt.includes('DshClientComposerInstaller.BLOCK_ID'),
-    'the overlay row id must come from the installer constants, not a literal');
-  assert.ok(kt.includes('DshClientComposerInstaller.MODULE_SPECIFIER'),
-    'the overlay row name must come from the installer constants');
+  // The official composer already offers busy-send behaviour as a setting, so mounting our own control would put a second, non-official
+  // row into the composer. The installer and its constants stay; only the mount is gone.
+  assert.ok(!kt.includes('DshClientComposerInstaller.BLOCK_ID'),
+    'no row may name the composer block id');
+  assert.ok(!kt.includes('DshClientComposerInstaller.MODULE_SPECIFIER'),
+    'no row may name the composer package');
+  assert.ok(kt.includes('No row is emitted for @mca/dsh-client-composer'),
+    'the overlay must record why nothing mounts it');
 });
 
 test('the asset names declared by the assembly are the files that exist', { skip: !HAVE }, () => {

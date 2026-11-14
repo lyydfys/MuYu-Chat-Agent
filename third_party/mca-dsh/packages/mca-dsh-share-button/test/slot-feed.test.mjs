@@ -65,28 +65,17 @@ test('the asset publishes a feed at all', () => {
   assert.ok(source.includes('globalThis.__MCA_SLOT__'), 'mobile.js must assign globalThis.__MCA_SLOT__');
   assert.ok(source.includes('MCA_SLOT_FEED'), 'and it must do so from a named constant');
 });
-
-test('the feed and the declaration describe the SAME actions', () => {
+test('the feed no longer publishes a composer-dock action', () => {
   const feed = feedLiteral();
-  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  const declared = manifest.mcaDsh.actions[SURFACE];
-  const published = feed.surfaces[SURFACE];
-
-  assert.equal(published.length, declared.length, 'the feed must publish exactly the declared actions');
-  for (let i = 0; i < declared.length; i += 1) {
-    assert.equal(published[i].id, declared[i].id, 'action ' + i + ' id must match the declaration');
-    assert.equal(published[i].label, declared[i].label, 'action ' + i + ' label must match the declaration');
-    assert.equal(published[i].labelLong, declared[i].labelLong, 'action ' + i + ' labelLong must match');
-  }
+  // 分享 moved to MCA's console, so nothing of ours may be contributed into the official conversation UI. The declaring package still
+  // describes the action; the feed simply stops publishing it.
+  assert.equal(feed.surfaces[SURFACE], undefined, 'no composer surface may be published');
+  assert.ok(String(feed.note || '').length > 0, 'the feed must say where the action went');
 });
 
-test('the feed is attributed to the declaring package', () => {
+test('the feed still names its provider for diagnostics', () => {
   const feed = feedLiteral();
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  const published = feed.surfaces[SURFACE];
-  for (const action of published) {
-    assert.equal(action.provider, manifest.name, 'every action must name its declaring package');
-  }
   assert.ok(feed.providers.some((p) => p.name === manifest.name && p.accepted === true),
     'the declaring package must appear as an accepted provider');
 });

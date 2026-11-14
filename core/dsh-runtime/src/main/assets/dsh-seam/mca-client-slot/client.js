@@ -379,6 +379,21 @@ window.__ModuleLoader__.load({
 	    }
 	}
 
+	/**
+	 * Console entry point for sharing.
+	 *
+	 * The official conversation no longer carries a 分享 control: the action lives in MCA's console, which reaches the page through this
+	 * one function. Encoding stays here because the card format and its key belong to the browser half.
+	 */
+	globalThis.__mcaShareConversation = function () {
+	    try {
+	        var card = serialiseShareCard(currentConversationText());
+	        return buildShareLink(card);
+	    } catch (error) {
+	        return null;
+	    }
+	};
+
 	function installShareAction() {
 	    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
 	    if (window.__mcaShareActionInstalled === true) return;

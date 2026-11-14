@@ -160,11 +160,9 @@
   /** Mirrors @mca/dsh-share-button's declaration (composer bar). `test/slot-feed.test.mjs` asserts they are identical. */
   var MCA_SLOT_FEED = {
     protocol: 1,
-    surfaces: {
-      'conversation.input.dock': [
-        { id: 'mca-share-card', label: '分享', labelLong: '分享此对话', action: 'share-card', provider: '@mca/dsh-share-button' }
-      ]
-    },
+    // No composer-dock contribution: 分享 moved to MCA's console, so the official conversation renders nothing of ours.
+    note: 'share lives in the MCA console',
+    surfaces: {},
     strip: [],
     panels: [],
     providers: [ { name: '@mca/dsh-share-button', accepted: true, state: 'ok' } ]
