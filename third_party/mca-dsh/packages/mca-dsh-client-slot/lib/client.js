@@ -54,7 +54,9 @@ window.__ModuleLoader__.load({
 		            ? value.actions
 		            : (value.surfaces !== null && typeof value.surfaces === 'object' ? value.surfaces : null);
 		        if (actions === null) return null;
-		        return { actions, strip: value.strip, panels: value.panels };
+		        // nativeSlots travels with the table: readTable used to rebuild a three-field copy, so a declared slot was dropped here
+        // before anything could see it.
+        return { actions, strip: value.strip, panels: value.panels, nativeSlots: value.nativeSlots };
 		    } catch (error) {
 		        return null;
 		    }
@@ -391,6 +393,13 @@ window.__ModuleLoader__.load({
 	var NATIVE_SLOT_LIMITS = { maxSlots: 16, maxIdChars: 64, maxTitleChars: 64, maxPayloadBytes: 8192 };
 	var NATIVE_SLOT_ID = /^[a-z][a-z0-9-]*$/;
 
+	/** Module-scope logger: `warn` belongs to apply() and is not visible here. */
+	function nativeSlotWarn(message) {
+	    try {
+	        if (typeof console !== 'undefined' && console.warn) console.warn('[mca-native-slot] ' + message);
+	    } catch (ignoredWarn) { /* logging is optional */ }
+	}
+
 	function nativeSlotFail(code, detail) {
 	    var error = new Error(code + (detail ? ': ' + detail : ''));
 	    error.code = code;
@@ -469,7 +478,7 @@ window.__ModuleLoader__.load({
 	            } catch (ignoredDispatch) { /* no listener is not an error */ }
 	        }
 	    } catch (error) {
-	        warn('native slot declarations rejected: ' + String(error && error.message));
+	        nativeSlotWarn('declarations rejected: ' + String(error && error.message));
 	    }
 
 	    if (window.__mcaNativeSlotBridge === true) return;
@@ -482,7 +491,7 @@ window.__ModuleLoader__.load({
 	        try {
 	            accepted = normaliseNativeCallback(raw);
 	        } catch (error) {
-	            warn('native slot callback rejected: ' + String(error && error.message));
+	            nativeSlotWarn('callback rejected: ' + String(error && error.message));
 	            return;
 	        }
 	        try {
