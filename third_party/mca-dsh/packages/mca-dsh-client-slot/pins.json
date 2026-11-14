@@ -21,8 +21,8 @@
   "bundle": [
     {
       "path": "lib/client.js",
-      "sha256": "2b64164dae3b49ebd6ca20f39d428d5f8b23e580b82542dc1269751e92a1f395",
-      "size": 26833
+      "sha256": "0ac33ec86bb1d87861ee0b3a50207fc705b819e8e82300d8c5e28fce070455a0",
+      "size": 27622
     }
   ]
 }

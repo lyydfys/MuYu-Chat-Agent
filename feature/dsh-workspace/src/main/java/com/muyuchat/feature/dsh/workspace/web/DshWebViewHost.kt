@@ -242,10 +242,12 @@ internal fun DshWebViewHost(
                 val target = webViewHolder.value ?: return
                 val quoted = org.json.JSONObject.quote(shared)
                 runCatching {
+                    // Seed the pending slot first. The bundle that defines __mcaShareIntoDsh loads after onPageFinished, so calling the
+                    // function here would be a silent no-op with the text already consumed - which is exactly what the first device run did.
                     target.evaluateJavascript(
-                        "(function(){ try { window.__mcaShareIntoDsh && window.__mcaShareIntoDsh(" +
-                            quoted +
-                            "); } catch (ignored) {} })()",
+                        "(function(){ window.__mcaPendingShare = " + quoted + ";" +
+                            " try { if (window.__mcaShareIntoDsh && window.__mcaShareIntoDsh(window.__mcaPendingShare))" +
+                            " window.__mcaPendingShare = null; } catch (ignored) {} })()",
                         null
                     )
                 }

@@ -491,10 +491,30 @@ window.__ModuleLoader__.load({
 	            return false;
 	        };
 	    }
-	    if (window.__mcaPendingShare) {
-	        var pending = window.__mcaPendingShare;
-	        if (shareInInsert(pending)) window.__mcaPendingShare = null;
+	    flushPendingShare();
+	}
+
+	/* Retries the parked share until a composer exists.
+	 *
+	 * The composer only appears once a workspace is selected, and that can happen seconds after the page loads - so one attempt is not enough, and
+	 * an unbounded interval would keep typing into the box long after the person moved on. Sixty tries at 500 ms is ten seconds: enough for the
+	 * workspace to settle, short enough that a share never resurfaces in a much later session. */
+	var pendingShareAttempts = 0;
+
+	function flushPendingShare() {
+	    if (!window.__mcaPendingShare) return;
+	    if (shareInInsert(window.__mcaPendingShare)) {
+	        window.__mcaPendingShare = null;
+	        pendingShareAttempts = 0;
+	        return;
 	    }
+	    if (pendingShareAttempts >= 60) {
+	        window.__mcaPendingShare = null;
+	        pendingShareAttempts = 0;
+	        return;
+	    }
+	    pendingShareAttempts += 1;
+	    window.setTimeout(flushPendingShare, 500);
 	}
 
 	function installApprovalBridge() {
