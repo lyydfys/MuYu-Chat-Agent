@@ -174,10 +174,11 @@ private const val COMPACTION_HEADROOM_TOKENS = 8192
         appendLine("      name: '@mca/dsh-tool-shizuku'")
         appendLine("    - id: mca-tool-a11y")
         appendLine("      name: '@mca/dsh-tool-a11y'")
-        // M08's approval flag is NOT set here. Device evidence (2026-11-14): adding `config:` to this row stopped the whole
-        // package from mounting - the other four families kept their tools while all twelve accessibility tools disappeared -
-        // because the package declares no Config schema for cordis to validate the value against. Enabling the gate needs a
-        // declared schema first; until then the gate stays inert and the tools stay available.
+        // M08: high-impact device operations (settings/payment surfaces, destructive text) are confirmed through the official
+        // approval UI. The earlier attempt at this row was blamed for unmounting the package, but the real cause was an
+        // unguarded `ctx.approval` read inside apply() that threw; with that guarded the row is safe to set.
+        appendLine("      config:")
+        appendLine("        requireApprovalForHighImpact: true")
         appendLine("    - id: mca-tool-android")
         appendLine("      name: '@mca/dsh-tool-android'")
         appendLine("    - id: mca-tool-vscreen")
