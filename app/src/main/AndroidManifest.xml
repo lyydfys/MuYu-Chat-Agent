@@ -1,6 +1,33 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Android 11+ 包可见性：本地朗读要靠 queryIntentServices 枚举 TTS 引擎。
+
+         不声明这条时查询结果恒为空（真机实测 candidates=[null]），多引擎回退形同虚设：
+         系统默认引擎起不来就再没有别的候选可试。这里只声明"我要找 TTS 引擎"，
+         不索取任何包名列表，符合最小可见性原则。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Shizuku：特权通道要走 rish，先得能"看见"这个包（Android 11+ 包可见性）。
+             不声明时 PackageManager 查不到它，探测永远回答"未安装"。 -->
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
+    <!-- Shizuku 授权声明。
+
+         这是 Shizuku 识别"某个应用想用我"的唯一信号：它的「应用管理」页原文写着
+         「已请求或声明 Shizuku 的应用程序将显示在此处」。不声明这条时：
+           · Shizuku 里根本看不到 MCA，用户无从授权；
+           · rish 连接被服务端拒绝，表现为
+             "Request timeout. The connection ... may be blocked by your system"
+             —— 看起来像被系统限制，实际是**从未申请过授权**。
+
+         声明之后 MCA 会出现在 Shizuku 的应用列表里，用户打开开关即可，
+         不需要再改代码，也不需要 root。 -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -28,6 +55,11 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Voice input: the composer's hold-to-talk entry. Declared unconditionally (it is a normal
+         runtime permission, not a hardware filter), requested only when the user first holds the
+         microphone; a host with no recognizer service or no grant shows no entry rather than a dead
+         button. Never used for device admission. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Sensors, GPS and flash are optional hardware: their absence narrows the capability list
          and must never filter the APK off a device. -->
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
@@ -51,6 +83,18 @@
         android:usesCleartextTraffic="true"
         android:extractNativeLibs="true"
         android:theme="@style/Theme.MuYuChatAgent">
+
+        <!-- Shizuku 的应用登记点。缺了它，即使 API_V23 权限已声明，Shizuku 也不会把
+             MCA 列进「应用管理」，用户无从授权（真机已复现）。authorities 用
+             applicationId 拼装，避免与其他 Shizuku 集成冲突。 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
 
         <uses-native-library
             android:name="libcdsprpc.so"
@@ -337,5 +381,9 @@
                 <action android:name="com.muyuchat.mca.action.RUN_WORKFLOW" />
             </intent-filter>
         </receiver>
+        <!-- Notification actions for a pending approval. Not exported: only this app's own PendingIntent sends it. -->
+        <receiver
+            android:name="com.muyuchat.feature.dsh.workspace.web.DshApprovalActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

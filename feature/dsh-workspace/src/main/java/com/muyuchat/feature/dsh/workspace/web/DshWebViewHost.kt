@@ -336,6 +336,9 @@ internal fun DshWebViewHost(
         runCatching { view.destroy() }
         if (webViewHolder.value === view) webViewHolder.value = null
         DshWorkspaceWebViewHandle.detach(view)
+        DshApprovalBridge.detach(view)
+        runCatching { view.removeJavascriptInterface(DshApprovalBridge.INTERFACE_NAME) }
+        runCatching { DshApprovalNotifier(view.context ?: return).dismiss() }
     }
 
     val fileLauncher = rememberLauncherForActivityResult(DshFileChooserContract()) { uris ->
@@ -436,6 +439,14 @@ internal fun DshWebViewHost(
                 controller.attach(view)
                 // The console shares the live conversation; it is a different screen, so it needs this handle.
                 DshWorkspaceWebViewHandle.attach(view)
+                // Approval from the shade: the page reports a pending dialog and native offers the two answers.
+                runCatching {
+                    view.addJavascriptInterface(
+                        McaApprovalInterface(viewContext, DshApprovalNotifier(viewContext)),
+                        DshApprovalBridge.INTERFACE_NAME
+                    )
+                }
+                DshApprovalBridge.attach(view)
                 if (accountReplyActive) {
                     // One bridge, two string parameters, no other capability. The callback arrives on
                     // the WebView bridge thread, so hop to the view thread before touching gate state.

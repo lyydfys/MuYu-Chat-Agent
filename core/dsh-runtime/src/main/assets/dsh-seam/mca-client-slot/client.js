@@ -100,6 +100,7 @@ window.__ModuleLoader__.load({
 		function apply(ctx) {
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
 	    installShareAction();
+	    installApprovalBridge();
 	    registerWallpaperSetting(ctx);
 		    const warned = [];
 
@@ -393,6 +394,78 @@ window.__ModuleLoader__.load({
 	        return null;
 	    }
 	};
+
+	/* Approval bridge.
+	 *
+	 * A high-impact device operation is refused until the official dialog is answered, and that dialog only exists inside this page. While the
+	 * agent drives other apps this page is in the background, so the request is invisible at exactly the moment it matters. Native turns the
+	 * signal below into a notification whose buttons call back into __mcaResolveApproval - which clicks the same button a person would.
+	 *
+	 * Inert without the native interface, so a browser session is unaffected.
+	 */
+	var APPROVAL_ALLOW_LABELS = ['允许一次', '允许', 'Allow once', 'Allow'];
+	var APPROVAL_DENY_LABELS = ['拒绝', 'Deny'];
+
+	function approvalFindButton(labels) {
+	    var found = null;
+	    var candidates = document.querySelectorAll('button,[role="button"]');
+	    for (var i = 0; i < candidates.length; i += 1) {
+	        var el = candidates[i];
+	        var rect = el.getBoundingClientRect();
+	        if (rect.width === 0 || rect.height === 0) continue;
+	        var text = (el.innerText || '').trim();
+	        if (labels.indexOf(text) >= 0) found = el;
+	    }
+	    return found;
+	}
+
+	function approvalDetail(button) {
+	    var node = button;
+	    for (var depth = 0; depth < 6 && node; depth += 1) {
+	        var text = (node.innerText || '').trim();
+	        if (text.length > 8) {
+	            return text.replace(/\s+/g, ' ').slice(0, 140);
+	        }
+	        node = node.parentElement;
+	    }
+	    return '有待确认的设备操作';
+	}
+
+	function installApprovalBridge() {
+	    if (typeof window === 'undefined') return;
+	    if (typeof window.__McaApproval === 'undefined' || window.__McaApproval === null) return;
+	    if (window.__mcaApprovalBridgeInstalled === true) return;
+	    window.__mcaApprovalBridgeInstalled = true;
+
+	    var lastPayload = null;
+	    window.__mcaResolveApproval = function (decision) {
+	        var target = decision === 'allow'
+	            ? approvalFindButton(APPROVAL_ALLOW_LABELS)
+	            : (decision === 'deny' ? approvalFindButton(APPROVAL_DENY_LABELS) : null);
+	        if (target === null) return false;
+	        target.click();
+	        return true;
+	    };
+
+	    window.setInterval(function () {
+	        try {
+	            var allow = approvalFindButton(APPROVAL_ALLOW_LABELS);
+	            var deny = approvalFindButton(APPROVAL_DENY_LABELS);
+	            if (allow !== null && deny !== null) {
+	                var payload = JSON.stringify({ title: '需要确认', detail: approvalDetail(allow) });
+	                if (payload !== lastPayload) {
+	                    lastPayload = payload;
+	                    window.__McaApproval.pending(payload);
+	                }
+	            } else if (lastPayload !== null) {
+	                lastPayload = null;
+	                window.__McaApproval.cleared();
+	            }
+	        } catch (ignoredApprovalPoll) {
+	            /* A bridge failure must never disturb the page. */
+	        }
+	    }, 800);
+	}
 
 	function installShareAction() {
 	    if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
