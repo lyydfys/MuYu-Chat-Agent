@@ -347,12 +347,6 @@ class SettingsSurfaceGoldenTest {
         // SettingsAboutScreen.kt 曾漏在扫描面外（About 页 86 条文案、含新手引导入口完全不受保护），
         // 已补入；SettingsAboutSurfaceCoverageTest 负责防止它再次被移出。
         val SOURCE_FILES = listOf(
-            // 应用内更新：规则层、归档校验、安装器与状态机都在 settings 模块内，同样必须进入金样保护面。
-            // 这四个文件目前只有英文文案，加入扫描面是为了让未来的中文字面量自动受保护。
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/update/McaUpdateRules.kt",
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/update/McaUpdateArchive.kt",
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/update/McaApkInstaller.kt",
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/update/McaUpdateMachine.kt",
             SOURCE_PATH,
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsRuntimeScreen.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsLogsPrivacyScreens.kt",

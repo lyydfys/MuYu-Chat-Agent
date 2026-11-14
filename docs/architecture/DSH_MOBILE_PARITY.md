@@ -1459,7 +1459,7 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 >
 > 下一步候选方案：把「允许一次 / 拒绝」放到 MCA 自己的**悬浮球 overdraw 窗口**上——那是我们完全控制、且能在 App 后台时存在的表面，不受通知栏排版与桌面画廊限制。
 | ③ 分享进入 DSH | `IMPLEMENTED` | `DshShareInbox`（peek/ack，读不破坏）、`ACTION_SEND` 入口、`onPageFinished` 后 nudge、页面 `__mcaShareIntoDsh` 拉取并聚焦、原生派发真实触摸后经 `InputConnection.commitText` 写入、写入回读校验通过才 ack；剪贴板兜底 + 页面提示 | 真机已验证：分享的文字出现在输入框**且只出现一次**，发送按钮同时被激活（框架状态同步） |
-| ④ 应用内更新 | `NOT_STARTED` | — | — |
+| ④ 应用内更新 | `IMPLEMENTED`（既有实现，非本次新增） | `app/.../AppUpdateOwner.kt`（394 行）：GitHub Release 拉取、ETag 缓存、失败退避、SHA-256 校验（Release 资产或 checksum sidecar）、下载任务、安装任务；设置页「检查更新」按钮已接 `viewModel::checkForAppUpdate` | 本轮曾另建一套平行规则层（`feature/settings/update/*`），发现与既有实现重复后已删除——两套更新实现是债务，不是功能 |
 
 ### 不适用项（不做，以及为什么）
 
