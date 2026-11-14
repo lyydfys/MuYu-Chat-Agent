@@ -1,6 +1,7 @@
+index e6fac62a..7556ac08 100644
 --- a/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js
 +++ b/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js
-@@ -1113,6 +1113,19 @@
+@@ -1149,6 +1149,19 @@ var ProgramWorker = class {
  		}, this.controller.signal);
  		if (this.closed) return;
  		const env = Object.fromEntries(Object.keys(process.env).filter((key) => !STARTUP_ENVIRONMENT_NAMES.has(key.toUpperCase()) && key.toUpperCase() !== "ELECTRON_RUN_AS_NODE").map((key) => [key, void 0]));
@@ -19,4 +20,4 @@
 +			}
  		if (packaged) {
  			env.DSH_PTC_RUNTIME_NODE = "1";
- 			env.NODE_OPTIONS = heapFlag;
+ 			env.NODE_OPTIONS = `${heapFlag} --experimental-vm-modules`;
