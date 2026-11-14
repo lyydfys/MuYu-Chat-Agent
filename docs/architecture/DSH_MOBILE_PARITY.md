@@ -1457,6 +1457,10 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 > - 带 `DecoratedCustomViewStyle` 的自定义通知被系统记录（dumpsys 有 id）后**完全不显示**；
 > - 部件画廊不列出已注册的 provider。
 >
+> **2026-11-15 无障碍树复核（比截图更硬的证据）**：通知在通知栏里存在（`需要确认` 节点 `[254,517][1161,591]`），
+> 但 `uiautomator dump` 的整棵无障碍树中**没有任何 `允许一次` / `允许` / `拒绝` 节点**。也就是说动作按钮不是"没看见"，
+> 而是系统根本没有渲染——此前基于截图的判断得到确认。
+>
 > 下一步候选方案：把「允许一次 / 拒绝」放到 MCA 自己的**悬浮球 overdraw 窗口**上——那是我们完全控制、且能在 App 后台时存在的表面，不受通知栏排版与桌面画廊限制。
 | ③ 分享进入 DSH | `IMPLEMENTED` | `DshShareInbox`（peek/ack，读不破坏）、`ACTION_SEND` 入口、`onPageFinished` 后 nudge、页面 `__mcaShareIntoDsh` 拉取并聚焦、原生派发真实触摸后经 `InputConnection.commitText` 写入、写入回读校验通过才 ack；剪贴板兜底 + 页面提示 | 真机已验证：分享的文字出现在输入框**且只出现一次**，发送按钮同时被激活（框架状态同步） |
 | ④ 应用内更新 | `IMPLEMENTED`（既有实现，非本次新增） | `app/.../AppUpdateOwner.kt`（394 行）：GitHub Release 拉取、ETag 缓存、失败退避、SHA-256 校验（Release 资产或 checksum sidecar）、下载任务、安装任务；设置页「检查更新」按钮已接 `viewModel::checkForAppUpdate` | 本轮曾另建一套平行规则层（`feature/settings/update/*`），发现与既有实现重复后已删除——两套更新实现是债务，不是功能 |
