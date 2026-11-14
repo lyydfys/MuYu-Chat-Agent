@@ -19,8 +19,8 @@ PAYLOAD_ZIP = _sys.argv[1] if len(_sys.argv) > 1 else (
 PAYLOAD_DIR = _sys.argv[2] if len(_sys.argv) > 2 else r"E:\tmp\dsh-upgrade\payload-new"
 MANIFEST = _sys.argv[3] if len(_sys.argv) > 3 else (
     r"E:\MAC\core\dsh-runtime\src\main\assets\dsh\MANIFEST.json")
-NEW_KERNEL_VERSION = "0.2.2-rc.1"
-NEW_PAYLOAD_VERSION = "dsh-0.2.2-rc.1+mca-android-tools"
+NEW_KERNEL_VERSION = "0.2.2-rc.3"
+NEW_PAYLOAD_VERSION = "dsh-0.2.2-rc.3+mca-android-tools"
 OFFICIAL_COMMIT = None  # filled from the release tag below when known
 
 
