@@ -1448,7 +1448,7 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 | --- | --- | --- | --- |
 | ① 待审批通知，通知栏作答 | `PLANNED` | 页面检测 → 原生通知 → 广播回页面点同一按钮；真机确认通知出现（`需要确认` + 单句正文），点通知落在对话框 | **本机 MIUI 不绘制通知动作行**（`dumpsys` 显示 `actions=2`）；改用自定义 RemoteViews 后通知被系统记录却完全不绘制，已回退。作答入口尚未在真机上可用 |
 | ② 主屏小组件（状态 + 允许/拒绝） | `PLANNED` | `McaApprovalWidgetProvider`、布局、元数据、与通知同一处驱动的生命周期、纯函数 `card()` 及其单测 | **未放到桌面**：系统侧已登记 provider（`dumpsys appwidget` 可见），但 MIUI 部件画廊不列出 |
-| ③ 分享进入 DSH | `PLANNED` | `DshShareInbox`（读即清空）、`ACTION_SEND` 入口、`onPageFinished` 后注入、页面侧 `__mcaShareIntoDsh` 以键盘方式插入，单测 4 项 | 真机验证被锁屏安装失败阻断，尚未把文字落进运行中的页面 |
+| ③ 分享进入 DSH | `IMPLEMENTED` | `DshShareInbox`（peek/ack，读不破坏）、`ACTION_SEND` 入口、`onPageFinished` 后 nudge、页面 `__mcaShareIntoDsh` 拉取并聚焦、原生派发真实触摸后经 `InputConnection.commitText` 写入、写入回读校验通过才 ack；剪贴板兜底 + 页面提示 | 真机已验证：分享的文字出现在输入框**且只出现一次**，发送按钮同时被激活（框架状态同步） |
 | ④ 应用内更新 | `NOT_STARTED` | — | — |
 
 ### 不适用项（不做，以及为什么）

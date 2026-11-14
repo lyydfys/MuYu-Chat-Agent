@@ -245,6 +245,14 @@ class MainActivity : ComponentActivity() {
         // Consume the action so a configuration change cannot deliver the same share twice.
         intent.action = null
         DshShareInbox.offer(shared)
+        // 同时放进剪贴板：DSH 的编辑器只接受真实输入管线，自动写入在真机上不可达，
+        // 所以让用户长按粘贴成为一条始终可用的兜底路径（页面会提示）。
+        if (!shared.isNullOrBlank()) {
+            runCatching {
+                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("分享内容", shared))
+            }
+        }
         startup.whenReady { model -> model.selectTab(AppTab.DSH_WORKSPACE) }
     }
 

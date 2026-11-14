@@ -460,6 +460,26 @@ window.__ModuleLoader__.load({
 	        || document.querySelector('textarea');
 	}
 
+	/* 分享内容已进剪贴板时的提示条。
+	 *
+	 * 自动写入这条路在真机上走不通（编辑器的四条输入通道都试过），所以把最后一步交还给人：
+	 * 长按粘贴始终可用。提示条自己消失，不拦截任何点击。 */
+	function shareInHint() {
+	    try {
+	        if (document.getElementById('mca-share-hint')) return;
+	        var bar = document.createElement('div');
+	        bar.id = 'mca-share-hint';
+	        bar.textContent = '分享内容已复制，长按输入框粘贴';
+	        bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:2147483647;'
+	            + 'background:rgba(17,24,39,.92);color:#fff;font-size:13px;line-height:1.4;padding:10px 14px;'
+	            + 'border-radius:12px;max-width:80vw;text-align:center;pointer-events:none;';
+	        document.body.appendChild(bar);
+	        window.setTimeout(function () {
+	            try { bar.parentNode && bar.parentNode.removeChild(bar); } catch (ignoredRemove) { }
+	        }, 9000);
+	    } catch (ignoredHint) { }
+	}
+
 	function shareInFocus() {
 	    var target = shareInTarget();
 	    if (target === null) return false;
@@ -528,8 +548,11 @@ window.__ModuleLoader__.load({
 	                        try {
 	                            if (shareInReadBack(shareInTarget()).indexOf(text) >= 0) {
 	                                window.__McaShare.ack();
+	                                return;
 	                            }
 	                        } catch (ignoredConfirm) { }
+	                        // 自动写入没成功：内容已在剪贴板，把最后一步交还给人。
+	                        shareInHint();
 	                    }, 600);
 	                    return true;
 	                }
