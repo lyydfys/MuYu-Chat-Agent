@@ -14,8 +14,8 @@
     },
     {
       "path": "lib/index.js",
-      "sha256": "737554fe603d048c2c8fb77dd6fffbe237574c71eee9d336bf1ccc1b710762f9",
-      "size": 10736
+      "sha256": "3ff2ba809babd82947ed0f0e5efac771a1294cb7dad1a01a703772eeb67620cd",
+      "size": 11016
     },
     {
       "path": "lib/risk.js",
@@ -64,8 +64,8 @@
     },
     {
       "path": "test/transport.test.mjs",
-      "sha256": "7add08660c0e6dbb1fb6a515609b6d75ae3d8767b7999dddf6708d72fee2e3ca",
-      "size": 9049
+      "sha256": "ca94c1606c7c06ee234055da7e5733c2d5b1fec2d63931317f950fd88ec24689",
+      "size": 9197
     }
   ],
   "note": "The model-facing contract is generated from schema-fixture.json; lib/contract-tools.js is pinned because its bytes are what the loader ships."
