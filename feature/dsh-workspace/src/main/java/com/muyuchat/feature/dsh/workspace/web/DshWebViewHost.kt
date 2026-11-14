@@ -231,6 +231,26 @@ internal fun DshWebViewHost(
                 }
             }
 
+            /**
+             * 把「分享到 MCA」的文字交给页面。
+             *
+             * 放在 onPageFinished 之后：早于页面就绪时 __mcaShareIntoDsh 还不存在，注入会被静默丢弃。取件是消费式的，
+             * 所以一次分享只会被填一次，转屏或重新加载都不会重复输入。
+             */
+            private fun deliverSharedText() {
+                val shared = DshShareInbox.consume() ?: return
+                val target = webViewHolder.value ?: return
+                val quoted = org.json.JSONObject.quote(shared)
+                runCatching {
+                    target.evaluateJavascript(
+                        "(function(){ try { window.__mcaShareIntoDsh && window.__mcaShareIntoDsh(" +
+                            quoted +
+                            "); } catch (ignored) {} })()",
+                        null
+                    )
+                }
+            }
+
             override fun onProgress(progress: Int) {
                 latestCallbacks.value.onProgress(progress)
             }
@@ -241,6 +261,7 @@ internal fun DshWebViewHost(
                 containsLaunchToken: Boolean
             ) {
                 latestCallbacks.value.onPageFinished(cleanUrl, sameOrigin, containsLaunchToken)
+                deliverSharedText()
                 reportFirstFrameIfVisible(
                     firstFrameGate.onPageFinished(sameOrigin, containsLaunchToken)
                 )

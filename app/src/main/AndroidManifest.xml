@@ -309,7 +309,16 @@
             android:windowSoftInputMode="adjustResize"
             android:supportsPictureInPicture="true"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|uiMode"
-            android:theme="@style/Theme.MuYuChatAgent" />
+            android:theme="@style/Theme.MuYuChatAgent">
+
+            <!-- 其他应用「分享到 MCA」：纯文本进入 DSH 工作区并填进输入框。
+                 只声明 text/plain：图片/文件的落点尚未实现，多声明一个 mime 只会让分享面板出现一个点了没用的入口。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <activity-alias
             android:name=".MainActivityIconDefault"

@@ -2,12 +2,11 @@
 
 package com.muyuchat.mca
 
+import com.muyuchat.feature.dsh.workspace.web.DshShareInbox
+
 import android.app.PictureInPictureParams
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -15,7 +14,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
@@ -32,15 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.muyuchat.core.benchmark.BenchmarkResult
 import com.muyuchat.core.designsystem.McaMotion
 import com.muyuchat.core.designsystem.McaTheme
-import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.download.DownloadStatus
-import com.muyuchat.core.dsh.contract.console.DshScreenCaptureConsentCodes
-import com.muyuchat.core.engine.GenerationParams
-import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.telemetry.SocFamily
 import com.muyuchat.mca.dsh.overlay.DshOverlayHost
 import com.muyuchat.mca.dsh.overlay.DshOverlayIntents
@@ -66,7 +60,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val PENDING_WORLD_BOOK_SCOPE_KEY = "pending_world_book_scope"
 
 /** Tab-overlay crossfade length. Inside the V9 motion window (180-220 ms), shared by every tab. */
 private const val TAB_SWITCH_FADE_MILLIS = 200
@@ -77,14 +70,14 @@ private const val STARTUP_HANDOFF_FADE_MILLIS = 220
 class MainActivity : ComponentActivity() {
     private val startup: AppStartupViewModel by viewModels()
     private val viewModel: MainViewModel get() = requireNotNull(startup.state.value.model)
-    private var pendingChatExportSessionId: String? = null
-    private var pendingVisionProjectorModelId: String? = null
-    private var pendingKnowledgeBaseId: String? = null
-    private var pendingKnowledgeDocumentOwner: ContentImportOwner? = null
-    private var pendingWorldBookImportScope: WorldBookScope = WorldBookScope.GLOBAL
-    private var pendingAssistantCardOwner: ContentImportOwner? = null
-    private var pendingWorldBookOwner: ContentImportOwner? = null
-    private var pendingModelImportTextOnly: Boolean = false
+    /**
+     * Every system file picker and consent dialog, in one owner.
+     *
+     * The thirteen launchers must be registered on this Activity's registry before it reaches
+     * `STARTED`, so they cannot move into a composable; they live in [McaActivityIntents] instead,
+     * which also owns the "what is the user picking for" state those callbacks consume. See EX-001.
+     */
+    private lateinit var intents: McaActivityIntents
 
     /**
      * Shrinks the DSH page into a system picture-in-picture window.
@@ -100,15 +93,15 @@ class MainActivity : ComponentActivity() {
                 packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
         override fun enterShrunken(): String? {
-            if (!isAvailable()) return "当前系统不支持画中画"
+            if (!isAvailable()) return getString(R.string.main_activity_pip_unsupported)
             if (isInPictureInPictureMode) return null
             return runCatching {
                 val params = PictureInPictureParams.Builder()
                     .setAspectRatio(Rational(3, 4))
                     .build()
-                if (enterPictureInPictureMode(params)) null else "系统拒绝了画中画请求"
+                if (enterPictureInPictureMode(params)) null else getString(R.string.main_activity_pip_refused)
             }.getOrElse { error ->
-                "画中画启动失败：${error.javaClass.simpleName}"
+                getString(R.string.main_activity_pip_launch_failed, error.javaClass.simpleName)
             }
         }
     }
@@ -126,96 +119,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         )
-        pendingWorldBookImportScope = WorldBookScope.fromWireName(savedInstanceState?.getString(PENDING_WORLD_BOOK_SCOPE_KEY))
-        pendingModelImportTextOnly = savedInstanceState?.getBoolean("pending_model_import_text_only") ?: false
-        pendingAssistantCardOwner = ContentImportOwner.fromJsonOrNull(savedInstanceState?.getString("pending_assistant_card_owner"))
-        pendingWorldBookOwner = ContentImportOwner.fromJsonOrNull(savedInstanceState?.getString("pending_world_book_owner"))
-        pendingKnowledgeDocumentOwner = ContentImportOwner.fromJsonOrNull(savedInstanceState?.getString("pending_knowledge_document_owner"))
+        intents = McaActivityIntents(this, activityResultRegistry, startup)
+        intents.restorePendingState(savedInstanceState)
 
-        val importLauncher = registerForActivityResult(OpenModelDocumentsContract()) { uris ->
-            if (uris.isNotEmpty()) startup.whenReady { it.importModel(uris, pendingModelImportTextOnly, persistModelImportAccess(uris)) }
-        }
-        val modelDirectoryLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) startup.whenReady { it.importModelDirectory(uri, pendingModelImportTextOnly, persistModelImportAccess(listOf(uri))) }
-        }
-        val offlineTranslationImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) { persistModelImportAccess(listOf(uri)); startup.whenReady { it.importOfflinePromptTranslationBundle(uri) } }
-        }
-        val localImageModelImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) startup.whenReady { it.importLocalImageModel(uri) }
-        }
-        val assistantCardImportLauncher = registerForActivityResult(OpenAnyDocumentContract()) { uri ->
-            val owner = pendingAssistantCardOwner
-            pendingAssistantCardOwner = null
-            if (uri != null) startup.whenReady { it.importAssistantCardFile(uri.toString(), owner) }
-        }
-        val worldBookImportLauncher = registerForActivityResult(OpenAnyDocumentsContract()) { uris ->
-            val scope = pendingWorldBookImportScope
-            val owner = pendingWorldBookOwner
-            pendingWorldBookImportScope = WorldBookScope.GLOBAL
-            pendingWorldBookOwner = null
-            if (uris.isNotEmpty()) {
-                startup.whenReady { it.importWorldBookFiles(uris.map(Uri::toString), scope, owner) }
-            }
-        }
-        val knowledgeDocumentImportLauncher = registerForActivityResult(OpenAnyDocumentContract()) { uri ->
-            val baseId = pendingKnowledgeBaseId
-            val owner = pendingKnowledgeDocumentOwner
-            pendingKnowledgeBaseId = null
-            pendingKnowledgeDocumentOwner = null
-            if (uri != null && baseId != null) startup.whenReady { it.importKnowledgeDocument(baseId, uri.toString(), owner) }
-        }
-        val visionProjectorImportLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val modelId = pendingVisionProjectorModelId
-            pendingVisionProjectorModelId = null
-            if (uri != null && modelId != null) startup.whenReady { it.attachVisionProjector(modelId, uri) }
-        }
-        val diagnosticExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            if (uri != null) startup.whenReady { it.exportDiagnosticReport(uri) }
-        }
-        // User-initiated backup manifest (settings -> logs/privacy). The file is a versioned,
-        // verifiable envelope built by `McaBackupCoordinator`; it is never a database dump.
-        val backupExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            if (uri != null) startup.whenReady { it.exportBackup(uri) }
-        }
-        // Restore of a picked backup. The settings card shows a destructive confirmation before this
-        // launcher opens; the restore itself runs inside one database transaction and rolls back on
-        // any failure, so binding it to the Activity needs no extra state here.
-        val backupPreviewLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) startup.whenReady { it.restoreBackup(uri) }
-        }
-        val chatExportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
-            val sId = pendingChatExportSessionId
-            pendingChatExportSessionId = null
-            if (uri != null && sId != null) startup.whenReady { it.exportChatSession(sId, uri) }
-        }
-        // D15 virtual screen: the system `MediaProjection` consent dialog. The launcher stays
-        // registered for the Activity lifetime so Android can deliver a result after recreation;
-        // the result itself is applied by the app consent owner, never by this Activity.
-        val screenCaptureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            startup.whenReady { model -> model.onDshScreenCaptureResult(result.resultCode, result.data) }
-        }
-        // Prepares the capture foreground service, then launches the one system dialog. The id is
-        // claimed exactly once by the ViewModel, so recomposition or recreation cannot open two
-        // dialogs for the same request.
-        val launchDshScreenCapture: (Long) -> Unit = { requestId ->
-            if (viewModel.beginDshScreenCaptureConsent(requestId)) {
-                val consentIntent = runCatching {
-                    getSystemService(MediaProjectionManager::class.java)?.createScreenCaptureIntent()
-                }.getOrNull()
-                if (consentIntent == null) {
-                    viewModel.rejectDshScreenCaptureConsent(
-                        requestId,
-                        DshScreenCaptureConsentCodes.MEDIA_PROJECTION_UNAVAILABLE
-                    )
-                } else if (runCatching { screenCaptureLauncher.launch(consentIntent) }.isFailure) {
-                    viewModel.rejectDshScreenCaptureConsent(
-                        requestId,
-                        DshScreenCaptureConsentCodes.CONSENT_DIALOG_UNAVAILABLE
-                    )
-                }
-            }
-        }
 
         setContent {
             // One TTFD observation point; renders nothing and never changes the startup flow.
@@ -263,32 +169,48 @@ class MainActivity : ComponentActivity() {
                         // the system dialog. It renders nothing and owns no capture state.
                         DshScreenCaptureConsentHost(
                             consent = readyModel.dshScreenCaptureConsent,
-                            onLaunchConsent = launchDshScreenCapture
+                            onLaunchConsent = intents::launchDshScreenCapture
                         )
-                        McaApp(
-                            state = state,
+                        // 朗读能力在这里注入：聊天页的操作行通过 LocalChatSpeech 取用，
+                        // 中间的消息列表/气泡不必为同一个回调透传参数。
+                        ChatSpeechHost {
+                            // 沉淀为技能：实现在 app 层（要读运行事件 + 装技能），
+                            // 通过 CompositionLocal 注入，气泡侧自行取用。
+                            ChatSkillDistillationHost(
+                                distillation = viewModel.agentWorkspacePorts.skillDistillation
+                            ) {
+                            McaApp(
+                                state = state,
                             onTab = viewModel::selectTab,
-                            onImport = { pendingModelImportTextOnly = it; importLauncher.launch(Unit) },
-                            onImportModelDirectory = { pendingModelImportTextOnly = it; modelDirectoryLauncher.launch(null) },
-                            onImportLocalImageModel = { localImageModelImportLauncher.launch(arrayOf("application/octet-stream", "application/zip", "application/x-zip-compressed", "*/*")) },
-                            onImportOfflineTranslation = { offlineTranslationImportLauncher.launch(null) },
-                            onImportAssistantCardFile = { pendingAssistantCardOwner = viewModel.captureContentImportOwner(); assistantCardImportLauncher.launch(Unit) },
-                            onImportWorldBookFile = { scope ->
-                                pendingWorldBookOwner = viewModel.captureContentImportOwner()
-                                pendingWorldBookImportScope = if (scope == WorldBookImportScope.CHAT) WorldBookScope.CHAT else if (scope == WorldBookImportScope.ASSISTANT) WorldBookScope.ASSISTANT else WorldBookScope.GLOBAL
-                                worldBookImportLauncher.launch(Unit)
+                            onImport = intents::launchImport,
+                            onImportModelDirectory = intents::launchModelDirectory,
+                            onImportLocalImageModel = {
+                                intents.launchLocalImageModel(IMAGE_MODEL_MIME_TYPES)
                             },
-                            onImportKnowledgeDocument = { id -> pendingKnowledgeBaseId = id; pendingKnowledgeDocumentOwner = viewModel.captureContentImportOwner(); knowledgeDocumentImportLauncher.launch(Unit) },
-                            onAttachVisionProjector = { id -> pendingVisionProjectorModelId = id; visionProjectorImportLauncher.launch(arrayOf("application/octet-stream", "*/*")) },
-                            onExportDiagnostics = { diagnosticExportLauncher.launch("mca-diagnostic-${System.currentTimeMillis()}.json") },
-                            onExportBackup = { backupExportLauncher.launch(viewModel.suggestedBackupFileName()) },
-                            onPreviewBackupRestore = { backupPreviewLauncher.launch(arrayOf("application/json", "text/json")) },
-                            onExportChatSession = { id -> pendingChatExportSessionId = id; chatExportLauncher.launch(viewModel.chatSessionExportFileName(id)) },
+                            onImportOfflineTranslation = intents::launchOfflineTranslation,
+                            onImportAssistantCardFile = intents::launchAssistantCard,
+                            onImportWorldBookFile = { scope -> intents.launchWorldBook(scope.toMcaWorldBookScope()) },
+                            onImportKnowledgeDocument = intents::launchKnowledgeDocument,
+                            onAttachVisionProjector = { id ->
+                                intents.launchVisionProjector(id, VISION_PROJECTOR_MIME_TYPES)
+                            },
+                            onExportDiagnostics = {
+                                intents.launchDiagnosticExport(
+                                    "mca-diagnostic-${System.currentTimeMillis()}.json"
+                                )
+                            },
+                            onExportBackup = { intents.launchBackupExport(viewModel.suggestedBackupFileName()) },
+                            onPreviewBackupRestore = { intents.launchBackupPreview(BACKUP_MIME_TYPES) },
+                            onExportChatSession = { id ->
+                                intents.launchChatExport(id, viewModel.chatSessionExportFileName(id))
+                            },
                             viewModel = viewModel,
                             appearanceRememberedChoice = appearanceChoice,
                             onAppearanceRememberedChange = onAppearanceChange,
-                            onReplayOnboarding = onReplay
-                        )
+                                onReplayOnboarding = onReplay
+                            )
+                            }
+                        }
                     }
                 }
             }
@@ -296,6 +218,8 @@ class MainActivity : ComponentActivity() {
         // App 外显示: a mark/bubble tap starts this Activity on the DSH tab. The extra is consumed
         // once, so a later recreation does not force the tab again.
         openDshWorkspaceIfRequested(intent)
+        openAgentAttentionIfRequested(intent)
+        openSharedTextIfRequested(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -304,6 +228,38 @@ class MainActivity : ComponentActivity() {
         // receives it here instead of starting a second Activity.
         setIntent(intent)
         openDshWorkspaceIfRequested(intent)
+        openAgentAttentionIfRequested(intent)
+        openSharedTextIfRequested(intent)
+    }
+
+    /**
+     * 其他应用「分享到 MCA」的落点：把文字存进一次性的收件箱，并切到 DSH 工作区。
+     *
+     * 只接受 [Intent.ACTION_SEND] 的纯文本。这里刻意不直接操作 WebView——Activity 拿不到页面就绪的时机，
+     * 真正的注入由 WebView host 在页面加载完成后从 [DshShareInbox] 取走一次。
+     */
+    private fun openSharedTextIfRequested(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_SEND) return
+        val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+        // Consume the action so a configuration change cannot deliver the same share twice.
+        intent.action = null
+        DshShareInbox.offer(shared)
+        startup.whenReady { model -> model.selectTab(AppTab.DSH_WORKSPACE) }
+    }
+
+    /**
+     * 「任务需要你」通知的点按落点：切到聊天页并选中该 run 绑定的会话。
+     *
+     * 这里只做导航，刻意不提供停止/批准入口：通知是异步到达的，runId/epoch 可能已经过期；
+     * 陈旧通知只允许把用户送回去，绝不允许改变一条它并不认识的任务（见 AgentAttentionTapRouter）。
+     * extra 由 consume 清空，因此同一次点按只会导航一次。
+     */
+    private fun openAgentAttentionIfRequested(intent: Intent?) {
+        val target = com.muyuchat.mca.agent.notify.AgentAttentionIntents.consume(intent) ?: return
+        startup.whenReady { model ->
+            model.selectTab(AppTab.CHAT)
+            target.sessionId?.let(model::selectChatSession)
+        }
     }
 
     /**
@@ -318,11 +274,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(PENDING_WORLD_BOOK_SCOPE_KEY, pendingWorldBookImportScope.wireName)
-        outState.putString("pending_assistant_card_owner", pendingAssistantCardOwner?.toJsonString())
-        outState.putString("pending_world_book_owner", pendingWorldBookOwner?.toJsonString())
-        outState.putString("pending_knowledge_document_owner", pendingKnowledgeDocumentOwner?.toJsonString())
-        outState.putBoolean("pending_model_import_text_only", pendingModelImportTextOnly)
+        intents.savePendingState(outState)
         super.onSaveInstanceState(outState)
     }
 
@@ -333,14 +285,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun persistModelImportAccess(uris: List<android.net.Uri>): Boolean {
-        return uris.map { uri ->
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                true
-            }.getOrDefault(false)
-        }.all { it }
-    }
 }
 
 @Composable
@@ -443,7 +387,13 @@ private fun McaApp(
             )
         }
     }
-    val agentDecisionHistory = remember(state.agentLogs, timestampLocale) {
+
+    // stringResource is composable-only: read the labels here, then format the template in the remember.
+    val decisionAppliedTitle = stringResource(R.string.main_activity_agent_decision_applied)
+    val decisionAutoTitle = stringResource(R.string.main_activity_agent_decision_auto)
+    val decisionNoModelLabel = stringResource(R.string.main_activity_agent_decision_no_model)
+    val decisionDetailTemplate = stringResource(R.string.main_activity_agent_decision_detail)
+    val agentDecisionHistory = remember(state.agentLogs, timestampLocale, decisionAppliedTitle, decisionAutoTitle, decisionNoModelLabel, decisionDetailTemplate) {
         state.agentLogs.take(10).map { log ->
             val rec = runCatching { org.json.JSONObject(log.recommendationJson) }.getOrNull()
             val name = rec?.optJSONObject("recommended")?.optJSONObject("model")
@@ -452,8 +402,8 @@ private fun McaApp(
             AgentDecisionItem(
                 timeText = java.text.SimpleDateFormat("HH:mm:ss", timestampLocale)
                     .format(java.util.Date(log.time)),
-                title = if (log.userConfirmed) "已应用参数" else "自动建议",
-                detail = "${name.ifBlank { "无推荐模型" }} · 风险 ${risk.ifBlank { "unknown" }}"
+                title = if (log.userConfirmed) decisionAppliedTitle else decisionAutoTitle,
+                detail = decisionDetailTemplate.format(name.ifBlank { decisionNoModelLabel }, risk.ifBlank { "unknown" })
             )
         }
     }
@@ -478,7 +428,21 @@ private fun McaApp(
                     state = state, sessionPresentations = sessionPresentations, timestampLocale = timestampLocale,
                     imageGenerationHistoryById = imageGenerationHistoryById, assistantImageToolPermission = assistantImageToolPermission,
                     preparedImageUi = preparedImageUi, generationParamsForChatModel = viewModel::generationParamsForChatModel,
-                    modelGenerationPreset = viewModel::currentModelGenerationPreset
+                    modelGenerationPreset = viewModel::currentModelGenerationPreset,
+                    // 映射函数是纯函数，取不到 stringResource；文案在这里解析好再传进去，
+                    // 否则英文界面下会显示硬编码中文。
+                    copy = ChatUiStateCopy(
+                        localImageBadge = stringResource(R.string.chat_ui_state_mapping_local_image_badge),
+                        cloudImageBadge = stringResource(R.string.chat_ui_state_mapping_cloud_image_badge),
+                        searchProtocolCheckSource = stringResource(
+                            R.string.chat_ui_state_mapping_search_protocol_check_source
+                        ),
+                        // 资源是「网页直读 · %1$s」，这里只要前缀，故传空串再裁掉尾部。
+                        searchDirectReadPrefix = stringResource(
+                            R.string.chat_ui_state_mapping_search_direct_read,
+                            ""
+                        ).trimEnd()
+                    )
                 ),
                 inputs = ChatRouteInputs(
                     chatBackground = effectiveChatAppearance.toUiState(), globalChatBackground = state.globalChatAppearance.toUiState(),
@@ -492,6 +456,10 @@ private fun McaApp(
                 modifier = Modifier.fillMaxSize(),
                 actions = rememberMainChatScreenActions(
                     viewModel = viewModel,
+                    // One picker instance for the whole chat: the agent task list's import uses the
+                    // same SAF source surface the workspace does, so behaviour cannot drift between
+                    // the two entry points.
+                    documentLauncher = rememberAgentDocumentLauncher(),
                     onExportChatSession = onExportChatSession,
                     onImportAssistantCardFile = onImportAssistantCardFile,
                     onImportKnowledgeDocument = onImportKnowledgeDocument,
@@ -542,41 +510,6 @@ private fun McaApp(
                 )
             }
 
-            // Independent Agent workspace (architecture 13.1). The chat page stays composed below
-            // every tab; this overlay only observes the Agent owner and never writes chat state.
-            CrossfadeTabPage(
-                visible = state.tab == AppTab.AGENT_WORKSPACE,
-                stateHolder = tabStateHolder,
-                tabKey = AppTab.AGENT_WORKSPACE.name,
-                label = "tab-agent-workspace",
-                onDismissStart = { if (appMenuOpen) appMenuOpen = true },
-                onDismiss = { onTab(AppTab.CHAT) }
-            ) { pageModifier, closePage ->
-                val agentNetworkContext =
-                    androidx.compose.ui.platform.LocalContext.current.applicationContext
-                AgentWorkspaceRoute(
-                    queries = viewModel.agentWorkspacePorts.runtime.queries,
-                    commands = viewModel.agentWorkspacePorts.runtime,
-                    modelCatalog = viewModel.agentWorkspacePorts.modelCatalog,
-                    onBack = closePage,
-                    onLoadLocalModel = viewModel::selectChatModel,
-                    modifier = pageModifier,
-                    packageActions = viewModel.agentWorkspacePorts.packageActions,
-                    skillAdmin = viewModel.agentWorkspacePorts.skillAdmin,
-                    mcpAdmin = viewModel.agentWorkspacePorts.mcpAdmin,
-                    toolPackageAdmin = viewModel.agentWorkspacePorts.toolPackageAdmin,
-                    memoryAdmin = viewModel.agentWorkspacePorts.memoryAdmin,
-                    workflowAdmin = viewModel.agentWorkspacePorts.workflowAdmin,
-                    workflowLaunch = viewModel.agentWorkspacePorts.workflowAdmin,
-                    workflowSchedule = viewModel.agentWorkspacePorts.workflowSchedule,
-                    // Durable so the user's network grant survives a cold start; the switch used to
-                    // live in SavedStateHandle and reset to "off" on every restart.
-                    networkPreference = remember(agentNetworkContext) {
-                        com.muyuchat.mca.settings.AgentNetworkPreferenceStore(agentNetworkContext)
-                    },
-                    documentLauncher = rememberAgentDocumentLauncher()
-                )
-            }
 
             // Independent official DSH mode. The page hosts the official DSH Web UI in its own
             // WebView container; MCA owns only host start/stop/failure and Android interactions.
@@ -657,6 +590,8 @@ private fun McaApp(
                 onDismissStart = { if (appMenuOpen) appMenuOpen = true },
                 onDismiss = { onTab(AppTab.CHAT) }
             ) { pageModifier, closePage ->
+                val readinessReadingLabel = stringResource(R.string.main_activity_local_image_readiness_reading)
+                val readinessCheckingLabel = stringResource(R.string.main_activity_local_image_readiness_checking)
                 ModelHubScreen(
                     startInRecommended = startModelsInRecommended,
                     state = ModelHubUiState(
@@ -664,7 +599,7 @@ private fun McaApp(
                         mnnRuntimeAvailable = state.mnnRuntimeAvailable,
                         localImageModels = state.localImageModels.map { model ->
                             val prepared = preparedImageUi[model.path]
-                            val readinessMessage = prepared?.readiness ?: "正在后台读取模型配置…"
+                            val readinessMessage = prepared?.readiness ?: readinessReadingLabel
                             val readyForGeneration = prepared != null && prepared.readiness == null
                             val recommendationId = model.recommendationId ?: model.bundleRoot
                                 ?.let { root -> runCatching { localImageBundleManifestFromRoot(File(root)) }.getOrNull()?.recommendationId }
@@ -674,7 +609,7 @@ private fun McaApp(
                                 storagePath = model.bundleRoot ?: model.path, sizeBytes = model.sizeBytes,
                                 imageSize = model.imageSize, componentCount = model.componentCount,
                                 readyForGeneration = readyForGeneration, readinessMessage = readinessMessage,
-                                readinessLabel = prepared?.label ?: "正在检查",
+                                readinessLabel = prepared?.label ?: readinessCheckingLabel,
                                 selected = state.selectedImageBackend == ImageBackend.LOCAL && model.id == state.selectedLocalImageModelId,
                                 recommendationId = recommendationId, verificationStatus = model.verificationStatus.name,
                                 verificationMessage = model.verificationMessage
@@ -714,7 +649,10 @@ private fun McaApp(
                             selected = state.selectedChatBackend == ChatBackend.CLOUD,
                             configured = state.cloudApiConfig.configured,
                             imageConfigured = state.cloudApiConfig.imageConfigured,
-                            imageSupported = true
+                            imageSupported = true,
+                            // Structured cloud-editor status: the editor switches on the kind
+                            // instead of parsing the localized status sentence.
+                            editorStatus = state.cloudEditorStatus
                         ),
                         isBusy = state.busy,
                         loadedModelId = state.loadedModelId,
@@ -783,6 +721,18 @@ private fun McaApp(
                 )
             }
 
+            // The five Agent configuration surfaces (MCP / skills / tool packages / memory /
+            // workflows), reached from the app menu row under 预设管理. This reuses the exact
+            // AgentWorkspaceRoute the independent workspace uses, with settingsOnly = true, so
+            // configuration has one implementation and two entry points.
+            McaAgentSettingsTab(
+                visible = state.tab == AppTab.AGENT_SETTINGS,
+                stateHolder = tabStateHolder,
+                viewModel = viewModel,
+                onDismissStart = { if (appMenuOpen) appMenuOpen = true },
+                onDismiss = { onTab(AppTab.CHAT) }
+            )
+
             CrossfadeTabPage(
                 visible = state.tab == AppTab.API,
                 stateHolder = tabStateHolder,
@@ -800,63 +750,28 @@ private fun McaApp(
                 )
             }
 
-            CrossfadeTabPage(
+            McaSettingsTab(
                 visible = state.tab == AppTab.SETTINGS,
                 stateHolder = tabStateHolder,
-                tabKey = AppTab.SETTINGS.name,
-                label = "tab-settings",
-                onDismissStart = { if (appMenuOpen) appMenuOpen = true },
-                onDismiss = { onTab(AppTab.CHAT) }
-            ) { pageModifier, closePage ->
-                SettingsHubScreen(
-                    state = state.settingsUiState(),
-                    onRefreshLogs = viewModel::refreshLogs, onRefreshDiagnostics = viewModel::refreshDiagnostics,
-                    onExportDiagnostics = onExportDiagnostics, onClearChatHistory = viewModel::clearChatHistory,
-                    onExportBackup = onExportBackup, onPreviewBackupRestore = onPreviewBackupRestore,
-                    onClearImageLibrary = viewModel::clearImageLibrary, onClearFileLibrary = viewModel::clearFileLibrary,
-                    onPersistentPrefixCacheEnabledChanged = viewModel::setPersistentPrefixCacheEnabled,
-                    onClearPersistentPrefixCache = viewModel::clearPersistentPrefixCache,
-                    onChatLocalToolsEnabledChanged = viewModel::setChatLocalToolsEnabled,
-                    onRichBlocksEnabledChanged = { enabled -> viewModel.setRichBlocksEnabled(enabled) },
-                    agentApprovalPreset = viewModel.agentApprovalPreset(),
-                    onAgentApprovalPresetChanged = viewModel::setAgentApprovalPreset,
-                    offlineTranslationStatus = state.offlineTranslationStatus,
-                    offlineTranslationInstalled = state.offlineTranslationInstalled,
-                    offlineTranslationInstalling = state.offlineTranslationInstalling,
-                    offlineTranslationDownloading = state.offlineTranslationDownloading,
-                    offlineTranslationDownloadProgress = state.offlineTranslationDownloadProgress,
-                    onDownloadOfflineTranslation = viewModel::downloadOfflinePromptTranslationBundle,
-                    onCancelOfflineTranslationDownload = viewModel::cancelOfflinePromptTranslationDownload,
-                    onImportOfflineTranslation = onImportOfflineTranslation,
-                    onCancelOfflineTranslationImport = viewModel::cancelOfflinePromptTranslationInstall,
-                    onSaveWebSearchSettings = { draft: WebSearchSettingsDraft ->
-                        viewModel.saveWebSearchConfig(draft.enabled, draft.provider, draft.endpoint, draft.apiKey, draft.maxResults, draft.fetchPageContent, draft.triggerMode, draft.researchMode, draft.backupProviders.toWebSearchBackupConfigs())
-                    },
-                    onPreflightWebSearch = { draft: WebSearchSettingsDraft ->
-                        viewModel.preflightWebSearchConfig(draft.enabled, draft.provider, draft.endpoint, draft.apiKey, draft.maxResults, draft.fetchPageContent, draft.triggerMode, draft.researchMode, draft.backupProviders.toWebSearchBackupConfigs())
-                    },
-                    onTestWebSearch = { query: String, draft: WebSearchSettingsDraft ->
-                        viewModel.testWebSearchConfig(query, draft.enabled, draft.provider, draft.endpoint, draft.apiKey, draft.maxResults, draft.fetchPageContent, draft.triggerMode, draft.researchMode, draft.backupProviders.toWebSearchBackupConfigs())
-                    },
-                    onTestWebSearchTurn = { query: String, draft: WebSearchSettingsDraft, allowPublicCheckSourceForProtocolTest: Boolean ->
-                        viewModel.testWebSearchTurn(query, draft.enabled, draft.provider, draft.endpoint, draft.apiKey, draft.maxResults, draft.fetchPageContent, draft.triggerMode, draft.researchMode, draft.backupProviders.toWebSearchBackupConfigs(), allowPublicCheckSourceForProtocolTest)
-                    },
-                    onClearWebSearchDiagnostics = viewModel::clearWebSearchDiagnostics, onCheckUpdate = viewModel::checkForAppUpdate,
-                    onDownloadUpdate = viewModel::downloadAppUpdate, onInstallUpdate = viewModel::installAppUpdate,
-                    onOpenRelease = viewModel::openAppUpdateRelease, onAutoCheckChanged = viewModel::setAppUpdateAutoCheckEnabled,
-                    onOpenWebPage = { url -> internalBrowserUrl = url }, onBack = closePage,
-                    startInWebSearch = startSettingsInWebSearch, modifier = pageModifier,
-                    appearanceThemeChoice = appearanceRememberedChoice,
-                    onAppearanceThemeChoiceChange = onAppearanceRememberedChange,
+                state = state,
+                viewModel = viewModel,
+                actions = McaSettingsActions(
+                    onExportDiagnostics = onExportDiagnostics,
+                    onExportBackup = onExportBackup,
+                    onPreviewBackupRestore = onPreviewBackupRestore,
+                    onImportOfflineTranslation = onImportOfflineTranslation
+                ),
+                appearance = McaAppearanceCallbacks(
+                    choice = appearanceRememberedChoice,
+                    onChange = onAppearanceRememberedChange,
                     onReplayOnboarding = onReplayOnboarding,
-                    // Wallpaper, launch image and launcher icon: the settings module only draws these
-                    // rows, so without this spread every one of them would render and do nothing.
-                    // App-wide background and launcher icon: the settings module only draws these rows,
-                    // so without this spread they would render and do nothing.
-                    appearanceIcon = appearanceWiring.icon,
-                    onSelectAppearanceIcon = appearanceWiring.onSelectIcon
-                )
-            }
+                    wiring = appearanceWiring
+                ),
+                startInWebSearch = startSettingsInWebSearch,
+                onDismissStart = { if (appMenuOpen) appMenuOpen = true },
+                onDismiss = { onTab(AppTab.CHAT) },
+                onOpenWebPage = { url -> internalBrowserUrl = url }
+            )
 
             ChatBrowserDialogs(
                 internalBrowserUrl = internalBrowserUrl,
@@ -884,7 +799,7 @@ private fun McaApp(
  * would run their background effects and polling on every other tab -- not acceptable here.
  */
 @Composable
-private fun CrossfadeTabPage(
+internal fun CrossfadeTabPage(
     visible: Boolean,
     stateHolder: SaveableStateHolder,
     tabKey: String,

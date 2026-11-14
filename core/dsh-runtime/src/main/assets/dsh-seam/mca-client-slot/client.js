@@ -101,6 +101,7 @@ window.__ModuleLoader__.load({
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
 	    installShareAction();
 	    installApprovalBridge();
+	    installShareIn();
 	    registerWallpaperSetting(ctx);
 		    const warned = [];
 
@@ -443,6 +444,57 @@ window.__ModuleLoader__.load({
 	        node = node.parentElement;
 	    }
 	    return '有待确认的设备操作';
+	}
+
+	/* 分享进入.
+	 *
+	 * 页面拥有输入框的状态，所以唯一可靠的写入方式是"像键盘那样插入"：先 focus，再用 execCommand 插入，
+	 * 最后派发 input 事件让框架感知。直接改 value/innerText 不会触发框架的 onChange，发送按钮仍然认为输入为空。
+	 *
+	 * 如果此刻还没有工作区被选中（rc.3 要求先选工作区才有输入框），就把文字暂存到 window.__mcaPendingShare，
+	 * 由下一次 installShareIn 时补喂。
+	 */
+	function shareInTarget() {
+	    return document.querySelector('.uV2eYG_input')
+	        || document.querySelector('[contenteditable="true"]')
+	        || document.querySelector('textarea');
+	}
+
+	function shareInInsert(text) {
+	    var target = shareInTarget();
+	    if (target === null) return false;
+	    target.click();
+	    target.focus();
+	    var inserted = false;
+	    try {
+	        inserted = document.execCommand('insertText', false, text);
+	    } catch (ignoredInsert) {
+	        inserted = false;
+	    }
+	    if (!inserted && 'value' in target) {
+	        target.value = (target.value || '') + text;
+	    }
+	    try {
+	        target.dispatchEvent(new Event('input', { bubbles: true }));
+	    } catch (ignoredEvent) { }
+	    return true;
+	}
+
+	function installShareIn() {
+	    if (typeof window === 'undefined') return;
+	    if (typeof window.__mcaShareIntoDsh !== 'function') {
+	        window.__mcaShareIntoDsh = function (text) {
+	            if (typeof text !== 'string' || text.length === 0) return false;
+	            if (shareInInsert(text)) return true;
+	            // No composer yet: keep it for the next attempt rather than dropping the share on the floor.
+	            window.__mcaPendingShare = text;
+	            return false;
+	        };
+	    }
+	    if (window.__mcaPendingShare) {
+	        var pending = window.__mcaPendingShare;
+	        if (shareInInsert(pending)) window.__mcaPendingShare = null;
+	    }
 	}
 
 	function installApprovalBridge() {
