@@ -208,14 +208,11 @@ private const val COMPACTION_HEADROOM_TOKENS = 8192
         appendLine("    - id: ${DshClientSlotInstaller.BLOCK_ID}")
         appendLine("      name: '${DshClientSlotInstaller.MODULE_SPECIFIER}'")
         //
-        // Three-way composer submit control (queue / steer / interrupt-and-send).
+        // No row is emitted for @mca/dsh-client-composer.
         //
-        // It registers into `conversation.input.right`, which @deepseek-ai/dsh-client-ui-conversation declares as
-        // `{ kind: "list", scope: "session" }`. A list child accepts multiple registrants, so the official composer
-        // keeps its own controls and ours appears beside them; no official file is modified.
-        //
-        // Same real-package requirement as the row above, for the same measured reason.
-        appendLine("    - id: ${DshClientComposerInstaller.BLOCK_ID}")
-        appendLine("      name: '${DshClientComposerInstaller.MODULE_SPECIFIER}'")
+        // It used to mount a three-button control (queue / steer / interrupt) beside the official submit controls. The official UI
+        // already carries this as the `ui-conversation.busyEnter` setting, which this app composes, so the row was a second visible
+        // control for the same choice - and the directive is to stay on the official UI. The package and its assets remain on disk but
+        // nothing names them, and the loader only mounts what a row names.
     }
 }

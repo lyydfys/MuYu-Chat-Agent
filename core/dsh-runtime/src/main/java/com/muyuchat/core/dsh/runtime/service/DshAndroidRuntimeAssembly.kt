@@ -184,7 +184,7 @@ internal class DshAndroidRuntimeAssembly(
                 installBundledSkills()
                 installMobileSeam()
                 installClientSlot()
-                installClientComposer()
+                // The composer control is no longer mounted (see DshOverlayComposer); nothing would load it.
                 installToolPackages()
                 true
             }
@@ -205,7 +205,7 @@ internal class DshAndroidRuntimeAssembly(
                 installBundledSkills()
                 installMobileSeam()
                 installClientSlot()
-                installClientComposer()
+                // The composer control is no longer mounted (see DshOverlayComposer); nothing would load it.
                 installToolPackages()
                 true
             }
