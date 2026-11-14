@@ -100,11 +100,14 @@ class McaApprovalInterface(
     fun pending(payload: String) {
         val parsed = DshApprovalBridge.parsePending(payload) ?: return
         runCatching { notifier.show(parsed.first, parsed.second) }
+        // The widget mirrors the notification: this device's shade cannot answer, so the home screen has to say the same thing at the same time.
+        runCatching { McaApprovalWidgetProvider.setPending(context, parsed.second) }
     }
 
     @JavascriptInterface
     fun cleared() {
         runCatching { notifier.dismiss() }
+        runCatching { McaApprovalWidgetProvider.setPending(context, null) }
     }
 }
 
@@ -180,5 +183,11 @@ class DshApprovalActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         val decision = intent?.getStringExtra(DshApprovalNotifier.EXTRA_DECISION) ?: return
         DshApprovalBridge.resolve(decision)
+        // Answered from here, so both surfaces stop asking. The page reports `cleared` on its own when the dialog closes; doing it here as well
+        // means a widget tap clears immediately even if the page is slow to notice.
+        if (context != null) {
+            runCatching { DshApprovalNotifier(context).dismiss() }
+            runCatching { McaApprovalWidgetProvider.setPending(context, null) }
+        }
     }
 }

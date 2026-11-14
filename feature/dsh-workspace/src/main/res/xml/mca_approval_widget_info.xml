@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget metadata. updatePeriodMillis is 0: the card is refreshed by the app when an approval appears or is answered, never on a timer, so a
+  device in a pocket is not woken to redraw an unchanged card.
+
+  The height is stated in cells so the launcher gives the buttons room; the layout itself uses wrap/match and does not assume pixels.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/mca_approval_widget"
+    android:minWidth="180dp"
+    android:minHeight="70dp"
+    android:previewLayout="@layout/mca_approval_widget"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

@@ -1,14 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  feature:dsh-workspace intentionally declares no permission, provider, service or activity.
+    This library contributes no permissions and no components except the approval widget.
 
-  * INTERNET and the app-wide `usesCleartextTraffic` flag belong to app/AndroidManifest.xml and
-    already admit the loopback http://127.0.0.1:<port> DSH origin.
-  * Uploads use the Storage Access Framework (ACTION_GET_CONTENT / ACTION_OPEN_DOCUMENT) and
-    downloads use DownloadManager's public Downloads destination on API 29+ or the app-specific
-    external files directory on API 26-28, so no storage permission is required.
-  * The WebView requests camera/microphone only through WebChromeClient.onPermissionRequest; the
-    module denies them because no dangerous permission is declared. Adding one is an app-level
-    decision (see README.md), never something this library does on its own.
+    The camera/microphone note above still holds: this module never declares a dangerous permission. The widget is a plain AppWidgetProvider with
+    no permission of its own, and its buttons send a broadcast only this app's PendingIntent can produce.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!-- Home screen approval card. This device's shade does not draw notification actions, so the one-tap answer lives here instead. -->
+        <receiver
+            android:name=".web.McaApprovalWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mca_approval_widget_info" />
+        </receiver>
+
+    </application>
+
+</manifest>
