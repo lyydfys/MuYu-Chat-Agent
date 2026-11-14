@@ -24,6 +24,7 @@ class DshA11yService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         controller.attach(this)
+        DshA11yTextGate.bind(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -36,11 +37,13 @@ class DshA11yService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         controller.detach(this)
+        DshA11yTextGate.unbind()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         controller.detach(this)
+        DshA11yTextGate.unbind()
         super.onDestroy()
     }
 

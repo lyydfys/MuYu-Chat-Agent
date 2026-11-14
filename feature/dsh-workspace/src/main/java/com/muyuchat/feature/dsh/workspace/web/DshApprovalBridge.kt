@@ -121,6 +121,21 @@ class McaShareInterface {
     fun ack() {
         DshShareInbox.consume()
     }
+
+    /**
+     * 用无障碍通道把待分享的文字写进当前焦点输入框。
+     *
+     * 页面先聚焦输入框再调这里。DSH 的编辑器忽略 execCommand 与合成事件（真机实测：返回 true 但内容为空），
+     * 所以唯一的可行路径是 ACTION_SET_TEXT。写入成功才 ack，失败则把文字留在收件箱里等下一次。
+     */
+    @JavascriptInterface
+    fun typeIntoComposer(): Boolean {
+        val text = DshShareInbox.peek() ?: return false
+        if (text.isEmpty()) return false
+        val typed = runCatching { com.muyuchat.core.dsh.a11y.android.DshA11yTextGate.type(text) }.getOrDefault(false)
+        if (typed) DshShareInbox.consume()
+        return typed
+    }
 }
 
 /** Posts and clears the single approval notification. */

@@ -50,6 +50,8 @@ composeCompiler {
 // app composition root. It must never construct the Node host or a second runtime.
 dependencies {
     implementation(project(":core:dsh-contract"))
+    // 分享进入要走无障碍输入通道：DSH 的编辑器忽略页面里的合成事件。
+    implementation(project(":core:dsh-a11y"))
     implementation(project(":core:designsystem"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

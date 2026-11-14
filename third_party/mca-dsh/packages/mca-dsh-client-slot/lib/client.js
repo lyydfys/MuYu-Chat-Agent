@@ -460,6 +460,14 @@ window.__ModuleLoader__.load({
 	        || document.querySelector('textarea');
 	}
 
+	function shareInFocus() {
+	    var target = shareInTarget();
+	    if (target === null) return false;
+	    target.click();
+	    target.focus();
+	    return true;
+	}
+
 	function shareInReadBack(target) {
 	    if (!target) return '';
 	    if (typeof target.value === 'string') return target.value;
@@ -507,6 +515,11 @@ window.__ModuleLoader__.load({
 	                if (!window.__McaShare || typeof window.__McaShare.peek !== 'function') return false;
 	                var text = window.__McaShare.peek();
 	                if (!text || text.length === 0) return false;
+	                // 先让页面聚焦输入框，再交给无障碍通道写入：编辑器忽略合成事件，但接受真实的 ACTION_SET_TEXT。
+	                shareInFocus();
+	                if (typeof window.__McaShare.typeIntoComposer === 'function' && window.__McaShare.typeIntoComposer()) {
+	                    return true;
+	                }
 	                if (!shareInInsert(text)) return false;
 	                window.__McaShare.ack();
 	                return true;

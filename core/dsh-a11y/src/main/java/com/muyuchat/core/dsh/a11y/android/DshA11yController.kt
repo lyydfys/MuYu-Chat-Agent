@@ -81,6 +81,32 @@ class DshA11yController private constructor() : A11yEngine {
     @Volatile
     private var foregroundPackage: String = ""
 
+    /**
+     * 我们最后一次**自己操作界面**的时刻（单调钟毫秒）。
+     *
+     * 与 [lastContentChangedMillis] 配合，供 [AgentUserTakeoverSignal] 判断"这次变化是我们
+     * 造成的还是用户在操作"。
+     */
+    private var ownActionAtMillis: Long? = null
+
+    /** 最近一次内容变化的时刻。 */
+    private var lastContentChangedMillis: Long? = null
+
+    /** 目前连续观察到的疑似用户操作次数。 */
+    private var userChangeStreak: Int = 0
+
+    /**
+     * 最近一次判定结果：用户是否正在自己操作屏幕。
+     *
+     * **只读信号，不改变任何行为**：目前没有任何调用方据此暂停 agent。
+     * 是否让它触发暂停，取决于产品是否接受这个启发式（见
+     * `docs/proposals/NEXT_CAPABILITIES_DESIGN_2026-11-13.md` §1）。
+     */
+    val userTakeoverActive: Boolean
+        get() = lastTakeoverVerdict?.isUserTakeover == true
+
+    private var lastTakeoverVerdict: AgentUserTakeoverSignal.Verdict? = null
+
     @Volatile
     private var windowId: Int = -1
 
@@ -174,7 +200,28 @@ class DshA11yController private constructor() : A11yEngine {
                 windowId = event.windowId
                 invalidateTree()
             }
+
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // 不在这里 invalidateTree：内容变化非常频繁（每帧都可能来），
+                // 只做归因记录，避免把树缓存打穿影响工具调用时延。
+                recordContentChanged()
+            }
         }
+    }
+
+    /** 记录一次内容变化并更新"用户是否正在操作"的判定。 */
+    private fun recordContentChanged() {
+        val now = android.os.SystemClock.uptimeMillis()
+        val previousAt = lastContentChangedMillis
+        val verdict = AgentUserTakeoverSignal.onContentChanged(
+            changeAtMillis = now,
+            ownActionAtMillis = ownActionAtMillis,
+            previousStreak = userChangeStreak,
+            previousAtMillis = previousAt
+        )
+        lastContentChangedMillis = now
+        userChangeStreak = verdict.ongoingStreak
+        lastTakeoverVerdict = verdict
     }
 
     internal fun onConfigurationChanged() {
@@ -187,6 +234,10 @@ class DshA11yController private constructor() : A11yEngine {
     }
 
     override suspend fun execute(command: A11yCommand): A11yOutcome {
+        // 记录"我们自己刚动过界面"的时刻：之后的界面变化在冷却期内都归因于我们自己。
+        ownActionAtMillis = android.os.SystemClock.uptimeMillis()
+        userChangeStreak = 0
+        lastTakeoverVerdict = null
         val service = attached ?: return A11yOutcome.Rejected(A11yRejection.notEnabled())
         return try {
             withTimeout(timeoutFor(command)) {
@@ -409,6 +460,44 @@ class DshA11yController private constructor() : A11yEngine {
 
             else -> A11yOutcome.Tap(A11yTapResult(false, "none", "tap gesture did not complete"))
         }
+    }
+
+    /**
+     * 往当前焦点输入框写文字，供 App 自己的分享入口使用。
+     *
+     * 走的是与 a11y 工具完全相同的通道（ACTION_SET_TEXT，失败回退剪贴板粘贴）：DSH 的输入框是一个
+     * contenteditable 编辑器，页面里的 execCommand 和合成事件都会被它忽略，只有真实的输入通路才生效。
+     * 返回是否写入成功——调用方据此决定要不要清掉待插入的分享内容。
+     */
+    internal fun typeIntoFocused(service: DshA11yService, text: String): Boolean {
+        if (text.isEmpty()) return false
+        val root = runCatching { service.rootInActiveWindow }.getOrNull() ?: return false
+        val target = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: findFirstEditable(root)
+            ?: return false
+        if (!target.isFocused) runCatching { target.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+        val arguments = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        val accepted = runCatching {
+            target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        }.getOrDefault(false)
+        // ACTION_SET_TEXT 会对某些节点返回 true 却什么也不写（WebView 的 contenteditable 就是真机实测的一例），
+        // 所以一律回读校验；没写进去就走剪贴板粘贴，再校验一次。返回值必须反映真实结果。
+        if (accepted && nodeContains(target, text)) return true
+        if (runCatching { pasteInto(service, target, text) }.getOrDefault(false)) {
+            if (nodeContains(target, text)) return true
+        }
+        val refreshed = runCatching {
+            service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        }.getOrNull()
+        return refreshed != null && nodeContains(refreshed, text)
+    }
+
+    /** Reads the node's own text back; used to prove a write actually happened. */
+    private fun nodeContains(node: AccessibilityNodeInfo, text: String): Boolean {
+        val current = runCatching { node.text?.toString() }.getOrNull()
+        return current?.contains(text) == true
     }
 
     // ------------------------------------------------------------------ input
