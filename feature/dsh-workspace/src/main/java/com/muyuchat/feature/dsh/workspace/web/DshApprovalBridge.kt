@@ -119,6 +119,9 @@ class DshApprovalNotifier(private val context: Context) {
         ensureChannel(manager)
         val allow = action(context, "allow", "允许")
         val deny = action(context, "deny", "拒绝")
+        // A custom RemoteViews layout was tried and removed: this device records such a notification and then draws nothing at all, which is
+        // worse than a card without an action row. Plain BigTextStyle keeps the card visible everywhere; the answers are offered by the home
+        // screen widget instead, and the system action row still appears on shades that render it.
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(title)
