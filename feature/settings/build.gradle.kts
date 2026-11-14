@@ -88,6 +88,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    // Real org.json on the unit-test classpath: the Android stub throws "not mocked", and the update rules are pure JSON work.
+    testImplementation("org.json:json:20240303")
     // Golden screenshots (see src/test/java/com/muyuchat/feature/settings/golden/GOLDEN.md).
     // Task names for this module:
     //   record : gradlew.bat :feature:settings:recordRoborazziDebug

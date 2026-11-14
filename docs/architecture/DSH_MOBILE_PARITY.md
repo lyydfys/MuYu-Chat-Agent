@@ -53,7 +53,7 @@ artifacts/dsh-verify/<YYYYMMDD-HHMMSS>/verdict.json  或  VERDICT.md
 | M06 | 对话折叠（工作步骤收起） | 官方 dsh-client-ui-trajectory 的 collapse；设置面板「工作步骤收起时机 = 回答结束后」 | 2026-11-14 真机**同一会话前后对比**：执行中可见 工具调用 \| android_tap · 删除；回答结束后该步骤块数 = 0、步骤行消失，只剩汇总行 3 轮 4 步·581 tok/s | IMPLEMENTED |
 | M07 | 审批卡语义（允许一次 / 本会话允许） | 官方已有 | `payload: .../dsh-client-ui-approval/lib/client.js`（`once` / `session` / `always` 均为高频词） | `IMPLEMENTED` |
 | M08 | 设备操作分级确认（三级 + per-app 规则 + 解除限制） | core/dsh-a11y/.../policy/DeviceOperationRisk.kt 分级器 + per-app 规则；_shared/risk.mjs 宿主侧分级 + gateDecision；a11y 包门控经 ctx.inject(["approval"]) 接官方 ApprovalService | 2026-11-14 真机实测：ndroid_tap(text=删除) → 判定高影响 → **官方审批对话框弹出**（「android_tap 的目标是高影响界面（输入：删除）[拒绝][允许一次]」）→ 点「允许一次」后 ok:true found:true method=node-text 实际执行 | IMPLEMENTED |
-| M09 | 原生插件槽位宿主 | 官方内核无此概念（7204 模块 0 命中），由 MCA 自建：_shared/native-slot.mjs 契约 + NativeSlotContract.kt 镜像 + NativeSlotHostController 决策 + DshNativeSlotBar 渲染 + DshNativeSlotBridge 跨边界 | 2026-11-14 真机：原生「分享」按钮出现在工作区顶部（Compose TextButton），页面 __MCA_NATIVE_SLOTS__ 发布 1 项；点击后页面依次收到 mca-native-slot-callback {v:1,id:mca-share-card,action:activate} 与校验后的 mca-native-slot-activate | IMPLEMENTED |
+| M09 | 原生插件槽位宿主 | 官方内核无此概念（7204 模块 0 命中）。2026-11-14 曾实现并真机打通，但渲染出的是官方 UI 里没有的原生按钮，与「不做独立 UI、用官方 UI」的方针冲突（同一「分享」动作在页面内外各出现一次） | 2026-11-14 **按用户指令完全移除**：原生栏、桥、契约、控制器与其 16 条测试全部删除，mobile.js 逐字节还原（40,363 B / 31a7ac6f3812ce93） | REVERTED |
 | M10 | 分享（入口 + 卡片生成） | `@mca/dsh-share-button` 声明 → `__MCA_SLOT__` → 客户端槽位渲染；处理器在 `dsh-seam/mca-client-slot/client.js` 的 `installShareAction` | 2026-11-14 真机实测：点击 dock 的「分享」生成规范卡片，含真实对话内容 | `IMPLEMENTED` |
 | M10b | 分享卡加密（AES-GCM + 密钥分发） | `dsh-seam/mca-client-slot/client.js` 的 `buildShareLink`（WebCrypto，AAD `mca-share-card:v1`，密钥在 URL fragment）；互通性由 `test/encryption-parity.test.mjs` 用官方 `decryptCard` 反解验证 | 2026-11-14 真机实测：点击生成 `?mca-card=<密文>#mca-key=<密钥>`，链路中无明文、窗口上不再留明文卡片 | `IMPLEMENTED` |
 | M11 | 横屏与平板重排（常驻侧栏、内容居中） | **官方已有** | 同 M04：`SIDEBAR_AUTO_COLLAPSE = 1024`、`narrow`、`centeredSidebar`、`foldedLandscape && viewport >= 768` | `IMPLEMENTED` |
@@ -1426,3 +1426,49 @@ ative-slot | **0** | 原生槽位宿主不存在 → M09 是真缺口 |
 
 M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁纸 → 我们用 @mca/dsh-mobile 提供壁纸层，
 并通过官方设置面板的 section 槽位暴露入口（不新建独立 UI）。
+
+---
+
+## 2026-11-15 与 DSHgo 的移动端对照（用户指定基准）
+
+**为什么新增这一节。** 本文件此前的 14 项（M01–M12b）对照对象是**官方 DSH 内核**，从未以 DSHgo 为基准。
+用户询问「我们 DSH 已经对标 DSHgo 了吗」之后，才第一次出现这个基准，因此单列一节，不与既有 14 项混算。
+
+**DSHgo 是什么。** 一个 Android App 加一个 DSH 插件：插件把只监听 `127.0.0.1` 的 `dsh web` 暴露到局域网
+（改写 `Host`/`Origin`、注入 launch token、补 `crypto.randomUUID` / `AbortSignal.any` 两个 polyfill、可选的访问密码）。
+手机 App 是**远程客户端**。MCA 是**本机宿主**：`libdshnode` + 本机 loopback + WebView，DSH 就跑在手机上。
+
+两者的目标重叠（在手机上用 DSH），但架构不同——这决定了哪些能力可对齐、哪些不适用。
+
+### 可对齐项
+
+状态词沿用第 1 节的 `IMPLEMENTED / PLANNED / NOT_STARTED`。
+
+| 项 | 状态 | 已落盘的部分 | 缺口 |
+| --- | --- | --- | --- |
+| ① 待审批通知，通知栏作答 | `PLANNED` | 页面检测 → 原生通知 → 广播回页面点同一按钮；真机确认通知出现（`需要确认` + 单句正文），点通知落在对话框 | **本机 MIUI 不绘制通知动作行**（`dumpsys` 显示 `actions=2`）；改用自定义 RemoteViews 后通知被系统记录却完全不绘制，已回退。作答入口尚未在真机上可用 |
+| ② 主屏小组件（状态 + 允许/拒绝） | `PLANNED` | `McaApprovalWidgetProvider`、布局、元数据、与通知同一处驱动的生命周期、纯函数 `card()` 及其单测 | **未放到桌面**：系统侧已登记 provider（`dumpsys appwidget` 可见），但 MIUI 部件画廊不列出 |
+| ③ 分享进入 DSH | `PLANNED` | `DshShareInbox`（读即清空）、`ACTION_SEND` 入口、`onPageFinished` 后注入、页面侧 `__mcaShareIntoDsh` 以键盘方式插入，单测 4 项 | 真机验证被锁屏安装失败阻断，尚未把文字落进运行中的页面 |
+| ④ 应用内更新 | `NOT_STARTED` | — | — |
+
+### 不适用项（不做，以及为什么）
+
+| DSHgo 能力 | 为什么 MCA 不复刻 |
+| --- | --- |
+| 局域网反向代理（`Host`/`Origin` 改写、launch token 注入、两项 polyfill） | DSH 在 MCA 内部以本机 loopback 运行，手机自己就是宿主，不存在「手机够不到电脑」这个问题 |
+| 访问密码闸门（scrypt、30 天 cookie、指纹解锁） | 只为把端口暴露到局域网而存在。MCA 不暴露端口，本地运行的信任边界是 Android 应用沙箱 |
+| 多电脑连接列表与即时切换 | 没有第二台主机可切 |
+| `__dshgo__/info` 自描述端点 | 同上，没有代理层可供自描述 |
+
+### 本次真机观察（HyperOS 3 / `2304FPN6DC`）
+
+这些是设备行为，不是代码缺陷，但会影响交付判断：
+
+1. 普通通知可正常显示；`addAction` 的**动作行不绘制**。
+2. 带 `DecoratedCustomViewStyle` 的自定义通知被记录（dumpsys 里 `id` 存在）但**完全不显示**。
+3. `POST_NOTIFICATIONS` 未授权时通知被系统**静默丢弃**；应用原先只在旧「Agent 模式」开关打开时申请，已在进入工作区时补申请。
+
+### 下一轮
+
+①、②、③ 的真机验证都依赖同一件事：设备解锁并通过 MIUI 的安装授权。
+
