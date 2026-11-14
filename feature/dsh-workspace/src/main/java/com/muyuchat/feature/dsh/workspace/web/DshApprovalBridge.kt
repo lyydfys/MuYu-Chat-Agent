@@ -35,12 +35,27 @@ object DshApprovalBridge {
 
     const val INTERFACE_NAME = "__McaApproval"
 
+    /**
+     * Set by the app module so this feature can ask for the notification permission without depending on it.
+     *
+     * A pending approval is invisible without that grant: on the device the first run showed
+     * `POST_NOTIFICATIONS: granted=false`, and the system drops the notification silently. The workspace is exactly where an approval can
+     * appear, so this is the moment to ask.
+     */
+    @Volatile
+    var permissionRequester: ((android.app.Activity) -> Unit)? = null
+
     /** The live page, so a notification action can reach it without an Activity. Cleared on release. */
     @Volatile
     private var webView: WebView? = null
 
     fun attach(view: WebView?) {
         webView = view
+        // Asking here rather than at cold start: the workspace is where an approval can appear, so the prompt has a reason next to it.
+        runCatching {
+            val activity = view?.context as? android.app.Activity
+            if (activity != null) permissionRequester?.invoke(activity)
+        }
     }
 
     fun detach(view: WebView?) {
@@ -110,13 +125,14 @@ class DshApprovalNotifier(private val context: Context) {
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // Not ongoing and not CATEGORY_CALL: MIUI styles both as a call card, which hides the action row entirely.
+            .setOngoing(false)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             // No content intent: answering must not pull the app forward.
-            .addAction(0, "允许", allow)
-            .addAction(0, "拒绝", deny)
+            .addAction(android.R.drawable.checkbox_on_background, "允许一次", allow)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", deny)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
     }

@@ -422,10 +422,24 @@ window.__ModuleLoader__.load({
 	function approvalDetail(button) {
 	    var node = button;
 	    for (var depth = 0; depth < 6 && node; depth += 1) {
-	        var text = (node.innerText || '').trim();
-	        if (text.length > 8) {
-	            return text.replace(/\s+/g, ' ').slice(0, 140);
+	        var raw = (node.innerText || '').trim();
+	        if (raw.length <= 8) {
+	            node = node.parentElement;
+	            continue;
 	        }
+	        /* The dialog's text includes its own button labels and the status heading; carrying them into the notification would repeat the
+	         * actions it already offers and read as one run-on sentence. Keep the sentence, drop the furniture. */
+	        var cleaned = raw
+	            .replace(/\s+/g, ' ')
+	            .replace(/等待审批|待审批|Pending approval/gi, ' ')
+	            .replace(/允许一次|允许|拒绝|Allow once|Allow|Deny/gi, ' ');
+	        var fragments = cleaned.split(/[|·。]/).map(function (part) { return part.trim(); });
+	        var best = '';
+	        for (var i = 0; i < fragments.length; i += 1) {
+	            if (fragments[i].length > best.length) best = fragments[i];
+	        }
+	        cleaned = best.replace(/\s+/g, ' ').trim();
+	        if (cleaned.length > 6) return cleaned.slice(0, 140);
 	        node = node.parentElement;
 	    }
 	    return '有待确认的设备操作';

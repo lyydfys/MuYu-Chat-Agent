@@ -1,4 +1,4 @@
-index 6f5dfcc2..d098752c 100644
+index 6f5dfcc2..5c39015d 100644
 --- a/@deepseek-ai/dsh-subprocess-local/lib/index.js
 +++ b/@deepseek-ai/dsh-subprocess-local/lib/index.js
 @@ -1,6 +1,6 @@
@@ -13,7 +13,6 @@ index 6f5dfcc2..d098752c 100644
  	for (const [name, value] of Object.entries(constants$1.signals)) if (value === number) return name;
  	return null;
  }
-+}
 +function signalNumberCompat(name) {
 +	if (name === void 0 || name === null || name === "") return void 0;
 +	const number = constants$1.signals[name];
@@ -281,6 +280,7 @@ index 6f5dfcc2..d098752c 100644
 +		console.log("[pty] 无可用伪终端（" + String(ptyFailureReason) + "），改用管道 + JS 行规程：" + file);
 +	}
 +	return spawnWithPipes(file, args, options);
++}
  /**
  * A local terminal whose native managed range or fallback process-session
  * ownership stays below the PTY backend.

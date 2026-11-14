@@ -897,7 +897,7 @@
    "npmSha256": "152b009a77e0b5f846af5a86b25a35346c9aca5f380c82054a35bde722500752",
    "npmSize": 62333,
    "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js",
-   "payloadSha256": "ca97ade074ffff0b502ef373d5dfbd1a1c1718ccce50771e932e18fb0da40f4e",
+   "payloadSha256": "6078e6df4fe51052ca99c05b14c2bd2b49430cb86ad01487a436ef3ff44a70d4",
    "payloadSize": 72738
   },
   {
@@ -1151,7 +1151,7 @@
   },
   {
    "after": {
-    "sha256": "ca97ade074ffff0b502ef373d5dfbd1a1c1718ccce50771e932e18fb0da40f4e",
+    "sha256": "6078e6df4fe51052ca99c05b14c2bd2b49430cb86ad01487a436ef3ff44a70d4",
     "size": 73965
    },
    "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js",
@@ -1888,7 +1888,7 @@
   }
  ],
  "archive": {
-  "sha256": "26569558ef5a5e7ce173671b355e3b2228477db1ccffdd482a546dd7f9de7bc9",
+  "sha256": "e6af30349d01e282bc0ec72977fd9e5b5b8966257d88d7123055ca68d7fac1b8",
   "size": 375205071
  }
 }
