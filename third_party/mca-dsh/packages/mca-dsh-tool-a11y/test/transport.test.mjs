@@ -144,7 +144,7 @@ test("the registration module registers from the generated contract, not a priva
   assert.match(registrationSource, /ctx\.tools\.register\(/,
     "the plugin must actually register tools");
   // 	ools stays required; pproval is optional so the package loads with or without an approval service.
-  assert.match(registrationSource, /export const inject = \{ required: \["tools"\], optional: \["approval"\] \}/,
+  assert.match(registrationSource, /export const inject = \["tools"\]/,
     "Cordis must be told this plugin needs the tools service");
   // Strip comments before looking for shell calls: the header explains that this package avoids app_process/rish, and
   // that sentence must not be mistaken for the thing it forbids.

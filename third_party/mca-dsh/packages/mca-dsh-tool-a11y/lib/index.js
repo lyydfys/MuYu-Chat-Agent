@@ -33,9 +33,10 @@ export const name = "mca-tool-a11y";
  * Cordis needs `tools` to register a tool at all. There is deliberately no `webServer` or `http` injection: every route
  * this package talks to lives in the App, not in the Node host.
  */
-// pproval is OPTIONAL: the gate needs it to ask the user, but the package must still load and register its twelve tools
-// when no approval service is mounted. Reading it off the context unguarded is what unmounted the whole plugin before.
-export const inject = { required: ["tools"], optional: ["approval"] };
+// Cordis here accepts only the ARRAY form; the { required, optional } object silently prevented the plugin from mounting
+// (device evidence: tools dropped from 12 to 5). The approval service is therefore acquired with the runtime API
+// ctx.inject([...], scope => ...) instead of a static declaration.
+export const inject = ["tools"];
 
 /** Absolute pixel coordinates, forwarded as numbers. */
 const ABS = ["x", "y"];
