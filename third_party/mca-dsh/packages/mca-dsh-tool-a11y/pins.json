@@ -14,8 +14,8 @@
     },
     {
       "path": "lib/index.js",
-      "sha256": "ad80755665efd8b695f82e80fe3af369eee4eafedb75d2eb2434238e65892245",
-      "size": 10426
+      "sha256": "737554fe603d048c2c8fb77dd6fffbe237574c71eee9d336bf1ccc1b710762f9",
+      "size": 10736
     },
     {
       "path": "lib/risk.js",

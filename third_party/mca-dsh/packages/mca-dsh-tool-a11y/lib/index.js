@@ -146,7 +146,15 @@ export function apply(ctx, config) {
   const injected = typeof policy.approveHighImpact === "function" ? policy.approveHighImpact : null;
   // Official seam: ApprovalService.request resolves to a closed outcome where "allowed-once" is the only grant. Anything else -
   // cancelled, unavailable, or a value outside the vocabulary - is not consent, which is why the comparison is exact.
-  const service = ctx && ctx.approval && typeof ctx.approval.request === "function" ? ctx.approval : null;
+  // Reading an unregistered service off a cordis context THROWS; doing it unguarded took the whole plugin down with it,
+  // which is how twelve tools vanished from the roster. Lookup is now defensive and never fatal.
+  let service = null;
+  try {
+    const candidate = ctx ? ctx.approval : null;
+    if (candidate && typeof candidate.request === "function") service = candidate;
+  } catch {
+    service = null;
+  }
 
   /**
    * Builds the approver for one call. Returns null when nothing can answer, which the gate reports as approval-unavailable.
