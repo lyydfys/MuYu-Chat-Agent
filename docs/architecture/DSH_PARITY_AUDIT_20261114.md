@@ -366,3 +366,34 @@ L3 只是「多一步确认」，不是「不允许」。
 1. 在 core/dsh-a11y（或 App 侧策略层）新增 DeviceOperationRisk：纯函数分级器 + 规则表
 2. 接到能力桥的调用路径：L3 时经官方 permission 服务请求审批
 3. 单测 → 全量回归 → 真机验证 3、4 两条
+
+## 2026-11-14 09:10 第 39 轮取证：PI_AI_ERROR 的真实形态
+
+从设备拉取 session-09a3b081…/session.v4.jsonl.zstd（逐帧解压）后的事件链：
+
+**回合 1**
+`json
+assistant/attempt: {"usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0}}
+                   {"finish":{"kind":"error","failure":{"code":"PI_AI_ERROR",
+                    "message":"The model produced a malformed or incomplete tool-call envelope."}}}
+turn/end: {"reason":{"kind":"error", ...}}
+`
+
+**关键点：inputTokens = 0, outputTokens = 0** —— 模型**什么都没有产出**，不是产出了格式错的东西。
+
+**回合 2**
+- 模型成功调用 skill(mca-android-device)，拿到结果（seq 27/28）
+- 下一步又 PI_AI_ERROR
+
+### 因此
+
+1. **ndroid_tap 从未被调用** → 门控从未运行 → 没有审批对话框是必然的，**不是 M08 的缺陷**
+2. 错误点在 McaDshGatewayBackend.kt:697-703：DshPromptedParse.Malformed 被映射为致命错误
+3. 但 Malformed 的成因是**空响应**（0 token），而不是「信封写错」
+
+### 下一轮的两个明确方向
+
+- **查空响应**：为什么网关/adapter 会拿到 0 token 的 completion？是请求过大、被中断，还是上游返回空流？
+- **查分类**：空响应与「信封非法」被归为同一类，导致错误信息误导（写着 envelope，其实是没响应）。这两者应当区分——一条诚实的错误信息能省掉整轮排查。
+
+**本轮没有改动代码**，但把「以为在验证 M08，其实在验证别的东西」这件事钉死了。
