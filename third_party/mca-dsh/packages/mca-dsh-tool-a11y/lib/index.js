@@ -25,7 +25,7 @@ import { defineTool } from "@deepseek-ai/dsh-tools";
 
 import { TOOL_CONTRACT } from "./contract-tools.js";
 import { call, unwrap, pick, coords, GUIDE_TEXT, hasToken } from "./transport.js";
-import { RiskLevel, gateDecision, gradeDeviceOperation } from "../../_shared/risk.mjs";
+import { RiskLevel, gateDecision, gradeDeviceOperation } from "./risk.js";
 
 export const name = "mca-tool-a11y";
 

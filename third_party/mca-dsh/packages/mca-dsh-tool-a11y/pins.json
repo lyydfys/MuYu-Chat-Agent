@@ -3,24 +3,9 @@
   "package": "@mca/dsh-tool-a11y",
   "coreFiles": [
     {
-      "path": "package.json",
-      "sha256": "fce90f8d31c5cfbc753ef2df7d413399100ea7226d99af2330e24e43c0c13bde",
-      "size": 1079
-    },
-    {
       "path": "build.mjs",
       "sha256": "bac84f20192be9a2926048f3219a6d249f49ced405ca6eeef99807dd5e3649fd",
       "size": 4952
-    },
-    {
-      "path": "lib/index.js",
-      "sha256": "e8376008d54fb301f0419a1053de0d14d039c26b6b6a7f722d529dc3f7e84a17",
-      "size": 10439
-    },
-    {
-      "path": "lib/transport.js",
-      "sha256": "454b01e09a80863fcf5e3855ab706af706ba9de70c126c0df845b0c33226ceb1",
-      "size": 5839
     },
     {
       "path": "lib/contract-tools.js",
@@ -28,14 +13,29 @@
       "size": 24172
     },
     {
-      "path": "src/transport.mjs",
+      "path": "lib/index.js",
+      "sha256": "ad80755665efd8b695f82e80fe3af369eee4eafedb75d2eb2434238e65892245",
+      "size": 10426
+    },
+    {
+      "path": "lib/risk.js",
+      "sha256": "cb35f92d02fef315170f4132be2b912cfbf7f37b4d54c54c50144538dc8e24ca",
+      "size": 3524
+    },
+    {
+      "path": "lib/transport.js",
       "sha256": "454b01e09a80863fcf5e3855ab706af706ba9de70c126c0df845b0c33226ceb1",
       "size": 5839
     },
     {
-      "path": "src/parameters.json",
-      "sha256": "2c84bf04d30e55e3d6146c9b3bfbb34ae2eb918c80c6b44be4cf18d6ba9f6f2d",
-      "size": 3315
+      "path": "package.json",
+      "sha256": "fce90f8d31c5cfbc753ef2df7d413399100ea7226d99af2330e24e43c0c13bde",
+      "size": 1079
+    },
+    {
+      "path": "schema-fixture.json",
+      "sha256": "2f1c37c8ba79c0bf938475f8ed76bbaeddac83e30c9177b5c8443acf0e12c2d1",
+      "size": 14220
     },
     {
       "path": "src/descriptions.json",
@@ -48,9 +48,14 @@
       "size": 354
     },
     {
-      "path": "schema-fixture.json",
-      "sha256": "2f1c37c8ba79c0bf938475f8ed76bbaeddac83e30c9177b5c8443acf0e12c2d1",
-      "size": 14220
+      "path": "src/parameters.json",
+      "sha256": "2c84bf04d30e55e3d6146c9b3bfbb34ae2eb918c80c6b44be4cf18d6ba9f6f2d",
+      "size": 3315
+    },
+    {
+      "path": "src/transport.mjs",
+      "sha256": "454b01e09a80863fcf5e3855ab706af706ba9de70c126c0df845b0c33226ceb1",
+      "size": 5839
     },
     {
       "path": "test/contract.test.mjs",
