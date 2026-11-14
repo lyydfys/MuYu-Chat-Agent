@@ -10,6 +10,7 @@
     android:minWidth="180dp"
     android:minHeight="70dp"
     android:previewLayout="@layout/mca_approval_widget"
+    android:previewImage="@drawable/mca_approval_widget_background"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />
