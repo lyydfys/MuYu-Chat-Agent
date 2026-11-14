@@ -167,6 +167,11 @@
     },
     strip: [],
     panels: [],
+    // M09: the same contribution, declared for the native host. The Android bar validates this with NativeSlotContract and
+    // draws real views; the web half keeps rendering its own bar as before. One action, two renderers, one declaration.
+    nativeSlots: [
+      { id: 'mca-share-card', title: '分享', surface: 'conversation.input.dock', order: 10 }
+    ],
     providers: [ { name: '@mca/dsh-share-button', accepted: true, state: 'ok' } ]
   };
 

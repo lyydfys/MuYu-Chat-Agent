@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.muyuchat.core.dsh.contract.auth.DshAccountLoginPort
@@ -48,6 +49,7 @@ import com.muyuchat.feature.dsh.workspace.DshPopupCoordinator
 import com.muyuchat.feature.dsh.workspace.DshWebErrorKind
 import com.muyuchat.feature.dsh.workspace.DshWorkspaceUiState
 import com.muyuchat.feature.dsh.workspace.DshWebHostCallbacks
+import com.muyuchat.feature.dsh.workspace.R
 import java.util.Collections
 import java.util.WeakHashMap
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,11 @@ internal fun DshWebViewHost(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Only a composable scope may call stringResource, while the SAF save-result callback below and
+    // the coroutine it starts are not composable. The two constant notices are therefore resolved
+    // once here; the parameterised one is read through the Context at save time (see saveLauncher).
+    val saveCancelledNotice = stringResource(R.string.dsh_web_view_host_save_cancelled)
+    val saveFailedNotice = stringResource(R.string.dsh_web_view_host_save_failed)
     val latestState = rememberUpdatedState(state)
     val latestCallbacks = rememberUpdatedState(callbacks)
     // The composed host survives a runtime restart, while the generation it displays changes.
@@ -342,7 +349,7 @@ internal fun DshWebViewHost(
         pendingSave = null
         when {
             pending == null -> Unit
-            uri == null -> latestCallbacks.value.onNotice("已取消保存。")
+            uri == null -> latestCallbacks.value.onNotice(saveCancelledNotice)
             else -> scope.launch {
                 val saved = withContext(Dispatchers.IO) {
                     runCatching {
@@ -354,9 +361,13 @@ internal fun DshWebViewHost(
                 latestCallbacks.value.onNotice(
                     if (saved) {
                         // One-shot export: it writes this file only and never grants the folder.
-                        "已保存（单次导出，不授予工作区目录）：${pending.suggestedName}"
+                        // %1$s is filled here because only the picker knows the chosen file name.
+                        context.getString(
+                            R.string.dsh_web_view_host_save_succeeded,
+                            pending.suggestedName
+                        )
                     } else {
-                        "保存失败，请重试。"
+                        saveFailedNotice
                     }
                 )
             }
@@ -377,9 +388,16 @@ internal fun DshWebViewHost(
         }
     }
 
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { viewContext ->
+    Column(modifier = modifier.fillMaxSize()) {
+        // Native slots (M09). Renders nothing unless the page published a declaration, so a workspace with no native
+        // contributions looks exactly as it did before.
+        DshNativeSlotBar(
+            webView = webViewHolder.value,
+            refreshKey = latestState.value.loadUrl
+        )
+        AndroidView(
+            modifier = Modifier.weight(1f).fillMaxSize(),
+            factory = { viewContext ->
             val origin = latestState.value.origin
             val entryUrl = latestState.value.loadUrl.takeIf { latestState.value.authenticatedEntry }
             val webViewClient = DshWebViewClient(origin, entryUrl) { diagnosticCallbacks }
@@ -431,9 +449,10 @@ internal fun DshWebViewHost(
                 }
             }
         },
-        update = { view -> view.setBackgroundColor(backgroundColor) },
-        onRelease = { view -> dispose(view) }
-    )
+            update = { view -> view.setBackgroundColor(backgroundColor) },
+            onRelease = { view -> dispose(view) }
+        )
+    }
 
     LaunchedEffect(webViewHolder.value, state.loadId) {
         val view = webViewHolder.value ?: return@LaunchedEffect
@@ -464,16 +483,15 @@ internal fun DshWebViewHost(
 private fun DshJsDialogHost(dialogs: DshJsDialogController) {
     val request = dialogs.request ?: return
     var text by remember(request.id) { mutableStateOf(request.defaultValue.orEmpty()) }
+    val titleText = when (request.kind) {
+        DshJsDialogKind.ALERT -> stringResource(R.string.dsh_web_view_host_dialog_title_alert)
+        DshJsDialogKind.CONFIRM -> stringResource(R.string.dsh_web_view_host_dialog_title_confirm)
+        DshJsDialogKind.PROMPT -> stringResource(R.string.dsh_web_view_host_dialog_title_prompt)
+    }
     McaDialog(
         onDismissRequest = { dialogs.cancel() },
         title = {
-            Text(
-                when (request.kind) {
-                    DshJsDialogKind.ALERT -> "DSH 提示"
-                    DshJsDialogKind.CONFIRM -> "DSH 确认"
-                    DshJsDialogKind.PROMPT -> "DSH 输入"
-                }
-            )
+            Text(titleText)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -482,19 +500,27 @@ private fun DshJsDialogHost(dialogs: DshJsDialogController) {
                     McaTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("输入内容") },
+                        label = {
+                            Text(stringResource(R.string.dsh_web_view_host_dialog_prompt_label))
+                        },
                         singleLine = false
                     )
                 }
             }
         },
         confirmButton = {
-            McaButton(style = McaButtonStyle.Text, onClick = { dialogs.confirm(text) }) { Text("确定") }
+            McaButton(style = McaButtonStyle.Text, onClick = { dialogs.confirm(text) }) {
+                Text(stringResource(R.string.dsh_web_view_host_dialog_confirm))
+            }
         },
         dismissButton = if (request.kind == DshJsDialogKind.ALERT) {
             null
         } else {
-            { McaButton(style = McaButtonStyle.Text, onClick = { dialogs.cancel() }) { Text("取消") } }
+            {
+                McaButton(style = McaButtonStyle.Text, onClick = { dialogs.cancel() }) {
+                    Text(stringResource(R.string.dsh_web_view_host_dialog_cancel))
+                }
+            }
         }
     )
 }
