@@ -152,10 +152,19 @@ export function apply(ctx, config) {
   // Reading an unregistered service off a cordis context THROWS; doing it unguarded took the whole plugin down with it,
   // which is how twelve tools vanished from the roster. Lookup is now defensive and never fatal.
   let service = null;
+  // Acquired through the runtime injection API the official packages use, not by reading ctx.approval (which throws when the
+  // service is unregistered) and not by a static declaration (the object form silently prevented this plugin from mounting).
+  // Resolution may happen after apply() returns, so service is read again each time an approver is built.
   try {
-    const candidate = ctx ? ctx.approval : null;
-    if (candidate && typeof candidate.request === "function") service = candidate;
-  } catch {
+    if (ctx && typeof ctx.inject === "function") {
+      ctx.inject(["approval"], (scope) => {
+        const candidate = scope ? scope.approval : null;
+        if (candidate && typeof candidate.request === "function") service = candidate;
+        return () => { service = null; };
+      });
+    }
+  } catch (error) {
+    // Optional by contract: the gate reports approval-unavailable and refuses high-impact calls.
     service = null;
   }
 

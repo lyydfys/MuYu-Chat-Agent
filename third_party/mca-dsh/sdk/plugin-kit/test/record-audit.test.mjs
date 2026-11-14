@@ -89,7 +89,7 @@ test('the payload archive matches its recorded identity', { skip: !PRESENT }, ()
   const sha = createHash('sha256').update(readFileSync(PAYLOAD)).digest('hex');
   // Re-pinned for A2: the payload is now assembled from the official npm closure, with MCA's own tool packages and the
   // verified runtime/ tree inside it, instead of being extracted from the reference APK. Size and entry count move with it.
-  assert.equal(sha.slice(0, 8), 'd51cfec1', 'payload sha256 must match the pinned A2 archive');
+  assert.equal(sha.slice(0, 8), '932ea7a5', 'payload sha256 must match the pinned A2 archive');
   const lock = JSON.parse(readFileSync(LOCK, 'utf8'));
   assert.equal(lock.payloadSha256, sha, 'the lock must name the archive that is actually packaged');
   assert.equal(lock.payloadSize, statSync(PAYLOAD).size, 'the lock must agree with the archive size');

@@ -3,8 +3,8 @@
   "apkUrl": "npm:@deepseek-ai/dsh@0.2.2-rc.1",
   "apkSize": 0,
   "apkSha256": null,
-  "payloadSize": 289462016,
-  "payloadSha256": "d51cfec1f7fbd719a9ac5ed9ee4fd4f8d55b6260f029e99e5590a6a392a691b4",
+  "payloadSize": 289462232,
+  "payloadSha256": "932ea7a530bbf8a9b76bd588ed3f9430fd1af08d307c906487c9b23f6816667f",
   "kernelVersion": "0.2.2-rc.1",
   "kernelRevision": "npm-0.2.2-rc.1",
   "executables": [
