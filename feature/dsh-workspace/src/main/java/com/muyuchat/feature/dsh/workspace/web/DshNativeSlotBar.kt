@@ -93,9 +93,14 @@ object DshNativeSlotBridge {
     internal fun unquote(raw: String?): String? {
         val text = raw?.trim().orEmpty()
         if (text.isEmpty() || text == "null") return null
-        return runCatching {
+        val unwrapped = runCatching {
             org.json.JSONTokener(text).nextValue() as? String
         }.getOrNull()
+        // evaluateJavascript encodes a JS null result as the four characters "null" including quotes, which unwraps to the STRING
+        // "null" rather than to nothing. Handing that to the parser produced a SHAPE rejection on every probe - the payload was
+        // simply not there yet, not malformed.
+        if (unwrapped == null || unwrapped.isBlank() || unwrapped == "null") return null
+        return unwrapped
     }
 }
 
@@ -114,10 +119,19 @@ fun DshNativeSlotBar(
     val controller = remember { NativeSlotHostController() }
     var model by remember { mutableStateOf(controller.model()) }
 
+    // One diagnostic line, deliberately: two rounds were spent guessing whether this composable was even reached, and a screenshot
+    // cannot answer that. "composed" proves the call site; "published" proves the probe; "empty" proves the window ran out.
+    android.util.Log.i(
+        "McaNativeSlot",
+        "bar composed webView=" + (webView != null) + " refreshKey=" + (refreshKey != null)
+    )
+
     LaunchedEffect(webView, refreshKey) {
         DshNativeSlotBridge.probeUntilPublished(webView) { raw ->
             model = controller.applyPublished(raw)
+            android.util.Log.i("McaNativeSlot", "published items=" + model.items.size + " reason=" + model.reason)
         }
+        android.util.Log.i("McaNativeSlot", "probe finished items=" + model.items.size)
     }
 
     if (model.items.isEmpty()) return
