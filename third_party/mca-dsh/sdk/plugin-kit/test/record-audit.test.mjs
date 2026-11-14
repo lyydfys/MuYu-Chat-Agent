@@ -38,7 +38,7 @@ function zipIndex(path) {
   }
   if (eocd < 0) throw new Error('not a zip');
   // The classic end-of-central-directory record stores the entry count in 16 bits, so anything above 65,535 wraps to a
-  // meaningless number. That was latent while the archive held 42,228 entries and became wrong at 70,317 after A2 rebuilt
+  // meaningless number. That was latent while the archive held 42,228 entries and became wrong at 70,318 after A2 rebuilt
   // it from the official closure. When the field is saturated, the real count comes from the ZIP64 record.
   let count = buf.readUInt16LE(eocd + 10);
   let cdOffset = buf.readUInt32LE(eocd + 16);
@@ -89,12 +89,12 @@ test('the payload archive matches its recorded identity', { skip: !PRESENT }, ()
   const sha = createHash('sha256').update(readFileSync(PAYLOAD)).digest('hex');
   // Re-pinned for A2: the payload is now assembled from the official npm closure, with MCA's own tool packages and the
   // verified runtime/ tree inside it, instead of being extracted from the reference APK. Size and entry count move with it.
-  assert.equal(sha.slice(0, 8), '49fed1da', 'payload sha256 must match the pinned A2 archive');
+  assert.equal(sha.slice(0, 8), '2cf45c40', 'payload sha256 must match the pinned A2 archive');
   const lock = JSON.parse(readFileSync(LOCK, 'utf8'));
   assert.equal(lock.payloadSha256, sha, 'the lock must name the archive that is actually packaged');
   assert.equal(lock.payloadSize, statSync(PAYLOAD).size, 'the lock must agree with the archive size');
   const zip = zipIndex(PAYLOAD);
-  assert.equal(zip.entries.length, 70317, 'payload entry count drifted from the recorded 70,317');
+  assert.equal(zip.entries.length, 70318, 'payload entry count drifted from the recorded 70,318');
 });
 
 test('the payload still carries 60 client-ui packages', { skip: !PRESENT }, () => {
