@@ -473,6 +473,8 @@ window.__ModuleLoader__.load({
 	    }
 
 	    if (window.__mcaNativeSlotBridge === true) return;
+	    // A host page (or a test harness) may expose a window without event plumbing; the bridge is optional by design.
+	    if (typeof window.addEventListener !== 'function') return;
 	    window.__mcaNativeSlotBridge = true;
 	    window.addEventListener('mca-native-slot-callback', function (event) {
 	        var raw = event && event.detail ? event.detail : null;
