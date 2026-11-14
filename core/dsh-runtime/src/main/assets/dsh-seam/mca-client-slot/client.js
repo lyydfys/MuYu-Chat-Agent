@@ -460,28 +460,61 @@ window.__ModuleLoader__.load({
 	        || document.querySelector('textarea');
 	}
 
+	function shareInReadBack(target) {
+	    if (!target) return '';
+	    if (typeof target.value === 'string') return target.value;
+	    return target.innerText || target.textContent || '';
+	}
+
 	function shareInInsert(text) {
 	    var target = shareInTarget();
 	    if (target === null) return false;
 	    target.click();
 	    target.focus();
-	    var inserted = false;
+	    /* 把光标放到内容末尾再插入：execCommand 在选区不在可编辑元素内时会返回 true 而什么都不做，
+	     * 这正是上一版 ack 了但输入框仍然为空的原因。插入后一律回读校验，没落进去就算失败。 */
 	    try {
-	        inserted = document.execCommand('insertText', false, text);
-	    } catch (ignoredInsert) {
-	        inserted = false;
-	    }
-	    if (!inserted && 'value' in target) {
-	        target.value = (target.value || '') + text;
-	    }
+	        var range = document.createRange();
+	        range.selectNodeContents(target);
+	        range.collapse(false);
+	        var selection = window.getSelection();
+	        selection.removeAllRanges();
+	        selection.addRange(range);
+	    } catch (ignoredRange) { }
 	    try {
-	        target.dispatchEvent(new Event('input', { bubbles: true }));
-	    } catch (ignoredEvent) { }
-	    return true;
+	        document.execCommand('insertText', false, text);
+	    } catch (ignoredInsert) { }
+	    if (shareInReadBack(target).indexOf(text) >= 0) return true;
+	    // Fallback for plain inputs/textareas: drive the native setter so the framework's own change tracking sees it.
+	    try {
+	        var prototype = target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+	        var setter = Object.getOwnPropertyDescriptor(prototype, 'value');
+	        if (setter && setter.set) {
+	            setter.set.call(target, (target.value || '') + text);
+	            target.dispatchEvent(new Event('input', { bubbles: true }));
+	        }
+	    } catch (ignoredSetter) { }
+	    return shareInReadBack(target).indexOf(text) >= 0;
 	}
 
 	function installShareIn() {
 	    if (typeof window === 'undefined') return;
+	    /* 页面主动取件：原生只负责提醒，文字留到真正插进输入框之后再 ack。
+	     * 这样登录页/空白页不会把分享吞掉——它们插不进去，就不 ack。 */
+	    if (typeof window.__mcaFlushShare !== 'function') {
+	        window.__mcaFlushShare = function () {
+	            try {
+	                if (!window.__McaShare || typeof window.__McaShare.peek !== 'function') return false;
+	                var text = window.__McaShare.peek();
+	                if (!text || text.length === 0) return false;
+	                if (!shareInInsert(text)) return false;
+	                window.__McaShare.ack();
+	                return true;
+	            } catch (ignoredFlush) {
+	                return false;
+	            }
+	        };
+	    }
 	    if (typeof window.__mcaShareIntoDsh !== 'function') {
 	        window.__mcaShareIntoDsh = function (text) {
 	            if (typeof text !== 'string' || text.length === 0) return false;

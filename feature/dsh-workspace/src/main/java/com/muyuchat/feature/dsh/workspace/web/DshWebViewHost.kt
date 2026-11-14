@@ -232,22 +232,23 @@ internal fun DshWebViewHost(
             }
 
             /**
-             * 把「分享到 MCA」的文字交给页面。
+             * Nudges the page to pull a shared text.
              *
-             * 放在 onPageFinished 之后：早于页面就绪时 __mcaShareIntoDsh 还不存在，注入会被静默丢弃。取件是消费式的，
-             * 所以一次分享只会被填一次，转屏或重新加载都不会重复输入。
+             * The device log showed why pushing does not work: this callback fires for the authentication/blank document too, and anything
+             * written into that page disappears with the navigation that follows. So native only asks the page to flush - the inbox itself is
+             * read through [McaShareInterface], which shows the text without clearing it, and the page acknowledges only after the text is
+             * actually in the composer. A document that cannot place it leaves the share intact for the next one.
              */
             private fun deliverSharedText() {
-                val shared = DshShareInbox.consume() ?: return
+                if (!DshShareInbox.hasPending()) {
+                    android.util.Log.i("McaShare", "deliver: nothing pending")
+                    return
+                }
                 val target = webViewHolder.value ?: return
-                val quoted = org.json.JSONObject.quote(shared)
+                android.util.Log.i("McaShare", "deliver: nudging page")
                 runCatching {
-                    // Seed the pending slot first. The bundle that defines __mcaShareIntoDsh loads after onPageFinished, so calling the
-                    // function here would be a silent no-op with the text already consumed - which is exactly what the first device run did.
                     target.evaluateJavascript(
-                        "(function(){ window.__mcaPendingShare = " + quoted + ";" +
-                            " try { if (window.__mcaShareIntoDsh && window.__mcaShareIntoDsh(window.__mcaPendingShare))" +
-                            " window.__mcaPendingShare = null; } catch (ignored) {} })()",
+                        "(function(){ try { window.__mcaFlushShare && window.__mcaFlushShare(); } catch (ignored) {} })()",
                         null
                     )
                 }
@@ -469,6 +470,8 @@ internal fun DshWebViewHost(
                         DshApprovalBridge.INTERFACE_NAME
                     )
                 }
+                // Share inbox, pulled by the page: the first document is the auth page, so pushing text into it loses the share.
+                runCatching { view.addJavascriptInterface(McaShareInterface(), "__McaShare") }
                 DshApprovalBridge.attach(view)
                 if (accountReplyActive) {
                     // One bridge, two string parameters, no other capability. The callback arrives on

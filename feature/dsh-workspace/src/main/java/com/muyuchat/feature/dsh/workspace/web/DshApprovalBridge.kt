@@ -111,6 +111,18 @@ class McaApprovalInterface(
     }
 }
 
+/** The share inbox as the page sees it: read without clearing, and clear only after the text landed. */
+class McaShareInterface {
+
+    @JavascriptInterface
+    fun peek(): String = DshShareInbox.peek() ?: ""
+
+    @JavascriptInterface
+    fun ack() {
+        DshShareInbox.consume()
+    }
+}
+
 /** Posts and clears the single approval notification. */
 class DshApprovalNotifier(private val context: Context) {
 

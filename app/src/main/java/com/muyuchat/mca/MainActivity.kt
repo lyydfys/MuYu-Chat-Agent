@@ -241,6 +241,7 @@ class MainActivity : ComponentActivity() {
     private fun openSharedTextIfRequested(intent: Intent?) {
         if (intent == null || intent.action != Intent.ACTION_SEND) return
         val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+        android.util.Log.i("McaShare", "intent SEND action=" + intent.action + " hasText=" + (shared != null) + " len=" + (shared?.length ?: -1))
         // Consume the action so a configuration change cannot deliver the same share twice.
         intent.action = null
         DshShareInbox.offer(shared)
