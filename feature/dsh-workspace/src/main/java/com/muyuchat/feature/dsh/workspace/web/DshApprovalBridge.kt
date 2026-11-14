@@ -62,6 +62,35 @@ object DshApprovalBridge {
         if (webView === view) webView = null
     }
 
+    /**
+     * 用输入法的提交通道往 WebView 的焦点编辑器写字。
+     *
+     * DSH 的输入框是 contenteditable 编辑器：execCommand、合成事件、ACTION_SET_TEXT 都会"成功"但什么也不写。
+     * InputConnection.commitText 是真实键盘走的那条路，也是编辑器唯一还没被喂过的管道。
+     * 这里只负责提交，是否真的写进去由页面回读校验（页面读 DOM 比这里可靠）。
+     */
+    /** The live view, for callers that must dispatch input at the system level. */
+    fun currentView(): WebView? = webView
+
+    fun commitText(text: String): Boolean {
+        val target = webView ?: return false
+        if (text.isEmpty()) return false
+        return runCatching {
+            // 页面里的 el.focus() 只给 DOM 焦点；onCreateInputConnection 需要 WebView 在视图层也有焦点，否则返回 null。
+            val view = target.rootView
+            if (view != null && !target.hasWindowFocus()) view.requestFocus()
+            target.requestFocus()
+            val connection = target.onCreateInputConnection(android.view.inputmethod.EditorInfo()) ?: run {
+                android.util.Log.i("McaShare", "commitText: no input connection")
+                return false
+            }
+            val committed = connection.commitText(text, 1)
+            connection.finishComposingText()
+            android.util.Log.i("McaShare", "commitText: committed=" + committed + " len=" + text.length)
+            committed
+        }.getOrDefault(false)
+    }
+
     /** Clicks the page's own button for [decision]; anything else is ignored rather than guessed. */
     fun resolve(decision: String) {
         val target = webView ?: return
@@ -128,6 +157,50 @@ class McaShareInterface {
      * 页面先聚焦输入框再调这里。DSH 的编辑器忽略 execCommand 与合成事件（真机实测：返回 true 但内容为空），
      * 所以唯一的可行路径是 ACTION_SET_TEXT。写入成功才 ack，失败则把文字留在收件箱里等下一次。
      */
+    /**
+     * 先模拟一次真实触摸落到输入框上，再走输入法通道。
+     *
+     * 真机实测：仅靠页面 focus() 时 WebView 没有输入连接（onCreateInputConnection 返回 null），
+     * 因为系统层的输入焦点来自真实触摸。所以这里按页面给出的控件矩形派发一次 down/up，
+     * 等输入连接建立后再 commitText；结果仍由页面回读 DOM 确认。
+     */
+    @JavascriptInterface
+    fun tapAndCommit(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        val text = DshShareInbox.peek() ?: return false
+        if (text.isEmpty()) return false
+        val view = DshApprovalBridge.currentView() ?: return false
+        val density = view.resources.displayMetrics.density
+        val x = ((left + right) / 2f) * density
+        val y = ((top + bottom) / 2f) * density
+        val now = android.os.SystemClock.uptimeMillis()
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        return runCatching {
+            view.requestFocus()
+            handler.post {
+                val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, x, y, 0)
+                val up = android.view.MotionEvent.obtain(now, now + 40, android.view.MotionEvent.ACTION_UP, x, y, 0)
+                view.dispatchTouchEvent(down)
+                view.dispatchTouchEvent(up)
+                down.recycle()
+                up.recycle()
+                handler.postDelayed({
+                    val committed = DshApprovalBridge.commitText(text)
+                    android.util.Log.i("McaShare", "tapAndCommit: committed=" + committed)
+                    if (committed) DshShareInbox.consume()
+                }, 180)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /** 输入法通道；页面随后回读确认，成功才 ack。 */
+    @JavascriptInterface
+    fun commitText(): Boolean {
+        val text = DshShareInbox.peek() ?: return false
+        if (text.isEmpty()) return false
+        return runCatching { DshApprovalBridge.commitText(text) }.getOrDefault(false)
+    }
+
     @JavascriptInterface
     fun typeIntoComposer(): Boolean {
         val text = DshShareInbox.peek() ?: return false

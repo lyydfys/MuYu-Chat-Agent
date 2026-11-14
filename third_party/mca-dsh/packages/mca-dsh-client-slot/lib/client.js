@@ -517,6 +517,29 @@ window.__ModuleLoader__.load({
 	                if (!text || text.length === 0) return false;
 	                // 先让页面聚焦输入框，再交给无障碍通道写入：编辑器忽略合成事件，但接受真实的 ACTION_SET_TEXT。
 	                shareInFocus();
+	                // 输入法通道优先：编辑器只认真实输入管线。提交后回读校验，写进去才算成功。
+	                var composer = shareInTarget();
+	                if (composer !== null && typeof window.__McaShare.tapAndCommit === 'function') {
+	                    var box = composer.getBoundingClientRect();
+	                    try { window.__McaShare.tapAndCommit(box.left, box.top, box.right, box.bottom); } catch (ignoredTap) { }
+	                    /* 触摸 + 输入法提交是异步的：给系统 600ms 建立输入连接并写入，然后回读确认。
+	                     * 确认成功才 ack；否则文字留在收件箱里，下次页面就绪再试。 */
+	                    window.setTimeout(function () {
+	                        try {
+	                            if (shareInReadBack(shareInTarget()).indexOf(text) >= 0) {
+	                                window.__McaShare.ack();
+	                            }
+	                        } catch (ignoredConfirm) { }
+	                    }, 600);
+	                    return true;
+	                }
+	                if (typeof window.__McaShare.commitText === 'function') {
+	                    try { window.__McaShare.commitText(); } catch (ignoredCommit) { }
+	                    if (shareInReadBack(shareInTarget()).indexOf(text) >= 0) {
+	                        window.__McaShare.ack();
+	                        return true;
+	                    }
+	                }
 	                if (typeof window.__McaShare.typeIntoComposer === 'function' && window.__McaShare.typeIntoComposer()) {
 	                    return true;
 	                }
