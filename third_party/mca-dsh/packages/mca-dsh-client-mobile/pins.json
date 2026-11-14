@@ -16,8 +16,8 @@
   "assets": [
     {
       "path": "dsh-seam/mca-mobile/mobile.js",
-      "sha256": "b71a2b9a2ad9c29356a08216079bcdd2ba6d58f0ed17e6bcdc1c2f0845681f37",
-      "size": 40729
+      "sha256": "31a7ac6f3812ce93818793ea22e2dc71e23659e53c923a79848f219edf25b48c",
+      "size": 40363
     },
     {
       "path": "dsh-seam/mca-mobile/mobile.css",

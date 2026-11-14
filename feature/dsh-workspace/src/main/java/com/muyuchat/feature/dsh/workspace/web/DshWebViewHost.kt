@@ -388,15 +388,8 @@ internal fun DshWebViewHost(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Native slots (M09). Renders nothing unless the page published a declaration, so a workspace with no native
-        // contributions looks exactly as it did before.
-        DshNativeSlotBar(
-            webView = webViewHolder.value,
-            refreshKey = latestState.value.loadUrl
-        )
-        AndroidView(
-            modifier = Modifier.weight(1f).fillMaxSize(),
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
             factory = { viewContext ->
             val origin = latestState.value.origin
             val entryUrl = latestState.value.loadUrl.takeIf { latestState.value.authenticatedEntry }
@@ -449,10 +442,9 @@ internal fun DshWebViewHost(
                 }
             }
         },
-            update = { view -> view.setBackgroundColor(backgroundColor) },
-            onRelease = { view -> dispose(view) }
-        )
-    }
+        update = { view -> view.setBackgroundColor(backgroundColor) },
+        onRelease = { view -> dispose(view) }
+    )
 
     LaunchedEffect(webViewHolder.value, state.loadId) {
         val view = webViewHolder.value ?: return@LaunchedEffect

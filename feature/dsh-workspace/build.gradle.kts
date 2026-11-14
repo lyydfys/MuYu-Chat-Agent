@@ -50,8 +50,6 @@ composeCompiler {
 // app composition root. It must never construct the Node host or a second runtime.
 dependencies {
     implementation(project(":core:dsh-contract"))
-    // Native slot contract + host controller (M09); the module owns no Android UI of its own.
-    implementation(project(":core:dsh-runtime"))
     implementation(project(":core:designsystem"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

@@ -54,9 +54,7 @@ window.__ModuleLoader__.load({
 		            ? value.actions
 		            : (value.surfaces !== null && typeof value.surfaces === 'object' ? value.surfaces : null);
 		        if (actions === null) return null;
-		        // nativeSlots travels with the table: readTable used to rebuild a three-field copy, so a declared slot was dropped here
-        // before anything could see it.
-        return { actions, strip: value.strip, panels: value.panels, nativeSlots: value.nativeSlots };
+		        return { actions, strip: value.strip, panels: value.panels };
 		    } catch (error) {
 		        return null;
 		    }
@@ -103,7 +101,6 @@ window.__ModuleLoader__.load({
 		    const table = readTable(typeof window === 'undefined' ? {} : window);
 	    installShareAction();
 	    registerWallpaperSetting(ctx);
-	    installNativeSlotBridge(table);
 		    const warned = [];
 
 		    function warn(message) {
@@ -380,124 +377,6 @@ window.__ModuleLoader__.load({
 	    } catch (error) {
 	        warn('registering the wallpaper setting failed: ' + String(error?.message ?? error));
 	    }
-	}
-
-	/* Native slot bridge (M09).
-	 *
-	 * The official kernel has no native-slot concept, so both halves implement the contract in _shared/native-slot.mjs. The rules are
-	 * inlined here because this bundle is copied into the profile as ONE file - a cross-package import would resolve to nothing there,
-	 * which is exactly how the accessibility package unmounted and lost twelve tools. `test/native-slot-parity.test.mjs` keeps the two
-	 * copies agreeing.
-	 */
-	var NATIVE_SLOT_VERSION = 1;
-	var NATIVE_SLOT_LIMITS = { maxSlots: 16, maxIdChars: 64, maxTitleChars: 64, maxPayloadBytes: 8192 };
-	var NATIVE_SLOT_ID = /^[a-z][a-z0-9-]*$/;
-
-	/** Module-scope logger: `warn` belongs to apply() and is not visible here. */
-	function nativeSlotWarn(message) {
-	    try {
-	        if (typeof console !== 'undefined' && console.warn) console.warn('[mca-native-slot] ' + message);
-	    } catch (ignoredWarn) { /* logging is optional */ }
-	}
-
-	function nativeSlotFail(code, detail) {
-	    var error = new Error(code + (detail ? ': ' + detail : ''));
-	    error.code = code;
-	    return error;
-	}
-
-	function normaliseNativeSlot(input) {
-	    if (input === null || typeof input !== 'object') throw nativeSlotFail('SLOT_SHAPE', 'not an object');
-	    var id = typeof input.id === 'string' ? input.id.trim() : '';
-	    if (!NATIVE_SLOT_ID.test(id)) throw nativeSlotFail('SLOT_ID', JSON.stringify(id).slice(0, 80));
-	    if (id.length > NATIVE_SLOT_LIMITS.maxIdChars) throw nativeSlotFail('SLOT_ID_TOO_LONG', String(id.length));
-	    var title = typeof input.title === 'string' ? input.title.trim() : '';
-	    if (title.length === 0) throw nativeSlotFail('SLOT_TITLE', 'empty');
-	    if (title.length > NATIVE_SLOT_LIMITS.maxTitleChars) throw nativeSlotFail('SLOT_TITLE_TOO_LONG', String(title.length));
-	    var surface = typeof input.surface === 'string' ? input.surface.trim() : '';
-	    if (surface.length === 0) throw nativeSlotFail('SLOT_SURFACE', 'empty');
-	    var order = Number.isInteger(input.order) ? input.order : 0;
-	    return { v: NATIVE_SLOT_VERSION, id: id, title: title, surface: surface, order: order };
-	}
-
-	function normaliseNativeSlots(input) {
-	    if (!Array.isArray(input)) throw nativeSlotFail('SLOTS_SHAPE', 'not an array');
-	    if (input.length > NATIVE_SLOT_LIMITS.maxSlots) throw nativeSlotFail('SLOTS_TOO_MANY', String(input.length));
-	    var seen = {};
-	    var slots = [];
-	    for (var i = 0; i < input.length; i += 1) {
-	        var slot = normaliseNativeSlot(input[i]);
-	        if (seen[slot.id]) throw nativeSlotFail('SLOT_DUPLICATE', slot.id);
-	        seen[slot.id] = true;
-	        slots.push(slot);
-	    }
-	    slots.sort(function (a, b) { return (a.order - b.order) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0); });
-	    return slots;
-	}
-
-	function serialiseNativeSlots(slots) {
-	    var canonical = normaliseNativeSlots(slots);
-	    return JSON.stringify({
-	        v: NATIVE_SLOT_VERSION,
-	        slots: canonical.map(function (slot) {
-	            return { id: slot.id, title: slot.title, surface: slot.surface, order: slot.order };
-	        })
-	    });
-	}
-
-	function normaliseNativeCallback(input) {
-	    if (input === null || typeof input !== 'object') throw nativeSlotFail('CALLBACK_SHAPE', 'not an object');
-	    var id = typeof input.id === 'string' ? input.id.trim() : '';
-	    if (!NATIVE_SLOT_ID.test(id)) throw nativeSlotFail('CALLBACK_ID', JSON.stringify(id).slice(0, 80));
-	    var action = typeof input.action === 'string' ? input.action.trim() : '';
-	    if (action !== 'activate') throw nativeSlotFail('CALLBACK_ACTION', action.slice(0, 32) || 'empty');
-	    var payload = null;
-	    if (input.payload !== undefined) {
-	        if (input.payload === null || typeof input.payload !== 'object') throw nativeSlotFail('CALLBACK_PAYLOAD', 'not an object');
-	        var encoded = JSON.stringify(input.payload);
-	        if (encoded.length > NATIVE_SLOT_LIMITS.maxPayloadBytes) throw nativeSlotFail('CALLBACK_PAYLOAD_TOO_LARGE', String(encoded.length));
-	        payload = input.payload;
-	    }
-	    return { v: NATIVE_SLOT_VERSION, id: id, action: action, payload: payload };
-	}
-
-	/**
-	 * Publishes the declared native slots and installs the callback listener. Idempotent and never fatal: a broken declaration must not
-	 * take the slot bundle down with it, so failures are reported once through console.warn.
-	 */
-	function installNativeSlotBridge(table) {
-	    if (typeof window === 'undefined') return;
-	    try {
-	        var declared = table && table.nativeSlots;
-	        if (Array.isArray(declared) && declared.length > 0) {
-	            var canonical = normaliseNativeSlots(declared);
-	            window.__MCA_NATIVE_SLOTS__ = { v: NATIVE_SLOT_VERSION, slots: canonical };
-	            var serialised = serialiseNativeSlots(canonical);
-	            try {
-	                window.dispatchEvent(new CustomEvent('mca-native-slots', { detail: { serialised: serialised } }));
-	            } catch (ignoredDispatch) { /* no listener is not an error */ }
-	        }
-	    } catch (error) {
-	        nativeSlotWarn('declarations rejected: ' + String(error && error.message));
-	    }
-
-	    if (window.__mcaNativeSlotBridge === true) return;
-	    // A host page (or a test harness) may expose a window without event plumbing; the bridge is optional by design.
-	    if (typeof window.addEventListener !== 'function') return;
-	    window.__mcaNativeSlotBridge = true;
-	    window.addEventListener('mca-native-slot-callback', function (event) {
-	        var raw = event && event.detail ? event.detail : null;
-	        var accepted;
-	        try {
-	            accepted = normaliseNativeCallback(raw);
-	        } catch (error) {
-	            nativeSlotWarn('callback rejected: ' + String(error && error.message));
-	            return;
-	        }
-	        try {
-	            window.dispatchEvent(new CustomEvent('mca-native-slot-activate', { detail: accepted }));
-	        } catch (ignoredActivate) { /* a listener must never break the bridge */ }
-	    });
 	}
 
 	function installShareAction() {
