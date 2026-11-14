@@ -1,27 +1,23 @@
---- a/@deepseek-ai/dsh-tool-fs-search/lib/index.js
-+++ b/@deepseek-ai/dsh-tool-fs-search/lib/index.js
-@@ -122,8 +122,23 @@
+index bd8c7667..484e4100 100644
+--- a/@deepseek-ai/dsh-util-ripgrep/lib/index.js
++++ b/@deepseek-ai/dsh-util-ripgrep/lib/index.js
+@@ -14,8 +14,18 @@ function resolveRgPath() {
  		const executable = parse(process.execPath);
  		const executableSidecar = process.platform === "win32" ? join(executable.dir, `${executable.name}-rg.exe`) : `${process.execPath}-rg`;
  		if ("pkg" in process && existsSync(executableSidecar)) return executableSidecar;
 -		const dependency = (await import("@vscode/ripgrep")).rgPath;
 -		return process.versions.electron === void 0 ? dependency : dependency.replace(/\.asar(?=[\\/])/u, ".asar.unpacked");
-+		/*
-+		 * Android 适配：payload 在 <runtime>/bin/rg 里随 node 一起带了一个 rg binary
-+		 * （build.sh 的复制行 + MainActivity.setExecutables 每次启动 chmod +x）。
-+		 * 而 @vscode/ripgrep 只发布 darwin/linux-gnu/win32 平台包，**没有 android 产物**，
-+		 * 直接 import 在端上必然失败 —— 后果是 grep/glob 工具全部不可用（历史上反复出现过）。
-+		 * 所以 Android 优先用自带那个。
-+		 */
++		// MCA Android: the payload ships `rg` next to the node executable (build copy + setExecutables chmod).
++		// Prefer it, and only fall back to the published package when it is absent.
 +		const bundled = join(executable.dir, process.platform === "win32" ? "rg.exe" : "rg");
 +		if (process.platform === "android" && existsSync(bundled)) return bundled;
 +		try {
 +			const dependency = (await import("@vscode/ripgrep")).rgPath;
 +			return process.versions.electron === void 0 ? dependency : dependency.replace(/\.asar(?=[\\/])/u, ".asar.unpacked");
 +		} catch (cause) {
-+			/* 平台包缺失时的兵底：只要旁边有自带 rg 就用它，实在没有才报错。 */
++			// A platform package that publishes nothing would otherwise fail the whole search tool.
 +			if (existsSync(bundled)) return bundled;
-+			throw new Error(`ripgrep is unavailable: @vscode/ripgrep publishes no package for ${process.platform}/${process.arch}, and no bundled rg was found next to the node runtime`, { cause });
++			throw new Error(`ripgrep is unavailable: @vscode/ripgrep publishes no package for ${process.platform}`);
 +		}
  	});
  	return rgPathPromise;

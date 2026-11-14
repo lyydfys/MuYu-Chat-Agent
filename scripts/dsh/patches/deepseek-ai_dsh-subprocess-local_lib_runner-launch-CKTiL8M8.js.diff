@@ -1,14 +1,13 @@
---- a/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-B2zsQ1Dz.js
-+++ b/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-B2zsQ1Dz.js
-@@ -667,7 +667,11 @@
+index 1367dc47..46d26c60 100644
+--- a/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-CKTiL8M8.js
++++ b/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-CKTiL8M8.js
+@@ -675,7 +675,9 @@ var MacProcessInspector = class extends PosixProcessInspector {
  * @returns Platform process inspector.
  */
  function createProcessInspector(platform = process.platform, arch = process.arch, internals = DEFAULT_INTERNALS) {
 -	if (platform === "linux") return new LinuxProcessInspector(arch, internals);
-+	// Android 适配（本项目）：android 就是 Linux ——
-+	// /proc 可用、arm64 syscall 表也在（SYSCALLS.arm64）。上游只认 linux/darwin/win32，
-+	// 于是终端页一建就抛 "terminal inspection is unsupported on platform android"
-+	// （真机实测：shell 已经解析成功、就差这一步）。按 Linux 处理即可。
++	// MCA Android: android IS Linux here - /proc is available and the arm64 syscall table ships in the payload, so the Linux
++	// inspector works (measured on device: the shell half already parsed; only this branch was missing).
 +	if (platform === "linux" || platform === "android") return new LinuxProcessInspector(arch, internals);
  	if (platform === "darwin") return new MacProcessInspector(internals);
  	if (platform === "win32") return createWindowsProcessInspector();
