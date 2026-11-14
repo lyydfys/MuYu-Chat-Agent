@@ -61,20 +61,41 @@ class McaApprovalWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /**
+         * What the card should say, decided without touching Android.
+         *
+         * Rendering a RemoteViews cannot be exercised on the JVM without Robolectric, but the decision that matters - does this card ask a
+         * question or is it idle - is a pure mapping, and a wrong answer there is what would put an inert 允许 on somebody's home screen.
+         */
+        internal fun card(
+            pendingDetail: String?,
+            idleTitle: String,
+            idleDetail: String
+        ): Triple<String, String, Boolean> {
+            val detail = pendingDetail?.trim()
+            val pending = !detail.isNullOrEmpty()
+            return Triple(
+                if (pending) idTitle else idleTitle,
+                if (pending) detail!! else idleDetail,
+                pending
+            )
+        }
+
+        /** Shown while something is waiting; kept separate so the pending and idle branches cannot drift. */
+        internal const val idTitle = "DSH 审批"
+
         private fun render(context: Context): RemoteViews {
-            val detail = runCatching {
+            val stored = runCatching {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DETAIL, null)
             }.getOrNull()
+            val (title, detail, pending) = card(
+                stored,
+                context.getString(R.string.mca_approval_widget_idle_title),
+                context.getString(R.string.mca_approval_widget_idle_detail)
+            )
             val views = RemoteViews(context.packageName, R.layout.mca_approval_widget)
-            val pending = !detail.isNullOrBlank()
-            views.setTextViewText(
-                R.id.mca_widget_title,
-                context.getString(if (pending) R.string.mca_approval_widget_name else R.string.mca_approval_widget_idle_title)
-            )
-            views.setTextViewText(
-                R.id.mca_widget_detail,
-                if (pending) detail else context.getString(R.string.mca_approval_widget_idle_detail)
-            )
+            views.setTextViewText(R.id.mca_widget_title, title)
+            views.setTextViewText(R.id.mca_widget_detail, detail)
             val visibility = if (pending) View.VISIBLE else View.GONE
             views.setViewVisibility(R.id.mca_widget_actions, visibility)
             if (pending) {

@@ -12,6 +12,7 @@
         <!-- Home screen approval card. This device's shade does not draw notification actions, so the one-tap answer lives here instead. -->
         <receiver
             android:name=".web.McaApprovalWidgetProvider"
+            android:label="@string/mca_approval_widget_name"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
