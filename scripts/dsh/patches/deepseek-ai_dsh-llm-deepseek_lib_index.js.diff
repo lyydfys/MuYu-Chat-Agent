@@ -1,15 +1,16 @@
+index a9cc486f..6ff759cd 100644
 --- a/@deepseek-ai/dsh-llm-deepseek/lib/index.js
 +++ b/@deepseek-ai/dsh-llm-deepseek/lib/index.js
-@@ -3,7 +3,7 @@
+@@ -4,7 +4,7 @@ import z from "@deepseek-ai/schemastery";
+ import { isVolatile } from "@deepseek-ai/cosmokit";
  import { assertNever, deepEqualJson } from "@deepseek-ai/dsh-util-values";
- import { APP_IDENTITY, IMAGE_OFFLOAD_REQUIRED_CODE, LlmAdapter, LlmError, ProviderRequestId, ReasoningEffortId, RetryPolicySchema, ToolCallId, attributionHeaders, contentHasImage, errorChain, isContextWindowExceededError, isQuotaExceededError, offloadedImageText, projectOffloadedImages, requestImageHandleText, requiredImageOffload, resolveImageAttachmentAccess, resolveRetryPolicy, textOnlyImageText } from "@deepseek-ai/dsh-llm";
  import { MAX_TIMER_DELAY_MS, deadline, idleWatchdog, timeoutOf } from "@deepseek-ai/dsh-timeout";
 -import { ImageVariantId, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
 +import { ImageVariantId, isAttachmentError, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
  import { createHash } from "node:crypto";
  import { mkdir, readFile } from "node:fs/promises";
  import { dirname, join } from "node:path";
-@@ -2166,7 +2166,15 @@
+@@ -2216,7 +2216,15 @@ var DeepSeekAdapter = class extends LlmAdapter {
  				if (timeoutOf(watchdog.signal, "MESSAGES_IDLE") !== void 0) throw new LlmError("DeepSeek Messages stream idle timeout", "TIMEOUT", { cause: error });
  				if (options.signal?.aborted) throw new LlmError("DeepSeek Messages request aborted", "ABORTED", { cause: error });
  				if (error instanceof LlmError) throw error;

@@ -1,17 +1,18 @@
+index 6f5dfcc2..d098752c 100644
 --- a/@deepseek-ai/dsh-subprocess-local/lib/index.js
 +++ b/@deepseek-ai/dsh-subprocess-local/lib/index.js
 @@ -1,6 +1,6 @@
- import { C as bindManagedProcess, D as createProcessInspector, E as validateSubprocessSpec, O as controlPipe, S as loadLinuxExecve, T as spawnSubprocess, _ as parseWindowsRunnerResult, c as runnerStdio, d as cleanupLinuxLaunchFiles, l as spawnRunnerInvocation, m as deserializeRunnerError, n as WINDOWS_RUNNER_SELECTION, o as runnerEnvironment, p as createLinuxLaunchFiles, s as runnerInvocationAvailable, u as targetEnvironment, w as childEnv, y as readLinuxStartupError } from "./runner-launch-B2zsQ1Dz.js";
+ import { C as bindManagedProcess, D as createProcessInspector, E as validateSubprocessSpec, O as controlPipe, S as loadLinuxExecve, T as spawnSubprocess, _ as parseWindowsRunnerResult, c as runnerStdio, d as cleanupLinuxLaunchFiles, l as spawnRunnerInvocation, m as deserializeRunnerError, n as WINDOWS_RUNNER_SELECTION, o as runnerEnvironment, p as createLinuxLaunchFiles, s as runnerInvocationAvailable, u as targetEnvironment, w as childEnv, y as readLinuxStartupError } from "./runner-launch-CKTiL8M8.js";
  import { logSpillFailure, prepareManagedProcessBinding } from "./output.js";
 -import { closeSync, constants, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 +import { closeSync, constants, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
  import { access, stat } from "node:fs/promises";
  import { constants as constants$1, devNull, tmpdir, userInfo } from "node:os";
  import { basename, delimiter, extname, isAbsolute, join, resolve } from "node:path";
-@@ -905,6 +905,274 @@
- 	if (number === void 0 || number === 0) return null;
+@@ -912,6 +912,274 @@ function signalName(number) {
  	for (const [name, value] of Object.entries(constants$1.signals)) if (value === number) return name;
  	return null;
+ }
 +}
 +function signalNumberCompat(name) {
 +	if (name === void 0 || name === null || name === "") return void 0;
@@ -280,16 +281,16 @@
 +		console.log("[pty] 无可用伪终端（" + String(ptyFailureReason) + "），改用管道 + JS 行规程：" + file);
 +	}
 +	return spawnWithPipes(file, args, options);
- }
  /**
  * A local terminal whose native managed range or fallback process-session
-@@ -1653,7 +1921,9 @@
+ * ownership stays below the PTY backend.
+@@ -1667,7 +1935,9 @@ var LocalSubprocessRuntime = class extends SubprocessRuntime {
  				options.cwd = scope.cwd;
  				options.env = scope.env;
  			}
--			terminal = requireNodePty().spawn(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);
-+			// ⚠ 本项目补丁：原来这里是 requireNodePty().spawn(...) —— 那行在 Android 上必然报
-+			// 「Cannot find module 'node-pty'」（payload 不带原生模块）。改用上面的管道实现。
+-			terminal = loadNodePty().spawn(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);
++			// MCA Android: node-pty is a native module and the payload ships none, so the packaging would fail here with
++			// "Cannot find module 'node-pty'". The pipe-based implementation above is used instead.
 +			terminal = spawnPtyCompat(scope?.command ?? file, scope?.args ?? [...launch.argv.slice(1)], options);
  		} catch (error) {
  			scope?.cleanup();
