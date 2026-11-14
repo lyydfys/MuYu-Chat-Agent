@@ -68,7 +68,7 @@ test('a well-formed manifest exits 0 and reports ok', () => {
   const r = run(dir);
   assert.equal(r.code, 0, 'expected exit 0, got ' + r.code + ': ' + r.out);
   assert.match(r.out, /: ok/);
-  assert.match(r.out, /92 surfaces in the v1 vocabulary/);
+  assert.match(r.out, /91 surfaces in the v1 vocabulary/);
 });
 
 test('an explicit target with no mcaDsh exits 1 and names the field', () => {

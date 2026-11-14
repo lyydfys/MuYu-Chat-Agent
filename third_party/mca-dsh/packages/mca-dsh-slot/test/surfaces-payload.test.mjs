@@ -101,7 +101,7 @@ function registeredNames(payloadPath) {
     const bytes = readZipEntry(payloadPath, entry);
     if (!bytes) continue;
     const text = bytes.toString('utf8');
-    const re = /slots\.register\(\s*\{[^}]{0,400}?name:\s*["']([^"']+)["']/g;
+    const re = /slots\.register\(\s*\{[^}]{0,400}?name:\s*["'`]([^"'`]+)["'`]/g;
     let m;
     while ((m = re.exec(text)) !== null) out.add(m[1]);
   }

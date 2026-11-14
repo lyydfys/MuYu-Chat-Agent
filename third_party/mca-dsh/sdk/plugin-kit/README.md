@@ -61,11 +61,11 @@ Mca 自有的 DSH 插件开发约定。本协议为 MCA 独立实现，语义参
 
 ## 3. 可用 surface（一一实测，不是推测）
 
-以下 92 个键是从当前载荷 `0.2.2-rc.1` 的官方客户端产物里实测出来的：
+以下 91 个键是从当前载荷 `0.2.2-rc.3` 的官方客户端产物里实测出来的：
 `dshroot/lib/node_modules/@deepseek-ai/dsh-client-ui-*/lib/client.js` 中所有
 `ctx.slots.register({ name: ... })` 的 `name` 值。列表外的键返回 `unknown-surface`，整桶丢弃。
 
-> 计数从 81 修正为 92：对全载荷重扫 `slots.register({ name })` 后发现 11 个键被遗漏
+> 计数从 81 修正为 92（rc.1），再按 rc.3 重测为 91：新增 7 个键、移除 8 个；对全载荷重扫 `slots.register({ name })` 后发现 11 个键被遗漏
 > （`conversation.approval.detail`、`conversation.chat.flow`、`conversation.composer.bar`、
 > `conversation.composer.dock`、`conversation.header`、`conversation.hero.agentPreset`、
 > `conversation.input.model`、`conversation.session`、`conversation.session.header`、

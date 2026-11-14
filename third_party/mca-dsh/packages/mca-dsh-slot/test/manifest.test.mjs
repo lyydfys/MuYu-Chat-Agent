@@ -49,7 +49,7 @@ test('LIMITS is frozen and carries the documented budgets', () => {
 test('SURFACES is a non-empty frozen list of dotted keys', () => {
   assert.ok(Array.isArray(SURFACES) && Object.isFrozen(SURFACES), 'SURFACES must be a frozen array');
   assert.ok(SURFACES.length > 0, 'SURFACES must not be empty');
-  // Measured: 92 keys, and several are bare names ('main', 'root', 'sidebar', 'rightbar',
+  // Measured: 91 keys, and several are bare names ('main', 'root', 'sidebar', 'rightbar',
   // 'settings.section', ...) rather than dotted paths. So requiring a dot was MY mistake, not a
   // malformed vocabulary - the list mirrors what official client plugins actually pass to
   // ctx.slots.register, and that includes top-level slots.
@@ -64,7 +64,7 @@ test('SURFACES is a non-empty frozen list of dotted keys', () => {
   for (const key of SURFACES) {
     assert.match(key, /^[a-zA-Z][a-zA-Z0-9.\-]*$/, 'surface key looks malformed: ' + key);
   }
-  assert.equal(SURFACES.length, 92, 'the surface list is documented as 92 measured keys');
+  assert.equal(SURFACES.length, 91, 'the surface list is documented as 91 measured keys');
 });
 
 test('MANIFEST_STATES is a frozen mapping and ISSUE_CODES a frozen list', () => {

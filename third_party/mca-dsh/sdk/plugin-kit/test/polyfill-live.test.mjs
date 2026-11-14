@@ -55,7 +55,7 @@ function readZipEntry(path, suffix) {
 const HAVE_PAYLOAD = existsSync(PAYLOAD);
 
 test("the archive's index.html loads neither dist mobile file", { skip: !HAVE_PAYLOAD }, () => {
-  const entry = readZipEntry(PAYLOAD, 'dsh-web-frontend/dist/index.html');
+  const entry = readZipEntry(PAYLOAD, 'dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html');
   assert.ok(entry, 'index.html must exist in the archive');
   assert.equal(entry.text.includes('mobile.js'), false, 'nothing loads dist/mobile.js');
   assert.equal(entry.text.includes('mobile.css'), false, 'nothing loads dist/mobile.css');

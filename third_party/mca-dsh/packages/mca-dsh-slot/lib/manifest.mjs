@@ -58,8 +58,8 @@ export const LIMITS = Object.freeze({
 /**
  * Surfaces a v1 manifest may target.
  *
- * Measured, not invented: these are the 92 `name` keys passed to `ctx.slots.register({ name })` by
- * the official client bundles in payload 0.2.2-rc.1 - one `lib/client.js` under each
+ * Measured, not invented: these are the 91 `name` keys passed to `ctx.slots.register({ name })` by
+ * the official client bundles in payload 0.2.2-rc.3 - one `lib/client.js` under each
  * `dshroot/lib/node_modules/@deepseek-ai/dsh-client-ui-*` package. A key outside this list cannot
  * be rendered by the official renderer, so the bucket is dropped with `unknown-surface`.
  *
@@ -70,35 +70,36 @@ export const LIMITS = Object.freeze({
  */
 export const SURFACES = Object.freeze([
   'contextMenu.content', 'contextMenu.icon', 'conversation.approval.detail',
-  'conversation.chat.assistant-actions', 'conversation.chat.flow',
-  'conversation.chat.message.images', 'conversation.chat.node', 'conversation.chat.reasoning.body',
-  'conversation.chat.text-interaction', 'conversation.chat.turnTail', 'conversation.chat.user.before',
-  'conversation.chat.user.images', 'conversation.composer', 'conversation.composer.bar',
-  'conversation.composer.dock', 'conversation.header', 'conversation.hero.agentPreset',
-  'conversation.hero.options',
-  'conversation.hero.workspace', 'conversation.hero.workspace.directoryFlow',
-  'conversation.input.activity', 'conversation.input.attachments', 'conversation.input.dock',
-  'conversation.input.model', 'conversation.input.overlay', 'conversation.input.permission',
-  'conversation.input.plan',
+  'conversation.chat.assistant-actions', 'conversation.chat.commandview', 'conversation.chat.flow',
+  'conversation.chat.markdown.fence', 'conversation.chat.message.images', 'conversation.chat.node',
+  'conversation.chat.reasoning.body', 'conversation.chat.turnTail', 'conversation.chat.user.images',
+  'conversation.composer', 'conversation.composer.bar', 'conversation.composer.dock',
+  'conversation.header', 'conversation.hero.agentPreset', 'conversation.hero.frame',
+  'conversation.hero.workspace', 'conversation.hero.workspace.directoryFlow', 'conversation.input.attachments',
+  'conversation.input.dock', 'conversation.input.model', 'conversation.input.model.options',
+  'conversation.input.overlay', 'conversation.input.permission', 'conversation.input.plan',
   'conversation.plan-review.actions', 'conversation.session', 'conversation.session.header',
-  'conversation.session.header.actions',
-  'conversation.session.header.corner', 'conversation.session.header.lineage',
-  'conversation.session.header.utilities', 'conversation.session.header.views.actions',
+  'conversation.session.header.actions', 'conversation.session.header.actions.subagent.footer', 'conversation.session.header.corner',
+  'conversation.session.header.lineage', 'conversation.session.header.utilities', 'conversation.session.header.views.actions',
   'conversation.trajectory.images', 'conversation.user.text.node', 'conversation.view',
-  'deliverables.file.actions', 'deliverables.review.file.actions', 'main', 'main.conversation',
-  'plugins.add.actions', 'plugins.bundle.activation',
-  'plugins.bundle.config', 'plugins.item', 'plugins.tab', 'rightbar', 'rightbar.session', 'root',
-  'settings.action', 'settings.close', 'settings.general.item', 'settings.header', 'settings.launcher',
-  'settings.models.sign-in', 'settings.onboarding', 'settings.plugins.tab', 'settings.section',
-  'settings.trigger', 'shell.bottom', 'shell.leading', 'shell.overlay', 'shell.quota-notice', 'sidebar',
-  'sidebar.brand.mark', 'sidebar.brand.name', 'sidebar.chat.conversation', 'sidebar.footer.action',
-  'sidebar.panellist', 'sidebar.panellist.actions', 'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title',
+  'deliverables.file.actions', 'deliverables.review.file.actions', 'main',
+  'main.conversation', 'plugins.add.actions', 'plugins.item',
+  'plugins.tab', 'rightbar', 'rightbar.session',
+  'root', 'settings.action', 'settings.close',
+  'settings.general.item', 'settings.header', 'settings.launcher',
+  'settings.launcher.notifications', 'settings.models.sign-in', 'settings.onboarding',
+  'settings.plugins.tab', 'settings.section', 'settings.trigger',
+  'shell.leading', 'shell.overlay', 'shell.quota-notice',
+  'sidebar', 'sidebar.brand.mark', 'sidebar.brand.name',
+  'sidebar.chat.conversation', 'sidebar.footer.action', 'sidebar.panellist',
+  'sidebar.panellist.actions', 'sidebar.right.pane.tab', 'sidebar.right.pane.tab.title',
   'sidebar.right.tab.document', 'sidebar.right.tab.document.action', 'sidebar.right.tab.document.actions',
-  'sidebar.right.tab.document.office.pdf', 'sidebar.right.tab.document.unpreviewable',
-  'sidebar.right.tab.files.actions', 'sidebar.right.tab.guide.actions', 'sidebar.right.tab.guide.entry',
-  'sidebar.session.row.hover', 'sidebar.session.row.leading', 'sidebar.session.row.trailing',
-  'sidebar.settings', 'sidebar.toggle.badge', 'sidebar.workspaces', 'sidebar.workspaces.directoryFlow',
-  'sidebar.workspaces.session.row.action', 'tool.call.images', 'tool.call.toolview', 'workspace.toast'
+  'sidebar.right.tab.document.office.pdf', 'sidebar.right.tab.document.unpreviewable', 'sidebar.right.tab.files.actions',
+  'sidebar.right.tab.guide.actions', 'sidebar.right.tab.guide.entry', 'sidebar.session.row.hover',
+  'sidebar.session.row.leading', 'sidebar.settings', 'sidebar.toggle.badge',
+  'sidebar.workspaces', 'sidebar.workspaces.directoryFlow', 'sidebar.workspaces.session.row.action',
+  'tool.call.images', 'tool.call.toolview', 'workspace.picker.directoryFlow',
+  'workspace.toast'
 ])
 
 const SURFACE_SET = new Set(SURFACES)

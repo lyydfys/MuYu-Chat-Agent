@@ -12,8 +12,8 @@
     },
     {
       "path": "lib/manifest.mjs",
-      "sha256": "9a3af0ecfa4e56a51b62189a185e430e4af0929c0d156f838509487f96e3eed0",
-      "size": 18375
+      "sha256": "ac4963c732c5dcef2c0e57e0005b8b7b60d7e90c3e1e7438cebf736eebaa0374",
+      "size": 18400
     }
   ],
   "package": "@mca/dsh-slot",
