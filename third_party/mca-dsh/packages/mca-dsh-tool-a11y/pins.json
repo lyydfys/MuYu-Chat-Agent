@@ -1,4 +1,4 @@
-﻿{
+{
   "schema": "mca-dsh-package-pins/1",
   "package": "@mca/dsh-tool-a11y",
   "coreFiles": [
@@ -14,7 +14,7 @@
     },
     {
       "path": "lib/index.js",
-      "sha256": "a540f76f160adcaf12442c48930461739bb19aee442c1b7c338f9d8ff3b8c889",
+      "sha256": "e8376008d54fb301f0419a1053de0d14d039c26b6b6a7f722d529dc3f7e84a17",
       "size": 10439
     },
     {

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Guard: the record's load-bearing numbers must still match reality.
  *
  * `DSH_PARITY.md` is ~247 KB across many rounds, and every figure in it was true when written. The risk is drift:

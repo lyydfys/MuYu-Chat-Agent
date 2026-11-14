@@ -344,6 +344,9 @@ window.__ModuleLoader__.load({
 	function registerWallpaperSetting(ctx) {
 	    const slots = ctx?.slots;
 	    if (!slots || typeof slots.inject !== 'function') return;
+	    // Only when the seam that implements wallpaper is actually present: contributing a settings row that does nothing would be
+	    // inventing UI, and the slot bundle must register exactly what the environment can honour.
+	    if (typeof globalThis.__mcaSetWallpaper !== 'function') return;
 	    const presets = Array.isArray(globalThis.__mcaWallpaperPresets) ? globalThis.__mcaWallpaperPresets : ['none'];
 	    const labels = { none: '无壁纸', aurora: '极光', dusk: '暮色', paper: '纸感' };
 	    const component = function wallpaperRow() {
