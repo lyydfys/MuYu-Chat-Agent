@@ -705,10 +705,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "4cf6c66e65cce865d270fa89405b96d048ffa62e493e4ffbd1a826be2207a4cd",
+      "npmSha256": "c6ce8f8014d943c8f2dceaf7a9b184a56b2de757de6097938646549d2d2a9087",
       "npmSize": 159265,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js",
-      "payloadSha256": "4975c6a85f701c33078eed4ed95e3adb57bf32622833330c9d99caf693064357",
+      "payloadSha256": "0f236557bb4c30d94001da55a206c2fc0671cee31bee89f0f8f0d7a54c33d782",
       "payloadSize": 159735
     },
     {
@@ -723,10 +723,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "0cefb34efc0cae1da14dfbcdcad6c899422e052add9238d0442a97d71ed98cdf",
+      "npmSha256": "7472d9e5e913590cd85bbaf74c84036bb2516ed7ad45b415d6ecb6fe88cba69d",
       "npmSize": 36403,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js",
-      "payloadSha256": "bf11041fc34245db184542be1d30934ecb8805255174c2cf4e3405ee9a5a175e",
+      "payloadSha256": "482f676057f993bb0519cd89b0c2cb9a760f38d285b5f77d8064c965e1bc3a10",
       "payloadSize": 37048
     },
     {
@@ -741,10 +741,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "346f832224737cd9ab1b5e37d111ae232fdd78b5ab892fa3179c112baf6f0a22",
+      "npmSha256": "a8d2138bb274bd982079df14a615f6c0d5d7589c9faeae81973128a72293b6de",
       "npmSize": 225678,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js",
-      "payloadSha256": "cab8428943aff5a9113dda530840f93be6652a42f1ea0f456ae541838d557b35",
+      "payloadSha256": "58274b682599860886b10ee6a193916a67d5882e1fe91428f5d550e25891631a",
       "payloadSize": 226710
     },
     {
@@ -804,10 +804,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "d6d3115d4584a236746929d654ede98a0bc365fa4247567ba110971657fd7f90",
+      "npmSha256": "610a3ba3658e55adaa3d8d21e017eb6787860adf317e889fb361e8802c8f5a13",
       "npmSize": 48449,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-fs-local/lib/index.js",
-      "payloadSha256": "ec8abacdb6bcb8e183fdc6e4932866934f429dc31485bdb7836bf17fe3737591",
+      "payloadSha256": "8bfd6101f9dc011cec89eec374cfa8144cffe0b515f0c2a8fc5f3b30ccabb386",
       "payloadSize": 49352
     },
     {
@@ -822,10 +822,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "955dc7bc7ca6c857ff4a7e373b87c143b96a4c43fc80325b67dc0982600dcc75",
+      "npmSha256": "e00c1816c29803ddd02b61e165e0376a62805b0af9873e3bac6daebf958cc137",
       "npmSize": 127859,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js",
-      "payloadSha256": "4ff6ec8b3bc5340fdd49ab9dcecbd6747de77997f46898d0834b17b249d1f8f2",
+      "payloadSha256": "e845044eec7463ca97c73decbc0bbd6296e5167fa012b8d4557a466be143744f",
       "payloadSize": 128552
     },
     {
@@ -840,10 +840,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "952ffdd55654ccaedce2a9c004b68028fdcb31085987cc969d02438076260738",
+      "npmSha256": "2eee67bc472e933cc71f9ee25c04ed266f56be0310b809cadeb31d5d5c804349",
       "npmSize": 64621,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js",
-      "payloadSha256": "c2017fde41879f9c28b0cc31ab147a74da9d676ed0c599bba018639d87f7b74a",
+      "payloadSha256": "c220ed1ebb372f567cdce675154aa0ced6c7dd5a839d2d6f0de845245e61a121",
       "payloadSize": 65474
     },
     {
@@ -894,10 +894,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "2964d94d6aa735f79e5cd5f54035a9d73b371e8060dda7e3bf666593428c04f4",
+      "npmSha256": "152b009a77e0b5f846af5a86b25a35346c9aca5f380c82054a35bde722500752",
       "npmSize": 62333,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js",
-      "payloadSha256": "b823f830da910a39b9ea2b7be09ec4f98c543931289e01e092e55a4087a4a453",
+      "payloadSha256": "ca97ade074ffff0b502ef373d5dfbd1a1c1718ccce50771e932e18fb0da40f4e",
       "payloadSize": 72738
     },
     {
@@ -908,15 +908,6 @@
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js.merge-conflict",
       "payloadSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "payloadSize": 0
-    },
-    {
-      "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
-      "category": "android-patch",
-      "npmSha256": "6df08adc4a27f278878a5f4cde8b551b51e647b922ac7d6591fd62d272ced153",
-      "npmSize": 57475,
-      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-B2zsQ1Dz.js",
-      "payloadSha256": "d148c659c6f998297974a449b0ff760fd8f078010e48655544cd2e1edfcd2cbd",
-      "payloadSize": 57850
     },
     {
       "attribution": "zero-byte leftover written by scripts/dsh/port-android-patches.py via its conflict_path branch when `merged.stdout` is empty; superseded by scripts/dsh/patches/ + pins.json, which is why it is not regenerated",
@@ -948,10 +939,10 @@
     {
       "attribution": "apply-android-patches.py PATCHED table (reference-APK position mapping)",
       "category": "android-patch",
-      "npmSha256": "d3581179edd3dde7208abdd098fa8a95387f84ec3076bea0d2b53e4e91f2d4ec",
+      "npmSha256": "271698ef62d4cc9a10a5f0aa28d0f4f6cd5e16fe04734908c3eab477a8da0ec1",
       "npmSize": 1009,
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html",
-      "payloadSha256": "e35ca1cbffe3bed730a3bbe8b3e6340f3eb698be00af2341d1a5d34d4c5f1a27",
+      "payloadSha256": "079ab34f171e63053b199a4178b447ca43f18419c5c005dacd5f5061903cb131",
       "payloadSize": 1046
     },
     {
@@ -1030,39 +1021,39 @@
   "patches": [
     {
       "after": {
-        "sha256": "4975c6a85f701c33078eed4ed95e3adb57bf32622833330c9d99caf693064357",
-        "size": 159735
+        "sha256": "0f236557bb4c30d94001da55a206c2fc0671cee31bee89f0f8f0d7a54c33d782",
+        "size": 163523
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js",
       "before": {
-        "sha256": "4cf6c66e65cce865d270fa89405b96d048ffa62e493e4ffbd1a826be2207a4cd",
-        "size": 159265
+        "sha256": "c6ce8f8014d943c8f2dceaf7a9b184a56b2de757de6097938646549d2d2a9087",
+        "size": 162928
       },
       "file": "deepseek-ai_dsh-api-session-controller_lib_index.js.diff",
       "materialised": true
     },
     {
       "after": {
-        "sha256": "bf11041fc34245db184542be1d30934ecb8805255174c2cf4e3405ee9a5a175e",
-        "size": 37048
+        "sha256": "482f676057f993bb0519cd89b0c2cb9a760f38d285b5f77d8064c965e1bc3a10",
+        "size": 56457
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/index.js",
       "before": {
-        "sha256": "0cefb34efc0cae1da14dfbcdcad6c899422e052add9238d0442a97d71ed98cdf",
-        "size": 36403
+        "sha256": "7472d9e5e913590cd85bbaf74c84036bb2516ed7ad45b415d6ecb6fe88cba69d",
+        "size": 55812
       },
       "file": "deepseek-ai_dsh-api-terminal-controller_lib_index.js.diff",
       "materialised": true
     },
     {
       "after": {
-        "sha256": "cab8428943aff5a9113dda530840f93be6652a42f1ea0f456ae541838d557b35",
-        "size": 226710
+        "sha256": "58274b682599860886b10ee6a193916a67d5882e1fe91428f5d550e25891631a",
+        "size": 228132
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-app-boot/lib/index.js",
       "before": {
-        "sha256": "346f832224737cd9ab1b5e37d111ae232fdd78b5ab892fa3179c112baf6f0a22",
-        "size": 225678
+        "sha256": "a8d2138bb274bd982079df14a615f6c0d5d7589c9faeae81973128a72293b6de",
+        "size": 227100
       },
       "file": "deepseek-ai_dsh-app-boot_lib_index.js.diff",
       "materialised": true
@@ -1095,39 +1086,39 @@
     },
     {
       "after": {
-        "sha256": "ec8abacdb6bcb8e183fdc6e4932866934f429dc31485bdb7836bf17fe3737591",
-        "size": 49352
+        "sha256": "8bfd6101f9dc011cec89eec374cfa8144cffe0b515f0c2a8fc5f3b30ccabb386",
+        "size": 48520
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-fs-local/lib/index.js",
       "before": {
-        "sha256": "d6d3115d4584a236746929d654ede98a0bc365fa4247567ba110971657fd7f90",
-        "size": 48449
+        "sha256": "610a3ba3658e55adaa3d8d21e017eb6787860adf317e889fb361e8802c8f5a13",
+        "size": 47617
       },
       "file": "deepseek-ai_dsh-fs-local_lib_index.js.diff",
       "materialised": true
     },
     {
       "after": {
-        "sha256": "4ff6ec8b3bc5340fdd49ab9dcecbd6747de77997f46898d0834b17b249d1f8f2",
-        "size": 128552
+        "sha256": "e845044eec7463ca97c73decbc0bbd6296e5167fa012b8d4557a466be143744f",
+        "size": 131282
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js",
       "before": {
-        "sha256": "955dc7bc7ca6c857ff4a7e373b87c143b96a4c43fc80325b67dc0982600dcc75",
-        "size": 127859
+        "sha256": "e00c1816c29803ddd02b61e165e0376a62805b0af9873e3bac6daebf958cc137",
+        "size": 130589
       },
       "file": "deepseek-ai_dsh-llm-deepseek_lib_index.js.diff",
       "materialised": true
     },
     {
       "after": {
-        "sha256": "c2017fde41879f9c28b0cc31ab147a74da9d676ed0c599bba018639d87f7b74a",
-        "size": 65474
+        "sha256": "c220ed1ebb372f567cdce675154aa0ced6c7dd5a839d2d6f0de845245e61a121",
+        "size": 66949
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-ptc-runtime-node/lib/index.js",
       "before": {
-        "sha256": "952ffdd55654ccaedce2a9c004b68028fdcb31085987cc969d02438076260738",
-        "size": 64621
+        "sha256": "2eee67bc472e933cc71f9ee25c04ed266f56be0310b809cadeb31d5d5c804349",
+        "size": 66096
       },
       "file": "deepseek-ai_dsh-ptc-runtime-node_lib_index.js.diff",
       "materialised": true
@@ -1160,51 +1151,25 @@
     },
     {
       "after": {
-        "sha256": "b823f830da910a39b9ea2b7be09ec4f98c543931289e01e092e55a4087a4a453",
-        "size": 72738
+        "sha256": "ca97ade074ffff0b502ef373d5dfbd1a1c1718ccce50771e932e18fb0da40f4e",
+        "size": 73965
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/index.js",
       "before": {
-        "sha256": "2964d94d6aa735f79e5cd5f54035a9d73b371e8060dda7e3bf666593428c04f4",
-        "size": 62333
+        "sha256": "152b009a77e0b5f846af5a86b25a35346c9aca5f380c82054a35bde722500752",
+        "size": 63569
       },
       "file": "deepseek-ai_dsh-subprocess-local_lib_index.js.diff",
       "materialised": true
     },
     {
       "after": {
-        "sha256": "d148c659c6f998297974a449b0ff760fd8f078010e48655544cd2e1edfcd2cbd",
-        "size": 57850
-      },
-      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-B2zsQ1Dz.js",
-      "before": {
-        "sha256": "6df08adc4a27f278878a5f4cde8b551b51e647b922ac7d6591fd62d272ced153",
-        "size": 57475
-      },
-      "file": "deepseek-ai_dsh-subprocess-local_lib_runner-launch-B2zsQ1Dz.js.diff",
-      "materialised": true
-    },
-    {
-      "after": {
-        "sha256": "ddd5ed04ec02d629cf90443d87de33a7b89a0a907b7624574df74222af1085f2",
-        "size": 57686
-      },
-      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-tool-fs-search/lib/index.js",
-      "before": {
-        "sha256": "b660d88ee7c4f2bc9a11b7705b21c91e36b88b07bb1a245f0d317085286c8152",
-        "size": 56695
-      },
-      "file": "deepseek-ai_dsh-tool-fs-search_lib_index.js.diff",
-      "materialised": true
-    },
-    {
-      "after": {
-        "sha256": "e35ca1cbffe3bed730a3bbe8b3e6340f3eb698be00af2341d1a5d34d4c5f1a27",
+        "sha256": "079ab34f171e63053b199a4178b447ca43f18419c5c005dacd5f5061903cb131",
         "size": 1046
       },
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html",
       "before": {
-        "sha256": "d3581179edd3dde7208abdd098fa8a95387f84ec3076bea0d2b53e4e91f2d4ec",
+        "sha256": "271698ef62d4cc9a10a5f0aa28d0f4f6cd5e16fe04734908c3eab477a8da0ec1",
         "size": 1009
       },
       "file": "deepseek-ai_dsh-web-frontend_dist_index.html.diff",
@@ -1264,6 +1229,32 @@
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/mobile.js",
       "before": null,
       "file": "deepseek-ai_dsh-web-frontend_dist_mobile.js.diff",
+      "materialised": true
+    },
+    {
+      "after": {
+        "sha256": "d69399e3625b7d05458ff16ff61546f0059ab4367fa1eb5ad45c5918a5e67673",
+        "size": 59070
+      },
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-CKTiL8M8.js",
+      "before": {
+        "sha256": "a6f39eb3036497c1b3add94cf5eba0eb0c4f94689059fb98788de9bbc0fee0da",
+        "size": 58818
+      },
+      "file": "deepseek-ai_dsh-subprocess-local_lib_runner-launch-CKTiL8M8.js.diff",
+      "materialised": true
+    },
+    {
+      "after": {
+        "sha256": "654a6cce9b8c47cd67f538005ea79f0ad9706e87768d3f96aa8ba754dd674c54",
+        "size": 4447
+      },
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-util-ripgrep/lib/index.js",
+      "before": {
+        "sha256": "58f06ddafed1680885a933bcdb0afa638bf08d5bd9b9689e39cfd82daf7f5822",
+        "size": 3819
+      },
+      "file": "deepseek-ai_dsh-util-ripgrep_lib_index.js.diff",
       "materialised": true
     }
   ],

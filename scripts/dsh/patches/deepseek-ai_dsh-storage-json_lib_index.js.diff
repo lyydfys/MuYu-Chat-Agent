@@ -1,6 +1,7 @@
+index faa5d806..4309aa4c 100644
 --- a/@deepseek-ai/dsh-storage-json/lib/index.js
 +++ b/@deepseek-ai/dsh-storage-json/lib/index.js
-@@ -50,6 +50,18 @@
+@@ -50,6 +50,18 @@ async function fsyncDirectory(path) {
  	const handle = await open(path, "r");
  	try {
  		await handle.sync();

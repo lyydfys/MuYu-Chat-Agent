@@ -1,6 +1,7 @@
+index bf2a1b05..095c066d 100644
 --- a/@deepseek-ai/node-addon-system/lib/flock.js
 +++ b/@deepseek-ai/node-addon-system/lib/flock.js
-@@ -8,10 +8,7 @@
+@@ -8,10 +8,7 @@ function loadBinding() {
          return binding;
      const { platform, arch } = process;
      if (platform !== 'linux' && platform !== 'darwin') {
@@ -12,7 +13,7 @@
      }
      let filename = 'system.node';
      if (platform === 'linux') {
-@@ -19,10 +16,36 @@
+@@ -19,11 +16,37 @@ function loadBinding() {
          const report = process.report.getReport();
          filename = join(report.header.glibcVersionRuntime ? 'glibc' : 'musl', filename);
      }
@@ -43,12 +44,13 @@
 +        return (binding = noopBinding(error?.message));
 +    }
      return binding;
-+}
+ }
 +/** 空锁：tryLock 一律立即回调 0（= 获取成功），语义上等价于"无锁"。 */
 +function noopBinding(reason) {
 +    if (process.env.DSH_FLOCK_DEBUG === '1')
 +        console.warn(`[flock] native binding unavailable, falling back to no-op lock: ${reason}`);
 +    return { tryLock: (_fd, callback) => callback(0) };
- }
++}
  /**
   * Attempt an exclusive, nonblocking POSIX flock on the caller's descriptor.
+  * The syscall runs in asynchronous work, so acquisition can occur after this

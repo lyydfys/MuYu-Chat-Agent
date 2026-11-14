@@ -1,6 +1,7 @@
+index 24a1e5e4..e5d87dc7 100644
 --- a/@deepseek-ai/dsh-bash-local/lib/index.js
 +++ b/@deepseek-ai/dsh-bash-local/lib/index.js
-@@ -66,6 +66,24 @@
+@@ -66,6 +66,24 @@ function assertServiceableBashConfig(config) {
  var LocalBashExecutor = class LocalBashExecutor extends ShellExecutor {
  	config;
  	static inject = ["subprocess"];

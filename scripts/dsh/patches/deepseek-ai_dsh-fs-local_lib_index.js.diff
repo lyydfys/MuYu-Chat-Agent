@@ -1,10 +1,10 @@
+index 9ae199cc..923d526f 100644
 --- a/@deepseek-ai/dsh-fs-local/lib/index.js
 +++ b/@deepseek-ai/dsh-fs-local/lib/index.js
-@@ -124,6 +124,18 @@
- /* v8 ignore stop */
+@@ -125,6 +125,18 @@ function errorMessage(error) {
  function isPermissionError(error) {
  	return error instanceof Error && "code" in error && (error.code === "EACCES" || error.code === "EPERM");
-+}
+ }
 +/**
 +* Hard-link publication is unavailable on some filesystems, and Android refuses
 +* `link()` outright for app-private (f2fs + SELinux `untrusted_app`) and
@@ -16,10 +16,11 @@
 +function isHardlinkUnsupported(error) {
 +	if (!(error instanceof Error) || !("code" in error)) return false;
 +	return error.code === "EACCES" || error.code === "EPERM" || error.code === "ENOTSUP" || error.code === "EOPNOTSUPP" || error.code === "EXDEV" || error.code === "EMLINK";
- }
++}
  function throwIfAborted(signal, verb) {
  	if (signal?.aborted) throw new FsError(`${verb} aborted`, "FS_ABORTED");
-@@ -517,7 +529,7 @@
+ }
+@@ -504,7 +516,7 @@ function writeIoError(path, error) {
  }
  /**
  * Atomically replace a file through a private, synced staging file in the same directory.
@@ -28,7 +29,7 @@
  * inherits the destination directory's DACL; a replacement copies the existing target's DACL
  * onto the empty temp before writing and preserves the target descriptor at publication.
  * Node write errors become FsError; permission refusals use FS_PERMISSION_DENIED and other I/O uses FS_IO_ERROR.
-@@ -579,7 +591,8 @@
+@@ -566,7 +578,8 @@ async function writeFileAtomic(absolutePath, content, mode, signal, internals =
  		if (options.createIfAbsent) try {
  			await linkFile(tempPath, absolutePath);
  		} catch (error) {

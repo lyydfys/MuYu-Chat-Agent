@@ -1,3 +1,4 @@
+index aeb4b364..4911f8e2 100644
 --- a/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
 +++ b/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
 @@ -1,7 +1,7 @@
@@ -9,7 +10,7 @@
  import { basename, dirname, isAbsolute, join, parse, resolve, toNamespacedPath } from "node:path";
  import { performance } from "node:perf_hooks";
  import { scheduler } from "node:timers/promises";
-@@ -1911,6 +1911,18 @@
+@@ -1911,6 +1911,18 @@ async function syncDirectory(path, internals) {
  	const handle = await internals.fs.open(path, "r");
  	try {
  		await handle.sync();
@@ -28,7 +29,7 @@
  	} finally {
  		await handle.close();
  	}
-@@ -2038,10 +2050,35 @@
+@@ -2038,10 +2050,35 @@ async function publishCurrentExclusive(staged, currentPath, internals) {
  	try {
  		await internals.fs.link(staged, currentPath);
  	} catch (error) {
@@ -68,7 +69,7 @@
  	}
  	await syncDirectory(dirname(currentPath), internals);
  	return true;
-@@ -3231,7 +3268,23 @@
+@@ -3231,7 +3268,23 @@ var JsonlSessionPersistence = class extends SessionPersistence {
  		const tmp = await this.writeSyncedTempFile(finalPath, content);
  		let linked = false;
  		try {
@@ -93,7 +94,7 @@
  			linked = true;
  		} finally {
  			/* v8 ignore next -- link failure is the TOCTOU/IO race guarded above; not reachable in test */
-@@ -3294,6 +3347,11 @@
+@@ -3294,6 +3347,11 @@ var JsonlSessionPersistence = class extends SessionPersistence {
  		const handle = await open(dir, "r");
  		try {
  			await handle.sync();
