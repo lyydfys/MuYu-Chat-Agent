@@ -1446,24 +1446,10 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 
 | 项 | 状态 | 已落盘的部分 | 缺口 |
 | --- | --- | --- | --- |
-| ① 待审批通知，通知栏作答 | `PLANNED` | 页面检测 → 原生通知 → 广播回页面点同一按钮；真机确认通知出现（`需要确认` + 单句正文），点通知落在对话框；广播动作链路已确认投递（`am broadcast … DshApprovalActionReceiver` → `Broadcast completed: result=0`） | **本机 MIUI 不绘制通知动作行**（`dumpsys` 显示 `actions=2`）；改用自定义 RemoteViews 后通知被系统记录却完全不绘制，已回退。作答入口尚未在真机上可用 |
-| ② 主屏小组件（状态 + 允许/拒绝） | `PLANNED` | `McaApprovalWidgetProvider`、布局、元数据、与通知同一处驱动的生命周期、纯函数 `card()` 及其单测 | **未放到桌面**：系统侧已登记 provider（`dumpsys appwidget` 可见），但 MIUI 部件画廊在应用已运行、设备解锁、重启后**仍不列出** |
-
-> **2026-11-15 设备限制记录（HyperOS 3 / `2304FPN6DC`）**
->
-> ① 与 ② 的原始形态在这台设备上大概率无法完成，原因不在代码：
->
-> - 通知栏不绘制 `addAction` 动作行（`actions=2` 存在）；
-> - 带 `DecoratedCustomViewStyle` 的自定义通知被系统记录（dumpsys 有 id）后**完全不显示**；
-> - 部件画廊不列出已注册的 provider。
->
-> **2026-11-15 无障碍树复核（比截图更硬的证据）**：通知在通知栏里存在（`需要确认` 节点 `[254,517][1161,591]`），
-> 但 `uiautomator dump` 的整棵无障碍树中**没有任何 `允许一次` / `允许` / `拒绝` 节点**。也就是说动作按钮不是"没看见"，
-> 而是系统根本没有渲染——此前基于截图的判断得到确认。
->
-> 下一步候选方案：把「允许一次 / 拒绝」放到 MCA 自己的**悬浮球 overdraw 窗口**上——那是我们完全控制、且能在 App 后台时存在的表面，不受通知栏排版与桌面画廊限制。
-| ③ 分享进入 DSH | `IMPLEMENTED` | `DshShareInbox`（peek/ack，读不破坏）、`ACTION_SEND` 入口、`onPageFinished` 后 nudge、页面 `__mcaShareIntoDsh` 拉取并聚焦、原生派发真实触摸后经 `InputConnection.commitText` 写入、写入回读校验通过才 ack；剪贴板兜底 + 页面提示 | 真机已验证：分享的文字出现在输入框**且只出现一次**，发送按钮同时被激活（框架状态同步） |
-| ④ 应用内更新 | `IMPLEMENTED`（既有实现，非本次新增） | `app/.../AppUpdateOwner.kt`（394 行）：GitHub Release 拉取、ETag 缓存、失败退避、SHA-256 校验（Release 资产或 checksum sidecar）、下载任务、安装任务；设置页「检查更新」按钮已接 `viewModel::checkForAppUpdate` | 本轮曾另建一套平行规则层（`feature/settings/update/*`），发现与既有实现重复后已删除——两套更新实现是债务，不是功能 |
+| ① 待审批通知，通知栏作答 | `IMPLEMENTED`（作答走浮层） | 页面检测 → 原生通知 → 广播回页面点同一按钮；通知在真机确认出现（`需要确认` + 单句正文）。**作答表面改用浮层**：`DshOverlayService.showDshApproval()` 复用顶部条/浮球的审批卡片，`DshApprovalBridge.overlayShower` 由 `DshOverlayHost` 填实现，DSH 的 id 与命令审批队列分离（从 9,000,000 起，物理上不撞）。真机闭环已验证：App 在后台时卡片浮在桌面上，点「允许一次」后窗口从 1050×871 缩回 168×168、页面 `pending=false`、工具 `android_tap · 删除` 执行、智能体继续发后续工具调用，全程 `mCurrentFocus` 停在 MIUI 桌面 | **通知栏内的动作按钮在本机不渲染**（见下方真机观察），所以"在通知栏里直接点允许/拒绝"这一形式无法达成；作答改由浮层承担，通知保留作为提醒 |
+| ② 主屏小组件（状态 + 允许/拒绝） | `DEVICE_LIMITED`（本机不可达成，非待办） | `McaApprovalWidgetProvider`、布局、元数据、与通知同一处驱动的生命周期、纯函数 `card()` 及其单测；`dumpsys appwidget` 确认 provider 已注册 | **MIUI 部件画廊不列出本 provider**：补齐 `android:label`、`previewLayout`、`previewImage`，启动应用、重启设备后仍不出现在「支持小部件应用」列表中。这是本机桌面行为，不是代码缺陷，也不是待办事项 |
+| ③ 分享进入 DSH | `IMPLEMENTED` | `DshShareInbox`（peek/ack，读不破坏）、`ACTION_SEND` 入口、`onPageFinished` 后 nudge、页面 `__mcaFlushShare` 拉取模型（含回读校验）。真机验证：文字入框、只出现一次、发送按钮激活 | 无。编辑器忽略 `execCommand`/合成事件/`ACTION_SET_TEXT`，最终路径是「先派发真实触摸建立系统输入焦点，再 `InputConnection.commitText`」；失败路径已写入代码注释 |
+| ④ 应用内更新 | `IMPLEMENTED`（既有实现，非本次新增） | `app/.../AppUpdateOwner.kt`（394 行）：GitHub Release 拉取、ETag 缓存、失败退避、SHA-256 校验、下载与安装任务；设置页「检查更新」已接 `viewModel::checkForAppUpdate` | 本次未做真机升级演练（需要新的发布版本才能触发） |
 
 ### 不适用项（不做，以及为什么）
 
@@ -1487,6 +1473,42 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 ①、②、③ 的真机验证都依赖同一件事：设备解锁并通过 MIUI 的安装授权。
 
 ---
+
+
+## 2026-11-15 收尾：网关竞态修复与浮层闭环
+
+**网关竞态（本轮修好，真机验证）。** 症状是 DSH 启动失败于 `GATEWAY_UNAVAILABLE`，而日志里网关明明打印过 `READY`。
+同一次启动的完整顺序说明了原因：
+
+```
+startWith before=STOPPED rotate=true
+endpoint new generation=4, listening on 127.0.0.1:42983
+start will use baseUrl=http://127.0.0.1:42983/v1
+endpoint reusing generation=4
+dsh: model gateway seeded baseUrl=http://127.0.0.1:42983/v1
+startWith after=READY stopAfter=false
+dsh: startup stage=FIRST_FRAME_RENDERED epoch=71
+```
+
+启动路径会在发主机启动请求**之前**把网关 `rotate` 掉（快照是 STOPPED）。主机随后才去要端点，于是一个新代在主机已经拿到旧
+地址之后才被创建；播种连到死端口 → `CATALOG_UNAVAILABLE` → 启动判 FAILED → 拆解策略停网关。那句 `gateway stopped`
+是**结果**，研究它曾经几个轮次都在追错方向。
+
+修复是次序：`start()` 之前先向 `endpointProvider` 取一次端点，让活代先存在，主机随后复用同一代。
+
+**浮层审批闭环（本轮真机验证）。** App 在后台（桌面）时，卡片浮在桌面上显示真实内容
+（`android_tap 的目标是高影响界面（输入：删除）` + `拒绝 / 允许一次`）；点「允许一次」后：
+
+| 观察点 | 结果 |
+| --- | --- |
+| 窗口尺寸 | `Requested w=1050 h=871` → `w=168 h=168`（卡片消失，回到浮球） |
+| 页面状态 | `pending=false` |
+| 工具 | `工具调用 android_tap · 删除` 出现并执行 |
+| 智能体 | 继续发出 `android_a11y_status`、`android_screen`，并产生第二个待审批 |
+| 前台应用 | `mCurrentFocus=Window{... com.miui.home/com.miui.home.launcher.Launcher}` —— 全程未被拉动 |
+
+**坐标教训（避免重犯）。** 点击浮层时不要按截图比例估算，读窗口帧：
+`Frames: frame=[362,708][1412,1579]` —— 按钮在 y≈1450，而按截图换算得到的 1334 落在文字行上，连点两次都无效。
 
 ## 2026-11-15 交接：从哪继续
 
