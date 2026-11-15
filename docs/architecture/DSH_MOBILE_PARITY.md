@@ -1507,6 +1507,19 @@ dsh: startup stage=FIRST_FRAME_RENDERED epoch=71
 | 智能体 | 继续发出 `android_a11y_status`、`android_screen`，并产生第二个待审批 |
 | 前台应用 | `mCurrentFocus=Window{... com.miui.home/com.miui.home.launcher.Launcher}` —— 全程未被拉动 |
 
+
+
+**构建环境的坑（会伪装成代码问题）。** 这轮有几次构建失败看起来像代码或文件锁问题，实际是 C 盘写满：
+
+`
+java.nio.file.FileSystemException: ...\Temp\robolectric-...: 磁盘空间不足
+`
+
+同一根因的不同面孔：Couldn't delete ... R_class_jar、Failed to load cache entry ... processDebugResources、
+gradlew 反复尝试重新下载已经躺在磁盘上的发行版、以及一次产出的 APK 缺 McaApplication（23 dex 而非 35 dex）。
+清理 ~/.gradle/caches/build-cache-1（约 19 GB）与临时目录后，全部一次通过。
+
+判断方法：构建报「删除失败 / 缓存损坏 / 下载超时」这类与代码无关的错误时，先看磁盘剩余空间，再怀疑代码。
 **坐标教训（避免重犯）。** 点击浮层时不要按截图比例估算，读窗口帧：
 `Frames: frame=[362,708][1412,1579]` —— 按钮在 y≈1450，而按截图换算得到的 1334 落在文字行上，连点两次都无效。
 
