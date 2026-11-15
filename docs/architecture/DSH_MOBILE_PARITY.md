@@ -1486,3 +1486,48 @@ M12b 是唯一可以独立完成且不依赖产品决策的项：官方没有壁
 
 ①、②、③ 的真机验证都依赖同一件事：设备解锁并通过 MIUI 的安装授权。
 
+---
+
+## 2026-11-15 交接：从哪继续
+
+**当前阻塞（按优先级）**
+
+1. **手机锁屏**（`isKeyguardShowing=true`）。锁屏时凭据加密存储不可用：`cmd package resolve-activity`
+   对 `com.muyuchat.mca/.MainActivity` 返回 `No activity found`，`adb install` 返回
+   `INSTALL_FAILED_USER_RESTRICTED`。解锁即可恢复。
+2. **DSH 启动失败 `GATEWAY_UNAVAILABLE`**：解锁后第一次启动就能用新增日志定位。
+
+**已加好的取证日志（`f166a110`）**
+
+| 日志点 | 输出 |
+| --- | --- |
+| `DshModeAssembly.startWith()` 入口 | `startWith before=<phase> rotate=<bool>` |
+| `DshModeAssembly.startWith()` 结束 | `startWith after=<phase> stopAfter=<bool>` |
+| `DshGatewayAssembly.endpointOrNull()` | `endpoint reusing generation=N` / `endpoint new generation=N` |
+
+用 `adb logcat -s McaGatewayRace` 过滤。判定方法：若 `endpoint` 交出的是第 N 代，而同一轮里
+`rotate=true` 或 `stopAfter=true` 落在宿主连接之前，就是换代竞态。
+
+**更早加的日志**（仍在代码里）：`McaShare`（分享三段：收到/存住/nudge）、`McaApproval`（浮层钩子是否安装、
+`showDshApproval` 的分支与投卡）。
+
+**解锁后的执行顺序**
+
+1. `adb install -r app/build/outputs/apk/debug/app-debug.apk`
+2. `am start -n com.muyuchat.mca/.MainActivity --ez com.muyuchat.mca.dsh.overlay.OPEN_WORKSPACE true`，等约 200 秒
+3. `adb logcat -s McaGatewayRace McaDsh` —— 判断 DSH 是否 `FIRST_FRAME_RENDERED`
+4. 若恢复正常：触发一次高影响操作（`android_tap` 删除）→ 观察浮层顶部条/浮球是否出现「拒绝 / 允许一次」→
+   点「允许」→ 确认工具执行且 **App 未被拉到前台**
+5. 若仍 `GATEWAY_UNAVAILABLE`：按上面第 3 步的日志决定修哪一处
+
+**浮层的开启方式**（真机已验证）：长按工作区里的 DSH 浮球 → 面板 → 点「App 外显示：已关闭」→
+`shared_prefs/dsh_overlay_display.xml` 中 `"enabled":true`。`SYSTEM_ALERT_WINDOW` 已用
+`adb shell appops set com.muyuchat.mca SYSTEM_ALERT_WINDOW allow` 授予。
+
+**两条操作禁忌（这一轮踩过）**
+
+- **不要对这台设备执行 `adb reboot`**：重启后停在锁屏，凭据加密存储未解锁，应用连 Activity 都无法解析，
+  后续全部验证停摆。要重启必须先确认有人能解锁。
+- **不要只信本文档的状态词**：`④ 应用内更新` 曾被记作 `NOT_STARTED`，而 `AppUpdateOwner` 早已存在。
+  动手前先读源码。
+
