@@ -1523,6 +1523,40 @@ gradlew 反复尝试重新下载已经躺在磁盘上的发行版、以及一次
 **坐标教训（避免重犯）。** 点击浮层时不要按截图比例估算，读窗口帧：
 `Frames: frame=[362,708][1412,1579]` —— 按钮在 y≈1450，而按截图换算得到的 1334 落在文字行上，连点两次都无效。
 
+## 2026-11-15 晚：状态栏胶囊与通知栏作答
+
+**结论先行：待审批现在会以系统实时活动的形式出现在状态栏胶囊里，并且通知栏卡片上的「允许一次 / 拒绝」按钮这次真的渲染出来了。**
+
+依据（真机截图 + dumpsys）：
+
+| 观察点 | 结果 |
+| --- | --- |
+| 状态栏 | 出现黑色圆角胶囊：警告图标 + 「待确认」 |
+| 通知记录标志 | lags=ONGOING_EVENT|ONLY_ALERT_ONCE|PROMOTED_ONGOING，importance=4 |
+| 通知栏卡片 | 顶部实时活动卡：MCA · 现在 / 需要确认 / 命令摘要 / **允许一次　拒绝** |
+| 点「允许一次」 | 通知被清除（id=4711 计数归零） |
+
+**重要更正。** 本文档此前写着「通知栏内的动作按钮在本机不渲染」，据此把 ① 的作答改到浮层。那是**普通**通知的结论。同一个 ddAction，放到
+CATEGORY_PROGRESS + setOngoing(true) + ndroid.requestPromotedOngoing 的实时活动上，动作行就出现了。所以更准确的说法是：
+**本机不渲染普通通知的动作行，但渲染被提升的实时活动卡片的动作行。**
+
+**实现位置。**
+
+- DshNotificationPromotion.kt：探测（canPostPromotedNotifications / 
+otification_focus_protocol / canShowFocus）、markPromoted()、
+  小米 param_v2 模板（含 3072 字节收缩）。
+- DshApprovalNotifier.show()：SDK≥36 且任一通道放行时走 showAsLiveUpdate()，否则保持原普通通知，行为不变。
+- DshApprovalPreviewReceiver：仅 debug 生效的广播入口，用来在没有页面时验证通知本体。
+
+**本机探测结果**（McaPromo）：
+
+`
+sdk=36 android16=true promote=true xiaomiProtocol=3 xiaomiFocus=true any=true
+`
+
+**未验证。** 真实审批（页面触发）走同一条路径，但这轮 DSH 宿主卡在 PLUGINS_LOADED 未到首帧，拿不到真实审批；上面用的是 debug 预览广播。
+DSH 这次是 INTERNAL 失败而非网关失败，属于另一个问题。
+
 ## 2026-11-15 交接：从哪继续
 
 **当前阻塞（按优先级）**

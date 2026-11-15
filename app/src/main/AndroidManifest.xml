@@ -396,5 +396,12 @@
         <receiver
             android:name="com.muyuchat.feature.dsh.workspace.web.DshApprovalActionReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".DshApprovalPreviewReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.muyuchat.mca.DEBUG_APPROVAL_PREVIEW" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
