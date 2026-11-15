@@ -1554,6 +1554,20 @@ otification_focus_protocol / canShowFocus）、markPromoted()、
 sdk=36 android16=true promote=true xiaomiProtocol=3 xiaomiFocus=true any=true
 `
 
+**小米焦点插件确实接受了它。** SystemUI 自己的日志（发一次预览通知即可复现）：
+
+`
+FocusNotifPreHandler: timeoutMs: 720 43200000ms, enableFloat: false, updatable: false, reopen: close, islandFirstFloat: false
+FocusPlugin: onInflateSuccess 0|com.muyuchat.mca|4711|null|10459
+FocusPlugin: onAuthSuccess   0|com.muyuchat.mca|4711|null|10459 com.muyuchat.mca
+FocusPlugin: parseCustomIslandData
+DynamicIslandWindowViewController: addDynamicIslandView ,key: null expand:false
+`
+
+onAuthSuccess 出现说明 canShowFocus 之外的运行时判定也通过了；ddDynamicIslandView + parseCustomIslandData 说明岛视图真的被创建。
+
+**反向证据。** 同一台机器上，未带焦点模板的通知（运行时前台服务通知）被判为 FocusPlugin: ... is not focus notification，所以上面那组日志不是任何通知都通过。
+
 **未验证。** 真实审批（页面触发）走同一条路径，但这轮 DSH 宿主卡在 PLUGINS_LOADED 未到首帧，拿不到真实审批；上面用的是 debug 预览广播。
 DSH 这次是 INTERNAL 失败而非网关失败，属于另一个问题。
 
