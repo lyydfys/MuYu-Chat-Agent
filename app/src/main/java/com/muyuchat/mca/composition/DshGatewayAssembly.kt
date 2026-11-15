@@ -176,6 +176,7 @@ internal class DshGatewayAssembly(
             val revision = advertisedRevision(observeCatalogChange()) ?: return null
             // A stop may have landed while the catalog was read; never hand out a dead endpoint.
             if (server !== running || !running.isRunning) return null
+            android.util.Log.i("McaGatewayRace", "endpoint reusing generation=" + generation + " revision=" + revision)
             return endpoint.copy(catalogRevision = revision)
         }
         return mutex.withLock { startGenerationLocked() }
@@ -198,6 +199,7 @@ internal class DshGatewayAssembly(
         }
         server = created
         // Published only for a generation that actually listens: a failed start advertises nothing.
+        android.util.Log.i("McaGatewayRace", "endpoint new generation=" + generation)
         val state = publishCatalogState(models, generation)
         Log.i(
             TAG,

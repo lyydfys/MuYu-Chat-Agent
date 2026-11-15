@@ -131,7 +131,9 @@ internal class DshModeAssembly(
             start: suspend () -> DshRuntimeSnapshot
         ): DshRuntimeSnapshot {
             val before = client.snapshot.value
-            if (DshGatewayTeardownPolicy.shouldRotateBeforeStart(before)) {
+            val rotate = DshGatewayTeardownPolicy.shouldRotateBeforeStart(before)
+            android.util.Log.i("McaGatewayRace", "startWith before=" + before.phase + " rotate=" + rotate)
+            if (rotate) {
                 // Never hand a stopped/unknown/failed generation's bearer or capability token to
                 // a new Node. The owner still enforces the stop fence before starting anything.
                 gateway.stop()
@@ -147,7 +149,9 @@ internal class DshModeAssembly(
             admissionRefusalActive = false
             if (before.phase != DshRuntimePhase.READY) firstFrameSeen.set(false)
             val snapshot = start()
-            if (DshGatewayTeardownPolicy.shouldStopAfterStartAttempt(snapshot)) {
+            val stopAfter = DshGatewayTeardownPolicy.shouldStopAfterStartAttempt(snapshot)
+            android.util.Log.i("McaGatewayRace", "startWith after=" + snapshot.phase + " stopAfter=" + stopAfter)
+            if (stopAfter) {
                 gateway.stop()
                 capabilityBridge?.stop()
             }
