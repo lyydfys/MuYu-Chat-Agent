@@ -56,6 +56,15 @@ object DshApprovalBridge {
     @Volatile
     var overlayShower: ((Long, String) -> Unit)? = null
 
+    /**
+     * Removes the overlay card for an approval that was answered elsewhere (the shade, or the page itself).
+     *
+     * Filled in by the app module for the same reason as [overlayShower]: only it owns the overlay service. Without this, answering from the notification
+     * left the card showing a decision that had already been made.
+     */
+    @Volatile
+    var overlayClearer: ((Long) -> Unit)? = null
+
     /** True while an overlay card is showing for [id]; the notification's own buttons stay attached regardless. */
     @Volatile
     var overlayApprovalId: Long? = null
@@ -162,7 +171,11 @@ class McaApprovalInterface(
     @JavascriptInterface
     fun cleared() {
         runCatching { notifier.dismiss() }
-        runCatching { DshApprovalBridge.overlayApprovalId = null }
+        runCatching {
+            val id = DshApprovalBridge.overlayApprovalId
+            DshApprovalBridge.overlayApprovalId = null
+            if (id != null) DshApprovalBridge.overlayClearer?.invoke(id)
+        }
         runCatching { McaApprovalWidgetProvider.setPending(context, null) }
     }
 }

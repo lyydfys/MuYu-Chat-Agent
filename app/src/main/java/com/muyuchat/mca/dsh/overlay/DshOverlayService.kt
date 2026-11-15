@@ -355,8 +355,27 @@ class DshOverlayService : Service(), DshOverlayWindowActions {
      * Kept separate from [showApproval]: that one resolves through the command approval queue, and a DSH decision must never be routed into it.
      * The decision comes back through [decideDshApproval] below.
      */
+    /**
+     * Drops a DSH approval card that was answered somewhere else.
+     *
+     * Only the card carrying [id] is removed: a newer approval that arrived while the first was being answered keeps its own card.
+     */
+    fun clearDshApproval(id: Long) {
+        onMain {
+            if (ui.approval?.id == id) {
+                ui.approval = null
+                updateWindowPosition()
+            }
+            if (stripUi.approval?.id == id) {
+                stripUi.approval = null
+                syncStripWindow()
+            }
+        }
+    }
+
     fun showDshApproval(id: Long, detail: String): Boolean {
         val stripPossible = stripSettings.enabled && Settings.canDrawOverlays(this)
+        android.util.Log.i("McaApproval", "showDshApproval stripPossible=" + stripPossible + " attached=" + attached)
         if (!stripPossible && !attached) return false
         val card = DshOverlayApprovalUi(
             id = id,
@@ -377,6 +396,7 @@ class DshOverlayService : Service(), DshOverlayWindowActions {
             }
             syncStripWindow()
             updateWindowPosition()
+            android.util.Log.i("McaApproval", "showDshApproval card set id=" + id + " strip=" + stripPossible)
         }
         return true
     }
