@@ -1,10 +1,12 @@
 package com.muyuchat.feature.dsh.workspace.web
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -144,9 +146,14 @@ class McaApprovalInterface(
         runCatching { notifier.show(parsed.first, parsed.second) }
         // Also offer the answers on the overlay: this device draws neither notification actions nor home screen widgets.
         runCatching {
-            val id = nextOverlayId()
-            DshApprovalBridge.overlayApprovalId = id
-            DshApprovalBridge.overlayShower?.invoke(id, parsed.second)
+            val shower = DshApprovalBridge.overlayShower
+            android.util.Log.i("McaApproval", "overlay hook present=" + (shower != null))
+            if (shower != null) {
+                val id = nextOverlayId()
+                DshApprovalBridge.overlayApprovalId = id
+                android.util.Log.i("McaApproval", "overlay show id=" + id)
+                shower.invoke(id, parsed.second)
+            }
         }
         // The widget mirrors the notification: this device's shade cannot answer, so the home screen has to say the same thing at the same time.
         runCatching { McaApprovalWidgetProvider.setPending(context, parsed.second) }
@@ -247,9 +254,13 @@ class DshApprovalNotifier(private val context: Context) {
         ensureChannel(manager)
         val allow = action(context, "allow", "允许")
         val deny = action(context, "deny", "拒绝")
-        // A custom RemoteViews layout was tried and removed: this device records such a notification and then draws nothing at all, which is
-        // worse than a card without an action row. Plain BigTextStyle keeps the card visible everywhere; the answers are offered by the home
-        // screen widget instead, and the system action row still appears on shades that render it.
+        val facts = runCatching { DshNotificationPromotion.probe(context) }.getOrNull()
+        // A custom RemoteViews layout was tried and removed: this device records such a notification and then draws nothing, which is worse
+        // than a card without an action row. The action row stays for shades that render it; the decision is taken on the overlay card.
+        if (facts?.anyChannel == true && Build.VERSION.SDK_INT >= 36) {
+            showAsLiveUpdate(manager, facts, title, detail, allow, deny)
+            return
+        }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(title)
@@ -257,7 +268,7 @@ class DshApprovalNotifier(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            // Not ongoing and not CATEGORY_CALL: MIUI styles both as a call card, which hides the action row entirely.
+            // Not ongoing and not CATEGORY_CALL: MIUI styles both as a call card, which hides the action row.
             .setOngoing(false)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
@@ -266,6 +277,61 @@ class DshApprovalNotifier(private val context: Context) {
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", deny)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }
+    }
+
+    /**
+     * The same approval, built so the system may surface it in the status bar chip and the island.
+     *
+     * Android 16 promotes a notification that asks for promotion and carries a progress presentation; the Xiaomi focus template rides along when
+     * [DshNotificationPromotion.canShowFocus] allowed it. The actions stay for shades that draw them, but the chip and the island are read-only, so
+     * the decision is still taken on the overlay card.
+     */
+    private fun showAsLiveUpdate(
+        manager: NotificationManager,
+        facts: DshNotificationPromotion.Facts,
+        title: String,
+        detail: String,
+        allow: android.app.PendingIntent,
+        deny: android.app.PendingIntent
+    ) {
+        val word = "待确认"
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(detail)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setStyle(Notification.ProgressStyle().setProgressIndeterminate(true))
+            .addAction(Notification.Action.Builder(null, "允许一次", allow).build())
+            .addAction(Notification.Action.Builder(null, "拒绝", deny).build())
+        runCatching { builder.setShortCriticalText(word) }
+        DshNotificationPromotion.markPromoted(builder)
+        if (facts.xiaomiFocusAllowed) {
+            runCatching {
+                builder.addExtras(
+                    android.os.Bundle().apply {
+                        putString(
+                            DshNotificationPromotion.XIAOMI_EXTRA_PARAM,
+                            DshNotificationPromotion.xiaomiParam(word, title, detail)
+                        )
+                    }
+                )
+                DshNotificationPromotion.addXiaomiPicture(
+                    builder,
+                    android.graphics.drawable.Icon.createWithResource(
+                        context,
+                        android.R.drawable.stat_sys_warning
+                    )
+                )
+            }.onFailure {
+                android.util.Log.w("McaPromo", "focus template skipped: ${it.javaClass.simpleName}")
+            }
+        }
+        runCatching { manager.notify(NOTIFICATION_ID, builder.build()) }
+            .onFailure { android.util.Log.w("McaPromo", "live update failed: ${it.javaClass.simpleName}") }
     }
 
     fun dismiss() {

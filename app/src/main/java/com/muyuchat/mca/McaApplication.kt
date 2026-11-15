@@ -95,6 +95,7 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
 
     override fun onCreate() {
         super<Application>.onCreate()
+        runCatching { com.muyuchat.feature.dsh.workspace.web.DshNotificationPromotion.logFacts(this) }
         // The signer set is process-local and fail-closed if Android cannot expose it.
         ImagePromptLanguageProofTrust.initialize(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
