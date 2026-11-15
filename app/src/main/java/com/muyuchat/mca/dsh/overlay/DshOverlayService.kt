@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.muyuchat.core.dsh.contract.DshOverlayReplyPreview
+import com.muyuchat.feature.dsh.workspace.web.DshApprovalBridge
 import com.muyuchat.feature.dsh.workspace.device.DshCommandApproval
 import com.muyuchat.feature.dsh.workspace.device.DshCommandApprovalDecision
 import com.muyuchat.feature.dsh.workspace.device.DshCommandApprovalRequest
@@ -348,6 +349,38 @@ class DshOverlayService : Service(), DshOverlayWindowActions {
      * Returns false when neither window is available: the gate then denies, so a prompt nobody can see
      * never turns into a permission.
      */
+    /**
+     * Shows a DSH approval on whichever window is available: the strip when it is switched on, otherwise the ball.
+     *
+     * Kept separate from [showApproval]: that one resolves through the command approval queue, and a DSH decision must never be routed into it.
+     * The decision comes back through [decideDshApproval] below.
+     */
+    fun showDshApproval(id: Long, detail: String): Boolean {
+        val stripPossible = stripSettings.enabled && Settings.canDrawOverlays(this)
+        if (!stripPossible && !attached) return false
+        val card = DshOverlayApprovalUi(
+            id = id,
+            commandMasked = detail,
+            deadlineMillis = System.currentTimeMillis() + 120_000L,
+            timeoutMillis = 120_000L
+        )
+        onMain {
+            if (stripPossible) {
+                stripUi.approval = card
+                stripUi.visible = true
+                stripUi.fadeStartMs = null
+                cancelStripHide()
+                ui.approval = null
+            } else {
+                stripUi.approval = null
+                ui.approval = card
+            }
+            syncStripWindow()
+            updateWindowPosition()
+        }
+        return true
+    }
+
     fun showApproval(request: DshCommandApprovalRequest): Boolean {
         val stripPossible = stripSettings.enabled && Settings.canDrawOverlays(this)
         if (!stripPossible && !attached) return false
@@ -436,6 +469,11 @@ class DshOverlayService : Service(), DshOverlayWindowActions {
         val current = ui.approval ?: return
         ui.approval = null
         updateWindowPosition()
+        if (DshApprovalBridge.overlayApprovalId == current.id) {
+            DshApprovalBridge.overlayApprovalId = null
+            DshApprovalBridge.resolve(if (allowOnce) "allow" else "deny")
+            return
+        }
         DshCommandApproval.decide(
             current.id,
             if (allowOnce) {
@@ -450,7 +488,10 @@ class DshOverlayService : Service(), DshOverlayWindowActions {
     private fun decideStripApproval(allowOnce: Boolean) {
         val current = stripUi.approval ?: return
         stripUi.approval = null
-        if (stripApprovalQueue.decide(current.id)) {
+        if (DshApprovalBridge.overlayApprovalId == current.id) {
+            DshApprovalBridge.overlayApprovalId = null
+            DshApprovalBridge.resolve(if (allowOnce) "allow" else "deny")
+        } else if (stripApprovalQueue.decide(current.id)) {
             DshCommandApproval.decide(
                 current.id,
                 if (allowOnce) {

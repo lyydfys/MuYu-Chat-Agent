@@ -45,6 +45,19 @@ object DshApprovalBridge {
     @Volatile
     var permissionRequester: ((android.app.Activity) -> Unit)? = null
 
+    /**
+     * Shows the same pending approval on the overlay (whale ball / top strip).
+     *
+     * Filled in by the app module, because only it owns the overlay service. This device renders neither notification actions nor home screen
+     * widgets, so the overlay is the surface that can actually take a decision without opening the app.
+     */
+    @Volatile
+    var overlayShower: ((Long, String) -> Unit)? = null
+
+    /** True while an overlay card is showing for [id]; the notification's own buttons stay attached regardless. */
+    @Volatile
+    var overlayApprovalId: Long? = null
+
     /** The live page, so a notification action can reach it without an Activity. Cleared on release. */
     @Volatile
     private var webView: WebView? = null
@@ -129,6 +142,12 @@ class McaApprovalInterface(
     fun pending(payload: String) {
         val parsed = DshApprovalBridge.parsePending(payload) ?: return
         runCatching { notifier.show(parsed.first, parsed.second) }
+        // Also offer the answers on the overlay: this device draws neither notification actions nor home screen widgets.
+        runCatching {
+            val id = nextOverlayId()
+            DshApprovalBridge.overlayApprovalId = id
+            DshApprovalBridge.overlayShower?.invoke(id, parsed.second)
+        }
         // The widget mirrors the notification: this device's shade cannot answer, so the home screen has to say the same thing at the same time.
         runCatching { McaApprovalWidgetProvider.setPending(context, parsed.second) }
     }
@@ -136,9 +155,15 @@ class McaApprovalInterface(
     @JavascriptInterface
     fun cleared() {
         runCatching { notifier.dismiss() }
+        runCatching { DshApprovalBridge.overlayApprovalId = null }
         runCatching { McaApprovalWidgetProvider.setPending(context, null) }
     }
 }
+
+/** Ids for overlay approval cards. Starts high so they can never collide with the command approval queue's ids. */
+private val overlayApprovalCounter = java.util.concurrent.atomic.AtomicLong(9_000_000L)
+
+private fun nextOverlayId(): Long = overlayApprovalCounter.incrementAndGet()
 
 /** The share inbox as the page sees it: read without clearing, and clear only after the text landed. */
 class McaShareInterface {

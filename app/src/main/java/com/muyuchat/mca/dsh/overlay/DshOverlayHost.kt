@@ -87,6 +87,10 @@ internal class DshOverlayHost private constructor(private val appContext: Contex
         // Wired here (one process, one host) so the device channels can ask the same window that shows
         // reply bubbles. The default feature-side state is "no presenter, disabled" = strict refusal.
         DshCommandApproval.installPresenter(approvalPresenter)
+        // DSH approvals ride the same overlay windows; the feature module owns the bridge, the app owns the service.
+        com.muyuchat.feature.dsh.workspace.web.DshApprovalBridge.overlayShower = { id, detail ->
+            runCatching { DshOverlayService.instance?.showDshApproval(id, detail) }.getOrDefault(false)
+        }
         DshCommandApproval.setEnabledProvider {
             val settings = store.loadSettings()
             settings.enabled && settings.commandApprovalEnabled
