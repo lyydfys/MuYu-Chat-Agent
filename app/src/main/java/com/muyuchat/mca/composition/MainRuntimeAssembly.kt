@@ -40,6 +40,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /**
  * Composition-level owner of the concrete inference service.
@@ -228,6 +230,7 @@ internal class MainRuntimeAssembly(
      */
     @Synchronized
     fun close() {
+        android.util.Log.i("McaGatewayRace", "MainRuntimeAssembly.close called", Throwable("caller"))
         if (closed) return
         closed = true
         ProcessCloseSequence(
@@ -304,7 +307,11 @@ internal class MainRuntimeAssembly(
         cancelGenerationJobRef: () -> UiGenerationCancellation,
         flushPendingAssistantOutputRef: () -> Unit,
         persistConversationMutationRef: (List<com.muyuchat.mca.ChatSessionRecord>, ConversationMutationRollbackState) -> Unit
-    ): MainViewModelPorts = MainViewModelPortFactory.createPorts(
+    ): MainViewModelPorts = run {
+        wireAgentRecapRefresh(store)
+        // 通知抑制需要一个"现在正在看哪个会话"的读口；store 是这个进程里唯一的事实来源。
+        agentHost.bindActiveChatSession { store.current.activeChatSessionId }
+        MainViewModelPortFactory.createPorts(
         container = container,
         uiStateStore = store,
         scope = scope,
@@ -331,4 +338,53 @@ internal class MainRuntimeAssembly(
         flushPendingAssistantOutputRef = flushPendingAssistantOutputRef,
         persistConversationMutationRef = persistConversationMutationRef
     )
+    }
+
+    /**
+     * Agent 交接消息「写库即入列」。
+     *
+     * ## 修的是什么
+     *
+     * Agent run 结束时，`RoomAgentTurnSummarySink` 会把结论作为一条消息写进 `chat_messages`
+     * 并 `tryEmit` 到 [AgentHostAssembly.agentMessagesInserted]。但**这条广播此前没有任何订阅方**
+     * ——`AgentHostAssembly` 的注释自己写着"暂无订阅方"。结果真机上：run 结束的瞬间运行卡消失
+     * （正确），而那条结论**要退出会话或重启应用才出现**，用户当场看不到结果。
+     *
+     * ## 为什么写回只碰 messages
+     *
+     * `chatStreamWriter()` 的域正好是 `messages` / `activeChatSessionId` / `chatSessions`，
+     * 不需要新增状态域。写回前检查两件事：
+     *
+     * 1. **必须是当前会话**——别的会话多了消息不该动当前界面；
+     * 2. **当前不能在流式输出**——否则会用库里已落盘的旧列表盖掉正在增长的回答。
+     *    刚结束的那一轮确实可能还处于 `isGenerating`，所以这里做有限次重试而不是直接丢弃。
+     *
+     * 广播端用 `extraBufferCapacity=1` + `DROP_OLDEST`，连着两条通知合并成一次重读是预期行为。
+     */
+    private fun wireAgentRecapRefresh(store: UiStateStore) {
+        if (agentRecapRefreshWired) return
+        agentRecapRefreshWired = true
+        scope.launch {
+            agentHost.agentMessagesInserted.collect { sessionId ->
+                // 流式输出期间不写回；用有限重试等它结束（最多约 5 秒）。
+                var attempt = 0
+                while (store.current.isGenerating && attempt < 10) {
+                    kotlinx.coroutines.delay(500)
+                    attempt += 1
+                }
+                val loaded = runCatching {
+                    container.chatSessionStore.messagesOf(sessionId)
+                }.getOrNull() ?: return@collect
+                store.chatStreamWriter().update { snapshot, fields ->
+                    if (snapshot.activeChatSessionId != sessionId || snapshot.isGenerating) {
+                        fields
+                    } else {
+                        fields.copy(messages = loaded)
+                    }
+                }
+            }
+        }
+    }
+
+    private var agentRecapRefreshWired = false
 }

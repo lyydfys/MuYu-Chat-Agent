@@ -94,6 +94,11 @@ internal class DshHostAssembly(
      * The bridge starts only when the DSH host asks for its endpoint before a generation start.
      * It shares the host generation lifetime and is revoked on a confirmed stop/restart.
      */
+    init {
+        // Agent 侧要用虚拟屏时从这里取；懒解析，未真正使用不会触发能力装配。
+        ProcessVirtualScreenAccess.publish { capabilityAssembly.virtualScreenOwnerForAgent() }
+    }
+
     private val capabilityAssembly: DshCapabilityAssembly by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         DshCapabilityAssembly(
             context = application,
@@ -122,6 +127,25 @@ internal class DshHostAssembly(
      * without constructing any DSH runtime dependency. FAILED/STOPPING are never treated as a
      * release by the controller itself: only the real owner's release and its `stop()` do that.
      */
+    /**
+     * 本进程是否真的持有屏幕捕获。
+     *
+     * 给 Agent 配置页显示状态用：虚拟屏的抓帧依赖它，而它**每次进程重启都会失效** ——
+     * 用户必须能在应用内看到并重新授予，而不是等 Agent 报错才发现。
+     */
+    /**
+     * 特权通道**是否真的能用**（不是"Shizuku 装没装、授没授权"）。
+     *
+     * 真机上出现过：Shizuku 进程在、MCA 也已授权，但 rish 子进程拿不到输出，
+     * 于是能力面板显示「已就绪」而 `open` 必然失败。面板要与工具用**同一条探测**，
+     * 否则它就是在替系统撒谎。
+     */
+    internal suspend fun virtualScreenPrivilegeReady(): Boolean =
+        runCatching { capabilityAssembly.virtualScreenOwnerForAgent() }.getOrNull() != null
+
+    internal fun isScreenCaptureGranted(): Boolean =
+        runCatching { capabilityAssembly.isScreenCaptureGranted() }.getOrDefault(false)
+
     internal val screenCaptureConsent: DshScreenCaptureConsentController =
         DshScreenCaptureConsentController(
             // Read-only reconciliation with the real platform grant; the probe is only invoked
@@ -381,6 +405,7 @@ internal class DshHostAssembly(
      * Activity finish indefinitely; a timeout is logged, never reported as a clean stop.
      */
     internal fun closeAndStopBlocking(timeoutMillis: Long = 2_000L) {
+        android.util.Log.i("McaGatewayRace", "closeAndStopBlocking called", Throwable("caller"))
         val outcome = runCatching {
             kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
                 kotlinx.coroutines.withTimeoutOrNull(timeoutMillis) { closeAndStop() }
