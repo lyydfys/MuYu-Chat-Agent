@@ -3,6 +3,7 @@ package com.muyuchat.mca.composition
 import android.content.Context
 import android.util.Log
 import com.muyuchat.core.dsh.contract.DshFailureCode
+import kotlinx.coroutines.sync.withLock
 import com.muyuchat.core.dsh.contract.DshGatewayEndpointProvider
 import com.muyuchat.core.dsh.contract.DshRuntimeClient
 import com.muyuchat.core.dsh.contract.DshRuntimePhase
@@ -127,7 +128,20 @@ internal class DshModeAssembly(
         override suspend fun ensureStartedFrom(payloadRoot: File?): DshRuntimeSnapshot =
             startWith { client.ensureStartedFrom(payloadRoot) }
 
+        /**
+         * Serialises start attempts.
+         *
+         * Without this, two attempts interleave: one rotates the gateway away (its token belongs to a host generation that is gone), the other asks the
+         * endpoint provider and is handed a fresh generation, and the first then seeds against either a dead port or a generation the second has already
+         * replaced. The device log shows exactly that churn - generations 2, 3 and 4 inside one boot, with the seeder's catalog read refused in between.
+         */
+        private val startGate = kotlinx.coroutines.sync.Mutex()
+
         private suspend fun startWith(
+            start: suspend () -> DshRuntimeSnapshot
+        ): DshRuntimeSnapshot = startGate.withLock { startWithLocked(start) }
+
+        private suspend fun startWithLocked(
             start: suspend () -> DshRuntimeSnapshot
         ): DshRuntimeSnapshot {
             val before = client.snapshot.value

@@ -1568,8 +1568,27 @@ onAuthSuccess 出现说明 canShowFocus 之外的运行时判定也通过了；
 
 **反向证据。** 同一台机器上，未带焦点模板的通知（运行时前台服务通知）被判为 FocusPlugin: ... is not focus notification，所以上面那组日志不是任何通知都通过。
 
-**未验证。** 真实审批（页面触发）走同一条路径，但这轮 DSH 宿主卡在 PLUGINS_LOADED 未到首帧，拿不到真实审批；上面用的是 debug 预览广播。
-DSH 这次是 INTERNAL 失败而非网关失败，属于另一个问题。
+**真实审批已跑通（同日 19:09）。** 页面触发一次 ndroid_tap 审批之后，同样的胶囊与卡片出现在桌面与通知栏；在通知栏点「允许一次」得到：
+
+| 观察点 | 结果 |
+| --- | --- |
+| 通知 | id=4711 计数归零 |
+| 前台窗口 | mCurrentFocus=NotificationShade —— 仍停在通知栏，App 未被拉起 |
+| 页面 | pending=false，工具调用 android_tap · 删除 |
+| 结果 | ok: true（工具真的执行，返回结构化结果），智能体继续推理并说明 ound: false 的原因 |
+
+**同一轮修掉的启动问题。** 真实审批之前，DSH 宿主每轮都失败在一次启动里连开三代网关（2→3→4）后 CATALOG_UNAVAILABLE。原因是并发的启动尝试互相
+
+otate 掉对方刚建立的网关。给 DshModeApplication.startWith 加互斥后：
+
+`
+endpoint new generation=1
+startWith after=READY stopAfter=false   (x3)
+dsh: startup stage=FIRST_FRAME_RENDERED epoch=81
+`
+
+所以这段也顺带解释了为什么此前有时能起、有时不能。
+
 
 ## 2026-11-15 交接：从哪继续
 
