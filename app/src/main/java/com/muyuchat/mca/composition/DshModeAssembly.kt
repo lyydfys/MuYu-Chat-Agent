@@ -148,6 +148,8 @@ internal class DshModeAssembly(
             // A real attempt is going out: a new service snapshot now wins over an old refusal.
             admissionRefusalActive = false
             if (before.phase != DshRuntimePhase.READY) firstFrameSeen.set(false)
+            val probe = try { gateway.endpointProvider.endpoint() } catch (t: Throwable) { null }
+            android.util.Log.i("McaGatewayRace", "start will use baseUrl=" + (probe?.baseUrl ?: "null"))
             val snapshot = start()
             val stopAfter = DshGatewayTeardownPolicy.shouldStopAfterStartAttempt(snapshot)
             android.util.Log.i("McaGatewayRace", "startWith after=" + snapshot.phase + " stopAfter=" + stopAfter)
