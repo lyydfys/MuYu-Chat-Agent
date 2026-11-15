@@ -24,7 +24,6 @@ object DshShareInbox {
         val trimmed = text?.trim()
         if (trimmed.isNullOrEmpty()) return
         pending = trimmed
-        android.util.Log.i("McaShare", "inbox offer len=" + trimmed.length)
     }
 
     /** Shows the shared text without clearing it: a page that cannot place it yet must not consume it. */
@@ -34,7 +33,6 @@ object DshShareInbox {
     fun consume(): String? {
         val value = pending
         pending = null
-        android.util.Log.i("McaShare", "inbox consume present=" + (value != null))
         return value
     }
 
