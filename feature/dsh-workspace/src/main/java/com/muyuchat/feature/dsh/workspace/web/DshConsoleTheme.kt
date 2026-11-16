@@ -109,6 +109,7 @@ internal object DshConsoleTheme {
           --mca-ring: rgba(53, 214, 164, 0.55);
           --mca-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
           --mca-shadow-2: 0 8px 28px rgba(0, 0, 0, 0.55);
+          --mca-canvas-depth: radial-gradient(1200px 600px at 50% -10%, #131a22 0%, #0b0d10 62%);
         }
 
         html[data-mca-theme="paper"] {
@@ -128,6 +129,7 @@ internal object DshConsoleTheme {
           --mca-ring: rgba(14, 124, 102, 0.45);
           --mca-shadow-1: 0 1px 2px rgba(20, 22, 26, 0.06);
           --mca-shadow-2: 0 10px 30px rgba(20, 22, 26, 0.10);
+          --mca-canvas-depth: radial-gradient(1200px 600px at 50% -10%, #ffffff 0%, #f7f5f2 62%);
         }
 
         /* Shared scale: radius, motion and type live here so both palettes agree. */
@@ -151,10 +153,21 @@ internal object DshConsoleTheme {
         }
 
         html[data-mca-theme] body {
+          background-image: var(--mca-canvas-depth);
+          background-repeat: no-repeat;
+          background-attachment: fixed;
+          scrollbar-gutter: stable;
+        }
+
+        html[data-mca-theme] body {
           font-family: var(--mca-font);
           -webkit-font-smoothing: antialiased;
           text-rendering: optimizeLegibility;
           letter-spacing: 0.005em;
+          line-height: 1.55;
+          /* Digits of equal width: timers, token counts and prices stop jittering as they change. */
+          font-variant-numeric: tabular-nums;
+          overscroll-behavior: contain;
         }
 
         html[data-mca-theme] ::selection {
@@ -280,6 +293,80 @@ internal object DshConsoleTheme {
                       border-color var(--mca-fast) var(--mca-ease),
                       color var(--mca-fast) var(--mca-ease),
                       box-shadow var(--mca-fast) var(--mca-ease);
+        }
+
+        /* ------------------------------------------------------------------------------------
+         * Component surfaces, reached through semantic attributes instead of class names.
+         *
+         * The official client uses them heavily - role=dialog in 18 files, role=menu 10, role=listbox 10, data-state 33, aria-selected 35,
+         * aria-expanded 131 - so they are the only stable, meaningful hooks available. A role is a promise about what an element is; a hashed class is
+         * a promise about one build.
+         * ---------------------------------------------------------------------------------- */
+
+        html[data-mca-theme] [role="dialog"] {
+          background: var(--mca-surface-raised);
+          color: var(--mca-ink);
+          border: 1px solid var(--mca-hairline);
+          border-radius: var(--mca-radius-card);
+          box-shadow: var(--mca-shadow-2);
+        }
+
+        html[data-mca-theme] [role="menu"],
+        html[data-mca-theme] [role="listbox"] {
+          background: var(--mca-surface-raised);
+          color: var(--mca-ink);
+          border: 1px solid var(--mca-hairline);
+          border-radius: var(--mca-radius-control);
+          box-shadow: var(--mca-shadow-2);
+          padding: 6px;
+        }
+
+        html[data-mca-theme] [role="menuitem"],
+        html[data-mca-theme] [role="option"] {
+          border-radius: 8px;
+          padding: 8px 10px;
+          transition: background-color var(--mca-fast) var(--mca-ease),
+                      color var(--mca-fast) var(--mca-ease);
+        }
+
+        html[data-mca-theme] [role="menuitem"]:hover,
+        html[data-mca-theme] [role="option"]:hover {
+          background: var(--mca-accent-soft);
+        }
+
+        html[data-mca-theme] [aria-selected="true"] {
+          background: var(--mca-accent-soft);
+          color: var(--mca-ink);
+        }
+
+        html[data-mca-theme] [role="separator"] {
+          border: 0;
+          border-top: 1px solid var(--mca-hairline);
+        }
+
+        html[data-mca-theme] [role="tooltip"] {
+          background: var(--mca-surface-raised);
+          color: var(--mca-ink-muted);
+          border: 1px solid var(--mca-hairline);
+          border-radius: 8px;
+          box-shadow: var(--mca-shadow-1);
+          padding: 6px 9px;
+          font-size: 12px;
+        }
+
+        /* The composer is the console's centre of gravity: no box of its own, the caret and selection carry it. */
+        html[data-mca-theme] [contenteditable],
+        html[data-mca-theme] [role="textbox"] {
+          caret-color: var(--mca-accent);
+          outline-color: var(--mca-ring);
+        }
+
+        html[data-mca-theme] [data-state="open"] {
+          border-color: var(--mca-hairline-strong);
+        }
+
+        html[data-mca-theme] [aria-busy="true"] {
+          cursor: progress;
         }
 
         @media (prefers-reduced-motion: reduce) {
