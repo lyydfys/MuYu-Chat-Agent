@@ -44,8 +44,34 @@ internal object DshConsoleTheme {
 
     fun apply(webView: WebView?, scheme: Scheme) {
         val target = webView ?: return
-        runCatching { target.evaluateJavascript(scriptFor(scheme), null) }
+        // The callback is the only honest evidence that the layer landed: a document where the official rules still win reports the
+        // official background here, which is exactly what a device check needs to distinguish from "the stylesheet was injected".
+        runCatching {
+            target.evaluateJavascript(scriptFor(scheme)) { result ->
+                android.util.Log.i(
+                    "McaTheme",
+                    "applied " + scheme.attribute + " probe=" + (result ?: "null")
+                )
+            }
+        }
     }
+
+    /** What the page reports back: the body's computed background, so a mismatch is visible in one line. */
+    val PROBE_SCRIPT = """
+        (function () {
+          try {
+            var s = getComputedStyle(document.body);
+            return JSON.stringify({
+              attr: document.documentElement.getAttribute('data-mca-theme'),
+              background: s.backgroundColor,
+              color: s.color,
+              font: s.fontFamily ? s.fontFamily.split(',')[0] : null,
+              styleBytes: (document.getElementById('mca-console-theme') || {}).textContent ?
+                          document.getElementById('mca-console-theme').textContent.length : 0
+            });
+          } catch (e) { return 'probe-failed'; }
+        })();
+    """.trimIndent()
 
     /** The script that installs (or updates) the layer. Pure, so the JVM test can inspect it. */
     fun scriptFor(scheme: Scheme): String = """
@@ -61,9 +87,12 @@ internal object DshConsoleTheme {
               (document.head || root).appendChild(style);
             }
             if (style.textContent !== __CSS__) style.textContent = __CSS__;
-          } catch (e) { /* a theme must never break the page */ }
+            return __PROBE__;
+          } catch (e) { return 'theme-failed'; }
         })();
-    """.trimIndent().replace("__CSS__", cssLiteral())
+    """.trimIndent()
+        .replace("__CSS__", cssLiteral())
+        .replace("__PROBE__", PROBE_SCRIPT)
 
     /**
      * The stylesheet as a JS string literal.
