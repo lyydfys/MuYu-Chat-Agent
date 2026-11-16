@@ -403,6 +403,73 @@ internal object DshConsoleTheme {
           cursor: progress;
         }
 
+        /* Settings rows: a list of decisions, so the rhythm matters more than any single control. */
+        html[data-mca-theme] [role="radiogroup"] {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+
+        html[data-mca-theme] [role="radio"] {
+          border-radius: 10px;
+          padding: 10px 12px;
+          transition: background-color var(--mca-fast) var(--mca-ease);
+        }
+
+        html[data-mca-theme] [role="radio"][aria-checked="true"] {
+          background: var(--mca-accent-soft);
+          box-shadow: inset 2px 0 0 0 var(--mca-accent);
+        }
+
+        /* Switches keep the platform's own thumb and track; only the checked track takes the accent. */
+        html[data-mca-theme] [role="switch"][aria-checked="true"] {
+          accent-color: var(--mca-accent);
+        }
+
+        html[data-mca-theme] [role="switch"] {
+          transition: background-color var(--mca-fast) var(--mca-ease),
+                      border-color var(--mca-fast) var(--mca-ease);
+        }
+
+        /* Tabs: an underline is enough; a filled pill would fight the sidebar. */
+        html[data-mca-theme] [role="tablist"] {
+          border-bottom: 1px solid var(--mca-hairline);
+          gap: 4px;
+        }
+
+        html[data-mca-theme] [role="tab"] {
+          border-radius: 10px 10px 0 0;
+          padding: 9px 12px;
+          color: var(--mca-ink-muted);
+          transition: color var(--mca-fast) var(--mca-ease),
+                      box-shadow var(--mca-fast) var(--mca-ease);
+        }
+
+        html[data-mca-theme] [role="tab"][aria-selected="true"] {
+          color: var(--mca-ink);
+          background: transparent;
+          box-shadow: inset 0 -2px 0 0 var(--mca-accent);
+        }
+
+        /* Long lists of files, skills and plugin rows all land here. */
+        html[data-mca-theme] [role="list"] > [role="listitem"],
+        html[data-mca-theme] [role="listitem"] {
+          border-radius: 10px;
+          transition: background-color var(--mca-fast) var(--mca-ease);
+        }
+
+        html[data-mca-theme] [role="listitem"]:hover {
+          background: var(--mca-surface-raised);
+        }
+
+        /* Links that behave like rows (settings entries) should not carry link colour. */
+        html[data-mca-theme] [role="link"][aria-current="page"] {
+          color: var(--mca-accent);
+          background: var(--mca-accent-soft);
+          border-radius: 10px;
+          box-shadow: inset 2px 0 0 0 var(--mca-accent);
+        }
+
         @media (prefers-reduced-motion: reduce) {
           html[data-mca-theme] button,
           html[data-mca-theme] [role="button"] {
