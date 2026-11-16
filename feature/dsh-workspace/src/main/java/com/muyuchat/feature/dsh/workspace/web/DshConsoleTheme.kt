@@ -226,7 +226,19 @@ internal object DshConsoleTheme {
         /* The content surface: measured on the device as <hashed>_root painting rgb(21,21,23) over the main panel, which is what a conversation actually
          * sits on. Reached by structural path (seven levels under #root) so no hashed class is named; if the official layout inserts a wrapper this rule
          * simply stops matching, and the panel colour underneath takes over again. */
+        /* The content surface, at the depths measured plus one either side (see the note above). A wrapper inserted by a release keeps the canvas visible
+         * instead of silently reverting to the official fill. A selector that matches nothing costs nothing. */
+        html[data-mca-theme] #root > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
         html[data-mca-theme] #root > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
+        html[data-mca-theme] #root > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) {
           background-color: var(--mca-canvas);
           color: var(--mca-ink);
         }
