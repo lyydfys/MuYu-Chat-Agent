@@ -104,7 +104,7 @@ internal object DshConsoleTheme {
           --mca-ink-faint: #6b7480;
           --mca-accent: #35d6a4;
           --mca-accent-ink: #05231a;
-          --mca-accent-soft: rgba(53, 214, 164, 0.14);
+          --mca-accent-soft: rgba(53, 214, 164, 0.18);
           --mca-danger: #ff6b6b;
           --mca-ring: rgba(53, 214, 164, 0.55);
           --mca-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
@@ -124,7 +124,7 @@ internal object DshConsoleTheme {
           --mca-ink-faint: #8b93a1;
           --mca-accent: #0e7c66;
           --mca-accent-ink: #ffffff;
-          --mca-accent-soft: rgba(14, 124, 102, 0.10);
+          --mca-accent-soft: rgba(14, 124, 102, 0.12);
           --mca-danger: #c0392b;
           --mca-ring: rgba(14, 124, 102, 0.45);
           --mca-shadow-1: 0 1px 2px rgba(20, 22, 26, 0.06);
@@ -337,6 +337,11 @@ internal object DshConsoleTheme {
         html[data-mca-theme] [aria-selected="true"] {
           background: var(--mca-accent-soft);
           color: var(--mca-ink);
+        }
+
+        /* Selected rows carry a hairline accent bar: it reads as current without a heavy fill. */
+        html[data-mca-theme] [aria-selected="true"] {
+          box-shadow: inset 2px 0 0 0 var(--mca-accent);
         }
 
         html[data-mca-theme] [role="separator"] {
