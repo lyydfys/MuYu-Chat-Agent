@@ -29,6 +29,24 @@ class PromptedV1Decoder(
     private val toolKeySource: () -> Set<String> = availableToolKeys
 
     override fun decode(visibleText: String): AgentDecodeResult {
+        val result = decodeOnce(visibleText)
+        // 弱模型需要看见自己写了什么才可能改对：拒绝时把原文（有界）塞进修复提示。
+        return if (result is AgentDecodeResult.Rejected) {
+            result.copy(
+                repairHintJson = AgentRepairHints.build(
+                    codec = codec,
+                    errorCode = result.errorCode,
+                    safeMessage = result.safeMessage,
+                    availableToolKeys = toolKeySource().toSet(),
+                    previousReply = visibleText
+                )
+            )
+        } else {
+            result
+        }
+    }
+
+    private fun decodeOnce(visibleText: String): AgentDecodeResult {
         val toolKeys = toolKeySource().toSet()
         if (visibleText.isBlank()) {
             return reject(
@@ -96,40 +114,65 @@ class PromptedV1Decoder(
         }
     }
 
+    /**
+     * Accepts **two** tool envelopes (R399):
+     *
+     * - nested (original): `{"protocol","kind":"tool","call":{"name":…,"arguments":{…}}}`
+     * - flat (added for small local models):
+     *   `{"protocol","kind":"tool","name":…,"arguments":{…}}`
+     *
+     * Why: a 4B local model reliably stalls right after `"kind":"` when the only taught shape nests a
+     * second object — that is the exact character where it must open `call`. The flat shape asks for
+     * the same information with one less nesting level, and both decode to the same
+     * [AgentControlMessage.ToolCall], so nothing downstream (validation, approval, dispatch, journal)
+     * can tell the difference.
+     */
     private fun decodeTool(root: AgentJsonValue.Obj, toolKeys: Set<String>): AgentDecodeResult {
         val fields = root.fields.toMap()
-        extraField(fields, setOf("protocol", "kind", "call"), toolKeys)?.let { return it }
         val call = fields["call"]
-            ?: return reject(toolKeys, AgentProtocolErrorCodes.MISSING_FIELD, "Missing required field 'call'.")
-        if (call !is AgentJsonValue.Obj) {
-            return reject(toolKeys, AgentProtocolErrorCodes.FIELD_TYPE, "The 'call' field must be an object.")
+        return if (call != null) {
+            extraField(fields, setOf("protocol", "kind", "call"), toolKeys)?.let { return it }
+            if (call !is AgentJsonValue.Obj) {
+                return reject(toolKeys, AgentProtocolErrorCodes.FIELD_TYPE, "The 'call' field must be an object.")
+            }
+            val callFields = call.fields.toMap()
+            extraField(callFields, setOf("name", "arguments"), toolKeys)?.let { return it }
+            finishTool(callFields, "call.", toolKeys)
+        } else {
+            extraField(fields, setOf("protocol", "kind", "name", "arguments"), toolKeys)?.let { return it }
+            finishTool(fields, "", toolKeys)
         }
-        val callFields = call.fields.toMap()
-        extraField(callFields, setOf("name", "arguments"), toolKeys)?.let { return it }
-        val name = callFields["name"]
+    }
+
+    private fun finishTool(
+        fields: Map<String, AgentJsonValue>,
+        prefix: String,
+        toolKeys: Set<String>
+    ): AgentDecodeResult {
+        val name = fields["name"]
             ?: return reject(
                 toolKeys,
                 AgentProtocolErrorCodes.MISSING_FIELD,
-                "Missing required field 'call.name'."
+                "Missing required field '${prefix}name'."
             )
         if (name !is AgentJsonValue.Str) {
             return reject(
                 toolKeys,
                 AgentProtocolErrorCodes.FIELD_TYPE,
-                "The 'call.name' field must be a string."
+                "The '${prefix}name' field must be a string."
             )
         }
-        val arguments = callFields["arguments"]
+        val arguments = fields["arguments"]
             ?: return reject(
                 toolKeys,
                 AgentProtocolErrorCodes.MISSING_FIELD,
-                "Missing required field 'call.arguments'."
+                "Missing required field '${prefix}arguments'."
             )
         if (arguments !is AgentJsonValue.Obj) {
             return reject(
                 toolKeys,
                 AgentProtocolErrorCodes.TOOL_ARGUMENTS_NOT_OBJECT,
-                "The 'call.arguments' field must be a JSON object."
+                "The '${prefix}arguments' field must be a JSON object."
             )
         }
         if (name.value !in toolKeys) {

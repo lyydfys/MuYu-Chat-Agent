@@ -268,7 +268,8 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
                             codec,
                             prepared.toolKey,
                             status,
-                            prepared.errorCode
+                            prepared.errorCode,
+                            prepared.safeMessage
                         ),
                         prepared.invocationId
                     )
@@ -280,9 +281,24 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
                         observation = observation
                     )
                 }
+                // 提案前被拒（目录里没有这个工具、参数不符合 schema、预算不够）时也必须留痕。
+                // 真机证据（FINAL_DELIVERY CJ2）：模型传了越界路径，这一次调用被静默吞掉 ——
+                // 模型收到了 observation，但轨迹里一条事件都没有，用户完全看不出「它调过工具、被拒了」。
+                val withRejectedEvent = appendEvent(
+                    run,
+                    AgentEventTypes.TOOL_RESULT,
+                    AgentToolLifecycle.notExecutedSummary(
+                        codec,
+                        prepared.toolKey,
+                        status,
+                        prepared.errorCode,
+                        prepared.safeMessage
+                    ),
+                    prepared.invocationId
+                )
                 return AgentToolPreparation.Handled(
                     spent = spent,
-                    run = run,
+                    run = withRejectedEvent,
                     invocationId = prepared.invocationId,
                     toolKey = prepared.toolKey,
                     observation = observation

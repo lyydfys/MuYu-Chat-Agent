@@ -1,0 +1,33 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Live-run card "why it stopped" copy (English).
+
+  Same names as values/strings_agent_stop_reason.xml, one entry for one entry and in the same order.
+
+  Used by feature/chat/.../AgentLiveRunCard.kt (agentStopReasonText / reasonTokenText); the tokens
+  come from the app data layer's AgentStopReasonText.tokenOf().
+
+  Translation notes:
+  - These lines say what the user can DO, not what happened internally.
+  - An unmapped reason is never translated: the raw code is shown as-is (reason_raw: branch), because
+    a guess would hide a diagnosable fact.
+  - This is transient UI copy. The stop-handoff summary written into ChatMessage.content does not use
+    these keys: that text freezes at write time, which is a message-format concern, not a missing
+    translation.
+-->
+<resources>
+
+    <string name="agent_stop_reason_resource_busy">The model is busy with another task</string>
+    <string name="agent_stop_reason_approval_expired">The approval timed out. Please start again</string>
+    <string name="agent_stop_reason_approval_stale">The approval is no longer valid. Please start again</string>
+    <string name="agent_stop_reason_model_protocol_error">The model did not follow the required format (common for small local models). Try again or use a stronger model</string>
+    <string name="agent_stop_reason_model_binding_changed">The model changed. Please start again</string>
+    <string name="agent_stop_reason_context_limit">The conversation exceeded the model limit. Start a new chat</string>
+    <string name="agent_stop_reason_permission_denied_loop">Approvals were denied repeatedly, so the task stopped</string>
+    <string name="agent_stop_reason_budget_limit">This task hit its step or time limit</string>
+    <string name="agent_stop_reason_foreground_service_unavailable">Android restricted background work. Return to MCA to continue</string>
+    <string name="agent_stop_reason_user_requested">You stopped it</string>
+    <string name="agent_stop_reason_interrupted">A process restart interrupted it. The unfinished part needs re-running</string>
+    <string name="agent_stop_reason_unknown">Unknown reason. Check the task details</string>
+
+</resources>

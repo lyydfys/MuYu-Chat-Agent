@@ -227,7 +227,14 @@ class AgentRuntimeAssembly(
     private val modelExecutor = AgentPromptedLoopCoordinator(
         decoderFactory = { keys -> PromptedV1TurnDecoder(PromptedV1Decoder({ keys })) },
         serializer = serializer,
-        systemPromptBuilder = com.muyuchat.core.agent.runtime.protocol.AgentProtocolSystemPromptBuilder(),
+        systemPromptBuilder = com.muyuchat.mca.agent.testing.MinimalDebugPromptBuilder.decorate(
+            // 装配器没有 Context；debug 探针只认一个标记文件，路径从进程级应用目录推导。
+            java.io.File(
+                com.muyuchat.mca.agent.testing.RawModelLogDecorator.appFilesDir(),
+                com.muyuchat.mca.agent.testing.MinimalDebugPromptBuilder.MARKER_FILE
+            ),
+            com.muyuchat.core.agent.runtime.protocol.AgentProtocolSystemPromptBuilder()
+        ),
         catalogProvider = toolCatalogProvider,
         schemaValidator = schemaValidator,
         journal = journal,

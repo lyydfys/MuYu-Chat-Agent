@@ -1,0 +1,32 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  运行卡「为什么停了」的文案（简体中文，默认资源集）。
+
+  对应源码：feature/chat/.../AgentLiveRunCard.kt 的 agentStopReasonText / reasonTokenText；
+  token 由 app 数据层的 AgentStopReasonText.tokenOf() 产出。
+
+  规则（沿用 ADR 与既有约定）：
+  - 写"接下来怎么办"，不写内部事实：FOREGROUND_SERVICE_UNAVAILABLE 不是给人看的事实，
+    "切回 MCA 后可继续"才是；
+  - 未映射的原因不翻译、原样显示码（见 reason_raw: 分支），绝不替换成猜测；
+  - 这是**瞬时投影**的文案。写进 ChatMessage 的停止交接摘要不走这里——那段文字在写入时就
+    固化成当时的语言，属于消息格式问题，不是漏翻译。
+
+  英文集在 values-en/strings_agent_stop_reason.xml，名字一一对应。
+-->
+<resources>
+
+    <string name="agent_stop_reason_resource_busy">模型正被其他任务占用</string>
+    <string name="agent_stop_reason_approval_expired">授权已超时，请重新发起</string>
+    <string name="agent_stop_reason_approval_stale">授权已失效，请重新发起</string>
+    <string name="agent_stop_reason_model_protocol_error">模型没能按约定输出格式（本地小模型常见），可重试或换更强的模型</string>
+    <string name="agent_stop_reason_model_binding_changed">模型已切换，需要重新发起</string>
+    <string name="agent_stop_reason_context_limit">对话内容超出模型上限，建议新开一个会话</string>
+    <string name="agent_stop_reason_permission_denied_loop">连续拒绝授权，任务已停止</string>
+    <string name="agent_stop_reason_budget_limit">已达到本次任务的步数或时间上限</string>
+    <string name="agent_stop_reason_foreground_service_unavailable">后台被系统限制，切回 MCA 后可继续</string>
+    <string name="agent_stop_reason_user_requested">你已手动停止</string>
+    <string name="agent_stop_reason_interrupted">进程重启导致中断，未完成的部分需要重新执行</string>
+    <string name="agent_stop_reason_unknown">原因未知，可查看任务详情</string>
+
+</resources>

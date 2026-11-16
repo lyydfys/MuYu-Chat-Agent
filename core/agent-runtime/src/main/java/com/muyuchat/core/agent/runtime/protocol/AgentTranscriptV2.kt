@@ -361,12 +361,16 @@ class AgentTranscriptV2Codec(
                 "A V1 prompted '${safeText(kind.orEmpty())}' record has no provider call id."
             )
         }
-        val call = map["call"] as? AgentJsonValue.Obj
-            ?: return reject(
+        // 扁平信封（R399）：`{"kind":"tool","name":…,"arguments":{…}}` 与嵌套的 `call:{…}` 等价。
+        // 小模型只肯写扁平形式，这里必须一视同仁，否则一次成功的工具调用会在恢复时解析失败。
+        val callFields = when (val call = map["call"]) {
+            is AgentJsonValue.Obj -> call.fields.toMap()
+            null -> map
+            else -> return reject(
                 AgentProtocolErrorCodes.TRANSCRIPT_V2_MISSING_FIELD,
-                "Missing required field 'call'."
+                "The 'call' field must be one JSON object."
             )
-        val callFields = call.fields.toMap()
+        }
         val name = (callFields["name"] as? AgentJsonValue.Str)?.value
             ?: return reject(
                 AgentProtocolErrorCodes.TRANSCRIPT_V2_MISSING_FIELD,

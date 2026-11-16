@@ -79,13 +79,24 @@ object AgentProtocolErrorCodes {
  */
 object AgentRepairHints {
     const val MAX_HINT_BYTES: Int = 4 * 1024
+
+        /** 回灌原文的上限：够看清自己的开头，又不撑爆修复提示的字节预算。 */
+        private const val MAX_PREVIOUS_REPLY_CHARS: Int = 200
     private const val MAX_MESSAGE_CHARS: Int = 512
 
     fun build(
         codec: StrictJsonCodec,
         errorCode: String,
         safeMessage: String,
-        availableToolKeys: Set<String>
+        availableToolKeys: Set<String>,
+        /**
+         * 模型这一次实际输出的原文（调用方负责截断）。
+         *
+         * 真机实测：4B 本地模型最常见的失败是**把 schema 骨架抄一遍、字段留空**
+         * （`{"protocol":"","kind":"","text":"","artifactIds":""}`）。只告诉它"格式不对"它不知道
+         * 自己写了什么；把上一条回灌给它才有机会自我纠正。
+         */
+        previousReply: String? = null
     ): String {
         val boundedMessage = safeMessage
             .take(MAX_MESSAGE_CHARS)
@@ -101,6 +112,15 @@ object AgentRepairHints {
                 "expected" to AgentJsonValue.Str(
                     "Reply with exactly one complete JSON object. No Markdown fence, " +
                         "no prose before or after, no second root, no duplicate keys."
+                ),
+                "yourPreviousReply" to AgentJsonValue.Str(
+                    previousReply
+                        .orEmpty()
+                        .take(MAX_PREVIOUS_REPLY_CHARS)
+                        // 孤立代理项必须去掉：模型可能吐出半个 emoji，而 codec 拒绝非法 UTF-16。
+                        .map { if (it.isISOControl() || it.isSurrogate()) ' ' else it }
+                        .joinToString("")
+                        .trim()
                 ),
                 "availableTools" to AgentJsonValue.Arr(
                     availableToolKeys.sorted().map { AgentJsonValue.Str(it) }

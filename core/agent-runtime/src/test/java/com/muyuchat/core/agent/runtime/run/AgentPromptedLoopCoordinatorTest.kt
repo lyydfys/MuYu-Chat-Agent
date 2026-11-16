@@ -164,6 +164,44 @@ class AgentPromptedLoopCoordinatorTest {
         assertTrue(port.requests[1].messages.last().content.contains("\"record\":\"tool_result\""))
     }
 
+    /**
+     * 提案前被拒的调用必须**留痕**（FINAL_DELIVERY CJ2）。
+     *
+     * 真机上模型传过越界路径：这一轮被静默吞掉 —— 模型收到了 observation，但轨迹里一条事件都没有，
+     * 用户完全看不出「它调过工具、被拒了」。现在要求：拒绝也写一条 `tool.result`（NOT_EXECUTED）。
+     */
+    @Test
+    fun rejectedArgumentsLeaveATraceEventAndAreFedBackToTheModel() = runTest {
+        val (journal, task, run) = setup()
+        val badCall = """{"protocol":"mca.agent.v1","kind":"tool","call":{"name":"""" +
+            descriptor.toolKey + """","arguments":{"path":12345}}}"""
+        val port = QueueModelPort(
+            mutableListOf(
+                AgentModelResult.Success(badCall),
+                AgentModelResult.Success(AgentTestFixtures.finalEnvelope("参数不合法，已停止。"))
+            )
+        )
+        val executor = RecordingToolExecutor(descriptor)
+        val result = coordinator(journal, port, FakeToolCatalog(mapOf(descriptor.toolKey to executor)))
+            .execute(run, task, null, AgentModelProgressSink { })
+
+        assertTrue("run must still complete: $result", result is AgentLoopResult.Completed)
+        assertEquals("a rejected call must never reach the executor", 0, executor.executeCount)
+
+        val toolResults = journal.allEvents(run.runId).filter { it.type == AgentEventTypes.TOOL_RESULT }
+        assertEquals("the rejection must be visible in the trace", 1, toolResults.size)
+        val summary = toolResults.single().summary.orEmpty()
+        assertTrue("summary must say nothing ran: $summary", summary.contains("NOT_EXECUTED"))
+        assertTrue("summary must name the tool: $summary", summary.contains(descriptor.toolKey))
+        // 只有错误码时用户只知道"失败了"，不知道为什么 —— 轨迹必须带上校验器给的原因。
+        assertTrue("summary must explain why: $summary", summary.contains("\"message\""))
+
+        assertTrue(
+            "the model must see the rejection as a tool_result record",
+            port.requests[1].messages.last().content.contains("\"record\":\"tool_result\"")
+        )
+    }
+
     @Test
     fun anInterjectionIsDeliveredAtTheNextStepBoundaryAndDrained() = runTest {
         val (journal, task, run) = setup()

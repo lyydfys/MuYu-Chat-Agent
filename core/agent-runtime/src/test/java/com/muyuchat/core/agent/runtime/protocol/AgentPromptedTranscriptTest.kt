@@ -197,9 +197,23 @@ class AgentPromptedTranscriptTest {
         for (toolKey in AgentV1ToolSpecs.TOOL_KEYS) {
             assertTrue("prompt must include $toolKey", prompt.contains(toolKey))
         }
+        // 目录改为**紧凑签名**（R397）：真机实测 13k 字符的完整 schema 会把 4B 本地模型压垮
+        // （只输出 11 个 token 就 EOS），而 169 字符的提示能稳定输出合法信封。
+        // 现在提示只承诺「工具名 + 参数名/类型」，完整 schema 由 `AgentToolSchemaValidator`
+        // 在运行时校验 —— 所以这里断言参数名出现，而不再断言 schemaHash / additionalProperties。
+        // 只渲染**必填**参数名（R398）：14 个工具的完整签名会把本地小模型推过阈值。
+        // 因此这里只要求「每个工具至少暴露一个必填参数名」，可选参数由 schema 校验器兜底。
         for (descriptor in descriptors) {
-            assertTrue("prompt must include schema hash", prompt.contains(descriptor.schemaHash))
-            assertTrue(prompt.contains("additionalProperties"))
+            val properties = Regex("\"(\\w+)\"\\s*:\\s*\\{\\s*\"type\"")
+                .findAll(descriptor.schemaJson)
+                .mapNotNull { it.groupValues.getOrNull(1) }
+                .filter { it != "type" && it != "properties" }
+                .toList()
+            if (properties.isEmpty()) continue
+            assertTrue(
+                "prompt must expose at least one required parameter of ${descriptor.toolKey}",
+                properties.any { prompt.contains(it) }
+            )
         }
         assertFalse(prompt.contains("chat history"))
         assertFalse(prompt.contains("persona"))

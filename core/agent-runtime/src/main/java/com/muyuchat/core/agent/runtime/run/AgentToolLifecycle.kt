@@ -151,18 +151,35 @@ internal object AgentToolLifecycle {
         return encode(codec, fields)
     }
 
+    /**
+     * 一次**没有执行**的工具调用的轨迹摘要。
+     *
+     * [safeMessage] 是校验器给出的、可以给用户看的一句话原因（例如哪个字段不符合 schema）。
+     * 只有 `errorCode` 时用户只知道「失败了」，不知道为什么 —— 真机上就出现过「写入已完成」的假象：
+     * 调用其实被 schema 拒了，轨迹里只有一个码。这里把它带上，并做长度与控制字符清理。
+     */
     fun notExecutedSummary(
         codec: StrictJsonCodec,
         toolKey: String,
         status: AgentToolResultStatus,
-        errorCode: String?
+        errorCode: String?,
+        safeMessage: String? = null
     ): String {
         val fields = ArrayList<Pair<String, AgentJsonValue>>()
         fields += "tool" to AgentJsonValue.Str(bounded(toolKey, 200))
         fields += "status" to AgentJsonValue.Str(status.name)
         errorCode?.let { fields += "errorCode" to AgentJsonValue.Str(bounded(it, 64)) }
+        safeMessage?.let {
+            val cleaned = it.map { ch -> if (ch.isISOControl()) ' ' else ch }.joinToString("")
+            if (cleaned.isNotBlank()) {
+                fields += "message" to AgentJsonValue.Str(bounded(cleaned.trim(), MAX_REASON_CHARS))
+            }
+        }
         return encode(codec, fields)
     }
+
+    /** 原因短语上限：够说明问题，又不会把轨迹撑大。 */
+    private const val MAX_REASON_CHARS = 160
 
     /** `builtin` for code-owned tools, `mcp` for frozen remote namespaces, `tool` otherwise. */
     fun sourceOf(toolKey: String): String = when {

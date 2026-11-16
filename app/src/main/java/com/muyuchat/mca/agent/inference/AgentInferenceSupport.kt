@@ -125,6 +125,13 @@ internal fun mapAgentRequestToChatRequest(
         params = sampling.copy(
             nPredict = nPredict.coerceAtLeast(1),
             systemPrompt = "",
+            // Agent 回合要的是**可复现的结构化输出**，不是聊天里的发散。
+            // R407 实测：同一个模型、同一条提示，温度 0.6 时「有时成功、有时在 `"kind":"` 处停住」；
+            // 固定成贪心解码后，同样的输入每次得到同样的输出 —— 至少让成功/失败可复现、可回归。
+            temperature = 0.0f,
+            topK = 1,
+            topP = 1.0f,
+            minP = 0.0f,
             reasoningMode = ReasoningMode.OFF,
             hideReasoning = true
         ),
