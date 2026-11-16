@@ -227,6 +227,11 @@ internal fun DshWebViewHost(
                 latestCallbacks.value.onPageCommitVisible()
                 if (displayedPageIsOfficial()) {
                     DshPageLayoutShim.apply(webViewHolder.value)
+                    DshConsoleTheme.apply(
+                        webViewHolder.value,
+                        DshConsoleTheme.schemeFor(webViewHolder.value?.context?.resources?.configuration
+                            ?: android.content.res.Configuration())
+                    )
                     reportFirstFrameIfVisible(firstFrameGate.onPageCommitVisible())
                 }
             }

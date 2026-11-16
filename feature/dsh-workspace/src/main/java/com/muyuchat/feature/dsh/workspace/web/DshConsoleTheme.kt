@@ -1,0 +1,292 @@
+package com.muyuchat.feature.dsh.workspace.web
+
+import android.content.Context
+import android.content.res.Configuration
+import android.webkit.WebView
+
+/**
+ * The console's visual treatment: a token layer plus a restrained set of structural rules.
+ *
+ * What this can and cannot reach, measured before it was written:
+ *
+ * - The official frontend exposes **ten** `--dsh-*` custom properties and no `data-theme` / `prefers-color-scheme` switch, so a redesign cannot be
+ *   expressed as token overrides alone.
+ * - Its components are CSS Modules with hashed class names. Targeting those would look right today and silently hit the wrong element after any
+ *   dependency bump, so this layer never names one.
+ *
+ * Therefore it styles what is legitimately ours to style: the page canvas, the type stack, form controls, code blocks, rules, scrollbars, selection and
+ * focus rings - the surfaces that make a console feel considered - and it does so under `html[data-mca-theme]`, so the whole layer is inert on a page
+ * the host has not marked. No `!important`: if an official rule is more specific, the official rule wins.
+ *
+ * Two palettes, chosen by the host from the system's dark/light setting:
+ *
+ * - **ink**  - near-black canvas, jade accent, hairline borders.
+ * - **paper** - warm off-white canvas, deep jade accent, ink text.
+ */
+internal object DshConsoleTheme {
+
+    /** The attribute the stylesheet keys on; also the host's switch to turn the layer off. */
+    const val THEME_ATTRIBUTE = "data-mca-theme"
+
+    const val STYLE_ID = "mca-console-theme"
+
+    enum class Scheme(val attribute: String) {
+        INK("ink"),
+        PAPER("paper")
+    }
+
+    fun schemeFor(configuration: Configuration): Scheme =
+        if (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) {
+            Scheme.INK
+        } else {
+            Scheme.PAPER
+        }
+
+    fun apply(webView: WebView?, scheme: Scheme) {
+        val target = webView ?: return
+        runCatching { target.evaluateJavascript(scriptFor(scheme), null) }
+    }
+
+    /** The script that installs (or updates) the layer. Pure, so the JVM test can inspect it. */
+    fun scriptFor(scheme: Scheme): String = """
+        (function () {
+          try {
+            var root = document.documentElement;
+            if (!root) return;
+            root.setAttribute('$THEME_ATTRIBUTE', '${scheme.attribute}');
+            var style = document.getElementById('$STYLE_ID');
+            if (!style) {
+              style = document.createElement('style');
+              style.id = '$STYLE_ID';
+              (document.head || root).appendChild(style);
+            }
+            if (style.textContent !== __CSS__) style.textContent = __CSS__;
+          } catch (e) { /* a theme must never break the page */ }
+        })();
+    """.trimIndent().replace("__CSS__", cssLiteral())
+
+    /**
+     * The stylesheet as a JS string literal.
+     *
+     * Encoded as JSON so quotes, newlines and non-ASCII text survive: the CSS is spliced into a script the WebView evaluates, and a hand-built literal
+     * would need escaping that is easy to get wrong once.
+     */
+    private fun cssLiteral(): String {
+        val out = StringBuilder("\"")
+        for (ch in css()) {
+            when (ch) {
+                '\\' -> out.append("\\\\")
+                '"' -> out.append("\\\"")
+                '\n' -> out.append("\\n")
+                '\r' -> Unit
+                '\t' -> out.append("\\t")
+                else -> if (ch.code < 0x20) out.append("\\u%04x".format(ch.code)) else out.append(ch)
+            }
+        }
+        return out.append('"').toString()
+    }
+
+    /** Exposed for the JVM test: the stylesheet must stay balanced and free of `!important`. */
+    fun css(): String = CSS
+
+    private val CSS = """
+        /* MCA console theme - token layer. Inert unless html[data-mca-theme] is set. */
+
+        html[data-mca-theme="ink"] {
+          color-scheme: dark;
+          --mca-canvas: #0b0d10;
+          --mca-surface: #12151a;
+          --mca-surface-raised: #171b21;
+          --mca-hairline: rgba(255, 255, 255, 0.08);
+          --mca-hairline-strong: rgba(255, 255, 255, 0.14);
+          --mca-ink: #e9ecef;
+          --mca-ink-muted: #9aa3ae;
+          --mca-ink-faint: #6b7480;
+          --mca-accent: #35d6a4;
+          --mca-accent-ink: #05231a;
+          --mca-accent-soft: rgba(53, 214, 164, 0.14);
+          --mca-danger: #ff6b6b;
+          --mca-ring: rgba(53, 214, 164, 0.55);
+          --mca-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+          --mca-shadow-2: 0 8px 28px rgba(0, 0, 0, 0.55);
+        }
+
+        html[data-mca-theme="paper"] {
+          color-scheme: light;
+          --mca-canvas: #f7f5f2;
+          --mca-surface: #ffffff;
+          --mca-surface-raised: #ffffff;
+          --mca-hairline: rgba(20, 22, 26, 0.09);
+          --mca-hairline-strong: rgba(20, 22, 26, 0.16);
+          --mca-ink: #14161a;
+          --mca-ink-muted: #5c6470;
+          --mca-ink-faint: #8b93a1;
+          --mca-accent: #0e7c66;
+          --mca-accent-ink: #ffffff;
+          --mca-accent-soft: rgba(14, 124, 102, 0.10);
+          --mca-danger: #c0392b;
+          --mca-ring: rgba(14, 124, 102, 0.45);
+          --mca-shadow-1: 0 1px 2px rgba(20, 22, 26, 0.06);
+          --mca-shadow-2: 0 10px 30px rgba(20, 22, 26, 0.10);
+        }
+
+        /* Shared scale: radius, motion and type live here so both palettes agree. */
+        html[data-mca-theme] {
+          --mca-radius-card: 16px;
+          --mca-radius-control: 11px;
+          --mca-radius-pill: 999px;
+          --mca-font: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "MiSans", "PingFang SC",
+                      "Noto Sans SC", system-ui, sans-serif;
+          --mca-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+          --mca-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+          --mca-fast: 140ms;
+          --mca-slow: 240ms;
+        }
+
+        /* Canvas and type. Element selectors only: no hashed class is ever named. */
+        html[data-mca-theme],
+        html[data-mca-theme] body {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
+        html[data-mca-theme] body {
+          font-family: var(--mca-font);
+          -webkit-font-smoothing: antialiased;
+          text-rendering: optimizeLegibility;
+          letter-spacing: 0.005em;
+        }
+
+        html[data-mca-theme] ::selection {
+          background: var(--mca-accent-soft);
+          color: var(--mca-ink);
+        }
+
+        html[data-mca-theme] :focus-visible {
+          outline: 2px solid var(--mca-ring);
+          outline-offset: 2px;
+          border-radius: var(--mca-radius-control);
+        }
+
+        /* Form controls: the console is mostly an input surface, so these carry most of the feel. */
+        html[data-mca-theme] input,
+        html[data-mca-theme] textarea,
+        html[data-mca-theme] select {
+          font-family: var(--mca-font);
+          color: var(--mca-ink);
+          caret-color: var(--mca-accent);
+        }
+
+        html[data-mca-theme] ::placeholder {
+          color: var(--mca-ink-faint);
+          opacity: 1;
+        }
+
+        html[data-mca-theme] textarea,
+        html[data-mca-theme] input[type="text"],
+        html[data-mca-theme] input[type="search"] {
+          scrollbar-width: thin;
+        }
+
+        /* Code and quoted material: a slightly raised plate instead of the browser default. */
+        html[data-mca-theme] code,
+        html[data-mca-theme] kbd,
+        html[data-mca-theme] samp {
+          font-family: var(--mca-font-mono);
+          font-size: 0.94em;
+          background: var(--mca-surface-raised);
+          border: 1px solid var(--mca-hairline);
+          border-radius: 7px;
+          padding: 0.1em 0.38em;
+        }
+
+        html[data-mca-theme] pre {
+          font-family: var(--mca-font-mono);
+          background: var(--mca-surface);
+          border: 1px solid var(--mca-hairline);
+          border-radius: var(--mca-radius-card);
+          box-shadow: var(--mca-shadow-1);
+          padding: 14px 16px;
+          overflow: auto;
+        }
+
+        html[data-mca-theme] pre code {
+          background: transparent;
+          border: 0;
+          padding: 0;
+          font-size: 1em;
+        }
+
+        html[data-mca-theme] blockquote {
+          border-left: 2px solid var(--mca-accent);
+          background: var(--mca-accent-soft);
+          border-radius: 0 var(--mca-radius-control) var(--mca-radius-control) 0;
+          padding: 10px 14px;
+          color: var(--mca-ink-muted);
+        }
+
+        html[data-mca-theme] hr {
+          border: 0;
+          border-top: 1px solid var(--mca-hairline);
+        }
+
+        html[data-mca-theme] a {
+          color: var(--mca-accent);
+          text-underline-offset: 3px;
+          text-decoration-color: var(--mca-accent-soft);
+        }
+
+        html[data-mca-theme] table {
+          border-collapse: collapse;
+        }
+
+        html[data-mca-theme] th,
+        html[data-mca-theme] td {
+          border-bottom: 1px solid var(--mca-hairline);
+          padding: 8px 10px;
+        }
+
+        html[data-mca-theme] th {
+          color: var(--mca-ink-muted);
+          font-weight: 600;
+        }
+
+        /* Scrollbars: thin, unobtrusive, and the strongest single cue that this is a designed surface. */
+        html[data-mca-theme] ::-webkit-scrollbar {
+          width: 10px;
+          height: 10px;
+        }
+
+        html[data-mca-theme] ::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        html[data-mca-theme] ::-webkit-scrollbar-thumb {
+          background: var(--mca-hairline-strong);
+          border-radius: var(--mca-radius-pill);
+          border: 2px solid transparent;
+          background-clip: content-box;
+        }
+
+        html[data-mca-theme] ::-webkit-scrollbar-thumb:hover {
+          background: var(--mca-ink-faint);
+          background-clip: content-box;
+        }
+
+        /* A single, calm transition for interactive elements; respects reduced motion. */
+        html[data-mca-theme] button,
+        html[data-mca-theme] [role="button"] {
+          transition: background-color var(--mca-fast) var(--mca-ease),
+                      border-color var(--mca-fast) var(--mca-ease),
+                      color var(--mca-fast) var(--mca-ease),
+                      box-shadow var(--mca-fast) var(--mca-ease);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          html[data-mca-theme] button,
+          html[data-mca-theme] [role="button"] {
+            transition: none;
+          }
+        }
+    """.trimIndent()
+}
