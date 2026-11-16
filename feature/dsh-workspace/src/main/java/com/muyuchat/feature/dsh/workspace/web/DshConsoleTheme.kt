@@ -223,6 +223,14 @@ internal object DshConsoleTheme {
           color: var(--mca-ink);
         }
 
+        /* The content surface: measured on the device as <hashed>_root painting rgb(21,21,23) over the main panel, which is what a conversation actually
+         * sits on. Reached by structural path (seven levels under #root) so no hashed class is named; if the official layout inserts a wrapper this rule
+         * simply stops matching, and the panel colour underneath takes over again. */
+        html[data-mca-theme] #root > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(1) {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
         /* Canvas and type. Element selectors only: no hashed class is ever named. */
         html[data-mca-theme],
         /* The console paints through a container inside #root, not through body: measured on the tablet as
