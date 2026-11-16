@@ -176,6 +176,16 @@ internal object DshConsoleTheme {
 
         /* Canvas and type. Element selectors only: no hashed class is ever named. */
         html[data-mca-theme],
+        /* The console paints through a container inside #root, not through body: measured on the tablet as
+         * div#root (transparent) > div.<hashed frame> (rgb(255,255,255)) filling the viewport. #root is a stable id, so the
+         * structural selector reaches the painting layer without naming a hashed class. */
+        html[data-mca-theme] #root,
+        html[data-mca-theme] #root > div,
+        html[data-mca-theme] #root > div > div {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
         html[data-mca-theme] body {
           background-color: var(--mca-canvas);
           color: var(--mca-ink);

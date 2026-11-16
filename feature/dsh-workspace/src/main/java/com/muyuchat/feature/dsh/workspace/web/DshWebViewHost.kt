@@ -227,11 +227,6 @@ internal fun DshWebViewHost(
                 latestCallbacks.value.onPageCommitVisible()
                 if (displayedPageIsOfficial()) {
                     DshPageLayoutShim.apply(webViewHolder.value)
-                    DshConsoleTheme.apply(
-                        webViewHolder.value,
-                        DshConsoleTheme.schemeFor(webViewHolder.value?.context?.resources?.configuration
-                            ?: android.content.res.Configuration())
-                    )
                     reportFirstFrameIfVisible(firstFrameGate.onPageCommitVisible())
                 }
             }
@@ -270,6 +265,15 @@ internal fun DshWebViewHost(
             ) {
                 latestCallbacks.value.onPageFinished(cleanUrl, sameOrigin, containsLaunchToken)
                 deliverSharedText()
+                // The theme is independent of the page's origin and of the launch token: it only adds a marked style layer.
+                DshConsoleTheme.apply(
+                    webViewHolder.value,
+                    DshConsoleTheme.schemeFor(
+                        webViewHolder.value?.context?.resources?.configuration
+                            ?: android.content.res.Configuration()
+                    )
+                )
+
                 reportFirstFrameIfVisible(
                     firstFrameGate.onPageFinished(sameOrigin, containsLaunchToken)
                 )
