@@ -174,6 +174,40 @@ internal object DshConsoleTheme {
           --mca-slow: 240ms;
         }
 
+        /* ------------------------------------------------------------------------------------
+         * Official design tokens, reset deliberately.
+         *
+         * These 30 properties are what the console actually styles itself with (measured on the device). Setting them here changes radii, type, motion
+         * and hairlines across every official component at once - the one lever that reaches the whole UI without naming a single hashed class.
+         * ---------------------------------------------------------------------------------- */
+
+        html[data-mca-theme] {
+          /* Radii: one notch tighter than the official ramp, which reads calmer on a large screen. */
+          --dsw-radius-xs: 6px;
+          --dsw-radius-sm: 9px;
+          --dsw-radius-md: 13px;
+          --dsw-radius-lg: 17px;
+          --dsw-radius-xl: 22px;
+          --dsw-radius-panel: 26px;
+          --dsw-corner-shape: superellipse(1.6);
+
+          /* Motion: shorter and softer than the official 0.1/0.2/0.3s ease. */
+          --ds-ease-in-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+          --ds-transition-duration-fast: 110ms;
+          --ds-transition-duration: 180ms;
+          --ds-transition-duration-slow: 260ms;
+
+          /* Type: a stack that actually resolves on Android, instead of the web default. */
+          --dsw-font-family: var(--mca-font);
+          --dsh-font-family-text-default: var(--mca-font);
+          --ds-font-family-code: var(--mca-font-mono);
+          --dsh-font-family-code-default: var(--mca-font-mono);
+
+          /* A hairline that survives a 2.75x density screen: 0.36px renders as a broken line. */
+          --dsh-hairline-width: 0.5px;
+          --dsw-focus-ring-width: 2px;
+        }
+
         /* Canvas and type. Element selectors only: no hashed class is ever named. */
         html[data-mca-theme],
         /* The console paints through a container inside #root, not through body: measured on the tablet as
