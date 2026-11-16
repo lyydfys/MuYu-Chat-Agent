@@ -216,6 +216,13 @@ internal object DshConsoleTheme {
           background-color: var(--mca-surface);
         }
 
+        /* The centre column and its panel: transparent today, but a light-mode panel can paint white behind the content. */
+        html[data-mca-theme] #root > div > div > div:nth-child(2),
+        html[data-mca-theme] #root > div > div > div:nth-child(2) > div {
+          background-color: var(--mca-canvas);
+          color: var(--mca-ink);
+        }
+
         /* Canvas and type. Element selectors only: no hashed class is ever named. */
         html[data-mca-theme],
         /* The console paints through a container inside #root, not through body: measured on the tablet as
