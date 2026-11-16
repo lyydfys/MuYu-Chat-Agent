@@ -86,5 +86,26 @@ class DshConsoleThemeTest {
         assertEquals(DshConsoleTheme.Scheme.PAPER, DshConsoleTheme.schemeFor(day))
     }
 
+    @Test
+    fun `it overrides the official design tokens rather than only painting boxes`() {
+        listOf(
+            "--dsw-radius-md",
+            "--dsw-radius-panel",
+            "--ds-ease-in-out",
+            "--ds-transition-duration",
+            "--dsw-font-family",
+            "--dsh-hairline-width"
+        ).forEach { token ->
+            assertTrue("missing token override: " + token, css.contains(token + ":"))
+        }
+    }
+
+    @Test
+    fun `it reaches the content surface by structure, not by a hashed class`() {
+        // Measured on the device: the element seven levels under #root paints the whole content area.
+        assertTrue(css.contains("#root > div:nth-child(1) > div:nth-child(1) > div:nth-child(2)"))
+        assertFalse(css.contains("wSkVaW"))
+    }
+
     private fun count(ch: Char): Int = css.count { it == ch }
 }
