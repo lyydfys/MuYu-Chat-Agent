@@ -87,6 +87,9 @@ internal object DshConsoleTheme {
               (document.head || root).appendChild(style);
             }
             if (style.textContent !== __CSS__) style.textContent = __CSS__;
+            // The console writes these on the same element as an inline style, which a stylesheet rule cannot beat.
+            root.style.setProperty('--dsh-hairline-width', '0.5px');
+            root.style.setProperty('--dsw-radius-sm', '9px');
             return __PROBE__;
           } catch (e) { return 'theme-failed'; }
         })();
@@ -206,6 +209,11 @@ internal object DshConsoleTheme {
           /* A hairline that survives a 2.75x density screen: 0.36px renders as a broken line. */
           --dsh-hairline-width: 0.5px;
           --dsw-focus-ring-width: 2px;
+        }
+
+        /* The navigation rail is the first column inside the console frame. Structural, not a hashed class. */
+        html[data-mca-theme] #root > div > div > div:first-child {
+          background-color: var(--mca-surface);
         }
 
         /* Canvas and type. Element selectors only: no hashed class is ever named. */
