@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshConsoleScreen.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖只读 DSH 控制台（D20）的标题栏、加载/失败态、官方入口提示、
+  宿主操作按钮组、底部说明以及投影版本号。
+
+  英文资源集在 values-en/strings_dshwor_dsh_console_screen.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - section.title / row.label / row.value / surface.label 由 DshConsoleProjector
+    等投影层生成，不属于本屏幕的字面量，因此留在投影层，本文件不重复。
+  - 「错误代码：」后面的 code 与「投影版本」后面的数字都是运行期变量，
+    以位置占位符传入，不在这里拼字符串。
+-->
+<resources>
+
+    <!-- 标题栏 -->
+    <string name="dsh_console_screen_title">DSH 控制台</string>
+    <!-- 刷新按钮的无障碍描述 -->
+    <string name="dsh_console_screen_refresh">刷新控制台</string>
+    <string name="dsh_console_screen_back">返回</string>
+
+    <!-- 顶部状态摘要：一眼看出宿主是否健康，不必逐行扫描 -->
+    <string name="dsh_console_screen_summary_ready">运行中</string>
+    <string name="dsh_console_screen_summary_starting">启动中</string>
+    <string name="dsh_console_screen_summary_stopping">正在停止</string>
+    <string name="dsh_console_screen_summary_stopped">未运行</string>
+    <string name="dsh_console_screen_summary_failed">运行失败</string>
+    <!-- %1$d 为运行时代数 -->
+    <string name="dsh_console_screen_summary_generation">第 %1$d 代</string>
+
+    <!-- 加载态 -->
+    <string name="dsh_console_screen_loading">正在读取宿主状态</string>
+
+    <!-- 失败态 -->
+    <string name="dsh_console_screen_failure_title">无法读取 DSH 宿主状态</string>
+    <!-- %1$s 为失败代码 -->
+    <string name="dsh_console_screen_failure_code">错误代码：%1$s</string>
+    <string name="dsh_console_screen_retry">重试</string>
+
+    <!-- 官方入口分组 -->
+    <string name="dsh_console_screen_official_entries">官方入口</string>
+    <string name="dsh_console_screen_official_surface_unavailable">官方账号页面暂无控制台路由，请在 DSH 官方页面内打开。</string>
+
+    <!-- 宿主操作分组 -->
+    <string name="dsh_console_screen_host_actions">宿主操作</string>
+    <string name="dsh_console_screen_restart_runtime">重新启动运行时</string>
+    <string name="dsh_console_screen_stop_runtime">停止运行时</string>
+    <string name="dsh_console_screen_grant_screen_capture">授权屏幕捕获</string>
+    <string name="dsh_console_screen_acquire_maintenance_barrier">获取维护屏障</string>
+    <string name="dsh_console_screen_release_maintenance_barrier">释放维护屏障</string>
+    <string name="dsh_console_screen_export_diagnostics">导出诊断</string>
+    <string name="dsh_console_screen_actions_hint">操作由现有运行时、能力与维护 owner 执行；控制台只提交请求并重新读取状态。</string>
+
+    <!-- %1$d 为投影版本号 -->
+    <string name="dsh_console_screen_projection_revision">投影版本 %1$d</string>
+
+</resources>

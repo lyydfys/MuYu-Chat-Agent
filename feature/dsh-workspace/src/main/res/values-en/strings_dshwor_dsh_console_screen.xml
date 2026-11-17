@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DSH console screen copy (English).
+
+  Same names as values/strings_dshwor_dsh_console_screen.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "DSH console" keeps the product name untranslated, matching the workspace shell.
+  - dsh_console_screen_failure_code and dsh_console_screen_projection_revision keep %1$s and
+    %1$d in the same positions as the Chinese file; the code and the revision number are
+    supplied by the caller at runtime.
+  - "owner" in the actions footnote is left as-is: it names the runtime/capability/maintenance
+    owner ports in the architecture, not a natural-language owner.
+  - section titles, row labels, row values and official surface labels are produced by the
+    projection layer (DshConsoleProjector and friends), so they are not duplicated here.
+-->
+<resources>
+
+    <!-- Title bar -->
+    <string name="dsh_console_screen_title">DSH console</string>
+    <!-- Accessibility description of the refresh button -->
+    <string name="dsh_console_screen_refresh">Refresh console</string>
+    <string name="dsh_console_screen_back">Back</string>
+
+    <!-- Loading state -->
+    <!-- Top-of-page summary: host health at a glance instead of scanning every row. -->
+    <string name="dsh_console_screen_summary_ready">Running</string>
+    <string name="dsh_console_screen_summary_starting">Starting</string>
+    <string name="dsh_console_screen_summary_stopping">Stopping</string>
+    <string name="dsh_console_screen_summary_stopped">Not running</string>
+    <string name="dsh_console_screen_summary_failed">Failed</string>
+    <!-- %1$d is the runtime generation -->
+    <string name="dsh_console_screen_summary_generation">Generation %1$d</string>
+
+    <string name="dsh_console_screen_loading">Reading host status</string>
+
+    <!-- Failure state -->
+    <string name="dsh_console_screen_failure_title">Cannot read the DSH host status</string>
+    <!-- %1$s is the failure code -->
+    <string name="dsh_console_screen_failure_code">Error code: %1$s</string>
+    <string name="dsh_console_screen_retry">Retry</string>
+
+    <!-- Official entries group -->
+    <string name="dsh_console_screen_official_entries">Official entries</string>
+    <string name="dsh_console_screen_official_surface_unavailable">No console route is available for the official account page yet; open it from the official DSH page.</string>
+
+    <!-- Host actions group -->
+    <string name="dsh_console_screen_host_actions">Host actions</string>
+    <string name="dsh_console_screen_restart_runtime">Restart runtime</string>
+    <string name="dsh_console_screen_stop_runtime">Stop runtime</string>
+    <string name="dsh_console_screen_grant_screen_capture">Grant screen capture</string>
+    <string name="dsh_console_screen_acquire_maintenance_barrier">Acquire maintenance barrier</string>
+    <string name="dsh_console_screen_release_maintenance_barrier">Release maintenance barrier</string>
+    <string name="dsh_console_screen_export_diagnostics">Export diagnostics</string>
+    <string name="dsh_console_screen_actions_hint">Actions are carried out by the existing runtime, capability and maintenance owners; the console only submits requests and re-reads the status.</string>
+
+    <!-- %1$d is the projection revision -->
+    <string name="dsh_console_screen_projection_revision">Projection revision %1$d</string>
+
+</resources>

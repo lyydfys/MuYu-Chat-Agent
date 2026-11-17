@@ -49,6 +49,12 @@ object DshConsoleMetrics {
      */
     val noGap: Dp = 0.dp
 
+    /** Diameter of the status dot in the console's summary strip. */
+    val summaryDot: Dp = 10.dp
+
+    /** Gap between that dot and the phase label beside it. */
+    val summaryDotGap: Dp = 12.dp
+
     /** Guaranteed start of every text column: [inset] + [iconSlot] + [iconGap]. */
     val textStart: Dp = inset + iconSlot + iconGap
 

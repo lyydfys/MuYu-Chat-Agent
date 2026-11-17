@@ -3,6 +3,13 @@ package com.muyuchat.feature.dsh.workspace.ui
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.*
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.muyuchat.core.dsh.contract.DshRuntimePhase
+import com.muyuchat.core.dsh.contract.console.DshConsoleRuntimeProjection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,10 +31,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.dsh.contract.capability.DshCapability
 import com.muyuchat.core.dsh.contract.console.DshConsoleIntent
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
 import com.muyuchat.feature.dsh.workspace.DshConsoleUiState
@@ -50,6 +59,11 @@ fun DshConsoleScreen(
     modifier: Modifier = Modifier,
     maintenanceContent: @Composable ColumnScope.() -> Unit = {}
 ) {
+    // Resolved at the composable top level: the refresh/back handlers are plain lambdas and
+    // cannot call stringResource themselves.
+    val titleLabel = stringResource(R.string.dsh_console_screen_title)
+    val refreshLabel = stringResource(R.string.dsh_console_screen_refresh)
+    val backLabel = stringResource(R.string.dsh_console_screen_back)
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -62,13 +76,13 @@ fun DshConsoleScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "DSH 控制台",
+                    text = titleLabel,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 McaIconButton(
-                    contentDescription = "刷新控制台",
+                    contentDescription = refreshLabel,
                     onClick = { onIntent(DshConsoleIntent.Refresh) },
                     glyphSize = McaIconSize.L,
                 ) {
@@ -78,7 +92,7 @@ fun DshConsoleScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                McaButton(style = McaButtonStyle.Text, onClick = onBack) { Text("返回") }
+                McaButton(style = McaButtonStyle.Text, onClick = onBack) { Text(backLabel) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             when (val current = state) {
@@ -106,8 +120,74 @@ fun DshConsoleScreen(
     }
 }
 
+/**
+ * One line of host health above the sections.
+ *
+ * The sections are a detailed projection; this strip answers the question a person opens the console with first - is the host actually running - in
+ * one glance. The dot carries the phase colour, the title states it in words (colour alone would fail for a person who cannot distinguish them), and
+ * the second line names the generation so a restart is visible without reading the runtime group.
+ */
+@Composable
+private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
+    val phaseLabel = stringResource(runtime.phase.summaryLabel())
+    val generationLabel =
+        stringResource(R.string.dsh_console_screen_summary_generation, runtime.generation)
+    val dotColor = when (runtime.phase) {
+        DshRuntimePhase.READY -> MaterialTheme.colorScheme.primary
+        DshRuntimePhase.STARTING, DshRuntimePhase.STOPPING -> MaterialTheme.colorScheme.secondary
+        DshRuntimePhase.FAILED -> MaterialTheme.colorScheme.error
+        DshRuntimePhase.STOPPED -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = DshConsoleMetrics.groupBorderWidth,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = MaterialTheme.shapes.medium
+            )
+            .padding(
+                horizontal = DshConsoleMetrics.inset,
+                vertical = DshConsoleMetrics.inset
+            ),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(DshConsoleMetrics.summaryDot)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+        Column(modifier = Modifier.padding(start = DshConsoleMetrics.summaryDotGap)) {
+            Text(
+                text = phaseLabel,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = generationLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** String resource for one runtime phase, so the summary never renders an enum name. */
+@Composable
+private fun DshRuntimePhase.summaryLabel(): Int = when (this) {
+    DshRuntimePhase.READY -> R.string.dsh_console_screen_summary_ready
+    DshRuntimePhase.STARTING -> R.string.dsh_console_screen_summary_starting
+    DshRuntimePhase.STOPPING -> R.string.dsh_console_screen_summary_stopping
+    DshRuntimePhase.STOPPED -> R.string.dsh_console_screen_summary_stopped
+    DshRuntimePhase.FAILED -> R.string.dsh_console_screen_summary_failed
+}
+
 @Composable
 private fun DshConsoleLoading() {
+    val loadingLabel = stringResource(R.string.dsh_console_screen_loading)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -117,7 +197,7 @@ private fun DshConsoleLoading() {
     ) {
         CircularProgressIndicator()
         Text(
-            text = "正在读取宿主状态",
+            text = loadingLabel,
             modifier = Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -130,6 +210,10 @@ private fun DshConsoleFailure(
     failure: DshConsoleUiState.Failure,
     onIntent: (DshConsoleIntent) -> Unit
 ) {
+    val failureTitle = stringResource(R.string.dsh_console_screen_failure_title)
+    // The failure code is a runtime value, so it is passed as a positional placeholder.
+    val failureCodeLabel = stringResource(R.string.dsh_console_screen_failure_code, failure.code)
+    val retryLabel = stringResource(R.string.dsh_console_screen_retry)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -138,13 +222,13 @@ private fun DshConsoleFailure(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "无法读取 DSH 宿主状态",
+            text = failureTitle,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
         Text(
-            text = "错误代码：${failure.code}",
+            text = failureCodeLabel,
             modifier = Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -155,7 +239,7 @@ private fun DshConsoleFailure(
                 onClick = { onIntent(DshConsoleIntent.Refresh) },
                 modifier = Modifier.padding(top = 16.dp)
             ) {
-                Text("重试")
+                Text(retryLabel)
             }
         }
     }
@@ -169,24 +253,58 @@ private fun DshConsoleContent(
 ) {
     val available = state.availableIntents
     val enabled = !state.busy && !state.refreshing
+    // Every literal of this section is resolved here: the label arguments and the disabled hint
+    // sit inside composable calls whose own bodies are not composable scopes.
+    val officialEntriesLabel = stringResource(R.string.dsh_console_screen_official_entries)
+    val officialSurfaceUnavailableHint =
+        stringResource(R.string.dsh_console_screen_official_surface_unavailable)
+    val hostActionsLabel = stringResource(R.string.dsh_console_screen_host_actions)
+    val restartRuntimeLabel = stringResource(R.string.dsh_console_screen_restart_runtime)
+    val stopRuntimeLabel = stringResource(R.string.dsh_console_screen_stop_runtime)
+    val grantScreenCaptureLabel = stringResource(R.string.dsh_console_screen_grant_screen_capture)
+    val acquireMaintenanceBarrierLabel =
+        stringResource(R.string.dsh_console_screen_acquire_maintenance_barrier)
+    val releaseMaintenanceBarrierLabel =
+        stringResource(R.string.dsh_console_screen_release_maintenance_barrier)
+    val exportDiagnosticsLabel = stringResource(R.string.dsh_console_screen_export_diagnostics)
+    val actionsHint = stringResource(R.string.dsh_console_screen_actions_hint)
+    val projectionRevisionLabel =
+        stringResource(R.string.dsh_console_screen_projection_revision, state.model.revision)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(
+                start = DshConsoleMetrics.pageGutter,
+                end = DshConsoleMetrics.pageGutter,
+                top = DshConsoleMetrics.sectionHeaderTop,
+                bottom = 0.dp
+            ),
+        // The groups own their own bottom rhythm (DshConsoleMetrics.groupSpacing), so stacking
+        // them with an extra arrangement gap would double the gutter. Non-zero only for the
+        // sections below that are not DshConsoleGroup containers (surfaces/host actions).
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupSpacing)
     ) {
         if (state.refreshing) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
+        DshConsoleSummary(runtime = state.snapshot.runtime)
         state.model.sections.forEach { section ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = section.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                section.rows.forEach { row -> DshConsoleRowView(row) }
+            // Rows are rendered through the shared console row component so every section shares
+            // one geometry contract (DshConsoleMetrics) instead of ad-hoc padding. The section
+            // title stays the group label; nothing about which rows exist changed.
+            val hue = DshConsoleGroupHue.entries[
+                state.model.sections.indexOf(section) % DshConsoleGroupHue.entries.size
+            ]
+            DshConsoleGroup(title = section.title, hue = hue) {
+                section.rows.forEachIndexed { index, row ->
+                    if (index > 0) DshConsoleRowSeparator()
+                    DshConsoleTile(
+                        title = row.label,
+                        value = row.value,
+                        valueTone = row.tone.toValueTone()
+                    )
+                }
             }
         }
         // D23 maintenance surfaces (backups/sessions/safe mode/patch/theme/upgrade). The section
@@ -195,7 +313,7 @@ private fun DshConsoleContent(
         if (state.model.surfaces.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "官方入口",
+                    text = officialEntriesLabel,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -214,7 +332,7 @@ private fun DshConsoleContent(
                     // The owner did not advertise a typed route for this surface. Keep the action
                     // visible but disabled instead of pretending the official page was reached.
                     Text(
-                        text = "官方账号页面暂无控制台路由，请在 DSH 官方页面内打开。",
+                        text = officialSurfaceUnavailableHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -223,19 +341,19 @@ private fun DshConsoleContent(
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "宿主操作",
+                text = hostActionsLabel,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
             DshConsoleAction(
-                label = "重新启动运行时",
+                label = restartRuntimeLabel,
                 intent = DshConsoleIntent.RestartRuntime,
                 available = available,
                 enabled = enabled,
                 onIntent = onIntent
             )
             DshConsoleAction(
-                label = "停止运行时",
+                label = stopRuntimeLabel,
                 intent = DshConsoleIntent.StopRuntime,
                 available = available,
                 enabled = enabled,
@@ -246,7 +364,7 @@ private fun DshConsoleContent(
             // pending or a projection is already granted.
             if (state.snapshot.capabilities.any { it.capability == DshCapability.VIRTUAL_SCREEN }) {
                 DshConsoleAction(
-                    label = "授权屏幕捕获",
+                    label = grantScreenCaptureLabel,
                     intent = DshConsoleIntent.RequestScreenCapture,
                     available = available,
                     enabled = enabled,
@@ -254,34 +372,34 @@ private fun DshConsoleContent(
                 )
             }
             DshConsoleAction(
-                label = "获取维护屏障",
+                label = acquireMaintenanceBarrierLabel,
                 intent = DshConsoleIntent.AcquireMaintenanceBarrier,
                 available = available,
                 enabled = enabled,
                 onIntent = onIntent
             )
             DshConsoleAction(
-                label = "释放维护屏障",
+                label = releaseMaintenanceBarrierLabel,
                 intent = DshConsoleIntent.ReleaseMaintenanceBarrier,
                 available = available,
                 enabled = enabled,
                 onIntent = onIntent
             )
             DshConsoleAction(
-                label = "导出诊断",
+                label = exportDiagnosticsLabel,
                 intent = DshConsoleIntent.ExportDiagnostics,
                 available = available,
                 enabled = enabled,
                 onIntent = onIntent
             )
             Text(
-                text = "操作由现有运行时、能力与维护 owner 执行；控制台只提交请求并重新读取状态。",
+                text = actionsHint,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
-            text = "投影版本 ${state.model.revision}",
+            text = projectionRevisionLabel,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -338,4 +456,18 @@ private fun toneColor(tone: DshConsoleTone): Color = when (tone) {
     DshConsoleTone.POSITIVE -> MaterialTheme.colorScheme.primary
     DshConsoleTone.WARNING -> MaterialTheme.colorScheme.tertiary
     DshConsoleTone.NEGATIVE -> MaterialTheme.colorScheme.error
+}
+
+/**
+ * Adapts the console projection's tone to the shared row component's tone.
+ *
+ * Why a mapping instead of renaming the enum: [DshConsoleTone] is part of the frozen projection
+ * contract produced by DshConsoleProjector and asserted by its tests. The visual layer must not
+ * rename a domain value to fit a widget, so the translation lives here, at the boundary.
+ */
+private fun DshConsoleTone.toValueTone(): DshConsoleValueTone = when (this) {
+    DshConsoleTone.NEUTRAL -> DshConsoleValueTone.NEUTRAL
+    DshConsoleTone.POSITIVE -> DshConsoleValueTone.GOOD
+    DshConsoleTone.WARNING -> DshConsoleValueTone.WARN
+    DshConsoleTone.NEGATIVE -> DshConsoleValueTone.BAD
 }
