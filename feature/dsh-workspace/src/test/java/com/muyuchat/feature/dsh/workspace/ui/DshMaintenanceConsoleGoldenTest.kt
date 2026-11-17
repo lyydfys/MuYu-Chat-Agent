@@ -54,6 +54,44 @@ public class DshMaintenanceConsoleGoldenTest {
         }
     }
 
+    @Test
+    public fun `维护块加载态的外观`() {
+        consoleGolden(name = "dsh-maintenance-loading", dark = false) {
+            DshMaintenanceConsoleSection(
+                state = DshMaintenanceConsoleUiState.Loading,
+                onIntent = {},
+                onRetry = {}
+            )
+        }
+    }
+
+    @Test
+    public fun `维护块失败态的外观`() {
+        consoleGolden(name = "dsh-maintenance-failure", dark = false) {
+            DshMaintenanceConsoleSection(
+                state = DshMaintenanceConsoleUiState.Failure(
+                    code = "MAINTENANCE_UNAVAILABLE",
+                    retryable = true
+                ),
+                onIntent = {},
+                onRetry = {}
+            )
+        }
+    }
+
+    @Test
+    public fun `维护块禁用态的外观`() {
+        consoleGolden(name = "dsh-maintenance-disabled", dark = false) {
+            DshMaintenanceConsoleSection(
+                state = DshMaintenanceConsoleUiState.Disabled(
+                    reason = "当前 DSH 宿主没有提供维护通道。"
+                ),
+                onIntent = {},
+                onRetry = {}
+            )
+        }
+    }
+
     private fun readyState(): DshMaintenanceConsoleUiState.Ready =
         DshMaintenanceConsoleUiState.Ready(
             snapshot = DshMaintenanceConsoleSnapshot(

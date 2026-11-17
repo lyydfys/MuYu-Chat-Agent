@@ -130,17 +130,26 @@ fun DshMaintenanceConsoleSection(
         Text(
             text = sectionTitle,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            // onSurface, like every other heading in the console: the accent colour made this one read as a link.
+            color = MaterialTheme.colorScheme.onSurface,
             // The groups own the side inset; every other line in this block has to match it explicitly.
             modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
         when (state) {
             DshMaintenanceConsoleUiState.Loading -> {
-                CircularProgressIndicator(modifier = Modifier.padding(vertical = 8.dp))
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(
+                        horizontal = DshConsoleMetrics.groupHorizontal,
+                        vertical = 8.dp
+                    )
+                )
             }
 
             is DshMaintenanceConsoleUiState.Disabled ->
-                DshMaintenanceConsoleDisabledNote(text = state.reason)
+                DshMaintenanceConsoleDisabledNote(
+                    text = state.reason,
+                    modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
+                )
 
             is DshMaintenanceConsoleUiState.Failure -> {
                 Text(
@@ -149,13 +158,14 @@ fun DshMaintenanceConsoleSection(
                         state.code
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
                 )
                 if (state.retryable) {
                     McaButton(
                         style = McaButtonStyle.Primary,
                         onClick = onRetry,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
                     ) {
                         Text(retryLabel)
                     }
@@ -452,11 +462,12 @@ private fun DshMaintenanceActionButton(
     enabled: Boolean,
     onIntent: () -> Unit
 ) {
+    // Sized to its label, and no fillMaxWidth: inside a card the button is an action on the item above it, not a bar
+    // spanning the whole card.
     McaButton(
         style = McaButtonStyle.Outlined,
         onClick = onIntent,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth()
+        enabled = enabled
     ) {
         Text(label)
     }
@@ -464,19 +475,14 @@ private fun DshMaintenanceActionButton(
 
 @Composable
 private fun DshMaintenanceConsoleDisabledNote(text: String, modifier: Modifier = Modifier) {
-    val disabledTitle = stringResource(R.string.dsh_maintenance_console_section_title)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = disabledTitle,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    // No heading of its own: the section already draws one directly above, and re-using the same string rendered
+    // "数据维护" twice, once dark and once in the accent colour.
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 @Composable
