@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
@@ -129,7 +130,9 @@ fun DshMaintenanceConsoleSection(
         Text(
             text = sectionTitle,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            // The groups own the side inset; every other line in this block has to match it explicitly.
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
         when (state) {
             DshMaintenanceConsoleUiState.Loading -> {
@@ -249,41 +252,28 @@ private fun DshMaintenanceReadyContent(
             }
         }
     }
-    Text(
-        text = backupsTitle,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    if (state.model.backups.isEmpty()) {
-        Text(
-            text = state.model.backupsNote ?: backupsEmpty,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    } else {
-        state.model.backups.forEach { backup ->
-            MaintenanceItemRow(label = backup.label, detail = backup.detail) {
+    DshConsoleGroup(title = backupsTitle) {
+        if (state.model.backups.isEmpty()) {
+            DshConsoleTile(title = state.model.backupsNote ?: backupsEmpty)
+        } else {
+            state.model.backups.forEachIndexed { index, backup ->
+                if (index > 0) DshConsoleRowSeparator()
+                MaintenanceItemRow(label = backup.label, detail = backup.detail) {
                 DshMaintenanceActionButton(
                     label = restoreLabel,
                     enabled = enabled && DshMaintenanceConsoleIntent.RestoreBackup(backup.backupId) in available,
                     onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.RestoreBackup(backup.backupId)) }
                 )
             }
+            }
         }
     }
-    Text(
-        text = sessionsTitle,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    if (state.model.sessions.isEmpty()) {
-        Text(
-            text = state.model.sessionsNote ?: sessionsEmpty,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    } else {
-        state.model.sessions.forEach { session ->
+    DshConsoleGroup(title = sessionsTitle) {
+        if (state.model.sessions.isEmpty()) {
+            DshConsoleTile(title = state.model.sessionsNote ?: sessionsEmpty)
+        } else {
+            state.model.sessions.forEachIndexed { index, session ->
+                if (index > 0) DshConsoleRowSeparator()
             MaintenanceItemRow(label = session.label, detail = session.detail) {
                 if (session.trashed) {
                     DshMaintenanceActionButton(
@@ -322,6 +312,7 @@ private fun DshMaintenanceReadyContent(
                         }
                     )
                 }
+            }
             }
         }
     }
@@ -436,18 +427,22 @@ private fun MaintenanceItemRow(
     detail: String,
     actions: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = detail,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        actions()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        DshConsoleTile(title = label, subtitle = detail)
+        // The actions keep their own row: a full-width outlined button under the label stays legible at every font
+        // scale, where squeezing two of them into a trailing slot would clip both.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = DshConsoleMetrics.inset,
+                    end = DshConsoleMetrics.inset,
+                    bottom = DshConsoleMetrics.groupVertical
+                ),
+            horizontalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical)
+        ) {
+            actions()
+        }
     }
 }
 
