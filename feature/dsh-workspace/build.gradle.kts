@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    // Golden (screenshot) baselines for the console surfaces. Same setup as :feature:settings, which mirrors :core:designsystem.
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -28,6 +30,8 @@ android {
         unitTests {
             // Pure Kotlin/JVM policy tests must not depend on a device or on android.* mocks.
             isReturnDefaultValues = false
+            // Robolectric renders the real Compose surface, which needs this module's merged resources and manifest.
+            isIncludeAndroidResources = true
         }
     }
 }
@@ -42,6 +46,19 @@ composeCompiler {
         reportsDestination = layout.buildDirectory.dir("compose-compiler/reports")
         metricsDestination = layout.buildDirectory.dir("compose-compiler/metrics")
     }
+}
+
+// Robolectric on JDK 21 needs these two module flags; identical to :core:designsystem and :feature:settings, where each was derived from a real failure.
+tasks.withType<Test>().configureEach {
+    jvmArgs(
+        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED"
+    )
+}
+
+// Committed baselines for this module: src/test/screenshots.
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/screenshots"))
 }
 
 // The independent official-DSH workspace container. It owns the WebView host and the outer MCA
@@ -73,6 +90,13 @@ dependencies {
     implementation(libs.bouncycastle.bcprov)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Golden screenshots: :feature:dsh-workspace:recordRoborazziDebug / :feature:dsh-workspace:verifyRoborazziDebug.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
     // The container manifest parser reads JSON with org.json. On the JVM that class is a throwing
     // stub, so the parser tests use the real artifact instead of mocking the format.
     testImplementation("org.json:json:20240303")
