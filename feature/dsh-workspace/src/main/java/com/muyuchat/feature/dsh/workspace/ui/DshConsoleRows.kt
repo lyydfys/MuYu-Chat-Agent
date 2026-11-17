@@ -228,6 +228,55 @@ private fun DshConsoleGroupBody(
 }
 
 /**
+ * One console block: a heading (and optional description) above a card, on the console's own inset and rhythm.
+ *
+ * The heading and the card both carry [DshConsoleMetrics.groupHorizontal], so a block cannot drift out of alignment with its
+ * own card the way the hand-written frames did (each of them either missed the inset or applied it to the whole column and let
+ * the card, which insets itself, end up one step further in).
+ *
+ * @param title block heading; use [DshConsoleGroup]'s own title for a group inside the block.
+ * @param description optional sentence under the heading.
+ * @param content the block's rows, controls and notes, laid out inside the card.
+ */
+@Composable
+internal fun DshConsoleBlock(
+    title: String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupHeaderSpacing)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
+        )
+        if (description != null) {
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
+            )
+        }
+        DshConsoleGroup(title = null) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                ),
+                verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupHeaderSpacing),
+                content = content
+            )
+        }
+    }
+}
+
+/**
  * One console row: leading icon, title, optional subtitle, optional value, optional trailing slot.
  *
  * Height derives from content, never from a fixed box: a row without a subtitle is at least

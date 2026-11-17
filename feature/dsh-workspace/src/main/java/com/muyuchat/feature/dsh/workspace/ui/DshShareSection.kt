@@ -70,12 +70,11 @@ fun DshShareSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text("分享", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
-        Text(
-            status ?: "把当前对话打包成链接，从系统分享面板发出。",
-            style = androidx.compose.material3.MaterialTheme.typography.bodySmall
-        )
+    DshConsoleBlock(
+        title = "分享",
+        description = status ?: "把当前对话打包成链接，从系统分享面板发出。",
+        modifier = modifier
+    ) {
         Row {
             TextButton(
                 onClick = {

@@ -14,12 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import android.os.Build
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.web.DshWebKernel
 import com.muyuchat.feature.dsh.workspace.web.DshWebKernelPolicy
 import com.muyuchat.feature.dsh.workspace.web.DshWebKernelStore
@@ -44,27 +46,21 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
     val effective = remember(selected, abis) {
         DshWebKernelPolicy.effectiveKernel(selected, abis, geckoViewPresent = true)
     }
+    // Copy is resolved here because stringResource is only legal in a composable scope; the row
+    // models and the button slots below read these values instead of calling it themselves.
+    val sectionTitle = stringResource(R.string.dsh_web_kernel_section_title)
+    val sectionDescription = stringResource(R.string.dsh_web_kernel_section_description)
+    val effectiveLabel = stringResource(R.string.dsh_web_kernel_section_effective_label)
+    val switchNote = stringResource(R.string.dsh_web_kernel_section_switch_note)
 
-    Column(
+    DshConsoleBlock(
+        title = sectionTitle,
+        description = sectionDescription,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "DSH 网页内核",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "两个内核加载同一个已签名 URL，互不影响 DSH 运行时；切换只改变渲染引擎，" +
-                "GeckoView 有独立 Cookie 罐，切换后需要重新登录一次。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         DshConsoleRowView(
             DshConsoleRow(
-                label = "当前生效",
+                label = effectiveLabel,
                 value = effective.label,
                 tone = if (unavailable == null) DshConsoleTone.POSITIVE else DshConsoleTone.WARNING
             )
@@ -81,6 +77,13 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // The "selected" suffix formats the kernel name in, so it is resolved in this
+                // RowScope content lambda, which is composable.
+                val kernelLabel = if (selected == kernel) {
+                    stringResource(R.string.dsh_web_kernel_section_kernel_selected, kernel.label)
+                } else {
+                    kernel.label
+                }
                 McaButton(
                     style = if (selected == kernel) McaButtonStyle.Primary else McaButtonStyle.Outlined,
                     enabled = selected != kernel,
@@ -90,7 +93,7 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (selected == kernel) "${kernel.label}（已选）" else kernel.label)
+                    Text(kernelLabel)
                 }
             }
             Text(
@@ -100,7 +103,7 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
             )
         }
         Text(
-            text = "切换在下一次进入 DSH 页时生效；已在网页里登录的会话不会跨内核迁移。",
+            text = switchNote,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

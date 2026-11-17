@@ -14,12 +14,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
+import com.muyuchat.feature.dsh.workspace.R
 
 /**
  * Picture-in-picture block of the DSH console.
@@ -35,24 +37,27 @@ internal fun DshPictureInPictureSection(modifier: Modifier = Modifier) {
     val port = DshPipHost.port
     var note by remember { mutableStateOf<String?>(null) }
     val available = port?.isAvailable() == true
-    Column(
+    // Copy is resolved here because only a composable scope may call stringResource; the onClick
+    // lambda below and the row model it feeds are not composable.
+    val sectionTitle = stringResource(R.string.dsh_picture_in_picture_section_title)
+    val systemWindowLabel = stringResource(R.string.dsh_picture_in_picture_section_row_system_window)
+    val entryMissingText = stringResource(R.string.dsh_picture_in_picture_section_unavailable_no_port)
+    val unsupportedText = stringResource(R.string.dsh_picture_in_picture_section_unavailable_unsupported)
+    val availableText = stringResource(R.string.dsh_picture_in_picture_section_available_description)
+    val lastResultLabel = stringResource(R.string.dsh_picture_in_picture_section_row_last_result)
+    val enterActionLabel = stringResource(R.string.dsh_picture_in_picture_section_action_enter)
+    val enteredNotice = stringResource(R.string.dsh_picture_in_picture_section_entered)
+    DshConsoleBlock(
+        title = sectionTitle,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "画中画",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
         DshConsoleRowView(
             DshConsoleRow(
-                label = "系统小窗",
+                label = systemWindowLabel,
                 value = when {
-                    port == null -> "当前版本没有接入画中画入口"
-                    !available -> "当前系统不支持画中画"
-                    else -> "整页 DSH 缩成小窗继续运行，不需要悬浮窗权限"
+                    port == null -> entryMissingText
+                    !available -> unsupportedText
+                    else -> availableText
                 },
                 tone = if (available) DshConsoleTone.POSITIVE else DshConsoleTone.NEUTRAL
             )
@@ -60,7 +65,8 @@ internal fun DshPictureInPictureSection(modifier: Modifier = Modifier) {
         note?.let { failure ->
             DshConsoleRowView(
                 DshConsoleRow(
-                    label = "最近一次结果",
+                    label = lastResultLabel,
+                    // The shell port reports its own reason text; this section renders it as-is.
                     value = failure,
                     tone = DshConsoleTone.NEGATIVE
                 )
@@ -73,10 +79,10 @@ internal fun DshPictureInPictureSection(modifier: Modifier = Modifier) {
                 onClick = {
                     val failure = port?.enterShrunken()
                     note = failure
-                    if (failure == null) notify("已进入画中画")
+                    if (failure == null) notify(enteredNotice)
                 }
             ) {
-                Text("进入画中画")
+                Text(enterActionLabel)
             }
         }
     }
