@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -289,6 +291,7 @@ private fun DshConsoleFailure(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DshConsoleContent(
     state: DshConsoleUiState.Ready,
@@ -384,11 +387,15 @@ private fun DshConsoleContent(
         DshConsoleGroup(title = hostActionsLabel) {
             // Commands stay buttons, but inside the same card as every other group and sized to their own labels:
             // a column of full-width bars each read as one page-level primary action.
-            Column(
+            FlowRow(
                 modifier = Modifier.padding(
                     horizontal = DshConsoleMetrics.inset,
                     vertical = DshConsoleMetrics.rowVertical
                 ),
+                // Two per row, matching the maintenance commands: six single-column commands pushed everything below
+                // off a phone screen.
+                maxItemsInEachRow = 2,
+                horizontalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical),
                 verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical)
             ) {
             DshConsoleAction(

@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -206,6 +208,7 @@ fun DshMaintenanceConsoleSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DshMaintenanceReadyContent(
     state: DshMaintenanceConsoleUiState.Ready,
@@ -355,7 +358,16 @@ private fun DshMaintenanceReadyContent(
         // The buttons stay buttons: they are commands, not navigation rows, and each already carries its own
         // enabled rule. What changed is that they now sit inside the same card as every other group instead of
         // floating as a wall of outlined rectangles on the page background.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            modifier = Modifier.padding(
+                horizontal = DshConsoleMetrics.inset,
+                vertical = DshConsoleMetrics.rowVertical
+            ),
+            // Two per row rather than one: eighteen single-column rows made the card a wall.
+            maxItemsInEachRow = 2,
+            horizontalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical),
+            verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical)
+        ) {
             DshMaintenanceActionButton(
                 label = DshMaintenanceConsolePolicy.kindLabel(
                     com.muyuchat.core.dsh.contract.console.DshMaintenanceOperationKind.LIST_BACKUPS
