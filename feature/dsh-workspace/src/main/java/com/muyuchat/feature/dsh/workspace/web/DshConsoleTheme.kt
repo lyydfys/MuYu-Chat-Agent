@@ -216,6 +216,13 @@ internal object DshConsoleTheme {
           background-color: var(--mca-surface);
         }
 
+        /* rail surface: the nav drawn inside the column paints its own background and covered the column colour. */
+        html[data-mca-theme] #root > div > div > div:first-child > div,
+        html[data-mca-theme] #root > div > div > div:first-child > div > div {
+          background-color: var(--mca-surface);
+          color: var(--mca-ink-muted);
+        }
+
         /* The centre column and its panel: transparent today, but a light-mode panel can paint white behind the content. */
         html[data-mca-theme] #root > div > div > div:nth-child(2),
         html[data-mca-theme] #root > div > div > div:nth-child(2) > div {
