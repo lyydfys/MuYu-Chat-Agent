@@ -269,7 +269,17 @@ private fun DshMaintenanceReadyContent(
     }
     DshConsoleGroup(title = backupsTitle) {
         if (state.model.backups.isEmpty()) {
-            DshConsoleTile(title = state.model.backupsNote ?: backupsEmpty)
+            // A quiet line, not a full-height tile: an empty list is an absence, not a record, and it should not
+            // outweigh the items that would appear here.
+            Text(
+                text = state.model.backupsNote ?: backupsEmpty,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                )
+            )
         } else {
             state.model.backups.forEachIndexed { index, backup ->
                 if (index > 0) DshConsoleRowSeparator()
@@ -285,7 +295,17 @@ private fun DshMaintenanceReadyContent(
     }
     DshConsoleGroup(title = sessionsTitle) {
         if (state.model.sessions.isEmpty()) {
-            DshConsoleTile(title = state.model.sessionsNote ?: sessionsEmpty)
+            // A quiet line, not a full-height tile: an empty list is an absence, not a record, and it should not
+            // outweigh the items that would appear here.
+            Text(
+                text = state.model.sessionsNote ?: sessionsEmpty,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                )
+            )
         } else {
             state.model.sessions.forEachIndexed { index, session ->
                 if (index > 0) DshConsoleRowSeparator()

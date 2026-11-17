@@ -103,7 +103,7 @@ enum class DshConsoleValueTone {
  * Share of the row a value may take before the title starts losing characters.
  * 0.5 keeps a two-word title intact while still leaving a long status readable.
  */
-private const val VALUE_WIDTH_WEIGHT = 0.5f
+private const val VALUE_WIDTH_WEIGHT = 0.6f
 
 private const val DISABLED_CONTENT_ALPHA = 0.38f
 
@@ -411,7 +411,11 @@ fun DshConsoleTile(
                 style = MaterialTheme.typography.bodyMedium,
                 color = valueColor,
                 textAlign = TextAlign.End,
-                maxLines = 1,
+                // Two lines, not one. A loopback URL or a binding sentence does not fit on a single line at 60% of the row,
+                // and maxLines = 1 turned every such value into "http://127.0.0.1:..." - the console exists to show that
+                // value, so wrapping is the better failure. The weight still bounds it, which is what keeps the title from
+                // being squeezed to one character per line.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(VALUE_WIDTH_WEIGHT, fill = false)
             )
