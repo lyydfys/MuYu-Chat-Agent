@@ -993,28 +993,12 @@ private fun DshPluginAdminBlock(
  * owner, so a build without the runtime owner never shows a dead button.
  */
 @Composable
-private fun DshTerminalEntry(onOpen: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+internal fun DshTerminalEntry(onOpen: () -> Unit) {
+    DshConsoleBlock(
+        title = stringResource(R.string.dsh_console_route_terminal_title),
+        description = stringResource(R.string.dsh_console_route_terminal_description)
     ) {
-        Text(
-            text = stringResource(R.string.dsh_console_route_terminal_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = stringResource(R.string.dsh_console_route_terminal_description),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        McaButton(
-            style = McaButtonStyle.Outlined,
-            onClick = onOpen,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        McaButton(style = McaButtonStyle.Outlined, onClick = onOpen) {
             Text(stringResource(R.string.dsh_console_route_terminal_open))
         }
     }
@@ -1027,7 +1011,7 @@ private fun DshTerminalEntry(onOpen: () -> Unit) {
  * and asks for confirmation when the plan moves the DSH home aside.
  */
 @Composable
-private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
+internal fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
     // The launch bodies and the button onClick are non-@Composable scopes; the failure fallback is
     // resolved here so both paths reuse the same translated sentence.
     val runFailedMessage = stringResource(R.string.dsh_console_route_recovery_run_failed)
@@ -1040,15 +1024,9 @@ private fun DshEmergencyRecoveryBlock(port: DshEmergencyRecoveryPort) {
     LaunchedEffect(port) { advice = runCatching { port.advice() }.getOrNull() }
     val current = advice
 
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    DshConsoleBlock(
+        title = stringResource(R.string.dsh_console_route_recovery_title)
     ) {
-        Text(
-            text = stringResource(R.string.dsh_console_route_recovery_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
-        )
         when (current) {
             null -> Text(
                 text = stringResource(R.string.dsh_console_route_recovery_evaluating),
