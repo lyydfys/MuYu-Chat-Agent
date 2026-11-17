@@ -217,19 +217,38 @@ private fun DshConsoleFailure(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .padding(
+                horizontal = DshConsoleMetrics.pageGutter,
+                vertical = DshConsoleMetrics.sectionHeaderTop
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // A disc and a title make the failure read as a deliberate state rather than as stray text stranded at the
+        // top of the page; the disc uses the error container roles so it follows both themes.
+        Box(
+            modifier = Modifier
+                .size(DshConsoleMetrics.failureDisc)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.errorContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = McaIcons.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(DshConsoleMetrics.failureGlyph)
+            )
+        }
         Text(
             text = failureTitle,
+            modifier = Modifier.padding(top = DshConsoleMetrics.inset),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
         Text(
             text = failureCodeLabel,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = DshConsoleMetrics.groupHeaderSpacing),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -237,7 +256,7 @@ private fun DshConsoleFailure(
             McaButton(
                 style = McaButtonStyle.Primary,
                 onClick = { onIntent(DshConsoleIntent.Refresh) },
-                modifier = Modifier.padding(top = 16.dp)
+                modifier = Modifier.padding(top = DshConsoleMetrics.sectionHeaderTop)
             ) {
                 Text(retryLabel)
             }

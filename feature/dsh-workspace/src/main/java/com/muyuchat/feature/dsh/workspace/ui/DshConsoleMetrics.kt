@@ -55,6 +55,12 @@ object DshConsoleMetrics {
     /** Gap between that dot and the phase label beside it. */
     val summaryDotGap: Dp = 12.dp
 
+    /** Diameter of the disc behind the failure state's icon. */
+    val failureDisc: Dp = 48.dp
+
+    /** Size of the glyph inside that disc. */
+    val failureGlyph: Dp = 24.dp
+
     /** Guaranteed start of every text column: [inset] + [iconSlot] + [iconGap]. */
     val textStart: Dp = inset + iconSlot + iconGap
 
