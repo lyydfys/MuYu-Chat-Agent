@@ -132,6 +132,8 @@ private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
     val phaseLabel = stringResource(runtime.phase.summaryLabel())
     val generationLabel =
         stringResource(R.string.dsh_console_screen_summary_generation, runtime.generation)
+    val firstFrameLabel = stringResource(R.string.dsh_console_screen_summary_first_frame)
+    val modelBoundLabel = stringResource(R.string.dsh_console_screen_summary_model_bound)
     val dotColor = when (runtime.phase) {
         DshRuntimePhase.READY -> MaterialTheme.colorScheme.primary
         DshRuntimePhase.STARTING, DshRuntimePhase.STOPPING -> MaterialTheme.colorScheme.secondary
@@ -160,7 +162,7 @@ private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
                 .clip(CircleShape)
                 .background(dotColor)
         )
-        Column(modifier = Modifier.padding(start = DshConsoleMetrics.summaryDotGap)) {
+        Column(modifier = Modifier.weight(1f).padding(start = DshConsoleMetrics.summaryDotGap)) {
             Text(
                 text = phaseLabel,
                 style = MaterialTheme.typography.titleMedium,
@@ -171,6 +173,24 @@ private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        // The phase alone answers "is it running"; these two answer "is it usable". They only appear while true rather
+        // than rendering a pair of "no" labels, which would add noise to the state a person is least worried about.
+        Column(horizontalAlignment = Alignment.End) {
+            if (runtime.firstFrameRendered) {
+                Text(
+                    text = firstFrameLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (runtime.modelBound) {
+                Text(
+                    text = modelBoundLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

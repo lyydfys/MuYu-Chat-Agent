@@ -204,7 +204,9 @@ private fun DshConsoleGroupBody(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // onSurface rather than onSurfaceVariant: the group header is the only thing that separates one
+                // section from the next, and the quiet role let it dissolve into the background behind the cards.
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(bottom = DshConsoleMetrics.groupHeaderSpacing)
             )
         }
@@ -231,16 +233,16 @@ private fun DshConsoleGroupBody(
  * Height derives from content, never from a fixed box: a row without a subtitle is at least
  * [DshConsoleMetrics.rowHeight] tall, a row with one at least
  * [DshConsoleMetrics.rowHeightTwoLine], and both use `heightIn` so a large font scale grows the
- * row instead of clipping or ellipsising it. The text column always starts at
- * [DshConsoleMetrics.textStart], even with a null [icon], because the slot is reserved.
+ * row instead of clipping or ellipsising it. The text column starts at the row's own inset when [icon] is null and
+ * at [DshConsoleMetrics.textStart] when it is not, so an informational row is never pushed in by a slot it does not use.
  *
  * Interaction: only a non-null [onClick] makes the row clickable, and only a clickable row falls
  * back to a trailing chevron when [trailing] is null. A non-clickable row is therefore plain
  * content with no affordance it does not have.
  *
  * Colour: [danger] paints the title, subtitle, value and icon disc in the error roles; [enabled]
- * false dims the whole row; text is additionally dimmed when the row is not clickable unless the
- * caller opts out with [dimWhenNotClickable].
+ * false dims the whole row. A read-only row keeps full emphasis: informational content is not
+ * unavailable content. A caller that genuinely wants the old dimming passes `dimWhenNotClickable = true`.
  *
  * @param hue group identity of the leading disc; null inherits [DshConsoleGroup]'s hue.
  * @param value right-aligned status string, e.g. the current state of the page the row opens.

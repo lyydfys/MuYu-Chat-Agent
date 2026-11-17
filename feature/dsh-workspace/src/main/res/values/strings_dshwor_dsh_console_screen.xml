@@ -29,6 +29,8 @@
     <string name="dsh_console_screen_summary_stopped">未运行</string>
     <string name="dsh_console_screen_summary_failed">运行失败</string>
     <!-- %1$d 为运行时代数 -->
+    <string name="dsh_console_screen_summary_first_frame">首帧已渲染</string>
+    <string name="dsh_console_screen_summary_model_bound">模型已绑定</string>
     <string name="dsh_console_screen_summary_generation">第 %1$d 代</string>
 
     <!-- 加载态 -->

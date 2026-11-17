@@ -31,6 +31,8 @@
     <string name="dsh_console_screen_summary_stopped">Not running</string>
     <string name="dsh_console_screen_summary_failed">Failed</string>
     <!-- %1$d is the runtime generation -->
+    <string name="dsh_console_screen_summary_first_frame">First frame rendered</string>
+    <string name="dsh_console_screen_summary_model_bound">Model bound</string>
     <string name="dsh_console_screen_summary_generation">Generation %1$d</string>
 
     <string name="dsh_console_screen_loading">Reading host status</string>
