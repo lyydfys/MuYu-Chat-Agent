@@ -125,11 +125,16 @@ fun DshMaintenanceConsoleSection(
     val retryLabel = stringResource(R.string.dsh_maintenance_console_section_retry)
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        // groupSpacing rather than a local literal: the block has to breathe at the same rhythm as the console's own
+        // sections, which is what makes the composed screen read as one page instead of two stacked ones.
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupSpacing)
     ) {
         Text(
             text = sectionTitle,
-            style = MaterialTheme.typography.titleSmall,
+            // titleMedium, not titleSmall: this heading owns the whole maintenance block, and at titleSmall it read as
+            // the same rank as the group header directly below it (\u201c\u4fdd\u7559\u72b6\u6001\u201d), which made the page look like it had two
+            // adjacent titles instead of a block containing a group.
+            style = MaterialTheme.typography.titleMedium,
             // onSurface, like every other heading in the console: the accent colour made this one read as a link.
             color = MaterialTheme.colorScheme.onSurface,
             // The groups own the side inset; every other line in this block has to match it explicitly.

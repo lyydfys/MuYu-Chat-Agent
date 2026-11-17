@@ -74,6 +74,49 @@ public class DshConsoleGoldenTest {
         }
     }
 
+    /**
+     * The console as a person actually meets it: its own sections, then the maintenance block inside the same scroll
+     * column. Captured with a short projection so the maintenance block is inside the frame - the point is the
+     * composition (two insets, one card language, one rhythm), not the number of rows.
+     */
+    @Test
+    public fun `控制台连同维护块的外观`() {
+        consoleGolden(name = "dsh-console-with-maintenance", dark = false) {
+            DshConsoleScreen(
+                state = DshConsoleUiState.Ready(
+                    snapshot = snapshot(),
+                    model = DshConsoleUiModel(
+                        revision = 7L,
+                        capturedAtMillis = 1_700_000_000_000L,
+                        sections = listOf(
+                            DshConsoleSection(
+                                title = "运行时",
+                                rows = listOf(
+                                    DshConsoleRow("阶段", "READY", DshConsoleTone.POSITIVE),
+                                    DshConsoleRow("首帧", "已渲染", DshConsoleTone.POSITIVE)
+                                )
+                            )
+                        ),
+                        surfaces = emptyList()
+                    ),
+                    availableIntents = setOf(
+                        DshConsoleIntent.Refresh,
+                        DshConsoleIntent.StopRuntime
+                    )
+                ),
+                onIntent = {},
+                onBack = {},
+                maintenanceContent = {
+                    DshMaintenanceConsoleSection(
+                        state = maintenanceReadyState(),
+                        onIntent = {},
+                        onRetry = {}
+                    )
+                }
+            )
+        }
+    }
+
     private fun readyState(): DshConsoleUiState.Ready = DshConsoleUiState.Ready(
         snapshot = snapshot(),
         model = model(),
