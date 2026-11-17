@@ -39,6 +39,13 @@ public class DshConsoleConditionalBlocksGoldenTest {
     }
 
     @Test
+    public fun `应急恢复可执行分支在浅色主题下的外观`() {
+        consoleGolden(name = "dsh-emergency-actionable-light", dark = false) {
+            DshEmergencyRecoveryBlock(port = ActionableRecoveryPort)
+        }
+    }
+
+    @Test
     public fun `应急恢复块在深色主题下的外观`() {
         consoleGolden(name = "dsh-emergency-recovery-dark", dark = true) {
             DshEmergencyRecoveryBlock(port = StubRecoveryPort)
@@ -52,5 +59,16 @@ private object StubRecoveryPort : DshEmergencyRecoveryPort {
         DshRecoveryAdvice.Unavailable(reason = "没有发现可以自动恢复的问题。")
 
     // Never reached by a capture (no button is pressed under a golden), but the port requires it.
+    override suspend fun run(confirmed: Boolean): String = "未执行"
+}
+
+/** Reports an actionable plan that needs no data-moving confirmation. */
+private object ActionableRecoveryPort : DshEmergencyRecoveryPort {
+    override fun advice(): DshRecoveryAdvice = DshRecoveryAdvice.Actionable(
+        steps = listOf("停止运行时", "移出 DSH 家", "重新安装"),
+        reason = "上一次关闭时 DSH 家没有正常收尾。",
+        needsConfirmation = false
+    )
+
     override suspend fun run(confirmed: Boolean): String = "未执行"
 }
