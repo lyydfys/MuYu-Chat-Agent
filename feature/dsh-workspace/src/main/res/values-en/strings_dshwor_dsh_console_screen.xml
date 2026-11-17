@@ -45,7 +45,7 @@
 
     <!-- Official entries group -->
     <string name="dsh_console_screen_official_entries">Official entries</string>
-    <string name="dsh_console_screen_official_surface_unavailable">No console route is available for the official account page yet; open it from the official DSH page.</string>
+    <string name="dsh_console_screen_official_surface_unavailable">No console route is available for this official page yet; open it from the official DSH page.</string>
 
     <!-- Host actions group -->
     <string name="dsh_console_screen_host_actions">Host actions</string>

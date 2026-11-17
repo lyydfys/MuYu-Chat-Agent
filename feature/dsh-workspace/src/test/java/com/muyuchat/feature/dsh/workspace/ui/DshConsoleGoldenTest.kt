@@ -117,6 +117,58 @@ public class DshConsoleGoldenTest {
         }
     }
 
+    /**
+     * The bottom half of the console: the official-entry rows and the host-action card. Captured with a short
+     * projection so both blocks fall inside the frame - neither had ever been rendered before this baseline.
+     */
+    @Test
+    public fun `控制台官方入口与宿主操作的外观`() {
+        consoleGolden(name = "dsh-console-entries", dark = false) {
+            DshConsoleScreen(
+                state = DshConsoleUiState.Ready(
+                    snapshot = snapshot(),
+                    model = DshConsoleUiModel(
+                        revision = 7L,
+                        capturedAtMillis = 1_700_000_000_000L,
+                        sections = listOf(
+                            DshConsoleSection(
+                                title = "运行时",
+                                rows = listOf(
+                                    DshConsoleRow("阶段", "READY", DshConsoleTone.POSITIVE)
+                                )
+                            )
+                        ),
+                        surfaces = listOf(
+                            DshConsoleSurfaceUi(
+                                DshConsoleOfficialSurface.SETTINGS,
+                                "打开官方设置页"
+                            ),
+                            DshConsoleSurfaceUi(
+                                DshConsoleOfficialSurface.PLUGINS,
+                                "打开官方插件页"
+                            ),
+                            DshConsoleSurfaceUi(
+                                DshConsoleOfficialSurface.MAINTENANCE,
+                                "打开官方维护页",
+                                available = false
+                            )
+                        )
+                    ),
+                    availableIntents = setOf(
+                        DshConsoleIntent.Refresh,
+                        DshConsoleIntent.RestartRuntime,
+                        DshConsoleIntent.StopRuntime,
+                        DshConsoleIntent.ExportDiagnostics,
+                        DshConsoleIntent.OpenOfficialSurface(DshConsoleOfficialSurface.SETTINGS),
+                        DshConsoleIntent.OpenOfficialSurface(DshConsoleOfficialSurface.PLUGINS)
+                    )
+                ),
+                onIntent = {},
+                onBack = {}
+            )
+        }
+    }
+
     private fun readyState(): DshConsoleUiState.Ready = DshConsoleUiState.Ready(
         snapshot = snapshot(),
         model = model(),

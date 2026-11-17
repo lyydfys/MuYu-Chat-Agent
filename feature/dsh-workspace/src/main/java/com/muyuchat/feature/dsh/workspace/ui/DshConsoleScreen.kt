@@ -351,40 +351,42 @@ private fun DshConsoleContent(
         // owns only its projection and submits typed intents to its own injected port.
         maintenanceContent()
         if (state.model.surfaces.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = officialEntriesLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                state.model.surfaces.forEach { surface ->
+            DshConsoleGroup(title = officialEntriesLabel) {
+                state.model.surfaces.forEachIndexed { index, surface ->
+                    if (index > 0) DshConsoleRowSeparator()
                     val intent = DshConsoleIntent.OpenOfficialSurface(surface.surface)
-                    McaButton(
-                        style = McaButtonStyle.Outlined,
-                        onClick = { onIntent(intent) },
+                    // A row with a chevron: this is navigation to the official page, not an operation performed here.
+                    DshConsoleTile(
+                        title = surface.label,
                         enabled = enabled && surface.available && intent in available,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(surface.label)
-                    }
+                        onClick = { onIntent(intent) }
+                    )
                 }
                 if (state.model.surfaces.any { !it.available }) {
-                    // The owner did not advertise a typed route for this surface. Keep the action
-                    // visible but disabled instead of pretending the official page was reached.
+                    // The owner did not advertise a typed route for this surface. The entry stays visible but disabled
+                    // instead of pretending the official page was reached.
                     Text(
                         text = officialSurfaceUnavailableHint,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = DshConsoleMetrics.inset,
+                            vertical = DshConsoleMetrics.rowVertical
+                        )
                     )
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = hostActionsLabel,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+        DshConsoleGroup(title = hostActionsLabel) {
+            // Commands stay buttons, but inside the same card as every other group and sized to their own labels:
+            // a column of full-width bars each read as one page-level primary action.
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                ),
+                verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupVertical)
+            ) {
             DshConsoleAction(
                 label = restartRuntimeLabel,
                 intent = DshConsoleIntent.RestartRuntime,
@@ -432,16 +434,18 @@ private fun DshConsoleContent(
                 enabled = enabled,
                 onIntent = onIntent
             )
-            Text(
-                text = actionsHint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Text(
+                    text = actionsHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Text(
             text = projectionRevisionLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
     }
 }
@@ -483,8 +487,7 @@ private fun DshConsoleAction(
     McaButton(
         style = McaButtonStyle.Outlined,
         onClick = { onIntent(intent) },
-        enabled = enabled && allowed,
-        modifier = Modifier.fillMaxWidth()
+        enabled = enabled && allowed
     ) {
         Text(label)
     }

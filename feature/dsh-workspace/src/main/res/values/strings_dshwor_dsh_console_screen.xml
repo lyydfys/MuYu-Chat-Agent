@@ -44,7 +44,7 @@
 
     <!-- 官方入口分组 -->
     <string name="dsh_console_screen_official_entries">官方入口</string>
-    <string name="dsh_console_screen_official_surface_unavailable">官方账号页面暂无控制台路由，请在 DSH 官方页面内打开。</string>
+    <string name="dsh_console_screen_official_surface_unavailable">该官方页面暂无控制台路由，请在 DSH 官方页面内打开。</string>
 
     <!-- 宿主操作分组 -->
     <string name="dsh_console_screen_host_actions">宿主操作</string>
