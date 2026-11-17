@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -30,6 +32,7 @@ import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.device.DshAdbAutoConnectPolicy
 import com.muyuchat.feature.dsh.workspace.device.DshAdbProvisioningStepResult
 import com.muyuchat.feature.dsh.workspace.device.DshDeviceChannelHost
@@ -103,27 +106,60 @@ internal fun DshDeviceAccessSectionContent(
     val rootReady = state.root.status == DshDeviceChannelStatus.READY
     val provisioningRunning = state.provisioning?.running == true
 
+    // Copy is resolved here because only a composable scope may call stringResource; the lambdas
+    // below (dialog slots, trailing ColumnScope content) only capture the resulting values.
+    val sectionTitle = stringResource(R.string.dsh_device_access_section_title)
+    val sectionDescription = stringResource(R.string.dsh_device_access_section_description)
+    val rootChannelTitle = stringResource(R.string.dsh_device_access_section_root_channel_title)
+    val probeRootLabel = stringResource(R.string.dsh_device_access_section_probe_root)
+    val adbChannelTitle = stringResource(R.string.dsh_device_access_section_adb_channel_title)
+    val adbEndpointLabel = stringResource(R.string.dsh_device_access_section_adb_endpoint_label)
+    val connectAdbLabel = stringResource(R.string.dsh_device_access_section_connect_adb)
+    val refreshStatusLabel = stringResource(R.string.dsh_device_access_section_refresh_status)
+    val disconnectLabel = stringResource(R.string.dsh_device_access_section_disconnect)
+    val provisionViaRootLabel = stringResource(R.string.dsh_device_access_section_provision_via_root)
+    val provisionNeedsRootText =
+        stringResource(R.string.dsh_device_access_section_provision_requires_root)
+    val autoReconnectText = stringResource(
+        R.string.dsh_device_access_section_auto_reconnect,
+        DshAdbAutoConnectPolicy.MAX_ATTEMPTS
+    )
+    val readOnlyDiagnosticsText =
+        stringResource(R.string.dsh_device_access_section_read_only_diagnostics)
+    val provisionDialogTitle =
+        stringResource(R.string.dsh_device_access_section_provision_dialog_title)
+    val provisionDialogBody =
+        stringResource(R.string.dsh_device_access_section_provision_dialog_body)
+    val provisionDialogSteps =
+        stringResource(R.string.dsh_device_access_section_provision_dialog_steps)
+    val confirmProvisionLabel =
+        stringResource(R.string.dsh_device_access_section_confirm_provision)
+    val cancelConfirmedLabel = stringResource(R.string.dsh_device_access_section_cancel)
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        // groupSpacing, matching the console's own rhythm; the channel cards own the side inset themselves.
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupSpacing)
     ) {
         Text(
-            text = "设备权限",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
+            text = sectionTitle,
+            // A block heading owns everything below it, so it outranks the channel headings inside it.
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
         Text(
-            text = "Root 与 ADB 是两条独立通道，默认关闭、按需授权。命令统一经过危险命令白名单，" +
-                "被拒绝的命令不会执行，也没有「仍然执行」的开关。",
+            text = sectionDescription,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
         DshDeviceChannelBlock(
-            title = "Root 通道（su -c）",
+            title = rootChannelTitle,
             view = state.root
         ) {
             DshDeviceActionButton(
-                label = "探测 Root 授权",
+                label = probeRootLabel,
                 busy = state.busy == DshDeviceChannelKind.ROOT && !provisioningRunning,
                 enabled = state.busy == null,
                 onClick = onProbeRoot,
@@ -131,14 +167,14 @@ internal fun DshDeviceAccessSectionContent(
             )
         }
         DshDeviceChannelBlock(
-            title = "ADB 通道（无线调试）",
+            title = adbChannelTitle,
             view = state.adb
         ) {
             val endpointError = state.adbEndpointError
             McaTextField(
                 value = state.adbEndpoint,
                 onValueChange = onAdbEndpointChange,
-                label = { Text("ADB 端点") },
+                label = { Text(adbEndpointLabel) },
                 singleLine = true,
                 isError = endpointError != null,
                 modifier = Modifier.fillMaxWidth()
@@ -152,14 +188,14 @@ internal fun DshDeviceAccessSectionContent(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DshDeviceActionButton(
-                    label = "连接 ADB",
+                    label = connectAdbLabel,
                     busy = state.busy == DshDeviceChannelKind.ADB && state.retryNote == null,
                     enabled = state.busy == null,
                     onClick = onConnectAdb,
                     modifier = Modifier.weight(1f)
                 )
                 DshDeviceActionButton(
-                    label = "刷新状态",
+                    label = refreshStatusLabel,
                     busy = false,
                     enabled = state.busy == null,
                     onClick = onProbeAdb,
@@ -168,7 +204,7 @@ internal fun DshDeviceAccessSectionContent(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DshDeviceActionButton(
-                    label = "断开",
+                    label = disconnectLabel,
                     busy = false,
                     enabled = state.busy == null,
                     onClick = onDisconnectAdb,
@@ -176,7 +212,7 @@ internal fun DshDeviceAccessSectionContent(
                 )
                 // The root-based one-tap path: enabled only with proven root, never a blind attempt.
                 DshDeviceActionButton(
-                    label = "用 Root 自动配置 ADB",
+                    label = provisionViaRootLabel,
                     busy = provisioningRunning,
                     enabled = state.busy == null && rootReady,
                     onClick = { showProvisionConfirm = true },
@@ -185,7 +221,7 @@ internal fun DshDeviceAccessSectionContent(
             }
             if (!rootReady) {
                 Text(
-                    text = "「用 Root 自动配置」需要先在上方探测 Root 并授权成功。",
+                    text = provisionNeedsRootText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -200,8 +236,7 @@ internal fun DshDeviceAccessSectionContent(
                     enabled = state.busy == null
                 )
                 Text(
-                    text = "自动重连（1s → 2s → 4s → 8s → 8s，最多 " +
-                        "${DshAdbAutoConnectPolicy.MAX_ATTEMPTS} 次，成功即重置）",
+                    text = autoReconnectText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -227,8 +262,7 @@ internal fun DshDeviceAccessSectionContent(
             DshAdbProvisioningResult(provisioning)
         }
         Text(
-            text = "只读诊断：允许 id / getprop / ls / cat（仅 /proc、/sys）/ df / ps / pm list 等；" +
-                "格式化、分区、SELinux、系统属性写入、提权与命令串联一律拒绝。",
+            text = readOnlyDiagnosticsText,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -237,17 +271,15 @@ internal fun DshDeviceAccessSectionContent(
     if (showProvisionConfirm) {
         McaDialog(
             onDismissRequest = { showProvisionConfirm = false },
-            title = { Text("用 Root 自动配置 ADB？") },
+            title = { Text(provisionDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "这会把本应用的公钥加入系统的 adb 授权列表，等于给本应用一个 shell 通道；" +
-                            "仅在你信任本应用时使用。",
+                        provisionDialogBody,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "依次执行：探测 Root → 读取 adb_keys → 追加本应用公钥（不覆盖其它公钥）→ " +
-                            "setprop service.adb.tcp.port 5555 并重启 adbd → 回连校验 uid=2000。",
+                        provisionDialogSteps,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -261,12 +293,12 @@ internal fun DshDeviceAccessSectionContent(
                         onProvisionAdb()
                     }
                 ) {
-                    Text("确认配置")
+                    Text(confirmProvisionLabel)
                 }
             },
             dismissButton = {
                 McaButton(style = McaButtonStyle.Text, onClick = { showProvisionConfirm = false }) {
-                    Text("取消")
+                    Text(cancelConfirmedLabel)
                 }
             }
         )
@@ -277,9 +309,13 @@ internal fun DshDeviceAccessSectionContent(
 @Composable
 private fun DshAdbProvisioningResult(provisioning: DshAdbProvisioningUiState) {
     val title = when {
-        provisioning.running -> "自动配置进行中…"
-        provisioning.connected -> "自动配置成功"
-        else -> "自动配置未完成"
+        provisioning.running ->
+            stringResource(R.string.dsh_device_access_section_provisioning_running)
+
+        provisioning.connected ->
+            stringResource(R.string.dsh_device_access_section_provisioning_succeeded)
+
+        else -> stringResource(R.string.dsh_device_access_section_provisioning_incomplete)
     }
     val titleTone = when {
         provisioning.running -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -296,7 +332,10 @@ private fun DshAdbProvisioningResult(provisioning: DshAdbProvisioningUiState) {
         val failure = provisioning.failure
         if (!provisioning.running && failure != null) {
             Text(
-                text = "下一步：" + dshAdbProvisioningNextStepHint(failure),
+                text = stringResource(
+                    R.string.dsh_device_access_section_next_step,
+                    dshAdbProvisioningNextStepHint(failure)
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -316,43 +355,49 @@ private fun DshAdbProvisioningStepRow(step: DshAdbProvisioningStepResult) {
 }
 
 /**
- * What the user can do after a failed provisioning step. Pure, so the advice is testable and never
- * invented ad hoc in the layout.
+ * What the user can do after a failed provisioning step.
+ *
+ * Composable because the advice is locale-aware copy and a plain function has no access to Android
+ * resources; every branch resolves exactly one `advice_*` string, so the advice stays a single data
+ * table and is never invented ad hoc in the layout. Only composable callers may use it.
  */
-fun dshAdbProvisioningNextStepHint(failure: DshDeviceCommandFailure): String = when (failure) {
-    DshDeviceCommandFailure.SELINUX_DENIED ->
-        "SELinux 拒绝该操作：在 Magisk/内核侧放行 setprop service.adb.tcp.port（或改用系统无线调试配对后手动登记公钥）。"
+@Composable
+fun dshAdbProvisioningNextStepHint(failure: DshDeviceCommandFailure): String = stringResource(
+    when (failure) {
+        DshDeviceCommandFailure.SELINUX_DENIED ->
+            R.string.dsh_device_access_section_advice_selinux_denied
 
-    DshDeviceCommandFailure.NOT_GRANTED ->
-        "先在 Magisk / KernelSU / APatch 中授予 MCA Root，然后重新点「探测 Root 授权」。"
+        DshDeviceCommandFailure.NOT_GRANTED ->
+            R.string.dsh_device_access_section_advice_not_granted
 
-    DshDeviceCommandFailure.TIMEOUT ->
-        "adbd 没在预期时间内响应：等几秒重试，或手动执行 stop adbd; start adbd 后再试。"
+        DshDeviceCommandFailure.TIMEOUT ->
+            R.string.dsh_device_access_section_advice_timeout
 
-    DshDeviceCommandFailure.POLICY_BLOCKED ->
-        "公钥校验失败（不是合法 base64），已拒绝执行；请重新生成/加载 ADB 身份后再试。"
+        DshDeviceCommandFailure.POLICY_BLOCKED ->
+            R.string.dsh_device_access_section_advice_policy_blocked
 
-    DshDeviceCommandFailure.PAIRING_REQUIRED ->
-        "设备尚未信任本应用公钥：先完成系统无线调试配对，或重试自动配置。"
+        DshDeviceCommandFailure.PAIRING_REQUIRED ->
+            R.string.dsh_device_access_section_advice_pairing_required
 
-    DshDeviceCommandFailure.CONNECT_FAILED ->
-        "无法连接 127.0.0.1:5555：确认 adbd 已重启（stop adbd; start adbd）且端口已监听。"
+        DshDeviceCommandFailure.CONNECT_FAILED ->
+            R.string.dsh_device_access_section_advice_connect_failed
 
-    DshDeviceCommandFailure.HANDSHAKE_FAILED ->
-        "ADB 握手失败：确认 adb_keys 已写入且 adbd 已重启，然后重试。"
+        DshDeviceCommandFailure.HANDSHAKE_FAILED ->
+            R.string.dsh_device_access_section_advice_handshake_failed
 
-    DshDeviceCommandFailure.PROTOCOL_ERROR ->
-        "ADB 协议错误：检查设备 ROM 的 adbd 是否被裁剪（部分定制系统移除了 tcp 调试）。"
+        DshDeviceCommandFailure.PROTOCOL_ERROR ->
+            R.string.dsh_device_access_section_advice_protocol_error
 
-    DshDeviceCommandFailure.OUTPUT_LIMIT ->
-        "命令输出超过上限：本不该发生在固定脚本上，请把原因码反馈给维护者。"
+        DshDeviceCommandFailure.OUTPUT_LIMIT ->
+            R.string.dsh_device_access_section_advice_output_limit
 
-    DshDeviceCommandFailure.NOT_INTEGRATED ->
-        "ADB 通道未接入：先手动「连接 ADB」确认通道可用。"
+        DshDeviceCommandFailure.NOT_INTEGRATED ->
+            R.string.dsh_device_access_section_advice_not_integrated
 
-    DshDeviceCommandFailure.EXEC_FAILED ->
-        "命令执行失败：可先手动「连接 ADB」确认端口，再重试自动配置。"
-}
+        DshDeviceCommandFailure.EXEC_FAILED ->
+            R.string.dsh_device_access_section_advice_exec_failed
+    }
+)
 
 /**
  * Experimental wireless pairing: opt-in, collapsed by default, honest about what is unverified.
@@ -371,6 +416,18 @@ private fun DshAdbPairingControls(
     onStartPairing: () -> Unit,
     onCancelPairing: () -> Unit
 ) {
+    val allowPairingLabel = stringResource(R.string.dsh_device_access_section_allow_experimental_pairing)
+    val pairingNeedsSwitchText =
+        stringResource(R.string.dsh_device_access_section_pairing_needs_switch)
+    val pairingExpandLabel = stringResource(R.string.dsh_device_access_section_pairing_expand)
+    val pairingCollapseLabel = stringResource(R.string.dsh_device_access_section_pairing_collapse)
+    val pairingWarningText = stringResource(R.string.dsh_device_access_section_pairing_warning)
+    val pairingEndpointLabel =
+        stringResource(R.string.dsh_device_access_section_pairing_endpoint_label)
+    val pairingCodeLabel = stringResource(R.string.dsh_device_access_section_pairing_code_label)
+    val startPairingLabel = stringResource(R.string.dsh_device_access_section_start_pairing)
+    val cancelPairingLabel = stringResource(R.string.dsh_device_access_section_cancel)
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -382,14 +439,14 @@ private fun DshAdbPairingControls(
                 enabled = state.busy == null && !state.pairingBusy
             )
             Text(
-                text = "允许实验性无线配对",
+                text = allowPairingLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         if (!state.pairingEnabled) {
             Text(
-                text = "实验性配对需要先打开上面的开关。",
+                text = pairingNeedsSwitchText,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -400,20 +457,19 @@ private fun DshAdbPairingControls(
             onClick = onTogglePairingSection,
             enabled = !state.pairingBusy
         ) {
-            Text(if (state.pairingExpanded) "收起：配对无线调试" else "配对无线调试")
+            Text(if (state.pairingExpanded) pairingCollapseLabel else pairingExpandLabel)
         }
         if (!state.pairingExpanded) return@Column
 
         Text(
-            text = "自签证书 TLS + Curve25519 SPAKE2 直连配对端口；四项线格式假设尚未在真机确认，" +
-                "失败属预期；仅在你信任当前网络时使用。",
+            text = pairingWarningText,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error
         )
         McaTextField(
             value = state.pairingEndpoint,
             onValueChange = onPairingEndpointChange,
-            label = { Text("配对端点 host:port") },
+            label = { Text(pairingEndpointLabel) },
             singleLine = true,
             enabled = !state.pairingBusy,
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
@@ -422,7 +478,7 @@ private fun DshAdbPairingControls(
         McaTextField(
             value = state.pairingCode,
             onValueChange = onPairingCodeChange,
-            label = { Text("6 位配对码") },
+            label = { Text(pairingCodeLabel) },
             singleLine = true,
             enabled = !state.pairingBusy,
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
@@ -431,7 +487,7 @@ private fun DshAdbPairingControls(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DshDeviceActionButton(
-                label = "开始配对",
+                label = startPairingLabel,
                 busy = state.pairingBusy,
                 enabled = !state.pairingBusy,
                 onClick = onStartPairing,
@@ -439,7 +495,7 @@ private fun DshAdbPairingControls(
             )
             if (state.pairingBusy) {
                 DshDeviceActionButton(
-                    label = "取消",
+                    label = cancelPairingLabel,
                     busy = false,
                     enabled = true,
                     onClick = onCancelPairing,
@@ -470,29 +526,35 @@ private fun DshDeviceChannelBlock(
     view: DshDeviceChannelView,
     actions: @Composable ColumnScope.() -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+    val statusRowLabel = stringResource(R.string.dsh_device_access_section_row_status)
+    val lastResultRowLabel = stringResource(R.string.dsh_device_access_section_row_last_result)
+    DshConsoleGroup(title = title) {
+        DshConsoleTile(
+            title = statusRowLabel,
+            // Unprobed channels are labelled "未探测" (and stay neutral) by the projection.
+            value = view.statusLabel,
+            valueTone = view.tone.toValueTone()
         )
-        DshConsoleRowView(
-            DshConsoleRow(
-                label = "状态",
-                // Unprobed channels are labelled "未探测" (and stay neutral) by the projection.
-                value = view.statusLabel,
-                tone = view.tone
-            )
-        )
-        DshConsoleRowView(
-            DshConsoleRow(label = "最近结果", value = view.resultSummary)
-        )
+        DshConsoleRowSeparator()
+        DshConsoleTile(title = lastResultRowLabel, value = view.resultSummary)
         Text(
             text = view.grantHint,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                horizontal = DshConsoleMetrics.inset,
+                vertical = DshConsoleMetrics.rowVertical
+            )
         )
-        actions()
+        Column(
+            modifier = Modifier.padding(
+                start = DshConsoleMetrics.inset,
+                end = DshConsoleMetrics.inset,
+                bottom = DshConsoleMetrics.groupVertical
+            )
+        ) {
+            actions()
+        }
     }
 }
 
