@@ -21,8 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
-import android.content.res.Configuration
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -267,14 +265,6 @@ internal fun DshWebViewHost(
             ) {
                 latestCallbacks.value.onPageFinished(cleanUrl, sameOrigin, containsLaunchToken)
                 deliverSharedText()
-                // The theme is independent of the page's origin and of the launch token: it only adds a marked style layer.
-                DshConsoleTheme.apply(
-                    webViewHolder.value,
-                    DshConsoleTheme.schemeFor(
-                        webViewHolder.value?.context?.resources?.configuration
-                            ?: android.content.res.Configuration()
-                    )
-                )
 
                 reportFirstFrameIfVisible(
                     firstFrameGate.onPageFinished(sameOrigin, containsLaunchToken)
@@ -497,16 +487,6 @@ internal fun DshWebViewHost(
         update = { view -> view.setBackgroundColor(backgroundColor) },
         onRelease = { view -> dispose(view) }
     )
-
-    // Follows the system scheme while the page is already open: onPageFinished only covers the first paint.
-    val nightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
-    LaunchedEffect(webViewHolder.value, nightMode) {
-        val view = webViewHolder.value ?: return@LaunchedEffect
-        DshConsoleTheme.apply(
-            view,
-            DshConsoleTheme.schemeFor(view.context.resources.configuration)
-        )
-    }
 
     LaunchedEffect(webViewHolder.value, state.loadId) {
         val view = webViewHolder.value ?: return@LaunchedEffect
