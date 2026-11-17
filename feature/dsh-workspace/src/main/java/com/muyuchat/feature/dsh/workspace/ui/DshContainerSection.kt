@@ -19,11 +19,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.dsh.workspace.DshConsoleRow
 import com.muyuchat.feature.dsh.workspace.DshConsoleTone
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.container.AndroidDshContainerAssets
 import com.muyuchat.feature.dsh.workspace.container.DshContainerHost
 import com.muyuchat.feature.dsh.workspace.container.DshContainerInstallUi
@@ -130,46 +132,64 @@ internal fun DshContainerSectionContent(
     modifier: Modifier = Modifier
 ) {
     val probe = state?.probe
+    // Copy is resolved here because only a composable scope may call stringResource; the row
+    // constructors and button slots below only capture the resulting values.
+    val sectionTitle = stringResource(R.string.dsh_container_section_title)
+    val sectionDescription = stringResource(R.string.dsh_container_section_description)
+    val statusRowLabel = stringResource(R.string.dsh_container_section_row_status)
+    val probingLabel = stringResource(R.string.dsh_container_section_status_probing)
+    val reasonRowLabel = stringResource(R.string.dsh_container_section_row_reason)
+    val refreshLabel = stringResource(R.string.dsh_container_section_action_refresh)
+    val reinstallLabel = stringResource(R.string.dsh_container_section_action_reinstall)
+    val installLabel = stringResource(R.string.dsh_container_section_action_install)
+    val runProbeLabel = stringResource(R.string.dsh_container_section_action_run_probe)
+    val pipelineNote = stringResource(R.string.dsh_container_section_pipeline_note)
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupSpacing)
     ) {
         Text(
-            text = "免 root 容器（proot）",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
+            text = sectionTitle,
+            // A block heading owns everything below it, so it outranks the row titles inside the card.
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
         Text(
-            text = "proot 在应用自己的 uid 上运行，`-0` 只在容器内伪装 root，不会提权。" +
-                "Ubuntu base rootfs 与 proot 随安装包附带（首次安装解包到应用私有目录），" +
-                "构建时由 scripts/dsh/stage-container.ps1 摆放，不进 Git。",
+            text = sectionDescription,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal)
         )
-        DshConsoleRowView(
-            DshConsoleRow(
-                label = "状态",
-                value = when {
-                    probe == null -> "正在检测…"
-                    else -> dshContainerStatusLabel(probe.state)
-                },
-                tone = if (probe == null) DshConsoleTone.NEUTRAL else dshContainerTone(probe.state)
-            )
-        )
-        if (probe != null) {
-            DshConsoleRowView(DshConsoleRow(label = "原因", value = probe.reason))
-            Text(
-                text = probe.detail,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            state?.spec?.let { spec ->
-                DshConsoleRowView(DshConsoleRow(label = "proot", value = spec.prootPath))
-                DshConsoleRowView(DshConsoleRow(label = "rootfs", value = spec.rootfsPath))
-            }
-        }
+        DshConsoleGroup(title = null) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                ),
+                verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupHeaderSpacing)
+            ) {
+                DshConsoleTile(
+                    title = statusRowLabel,
+                    value = when {
+                        probe == null -> probingLabel
+                        else -> dshContainerStatusLabel(probe.state)
+                    },
+                    valueTone = (if (probe == null) DshConsoleTone.NEUTRAL else dshContainerTone(probe.state))
+                        .toValueTone()
+                )
+                if (probe != null) {
+                    DshConsoleTile(title = reasonRowLabel, value = probe.reason)
+                    Text(
+                        text = probe.detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    state?.spec?.let { spec ->
+                        DshConsoleTile(title = "proot", value = spec.prootPath)
+                        DshConsoleTile(title = "rootfs", value = spec.rootfsPath)
+                    }
+                }
         if (install.running || install.lines.isNotEmpty()) {
             DshContainerInstallRows(install)
         }
@@ -185,7 +205,7 @@ internal fun DshContainerSectionContent(
                 onClick = onRefresh,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("重新检测")
+                Text(refreshLabel)
             }
             McaButton(
                 style = McaButtonStyle.Primary,
@@ -194,7 +214,7 @@ internal fun DshContainerSectionContent(
                 onClick = onInstall,
                 modifier = Modifier.weight(1.4f)
             ) {
-                Text(if (install.done) "重新安装" else "安装内置 Ubuntu")
+                Text(if (install.done) reinstallLabel else installLabel)
             }
         }
         Row(
@@ -208,15 +228,16 @@ internal fun DshContainerSectionContent(
                 onClick = onRunProbe,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("运行固定探针")
+                Text(runProbeLabel)
             }
         }
-        Text(
-            text = "安装流水线六步：校验离线资产 → 准备目录 → 解包 rootfs → 校验结构 → 原子提交 → 自检探针。" +
-                "探针是唯一可执行的容器命令，固定为 /bin/sh -c 'echo ok'，不接受任何输入。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+                Text(
+                    text = pipelineNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -245,23 +266,31 @@ private fun DshContainerInstallRows(install: DshContainerInstallUi) {
 /** Outcome rows of the fixed probe; a failure stays visible instead of looking like a fresh state. */
 @Composable
 private fun DshContainerProbeRunRows(run: DshContainerProbeRun) {
+    val notRunLabel = stringResource(R.string.dsh_container_section_probe_not_run)
+    val resultLabel = stringResource(R.string.dsh_container_section_probe_result)
+    val succeededText = stringResource(R.string.dsh_container_section_probe_succeeded)
+    val timeoutText = stringResource(R.string.dsh_container_section_probe_timeout)
     when (run) {
         is DshContainerProbeRun.NotRunnable -> DshConsoleRowView(
             DshConsoleRow(
-                label = "探针未运行",
+                label = notRunLabel,
                 value = run.detail,
                 tone = DshConsoleTone.WARNING
             )
         )
 
         is DshContainerProbeRun.Finished -> {
+            val exitCode = run.exitCode
             DshConsoleRowView(
                 DshConsoleRow(
-                    label = "探针结果",
+                    label = resultLabel,
                     value = when {
-                        run.succeeded -> "容器可运行（echo ok）"
-                        run.timedOut -> "超时，已强制结束"
-                        run.exitCode != null -> "退出码 ${run.exitCode}"
+                        run.succeeded -> succeededText
+                        run.timedOut -> timeoutText
+                        exitCode != null -> stringResource(
+                            R.string.dsh_container_section_probe_exit_code,
+                            exitCode
+                        )
                         else -> run.failure.orEmpty()
                     },
                     tone = if (run.succeeded) DshConsoleTone.POSITIVE else DshConsoleTone.NEGATIVE
@@ -278,12 +307,19 @@ private fun DshContainerProbeRunRows(run: DshContainerProbeRun) {
     }
 }
 
-internal fun dshContainerStatusLabel(state: DshContainerProbeState): String = when (state) {
-    DshContainerProbeState.SUPPORTED -> "可用"
-    DshContainerProbeState.MISSING_PROOT -> "缺少 proot"
-    DshContainerProbeState.MISSING_ROOTFS -> "缺少 rootfs"
-    DshContainerProbeState.NOT_PERMITTED -> "proot 不能执行"
-}
+/**
+ * Locale-aware verdict copy for the probe rows. Composable because a plain function has no access to
+ * Android resources; the tone mapping below stays pure since it maps to a non-text value.
+ */
+@Composable
+internal fun dshContainerStatusLabel(state: DshContainerProbeState): String = stringResource(
+    when (state) {
+        DshContainerProbeState.SUPPORTED -> R.string.dsh_container_section_status_supported
+        DshContainerProbeState.MISSING_PROOT -> R.string.dsh_container_section_status_missing_proot
+        DshContainerProbeState.MISSING_ROOTFS -> R.string.dsh_container_section_status_missing_rootfs
+        DshContainerProbeState.NOT_PERMITTED -> R.string.dsh_container_section_status_not_permitted
+    }
+)
 
 private fun dshContainerTone(state: DshContainerProbeState): DshConsoleTone = when (state) {
     DshContainerProbeState.SUPPORTED -> DshConsoleTone.POSITIVE
