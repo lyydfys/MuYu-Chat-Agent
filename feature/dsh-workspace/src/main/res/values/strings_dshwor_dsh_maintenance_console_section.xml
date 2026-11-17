@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshMaintenanceConsoleSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 D23 数据维护控制台：区块标题、维护接口缺失提示、状态读取失败与重试、备份与会话分组
+  的标题和空态，以及行内维护动作、底部动作按钮和确认对话框的取消按钮。
+
+  英文资源集在 values-en/strings_dshwor_dsh_maintenance_console_section.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - 由 DshMaintenanceConsolePolicy.kindLabel() 产生的按钮文案（刷新备份列表、刷新会话列表、
+    运行自检、修复托管文件、进入/退出安全模式、放弃待决升级）来自
+    DshMaintenanceConsolePolicy.kt，不在本分片的可改文件内，因此仍是中文。
+  - 确认对话框的 title / detail / confirmLabel 来自
+    DshMaintenanceConsolePolicy.confirmationFor()，同样不在本文件内，故未抽走。
+  - 备份行、会话行与 notice 的 label / detail 由控制台投影数据提供，不属于本文件的字面量。
+-->
+<resources>
+
+    <!-- 区块标题：正常态与接口缺失提示共用一条 -->
+    <string name="dsh_maintenance_console_section_title">数据维护</string>
+
+    <!-- 维护接口未接入时的降级提示 -->
+    <string name="dsh_maintenance_console_section_port_unavailable">维护接口未接入，数据维护功能不可用。</string>
+
+    <!-- 状态读取失败；%1$s 为失败码 -->
+    <string name="dsh_maintenance_console_section_failure">无法读取维护状态（%1$s）。</string>
+    <string name="dsh_maintenance_console_section_retry">重试</string>
+
+    <!-- 备份分组 -->
+    <string name="dsh_maintenance_console_section_actions_title">维护操作</string>
+    <string name="dsh_maintenance_console_section_backups_title">备份操作</string>
+    <string name="dsh_maintenance_console_section_backups_empty">尚无备份</string>
+
+    <!-- 会话分组 -->
+    <string name="dsh_maintenance_console_section_sessions_title">会话操作</string>
+    <string name="dsh_maintenance_console_section_sessions_empty">暂无会话</string>
+
+    <!-- 行内动作：备份恢复与回收站会话操作 -->
+    <string name="dsh_maintenance_console_section_action_restore">恢复</string>
+    <string name="dsh_maintenance_console_section_action_purge_session">彻底删除</string>
+    <string name="dsh_maintenance_console_section_action_trash_session">移入回收站</string>
+    <string name="dsh_maintenance_console_section_action_repair_session">修复</string>
+
+    <!-- 底部动作按钮 -->
+    <string name="dsh_maintenance_console_section_action_create_backup">创建备份</string>
+    <string name="dsh_maintenance_console_section_action_apply_console_patch">应用控制台补丁</string>
+    <string name="dsh_maintenance_console_section_action_rollback_console_patch">回滚控制台补丁</string>
+    <string name="dsh_maintenance_console_section_action_import_theme">导入主题</string>
+    <string name="dsh_maintenance_console_section_action_import_mcp_declaration">导入 MCP 声明</string>
+    <string name="dsh_maintenance_console_section_action_reset_theme">重置主题</string>
+    <string name="dsh_maintenance_console_section_action_run_closure_upgrade">运行整闭包升级</string>
+    <string name="dsh_maintenance_console_section_action_resume_closure_upgrade">恢复升级</string>
+    <string name="dsh_maintenance_console_section_action_export_diagnostics">导出诊断</string>
+
+    <!-- 确认对话框的取消按钮 -->
+    <string name="dsh_maintenance_console_section_dialog_cancel">取消</string>
+
+</resources>

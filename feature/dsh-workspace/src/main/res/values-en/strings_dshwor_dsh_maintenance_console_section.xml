@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Maintenance console section copy (English).
+
+  Same names as values/strings_dshwor_dsh_maintenance_console_section.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "Data maintenance" is the heading the section already renders in Chinese, so the gloss stays
+    literal instead of turning into something like "Repair and recovery".
+  - dsh_maintenance_console_section_action_restore is shared by the restore-backup row and the
+    restore-trashed-session row; both re-activate an existing item, so one verb fits both.
+  - "Closure upgrade" keeps the product term used by the closure/patch pipeline; it is not the
+    mathematical "closure".
+  - The confirmation dialog title, its body and its confirm label come from
+    DshMaintenanceConsolePolicy.confirmationFor(), and the group buttons named by
+    DshMaintenanceConsolePolicy.kindLabel() are produced outside this file, so they are not
+    duplicated here and will stay Chinese until that policy file gets its own resource set.
+-->
+<resources>
+
+    <!-- Section heading, shared by the ready state and the disabled note -->
+    <string name="dsh_maintenance_console_section_title">Data maintenance</string>
+
+    <!-- Shown when the maintenance port was never wired in -->
+    <string name="dsh_maintenance_console_section_port_unavailable">The maintenance port is not connected, so data maintenance is unavailable.</string>
+
+    <!-- State read failure; %1$s is the failure code -->
+    <string name="dsh_maintenance_console_section_failure">Unable to read the maintenance state (%1$s).</string>
+    <string name="dsh_maintenance_console_section_retry">Retry</string>
+
+    <!-- Backup group -->
+    <string name="dsh_maintenance_console_section_actions_title">Maintenance actions</string>
+    <string name="dsh_maintenance_console_section_backups_title">Backup actions</string>
+    <string name="dsh_maintenance_console_section_backups_empty">No backups yet</string>
+
+    <!-- Session group -->
+    <string name="dsh_maintenance_console_section_sessions_title">Session actions</string>
+    <string name="dsh_maintenance_console_section_sessions_empty">No sessions yet</string>
+
+    <!-- Inline actions: backup restore and trashed-session actions -->
+    <string name="dsh_maintenance_console_section_action_restore">Restore</string>
+    <string name="dsh_maintenance_console_section_action_purge_session">Delete permanently</string>
+    <string name="dsh_maintenance_console_section_action_trash_session">Move to trash</string>
+    <string name="dsh_maintenance_console_section_action_repair_session">Repair</string>
+
+    <!-- Bottom action buttons -->
+    <string name="dsh_maintenance_console_section_action_create_backup">Create backup</string>
+    <string name="dsh_maintenance_console_section_action_apply_console_patch">Apply console patch</string>
+    <string name="dsh_maintenance_console_section_action_rollback_console_patch">Roll back console patch</string>
+    <string name="dsh_maintenance_console_section_action_import_theme">Import theme</string>
+    <string name="dsh_maintenance_console_section_action_import_mcp_declaration">Import MCP declaration</string>
+    <string name="dsh_maintenance_console_section_action_reset_theme">Reset theme</string>
+    <string name="dsh_maintenance_console_section_action_run_closure_upgrade">Run closure upgrade</string>
+    <string name="dsh_maintenance_console_section_action_resume_closure_upgrade">Resume upgrade</string>
+    <string name="dsh_maintenance_console_section_action_export_diagnostics">Export diagnostics</string>
+
+    <!-- Dismiss button of the confirmation dialog -->
+    <string name="dsh_maintenance_console_section_dialog_cancel">Cancel</string>
+
+</resources>

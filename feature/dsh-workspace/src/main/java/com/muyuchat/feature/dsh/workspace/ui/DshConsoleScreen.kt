@@ -143,6 +143,7 @@ private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = DshConsoleMetrics.groupHorizontal)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surface)
             .border(
@@ -313,9 +314,9 @@ private fun DshConsoleContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            // No horizontal gutter here: DshConsoleGroup owns the side margin (groupHorizontal), and applying the
+            // page gutter as well put every section card 16dp further in than the summary strip above it.
             .padding(
-                start = DshConsoleMetrics.pageGutter,
-                end = DshConsoleMetrics.pageGutter,
                 top = DshConsoleMetrics.sectionHeaderTop,
                 bottom = 0.dp
             ),
@@ -504,7 +505,7 @@ private fun toneColor(tone: DshConsoleTone): Color = when (tone) {
  * contract produced by DshConsoleProjector and asserted by its tests. The visual layer must not
  * rename a domain value to fit a widget, so the translation lives here, at the boundary.
  */
-private fun DshConsoleTone.toValueTone(): DshConsoleValueTone = when (this) {
+internal fun DshConsoleTone.toValueTone(): DshConsoleValueTone = when (this) {
     DshConsoleTone.NEUTRAL -> DshConsoleValueTone.NEUTRAL
     DshConsoleTone.POSITIVE -> DshConsoleValueTone.GOOD
     DshConsoleTone.WARNING -> DshConsoleValueTone.WARN

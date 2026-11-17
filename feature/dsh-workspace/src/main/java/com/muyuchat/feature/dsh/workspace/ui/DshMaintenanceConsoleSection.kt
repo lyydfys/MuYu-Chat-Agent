@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,6 +30,7 @@ import com.muyuchat.feature.dsh.workspace.DshMaintenanceConsolePolicy
 import com.muyuchat.feature.dsh.workspace.DshMaintenanceConsoleUiState
 import com.muyuchat.feature.dsh.workspace.DshMaintenanceConsoleViewModel
 import com.muyuchat.feature.dsh.workspace.DshMaintenanceDocumentReader
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.requiresUserDocument
 import com.muyuchat.feature.dsh.workspace.withDocument
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +52,7 @@ fun DshMaintenanceConsoleHost(
 ) {
     if (port == null) {
         DshMaintenanceConsoleDisabledNote(
-            text = "维护接口未接入，数据维护功能不可用。",
+            text = stringResource(R.string.dsh_maintenance_console_section_port_unavailable),
             modifier = modifier
         )
         return
@@ -116,12 +118,16 @@ fun DshMaintenanceConsoleSection(
     onRequestDocument: ((DshMaintenanceConsoleIntent) -> Unit)? = null
 ) {
     var pendingConfirmation by remember { mutableStateOf<DshMaintenanceConsoleIntent?>(null) }
+    // Copy is resolved here because only a composable scope may call stringResource; the branches
+    // and lambdas below only read the resulting values.
+    val sectionTitle = stringResource(R.string.dsh_maintenance_console_section_title)
+    val retryLabel = stringResource(R.string.dsh_maintenance_console_section_retry)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "数据维护",
+            text = sectionTitle,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
@@ -135,7 +141,10 @@ fun DshMaintenanceConsoleSection(
 
             is DshMaintenanceConsoleUiState.Failure -> {
                 Text(
-                    text = "无法读取维护状态（${state.code}）。",
+                    text = stringResource(
+                        R.string.dsh_maintenance_console_section_failure,
+                        state.code
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -145,7 +154,7 @@ fun DshMaintenanceConsoleSection(
                         onClick = onRetry,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("重试")
+                        Text(retryLabel)
                     }
                 }
             }
@@ -187,6 +196,39 @@ private fun DshMaintenanceReadyContent(
 ) {
     val enabled = !state.busy
     val available = state.availableIntents
+    // Only a composable scope may call stringResource, so every label is resolved once here; the
+    // row lambdas below are not composable and only capture these values.
+    val maintenanceActionsTitle =
+        stringResource(R.string.dsh_maintenance_console_section_actions_title)
+    val backupsTitle = stringResource(R.string.dsh_maintenance_console_section_backups_title)
+    val backupsEmpty = stringResource(R.string.dsh_maintenance_console_section_backups_empty)
+    val sessionsTitle = stringResource(R.string.dsh_maintenance_console_section_sessions_title)
+    val sessionsEmpty = stringResource(R.string.dsh_maintenance_console_section_sessions_empty)
+    val restoreLabel = stringResource(R.string.dsh_maintenance_console_section_action_restore)
+    val purgeSessionLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_purge_session)
+    val trashSessionLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_trash_session)
+    val repairSessionLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_repair_session)
+    val createBackupLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_create_backup)
+    val applyConsolePatchLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_apply_console_patch)
+    val rollbackConsolePatchLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_rollback_console_patch)
+    val importThemeLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_import_theme)
+    val importMcpDeclarationLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_import_mcp_declaration)
+    val resetThemeLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_reset_theme)
+    val runClosureUpgradeLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_run_closure_upgrade)
+    val resumeClosureUpgradeLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_resume_closure_upgrade)
+    val exportDiagnosticsLabel =
+        stringResource(R.string.dsh_maintenance_console_section_action_export_diagnostics)
 
     state.notice?.let { text ->
         Text(
@@ -196,23 +238,25 @@ private fun DshMaintenanceReadyContent(
         )
     }
     state.model.sections.forEach { section ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = section.title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            section.rows.forEach { row -> DshConsoleRowView(row) }
+        DshConsoleGroup(title = section.title) {
+            section.rows.forEachIndexed { index, row ->
+                if (index > 0) DshConsoleRowSeparator()
+                DshConsoleTile(
+                    title = row.label,
+                    value = row.value,
+                    valueTone = row.tone.toValueTone()
+                )
+            }
         }
     }
     Text(
-        text = "备份",
+        text = backupsTitle,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     if (state.model.backups.isEmpty()) {
         Text(
-            text = state.model.backupsNote ?: "尚无备份",
+            text = state.model.backupsNote ?: backupsEmpty,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -220,7 +264,7 @@ private fun DshMaintenanceReadyContent(
         state.model.backups.forEach { backup ->
             MaintenanceItemRow(label = backup.label, detail = backup.detail) {
                 DshMaintenanceActionButton(
-                    label = "恢复",
+                    label = restoreLabel,
                     enabled = enabled && DshMaintenanceConsoleIntent.RestoreBackup(backup.backupId) in available,
                     onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.RestoreBackup(backup.backupId)) }
                 )
@@ -228,13 +272,13 @@ private fun DshMaintenanceReadyContent(
         }
     }
     Text(
-        text = "会话",
+        text = sessionsTitle,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     if (state.model.sessions.isEmpty()) {
         Text(
-            text = state.model.sessionsNote ?: "暂无会话",
+            text = state.model.sessionsNote ?: sessionsEmpty,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -243,7 +287,7 @@ private fun DshMaintenanceReadyContent(
             MaintenanceItemRow(label = session.label, detail = session.detail) {
                 if (session.trashed) {
                     DshMaintenanceActionButton(
-                        label = "恢复",
+                        label = restoreLabel,
                         enabled = enabled &&
                             DshMaintenanceConsoleIntent.RestoreTrashedSession(session.sessionId) in available,
                         onIntent = {
@@ -251,7 +295,7 @@ private fun DshMaintenanceReadyContent(
                         }
                     )
                     DshMaintenanceActionButton(
-                        label = "彻底删除",
+                        label = purgeSessionLabel,
                         enabled = enabled &&
                             DshMaintenanceConsoleIntent.PurgeTrashedSession(session.sessionId) in available,
                         onIntent = {
@@ -262,13 +306,13 @@ private fun DshMaintenanceReadyContent(
                     )
                 } else {
                     DshMaintenanceActionButton(
-                        label = "移入回收站",
+                        label = trashSessionLabel,
                         enabled = enabled &&
                             DshMaintenanceConsoleIntent.TrashSession(session.sessionId) in available,
                         onIntent = { onIntent(DshMaintenanceConsoleIntent.TrashSession(session.sessionId)) }
                     )
                     DshMaintenanceActionButton(
-                        label = "修复",
+                        label = repairSessionLabel,
                         enabled = enabled &&
                             DshMaintenanceConsoleIntent.RepairSession(session.sessionId) in available,
                         onIntent = {
@@ -281,11 +325,15 @@ private fun DshMaintenanceReadyContent(
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DshMaintenanceActionButton(
-            label = DshMaintenanceConsolePolicy.kindLabel(
-                com.muyuchat.core.dsh.contract.console.DshMaintenanceOperationKind.LIST_BACKUPS
-            ),
+    DshConsoleGroup(title = maintenanceActionsTitle) {
+        // The buttons stay buttons: they are commands, not navigation rows, and each already carries its own
+        // enabled rule. What changed is that they now sit inside the same card as every other group instead of
+        // floating as a wall of outlined rectangles on the page background.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DshMaintenanceActionButton(
+                label = DshMaintenanceConsolePolicy.kindLabel(
+                    com.muyuchat.core.dsh.contract.console.DshMaintenanceOperationKind.LIST_BACKUPS
+                ),
             enabled = enabled && DshMaintenanceConsoleIntent.ListBackups in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.ListBackups) }
         )
@@ -315,7 +363,7 @@ private fun DshMaintenanceReadyContent(
             }
         )
         DshMaintenanceActionButton(
-            label = "创建备份",
+            label = createBackupLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.CreateBackup() in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.CreateBackup()) }
         )
@@ -330,37 +378,37 @@ private fun DshMaintenanceReadyContent(
             onIntent = { onIntent(safeModeIntent) }
         )
         DshMaintenanceActionButton(
-            label = "应用控制台补丁",
+            label = applyConsolePatchLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ApplyConsolePatch() in available,
             onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.ApplyConsolePatch()) }
         )
         DshMaintenanceActionButton(
-            label = "回滚控制台补丁",
+            label = rollbackConsolePatchLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.RollbackConsolePatch in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.RollbackConsolePatch) }
         )
         DshMaintenanceActionButton(
-            label = "导入主题",
+            label = importThemeLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ImportTheme() in available,
             onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.ImportTheme()) }
         )
         DshMaintenanceActionButton(
-            label = "导入 MCP 声明",
+            label = importMcpDeclarationLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ImportMcpDeclaration() in available,
             onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.ImportMcpDeclaration()) }
         )
         DshMaintenanceActionButton(
-            label = "重置主题",
+            label = resetThemeLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ResetTheme in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.ResetTheme) }
         )
         DshMaintenanceActionButton(
-            label = "运行整闭包升级",
+            label = runClosureUpgradeLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.RunClosureUpgrade() in available,
             onIntent = { onRequestConfirmation(DshMaintenanceConsoleIntent.RunClosureUpgrade()) }
         )
         DshMaintenanceActionButton(
-            label = "恢复升级",
+            label = resumeClosureUpgradeLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ResumeClosureUpgrade in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.ResumeClosureUpgrade) }
         )
@@ -374,10 +422,11 @@ private fun DshMaintenanceReadyContent(
             }
         )
         DshMaintenanceActionButton(
-            label = "导出诊断",
+            label = exportDiagnosticsLabel,
             enabled = enabled && DshMaintenanceConsoleIntent.ExportDiagnostics in available,
             onIntent = { onIntent(DshMaintenanceConsoleIntent.ExportDiagnostics) }
         )
+        }
     }
 }
 
@@ -420,9 +469,10 @@ private fun DshMaintenanceActionButton(
 
 @Composable
 private fun DshMaintenanceConsoleDisabledNote(text: String, modifier: Modifier = Modifier) {
+    val disabledTitle = stringResource(R.string.dsh_maintenance_console_section_title)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "数据维护",
+            text = disabledTitle,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary
         )
@@ -442,6 +492,7 @@ private fun DshMaintenanceConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val cancelLabel = stringResource(R.string.dsh_maintenance_console_section_dialog_cancel)
     McaDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -450,7 +501,7 @@ private fun DshMaintenanceConfirmationDialog(
             McaButton(style = McaButtonStyle.Text, onClick = onConfirm) { Text(confirmLabel) }
         },
         dismissButton = {
-            McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text("取消") }
+            McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text(cancelLabel) }
         }
     )
 }
