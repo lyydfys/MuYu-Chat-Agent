@@ -566,7 +566,7 @@ internal fun listInstalledPluginDirectories(appFilesDir: File): List<String> {
 }
 
 @Composable
-private fun DshPluginsSection(
+internal fun DshPluginsSection(
     pluginAdminPort: DshPluginAdminPort?,
     availableIntents: Set<DshConsoleIntent>,
     onIntent: (DshConsoleIntent) -> Unit,
@@ -581,22 +581,33 @@ private fun DshPluginsSection(
     val openSurface = DshConsoleIntent.OpenOfficialSurface(DshConsoleOfficialSurface.PLUGINS)
     val openEnabled = openSurface in availableIntents
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupHeaderSpacing)
     ) {
         Text(
+            // The card below owns its own side inset (DshConsoleGroup applies groupHorizontal), so the heading and the
+            // description carry theirs individually. Padding the whole column instead gave the card a second inset.
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal),
             text = stringResource(R.string.dsh_console_route_plugin_section_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary
+            // A block heading, not an accent-coloured link, and at the same rank as every other heading in the console.
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
+            modifier = Modifier.padding(horizontal = DshConsoleMetrics.groupHorizontal),
             text = stringResource(R.string.dsh_console_route_plugin_section_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        when (val current = inventory) {
+        DshConsoleGroup(title = null) {
+            Column(
+                modifier = Modifier.padding(
+                    horizontal = DshConsoleMetrics.inset,
+                    vertical = DshConsoleMetrics.rowVertical
+                ),
+                verticalArrangement = Arrangement.spacedBy(DshConsoleMetrics.groupHeaderSpacing)
+            ) {
+                when (val current = inventory) {
             null -> DshConsoleRowView(
                 DshConsoleRow(
                     label = stringResource(R.string.dsh_console_route_plugin_inventory_label),
@@ -657,11 +668,13 @@ private fun DshPluginsSection(
                 onChanged = { refreshKey += 1 }
             )
         }
-        Text(
-            text = stringResource(R.string.dsh_console_route_plugins_footer),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+                Text(
+                    text = stringResource(R.string.dsh_console_route_plugins_footer),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
