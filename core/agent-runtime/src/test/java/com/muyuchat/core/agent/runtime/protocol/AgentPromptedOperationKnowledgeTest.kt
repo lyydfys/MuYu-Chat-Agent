@@ -20,6 +20,58 @@ import org.junit.Test
 class AgentPromptedOperationKnowledgeTest {
 
     @Test
+    fun `required enum arguments list their allowed values in the catalog`() {
+        // 真机 2026-11-18：device.virtual_screen 的 action 是必填枚举；目录里只写字段名时模型只能猜，
+        // 猜错拿到的错误又不列取值，于是它反复试错直到放弃。
+        val enumTool = com.muyuchat.core.agent.contract.AgentToolDescriptor(
+            toolKey = "device.virtual_screen",
+            version = "1",
+            displayName = "Virtual Screen",
+            description = "Drive a hidden display.",
+            schemaJson = """{"type":"object","additionalProperties":false,""" +
+                """"properties":{"action":{"type":"string","enum":["open","see","tap","swipe","key","close","status"]}},""" +
+                """"required":["action"]}""",
+            schemaHash = "hash-enum",
+            sideEffect = com.muyuchat.core.agent.contract.AgentToolSideEffect.READ_ONLY,
+            dataClass = com.muyuchat.core.agent.contract.AgentDataClass.PRIVATE
+        )
+        val catalog = AgentPromptedSystemPromptBuilder()
+            .build(listOf(enumTool), POLICY_VERSION, BUDGET_JSON)
+            .substringAfter("AVAILABLE TOOLS")
+
+        assertTrue("目录里必须出现 action 字段与候选值，实际为：$catalog", catalog.contains("action:"))
+        assertTrue("必须列出 open", catalog.contains("open"))
+        assertTrue("必须列出 see", catalog.contains("see"))
+        assertTrue("必须列出 status", catalog.contains("status"))
+    }
+
+    @Test
+    fun `optional field names are visible so the model does not have to guess`() {
+        // 真机 2026-11-18：device.virtual_screen 的 open 需要 `pkg`，但目录里只有必填的 action，
+        // 模型猜成 `package` → additionalProperties 拒绝 → 整条链路卡死。
+        val tool = com.muyuchat.core.agent.contract.AgentToolDescriptor(
+            toolKey = "device.virtual_screen",
+            version = "1",
+            displayName = "Virtual Screen",
+            description = "Drive a hidden display.",
+            schemaJson = """{"type":"object","additionalProperties":false,""" +
+                """"properties":{"action":{"type":"string","enum":["open","see"]},""" +
+                """"pkg":{"type":"string"},"width":{"type":"integer"}},""" +
+                """"required":["action"]}""",
+            schemaHash = "hash-opt",
+            sideEffect = com.muyuchat.core.agent.contract.AgentToolSideEffect.READ_ONLY,
+            dataClass = com.muyuchat.core.agent.contract.AgentDataClass.PRIVATE
+        )
+        val catalog = AgentPromptedSystemPromptBuilder()
+            .build(listOf(tool), POLICY_VERSION, BUDGET_JSON)
+            .substringAfter("AVAILABLE TOOLS")
+
+        assertTrue("可选字段名必须出现，实际为：$catalog", catalog.contains("pkg"))
+        assertTrue("可选字段必须带 ? 标记，实际为：$catalog", catalog.contains("pkg?"))
+        assertTrue("必填字段不应带 ? 标记，实际为：$catalog", catalog.contains("action:open|see"))
+    }
+
+    @Test
     fun `an empty port leaves the prompted prompt byte-identical`() {
         val builder = AgentPromptedSystemPromptBuilder()
 

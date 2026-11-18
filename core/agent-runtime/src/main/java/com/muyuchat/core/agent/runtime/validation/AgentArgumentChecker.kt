@@ -91,7 +91,15 @@ internal class AgentArgumentChecker(private val codec: StrictJsonCodec) {
             return "$path must contain at most ${node.maxLength} characters"
         }
         if (node.enumValues != null && text !in node.enumValues) {
-            return "$path must be one of the declared enum values"
+            // 必须把**合法取值**写进错误里：真机实测模型只看到「必须是枚举值」时会反复试错，
+            // 最终放弃并告诉用户「不知道这个工具支持什么」。给出取值它就能一轮自纠。
+            val allowed = node.enumValues.take(MAX_ENUM_VALUES_IN_MESSAGE).joinToString(" | ")
+            val suffix = if (node.enumValues.size > MAX_ENUM_VALUES_IN_MESSAGE) {
+                " (+${node.enumValues.size - MAX_ENUM_VALUES_IN_MESSAGE} more)"
+            } else {
+                ""
+            }
+            return "$path must be one of: $allowed$suffix"
         }
         return null
     }
@@ -148,5 +156,8 @@ internal class AgentArgumentChecker(private val codec: StrictJsonCodec) {
 
     companion object {
         private const val MAX_MESSAGE_PATH = 128
+
+        /** 错误信息里最多列多少个枚举值：够模型一轮自纠，又不至于把工具结果撑爆。 */
+        private const val MAX_ENUM_VALUES_IN_MESSAGE = 12
     }
 }

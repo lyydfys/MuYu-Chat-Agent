@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="priv_channel_title">内置特权通道</string>
+    <string name="priv_channel_ready">已就绪：Agent 能以 shell 身份执行 input / screencap，不需要安装 Shizuku。</string>
+    <string name="priv_channel_awaiting">还差一步：在电脑上执行一次下面的命令。重启设备后需要再执行一次。</string>
+    <string name="priv_channel_copy">复制命令</string>
+    <string name="priv_channel_copied">已复制</string>
+    <string name="priv_channel_asset_missing">安装包缺少通道服务端文件，请重新安装应用。</string>
+    <string name="priv_channel_failed">通道异常：%1$s</string>
+    <string name="priv_channel_why">为什么需要这条命令：Android 不允许普通应用自行获得 shell 身份，这条命令就是那次授权；应用不会因此获得其它权限。</string>
+    <string name="priv_channel_probing">正在检查通道状态…</string>
+</resources>

@@ -157,10 +157,30 @@ class AgentPromptedSystemPromptBuilder(
             .orEmpty()
         // 只保留**必填**参数名（R398 实测：14 个工具的完整签名会把提示推过阈值，而模型只要
         // 知道「该传哪些字段」就够；类型/可选项由 schema 校验器在运行时兜底）。
+        // 必填字段在前，可选字段在后（`?` 标记）。
+        //
+        // R398 曾把签名压成「只要必填」，理由是省字数；但真机 2026-11-18 反复证明：
+        // 模型看不见可选字段名就只能猜（`device.virtual_screen` 需要 `pkg`，它猜成 `package`，
+        // 被 additionalProperties 拒掉，整条链路卡死）。宁可多几十个字，也不要让模型猜字段名。
         val signature = properties.fields
-            .map { it.first }
-            .filter { it in required }
-            .joinToString(",")
+            .sortedBy { if (it.first in required) 0 else 1 }
+            .joinToString(",") { (name, value) ->
+                // 必填的字符串枚举把候选值直接写进签名（`action:open|see|tap…`）。
+                // 只写字段名时模型得猜，猜错就是我们替它付一次失败（真机 2026-11-18 实测）。
+                val choices = (jsonField(value as? com.muyuchat.core.agent.runtime.AgentJsonValue.Obj, "enum")
+                    as? com.muyuchat.core.agent.runtime.AgentJsonValue.Arr)
+                    ?.items
+                    ?.mapNotNull { (it as? com.muyuchat.core.agent.runtime.AgentJsonValue.Str)?.value }
+                    .orEmpty()
+                val optional = if (name in required) "" else "?"
+                if (choices.isEmpty()) {
+                    name + optional
+                } else {
+                    val shown = choices.take(MAX_TOOL_ENUM_CHOICES).joinToString("|")
+                    val tail = if (choices.size > MAX_TOOL_ENUM_CHOICES) "|…" else ""
+                    name + ":" + shown + tail + optional
+                }
+            }
         return if (signature.length <= MAX_TOOL_SIGNATURE_CHARS) signature
         else signature.take(MAX_TOOL_SIGNATURE_CHARS) + "…"
     }
@@ -213,6 +233,8 @@ class AgentPromptedSystemPromptBuilder(
         private const val MAX_TOOL_DESCRIPTION_CHARS: Int = 120
 
         /** 每个工具的参数签名上限（紧凑目录用）。 */
-        private const val MAX_TOOL_SIGNATURE_CHARS: Int = 220
+        private const val MAX_TOOL_ENUM_CHOICES = 8
+
+private const val MAX_TOOL_SIGNATURE_CHARS: Int = 220
     }
 }

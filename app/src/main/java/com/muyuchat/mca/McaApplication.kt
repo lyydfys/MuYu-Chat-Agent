@@ -14,6 +14,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 internal enum class ProcessUiLifecycleEvent {
     FOREGROUNDED,
@@ -98,6 +101,12 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
         runCatching { com.muyuchat.feature.dsh.workspace.web.DshNotificationPromotion.logFacts(this) }
         // The signer set is process-local and fail-closed if Android cannot expose it.
         ImagePromptLanguageProofTrust.initialize(this)
+        // 把内置特权通道的服务端落到外部私有目录（jar/token/proof/start.sh）。
+        // 必须早于用户看到「一条命令」：否则他复制命令去执行时文件还不存在。
+        // 只写文件、不建连接，成本是一次 ~17 KB 的复制；失败只记日志，不影响启动。
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { com.muyuchat.mca.priv.McaPrivilegedChannelAccess.prepare(this@McaApplication) }
+        }
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="priv_channel_title">Built-in privileged channel</string>
+    <string name="priv_channel_ready">Ready: the agent can run input / screencap as shell without Shizuku.</string>
+    <string name="priv_channel_awaiting">One step left: run the command below once from a computer. Run it again after a reboot.</string>
+    <string name="priv_channel_copy">Copy command</string>
+    <string name="priv_channel_copied">Copied</string>
+    <string name="priv_channel_asset_missing">The channel server file is missing from this build. Please reinstall.</string>
+    <string name="priv_channel_failed">Channel error: %1$s</string>
+    <string name="priv_channel_why">Why this command: Android does not let a normal app become shell on its own; this command is that one-time grant. It grants no other permission.</string>
+    <string name="priv_channel_probing">Checking channel status…</string>
+</resources>

@@ -201,6 +201,74 @@ val syncQwenImage21RuntimeAssets = tasks.register<Sync>("syncQwenImage21RuntimeA
     }
 }
 
+// ==== 内置特权通道服务端（priv-server）====
+//
+// 目标：不装 Shizuku 也能让 Agent 拿到 shell 身份执行 input / screencap。
+// 服务端是一个**独立 dex**（不能用 App 自己的 base.apk 当 classpath，真机实测 Aborted），
+// 构建期编成 jar 后放进 assets，运行时由 App 复制到外部私有目录，再由用户执行一次启动脚本。
+//
+// 这里刻意只用 javac + d8 这两个 SDK 自带工具：它不依赖 AGP 的 dex 管线，也不会把服务端
+// 混进 App 的 dex，从而保持「服务端可独立替换」这一点。
+val privServerSourceDir = rootProject.file("priv-server/src")
+
+fun mcaAndroidSdkDir(): String {
+    val props = Properties()
+    val local = rootProject.file("local.properties")
+    if (local.isFile) local.inputStream().use(props::load)
+    return props.getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_HOME")
+        ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: error("priv-server 需要 Android SDK：请在 local.properties 里配置 sdk.dir")
+}
+
+fun mcaLatestDir(parent: File): File? =
+    parent.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+
+val privServerAssetsDir = layout.buildDirectory.dir("generated/privServerAssets")
+
+val buildPrivServerJar = tasks.register("buildPrivServerJar") {
+    group = "build"
+    description = "把 priv-server 源码编译成 dex jar 并放进 assets/priv/mca-priv.jar"
+    inputs.dir(privServerSourceDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(privServerAssetsDir)
+    doLast {
+        val sdk = mcaAndroidSdkDir()
+        val platformJar = mcaLatestDir(File(sdk, "platforms"))?.let { File(it, "android.jar") }
+            ?: error("找不到 platforms/*/android.jar")
+        val buildTools = mcaLatestDir(File(sdk, "build-tools"))
+            ?: error("找不到 build-tools")
+        val d8 = File(buildTools, if (System.getProperty("os.name").lowercase().contains("win")) "d8.bat" else "d8")
+        val javac = File(System.getProperty("java.home"), "bin/" +
+            if (System.getProperty("os.name").lowercase().contains("win")) "javac.exe" else "javac")
+
+        val temp = layout.buildDirectory.dir("privServer").get().asFile
+        val classes = File(temp, "classes").apply { deleteRecursively(); mkdirs() }
+        val dexOut = File(temp, "dex").apply { deleteRecursively(); mkdirs() }
+
+        val sources = privServerSourceDir.walkTopDown().filter { it.isFile && it.extension == "java" }.toList()
+        if (sources.isEmpty()) error("priv-server/src 下没有 Java 源文件")
+        project.exec {
+            commandLine(listOf(javac.absolutePath, "-encoding", "UTF-8", "-cp", platformJar.absolutePath,
+                "-d", classes.absolutePath) + sources.map { it.absolutePath })
+        }
+        val classFiles = classes.walkTopDown().filter { it.isFile && it.extension == "class" }.toList()
+        if (classFiles.isEmpty()) error("javac 没有产出 class 文件")
+        project.exec {
+            commandLine(listOf(d8.absolutePath, "--min-api", "29", "--lib", platformJar.absolutePath,
+                "--output", dexOut.absolutePath) + classFiles.map { it.absolutePath })
+        }
+        val dex = File(dexOut, "classes.dex")
+        if (!dex.isFile) error("d8 没有产出 classes.dex")
+        val target = File(privServerAssetsDir.get().asFile, "priv/mca-priv.jar")
+        target.parentFile.mkdirs()
+        dex.copyTo(target, overwrite = true)
+        logger.lifecycle("priv-server: ${sources.size} 个源文件 → ${target.length()} 字节 → ${target.absolutePath}")
+    }
+}
+
+// 服务端 jar 必须在打包 assets 之前生成。
+tasks.named("preBuild") { dependsOn(buildPrivServerJar) }
+
 android {
     namespace = "com.muyuchat.mca"
     compileSdk = libs.versions.compileSdk.get().toInt()

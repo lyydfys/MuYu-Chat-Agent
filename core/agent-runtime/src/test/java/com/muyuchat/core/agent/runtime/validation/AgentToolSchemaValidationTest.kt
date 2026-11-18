@@ -195,7 +195,16 @@ class AgentToolSchemaValidationTest {
             dataClass = com.muyuchat.core.agent.contract.AgentDataClass.PRIVATE
         )
         validate(descriptor, """{"mode":"fast","tags":["a"],"nullableCount":5}""")
-        invalid(descriptor, """{"mode":"slow"}""")
+        // 非法枚举必须把**合法取值**说出来：真机 2026-11-18 上模型只看到
+        // 「must be one of the declared enum values」时反复猜错，最后放弃。
+        val enumFailure = validator.validateArguments(descriptor, """{"mode":"slow"}""")
+        assertTrue(
+            "非法枚举应被拒",
+            enumFailure is AgentArgumentValidation.Invalid
+        )
+        val enumMessage = (enumFailure as AgentArgumentValidation.Invalid).safeMessage
+        assertTrue("错误信息必须列出合法取值：$enumMessage", enumMessage.contains("fast"))
+        assertTrue("错误信息必须列出合法取值：$enumMessage", enumMessage.contains("safe"))
         invalid(descriptor, """{"mode":"fast","tags":[]}""")
         invalid(descriptor, """{"mode":"fast","tags":["a","b","c"]}""")
         invalid(descriptor, """{"mode":"fast","nullableCount":null,"extra":1}""")
