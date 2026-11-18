@@ -884,8 +884,9 @@ private fun DshPluginAdminBlock(
 
     Text(
         text = stringResource(R.string.dsh_console_route_plugin_admin_title),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary
+        // A group heading, at the same rank and colour as every other one in the console.
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurface
     )
     McaTextField(
         value = name,
@@ -917,8 +918,7 @@ private fun DshPluginAdminBlock(
         McaButton(
             style = McaButtonStyle.Primary,
             enabled = !busy && DshPluginName.isAcceptable(name),
-            onClick = { submit { port.install(name.trim(), version.trim().ifBlank { null }) } },
-            modifier = Modifier.weight(1f)
+            onClick = { submit { port.install(name.trim(), version.trim().ifBlank { null }) } }
         ) {
             Text(
                 text = if (busy) {
@@ -935,25 +935,20 @@ private fun DshPluginAdminBlock(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        installedDirectories.take(8).forEach { directory ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = directory,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                McaButton(
-                    style = McaButtonStyle.Text,
-                    enabled = !busy,
-                    onClick = { pendingRemove = directory }
-                ) {
-                    Text(stringResource(R.string.dsh_console_route_plugin_delete))
+        installedDirectories.take(8).forEachIndexed { index, directory ->
+            if (index > 0) DshConsoleRowSeparator()
+            DshConsoleTile(
+                title = directory,
+                trailing = {
+                    McaButton(
+                        style = McaButtonStyle.Text,
+                        enabled = !busy,
+                        onClick = { pendingRemove = directory }
+                    ) {
+                        Text(stringResource(R.string.dsh_console_route_plugin_delete))
+                    }
                 }
-            }
+            )
         }
     }
     message?.let { text ->
