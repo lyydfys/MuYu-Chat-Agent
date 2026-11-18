@@ -179,6 +179,9 @@ internal fun DshContainerSectionContent(
                         .toValueTone()
                 )
                 if (probe != null) {
+                    // Separators, like every card the console draws itself: without them the four rows read as one
+                    // block of text on a wide screen.
+                    DshConsoleRowSeparator()
                     DshConsoleTile(title = reasonRowLabel, value = probe.reason)
                     Text(
                         text = probe.detail,
@@ -186,7 +189,9 @@ internal fun DshContainerSectionContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     state?.spec?.let { spec ->
+                        DshConsoleRowSeparator()
                         DshConsoleTile(title = "proot", value = spec.prootPath)
+                        DshConsoleRowSeparator()
                         DshConsoleTile(title = "rootfs", value = spec.rootfsPath)
                     }
                 }
@@ -202,8 +207,7 @@ internal fun DshContainerSectionContent(
             McaButton(
                 style = McaButtonStyle.Outlined,
                 enabled = !busy && !install.running,
-                onClick = onRefresh,
-                modifier = Modifier.weight(1f)
+                onClick = onRefresh
             ) {
                 Text(refreshLabel)
             }
@@ -211,8 +215,7 @@ internal fun DshContainerSectionContent(
                 style = McaButtonStyle.Primary,
                 enabled = !busy && !install.running,
                 loading = install.running,
-                onClick = onInstall,
-                modifier = Modifier.weight(1.4f)
+                onClick = onInstall
             ) {
                 Text(if (install.done) reinstallLabel else installLabel)
             }
@@ -225,8 +228,7 @@ internal fun DshContainerSectionContent(
             McaButton(
                 style = McaButtonStyle.Outlined,
                 enabled = !busy && !install.running && probe?.state == DshContainerProbeState.SUPPORTED,
-                onClick = onRunProbe,
-                modifier = Modifier.weight(1f)
+                onClick = onRunProbe
             ) {
                 Text(runProbeLabel)
             }

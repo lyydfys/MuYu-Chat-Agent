@@ -85,13 +85,14 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
                     kernel.label
                 }
                 McaButton(
-                    style = if (selected == kernel) McaButtonStyle.Primary else McaButtonStyle.Outlined,
+                    // Text style when selected, not Primary: a disabled primary button inside a card rendered as a very
+                    // wide grey bar, which read as a broken control rather than as an already-chosen option.
+                    style = if (selected == kernel) McaButtonStyle.Text else McaButtonStyle.Outlined,
                     enabled = selected != kernel,
                     onClick = {
                         store.write(kernel)
                         selected = kernel
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 ) {
                     Text(kernelLabel)
                 }
