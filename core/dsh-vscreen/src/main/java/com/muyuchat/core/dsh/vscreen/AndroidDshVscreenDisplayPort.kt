@@ -133,6 +133,15 @@ private class AndroidDshVscreenDisplayHandle(
 
     override val displayId: Int = display.display.displayId
 
+    /**
+     * 由 `MediaProjection` 建出来的显示会被系统打上 `FLAG_PRESENTATION`，这类显示
+     * 只能做展示，不能承载应用任务（`canHostTasks=false`）。据此如实报告。
+     */
+    override val hostsTasks: Boolean =
+        runCatching {
+            (display.display.flags and android.view.Display.FLAG_PRESENTATION) == 0
+        }.getOrDefault(false)
+
     override suspend fun latestFrame(timeoutMillis: Long): DshVscreenFrame? = withContext(Dispatchers.IO) {
         if (released.get()) return@withContext null
         val image: Image? = try {

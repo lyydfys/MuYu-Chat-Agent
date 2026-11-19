@@ -5,6 +5,9 @@ import com.muyuchat.feature.dsh.workspace.web.DshApprovalBridge
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -14,9 +17,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 internal enum class ProcessUiLifecycleEvent {
     FOREGROUNDED,
@@ -101,6 +101,13 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
         runCatching { com.muyuchat.feature.dsh.workspace.web.DshNotificationPromotion.logFacts(this) }
         // The signer set is process-local and fail-closed if Android cannot expose it.
         ImagePromptLanguageProofTrust.initialize(this)
+        // 调试自检：验证「常驻 shell 服务建虚拟屏 → 启动应用 → 抓帧」这条链路。
+        // 仅在 debug 构建里跑，日志 TAG 为 McaVscreenShell。
+        if (BuildConfig.DEBUG) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { VscreenShellProbe.run(this@McaApplication) }
+            }
+        }
         // 把内置特权通道的服务端落到外部私有目录（jar/token/proof/start.sh）。
         // 必须早于用户看到「一条命令」：否则他复制命令去执行时文件还不存在。
         // 只写文件、不建连接，成本是一次 ~17 KB 的复制；失败只记日志，不影响启动。

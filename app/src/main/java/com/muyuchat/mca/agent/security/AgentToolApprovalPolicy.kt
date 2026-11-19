@@ -95,6 +95,7 @@ data class ToolApprovalPolicy(
          */
         val MONEY_CONFIRM_TOOL_KEYS: Set<String> = setOf(
             "device.screen",
+            "device.virtual_screen",
             "http.get",
             "terminal.exec"
         )

@@ -26,6 +26,7 @@ import com.muyuchat.core.dsh.contract.capability.DshCapabilityHttpMethod
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityRouteTable
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityState
 import com.muyuchat.core.dsh.contract.console.DshConsoleCapabilityProjection
+import com.muyuchat.core.dsh.contract.console.DshConsoleLimits
 import com.muyuchat.core.dsh.platform.DshCapabilityLedger
 import com.muyuchat.core.dsh.platform.DshCapabilityLoopbackServer
 import com.muyuchat.core.dsh.platform.DshCapabilityRouteRegistry
@@ -216,6 +217,10 @@ internal class DshCapabilityAssembly(
 
     private val vscreenOwnerLock = Any()
 
+    /** 上次确认特权通道可用的时刻（elapsedRealtime）；0 表示当前未确认。 */
+    @Volatile
+    private var privilegeProvedAtMillis: Long = 0L
+
     private var vscreenOwnerInstance: VirtualScreenOwner? = null
 
     /**
@@ -302,6 +307,53 @@ internal class DshCapabilityAssembly(
 
     private fun existingVscreenOwner(): VirtualScreenOwner? =
         synchronized(vscreenOwnerLock) { vscreenOwnerInstance }
+
+    /**
+     * Agent 侧取虚拟屏 owner。
+     *
+     * 只有**特权通道被证明可用**时才按需创建；从没探测过就现场探测一次。
+     * 返回 null 表示"现在确实用不了"，Agent 工具会用一句可执行的话回答用户
+     * （去启动 Shizuku），而不是在后台起一个必然失败的会话。
+     */
+    suspend fun virtualScreenOwnerForAgent(): VirtualScreenOwner? {
+        // 探测策略：**短 TTL 缓存成功 + 失败重试一次**。
+        //
+        // 踩过的三个坑：
+        //  · 缓存 false 不放：Shizuku 在应用启动后才起来时，永远认为通道不可用；
+        //  · 缓存 true 不放：Shizuku 服务端重启过时，binder 已死但仍报可用；
+        //  · 每次都由一次探测定生死：MIUI 上 rish 子进程偶发拿不到输出，于是同一台设备上
+        //    "刚授权过、下一分钟就说不可用"（真机 2026-11-14 实测）。
+        //
+        // 所以：成功记一个短 TTL（一次工具序列里不必反复探），失败**再试一次**才判定不可用。
+        // 已经建好并成功用过的 owner 不必再探：它自带传输选择，真的不可用时动作层会报出来。
+        // 每次动作都先探测只会把"探测抖动"放大成"能力不可用"。
+        existingVscreenOwner()?.let { return it }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - privilegeProvedAtMillis > PRIVILEGE_PROBE_TTL_MILLIS) {
+            var proved = false
+            var attempt = 0
+            while (attempt < PRIVILEGE_PROBE_ATTEMPTS && !proved) {
+                if (attempt > 0) {
+                    kotlinx.coroutines.delay(PRIVILEGE_PROBE_RETRY_DELAY_MILLIS * attempt)
+                }
+                proved = runCatching { shizukuChannel.probe().available }.getOrDefault(false)
+                attempt++
+            }
+            privilegeProvedAtMillis = if (proved) now else 0L
+            if (!proved) return null
+        }
+        // 探测通过 ≠ owner 建得起来。构造失败必须留下证据，不能静默变成
+        // "VIRTUAL_SCREEN_UNAVAILABLE" —— 那会让人误以为是 Shizuku 没授权。
+        val created = runCatching { vscreenOwner() }
+        created.exceptionOrNull()?.let { failure ->
+            Log.w(
+                TAG,
+                "virtual-screen owner creation failed: " +
+                    failure.javaClass.simpleName + " " + failure.message
+            )
+        }
+        return created.getOrNull()
+    }
 
     /**
      * The Shizuku half of `POST /shell`.
@@ -526,10 +578,15 @@ internal class DshCapabilityAssembly(
                 state = if (bridgeRunning) DshCapabilityState.GRANTED else DshCapabilityState.NOT_ENABLED,
                 toolRegistered = bridgeRunning,
                 detail = if (bridgeRunning) {
-                    "App-local: clipboard/notification/usage/overlay/setting; " +
-                        "package/app/screenshot/input use the payload's own root/Shizuku path; " +
-                        AgentDeviceCapabilityRoutes.summaryDetail(deviceAccessStore) +
-                        " (GET /sensors /sms, POST /sensors/torch)"
+                    // DshConsoleLimits.MAX_DETAIL_CHARS is 200 and the console rejects anything
+                    // longer (measured on a device: the old concatenation overflowed it and every
+                    // console snapshot failed with "capability detail must be a bounded
+                    // prompt-free line"). Keep this short and clamp the variable tail so a longer
+                    // device-access summary can never break the whole console again.
+                    (
+                        "App-local system routes; root/Shizuku for package/input; " +
+                            AgentDeviceCapabilityRoutes.summaryDetail(deviceAccessStore)
+                        ).take(DshConsoleLimits.MAX_DETAIL_CHARS)
                 } else {
                     "App-local bridge is not running"
                 }
@@ -664,6 +721,9 @@ internal class DshCapabilityAssembly(
         existingVscreenOwner()?.let { owner ->
             runCatching { owner.close() }
                 .onFailure { Log.w(TAG, "virtual-screen close failed: ${it.javaClass.simpleName}") }
+            // 关掉之后必须把引用清掉：否则下次会拿回一个已经关闭的 owner，
+            // 比"重新建一个"更糟（它看起来可用，动作却全部失败）。
+            synchronized(vscreenOwnerLock) { vscreenOwnerInstance = null }
         }
         runCatching { previewWindow.close() }
         releaseScreenCapture()
@@ -910,6 +970,20 @@ internal class DshCapabilityAssembly(
         const val SHELL_ENV_CONTRIBUTOR_ASSET = "dsh-seam/shell-env-contributor.mjs"
 
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+
+    /** 成功探测的缓存时长：一次工具序列内不必反复探，又不会把"刚被撤销"瞒太久。 */
+    private const val PRIVILEGE_PROBE_TTL_MILLIS = 30_000L
+
+    /** 首次探测失败后的重试间隔：避开 rish 子进程偶发的"起来了但没输出"。 */
+    private const val PRIVILEGE_PROBE_RETRY_DELAY_MILLIS = 200L
+
+    /**
+     * 一次判定前最多探测几次。
+     *
+     * 真机上单次探测的失败率明显不为零（同一分钟里时好时坏），而"探测失败"对用户就是
+     * "虚拟屏不可用"。多探两次的成本是几百毫秒，代价远小于一次误判。
+     */
+    private const val PRIVILEGE_PROBE_ATTEMPTS = 3
 
         /** Fixed in the official dsh-tool-vscreen package; cannot be made dynamic unilaterally. */
         const val VSCREEN_PORT = 8999

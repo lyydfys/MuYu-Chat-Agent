@@ -94,6 +94,11 @@ fun extendedAgentToolCatalog(
      * model can tell the user what to enable.
      */
     deviceScreenPort: AgentScreenPort? = null,
+    /**
+     * 虚拟屏通道。与 [deviceScreenPort] 一样"始终注册、按次判定"：特权通道不可用时
+     * `status` 会给出原因，工具不消失，模型才能告诉用户去启动 Shizuku。
+     */
+    deviceVirtualScreenPort: AgentVirtualScreenPort? = null,
     httpClient: AgentHttpTextClient? = null,
     httpGate: AgentHttpGetGate = AgentHttpGetGate.DENY_ALL,
     terminalSandbox: AgentTerminalSandbox = AgentTerminalSandbox.UNAVAILABLE,
@@ -112,6 +117,9 @@ fun extendedAgentToolCatalog(
         executors += AgentDeviceNotificationSettingsTool(deviceSettingsLauncher)
     }
     if (deviceScreenPort != null) executors += AgentScreenTool(deviceScreenPort)
+    if (deviceVirtualScreenPort != null) {
+        executors += AgentVirtualScreenTool(deviceVirtualScreenPort)
+    }
     if (httpClient != null) {
         executors += AgentHttpGetTool(httpClient, httpGate)
         // Same transport and the same per-run egress gate; `web.fetch` only changes the projection

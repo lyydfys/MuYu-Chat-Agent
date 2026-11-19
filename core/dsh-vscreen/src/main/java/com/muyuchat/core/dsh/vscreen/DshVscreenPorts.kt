@@ -73,6 +73,19 @@ interface DshVscreenDisplayHandle {
     val displayId: Int
     val geometry: DshVscreenGeometry
 
+    /**
+     * 这个虚拟显示能不能承载应用任务。
+     *
+     * Android 14+ 上，普通应用通过 `MediaProjection.createVirtualDisplay` 建出来的显示
+     * 带 `FLAG_PRESENTATION`，系统标记为 `canHostTasks=false`：`am start --display N`
+     * 会"成功"，但应用不会真的被摆到这个屏上（真机 2026-11-15 实测：`dumpsys display`
+     * 明确写着 `canHostTasks false`，Display #6 上没有任何任务）。
+     *
+     * 有了这个信号，工具就能如实说明"启动了但没显示在这里"，而不是报成功再配一张镜像截图。
+     */
+    val hostsTasks: Boolean
+        get() = true
+
     /** Latest frame at call time, or null when none is available. Must not block past the watchdog. */
     suspend fun latestFrame(timeoutMillis: Long): DshVscreenFrame?
 
@@ -229,7 +242,9 @@ data class DshVscreenCreateInfo(
     val geometry: DshVscreenGeometry,
     val reused: Boolean,
     val lease: DshVscreenLease,
-    val hint: String?
+    val hint: String?,
+    /** 能否承载被启动的应用（见 [DshVscreenDisplayHandle.hostsTasks]）。 */
+    val hostsTasks: Boolean = true
 ) {
     init {
         require(displayId >= 0) { "display id must be non-negative" }
@@ -244,6 +259,7 @@ data class DshVscreenStatusInfo(
     val geometry: DshVscreenGeometry?,
     val running: Boolean,
     val hasFrame: Boolean,
+    val hostsTasks: Boolean = true,
     val lease: DshVscreenLease?,
     val transport: DshVscreenTransportSelection?
 )
@@ -252,7 +268,9 @@ data class DshVscreenLaunchInfo(
     val packageName: String,
     val component: String?,
     val displayId: Int,
-    val hint: String?
+    val hint: String?,
+    /** 该显示是否真的能承载被启动的应用。 */
+    val hostsTasks: Boolean = true
 )
 
 data class DshVscreenFrameInfo(

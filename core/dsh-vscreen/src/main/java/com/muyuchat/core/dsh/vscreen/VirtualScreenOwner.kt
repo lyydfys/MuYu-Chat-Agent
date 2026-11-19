@@ -205,7 +205,8 @@ class VirtualScreenOwner(
                     geometry = request.geometry,
                     reused = false,
                     lease = DshVscreenLease(myGeneration, lateHandle.displayId),
-                    hint = hint.take(DshVscreenLimits.MAX_MESSAGE_CHARS)
+                    hint = hint.take(DshVscreenLimits.MAX_MESSAGE_CHARS),
+                    hostsTasks = lateHandle.hostsTasks
                 )
             )
         }
@@ -223,6 +224,7 @@ class VirtualScreenOwner(
                 geometry = if (running) geometry else null,
                 running = running,
                 hasFrame = running && hasFrame,
+                hostsTasks = current?.hostsTasks ?: false,
                 lease = if (running && current != null) DshVscreenLease(generation, current.displayId) else null,
                 transport = transportSelection
             )
@@ -494,7 +496,8 @@ class VirtualScreenOwner(
                     packageName = request.packageName,
                     component = null,
                     displayId = active.first.displayId,
-                    hint = "launch dispatched; confirm the frame with android_vscreen_see"
+                    hint = "launch dispatched; confirm the frame with android_vscreen_see",
+                    hostsTasks = active.first.hostsTasks
                 )
             )
         }
@@ -620,12 +623,30 @@ class VirtualScreenOwner(
         previewJob = null
     }
 
-    private suspend fun activeForAction(): Pair<DshVscreenDisplayHandle, DshVscreenTransportSelection>? =
-        mutex.withLock {
-            if (state != DshVscreenState.RUNNING) return@withLock null
-            val current = handle ?: return@withLock null
+    private suspend fun activeForAction(): Pair<DshVscreenDisplayHandle, DshVscreenTransportSelection>? {
+        val active = mutex.withLock {
+            if (state != DshVscreenState.RUNNING) return null
+            val current = handle ?: return null
             Pair(current, transportSelection ?: DshVscreenTransportSelection.unavailable)
         }
+        if (active.second.privileged) return active
+        // 传输选择是在 create 那一刻算出来并缓存的。那一刻若探测抖动，之后**每一次**
+        // launch/tap/swipe/key 都会报 PRIVILEGE_UNAVAILABLE —— 用户看到的是"刚授权过
+        // 却说通道不可用"，而隐藏显示其实已经建好了（真机 2026-11-15 反复出现）。
+        // 所以非特权时再探一次；探到了就把选择更新掉，探不到才按不可用返回。
+        val refreshed = refreshTransportSelection() ?: return active
+        return Pair(active.first, refreshed)
+    }
+
+    /** 重新探测特权传输并更新缓存的选择；探测失败返回 null（保持原判定）。 */
+    private suspend fun refreshTransportSelection(): DshVscreenTransportSelection? {
+        val report = runCatching { privilegedPort.probe() }.getOrNull() ?: return null
+        val fresh = runCatching { DshVscreenTransportSelector.select(report) }.getOrNull() ?: return null
+        mutex.withLock {
+            if (state == DshVscreenState.RUNNING) transportSelection = fresh
+        }
+        return fresh
+    }
 
     private suspend fun recordStartFailure(
         generationAtStart: Long,
