@@ -1,12 +1,12 @@
 {
-  "generatedAtUtc": "2026-11-13T07:40:00Z",
-  "apkUrl": "npm:@deepseek-ai/dsh@0.2.2-rc.1",
+  "generatedAtUtc": "2026-11-19T13:27:38.443982Z",
+  "apkUrl": "npm:@deepseek-ai/dsh@0.2.2-rc.5",
   "apkSize": 0,
   "apkSha256": null,
-  "payloadSize": 375205071,
-  "payloadSha256": "26569558ef5a5e7ce173671b355e3b2228477db1ccffdd482a546dd7f9de7bc9",
-  "kernelVersion": "0.2.2-rc.1",
-  "kernelRevision": "npm-0.2.2-rc.1",
+  "payloadSize": 380756081,
+  "payloadSha256": "50e2bad46daf098a6684334744c40a2f86364b915dfb2d4953ac6b01d1f05d1e",
+  "kernelVersion": "0.2.2-rc.5",
+  "kernelRevision": "npm-0.2.2-rc.5",
   "executables": [
     {
       "size": 49715528,
@@ -33,13 +33,13 @@
   "criticalFiles": [
     {
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
-      "sha256": "b6640801a5a65aae9f53ca21bcce3b2ea28bd9e9554c939c1ff7c4448d91fa18",
-      "size": 11772
+      "sha256": "36f86742e0c3cc1c3b2dbaa6582ee00b0c37bc4f5a190f7531b5303bf3efb6d9",
+      "size": 1182
     },
     {
       "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/package.json",
-      "sha256": "3e14837ceb3bbc0ba419ed08e9b5ba164338369b1268b93c3c25d89f7b1c9953",
-      "size": 8329
+      "sha256": "2a694f0180a778c1c083fdc0369500d3638fa72457aee882e0aeedf14581f2ff",
+      "size": 8429
     },
     {
       "path": "dshhome/profiles/web/package.json",

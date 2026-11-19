@@ -57,10 +57,10 @@
       "kind": "modify"
     },
     {
-      "after": "e845044eec7463ca97c73decbc0bbd6296e5167fa012b8d4557a466be143744f",
-      "afterSize": 131282,
+      "after": "10d02775fe37a5d2dc6a7f1f7b9a4a1ff7706f2be922ee9e3ecd7f2133aceee2",
+      "afterSize": 131985,
       "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-llm-deepseek/lib/index.js",
-      "before": "e00c1816c29803ddd02b61e165e0376a62805b0af9873e3bac6daebf958cc137",
+      "before": "aa4de6cf5136d17534ee7c2c0cc43d9b17b2f1e0c9dc250c2b44a7f694d26258",
       "file": "deepseek-ai_dsh-llm-deepseek_lib_index.js.diff",
       "kind": "modify"
     },

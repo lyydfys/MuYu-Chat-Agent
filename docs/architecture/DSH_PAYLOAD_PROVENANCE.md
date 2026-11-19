@@ -1383,3 +1383,36 @@ and checking it will get a consistent answer.
 That is worth stating plainly, because the opposite result - a doc quoting a hash that no longer matches -
 would invalidate every conclusion drawn from it, and it is the failure mode that accumulates silently as a
 project ages.
+
+---
+
+## 2026-11-19 内核升级：0.2.2-rc.3 → 0.2.2-rc.5
+
+**触发。** 官方 `@deepseek-ai/dsh@0.2.2-rc.5` 于 2026-11-18 发布（dist-tags `latest` / `next`），仓库此前打包 rc.3，中间还有 rc.4。
+
+**官方改了什么（实测，非推测）。**
+
+| 项 | 结论 |
+| --- | --- |
+| `dsh-llm-deepseek` | 唯一的功能改动：内容安全 `refusal` 单独处理，把服务端 `explanation` 带出，而不是当成普通 stop reason |
+| 新增文件 | 仅 `guide.md` / `guide.zh.md`（两个包各一份），无删除 |
+| `@deepseek-ai` 包集合 | 338 个，与 rc.3 **完全一致**，无增无减 |
+| 第三方闭包 | 201 个顶级包，版本要求**零变化** |
+| `@mca/dsh-tool-*` | 5 个工具包仍是 v1.0.0，从出厂载荷逐字复制（公共 registry 没有） |
+
+**补丁代价。** 19 个补丁目标里 18 个字节相同；唯一变动的 `dsh-llm-deepseek`，其两处锚点上下文在 rc.5 里与 rc.3 **完全一致**，因此只是行号位移，语义未变。补丁 body 按 rc.5 重新生成并重新 pin（before 131,292 / after 131,985）。
+
+**已知丢失（必须记住）。** `dsh-tool-fs-search` 在出厂载荷里带着一个参考 APK 派生的补丁（payload 57,686 vs npm 56,695），但 `scripts/dsh/patches/` 里**没有它的 body**，所以本次 npm 构建发的是原版字节。两个构建在这里不再有差异——这不是"补上了"，而是"少了那个改动"。
+
+**闭包裁剪。** npm 安装树带 `*.d.ts` / `*.map` / `*.d.cts` / `*.d.mts`，出厂载荷一个都不带（实测：出厂 `.map`=0、`.cts`=0、`.mts`=0）。裁掉 35,172 个文件 / 185.2 MB 后，归档规模回到出厂量级：
+
+| | 出厂 rc.3 | 新 rc.5 |
+| --- | --- | --- |
+| 条目 | 58,218 | 59,716 |
+| 压缩后 | 343.2 MB | 348.2 MB |
+| 归档字节 | 375,205,071 | 380,756,081 |
+| 归档 sha256 | `e6af3034…` | `50e2bad4…` |
+
+**门禁状态。** `build-payload.py --check` 输出 `CHECK OK`（0 版本漂移、0 pin 漂移）；`DshCompletionRuntimeClosureTest` 通过；`:app:assembleDebug` 成功。`payload.zip`、`MANIFEST.json`、`third_party/dsh/` 都是 gitignore 的构建产物，仓库里只提交 pin 与事实记录。
+
+**尚未验证。** 真机未验收：会话能否启动、审批卡是否可读、控制台是否正常。上次 rc.3 升级正是在这一步暴露过「载荷起不了会话」，因此本节的数字只证明**构建与自洽**，不证明**能跑**。
