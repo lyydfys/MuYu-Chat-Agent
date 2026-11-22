@@ -919,7 +919,7 @@
       "payloadSize": 0
     },
     {
-      "attribution": "was an apply-android-patches.py reference-APK patch; the checked-in 19 patch bodies carry no body for this file, so this rc.5 build ships the stock bytes and the two builds no longer differ here",
+      "attribution": "stock file in every shipped generation; the earlier 56,695/57,686 pair with hashes b660d88e/ddd5ed04 matched no shipped payload and was stale, corrected 2026-11-22 from measured bytes",
       "category": "android-patch",
       "npmSha256": "ef1b8212c8805e1ebc5f5cccf6e7c5dcd873dc0e19ad1e2d4b861c2c7fed15ac",
       "npmSize": 55621,
@@ -1017,7 +1017,7 @@
     "The five @deepseek-ai/dsh-tool-* Android packages are not obtainable from the public registry, and an npm-only payload therefore cannot contain them. They are RETIRED rather than absent: see retiredPackages. Each is replaced by an @mca/dsh-tool-* package installed into profiles/web/node_modules and declared by a cordis overlay row, so the model-facing tool contract is preserved while the archive carries no tool packages at all.",
     "dshhome templates are stored as exact base64 bytes, so the six files can be reproduced byte-for-byte; dshhome/cordis.patch.yml is the reference overlay that MCA deliberately does NOT seed into its runtime home, and it is recorded here only because the archive contains it.",
     "This manifest does not re-pin anything. scripts/dsh/payload-lock.json, the runtime MANIFEST.json and third_party/dsh/MANIFEST.json are still owned by relock-payload.py.",
-    "2026-11-19 rc.5 rebuild: dsh-tool-fs-search is no longer patched (its reference-APK patch has no body in scripts/dsh/patches/), so the packaged file equals the npm one; only dsh-llm-deepseek is patched by body."
+    "2026-11-22 correction: dsh-tool-fs-search was never patched in the payloads this repository ships. npm rc.3, npm rc.5, the shipped rc.3 payload and the rc.5 payload all carry it at 55,621 bytes (ef1b8212…); the previous entry recorded 56,695/57,686 with hashes matching no shipped file, i.e. stale debt rather than a lost patch."
   ],
   "patches": [
     {
