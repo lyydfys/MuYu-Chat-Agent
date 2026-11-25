@@ -5,7 +5,7 @@ package com.muyuchat.mca.agent.tools
  *
  * ## 为什么要有这一层
  *
- * 生产实现转发到 `core:dsh-vscreen` 的 `VirtualScreenOwner`，那是个 Android/Shizuku 相关
+ * 生产实现转发到 `core:dsh-vscreen` 的 `VirtualScreenOwner`，那是个 Android 特权通道相关
  * 的单例；直接把 `DshVscreen*` 类型漏进工具层，会让工具无法在 JVM 上测，也会把"虚拟屏协议"
  * 的演进绑到工具契约上。这一层只保留**工具真正需要的六个动作**和四种结果。
  *
@@ -79,7 +79,7 @@ sealed interface AgentVirtualScreenOutcome {
          */
         val hostsTasks: Boolean = true,
         /**
-         * 特权通道（Shizuku）当前是否可用。
+         * 特权通道（内置通道优先、Shizuku 后备）当前是否可用。
          *
          * 为 false 时 `open/tap/swipe/key` **必然**失败（在隐藏显示上启动应用与注入输入都走特权 shell），
          * 而 `see` 仍可能成功（它只依赖截屏授权）。把这件事放进 status，模型就能先说明原因，

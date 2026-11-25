@@ -96,7 +96,8 @@ fun extendedAgentToolCatalog(
     deviceScreenPort: AgentScreenPort? = null,
     /**
      * 虚拟屏通道。与 [deviceScreenPort] 一样"始终注册、按次判定"：特权通道不可用时
-     * `status` 会给出原因，工具不消失，模型才能告诉用户去启动 Shizuku。
+     * `status` 会给出原因与下一步（内置通道需在「Agent 配置」里启动；Shizuku 只是后备），
+     * 工具不消失，模型才能把用户引到正确的开关。
      */
     deviceVirtualScreenPort: AgentVirtualScreenPort? = null,
     httpClient: AgentHttpTextClient? = null,

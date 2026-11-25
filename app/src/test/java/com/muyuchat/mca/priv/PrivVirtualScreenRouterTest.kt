@@ -63,6 +63,27 @@ class PrivVirtualScreenRouterTest {
     }
 
     @Test
+    fun `both channels unavailable reports the embedded reason first`() = runBlocking {
+        // 真机教训：只回后备通道（Shizuku）的原因，会让人以为问题在 Shizuku，
+        // 而真正该做的是启动 App 内置通道。
+        val embedded = FakePort(
+            "embedded",
+            AgentVirtualScreenOutcome.Unavailable("内置通道未启动：在「Agent 配置」里执行一次启动命令")
+        )
+        val shizuku = FakePort(
+            "shizuku",
+            AgentVirtualScreenOutcome.Unavailable("Shizuku 未运行或未授权")
+        )
+        val router = PrivVirtualScreenRouter(embedded, shizuku)
+
+        val outcome = router.open("run-1", null, null, null, null, null)
+        assertTrue(outcome is AgentVirtualScreenOutcome.Unavailable)
+        outcome as AgentVirtualScreenOutcome.Unavailable
+        assertTrue("内置原因必须在前：${outcome.reason}", outcome.reason.startsWith("内置通道未启动"))
+        assertTrue("后备原因也必须出现：${outcome.reason}", outcome.reason.contains("Shizuku"))
+    }
+
+    @Test
     fun `falls back to shizuku only when embedded is unavailable`() = runBlocking {
         val embedded = FakePort("embedded", unavailable)
         val shizuku = FakePort("shizuku", opened)

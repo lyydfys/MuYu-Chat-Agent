@@ -258,6 +258,28 @@ class AgentVirtualScreenToolTest {
     }
 
     @Test
+    fun `an embedded channel failure does not tell the user to start Shizuku`() {
+        // 主路径是 App 内置特权通道；这句写死的话 2026-11-18 真机把用户引去过一个不存在的开关。
+        val port = FakePort(
+            statusOutcome = AgentVirtualScreenOutcome.Unavailable(
+                "内置特权通道当前不可用：在「Agent 配置」里执行一次启动命令后再试。"
+            )
+        )
+
+        val result = run(port, """{"action":"status"}""")
+
+        assertEquals(AgentToolResultStatus.FAILED, result.status)
+        assertFalse(
+            "内置通道的失败原因里不该出现写死的 Shizuku 指引：${result.summary}",
+            result.summary.contains("请告诉用户需要先启动 Shizuku")
+        )
+        assertTrue(
+            "必须原样转述真正的原因与下一步：${result.summary}",
+            result.summary.contains("在「Agent 配置」里执行一次启动命令")
+        )
+    }
+
+    @Test
     fun `tap without both coordinates is rejected before reaching the port`() {
         val port = FakePort()
 

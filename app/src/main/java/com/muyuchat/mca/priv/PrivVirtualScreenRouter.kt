@@ -43,8 +43,13 @@ internal class PrivVirtualScreenRouter(
         val fallback = shizuku.open(sessionKey, packageName, width, height, dpi, orientation)
         if (fallback !is AgentVirtualScreenOutcome.Unavailable) {
             backend[sessionKey] = shizuku
+            return@withLock fallback
         }
-        fallback
+        // 两条都不可用：把内置那条的原因放前面。
+        // 只回后备通道的原因会让模型/用户以为问题在 Shizuku，而真正该做的是启动内置通道。
+        AgentVirtualScreenOutcome.Unavailable(
+            "${first.reason}（作为后备的 Shizuku 也不可用：${fallback.reason}）"
+        )
     }
 
     override suspend fun see(sessionKey: String, waitMs: Long): AgentVirtualScreenOutcome =
@@ -81,6 +86,7 @@ internal class PrivVirtualScreenRouter(
 
     private fun unavailable(): AgentVirtualScreenOutcome =
         AgentVirtualScreenOutcome.Unavailable(
-            "虚拟屏需要 Shizuku 或内置特权通道：先 open 一次，或在「Agent 配置」里启动内置通道。"
+            "这块隐藏屏还没有建立：先 open 一次。内置通道未启动时，到「Agent 配置」里按引导卡" +
+                "执行一次启动命令；Shizuku 只是后备。"
         )
 }

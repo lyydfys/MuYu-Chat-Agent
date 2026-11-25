@@ -19,9 +19,11 @@ import com.muyuchat.core.dsh.vscreen.VirtualScreenOwner
  *
  * ## 为什么用 `ownerProvider` 而不是直接持有
  *
- * owner 的生命周期跟着特权通道（Shizuku）走：通道断开时它会被回收，重连后是**新的实例**。
+ * owner 的生命周期跟着特权通道（内置通道优先、Shizuku 后备）走：通道断开时它会被回收，
+ * 重连后是**新的实例**。
  * 直接持有旧实例会让工具在断开后一直对着一个死对象操作。每次调用现取，拿不到就是
- * [AgentVirtualScreenOutcome.Unavailable] —— 模型据此告诉用户"先启动 Shizuku"。
+ * [AgentVirtualScreenOutcome.Unavailable] —— 文案同时说明"内置通道没启动"和"后备的 Shizuku
+ * 没授权"，模型据此把用户引到正确的那个开关。
  *
  * ## 抓帧为什么要编码
  *
@@ -220,7 +222,8 @@ class AndroidAgentVirtualScreenPort(
 
     private fun unavailable(): AgentVirtualScreenOutcome =
         AgentVirtualScreenOutcome.Unavailable(
-            "特权通道未就绪（Shizuku 未运行或未授权）"
+            "特权通道未就绪：内置通道未启动（在「Agent 配置」里按引导卡启动一次），" +
+                "或作为后备的 Shizuku 未运行/未授权"
         )
 
     companion object {
