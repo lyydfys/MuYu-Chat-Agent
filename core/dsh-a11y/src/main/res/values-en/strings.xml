@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Accessibility service copy (English).
+
+  Same names as values/strings.xml. Both lines appear in the system Accessibility settings list,
+  so they are product copy the user reads before granting the service.
+-->
+<resources>
+    <!-- Shown by the system Accessibility settings list. Product copy, not a capability claim. -->
+    <string name="dsh_a11y_service_label">MCA</string>
+    <string name="dsh_a11y_service_description">Lets MCA read the current screen and perform taps, swipes, typing and screenshots. Only active after you turn it on, and you can turn it off here at any time.</string>
+</resources>
