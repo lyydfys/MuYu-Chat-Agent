@@ -835,6 +835,148 @@
     }
   }
 
+  /* ------------------------------------------------------------------
+     Download source selection — race mirrors in the visitor's browser.
+     ------------------------------------------------------------------ */
+  function initDownload() {
+    const btn = document.getElementById('dlPrimary');
+    const probe = document.getElementById('dlProbe');
+    const dataEl = document.getElementById('mirrorData');
+    if (!btn || !dataEl) return;
+
+    let conf;
+    try { conf = JSON.parse(dataEl.textContent || '{}'); } catch (e) { return; }
+    if (!conf.gh || !Array.isArray(conf.sources)) return;
+
+    const CACHE_KEY = 'mca.dl.winner';
+    const CACHE_TTL = 10 * 60 * 1000;
+    const TARGET = 32 * 1024;      /* bytes read per candidate; 10 in parallel = 320 KB max */
+    const BUDGET = 1400;           /* ms allowed for the body sample */
+    const REACHABLE_MS = 1600;     /* a slower handshake looks stalled to a user */
+
+    const say = (msg) => { if (probe) probe.textContent = msg; };
+
+    const measurerable = conf.sources.filter((s) => s.cors);
+
+    const saveData = () => {
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return false;
+      if (c.saveData) return true;
+      return c.effectiveType === 'slow-2g' || c.effectiveType === '2g';
+    };
+
+    /* Read a bounded prefix and measure the transfer itself.
+       Returns { kbps, ttfb } or null. ttfb is kept separate because including the handshake in
+       the throughput number ranks latency instead of bandwidth. */
+    const measure = async (url) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), REACHABLE_MS + BUDGET + 400);
+      const t0 = performance.now();
+      let ttfb = 0;
+      try {
+        const res = await fetch(url, {
+          mode: 'cors',
+          cache: 'no-store',
+          credentials: 'omit',
+          signal: ctrl.signal,
+        });
+        ttfb = performance.now() - t0;
+        if (!res.ok || !res.body) return null;
+        if (ttfb > REACHABLE_MS) return null;           /* would look stalled */
+        const ctype = res.headers.get('content-type') || '';
+        if (ctype.indexOf('html') !== -1) return null;  /* error or interstitial page */
+        const reader = res.body.getReader();
+        let bytes = 0;
+        const t1 = performance.now();
+        while (bytes < TARGET) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += chunk.value ? chunk.value.length : 0;
+          if (performance.now() - t1 > BUDGET) break;
+        }
+        try { await reader.cancel(); } catch (e) { /* already closed */ }
+        const transferMs = performance.now() - t1;
+        if (bytes < 8192 || transferMs < 60) return null;  /* too little to judge */
+        return { kbps: (bytes / 1024) / (transferMs / 1000), ttfb: Math.round(ttfb) };
+      } catch (e) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+        try { ctrl.abort(); } catch (e) { /* ignore */ }
+      }
+    };
+
+    const cachedWinner = () => {
+      try {
+        const raw = sessionStorage.getItem(CACHE_KEY);
+        if (!raw) return null;
+        const v = JSON.parse(raw);
+        if (!v || !v.url || !v.at) return null;
+        if (Date.now() - v.at > CACHE_TTL) return null;
+        return v.url;
+      } catch (e) { return null; }
+    };
+
+    let running = false;
+
+    const pick = async () => {
+      const candidates = measurerable.map((s) => ({
+        url: s.h + conf.gh,
+        host: s.h,
+      }));
+
+      say('正在测速…');
+      /* Counter instead of reading 
+esults inside the callback: the array is not initialised
+         until Promise.all resolves, so referencing it there throws a TDZ ReferenceError. */
+      let done = 0;
+      const results = await Promise.all(candidates.map(async (c) => {
+        const m = await measure(c.url);
+        done += 1;
+        say('测速 ' + done + '/' + candidates.length);
+        return m ? { url: c.url, host: c.host, kbps: m.kbps, ttfb: m.ttfb } : null;
+      }));
+
+      const alive = results.filter(Boolean).sort((a, b) => b.kbps - a.kbps);
+      const best = alive[0];
+      return best || null;
+    };
+
+    btn.addEventListener('click', async (event) => {
+      if (running) { event.preventDefault(); return; }
+
+      const fallback = btn.getAttribute('href');
+      const cached = cachedWinner();
+      if (cached) { btn.setAttribute('href', cached); return; }   /* let it navigate */
+
+      if (saveData() || !measurerable.length) {
+        btn.setAttribute('href', fallback);
+        return;
+      }
+
+      event.preventDefault();
+      running = true;
+      try {
+        const best = await pick();
+        if (best) {
+          btn.setAttribute('href', best.url);
+          try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify({ url: best.url, at: Date.now() }));
+          } catch (e) { /* storage may be blocked */ }
+          say('已选 ' + best.host.replace('https://', '').replace(/\/$/, '') +
+              ' · ' + (Math.round(best.kbps / 1024 * 10) / 10) + ' MB/s · 首字节 ' + best.ttfb + 'ms');
+        } else {
+          say('测速失败，已用默认源');
+        }
+      } finally {
+        running = false;
+      }
+      /* The href now points at the winner; trigger it ourselves because the default
+         action was prevented above. */
+      window.location.href = btn.getAttribute('href');
+    });
+  }
+
   function init() {
     initFaq();
     initTheme();
@@ -844,6 +986,7 @@
     initWorkspaces();
     initRouting();
     initCopy();
+    initDownload();
     initReveal();
     initReplay();
     boot();

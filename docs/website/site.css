@@ -3944,3 +3944,120 @@ html {
 @media (max-width: 380px) {
   .cl-body .cl-code { font-size: 0.88em; }
 }
+
+/* ---------- download sources ---------- */
+/*
+  A primary button plus an explicit list of every verified mirror (see data/mirrors.json and
+  initDownload in site.js). The list is deliberately visible rather than hidden behind a menu:
+  when a third-party relay dies, the visitor should be able to pick another without leaving.
+*/
+.dl-probe {
+  font-size: 12px;
+  color: var(--faint);
+  min-width: 0;
+  letter-spacing: .02em;
+}
+
+.mirror-box {
+  margin-top: clamp(20px, 2.4vw, 30px);
+  padding: clamp(16px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper-2);
+}
+
+.mirror-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.mirror-head .mono {
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: .08em;
+}
+
+.mirror-hint {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--faint);
+  line-height: 1.6;
+}
+
+.mirror-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mirror-list > li { min-width: 0; }
+
+.mirror-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--ink-2);
+  transition: background .18s ease;
+}
+
+.mirror-list a:hover,
+.mirror-list a:focus-visible {
+  background: var(--blue-soft);
+  outline: none;
+}
+
+/* Hostnames are long; break anywhere instead of widening the column. */
+.mirror-name {
+  font-size: 13px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mirror-speed {
+  font-size: 11.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mirror-badges { display: inline-flex; gap: 4px; }
+
+.mirror-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--chip-bg, rgba(20, 24, 32, .06));
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.mirror-badge.is-best { background: var(--blue-soft); color: var(--blue-ink); }
+.mirror-badge.is-warn { background: var(--chip-bg, rgba(20, 24, 32, .06)); color: var(--faint); }
+
+.mirror-list .is-local a { color: var(--faint); }
+
+.mirror-note {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--faint);
+}
+
+@media (max-width: 720px) {
+  .mirror-list { grid-template-columns: minmax(0, 1fr); }
+  .mirror-list a { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n s" "b b"; }
+  .mirror-name { grid-area: n; }
+  .mirror-speed { grid-area: s; }
+  .mirror-badges { grid-area: b; margin-top: 2px; }
+}

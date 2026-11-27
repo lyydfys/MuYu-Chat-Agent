@@ -100,6 +100,60 @@ bash /tmp/verify-sync.sh    # 页面字段 / manifest / URL / 更新日志数据
 
 ---
 
+## 下载加速源（镜像）
+
+站点不再用自己的服务器做主下载（实测本站约 **0.44 MB/s**，612 MB 要 30 分钟以上），
+改成 **GitHub 国内加速源 + 浏览器端自动选源**。
+
+### 用户点「下载」时发生了什么
+
+1. 页面读取 `#mirrorData` 里的源列表（由 `data/mirrors.json` 生成）
+2. 在**用户自己的浏览器**里并行探测 9 个支持 CORS 的源，每个只读 **32 KB 就中断**
+   （最坏 9 × 32 KB ≈ 288 KB，相对 612 MB 可忽略）
+3. 按实测吞吐排序，跳到最快的那个
+4. 全部失败 → 用按钮上的静态地址（当前是最快的「可续传」源）
+
+**服务器不参与任何测速**：既不查源健康，也不转发下载，只发几 KB 的 HTML/CSS/JS。
+
+### 为什么不能用 Range 探测
+
+`Range` 不是 CORS 安全列表头，跨域携带它会触发预检。实测 10 个源里只有 1 个允许，
+所以浏览器普遍拿不到分片，只能用「GET 读一小段再中断」这种可移植方式测速。
+
+### 两类源（列表里有标记）
+
+| 类型 | 含义 | 注意 |
+|---|---|---|
+| `range`（可续传） | 支持 Range，断点续传可用 | 网速不稳时优先选 |
+| `whole`（不可续传） | 忽略 Range，一次回整个文件 | 部分是最快的，但中断要重下 |
+
+这些标记来自实测，会随时间变化。
+
+### 维护：镜像会失效
+
+`data/mirrors.json` 是唯一事实来源（含实测速度、CORS、是否可续传、是否失效）。
+
+```bash
+# 1. 复测所有源（约 5 分钟，认定失效的同时刷新速度）
+python docs/website/scripts/check-mirrors.py            # 加 --dry 只看不改
+
+# 2. 重新渲染下载区（会自动跳过 dead 的源）
+python docs/website/scripts/render-mirrors.py
+
+# 3. 正常部署流程
+```
+
+失效的源会被标记 `dead: true` 而不是删除，便于追溯。**加新源**只需编辑 `mirrors.json`
+的 `sources` 数组，然后跑上面第 2 步。
+
+### 发新版时自动保持正确
+
+`sync-release.sh` 会把新版 GitHub URL 同步到：所有镜像链接、主按钮静态地址、
+`#mirrorData` 里的地址，以及 `data/mirrors.json` 的 `tag`/`asset`/`sha256`。
+因为每条镜像链接都是 `源域名 + GitHub 发布地址`，替换那一个 URL 就等于重定向全部镜像。
+
+---
+
 ## 更新日志页
 
 `#changelog` 章节由 `build-changelog-page.py` 从 `data/releases.json` 生成，包裹在

@@ -122,10 +122,11 @@ log "promoted $ASSET"
 # ---------------------------------------------------------------- page rewrite
 SIZE_LABEL=$(awk -v b="$SIZE" 'BEGIN{printf "%.1f MB", b/1024/1024}')
 
-python3 - "$INDEX" "$VER" "$ASSET" "$SIZE_LABEL" "$PUBLISHED" "$SHA" <<'PY'
+python3 - "$INDEX" "$VER" "$ASSET" "$SIZE_LABEL" "$PUBLISHED" "$SHA" \
+         "$CURRENT" "$PREV" <<'PY'
 import re, sys, pathlib
 
-index, ver, asset, size_label, published, sha = sys.argv[1:7]
+index, ver, asset, size_label, published, sha, old_ver, old_asset = sys.argv[1:9]
 p = pathlib.Path(index)
 s = p.read_text(encoding="utf-8")
 
@@ -142,8 +143,19 @@ for field, val in (("version", "v" + ver),
 if sha:
     s = setfield(s, "sha256", sha)
 
-# URLs are replaced by pattern, not by marker: the /downloads/MCA- prefix is unambiguous.
+# Local mirror link: replaced by pattern, the /downloads/MCA- prefix is unambiguous.
 s = re.sub(r"downloads/MCA-v[\d.]+-arm64-v8a\.apk", "downloads/" + asset, s)
+
+# Every accelerator link is `host + <github release url>`, so replacing that one URL retargets
+# all of them (visible links, primary button, and the #mirrorData JSON used by the browser race).
+if old_ver and old_asset and old_asset != asset:
+    old_gh = ("https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v%s/%s"
+              % (old_ver, old_asset))
+    new_gh = ("https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/%s/%s"
+              % (("v" + ver), asset))
+    moved = s.count(old_gh)
+    s = s.replace(old_gh, new_gh)
+    print("retargeted %d accelerator link(s)" % moved)
 
 p.write_text(s, encoding="utf-8")
 print("index.html updated")
@@ -180,6 +192,20 @@ release = {
 }
 (data / "release.json").write_text(json.dumps(release, ensure_ascii=False, indent=2) + "\n",
                                   encoding="utf-8")
+
+# Keep the accelerator list pointed at the release that actually shipped.
+mpath = data / "mirrors.json"
+if mpath.exists():
+    m = json.loads(mpath.read_text(encoding="utf-8"))
+    m["tag"] = tag
+    m["asset"] = asset
+    m["size_bytes"] = int(size)
+    m["sha256"] = sha
+    m["gh_url"] = ("https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/%s/%s"
+                   % (tag, asset))
+    m["fallback_url"] = "https://mca.mac-api.xyz/downloads/" + asset
+    mpath.write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("mirrors.json retargeted", file=sys.stderr)
 PY
 [ $? -eq 0 ] || die "data rewrite failed"
 # Changelog data: every release, so the history page never goes stale.

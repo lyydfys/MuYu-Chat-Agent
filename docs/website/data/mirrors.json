@@ -1,0 +1,141 @@
+{
+  "schema": "mca.website.mirrors.v1",
+  "checked_at": "2026-11-27",
+  "tag": "v0.4.3",
+  "asset": "MCA-v0.4.3-arm64-v8a.apk",
+  "size_bytes": 642500040,
+  "sha256": "bf23aa462bde2427095c4577ed9e41569a0ad8fdb24098f80f66eb988990c71e",
+  "gh_url": "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.4.3/MCA-v0.4.3-arm64-v8a.apk",
+  "fallback_url": "https://mca.mac-api.xyz/downloads/MCA-v0.4.3-arm64-v8a.apk",
+  "fallback_mb_s": 0.44,
+  "sources": [
+    {
+      "host": "https://gh-proxy.com/",
+      "class": "whole",
+      "resume": false,
+      "cors": true,
+      "mb_s": 1.74,
+      "dead": false
+    },
+    {
+      "host": "https://gh.acmsz.top/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 1.63,
+      "dead": false
+    },
+    {
+      "host": "https://jiashu.1win.eu.org/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 1.48,
+      "dead": false
+    },
+    {
+      "host": "https://gh.chjina.com/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 1.45,
+      "dead": false
+    },
+    {
+      "host": "https://tvv.tw/",
+      "class": "range",
+      "resume": true,
+      "cors": false,
+      "mb_s": 1.32,
+      "dead": false
+    },
+    {
+      "host": "https://fastgit.cc/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 1.24,
+      "dead": false
+    },
+    {
+      "host": "https://ghproxy.icu/",
+      "class": "range",
+      "resume": true,
+      "cors": false,
+      "mb_s": 1.17,
+      "dead": false
+    },
+    {
+      "host": "https://cdn.akaere.online/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 0.88,
+      "dead": false
+    },
+    {
+      "host": "https://gh.monlor.com/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 0.65,
+      "dead": false
+    },
+    {
+      "host": "https://github.tbap.top/",
+      "class": "range",
+      "resume": true,
+      "cors": false,
+      "mb_s": 0.56,
+      "dead": false
+    },
+    {
+      "host": "https://gh.nxnow.top/",
+      "class": "whole",
+      "resume": true,
+      "cors": false,
+      "mb_s": 0.45,
+      "dead": false
+    },
+    {
+      "host": "https://ghproxy.felicity.land/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 0.43,
+      "dead": false
+    },
+    {
+      "host": "https://ghproxy.monkeyray.net/",
+      "class": "range",
+      "resume": true,
+      "cors": true,
+      "mb_s": 0.23,
+      "dead": false
+    },
+    {
+      "host": "https://github.ednovas.xyz/",
+      "class": "range",
+      "resume": true,
+      "cors": false,
+      "mb_s": 0.2,
+      "dead": false
+    },
+    {
+      "host": "https://ghproxy.net/",
+      "class": "range",
+      "resume": true,
+      "cors": false,
+      "mb_s": 0.07,
+      "dead": false
+    },
+    {
+      "host": "https://git.yylx.win/",
+      "class": "range",
+      "resume": false,
+      "cors": false,
+      "mb_s": 0.0,
+      "dead": true
+    }
+  ]
+}
