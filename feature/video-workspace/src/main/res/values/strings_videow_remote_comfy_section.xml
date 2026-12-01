@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Remote ComfyUI action surface (Simplified Chinese, the default resource set).
+
+  Covers the whole copy owned by RemoteComfySection.kt: the section title and its explanation, the
+  endpoint and API-key field labels, every remote-state status line, the two verbs and their spoken
+  names.
+
+  Every runtime value (the failed-state code and detail, the targeted-cancel capability word) is a
+  positional argument, so the sentence structure stays translatable while the value is passed
+  through verbatim. The English set in values-en carries the same names and the same positional
+  placeholders.
+
+  Not covered here: the probe/execution results and remote error details produced by
+  VideoWorkspaceViewModel.kt and the video contract, which arrive as the arguments above; this file
+  never re-formats them. "ComfyUI" and "API Key" are product terms and are not translated.
+-->
+<resources>
+
+    <!-- Section title. -->
+    <string name="remote_comfy_section_title">远程 ComfyUI（显式选择）</string>
+
+    <!-- Section explanation: only imported API-format revisions, no automatic local-to-remote fallback, the key is never persisted. -->
+    <string name="remote_comfy_section_description">只提交已导入的 ComfyUI API-format 修订；本地失败不会自动切到远端。API Key 不写入数据库、日志或分享文件。</string>
+
+    <!-- Endpoint field label; the example address shows the expected shape. -->
+    <string name="remote_comfy_section_endpoint_label">Endpoint（例如 http://192.168.1.10:8188）</string>
+
+    <!-- API-key field label: optional, kept in this composition's memory only. -->
+    <string name="remote_comfy_section_api_key_label">API Key（可选，仅本次会话）</string>
+
+    <!-- Idle status: nothing probed yet, and the port itself is not wired. -->
+    <string name="remote_comfy_section_status_idle">未连接</string>
+    <string name="remote_comfy_section_status_unwired">远端端口未装配</string>
+
+    <!-- Probing status. -->
+    <string name="remote_comfy_section_status_probing">正在探测…</string>
+
+    <!-- Ready status: the capability word below is a positional argument. -->
+    <string name="remote_comfy_section_status_ready">已连接；targeted cancel=%1$s</string>
+
+    <!-- Targeted-cancel capability word, available and unavailable variants. -->
+    <string name="remote_comfy_section_targeted_cancel_available">可用</string>
+    <string name="remote_comfy_section_targeted_cancel_unavailable">不可用（仅能停止本机等待）</string>
+
+    <!-- Authentication failure status, HTTP 401/403. -->
+    <string name="remote_comfy_section_status_auth_failed">认证失败（401/403）</string>
+
+    <!-- Generic failure status: the owner-reported code and its verbatim detail are arguments. -->
+    <string name="remote_comfy_section_status_failed">失败：%1$s %2$s</string>
+
+    <!-- Probe action: visible label and spoken name. -->
+    <string name="remote_comfy_section_probe">测试连接</string>
+    <string name="remote_comfy_section_probe_a11y">测试连接远端 ComfyUI</string>
+
+    <!-- Submit action: visible label and spoken name. -->
+    <string name="remote_comfy_section_submit">提交到远端</string>
+    <string name="remote_comfy_section_submit_a11y">提交任务到远端 ComfyUI</string>
+
+</resources>

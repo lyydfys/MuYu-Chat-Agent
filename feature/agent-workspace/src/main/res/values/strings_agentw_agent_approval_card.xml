@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> inline approval entry in the conversation (Simplified Chinese, the default
+  resource set).
+
+  Covers the whole surface owned by AgentApprovalCard.kt: the eyebrow title, the source line, the
+  three bounded target lines (read, write, network), the bound-identity line together with its
+  missing-identity fallback, the standing note for a runner that sent no structured detail, and the
+  single action that opens the one-shot sheet.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here: the
+  test tag, the small/label typography, and every tool, action, principal and target string that the
+  runner supplies. Those runner strings are data, not UI copy, so they stay interpolated into the
+  templates below instead of appearing as entries of their own.
+-->
+<resources>
+
+    <!-- Eyebrow title of the inline card and the action that opens the one-shot sheet. -->
+    <string name="agent_approval_card_request_title">工具授权请求</string>
+    <string name="agent_approval_card_action_view_approval">查看审批</string>
+
+    <!-- Source line: the runner-declared origin of the request. -->
+    <string name="agent_approval_card_source">来源：%1$s</string>
+
+    <!-- Bounded target lines, one per non-empty group; only the first target of each is shown. -->
+    <string name="agent_approval_card_read_target">读取：%1$s</string>
+    <string name="agent_approval_card_write_target">写入：%1$s</string>
+    <string name="agent_approval_card_network_target">网络：%1$s</string>
+
+    <!-- Bound identity line: the short approval id and the principal, with its fallback. -->
+    <string name="agent_approval_card_binding">绑定 %1$s · %2$s</string>
+    <string name="agent_approval_card_principal_missing">身份未提供</string>
+
+    <!-- Standing note shown when the runner sent no structured tool/target detail. -->
+    <string name="agent_approval_card_no_structured_details">运行器未提供工具与目标详情。</string>
+
+</resources>

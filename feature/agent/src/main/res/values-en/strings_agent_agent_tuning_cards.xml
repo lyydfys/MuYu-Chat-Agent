@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for AgentTuningCards.kt: the smart debug card, the current model
+  checkup card, the runtime profile and tuning job card, the recommended
+  parameters card, the candidate row card and the risk badge.
+
+  Mirrors values/strings_agent_agent_tuning_cards.xml one to one: identical
+  names, identical positional placeholders. Keep both files in sync, and keep
+  the placeholder types unchanged so a long argument stays a long argument.
+
+  The candidate UI models are built inside remember{} in AgentScreen.kt, so they
+  carry raw advisor values only; RecommendationCard and CandidateCard format the
+  copy in their own composable scopes.
+-->
+<resources>
+
+    <!-- Smart debug card: title (header and badge share it), current model row, role hint -->
+    <string name="agent_tuning_cards_title">Smart debug</string>
+    <string name="agent_tuning_cards_current_model">Current model: %1$s</string>
+    <string name="agent_tuning_cards_model_not_loaded">Not loaded yet</string>
+    <string name="agent_tuning_cards_role_hint">The rule pack runs the real tuning, and the current model explains the results.</string>
+
+    <!-- Smart debug card: debug target section and the four debug entries -->
+    <string name="agent_tuning_cards_debug_target">Debug target</string>
+    <string name="agent_tuning_cards_quick_debug">Quick debug</string>
+    <string name="agent_tuning_cards_standard_debug">Standard debug</string>
+    <string name="agent_tuning_cards_deep_debug">Deep debug</string>
+    <string name="agent_tuning_cards_power_debug">Battery saver debug</string>
+
+    <!-- Two labels for the info button: tuning guide without a benchmark, explanation otherwise -->
+    <string name="agent_tuning_cards_info_tuning_guide">Tuning guide</string>
+    <string name="agent_tuning_cards_info_debug_explanation">Debug explanation</string>
+    <string name="agent_tuning_cards_stability_smoke">Stability self-check</string>
+
+    <!-- Current model checkup card: title, not loaded placeholder and hint -->
+    <string name="agent_tuning_cards_report_title">Current model checkup</string>
+    <string name="agent_tuning_cards_report_model_not_loaded">No model loaded yet</string>
+    <string name="agent_tuning_cards_report_hint">A short benchmark runs automatically once a model loads; you can also re-run it manually.</string>
+
+    <!-- Runtime profile and tuning job card: title and the three independent states -->
+    <string name="agent_tuning_cards_profile_title">Runtime profile and tuning jobs</string>
+    <string name="agent_tuning_cards_profile_description">Profile, engine and job are three independent states; recreating the Activity only re-queries the same job and never mistakes a candidate for a failure.</string>
+
+    <!-- The three status row labels and the two missing value placeholders -->
+    <string name="agent_tuning_cards_profile_label_current">Current profile</string>
+    <string name="agent_tuning_cards_profile_not_established">Not established</string>
+    <string name="agent_tuning_cards_profile_label_record_verification">Record / verification</string>
+    <string name="agent_tuning_cards_profile_label_engine_job">Engine / job</string>
+    <string name="agent_tuning_cards_pending_label">Pending candidate</string>
+    <string name="agent_tuning_cards_pending_staged">Staged</string>
+    <string name="agent_tuning_cards_rollback_label">Rollback target</string>
+    <string name="agent_tuning_cards_rollback_previous_stable">Previous stable profile</string>
+
+    <!-- Reload notice -->
+    <string name="agent_tuning_cards_reload_required">The model execution parameters changed, so the candidate must be applied and the model reloaded. Assistant or session generation parameters never trigger a reload.</string>
+
+    <!-- Three granularities for the remaining time: hours and minutes, minutes and seconds, seconds -->
+    <string name="agent_tuning_cards_eta_remaining_hours_minutes">About %1$d h %2$d min remaining</string>
+    <string name="agent_tuning_cards_eta_remaining_minutes_seconds">About %1$d min %2$d s remaining</string>
+    <string name="agent_tuning_cards_eta_remaining_seconds">About %1$d s remaining</string>
+
+    <!-- Candidate progress: completed out of total, and passed against rejected -->
+    <string name="agent_tuning_cards_candidates_progress">Candidate %1$d/%2$d</string>
+    <string name="agent_tuning_cards_candidates_passed_rejected">Passed %1$d · Rejected %2$d</string>
+
+    <!-- Tuning mode choice and the auto apply switch -->
+    <string name="agent_tuning_cards_tuning_mode">Tuning mode</string>
+    <string name="agent_tuning_cards_auto_apply_title">Apply automatically when passed</string>
+    <string name="agent_tuning_cards_auto_apply_hint">Off by default; while it is off, a passing candidate is staged first and you apply it by tapping “Apply and reload”.</string>
+
+    <!-- Job control buttons: start, pause, resume, cancel (cancelling is the in flight state) -->
+    <string name="agent_tuning_cards_start_tuning">Start tuning</string>
+    <string name="agent_tuning_cards_pause">Pause</string>
+    <string name="agent_tuning_cards_resume">Resume</string>
+    <string name="agent_tuning_cards_cancel_canceling">Cancelling</string>
+    <string name="agent_tuning_cards_cancel_job">Cancel job</string>
+
+    <!-- The four candidate and rollback actions, plus the footer query entry -->
+    <string name="agent_tuning_cards_apply_and_reload">Apply and reload</string>
+    <string name="agent_tuning_cards_discard_changes">Discard changes</string>
+    <string name="agent_tuning_cards_rollback_stable">Roll back to stable profile</string>
+    <string name="agent_tuning_cards_query_job_state">Query job state</string>
+
+    <!-- Footer copy: control plane wired and not wired yet -->
+    <string name="agent_tuning_cards_footer_controls_connected">While the model is busy you can still query or cancel the job; operations that change the model lifecycle wait for a safe boundary.</string>
+    <string name="agent_tuning_cards_footer_controls_missing">The job control plane is not wired yet; the state fields and action entry points are kept, and the page layout needs no change once it is.</string>
+
+    <!-- Recommended parameters card: title and apply button -->
+    <string name="agent_tuning_cards_recommendation_title">Recommended parameters</string>
+    <string name="agent_tuning_cards_apply_params">Apply parameters</string>
+
+    <!-- Risk badge: label composition format and the five risk names -->
+    <string name="agent_tuning_cards_risk_badge">Risk %1$s</string>
+    <string name="agent_tuning_cards_risk_low">Low</string>
+    <string name="agent_tuning_cards_risk_medium">Medium</string>
+    <string name="agent_tuning_cards_risk_high">High</string>
+    <string name="agent_tuning_cards_risk_blocked">Blocked</string>
+    <string name="agent_tuning_cards_risk_unknown">Unknown</string>
+
+    <!-- Recommended parameters card: the three parameter tags -->
+    <string name="agent_tuning_cards_recommendation_context">Context %1$d</string>
+    <string name="agent_tuning_cards_recommendation_threads">Threads %1$d</string>
+    <string name="agent_tuning_cards_recommendation_reply">Reply %1$d</string>
+
+    <!-- Candidate row (CandidateCard): title placeholder, source names, match count, expectation line -->
+    <string name="agent_tuning_cards_candidate_title">Candidate model</string>
+    <string name="agent_tuning_cards_candidate_source_local">On device</string>
+    <string name="agent_tuning_cards_candidate_source_modelscope">ModelScope</string>
+    <string name="agent_tuning_cards_candidate_source_unknown">Unknown source</string>
+    <string name="agent_tuning_cards_candidate_quant_unknown">unknown quant</string>
+    <string name="agent_tuning_cards_candidate_match">Match %1$d</string>
+    <string name="agent_tuning_cards_candidate_expectation">Expected %1$s · %2$s</string>
+
+</resources>

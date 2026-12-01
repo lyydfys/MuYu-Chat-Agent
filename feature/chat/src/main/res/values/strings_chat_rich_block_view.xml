@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RichBlockView.kt 的界面文案（简体中文，默认资源集）。
+
+  只覆盖安全富文本块渲染外壳自己产出的字面量：截断提示、分区展开/收起的无障碍标签、
+  未知块的小字标题、空原文兜底，以及展开/收起原始文本的无障碍标签。
+  英文集在 values-en/strings_chat_rich_block_view.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：分区标题 block.title、键值对的 key/value、表格单元格、未知块的 tagName
+  与 rawText 全部来自 RichBlockSanitizer 产出的数据模型，不是本文件的字面量，因此不做资源化。
+  本文件没有把中文当分支判据的写法，无需 i18n-exempt。
+  KDoc 与行内注释里的中文按抽取规则保持原样。
+
+  句子里的变量用位置占位符（%1$s），因为英文语序可能不同。
+-->
+<resources>
+
+    <!-- 截断提示：内容超长被截断时追加的一行小字 -->
+    <string name="rich_block_view_truncated">内容过长，已截断显示</string>
+
+    <!-- 分区头：无障碍点击标签，%1$s = 分区标题 -->
+    <string name="rich_block_view_collapse_section">收起%1$s</string>
+    <string name="rich_block_view_expand_section">展开%1$s</string>
+
+    <!-- 未知块：无障碍点击标签（不带块名，块名已在正文小字里） -->
+    <string name="rich_block_view_collapse_raw">收起原始文本</string>
+    <string name="rich_block_view_expand_raw">展开原始文本</string>
+
+    <!-- 未知块标题，%1$s = 原始标签名 -->
+    <string name="rich_block_view_unknown_block">未识别块 · %1$s</string>
+
+    <!-- 未知块展开后原文为空时的占位 -->
+    <string name="rich_block_view_empty_placeholder">（空）</string>
+
+</resources>

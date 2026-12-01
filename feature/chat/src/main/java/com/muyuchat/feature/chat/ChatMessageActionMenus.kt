@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIconPlate
@@ -25,6 +26,7 @@ import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaPlateSize
 import com.muyuchat.core.designsystem.rememberMcaHaptics
+import com.muyuchat.feature.chat.R
 
 /**
  * The overflow menu on a user message.
@@ -46,9 +48,16 @@ internal fun UserMessageActionMenu(
     val haptics = rememberMcaHaptics()
     val interaction = remember { MutableInteractionSource() }
     val editEnabled = !readOnly && canEdit
+    val moreActionsLabel = stringResource(R.string.chat_message_action_menus_more_actions)
+    val editResendLabel = stringResource(R.string.chat_message_action_menus_edit_resend)
+    val editResendReadOnlyLabel =
+        stringResource(R.string.chat_message_action_menus_edit_resend_read_only)
+    val editResendUnavailableLabel =
+        stringResource(R.string.chat_message_action_menus_edit_resend_unavailable)
+    val quoteReplyLabel = stringResource(R.string.chat_message_action_menus_quote_reply)
     Box(modifier = modifier) {
         McaIconButton(
-            contentDescription = "更多消息操作",
+            contentDescription = moreActionsLabel,
             onClick = {
                 haptics.tick()
                 menuOpen = true
@@ -57,17 +66,18 @@ internal fun UserMessageActionMenu(
             glyphSize = McaPlateSize.Medium,
             hapticsEnabled = false
         ) {
+            val accent = mcaChatAccent()
             McaIconPlate(
                 size = 32.dp,
                 selected = menuOpen,
-                accent = McaPrimaryBlue,
+                accent = accent,
             ) {
                 Icon(
                     imageVector = McaIcons.MoreVert,
                     contentDescription = null,
                     modifier = Modifier.size(McaIconSize.S),
                     tint = if (menuOpen) {
-                        McaPrimaryBlue
+                        accent
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                     }
@@ -88,9 +98,9 @@ internal fun UserMessageActionMenu(
                 text = {
                     Text(
                         when {
-                            readOnly -> "编辑并重发（只读）"
-                            !canEdit -> "编辑并重发（生成中不可用）"
-                            else -> "编辑并重发"
+                            readOnly -> editResendReadOnlyLabel
+                            !canEdit -> editResendUnavailableLabel
+                            else -> editResendLabel
                         }
                     )
                 },
@@ -102,7 +112,7 @@ internal fun UserMessageActionMenu(
                 }
             )
             DropdownMenuItem(
-                text = { Text("引用回复") },
+                text = { Text(quoteReplyLabel) },
                 leadingIcon = { Icon(McaIcons.ChatBubbleOutline, contentDescription = null) },
                 enabled = !readOnly,
                 onClick = {

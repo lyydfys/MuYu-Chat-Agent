@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> task-package UI pieces shared by the detail screen (Simplified Chinese, the
+  default resource set).
+
+  Covers the four pieces that only AgentPackageUi.kt renders: the operation status banner (its
+  three progress lines plus the fallback error line used when the operation carries no message),
+  the two semantics state descriptions of the overflow check-mark row, and the delete-task
+  confirmation dialog (title, body, the busy line and the two buttons).
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a label can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the 48dp minimum touch-target height, the menu labels passed in by callers, and the operation
+  message that the repository already localizes before it reaches this banner. No entry of this
+  file carries a positional placeholder, because no label of these pieces is built from a count or
+  a user value.
+-->
+<resources>
+
+    <!-- Operation status banner: one progress line per running package operation. -->
+    <string name="agent_package_ui_status_exporting">正在导出任务包…</string>
+    <string name="agent_package_ui_status_importing">正在校验并导入任务包…</string>
+    <string name="agent_package_ui_status_deleting">正在停止运行并删除任务…</string>
+
+    <!-- Fallback error line, shown only when a failed operation carries no message of its own. -->
+    <string name="agent_package_ui_status_failed">任务包操作失败。</string>
+
+    <!-- Overflow check-mark row: the announced state of the filter toggle. -->
+    <string name="agent_package_ui_toggle_state_on">已开启</string>
+    <string name="agent_package_ui_toggle_state_off">已关闭</string>
+
+    <!-- Delete-task confirmation: heading, irreversible-action body, busy line and the two buttons. -->
+    <string name="agent_package_ui_delete_dialog_title">删除任务？</string>
+    <string name="agent_package_ui_delete_dialog_body">如果任务仍在运行，会先停止当前运行并等待停止完成，然后删除任务与工作区。已提交的产物会按删除策略清理；此操作不可撤销。</string>
+    <string name="agent_package_ui_delete_dialog_busy">正在删除…</string>
+    <string name="agent_package_ui_delete_dialog_cancel">取消</string>
+    <string name="agent_package_ui_delete_dialog_confirm">删除任务</string>
+
+</resources>

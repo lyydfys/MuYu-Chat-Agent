@@ -136,7 +136,8 @@ class AppearanceControllerTest {
         val cases = listOf(
             emptyMap<String, String>() to AppearanceThemeMode.SYSTEM,
             mapOf(AppearancePreferences.KEY_THEME_MODE to "light") to AppearanceThemeMode.LIGHT,
-            mapOf(AppearancePreferences.KEY_THEME_MODE to "dark") to AppearanceThemeMode.DARK
+            mapOf(AppearancePreferences.KEY_THEME_MODE to "dark") to AppearanceThemeMode.DARK,
+            mapOf(AppearancePreferences.KEY_THEME_MODE to "soft_glass") to AppearanceThemeMode.SOFT_GLASS
         )
 
         cases.forEach { (stored, expected) ->
@@ -181,5 +182,27 @@ class AppearanceControllerTest {
             store.values[AppearancePreferences.KEY_THEME_MODE]
         )
         assertEquals("每一次选择都应被写入一次", taps.size, store.writeCount)
+    }
+
+    @Test
+    fun `选择柔光玻璃后可随时无残留切回原有主题`() {
+        val store = MemoryAppearanceStore()
+        val controller = controller(store)
+        assertEquals(AppearanceThemeMode.SYSTEM, controller.themeMode.value)
+
+        controller.select(AppearanceThemeMode.SOFT_GLASS)
+        assertEquals(AppearanceThemeMode.SOFT_GLASS, controller.themeMode.value)
+        assertEquals("soft_glass", store.values[AppearancePreferences.KEY_THEME_MODE])
+
+        listOf(
+            AppearanceThemeMode.SYSTEM,
+            AppearanceThemeMode.LIGHT,
+            AppearanceThemeMode.DARK
+        ).forEach { classic ->
+            controller.select(classic)
+            assertEquals(classic, controller.themeMode.value)
+            assertEquals(classic.wireName, store.values[AppearancePreferences.KEY_THEME_MODE])
+            assertEquals(classic, controller(store).themeMode.value)
+        }
     }
 }

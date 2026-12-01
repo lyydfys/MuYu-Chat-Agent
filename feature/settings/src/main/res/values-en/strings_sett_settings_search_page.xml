@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings search page (English).
+
+  Same names as values/strings_sett_settings_search_page.xml, one entry for one entry, with the same
+  placeholder sets. The Chinese file is the default; Android falls back to it silently when a name is
+  missing here, which is exactly the half-translated state this file exists to prevent.
+
+  Translation notes:
+  - The page heading and the dashboard field placeholder are deliberately one string, "Search
+    settings", so the two entry points cannot drift apart.
+  - The field hint names three real settings areas (model, cache, appearance) because a reader has to
+    recognise their own menu names, so the examples are translated rather than transliterated.
+  - The blank-query and no-match states are kept as full sentences: each is read as one line, not as
+    a label plus a suffix.
+-->
+<resources>
+
+    <string name="settings_search_page_title">Search settings</string>
+
+    <!-- Interpolated: %1$s is the page title above. -->
+    <string name="settings_search_page_open_label">Open %1$s</string>
+
+    <string name="settings_search_page_field_hint">Type a keyword, such as model, cache or appearance</string>
+    <string name="settings_search_page_blank_hint">Type a keyword to search the settings.</string>
+    <string name="settings_search_page_no_match_hint">No matching settings found. Try a different keyword.</string>
+
+</resources>

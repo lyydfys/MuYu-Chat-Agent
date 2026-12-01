@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt tag assist panel (values-en).
+
+  Covers the five state hints (loading, turned off, missing dictionary,
+  searching, no match) plus the accessibility labels of the six buttons in
+  the tag tool row. Names and count match
+  values/strings_chat_image_prompt_tag_assist_panel.xml one to one, and no
+  entry here is a verbatim copy of its Chinese default.
+
+  This group has no variable sentences, so no positional placeholders appear.
+  The "0.1" step is a fixed value in the code (it must stay in sync with the
+  plus or minus 0.1 passed to adjustImagePromptActiveTagWeight), so it is kept
+  as literal text in both locales.
+
+  Not localised: the technical token "embedding" on suggestion rows (identical
+  in both languages, left inline in the source), the match kind labels and the
+  popularity counter (they live in ImagePromptTagPreferencesAndLabels.kt, out
+  of scope here). The branch that decides "Chinese search" by scanning for Han
+  code points is a criterion rather than copy, and is marked i18n-exempt in
+  the source.
+-->
+<resources>
+
+    <!-- State hints -->
+    <string name="image_prompt_tag_assist_panel_loading_tag_dictionary">Loading the tag dictionary…</string>
+    <string name="image_prompt_tag_assist_panel_autocomplete_disabled_title">Tag suggestions are turned off</string>
+    <string name="image_prompt_tag_assist_panel_settings">Settings</string>
+    <string name="image_prompt_tag_assist_panel_han_search_needs_both_dictionaries_title">Chinese search needs the main tag dictionary and the translation dictionary</string>
+    <string name="image_prompt_tag_assist_panel_manage_dictionaries">Manage dictionaries</string>
+    <string name="image_prompt_tag_assist_panel_han_search_needs_translation_dictionary_title">Chinese search needs the translation dictionary, tap to import it</string>
+    <string name="image_prompt_tag_assist_panel_import_translation_dictionary">Import translation dictionary</string>
+    <string name="image_prompt_tag_assist_panel_import_dictionary_title">Import a tag dictionary to see suggestions</string>
+    <string name="image_prompt_tag_assist_panel_import_dictionary">Import dictionary</string>
+    <string name="image_prompt_tag_assist_panel_searching_tags">Searching tags…</string>
+    <string name="image_prompt_tag_assist_panel_no_matching_tags">No matching tags</string>
+
+    <!-- Embedding state on suggestion rows -->
+    <string name="image_prompt_tag_assist_panel_embedding_selected">Embedding selected</string>
+
+    <!-- Accessibility labels of the tag tool row buttons -->
+    <string name="image_prompt_tag_assist_panel_increase_weight">Increase tag weight by 0.1</string>
+    <string name="image_prompt_tag_assist_panel_decrease_weight">Decrease tag weight by 0.1</string>
+    <string name="image_prompt_tag_assist_panel_clear_current_tag">Clear the current tag</string>
+    <string name="image_prompt_tag_assist_panel_undo_edit">Undo the prompt edit</string>
+    <string name="image_prompt_tag_assist_panel_redo_edit">Redo the prompt edit</string>
+    <string name="image_prompt_tag_assist_panel_dismiss_suggestion">Dismiss these tag suggestions</string>
+
+</resources>

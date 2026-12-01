@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the assistant message block in ChatBubbleMessageBlocks.kt (English).
+
+   Same names as values/strings_chat_chat_bubble_message_blocks.xml, one entry for one entry,
+   same placeholder set (none of these entries take arguments), so both files must be changed
+   together.
+
+   Translation notes, keyed by resource name:
+   - back_to_preview: "Back to preview". Shown while the raw text is on screen, so it is the
+     action that returns to the rendered view, not a description of the current state.
+   - view_source: "View source". Shown while the rendered view is on screen. Kept as "View
+     source" rather than "View raw text" because the two panes are labelled preview/source in
+     this feature and the pair must read as a toggle.
+   - html_only_undisplayable: "This message contains only HTML that cannot be displayed". Empty
+     state for a message whose block parse produced nothing renderable.
+   - context_sources: "Context sources". Opens the context assembly trace dialog.
+   - unpin_context / pin_context: "Unpin from context" / "Pin to context". Accessibility
+     descriptions on a toggle icon button; the verb describes what the tap will do, matching the
+     Chinese which likewise switches between 取消固定 and 固定.
+   - quote_reply: "Quote reply". Accessibility description on the reply-with-quote icon button.
+-->
+<resources>
+
+    <!-- Toggle button of the rich block / HTML preview: shown while the source text is on screen -->
+    <string name="chat_bubble_message_blocks_back_to_preview">Back to preview</string>
+
+    <!-- Toggle button of the rich block / HTML preview: shown while the preview is on screen -->
+    <string name="chat_bubble_message_blocks_view_source">View source</string>
+
+    <!-- Empty state when the block parse produced nothing displayable -->
+    <string name="chat_bubble_message_blocks_html_only_undisplayable">This message contains only HTML that cannot be displayed</string>
+
+    <!-- Entry button for the context assembly trace dialog -->
+    <string name="chat_bubble_message_blocks_context_sources">Context sources</string>
+
+    <!-- Accessibility description while pinned; the action unpins -->
+    <string name="chat_bubble_message_blocks_unpin_context">Unpin from context</string>
+
+    <!-- Accessibility description while not pinned; the action pins -->
+    <string name="chat_bubble_message_blocks_pin_context">Pin to context</string>
+
+    <!-- Accessibility description of the reply-with-quote icon button -->
+    <string name="chat_bubble_message_blocks_quote_reply">Quote reply</string>
+
+</resources>

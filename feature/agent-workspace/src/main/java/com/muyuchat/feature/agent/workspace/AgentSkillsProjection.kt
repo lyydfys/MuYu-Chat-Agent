@@ -38,6 +38,10 @@ data class AgentSkillsUiState(
     val busy: AgentSkillOperationKind? = null,
     val error: AgentSkillAdminErrorUi? = null,
     val notice: String? = null,
+    /** [notice] 的稳定码；有它时渲染层按码翻译。 */
+    val noticeCode: String? = null,
+    /** 码附带的动态值（如 Skill/服务器名）。 */
+    val noticeArg: String? = null,
     val uninstallConfirmation: AgentSkillUninstallConfirmationUi? = null
 ) {
     val enabledCount: Int get() = items.count { it.enabled }
@@ -61,6 +65,10 @@ internal data class AgentSkillsProjectionInput(
     val busy: AgentSkillOperationKind? = null,
     val error: AgentSkillAdminErrorUi? = null,
     val notice: String? = null,
+    /** [notice] 的稳定码；有它时渲染层按码翻译。 */
+    val noticeCode: String? = null,
+    /** 码附带的动态值（如 Skill/服务器名）。 */
+    val noticeArg: String? = null,
     val uninstallConfirmation: AgentSkillUninstallConfirmationUi? = null
 )
 
@@ -72,6 +80,8 @@ internal fun projectSkillsState(input: AgentSkillsProjectionInput): AgentSkillsU
         busy = input.busy,
         error = input.error,
         notice = input.notice,
+        noticeCode = input.noticeCode,
+        noticeArg = input.noticeArg,
         uninstallConfirmation = input.uninstallConfirmation
     )
 

@@ -116,14 +116,14 @@ class McaThemeColorContractTest {
     }
 
     @Test
-    fun `dark surface containers use the existing neutral steps`() {
-        assertEquals(Color(0xFF303134), dark.surfaceBright)
+    fun `dark surface containers use the authorized four-step neutral ladder`() {
+        assertEquals(Color(0xFF34363A), dark.surfaceBright)
         assertEquals(Color(0xFF121212), dark.surfaceDim)
-        assertEquals(Color(0xFF303134), dark.surfaceContainer)
-        assertEquals(Color(0xFF202124), dark.surfaceContainerLow)
+        assertEquals(Color(0xFF26282B), dark.surfaceContainer)
+        assertEquals(Color(0xFF1B1C1F), dark.surfaceContainerLow)
         assertEquals(Color(0xFF121212), dark.surfaceContainerLowest)
-        assertEquals(Color(0xFF303134), dark.surfaceContainerHigh)
-        assertEquals(Color(0xFF303134), dark.surfaceContainerHighest)
+        assertEquals(Color(0xFF2D2F33), dark.surfaceContainerHigh)
+        assertEquals(Color(0xFF34363A), dark.surfaceContainerHighest)
     }
 
     @Test

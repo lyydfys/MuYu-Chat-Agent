@@ -1,6 +1,7 @@
 package com.muyuchat.feature.agent.workspace.ui
 
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,17 +50,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.mcaEnterReveal
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.feature.agent.workspace.AgentStatusTone
 import com.muyuchat.feature.agent.workspace.AgentTaskDetailUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
@@ -67,15 +73,17 @@ import com.muyuchat.feature.agent.workspace.AgentWorkspaceCommandKind
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceStatus
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
 import com.muyuchat.feature.agent.workspace.MAX_EVENTS
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.feature.agent.workspace.statusTone
 import com.muyuchat.feature.agent.workspace.taskDisplayTitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.pluralStringResource
 
-private enum class AgentDetailTab(val label: String) {
-    CONVERSATION("对话"),
-    TRAJECTORY("轨迹")
+private enum class AgentDetailTab(@param:StringRes val labelRes: Int) {
+    CONVERSATION(R.string.agent_task_detail_screen_tab_conversation),
+    TRAJECTORY(R.string.agent_task_detail_screen_tab_trajectory)
 }
 
 
@@ -117,48 +125,60 @@ internal fun AgentTaskDetailScreen(
             .collect { actions.onDetailScrollAnchor(it) }
     }
     val showJumpToLatest by remember { derivedStateOf { listState.canScrollForward } }
+    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .testTag("agent.detail")
-    ) {
-        DetailTopBar(
-            detail = detail,
-            state = state,
-            actions = actions,
-            menuOpen = packageMenuOpen,
-            onOpenMenu = { packageMenuOpen = true },
-            onDismissMenu = { packageMenuOpen = false }
-        )
-        DetailTabs(selected = selectedTab, onSelect = { selectedTab = it })
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (selectedTab == AgentDetailTab.CONVERSATION) {
-                    conversationItems(state = state, detail = detail, actions = actions)
-                } else {
-                    trajectoryItems(state = state, detail = detail, actions = actions)
-                }
-            }
-            if (showJumpToLatest) {
-                JumpToLatestPill(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
-                    onClick = {
-                        coroutineScope.launch {
-                            val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                            listState.animateScrollToItem(target)
-                        }
+    McaSoftGlassPageScope {
+        val softGlass = LocalMcaSoftGlassTheme.current
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .then(
+                    if (softGlass) {
+                        Modifier.mcaSoftGlassPageCanvas()
+                    } else {
+                        Modifier.background(MaterialTheme.colorScheme.surface)
                     }
                 )
+                .testTag("agent.detail")
+        ) {
+            DetailTopBar(
+                detail = detail,
+                state = state,
+                actions = actions,
+                menuOpen = packageMenuOpen,
+                onOpenMenu = { packageMenuOpen = true },
+                onDismissMenu = { packageMenuOpen = false }
+            )
+            DetailTabs(selected = selectedTab, onSelect = { selectedTab = it })
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (selectedTab == AgentDetailTab.CONVERSATION) {
+                        conversationItems(state = state, detail = detail, actions = actions)
+                    } else {
+                        trajectoryItems(state = state, detail = detail, actions = actions)
+                    }
+                }
+                if (showJumpToLatest) {
+                    JumpToLatestPill(
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        onClick = {
+                            coroutineScope.launch {
+                                val target = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                                listState.animateScrollToItem(target)
+                            }
+                        }
+                    )
+                }
             }
+            AgentDetailComposer(state = state, actions = actions, detail = detail)
         }
-        AgentDetailComposer(state = state, actions = actions, detail = detail)
     }
 }
 
@@ -173,16 +193,25 @@ private fun DetailTopBar(
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val backDescription = stringResource(R.string.agent_task_detail_screen_action_back)
+    val fallbackTaskTitle = stringResource(R.string.agent_task_detail_screen_title_fallback_task)
+    val taskMenuDescription = stringResource(R.string.agent_task_detail_screen_action_task_menu)
+    val exportPackageLabel = stringResource(R.string.agent_task_detail_screen_action_export_package)
+    val saveToDownloadsLabel =
+        stringResource(R.string.agent_task_detail_screen_action_save_to_downloads)
+    val stopTaskLabel = stringResource(R.string.agent_task_detail_screen_action_stop_task)
+    val deleteTaskLabel = stringResource(R.string.agent_task_detail_screen_action_delete_task)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (softGlass) Color.Transparent else MaterialTheme.colorScheme.surface)
             .heightIn(min = 56.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         McaIconButton(
-            contentDescription = "返回工作区",
+            contentDescription = backDescription,
             onClick = actions.onBackToHome
         ) {
             Icon(McaIcons.Back, contentDescription = null)
@@ -197,7 +226,7 @@ private fun DetailTopBar(
             BrandMark(size = 30.dp)
         }
         Text(
-            text = taskDisplayTitle(detail.goal.ifBlank { "任务" }),
+            text = taskDisplayTitle(detail.goal.ifBlank { fallbackTaskTitle }),
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp, end = 8.dp)
@@ -210,7 +239,7 @@ private fun DetailTopBar(
         )
         Box {
             McaIconButton(
-                contentDescription = "任务操作",
+                contentDescription = taskMenuDescription,
                 enabled = !detail.loading,
                 onClick = onOpenMenu
             ) {
@@ -218,7 +247,7 @@ private fun DetailTopBar(
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = onDismissMenu) {
                 AgentPackageMenuItem(
-                    label = "导出任务包",
+                    label = exportPackageLabel,
                     enabled = !detail.loading && !state.packageState.busy,
                     onClick = {
                         onDismissMenu()
@@ -226,7 +255,7 @@ private fun DetailTopBar(
                     }
                 )
                 AgentPackageMenuItem(
-                    label = "保存到下载目录",
+                    label = saveToDownloadsLabel,
                     enabled = !detail.loading && !state.packageState.busy,
                     onClick = {
                         onDismissMenu()
@@ -235,7 +264,7 @@ private fun DetailTopBar(
                 )
                 if (detail.canStop) {
                     AgentPackageMenuItem(
-                        label = "停止任务",
+                        label = stopTaskLabel,
                         enabled = !detail.stopInFlight,
                         onClick = {
                             onDismissMenu()
@@ -244,7 +273,7 @@ private fun DetailTopBar(
                     )
                 }
                 AgentPackageMenuItem(
-                    label = "删除任务",
+                    label = deleteTaskLabel,
                     enabled = !detail.loading && !state.packageState.busy,
                     destructive = true,
                     onClick = {
@@ -259,7 +288,12 @@ private fun DetailTopBar(
 
 @Composable
 private fun DetailTabs(selected: AgentDetailTab, onSelect: (AgentDetailTab) -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (softGlass) Color.Transparent else MaterialTheme.colorScheme.surface)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -282,6 +316,7 @@ private fun DetailTabs(selected: AgentDetailTab, onSelect: (AgentDetailTab) -> U
 
 @Composable
 private fun DetailTabItem(tab: AgentDetailTab, selected: Boolean, onClick: () -> Unit) {
+    val label = stringResource(tab.labelRes)
     Box(
         modifier = Modifier
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -295,7 +330,7 @@ private fun DetailTabItem(tab: AgentDetailTab, selected: Boolean, onClick: () ->
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = tab.label,
+                text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 color = if (selected) {
@@ -327,7 +362,8 @@ private fun LazyListScope.conversationItems(
 ) {
     systemItems(state = state, actions = actions)
     item("conversation.goal") {
-        UserGoalBubble(detail.goal.ifBlank { "等待任务目标载入…" })
+        val goalPlaceholder = stringResource(R.string.agent_task_detail_screen_goal_placeholder)
+        UserGoalBubble(detail.goal.ifBlank { goalPlaceholder })
     }
     item("conversation.status") {
         ConversationStatusLine(detail)
@@ -352,7 +388,7 @@ private fun LazyListScope.conversationItems(
     if (detail.selfReportedCompletion) {
         item("conversation.selfReportedCompletion") {
             AgentInlineBanner(
-                message = "该任务没有调用任何工具，也没有产物；以下内容由模型自述，未经验证。",
+                message = stringResource(R.string.agent_task_detail_screen_self_reported_completion),
                 modifier = Modifier.testTag("agent.detail.selfReportedCompletion")
             )
         }
@@ -369,7 +405,14 @@ private fun LazyListScope.conversationItems(
         }
         if (detail.artifacts.isNotEmpty()) {
             item("conversation.artifacts.label") {
-                ConversationSectionLabel("产物", "${detail.artifacts.size} 个")
+                ConversationSectionLabel(
+                    title = stringResource(R.string.agent_task_detail_screen_artifacts_section),
+                    trailing = stringResource(
+                        R.plurals.agent_task_detail_screen_artifacts_trailing_p,
+                        detail.artifacts.size,
+                        detail.artifacts.size
+                    )
+                )
             }
             items(detail.artifacts, key = { "conversation-artifact-${it.artifactId}" }) { artifact ->
                 AgentArtifactRow(
@@ -384,7 +427,9 @@ private fun LazyListScope.conversationItems(
     } else {
         if (detail.archived) {
             item("conversation.archived.note") {
-                ConversationMutedLine("这是导入的归档任务，只读；没有可继续执行的对话内容。")
+                ConversationMutedLine(
+                    stringResource(R.string.agent_task_detail_screen_archived_conversation_note)
+                )
             }
         } else {
             activityItems(
@@ -395,7 +440,14 @@ private fun LazyListScope.conversationItems(
             )
             if (detail.artifacts.isNotEmpty()) {
                 item("conversation.artifacts.label") {
-                    ConversationSectionLabel("产物", "${detail.artifacts.size} 个")
+                    ConversationSectionLabel(
+                        title = stringResource(R.string.agent_task_detail_screen_artifacts_section),
+                        trailing = pluralStringResource(
+                            R.plurals.agent_task_detail_screen_artifacts_trailing_p,
+                            detail.artifacts.size,
+                            detail.artifacts.size
+                        )
+                    )
                 }
                 items(detail.artifacts, key = { "conversation-artifact-${it.artifactId}" }) { artifact ->
                     AgentArtifactRow(
@@ -406,7 +458,9 @@ private fun LazyListScope.conversationItems(
             }
             if (detail.status == AgentWorkspaceStatus.SUCCEEDED) {
                 item("conversation.answer.empty") {
-                    ConversationMutedLine("运行已完成，但没有可展示的最终回答。")
+                    ConversationMutedLine(
+                        stringResource(R.string.agent_task_detail_screen_answer_empty_note)
+                    )
                 }
             }
         }
@@ -442,14 +496,19 @@ private fun UserGoalBubble(goal: String) {
 
 @Composable
 private fun ConversationStatusLine(detail: AgentTaskDetailUiState) {
+    val statusPrefixLabel = stringResource(R.string.agent_task_detail_screen_status_prefix)
+    val archivedLabel = stringResource(R.string.agent_task_detail_screen_status_archived)
     val suffix = buildString {
-        if (detail.archived) append(" · 已归档")
-        detail.runLabel?.let { append(" · ").append(it) }
+        if (detail.archived) append(" · ").append(archivedLabel)
+        // 优先用结构化事实拼装（语序随语言），退回投影层的中文串。
+        val runText = detail.runLabelFacts?.let { agentRunLabelText(it, detail.runLabel) }
+            ?: detail.runLabel
+        runText?.let { append(" · ").append(it) }
     }
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "Agent 任务",
+                text = statusPrefixLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -459,7 +518,7 @@ private fun ConversationStatusLine(detail: AgentTaskDetailUiState) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = detail.statusLabel + suffix,
+                text = agentWorkspaceStatusLabel(detail.status, detail.statusLabel, detail.archived) + suffix,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -476,6 +535,11 @@ private fun ConversationStatusLine(detail: AgentTaskDetailUiState) {
 @Composable
 private fun AssistantActionRow(detail: AgentTaskDetailUiState, actions: AgentWorkspaceActions) {
     val answer = detail.finalAnswer ?: return
+    val copyAnswerDescription = stringResource(R.string.agent_task_detail_screen_action_copy_answer)
+    val answerCopiedDescription =
+        stringResource(R.string.agent_task_detail_screen_action_answer_copied)
+    val shareAnswerLabel = stringResource(R.string.agent_task_detail_screen_action_share_answer)
+    val exportPackageLabel = stringResource(R.string.agent_task_detail_screen_action_export_package)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
@@ -490,7 +554,7 @@ private fun AssistantActionRow(detail: AgentTaskDetailUiState, actions: AgentWor
         verticalAlignment = Alignment.CenterVertically
     ) {
         McaIconButton(
-            contentDescription = if (copied) "已复制回答" else "复制回答",
+            contentDescription = if (copied) answerCopiedDescription else copyAnswerDescription,
             onClick = {
                 clipboard.setText(AnnotatedString(answer))
                 copied = true
@@ -502,21 +566,21 @@ private fun AssistantActionRow(detail: AgentTaskDetailUiState, actions: AgentWor
             )
         }
         McaIconButton(
-            contentDescription = "分享回答",
+            contentDescription = shareAnswerLabel,
             onClick = {
                 runCatching {
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, answer)
                     }
-                    context.startActivity(Intent.createChooser(send, "分享回答"))
+                    context.startActivity(Intent.createChooser(send, shareAnswerLabel))
                 }
             }
         ) {
             Icon(McaIcons.Share, contentDescription = null)
         }
         McaIconButton(
-            contentDescription = "导出任务包",
+            contentDescription = exportPackageLabel,
             onClick = { actions.onExportTaskPackage(detail.taskId) }
         ) {
             Icon(McaIcons.Download, contentDescription = null)
@@ -548,21 +612,30 @@ private fun LazyListScope.trajectoryItems(
 
 @Composable
 private fun TrajectoryHeader(detail: AgentTaskDetailUiState) {
+    val archivedNote = stringResource(R.string.agent_task_detail_screen_archived_trajectory_note)
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
-            text = detail.statusLabel,
+            text = agentWorkspaceStatusLabel(detail.status, detail.statusLabel, detail.archived),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
             color = statusAccent(detail.status)
         )
-        detail.statusDetail?.let { text ->
+        // 归档任务的详情是固定说明，翻译由资源提供；其它情况仍是投影层算好的状态详情。
+        val statusDetailText = if (detail.archived) {
+            stringResource(R.string.agent_task_archived_detail)
+        } else {
+            agentStatusDetailText(detail.statusDetailCode, detail.statusDetailUsage, detail.statusDetail)
+        }
+        statusDetailText?.let { text ->
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        detail.runLabel?.let { text ->
+        val runLabelText = detail.runLabelFacts?.let { agentRunLabelText(it, detail.runLabel) }
+            ?: detail.runLabel
+        runLabelText?.let { text ->
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
@@ -572,7 +645,7 @@ private fun TrajectoryHeader(detail: AgentTaskDetailUiState) {
         }
         if (detail.archived) {
             Text(
-                text = "已导入的归档任务；只读，不会继续执行。",
+                text = archivedNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
@@ -589,7 +662,11 @@ private fun LazyListScope.systemItems(
 ) {
     state.notice?.let { message ->
         item("detail.notice") {
-            AgentInlineBanner(message = message, onDismiss = actions.onDismissNotice)
+            // 有通知码时按码翻译；否则显示原文。
+            AgentInlineBanner(
+                message = agentWorkspaceNoticeText(state.noticeCode, message),
+                onDismiss = actions.onDismissNotice
+            )
         }
     }
     state.error?.let { error ->
@@ -615,9 +692,13 @@ private fun LazyListScope.activityItems(
 ) {
     item("$keyPrefix.activity.label") {
         ConversationSectionLabel(
-            title = "执行活动",
+            title = stringResource(R.string.agent_task_detail_screen_activity_section),
             trailing = if (detail.timeline.isNotEmpty()) {
-                "${detail.timeline.size} 组"
+                pluralStringResource(
+                    R.plurals.agent_task_detail_screen_activity_trailing_p,
+                    detail.timeline.size,
+                    detail.timeline.size
+                )
             } else {
                 null
             }
@@ -625,11 +706,11 @@ private fun LazyListScope.activityItems(
     }
     when {
         detail.timelineLoading -> item("$keyPrefix.timeline.loading") {
-            ConversationMutedLine("正在载入执行活动…")
+            ConversationMutedLine(stringResource(R.string.agent_task_detail_screen_activity_loading))
         }
 
         detail.timeline.isEmpty() -> item("$keyPrefix.timeline.empty") {
-            ConversationMutedLine("还没有执行活动。")
+            ConversationMutedLine(stringResource(R.string.agent_task_detail_screen_activity_empty))
         }
 
         else -> items(detail.timeline, key = { "$keyPrefix-timeline-${it.key}" }) { row ->
@@ -642,7 +723,10 @@ private fun LazyListScope.activityItems(
     if (detail.timelineTruncated) {
         item("$keyPrefix.timeline.truncated") {
             ConversationMutedLine(
-                "活动较多，仅显示最近 $MAX_EVENTS 条；完整记录仍保留在任务日志中。"
+                stringResource(
+                    R.string.agent_task_detail_screen_activity_truncated,
+                    MAX_EVENTS
+                )
             )
         }
     }
@@ -656,7 +740,7 @@ private fun LazyListScope.activityItems(
                     onClick = actions.onRetryDetail,
                     modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("重试载入")
+                    Text(stringResource(R.string.agent_task_detail_screen_action_retry_load))
                 }
             }
         }
@@ -698,6 +782,7 @@ private fun ConversationMutedLine(text: String) {
 
 @Composable
 private fun JumpToLatestPill(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val jumpToLatestLabel = stringResource(R.string.agent_task_detail_screen_action_jump_to_latest)
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
@@ -711,7 +796,7 @@ private fun JumpToLatestPill(modifier: Modifier = Modifier, onClick: () -> Unit)
             onClick = onClick,
             modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp)
         ) {
-            Text("回到最新", style = MaterialTheme.typography.labelLarge)
+            Text(jumpToLatestLabel, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

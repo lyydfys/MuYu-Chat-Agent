@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> question card and DSH composer (Simplified Chinese, the default resource set).
+
+  Covers the two surfaces that share AgentQuestionCard.kt: the inline question block rendered above
+  the composer (its title, the free-text hint, and the accessible click label of one option row),
+  and the bottom DSH composer that owns the answer input, the six prompt lines for the composer
+  modes, the toolbar (new-task action, network policy control plus its two menu items and its two
+  accessibility descriptions, and the model-picker fallback label) and the five send/stop action
+  descriptions of the trailing round button.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a label can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the test tags, the icon vectors, and the " · " separator that the archived comment reads as part
+  of its own sentence. No entry of this file carries a positional placeholder, because no label of
+  these two surfaces is built from a count or a user value; the composer placeholders are fixed
+  hints, not templates.
+-->
+<resources>
+
+    <!-- Inline question block: heading, free-text hint and the option row click label. -->
+    <string name="agent_question_card_title">模型需要你的回答</string>
+    <string name="agent_question_card_hint">在下方输入回答并发送。</string>
+    <string name="agent_question_card_option_click_label">选择这个回答</string>
+
+    <!-- Answer composer and the create-task composer: the two text-field placeholders. -->
+    <string name="agent_question_card_placeholder_answer">输入回答…</string>
+    <string name="agent_question_card_placeholder_composer">发消息或创建任务，/ 调用指令，@ 文件或对话</string>
+
+    <!-- Prompt lines shown instead of the text field, one pair for each composer mode. -->
+    <string name="agent_question_card_start_title">发送以开始这个任务</string>
+    <string name="agent_question_card_start_secondary">Agent 会在本地执行目标并写入产物。</string>
+    <string name="agent_question_card_running_title">Agent 正在执行</string>
+    <string name="agent_question_card_approval_title">等待你的授权</string>
+    <string name="agent_question_card_approval_secondary">处理授权后可继续执行。</string>
+    <string name="agent_question_card_archived_title">已归档 · 只读</string>
+    <string name="agent_question_card_archived_secondary">导入的任务不会继续执行；仍可导出或删除。</string>
+    <string name="agent_question_card_loading_title">正在载入任务…</string>
+
+    <!-- Toolbar: new-task button, network policy control, its menu and the model-picker fallback. -->
+    <string name="agent_question_card_action_new_task">新建任务</string>
+    <string name="agent_question_card_network_policy_click_label">联网策略</string>
+    <string name="agent_question_card_network_policy_on_desc">联网策略：允许联网，用于新任务</string>
+    <string name="agent_question_card_network_policy_off_desc">联网策略：仅本地运行</string>
+    <string name="agent_question_card_network_menu_local">仅本地运行</string>
+    <string name="agent_question_card_network_menu_allow">允许联网（用于新任务）</string>
+    <string name="agent_question_card_model_picker_fallback">选择模型</string>
+
+    <!-- Trailing round button: one description per composer mode that shows it. -->
+    <string name="agent_question_card_action_stop">停止任务</string>
+    <string name="agent_question_card_action_view_approval">查看审批</string>
+    <string name="agent_question_card_action_submit_answer">提交回答</string>
+    <string name="agent_question_card_action_continue">继续任务</string>
+    <string name="agent_question_card_action_start">开始任务</string>
+
+</resources>

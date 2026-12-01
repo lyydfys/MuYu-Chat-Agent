@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatScreenDialogs.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖该文件的三个弹窗；第四个 ChatNewConversationPickerDialog 只把参数转发给
+  NewConversationAssistantDialog，没有自有文案，本次不产生条目。
+  1. ChatImageTranslationDraftDialog：生图提示词确认，含原始正负向与两个可编辑字段。
+  2. ChatImageActionDraftDialog：本轮操作确认与云端整理确认。标题、确认、取消三处都随
+     ChatImageActionKind 分支，两个分支各占一条资源，不在代码里拼字符串。
+  3. ChatUltraFixSubmissionDialog：UltraFix 精修的开启确认与两段参数说明。
+
+  英文集在 values-en/strings_chat_chat_screen_dialogs.xml，名字与条数一一对应，两边必须同时增删。
+
+  带变量的两句用位置占位符（%1$d / %2$d），因为英文语序与中文不同：
+  「将以 %1$d×%2$d 分块处理整张图片…」「当前去噪步数 %1$d / 总步数 %2$d…」。
+
+  未抽取的文案：无。该文件里的中文全部位于 @Composable 作用域内，弹窗的 title、text、
+  confirmButton、dismissButton 以及 McaTextField 的 label 都是 @Composable lambda；不存在
+  remember 块、事件回调、Modifier.semantics、默认参数值或非 Composable 纯函数里的字面量。
+  该文件也没有用中文做分支判据的代码，因此没有 i18n-exempt 标记。
+
+  「取消」在两个弹窗的取消动作里语义相同，共用 chat_screen_dialogs_cancel 一条。
+-->
+<resources>
+
+    <!-- ChatImageTranslationDraftDialog -->
+    <string name="chat_screen_dialogs_image_translation_title">确认生图提示词</string>
+    <string name="chat_screen_dialogs_image_translation_original_positive">原始正向</string>
+    <string name="chat_screen_dialogs_image_translation_original_negative">原始负向</string>
+    <string name="chat_screen_dialogs_image_translation_positive_label">使用的正向提示词</string>
+    <string name="chat_screen_dialogs_image_translation_negative_label">使用的负向提示词</string>
+    <string name="chat_screen_dialogs_image_translation_confirm">使用提示词</string>
+
+    <!-- ChatImageActionDraftDialog：AMBIGUOUS 与 CLOUD_TRANSLATION 两个分支 -->
+    <string name="chat_screen_dialogs_image_action_title_ambiguous">确认本轮操作</string>
+    <string name="chat_screen_dialogs_image_action_title_cloud">确认云端整理</string>
+    <string name="chat_screen_dialogs_image_action_source_text_label">原始描述</string>
+    <string name="chat_screen_dialogs_image_action_confirm_ambiguous">生成图片</string>
+    <string name="chat_screen_dialogs_image_action_confirm_cloud">使用云端整理</string>
+    <string name="chat_screen_dialogs_image_action_dismiss_ambiguous">继续聊天</string>
+
+    <!-- ChatUltraFixSubmissionDialog -->
+    <string name="chat_screen_dialogs_ultrafix_title">开始 UltraFix 精修？</string>
+    <!-- %1$d 是分块宽度像素，%2$d 是分块高度像素。 -->
+    <string name="chat_screen_dialogs_ultrafix_size_warning">将以 %1$d×%2$d 分块处理整张图片，通常明显慢于普通生成并会增加设备发热。</string>
+    <!-- %1$d 是当前去噪步数，%2$d 是总步数。 -->
+    <string name="chat_screen_dialogs_ultrafix_steps_warning">当前去噪步数 %1$d / 总步数 %2$d。建议该比例不超过 0.5。</string>
+    <string name="chat_screen_dialogs_ultrafix_confirm">开始精修</string>
+
+    <!-- 取消动作：两个弹窗共用，语义相同 -->
+    <string name="chat_screen_dialogs_cancel">取消</string>
+
+</resources>

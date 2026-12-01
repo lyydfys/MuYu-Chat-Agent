@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image workspace empty state (values-en).
+
+  Names and count match values/strings_chat_image_workspace_empty_state.xml one to
+  one. Covers the empty-state title shown when no image generation model is
+  available, plus the two guidance buttons ("Choose a recommended model" and
+  "Import an existing model").
+
+  No entry here takes a placeholder yet. Any future entry that does must use
+  positional placeholders (%1$d / %2$s) in the same order as the Chinese default.
+
+  Code comments, KDoc and testTags in ImageWorkspaceEmptyState.kt are not
+  user-visible copy and are intentionally not extracted.
+-->
+<resources>
+
+    <!-- Empty-state title -->
+    <string name="image_workspace_empty_state_no_model_title">No image generation model available yet</string>
+
+    <!-- Empty-state guidance buttons -->
+    <string name="image_workspace_empty_state_choose_recommended_model">Choose a recommended model</string>
+    <string name="image_workspace_empty_state_import_existing_model">Import an existing model</string>
+
+</resources>

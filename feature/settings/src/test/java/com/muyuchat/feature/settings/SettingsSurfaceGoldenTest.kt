@@ -353,6 +353,8 @@ class SettingsSurfaceGoldenTest {
             // Backup status provenance channel: it owns no UI copy of its own, but it is a settings
             // module source file, so it stays on the coverage list instead of escaping the guard.
             "feature/settings/src/main/java/com/muyuchat/feature/settings/BackupStatusChannel.kt",
+            // 聊天正文字号/颜色与朗读设置卡片：用户可见文案就在这个文件里，必须进金样扫描面。
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsChatTextAppearanceCard.kt",
             // G5: 传感器/短信/权限按钮搬到「设备与外设」页，文案同样必须在金样保护面内。
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsDeviceScreen.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsSearchScreen.kt",
@@ -373,7 +375,13 @@ class SettingsSurfaceGoldenTest {
             // settings 界面，曾和 About 页一样不在扫描面内。SettingsAboutSurfaceCoverageTest
             // 的全文件覆盖断言要求它必须在这里，否则新增 settings 源文件会再次漏出金样保护。
             "feature/settings/src/main/java/com/muyuchat/feature/settings/AgentApprovalSettings.kt",
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsSupport.kt"
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsSupport.kt",
+            // 离线语音模型卡片：文案全部由宿主传入，本文件没有中文字面量，但仍必须进扫描面，
+            // 否则以后往里加一句话就会绕开金样保护（SettingsAboutSurfaceCoverageTest 守这条）。
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsSpeechModelsCard.kt",
+            // 独立云端语音设置页（SP-CLOUD-SEP）：与卡片同一条规则——文案全部由 :app 传入，
+            // 本文件没有中文字面量，但必须进扫描面，否则未来新增的一句文案会绕开金样保护。
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsCloudSpeechScreen.kt"
         )
 
         // 分区标题与摘要、以及大批页面文案已迁出 Kotlin 字面量，进入中文默认资源。整个

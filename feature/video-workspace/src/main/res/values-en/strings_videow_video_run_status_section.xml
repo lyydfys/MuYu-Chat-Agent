@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video run status section (English).
+
+  Same names and positional placeholders as values/strings_videow_video_run_status_section.xml.
+  Wan2.2 is a model name and stays as-is; the run, stage, resource-state and progress labels that
+  arrive from VideoWorkspacePresentation.kt are values, so only the template around them is
+  translated here.
+-->
+<resources>
+
+    <!-- Section title. -->
+    <string name="video_run_status_section_title">Output preview</string>
+
+    <!-- Unwired state: the local Wan2.2 generation chain is not connected yet. -->
+    <string name="video_run_status_section_unwired">The local Wan2.2 generation chain is not connected yet: you can still edit the workflow draft, and the real run status appears here once execution is wired.</string>
+
+    <!-- Run-history read failure; the port detail is appended verbatim, then the retry row. -->
+    <string name="video_run_status_section_load_failed">Could not read the run history: %1$s</string>
+    <string name="video_run_status_section_reload_a11y">Reload the run history</string>
+    <string name="video_run_status_section_retry">Retry</string>
+
+    <!-- Never-run state. -->
+    <string name="video_run_status_section_empty">No run yet. Tap \"Generate\" to submit a frozen snapshot of the current draft.</string>
+
+    <!-- Spoken card description: state plus stage, then optional progress, then resource state. -->
+    <string name="video_run_status_section_a11y_state_stage">Run state %1$s, stage %2$s</string>
+    <string name="video_run_status_section_a11y_progress_segment">, %1$s</string>
+    <string name="video_run_status_section_a11y_resource_segment">, %1$s</string>
+
+    <!-- Card body: state line, and the stage line with and without a reported progress. -->
+    <string name="video_run_status_section_state">State: %1$s</string>
+    <string name="video_run_status_section_stage">Stage: %1$s</string>
+    <string name="video_run_status_section_stage_with_progress">Stage: %1$s · %2$s</string>
+
+    <!-- Identity of the frozen snapshot the run executes. -->
+    <string name="video_run_status_section_revision_attempt">Revision %1$s · attempt %2$s</string>
+
+    <!-- Owner-reported error code, shown above its verbatim detail. -->
+    <string name="video_run_status_section_error_code">Error code: %1$s</string>
+
+    <!-- Published output pointer: the media id is a runtime value. -->
+    <string name="video_run_status_section_output_published">Output media %1$s is published and can be played from the Library.</string>
+
+    <!-- Cancel action: visible label, spoken name and the run state both controls announce. -->
+    <string name="video_run_status_section_cancel">Cancel run</string>
+    <string name="video_run_status_section_cancel_a11y">Cancel the run</string>
+    <string name="video_run_status_section_state_a11y">Run state %1$s</string>
+
+    <!-- Terminal-state actions: a completed run is run again, anything else is retried. -->
+    <string name="video_run_status_section_restart">Run again</string>
+    <string name="video_run_status_section_restart_task_a11y">Run the task again</string>
+    <string name="video_run_status_section_retry_task_a11y">Retry the task</string>
+
+    <!-- Update stamp of the last owner-reported change. -->
+    <string name="video_run_status_section_updated_at">Updated %1$s</string>
+
+</resources>

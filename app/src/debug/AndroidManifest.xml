@@ -3,6 +3,8 @@
         <package android:name="com.muyuchat.mca.mediateknputest" />
     </queries>
     <application>
+        <activity android:name=".debug.CloudSpeechConfigProbeActivity" android:exported="true" android:theme="@style/Theme.MuYuChatAgent" />
+
         <activity
             android:name=".QwenImage21QnnSmokeActivity"
             android:exported="true"
@@ -21,6 +23,116 @@
             android:name=".debug.MediaTekChainSmokeActivity"
             android:exported="true"
             android:label="MCA MTK Chain Test"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Device-smoke entry points used by tools/device/run-*-smoke.ps1:
+          run-qnn-chat-smoke.ps1, run-qairt-vlm-smoke.ps1 and run-mnn-chat-smoke.ps1 all
+          started by their explicit component name with modelPath extras, then poll their JSON
+          result. Debug-only (never in the product manifest) and no MAIN/LAUNCHER, so they are
+          reachable only through an explicit component.
+        -->
+        <activity
+            android:name=".debug.LocalChatSmokeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.QairtDryRunSmokeActivity"
+            android:exported="true"
+            android:process=":qairt_smoke"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.QairtDryRunWorkerSmokeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.AppearancePreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.TtsProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.AutoReadProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.SherpaSmokeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.SherpaAsrSmokeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Production offline-ASR runtime probe: OfflineAsrRuntime.planForThisPress() +
+          OfflineAsrDecoder.decode() with the official debug asset asr/zh.wav. Debug-only,
+          explicit component only:
+            adb shell am start -n com.muyuchat.mca/.debug.OfflineAsrRuntimeProbeActivity
+        -->
+        <activity
+            android:name=".debug.OfflineAsrRuntimeProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Real-microphone probe: production OfflineVoiceSession records the speaker playback of
+          asr/zh.wav and decodes it. Explicit component only:
+            adb shell am start -n com.muyuchat.mca/.debug.OfflineMicProbeActivity
+        -->
+        <activity
+            android:name=".debug.OfflineMicProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Kokoro TTS probe: loads the injected Kokoro model, synthesizes Chinese to a wav file and
+          plays it. Requires the model injected through run-as. Explicit component only:
+            adb shell am start -n com.muyuchat.mca/.debug.KokoroTtsProbeActivity
+        -->
+        <activity
+            android:name=".debug.KokoroTtsProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.CloudSpeechProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.SpeechModelsPreviewActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          真机下载/续传/进度取证：生产 SpeechModelInstaller + 只对 debug 探针生效的本地地址覆盖
+          （宿主机 HTTP + adb reverse）。生产组装不传覆盖，官方下载地址不变。显式组件启动，
+          url 与 bytes 通过 intent extras 传入（用法见 SpeechDownloadProbeActivity 的 KDoc）。
+        -->
+        <activity
+            android:name=".debug.SpeechDownloadProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          Streaming ASR probes (debug-only, explicit component only):
+            adb shell am start -n com.muyuchat.mca/.debug.StreamingAsrRuntimeProbeActivity
+            adb shell am start -n com.muyuchat.mca/.debug.StreamingMicProbeActivity
+          The first feeds asr/zh.wav in 200 ms chunks through the production OnlineRecognizer
+          config and logs every partial; the second drives the production StreamingVoiceSession
+          through the real microphone (speaker loopback).
+        -->
+        <activity
+            android:name=".debug.StreamingAsrRuntimeProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <activity
+            android:name=".debug.StreamingMicProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          正式设置页的 debug 宿主：应用菜单抽屉在本机 adb 注入下打不开，这个入口把
+          SettingsHubScreen（含正式接线后的「语音模型」卡片）直接挂到 Activity 上取证。
+          没有 MAIN/LAUNCHER，只能按显式组件启动：am start -n com.muyuchat.mca/.debug.SettingsHubDebugActivity
+        -->
+        <activity
+            android:name=".debug.SettingsHubDebugActivity"
+            android:exported="true"
             android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

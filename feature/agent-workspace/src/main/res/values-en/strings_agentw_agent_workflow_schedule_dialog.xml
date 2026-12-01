@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowScheduleDialog.kt copy (English).
+
+  Same names as values/strings_agentw_agent_workflow_schedule_dialog.xml, one entry for one entry.
+
+  Translation notes:
+  - " · " is a typographic separator, not copy; the Kotlin template keeps it in both languages.
+  - The pinned-version line keeps the "v" prefix: the number is a recipe definition version, not an
+    app version.
+  - The zone note repeats the at-most-once wake contract only; it never promises an exact run time.
+  - The saved-schedule summary and the weekday initials are produced by the shared non-composable
+    helpers in AgentWorkflowScheduleContracts.kt, so they are not listed here.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="agent_workflow_schedule_dialog_title">Schedule</string>
+    <string name="agent_workflow_schedule_dialog_title_with_recipe">Schedule · %1$s</string>
+    <string name="agent_workflow_schedule_dialog_last_triggered">Last triggered: %1$s</string>
+    <string name="agent_workflow_schedule_dialog_pinned_version">Pinned to v%1$d; editing the recipe will not upgrade this schedule.</string>
+
+    <!-- Loading and failure states -->
+    <string name="agent_workflow_schedule_dialog_loading">Loading the schedule…</string>
+    <string name="agent_workflow_schedule_dialog_unavailable">The schedule is unavailable right now.</string>
+    <string name="agent_workflow_schedule_dialog_retry">Retry</string>
+
+    <!-- Bottom actions -->
+    <string name="agent_workflow_schedule_dialog_save">Save</string>
+    <string name="agent_workflow_schedule_dialog_saving">Saving…</string>
+    <string name="agent_workflow_schedule_dialog_delete">Delete plan</string>
+    <string name="agent_workflow_schedule_dialog_close">Close</string>
+
+    <!-- Draft form -->
+    <string name="agent_workflow_schedule_dialog_trigger_section">Trigger</string>
+    <string name="agent_workflow_schedule_dialog_kind_interval">Interval</string>
+    <string name="agent_workflow_schedule_dialog_kind_daily">Daily</string>
+    <string name="agent_workflow_schedule_dialog_kind_weekly">Weekly</string>
+    <string name="agent_workflow_schedule_dialog_interval_minutes_label">Interval (minutes)</string>
+    <string name="agent_workflow_schedule_dialog_time_label">Time (HH:mm)</string>
+    <string name="agent_workflow_schedule_dialog_weekdays_section">Weekdays</string>
+    <string name="agent_workflow_schedule_dialog_status_enabled">Status: enabled (tap to disable)</string>
+    <string name="agent_workflow_schedule_dialog_status_disabled">Status: disabled (tap to enable)</string>
+    <string name="agent_workflow_schedule_dialog_zone_note">Time zone %1$s · the system wakes the run, so it may be delayed; at most one run per slot.</string>
+
+</resources>

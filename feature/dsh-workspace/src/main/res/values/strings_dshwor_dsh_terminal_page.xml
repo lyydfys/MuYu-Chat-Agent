@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshTerminalPage.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖原生终端页的标签条、空态、启动失败态、输入框提示、发送/清屏按钮、
+  最多标签数提示与写入失败提示。
+
+  英文资源集在 values-en/strings_dshwor_dsh_terminal_page.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - 扩展键行的键名（Ctrl / Alt / Esc / Tab 等 ASCII 键名）来自 DshTerminalKeys.ROW
+    的 key.label，属于按键标识而不是自然语言，本文件不重复。
+  - 字号按钮 A- / A+、关标签按钮 ×、打开中标签的省略号后缀 … 和空行占位空格
+    都是符号，不是可翻译文案，保持原样。
+  - 标签标题由 DshTerminalTabs.open 的纯函数生成，非 composable 作用域
+    无法调用 stringResource，本文件不接管该文案。
+-->
+<resources>
+
+    <!-- 标签条 -->
+    <string name="dsh_terminal_page_tab_new">新建</string>
+
+    <!-- 空态 -->
+    <string name="dsh_terminal_page_no_tab">没有打开的终端。点「新建」。</string>
+
+    <!-- 启动失败态：%1$s 为失败原因 -->
+    <string name="dsh_terminal_page_start_failed">终端启动失败：%1$s</string>
+    <string name="dsh_terminal_page_reason_unknown">原因未知</string>
+
+    <!-- 输入区 -->
+    <string name="dsh_terminal_page_input_hint">输入（回车执行）</string>
+    <string name="dsh_terminal_page_send">发送</string>
+    <string name="dsh_terminal_page_clear">清屏</string>
+
+    <!-- 写入失败提示；最多标签数提示的 %1$d 为上限值 -->
+    <string name="dsh_terminal_page_write_failed">写入失败</string>
+    <string name="dsh_terminal_page_max_tabs">最多 %1$d 个标签</string>
+
+</resources>

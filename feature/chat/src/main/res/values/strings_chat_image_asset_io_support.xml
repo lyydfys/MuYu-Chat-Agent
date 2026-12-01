@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图像资产 I/O 与展示助手簇的文案（简体中文，默认资源集）。
+  覆盖 ImageAssetIoSupport.kt 里「保存到系统图片库」「读取图片」两条失败路径的异常消息，
+  以及图像资产来源标签（displayLabel）。英文集在 values-en 里，名字和条数一一对应。
+
+  前四条在资源里，是因为它们由 copyImageAssetToGallery / openImageAssetInputStream
+  抛出，最终经 error.message 直接显示在预览浮层的提示条里，属于用户能看到的文案。
+  两个函数本来就持有 Context，所以用 context.getString 取值，不需要 composable 作用域。
+
+  来源标签四条（source_*）在资源里，是因为 ImageSourceDisplay 只负责给出结构化类型
+  （wire 值 `uploaded` / `generated:<runtime>` / `upscaled:<scaler>` 的归一化结果），
+  真正的文案在 ImageSourceDisplay.displayLabel() 里用 stringResource 渲染；该调用点位于
+  ImageAssetPreviewOverlay.kt 的 composable 作用域内，语言切换会随重组更新。
+  这样就不存在"纯函数硬拼中文、英文界面照旧显示中文"的缺口。
+
+  这两组都没有带变量的句子，因此不出现位置占位符。
+
+  未抽取（不是漏，是有意留在源码里）：
+  - 文件名片段「MCA-」、「png / jpg / jpeg / webp」、目录名「Pictures/MCA」、
+    MIME 类型「image/png」等是协议与磁盘标识，不是可翻译文案。
+  - formatElapsed 只产出「%02d:%02d」时间格式，没有需要翻译的字面文本。
+-->
+<resources>
+
+    <!-- 保存到系统图片库的失败原因 -->
+    <string name="image_asset_io_support_gallery_create_failed">无法创建系统图片文件</string>
+    <string name="image_asset_io_support_gallery_write_failed">无法写入系统图片库</string>
+
+    <!-- 读取图片失败的失败原因 -->
+    <string name="image_asset_io_support_image_path_invalid">图片路径无效</string>
+    <string name="image_asset_io_support_image_open_failed">无法读取图片文件</string>
+
+    <!-- 图像资产来源标签（ImageSourceDisplay.displayLabel） -->
+    <string name="image_asset_io_support_source_upscaled">高清放大</string>
+    <string name="image_asset_io_support_source_generated">生成图片</string>
+    <string name="image_asset_io_support_source_uploaded">上传图片</string>
+    <string name="image_asset_io_support_source_image">图片</string>
+
+</resources>

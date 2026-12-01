@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  First-run guide copy (Simplified Chinese, the default resource set).
+
+  Every string here is user-facing. The English translation lives in values-en with the same
+  names; `McaOnboardingI18nContractTest` fails if the two sets drift apart, so a page can never
+  render a missing or half-translated line.
+
+  Placeholders use positional `%1$s` / `%1$d` form: positional arguments are required once a
+  string is translated, because word order changes between languages.
+-->
+<resources>
+
+    <!-- Step progress, read aloud by TalkBack. -->
+    <string name="onboarding_step_progress">第 %1$d 步，共 %2$d 步：%3$s</string>
+
+    <!-- Page titles and subtitles, one pair per step. -->
+    <string name="onboarding_step_welcome_title">欢迎使用 MCA</string>
+    <string name="onboarding_step_welcome_subtitle">手机本地运行大模型的聊天应用。接下来三步把环境准备好，之后不再打扰你。</string>
+    <string name="onboarding_step_path_title">选择运行方式</string>
+    <string name="onboarding_step_path_subtitle">两种方式共用同一套模型与聊天记录，区别只是运行环境装不装在手机里。</string>
+    <string name="onboarding_step_model_title">准备一个模型</string>
+    <string name="onboarding_step_model_subtitle">模型随时可以在「模型管理」里添加，不是现在必须做的事。</string>
+    <string name="onboarding_step_done_title">可以开始了</string>
+    <string name="onboarding_step_done_subtitle">设置随时能在「系统设置」里改。遇到问题时，聊天页会直接告诉你下一步该做什么。</string>
+
+    <!-- Welcome page. -->
+    <string name="onboarding_start">开始</string>
+    <string name="onboarding_welcome_bullet_local">模型和对话都在手机本地处理</string>
+    <string name="onboarding_welcome_bullet_no_account">不需要注册账号就能开始</string>
+    <string name="onboarding_welcome_bullet_settings_later">所有设置之后都能改</string>
+
+    <!-- Shared page actions. -->
+    <string name="onboarding_continue">继续</string>
+    <string name="onboarding_back">返回</string>
+
+    <!-- Path page. -->
+    <string name="onboarding_path_recommended">推荐</string>
+    <string name="onboarding_path_experience_title">本机运行，功能完整</string>
+    <string name="onboarding_path_experience_body">在手机上安装运行环境，聊天、生图、Agent 都能离线用。选中后会立即开始安装，约 1 GB、一两分钟，本页可以取消或重试。</string>
+    <string name="onboarding_path_production_title">先只用手上的功能</string>
+    <string name="onboarding_path_production_body">不安装运行环境，直接使用模型对话与图像功能。之后随时可以在「设置 › DSH 控制台」里补装。</string>
+
+    <!-- Model page. -->
+    <string name="onboarding_model_skip_later">稍后下载模型</string>
+    <string name="onboarding_model_retry">重试下载</string>
+    <string name="onboarding_model_downloading_percent">正在下载 %1$d%%</string>
+    <string name="onboarding_model_downloading">正在下载…</string>
+    <string name="onboarding_model_download">下载推荐模型</string>
+    <string name="onboarding_model_skip">跳过，稍后再说</string>
+    <string name="onboarding_model_hint_unavailable">先进入应用；稍后到「模型管理」里挑选并下载，聊天页会一直提示你。</string>
+    <string name="onboarding_model_hint_failed">可以在本页重试，也可以先跳过——已下载的部分不会重复占用空间。</string>
+    <string name="onboarding_model_hint_downloading">下载会在后台继续，可以退出这一页。</string>
+    <string name="onboarding_model_hint_skippable">跳过也能用：聊天页会提示你去「模型管理」挑选。</string>
+    <string name="onboarding_model_recommended_named">推荐模型针对当前设备挑选，下载完成后可在「模型管理」里加载：%1$s</string>
+    <string name="onboarding_model_recommended_unnamed">推荐模型针对当前设备挑选，下载完成后可在「模型管理」里加载。</string>
+
+    <!-- Done page. -->
+    <string name="onboarding_done_enter">进入应用</string>
+    <string name="onboarding_done_no_model">还没有可用模型。进入后到「模型管理」选一个，聊天页会一直提示你。</string>
+    <string name="onboarding_done_model_ready">模型已准备好，直接开始对话。</string>
+    <string name="onboarding_done_settings_hint">外观、隐私、联网检索都在「系统设置」里。</string>
+
+</resources>

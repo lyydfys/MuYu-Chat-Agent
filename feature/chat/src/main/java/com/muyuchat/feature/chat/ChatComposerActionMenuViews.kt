@@ -23,7 +23,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +58,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
@@ -79,8 +81,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.engine.ChatImageAttachment
 import com.muyuchat.core.engine.visionDeduplicationKey
@@ -121,11 +126,19 @@ internal fun CompactInputActionMenu(
     webSearchResearchModeLabel: String,
     webSearchResearchOverridden: Boolean,
     webSearchProviderLabel: String,
+    /** 稳定信号：「公开 JSON 协议自检源」与否，替代对 provider 显示名的中文子串匹配。 */
+    webSearchIsPublicCheckSource: Boolean,
+    /** 稳定信号：触发模式，替代对 provider 显示名里「智能 / 始终」的中文子串匹配。 */
+    webSearchTriggerMode: ChatWebSearchTriggerMode,
     modifier: Modifier = Modifier
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val scrollState = rememberScrollState()
     val haptics = rememberMcaHaptics()
+    // `semantics{}` 与 `clickable{}` 的作用域不是 composable，里面调不了 stringResource，
+    // 所以这两句必须在函数顶层先解析成普通 String。
+    val menuCloseLabel = stringResource(R.string.chat_composer_action_menu_views_menu_close_label)
+    val menuCloseAction = stringResource(R.string.chat_composer_action_menu_views_menu_close_action)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -143,8 +156,8 @@ internal fun CompactInputActionMenu(
                     // R12 a11y: this scrim IS the dismiss affordance for every user, so it must be
                     // named. As a bare clickable it showed up in the accessibility tree as a
                     // full-screen unlabelled control (caught by scripts/audit-a11y-naming.ps1).
-                    .semantics { contentDescription = "关闭菜单" }
-                    .clickable(onClickLabel = "关闭") { menu.dismiss() }
+                    .semantics { contentDescription = menuCloseLabel }
+                    .clickable(onClickLabel = menuCloseAction) { menu.dismiss() }
             )
         }
         // R05：the cap is the height the host really leaves above the composer (IME, safe area and
@@ -193,12 +206,18 @@ internal fun CompactInputActionMenu(
                 menu.menu.onContentComposed()
                 onDispose { menu.menu.onContentDisposed() }
             }
+            val softGlass = LocalMcaSoftGlassTheme.current
             Surface(
-                modifier = Modifier.clickable(enabled = false) {},
-                color = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White,
+                modifier = Modifier
+                    .clickable(enabled = false) {}
+                    .mcaSoftGlass(RoundedCornerShape(30.dp), McaSoftGlassTier.Elevated),
+                color = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else Color.White,
                 shape = RoundedCornerShape(30.dp),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f)),
-                shadowElevation = 10.dp
+                border = BorderStroke(
+                    0.5.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.30f else 0.60f)
+                ),
+                shadowElevation = if (softGlass) 0.dp else 10.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -234,7 +253,11 @@ internal fun CompactInputActionMenu(
                         )
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.Image, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = if (imagePromptMode) "退出聊天生图" else "在聊天中生成图片",
+                            label = if (imagePromptMode) {
+                                stringResource(R.string.chat_composer_action_menu_views_image_exit_mode)
+                            } else {
+                                stringResource(R.string.chat_composer_action_menu_views_image_enter_mode)
+                            },
                             actionable = menu.menu.acceptsActions,
                             onClick = {
                                 haptics.tick()
@@ -242,17 +265,19 @@ internal fun CompactInputActionMenu(
                             }
                         )
                         CompactInputActionRow(
-                            icon = { Icon(McaIcons.Image, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
+                            icon = { Icon(McaIcons.AutoFixHigh, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
                             label = if (assistantImageToolAutoApproval) {
-                                "角色生图：本对话自动授权"
+                                stringResource(R.string.chat_composer_action_menu_views_role_image_auto)
                             } else {
-                                "角色生图：每次询问"
+                                stringResource(R.string.chat_composer_action_menu_views_role_image_ask)
                             },
                             subtitle = when {
                                 !assistantImageToolAvailable -> assistantImageToolUnavailableReason
-                                !assistantImageToolCanChange -> "发送一条消息创建对话后即可设置"
-                                assistantImageToolAutoApproval -> "Responses 角色请求将直接生成，可随时关闭"
-                                else -> "Responses 角色请求会先显示确认卡片"
+                                !assistantImageToolCanChange ->
+                                stringResource(R.string.chat_composer_action_menu_views_role_image_need_chat)
+                                assistantImageToolAutoApproval ->
+                                stringResource(R.string.chat_composer_action_menu_views_role_image_auto_hint)
+                                else -> stringResource(R.string.chat_composer_action_menu_views_role_image_ask_hint)
                             },
                             enabled = assistantImageToolAvailable && assistantImageToolCanChange,
                             actionable = menu.menu.acceptsActions,
@@ -267,7 +292,7 @@ internal fun CompactInputActionMenu(
                         )
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.PhotoCamera, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = "相机",
+                            label = stringResource(R.string.chat_composer_action_menu_views_attach_camera),
                             actionable = menu.menu.acceptsActions,
                             onClick = {
                                 haptics.tick()
@@ -276,7 +301,7 @@ internal fun CompactInputActionMenu(
                         )
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.PhotoLibrary, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = "照片",
+                            label = stringResource(R.string.chat_composer_action_menu_views_attach_photo),
                             actionable = menu.menu.acceptsActions,
                             onClick = {
                                 haptics.tick()
@@ -284,8 +309,8 @@ internal fun CompactInputActionMenu(
                             }
                         )
                         CompactInputActionRow(
-                            icon = { Icon(McaIcons.Folder, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = "文件",
+                            icon = { Icon(McaIcons.AttachFile, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
+                            label = stringResource(R.string.chat_composer_action_menu_views_attach_file),
                             actionable = menu.menu.acceptsActions,
                             onClick = {
                                 haptics.tick()
@@ -294,7 +319,7 @@ internal fun CompactInputActionMenu(
                         )
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.Folder, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = "从文件库添加",
+                            label = stringResource(R.string.chat_composer_action_menu_views_attach_from_library),
                             actionable = menu.menu.acceptsActions,
                             onClick = {
                                 haptics.tick()
@@ -304,19 +329,24 @@ internal fun CompactInputActionMenu(
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.Search, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
                             label = when {
-                                !webSearchEnabled -> "联网检索：去启用"
-                                !webSearchConfigured && webSearchProviderLabel.contains("协议自检源") -> "联网检索：协议自检"
-                                !webSearchConfigured -> "联网检索：网页直读"
-                                webSearchTurnModeLabel.isNotBlank() -> "联网检索：$webSearchTurnModeLabel"
-                                webSearchProviderLabel.contains("智能") -> "联网检索：智能判断"
-                                webSearchProviderLabel.contains("始终") -> "联网检索：始终开启"
-                                webSearchEnabledForTurn -> "联网检索：本轮开启"
-                                else -> "联网检索：手动开启"
+                                !webSearchEnabled -> stringResource(R.string.chat_composer_action_menu_views_search_enable_now)
+                                !webSearchConfigured && webSearchIsPublicCheckSource ->
+                                stringResource(R.string.chat_composer_action_menu_views_search_self_check)
+                                !webSearchConfigured -> stringResource(R.string.chat_composer_action_menu_views_search_direct_read)
+                                webSearchTurnModeLabel.isNotBlank() ->
+                                stringResource(R.string.chat_composer_action_menu_views_search_named_mode, webSearchTurnModeLabel)
+                                webSearchTriggerMode == ChatWebSearchTriggerMode.SMART ->
+                                stringResource(R.string.chat_composer_action_menu_views_search_auto)
+                                webSearchTriggerMode == ChatWebSearchTriggerMode.ALWAYS ->
+                                stringResource(R.string.chat_composer_action_menu_views_search_always)
+                                webSearchEnabledForTurn -> stringResource(R.string.chat_composer_action_menu_views_search_turn)
+                                else -> stringResource(R.string.chat_composer_action_menu_views_search_manual)
                             },
                             subtitle = when {
-                                !webSearchEnabled -> "设置中开启"
-                                !webSearchConfigured && webSearchProviderLabel.contains("协议自检源") -> "可直读链接 · 关键词搜索未接入"
-                                !webSearchConfigured -> "可读取链接 · 搜索未配置"
+                                !webSearchEnabled -> stringResource(R.string.chat_composer_action_menu_views_search_turn_enable)
+                                !webSearchConfigured && webSearchIsPublicCheckSource ->
+                                stringResource(R.string.chat_composer_action_menu_views_search_direct_read_hint)
+                                !webSearchConfigured -> stringResource(R.string.chat_composer_action_menu_views_search_link_hint)
                                 else -> webSearchProviderLabel.takeIf { it.isNotBlank() }
                             },
                             actionable = menu.menu.acceptsActions,
@@ -327,11 +357,16 @@ internal fun CompactInputActionMenu(
                         )
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.Psychology, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
-                            label = "研究模式：${webSearchResearchModeLabel.ifBlank { "自动" }}",
+                            label = stringResource(
+                                R.string.chat_composer_action_menu_views_research_mode,
+                                webSearchResearchModeLabel.ifBlank {
+                                    stringResource(R.string.chat_composer_action_menu_views_research_auto)
+                                }
+                            ),
                             subtitle = when {
-                                !webSearchEnabled -> "先启用联网检索"
-                                webSearchResearchOverridden -> "仅影响下一轮发送"
-                                else -> "跟随联网检索默认设置"
+                                !webSearchEnabled -> stringResource(R.string.chat_composer_action_menu_views_research_need_search)
+                                webSearchResearchOverridden -> stringResource(R.string.chat_composer_action_menu_views_research_next_turn_only)
+                                else -> stringResource(R.string.chat_composer_action_menu_views_research_default)
                             },
                             actionable = menu.menu.acceptsActions,
                             onClick = {
@@ -364,7 +399,7 @@ private fun CompactInputActionRow(
     actionable: Boolean = true,
     onClick: () -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val titleColor = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color(0xFF202124)
     // One disabled colour for the whole row: title, subtitle and the leading glyph/plate all drop
     // to the existing 0.58 title alpha instead of the glyph staying at full strength. No new token:

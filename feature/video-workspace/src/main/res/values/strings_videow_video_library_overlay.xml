@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Published-video library overlay (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by VideoLibraryOverlay.kt: the dialog title and close action, the
+  ready count, the loading / empty / failed states with their retry row, the save-as / share /
+  delete notices and errors, and the per-card metadata plus the four media actions with their
+  spoken names.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime value (byte count, failure detail, media id, creation stamp) can never
+  be half-translated.
+
+  Not covered here: the deletion confirm dialog, the thumbnail and the player bodies, which are
+  owned by VideoLibraryComponents.kt and its own slice, and the share/delete error text produced by
+  the pure non-composable helpers in VideoMediaActions.kt.
+-->
+<resources>
+
+    <!-- Dialog title and the spoken name of the close action. -->
+    <string name="video_library_overlay_title">作品</string>
+    <string name="video_library_overlay_close_a11y">关闭作品库</string>
+
+    <!-- Ready count in the top bar; the count is a runtime value. -->
+    <string name="video_library_overlay_count">%1$d 个视频</string>
+
+    <!-- Loading state. -->
+    <string name="video_library_overlay_loading">正在读取作品…</string>
+
+    <!-- Empty state: headline and the honest explanation of how an item gets here. -->
+    <string name="video_library_overlay_empty_title">还没有已发布的视频</string>
+    <string name="video_library_overlay_empty_body">完成一次视频生成并成功发布后，成片会出现在这里。</string>
+
+    <!-- Failed state: headline, retry action with its spoken name, and the unwired hint. -->
+    <string name="video_library_overlay_load_failed">作品读取失败</string>
+    <string name="video_library_overlay_retry">重试</string>
+    <string name="video_library_overlay_retry_a11y">重新读取作品库</string>
+    <string name="video_library_overlay_retry_unwired">接入视频端口后可重新读取。</string>
+
+    <!-- Save-as receipts: the copied size is a runtime value; the failure detail stays verbatim. -->
+    <string name="video_library_overlay_saved">已另存 %1$s 到所选位置。</string>
+    <string name="video_library_overlay_save_failed">另存失败：%1$s</string>
+    <string name="video_library_overlay_saving">正在另存…</string>
+
+    <!-- Share receipt, shown when the system chooser was opened. -->
+    <string name="video_library_overlay_share_opened">已打开分享面板。</string>
+
+    <!-- Delete receipts: the Deleted, Unknown and Failed port results. -->
+    <string name="video_library_overlay_deleted">已删除 MCA 私有副本，不影响已导出副本或原始输入。</string>
+    <string name="video_library_overlay_delete_unknown">媒体记录不存在或已被移除（%1$s），列表以端口返回为准。</string>
+    <string name="video_library_overlay_delete_failed">删除失败：%1$s — %2$s</string>
+
+    <!-- Card metadata: the creation stamp, and the resolution-plus-stamp identity used by a11y. -->
+    <string name="video_library_overlay_created_at">创建于 %1$s</string>
+    <string name="video_library_overlay_identity">%1$s，创建于 %2$s</string>
+
+    <!-- Media actions: visible labels, the saving label, and the spoken names with the identity. -->
+    <string name="video_library_overlay_play">播放</string>
+    <string name="video_library_overlay_play_a11y">播放视频，%1$s</string>
+    <string name="video_library_overlay_share">分享</string>
+    <string name="video_library_overlay_share_a11y">分享视频，%1$s</string>
+    <string name="video_library_overlay_save">另存</string>
+    <string name="video_library_overlay_saving_short">另存中</string>
+    <string name="video_library_overlay_save_a11y">另存视频，%1$s</string>
+    <string name="video_library_overlay_saving_a11y">正在另存视频，%1$s</string>
+    <string name="video_library_overlay_delete">删除</string>
+    <string name="video_library_overlay_delete_a11y">删除视频，%1$s</string>
+
+    <!-- 分享被阻止：媒体引用不是 content URI 时拒绝分享，避免暴露文件路径。 -->
+    <string name="video_library_overlay_share_blocked">媒体引用不是 content URI，已阻止分享以避免暴露文件路径</string>
+    <!-- 系统分享面板用的片段标签与标题。 -->
+    <string name="video_library_overlay_share_clip_label">MCA 视频</string>
+    <string name="video_library_overlay_share_chooser_title">分享视频</string>
+
+</resources>

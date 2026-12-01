@@ -81,7 +81,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -100,4 +99,12 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
+    // Compose UI test APIs run on the JVM through the Robolectric runtime already used above --
+    // no emulator, no device. The speech card's chips must be *clicked* and its semantics tree
+    // asserted (`onNodeWithText`, `performClick`) instead of only being screenshotted, so the
+    // module test source set needs the same artifacts its `androidTest` siblings use.
+    // `ui-test-manifest` only declares the hosted `ComponentActivity`; as a `testImplementation`
+    // it merges into the generated unit-test manifest and adds nothing to the production APK.
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-test-manifest")
 }

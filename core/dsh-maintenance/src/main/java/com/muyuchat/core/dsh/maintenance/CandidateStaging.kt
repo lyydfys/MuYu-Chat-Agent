@@ -460,7 +460,12 @@ class DshCandidateStager(
                                 if (total > maxArchiveBytes) return@zipScan null
                                 output.write(buffer, 0, count)
                             }
-                            output.fd.sync()
+                            // Deliberately no per-file fd.sync() here. The whole payload directory is
+                            // committed by a single atomic rename in the caller (moveDurably), so
+                            // flushing each of the ~42k entries individually bought no extra
+                            // durability while costing one fsync per file - measured on device as a
+                            // staging run that took minutes and stalled partway through the payload.
+                            // Durability of the *decision* still comes from moveDurably/writeDurably.
                         }
                     }
                     files

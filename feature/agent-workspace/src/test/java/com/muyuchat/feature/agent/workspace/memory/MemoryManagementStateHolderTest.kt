@@ -465,7 +465,7 @@ class MemoryManagementStateHolderTest {
         holder.openEditor("item-1")
 
         assertNull(holder.state.value.editor)
-        assertEquals("MEMORY_READ_UNAVAILABLE", holder.state.value.actionError?.code)
+        assertEquals("MEMORY_FULL_TEXT_UNAVAILABLE", holder.state.value.actionError?.code)
     }
 
     @Test
@@ -532,7 +532,7 @@ class MemoryManagementStateHolderTest {
         holder.openEditor("item-1")
 
         assertNull(holder.state.value.editor)
-        assertEquals("MEMORY_READ_UNAVAILABLE", holder.state.value.actionError?.code)
+        assertEquals("MEMORY_READ_DELETED_ENTRY", holder.state.value.actionError?.code)
         assertEquals(0, reader.calls)
     }
 

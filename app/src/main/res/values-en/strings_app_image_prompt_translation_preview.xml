@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the offline prompt translation preview statuses (English, values-en).
+
+  Names and counts match values/strings_app_image_prompt_translation_preview.xml one to one.
+
+  Translation notes:
+  - "Hy-MT2" is the translation model name and stays unchanged in both locales.
+  - "%1$s" is the prompt field name ("positive prompt" / "negative prompt"), "%2$s" is the
+    truncated translation and "%3$s" is the ellipsis appended when the translation is longer than
+    the preview window (an empty string otherwise). All three keep the Chinese positions, so the
+    call site passes the same arguments for either locale.
+  - The draft line deliberately keeps the field name first ("<field> English draft: <preview>")
+    instead of moving it to the end, so the word order matches the Chinese source entry.
+-->
+<resources>
+
+    <!-- Prompt field names -->
+    <string name="image_prompt_translation_preview_field_positive">positive prompt</string>
+    <string name="image_prompt_translation_preview_field_negative">negative prompt</string>
+
+    <!-- Translation in progress; %1$s is the field name. -->
+    <string name="image_prompt_translation_preview_translating">Hy-MT2 is translating the %1$s</string>
+
+    <!-- Translation draft; %1$s is the field name, %2$s the truncated text, %3$s the ellipsis. -->
+    <string name="image_prompt_translation_preview_translated">%1$s English draft: %2$s%3$s</string>
+
+    <!-- Translation finished; %1$s is the field name. -->
+    <string name="image_prompt_translation_preview_completed">Hy-MT2 finished the offline %1$s translation; the English draft is ready to edit and confirm.</string>
+
+    <!-- Translation failed; %1$s is the failure reason reported by the worker. -->
+    <string name="image_prompt_translation_preview_failed">Hy-MT2 translation failed: %1$s; the original prompt was kept.</string>
+
+    <!-- Input guards (the reason a require rejects the request; it travels as an exception message) -->
+    <string name="image_prompt_translation_preview_require_blank_prompt">Enter an image prompt first.</string>
+    <string name="image_prompt_translation_preview_require_no_chinese">The current prompt has no Chinese text.</string>
+    <string name="image_prompt_translation_preview_require_too_long">The prompt is longer than the offline translation limit, shorten it and retry.</string>
+    <string name="image_prompt_translation_preview_require_unsupported_format">The prompt format is not supported, check the content and retry.</string>
+
+</resources>

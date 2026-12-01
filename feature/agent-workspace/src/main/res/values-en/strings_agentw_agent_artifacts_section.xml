@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> conversation attachment card and artifact info dialog (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_artifacts_section.xml, one entry for one entry. Translation notes:
+  - "View artifact details" is the accessibility click label read by a screen reader on a committed
+    row; it names the destination, not a bare "Open".
+  - "Not openable" states the state of the row itself, so it stays a short chip-sized phrase and
+    does not read as an error message.
+  - "Artifact info" is the dialog title and is intentionally shorter than the click label, because
+    the row already carries the file path right underneath it.
+  - "Created" is the timestamp label; the value next to it is already formatted by the repository,
+    so no date format is baked into the copy.
+-->
+<resources>
+
+    <!-- Row accessibility click label, applied only for a committed artifact. -->
+    <string name="agent_artifacts_section_open_click_label">View artifact details</string>
+
+    <!-- Trailing chip on a row whose artifact was never committed and therefore cannot be opened. -->
+    <string name="agent_artifacts_section_not_openable">Not openable</string>
+
+    <!-- Info dialog title; the artifact path is rendered below it as data. -->
+    <string name="agent_artifacts_section_info_title">Artifact info</string>
+
+    <!-- Info dialog metadata line labels; the values on the right are data. -->
+    <string name="agent_artifacts_section_info_label_type">Type</string>
+    <string name="agent_artifacts_section_info_label_size">Size</string>
+    <string name="agent_artifacts_section_info_label_status">Status</string>
+    <string name="agent_artifacts_section_info_label_created">Created</string>
+
+    <!-- Standing note under the metadata card: the dialog only ever shows registered metadata. -->
+    <string name="agent_artifacts_section_info_foot_note">Only registered artifact metadata is shown here.</string>
+
+    <!-- Dismissal action of the info dialog. -->
+    <string name="agent_artifacts_section_close">Close</string>
+
+</resources>

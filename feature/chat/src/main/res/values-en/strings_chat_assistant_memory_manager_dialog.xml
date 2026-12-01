@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for AssistantMemoryManagerDialog.kt (English).
+
+  Same names as values/strings_chat_assistant_memory_manager_dialog.xml, one entry for one entry.
+
+  Translation notes:
+  - 角色记忆 / Assistant memory: the dialog stores facts about the assistant (user profile plus
+    role progress), so "assistant memory" matches the assistant editor entry that opens it.
+    "Role memory" would suggest something about the role-play style instead.
+  - 用户信息 / User profile: the scope that holds stable facts about the user.
+  - 角色进度 / Role progress: the scope that holds in-story progress for the assistant.
+  - 自动总结 / Auto-summarized: memories written by the summariser, matching the wording of the
+    automatic memory summarisation setting it comes from.
+  - 手动 / Manual: memories the user typed by hand.
+  - 取消编辑 / Stop editing: leaves the edit session and clears the field, it is not a generic
+    Cancel of the dialog.
+-->
+<resources>
+
+    <!-- Title bar and close button -->
+    <string name="assistant_memory_manager_dialog_title">Assistant memory</string>
+    <string name="assistant_memory_manager_dialog_close_content_description">Close memory management</string>
+
+    <!-- Scope chips and the field label (both scopes reuse one entry each) -->
+    <string name="assistant_memory_manager_dialog_scope_user_profile">User profile</string>
+    <string name="assistant_memory_manager_dialog_scope_role_progress">Role progress</string>
+
+    <!-- Save button and edit actions -->
+    <string name="assistant_memory_manager_dialog_saving">Saving…</string>
+    <string name="assistant_memory_manager_dialog_add_memory">Add memory</string>
+    <string name="assistant_memory_manager_dialog_save_changes">Save changes</string>
+    <string name="assistant_memory_manager_dialog_cancel_edit">Stop editing</string>
+
+    <!-- Save failure / cancellation notices (rendered from AssistantMemorySaveFailureKind) -->
+    <string name="assistant_memory_manager_dialog_save_failed">Failed to save the assistant memory. Your draft is kept — please try again.</string>
+    <string name="assistant_memory_manager_dialog_save_cancelled">Saving was cancelled. Your draft is kept — please try again.</string>
+    <string name="assistant_memory_manager_dialog_save_failed_with_detail">Failed to save the assistant memory: %1$s. Your draft is kept — please try again.</string>
+
+    <!-- Saved list heading and empty state -->
+    <string name="assistant_memory_manager_dialog_saved_user_profile">Saved user profile</string>
+    <string name="assistant_memory_manager_dialog_saved_role_progress">Saved role progress</string>
+    <string name="assistant_memory_manager_dialog_empty">No records yet</string>
+
+    <!-- Memory source labels -->
+    <string name="assistant_memory_manager_dialog_source_manual">Manual</string>
+    <string name="assistant_memory_manager_dialog_source_auto_summary">Auto-summarized</string>
+    <string name="assistant_memory_manager_dialog_source_saved">Saved</string>
+
+    <!-- Accessible names for the per-entry icon buttons -->
+    <string name="assistant_memory_manager_dialog_edit_content_description">Edit memory</string>
+    <string name="assistant_memory_manager_dialog_delete_content_description">Delete memory</string>
+
+    <!-- Delete confirmation dialog -->
+    <string name="assistant_memory_manager_dialog_delete_title">Delete this memory?</string>
+    <string name="assistant_memory_manager_dialog_delete_confirm">Delete</string>
+    <string name="assistant_memory_manager_dialog_cancel">Cancel</string>
+
+</resources>

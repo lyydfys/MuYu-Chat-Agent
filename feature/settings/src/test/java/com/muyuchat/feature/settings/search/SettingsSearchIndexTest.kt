@@ -39,9 +39,9 @@ class SettingsSearchIndexTest {
                 matches.single().spotId
             )
             assertEquals(
-                "分区 ${section.wireName} 的入口锚点标题必须来自 SettingsSection.title",
+                "分区 ${section.wireName} 的入口锚点标题必须来自 SettingsSection.title（同一个资源 id）",
                 section.title,
-                matches.single().title
+                matches.single().titleRes
             )
         }
         assertEquals(
@@ -97,8 +97,17 @@ class SettingsSearchIndexTest {
     @Test
     fun `每个索引项都有标题和分组`() {
         SettingsSearchEntries.forEach { entry ->
-            assertTrue("${entry.spotId} 缺少用户可见标题", entry.title.isNotBlank())
-            assertTrue("${entry.spotId} 缺少结果分组标题", entry.group.isNotBlank())
+            assertTrue(
+            "${entry.spotId} 缺少用户可见标题",
+            if (entry.titleRes != null) entry.titleRes != 0 else entry.title.isNotBlank()
+        )
+            // 分组不再是可渲染的中文字符串，而是闭集里的枚举常量：这里要求它带着一个真实的
+            // 标题资源 id（否则结果列表渲染成空标题），并要求它有可匹配词（否则 GROUP 层永不命中）。
+            assertTrue("${entry.spotId} 的分组 ${entry.group.name} 没有标题资源", entry.group.headingRes != 0)
+            assertTrue(
+                "${entry.spotId} 的分组 ${entry.group.name} 没有匹配词，搜索的 GROUP 层会永远是死的",
+                entry.group.matchTerms.isNotEmpty()
+            )
         }
     }
 
@@ -110,11 +119,23 @@ class SettingsSearchIndexTest {
                 "spotId 必须是小写 ascii 短标识，实际为 '${entry.spotId}'",
                 allowed.matches(entry.spotId)
             )
-            val expectedPrefix = if (entry.spotId.startsWith(HUB_SPOT_PREFIX)) HUB_SPOT_PREFIX else "${entry.section.wireName}."
-            assertTrue(
-                "spotId ${entry.spotId} 应以 $expectedPrefix 开头，否则跳转锚点与所属分区对不上",
-                entry.spotId.startsWith(expectedPrefix)
-            )
+            // 第六/七轮的分区搬迁：spotId 是稳定标识（日志与报告已引用），不允许为了对上分区前缀而
+            // 改名，所以少数被搬家的条目保留历史前缀。例外必须逐条登记，其余条目仍强制执行规则。
+            val migratedPrefix = LEGACY_SPOT_PREFIXES[entry.spotId]
+            if (migratedPrefix != null) {
+                assertTrue(
+                    "登记迁移的 spotId ${entry.spotId} 应以历史前缀 $migratedPrefix 开头",
+                    entry.spotId.startsWith(migratedPrefix)
+                )
+            } else {
+                val expectedPrefix =
+                    if (entry.spotId.startsWith(HUB_SPOT_PREFIX)) HUB_SPOT_PREFIX
+                    else "${entry.section.wireName}."
+                assertTrue(
+                    "spotId ${entry.spotId} 应以 $expectedPrefix 开头，否则跳转锚点与所属分区对不上",
+                    entry.spotId.startsWith(expectedPrefix)
+                )
+            }
         }
     }
 
@@ -124,14 +145,14 @@ class SettingsSearchIndexTest {
         // 镜像枚举留下的双来源问题。
         val hubEntries = SettingsSearchEntries.filter { it.spotId.startsWith(HUB_SPOT_PREFIX) }
         assertEquals(
-            "分区文案必须与 SettingsScreens.kt 的 SettingsSection.title 完全一致",
+            "分区入口必须逐条引用 SettingsSection 自己的资源 id，不得另写文案",
             SettingsSection.entries.map { it.title },
-            hubEntries.map { it.title }
+            hubEntries.map { it.titleRes }
         )
         SettingsSection.entries.forEach { section ->
             assertTrue(
                 "分区 ${section.wireName} 在首页卡片上显示的摘要不得为空，否则搜索结果分组无法自解释",
-                section.summary.isNotBlank()
+                section.summary != 0
             )
         }
     }
@@ -179,5 +200,18 @@ class SettingsSearchIndexTest {
 
     private companion object {
         const val HUB_SPOT_PREFIX: String = "hub."
+
+        /**
+         * spotId → the historical section prefix it keeps. Only entries whose owning section changed
+         * after they were published appear here; anything else must match its section's wireName.
+         */
+        val LEGACY_SPOT_PREFIXES: Map<String, String> = mapOf(
+            // G5: sensors/定位/手电筒 moved from the privacy page to 设备与外设.
+            "privacy.device_access" to "privacy.",
+            // G5: read-only SMS access moved with the other device capabilities.
+            "privacy.sms" to "privacy.",
+            // G8: the update card moved from the runtime page to 更新与关于.
+            "runtime.app_update" to "runtime."
+        )
     }
 }

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片资产全屏预览浮层的文案（简体中文，默认资源集）。
+
+  覆盖顶栏按钮、更多操作菜单、读取/失败态、放大弹窗、删除确认、生成参数弹窗
+  与参数复用弹窗。英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$s / %1$d），英文语序可能不同：
+  「已保存到 <路径>」在英文里是「Saved to <path>」。
+
+  数据拼接不属于文案，未抽取：信息栏的「来源 · 时间 · 大小」、模型条的
+  「大小 · 校验和」、目标倍率的「2x」、输出尺寸的「宽x高 → 宽x高」都只由
+  动态值组成，没有需要翻译的字面文本。
+-->
+<resources>
+
+    <!-- 顶栏按钮 -->
+    <string name="image_asset_preview_overlay_close_preview">关闭预览</string>
+    <string name="image_asset_preview_overlay_unfavorite">取消收藏</string>
+    <string name="image_asset_preview_overlay_favorite">收藏图片</string>
+    <string name="image_asset_preview_overlay_more_actions">更多图片操作</string>
+
+    <!-- 更多操作菜单 -->
+    <string name="image_asset_preview_overlay_show_generation_details">查看生成参数</string>
+    <string name="image_asset_preview_overlay_use_as_img2img">作为图生图输入</string>
+    <string name="image_asset_preview_overlay_use_ultrafix">使用 UltraFix 精修</string>
+    <string name="image_asset_preview_overlay_upscale">高清放大</string>
+    <string name="image_asset_preview_overlay_share">分享图片</string>
+    <string name="image_asset_preview_overlay_saving">保存中…</string>
+    <string name="image_asset_preview_overlay_save_to_gallery">保存到系统图片库</string>
+    <string name="image_asset_preview_overlay_upscaling_cannot_delete">放大中，暂不可删除</string>
+    <string name="image_asset_preview_overlay_delete_image">删除图片</string>
+
+    <!-- 保存到图片库的结果提示。%1$s 是写入后的路径，由回调里的 LocalContext 解析。 -->
+    <string name="image_asset_preview_overlay_saved_to_path">已保存到 %1$s</string>
+    <string name="image_asset_preview_overlay_save_failed">图片保存失败</string>
+
+    <!-- 图片读取状态 -->
+    <string name="image_asset_preview_overlay_loading_image">正在读取图片</string>
+    <string name="image_asset_preview_overlay_image_unreadable">无法读取图片</string>
+    <string name="image_asset_preview_overlay_retry_image">重试</string>
+    <string name="image_asset_preview_overlay_gesture_hint">双指缩放 · 双击放大/还原 · 单击关闭</string>
+
+    <!-- 高清放大弹窗 -->
+    <string name="image_asset_preview_overlay_upscale_intro">选择本地 ESRGAN 模型和目标倍率。任务会保留当前源图与模型快照，结果完成后自动进入图片库。</string>
+    <string name="image_asset_preview_overlay_upscale_model_label">放大模型</string>
+    <string name="image_asset_preview_overlay_importing_model">正在导入放大模型…</string>
+    <string name="image_asset_preview_overlay_no_upscaler_imported">尚未导入放大模型。</string>
+    <string name="image_asset_preview_overlay_importing">导入中…</string>
+    <string name="image_asset_preview_overlay_import_model">导入模型</string>
+    <string name="image_asset_preview_overlay_delete_selected">删除所选</string>
+    <string name="image_asset_preview_overlay_target_scale">目标倍率</string>
+    <string name="image_asset_preview_overlay_upscale_limit_exceeded">当前尺寸与倍率超出本地放大上限（输入 2048/4MP，输出 4096/16MP）。</string>
+    <string name="image_asset_preview_overlay_another_image_upscaling">另一张图片正在放大，请等待完成或先停止该任务。</string>
+    <string name="image_asset_preview_overlay_stop">停止</string>
+    <string name="image_asset_preview_overlay_retry_upscale">重试放大</string>
+    <string name="image_asset_preview_overlay_start_upscale">开始放大</string>
+    <string name="image_asset_preview_overlay_close">关闭</string>
+
+    <!-- 删除放大模型确认。%1$s 是模型名或「所选模型」回退文案。 -->
+    <string name="image_asset_preview_overlay_delete_upscaler_title">删除放大模型</string>
+    <string name="image_asset_preview_overlay_delete_upscaler_confirm">确定删除 %1$s？模型文件会从本机移除。</string>
+    <string name="image_asset_preview_overlay_selected_model">所选模型</string>
+    <string name="image_asset_preview_overlay_delete">删除</string>
+    <string name="image_asset_preview_overlay_cancel">取消</string>
+
+    <!-- 生成参数弹窗 -->
+    <string name="image_asset_preview_overlay_generation_parameters_title">生成参数</string>
+    <string name="image_asset_preview_overlay_prompt_label">提示词</string>
+    <string name="image_asset_preview_overlay_parameters_copied">生成参数已复制</string>
+    <string name="image_asset_preview_overlay_copy_parameters">复制参数</string>
+    <string name="image_asset_preview_overlay_encode_failed">参数编码失败</string>
+    <string name="image_asset_preview_overlay_base64_copied">Base64 参数已复制</string>
+    <string name="image_asset_preview_overlay_copy_base64">复制 Base64</string>
+    <string name="image_asset_preview_overlay_reuse_parameters">复用参数</string>
+    <string name="image_asset_preview_overlay_recreate_with_original_parameters">按原参数再生成</string>
+
+    <!-- 参数复用弹窗。%1$d 是被隐藏的不兼容参数项数。 -->
+    <string name="image_asset_preview_overlay_choose_parameters_to_reuse">选择要复用的参数</string>
+    <string name="image_asset_preview_overlay_reuse_hint">参数会填入当前模型的生成面板，不会立即开始生成。</string>
+    <string name="image_asset_preview_overlay_reuse_hint_with_hidden">参数会填入当前模型的生成面板，不会立即开始生成。 当前模型不兼容的 %1$d 项参数已隐藏。</string>
+    <string name="image_asset_preview_overlay_apply">应用</string>
+
+</resources>

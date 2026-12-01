@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentScreen.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖页面自己决定文案的三处：AgentHeader（标题、副标题、返回、体检、测速）、候选模型分区标题，
+  以及 AgentInfoPage（调参说明 / 调试解释）的头部、正文段落和确认按钮。英文集在
+  values-en/strings_agent_agent_screen.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案（本文件不收录）：
+  1. AgentProfileRecordState、AgentProfileVerification、AgentEngineLifecycle、AgentTuningJobState、
+     AgentTuningMode 的 label 构造参数。它们是非 composable 的枚举常量，label 由同包
+     AgentTuningCards.kt 直接读取；改成资源 id 会越出本次只改 AgentScreen.kt 的写集。
+  2. validateContextLengthInput() 返回的三条中文 error 文案。该纯函数由同包 AgentAdvancedParams.kt
+     在组合之外调用并直接渲染，本文件内无处调用 stringResource。
+  KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- AgentHeader：返回上一页与页面标题 -->
+    <string name="agent_screen_back_to_chat">返回聊天</string>
+    <string name="agent_screen_title">智能调参</string>
+    <string name="agent_screen_subtitle">本机体检、测速和参数优化</string>
+
+    <!-- AgentHeader：两个主操作按钮 -->
+    <string name="agent_screen_scan_action">体检</string>
+    <string name="agent_screen_benchmark_action">测速</string>
+
+    <!-- AgentScreen：候选模型分区标题 -->
+    <string name="agent_screen_candidates_section">候选模型</string>
+
+    <!-- AgentInfoPage：页面头部 -->
+    <string name="agent_screen_back_to_tuning">返回智能调参</string>
+    <string name="agent_screen_info_title_guide">调参说明</string>
+    <string name="agent_screen_info_title_result">调试解释</string>
+    <string name="agent_screen_info_subtitle">智能调参的工作方式与本次结果说明</string>
+
+    <!-- AgentInfoPage：说明页正文 -->
+    <string name="agent_screen_guide_line_intro">智能调参会根据本机 SoC、核心数、内存、温控、当前模型和实测 token/s 推荐参数。</string>
+    <string name="agent_screen_guide_line_single_entry">智能调试只有一个入口：规则包负责参数搜索和安全阈值，当前已加载模型负责解释调试结果。</string>
+    <string name="agent_screen_guide_line_no_model">没有加载模型时，可以先查看体检和推荐；加载模型后才能运行快速、深度或省电调试。</string>
+
+    <!-- AgentInfoPage：结果页正文 -->
+    <string name="agent_screen_result_empty">当前还没有可解释的调试结果。请先运行快速调试、深度调试或省电调试。</string>
+    <string name="agent_screen_result_footer">深度调试会做多轮验证，并采用较优稳定速度；省电调试会明显偏向低线程和低发热。</string>
+
+    <!-- AgentInfoPage：底部确认按钮 -->
+    <string name="agent_screen_info_confirm">知道了</string>
+
+</resources>

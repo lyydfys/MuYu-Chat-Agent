@@ -165,7 +165,14 @@ object WorkflowScheduleCalculator {
         if (resolved.toLocalTime() != time || resolved.toLocalDate() != date) return null
         val earlier = resolved.withEarlierOffsetAtOverlap()
         // Confirm the earlier offset still maps back to the same local wall time.
-        val candidate = earlier.toInstant().toEpochMilli()
+        //
+        // `toEpochMilli()` throws ArithmeticException for a wall clock that lies outside the range a
+        // `long` of milliseconds can hold (dates far in the future, or an outlier zone offset).
+        // 2026-11-12: that exception escaped `resolveLocal` and reached the caller, where the
+        // occurrence preview expected "cannot resolve → empty preview". A schedule whose next
+        // occurrence is unrepresentable is exactly the "cannot be resolved" case, so it is reported
+        // as null here rather than as a crash.
+        val candidate = runCatching { earlier.toInstant().toEpochMilli() }.getOrNull() ?: return null
         val roundTrip = Instant.ofEpochMilli(candidate).atZone(zone)
         return if (roundTrip.toLocalDate() == date && roundTrip.toLocalTime() == time) {
             candidate

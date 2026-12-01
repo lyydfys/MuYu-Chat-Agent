@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Memory management screen copy (English).
+
+  Same names as values/strings_agentw_memory_management_screen.xml, one entry for one entry.
+
+  Translation notes:
+  - The middle dot in the item counter and in the space meta line is a typographic separator, so it is
+    not a resource in either language.
+  - "共 %1$d 条 · %2$s" / "%1$d total · %2$s": the count is a total, not a page size, so "total" is used
+    instead of repeating "entries" after the space name.
+  - "个空间" / "%1$d spaces": there is no plural resource on purpose, the header count uses the same
+    single entry in both files.
+  - "已选择" / "Selected" and "，已选择" / ", selected" are the visible tag and the screen reader suffix;
+    both stay separate so each site can keep its own punctuation.
+  - "置信" / "Confidence" is the extraction confidence label; the value itself comes from the data layer.
+  - "候选需人工接受" / "Candidates need review": the extraction is never auto-accepted, "review" is the
+    shortest phrasing that keeps that meaning next to the section header.
+  - "删除是可恢复的墓碑" / "Deleting is a recoverable tombstone": the delete is a tombstone the user can
+    undo, which is why the restore action and the "Show deleted" switch exist.
+-->
+<resources>
+
+    <!-- Page shell: title, back, spaces section -->
+    <string name="memory_management_screen_title">Memory management</string>
+    <string name="memory_management_screen_back_description">Back to task list</string>
+    <string name="memory_management_screen_spaces_header">Memory spaces</string>
+    <string name="memory_management_screen_spaces_loading">Loading memory spaces…</string>
+    <string name="memory_management_screen_spaces_empty_title">No memory spaces yet</string>
+    <string name="memory_management_screen_spaces_empty_body">Only memory spaces that really exist on this device are listed here; nothing is created or made up.</string>
+    <string name="memory_management_screen_select_space_hint">Pick a space above to view, search, edit, delete, or restore its entries.</string>
+
+    <!-- Space row -->
+    <string name="memory_management_screen_space_a11y">Memory space %1$s, %2$s</string>
+    <string name="memory_management_screen_selected">Selected</string>
+    <string name="memory_management_screen_selected_suffix">, selected</string>
+    <string name="memory_management_screen_space_meta_updated">Updated %1$s</string>
+
+    <!-- Entries section -->
+    <string name="memory_management_screen_items_header">Entries</string>
+    <string name="memory_management_screen_items_trailing">%1$d total · %2$s</string>
+    <string name="memory_management_screen_items_loading">Loading memory entries…</string>
+    <string name="memory_management_screen_items_empty_no_entries">This space has no entries yet</string>
+    <string name="memory_management_screen_items_empty_no_match">No matching entries</string>
+    <string name="memory_management_screen_items_empty_body_no_entries">You can write one by hand, import a file, or extract candidate memories from text below.</string>
+    <string name="memory_management_screen_items_empty_body_no_match">Try another keyword, or clear the search to see every entry.</string>
+    <string name="memory_management_screen_load_more_loading">Loading more…</string>
+    <string name="memory_management_screen_load_more">Load more</string>
+
+    <!-- Search and filters -->
+    <string name="memory_management_screen_search_label">Search titles or content</string>
+    <string name="memory_management_screen_search">Search</string>
+    <string name="memory_management_screen_include_revoked_a11y">Show deleted entries</string>
+    <string name="memory_management_screen_include_revoked">Show deleted</string>
+
+    <!-- Entry row -->
+    <string name="memory_management_screen_item_a11y">Memory entry %1$s, version %2$d</string>
+    <string name="memory_management_screen_revoked_suffix">, deleted</string>
+    <string name="memory_management_screen_version_tag">Version %1$d</string>
+    <string name="memory_management_screen_revoked">Deleted</string>
+    <string name="memory_management_screen_no_source_ref">No source reference</string>
+    <string name="memory_management_screen_restore_loading">Restoring…</string>
+    <string name="memory_management_screen_restore">Restore</string>
+    <string name="memory_management_screen_edit">Edit</string>
+    <string name="memory_management_screen_delete_loading">Deleting…</string>
+    <string name="memory_management_screen_delete">Delete</string>
+
+    <!-- Editor -->
+    <string name="memory_management_screen_editor_header">Edit entry</string>
+    <string name="memory_management_screen_editor_loading">Loading the full text…</string>
+    <string name="memory_management_screen_editor_title_label">Title</string>
+    <string name="memory_management_screen_editor_text_label">Content</string>
+    <string name="memory_management_screen_editor_error">%1$s (%2$s)</string>
+    <string name="memory_management_screen_save">Save</string>
+    <string name="memory_management_screen_cancel">Cancel</string>
+    <string name="memory_management_screen_editor_note">Saving uses the version read when the editor opened; if the entry changed in the meantime the page reports a version conflict, and you have to reopen before saving again.</string>
+
+    <!-- Extraction -->
+    <string name="memory_management_screen_extraction_header">Extract memories from text</string>
+    <string name="memory_management_screen_extraction_trailing">Candidates need review</string>
+    <string name="memory_management_screen_extraction_input_label">Paste conversation or task text</string>
+    <string name="memory_management_screen_extraction_submit">Extract candidates</string>
+    <string name="memory_management_screen_candidates_submitted">Candidates submitted at %1$s</string>
+    <string name="memory_management_screen_candidates_loading">Loading pending candidates…</string>
+    <string name="memory_management_screen_candidates_empty">No pending candidates. Extraction results are written to memory entries only after you accept them.</string>
+
+    <!-- Candidate row -->
+    <string name="memory_management_screen_candidate_a11y">Pending candidate %1$s</string>
+    <string name="memory_management_screen_confidence_tag">Confidence %1$s</string>
+    <string name="memory_management_screen_candidate_error_tag">Not accepted: %1$s</string>
+    <string name="memory_management_screen_accept">Accept</string>
+    <string name="memory_management_screen_ignore">Ignore</string>
+
+    <!-- Retrieval and delete notes -->
+    <string name="memory_management_screen_semantic_note">Retrieval: %1$s. Semantic retrieval depends on how this device is actually configured; the interface never fabricates vector results.</string>
+    <string name="memory_management_screen_semantic_unknown">Unknown</string>
+    <string name="memory_management_screen_tombstone_note">Deleting is a recoverable tombstone: the entry disappears from retrieval right away but stays inside the space, so turning on “Show deleted” lets you restore it. Restoring brings back the record on this device only and does not claim to retract anything already sent out or already copied into a task.</string>
+
+    <plurals name="memory_management_screen_spaces_trailing_p">
+        <item quantity="one">%1$d space</item>
+        <item quantity="other">%1$d spaces</item>
+    </plurals>
+</resources>

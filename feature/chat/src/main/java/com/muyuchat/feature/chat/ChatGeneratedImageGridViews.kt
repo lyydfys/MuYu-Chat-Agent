@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +92,8 @@ internal fun ChatGeneratedImageGrid(
     onSelect: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val imageLoadFailedLabel = stringResource(R.string.chat_generated_image_grid_views_image_load_failed)
+    val retryLabel = stringResource(R.string.chat_generated_image_grid_views_retry)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         images.chunked(2).forEachIndexed { rowIndex, rowImages ->
             Row(
@@ -114,7 +117,7 @@ internal fun ChatGeneratedImageGrid(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(14.dp),
                         border = if (item.id == selectedImageId) {
-                            BorderStroke(2.dp, McaPrimaryBlue)
+                            BorderStroke(2.dp, mcaChatAccent())
                         } else {
                             null
                         }
@@ -123,7 +126,11 @@ internal fun ChatGeneratedImageGrid(
                             when (val imageState = loadState) {
                                 is ChatImageLoadState.Ready -> Image(
                                     bitmap = imageState.bitmap.asImageBitmap(),
-                                    contentDescription = "生成图片第 ${itemIndex} 张 ${item.name}",
+                                    contentDescription = stringResource(
+                                        R.string.chat_generated_image_grid_views_item_content_description,
+                                        itemIndex,
+                                        item.name
+                                    ),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -139,11 +146,11 @@ internal fun ChatGeneratedImageGrid(
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        "图片加载失败",
+                                        imageLoadFailedLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    McaButton(style = McaButtonStyle.Text,onClick = { retryEpoch++ }) { Text("重试") }
+                                    McaButton(style = McaButtonStyle.Text,onClick = { retryEpoch++ }) { Text(retryLabel) }
                                 }
                                 ChatImageLoadState.Loading -> CircularProgressIndicator(
                                     modifier = Modifier.align(Alignment.Center).size(18.dp),

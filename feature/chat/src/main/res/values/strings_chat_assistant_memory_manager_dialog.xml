@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AssistantMemoryManagerDialog.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖角色记忆管理弹窗的全部可见入口：标题、作用域切换 chip、记忆编辑框标签、保存与
+  取消按钮、已保存列表的空态与来源标记，以及删除确认对话框。
+
+  英文集在 values-en/strings_chat_assistant_memory_manager_dialog.xml，名字一一对应，
+  两边必须同时增删。
+
+  保存失败 / 取消的提示同样在这里：状态机只携带非本地化的 AssistantMemorySaveFailureKind
+  （SUBMIT_REJECTED / CANCELLED / THROWN）与原始异常文本，文案由 Compose 层按 messageRes()
+  取用；因此英文界面下失败分类与标红行为不受影响。
+-->
+<resources>
+
+    <!-- 标题栏与关闭按钮 -->
+    <string name="assistant_memory_manager_dialog_title">角色记忆</string>
+    <string name="assistant_memory_manager_dialog_close_content_description">关闭记忆管理</string>
+
+    <!-- 作用域切换 chip 与编辑框标签（同一作用域两处复用同一条文案） -->
+    <string name="assistant_memory_manager_dialog_scope_user_profile">用户信息</string>
+    <string name="assistant_memory_manager_dialog_scope_role_progress">角色进度</string>
+
+    <!-- 保存按钮与编辑动作 -->
+    <string name="assistant_memory_manager_dialog_saving">保存中…</string>
+    <string name="assistant_memory_manager_dialog_add_memory">添加记忆</string>
+    <string name="assistant_memory_manager_dialog_save_changes">保存修改</string>
+    <string name="assistant_memory_manager_dialog_cancel_edit">取消编辑</string>
+
+    <!-- 保存失败 / 取消的提示（由 AssistantMemorySaveFailureKind 在 Compose 层渲染） -->
+    <string name="assistant_memory_manager_dialog_save_failed">保存角色记忆失败，草稿已保留，请重试。</string>
+    <string name="assistant_memory_manager_dialog_save_cancelled">保存已取消，草稿已保留，请重试。</string>
+    <string name="assistant_memory_manager_dialog_save_failed_with_detail">保存角色记忆失败：%1$s；草稿已保留，请重试。</string>
+
+    <!-- 已保存列表的标题与空态 -->
+    <string name="assistant_memory_manager_dialog_saved_user_profile">已保存的用户信息</string>
+    <string name="assistant_memory_manager_dialog_saved_role_progress">已保存的角色进度</string>
+    <string name="assistant_memory_manager_dialog_empty">暂无记录</string>
+
+    <!-- 记忆来源标记 -->
+    <string name="assistant_memory_manager_dialog_source_manual">手动</string>
+    <string name="assistant_memory_manager_dialog_source_auto_summary">自动总结</string>
+    <string name="assistant_memory_manager_dialog_source_saved">已保存</string>
+
+    <!-- 单条记忆的图标无障碍名称 -->
+    <string name="assistant_memory_manager_dialog_edit_content_description">编辑记忆</string>
+    <string name="assistant_memory_manager_dialog_delete_content_description">删除记忆</string>
+
+    <!-- 删除确认对话框 -->
+    <string name="assistant_memory_manager_dialog_delete_title">删除记忆？</string>
+    <string name="assistant_memory_manager_dialog_delete_confirm">删除</string>
+    <string name="assistant_memory_manager_dialog_cancel">取消</string>
+
+</resources>

@@ -34,7 +34,18 @@ data class AgentWorkflowScheduleUi(
     val zoneId: String,
     val enabled: Boolean,
     /** Host-provided last-run label; null means the row has never delivered a slot. */
-    val lastDeliveredLabel: String? = null
+    val lastDeliveredLabel: String? = null,
+    /** 已保存的变化量阈值；null 表示该计划没有启用阈值门控。 */
+    val deltaThreshold: Double? = null,
+    /** 已保存的「每天最多一次」门控。 */
+    val atMostOncePerDay: Boolean = false,
+    /**
+     * 宿主按已保存计划算出的「下次三次」时间标签。
+     *
+     * 为什么由宿主提供而不是页面自己算：调度算术（DST、跨天、星期）只有宿主侧的纯函数一份，
+     * 页面复制一套就会和真实触发时间漂移；空列表表示宿主没有给出预览，页面据此隐藏该行。
+     */
+    val nextOccurrenceLabels: List<String> = emptyList()
 ) {
     init {
         require(recipeId.isNotBlank()) { "schedule recipeId must not be blank" }
@@ -53,7 +64,14 @@ data class AgentWorkflowScheduleCommandUi(
     /** Empty for interval/daily plans; weekly plans need at least one day. */
     val weekdays: Set<AgentWorkflowWeekday> = emptySet(),
     val zoneId: String,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /**
+     * 变化量阈值的原始文本（`""` 表示不启用该门控）。
+     * 为什么传文本而不是 Double：宿主是唯一权威校验点（与既有"宿主重新校验"约定一致），
+     * 畸形输入必须在宿主也能被判非法，而不是在页面里被静默四舍五入。
+     */
+    val deltaThresholdText: String = "",
+    val atMostOncePerDay: Boolean = false
 ) {
     init {
         require(recipeId.isNotBlank()) { "schedule command recipeId must not be blank" }
@@ -69,7 +87,17 @@ data class AgentWorkflowScheduleDraftUi(
     val weekdays: Set<AgentWorkflowWeekday> = setOf(AgentWorkflowWeekday.MONDAY),
     val zoneId: String = "UTC",
     val enabled: Boolean = true,
-    val validationMessage: String? = null
+    val validationMessage: String? = null,
+    /** 变化量阈值文本；空串表示不启用阈值门控。 */
+    val deltaThresholdText: String = "",
+    val atMostOncePerDay: Boolean = false,
+    /**
+     * 本地校验消息的资源 id。新文案一律走资源文件（values/values-en 成对），
+     * 因此这里保存 id 而不是拼好的字符串；为 null 时退回 [validationMessage]。
+     */
+    val validationMessageResId: Int? = null,
+    /** [validationMessageResId] 的占位符参数（区间上下限这类数字）。 */
+    val validationRangeParams: List<Int> = emptyList()
 )
 
 sealed interface AgentWorkflowScheduleListResult {
@@ -172,36 +200,80 @@ internal fun scheduleDraftFrom(schedule: AgentWorkflowScheduleUi): AgentWorkflow
         timeText = schedule.timeLabel ?: DEFAULT_TIME_LABEL,
         weekdays = schedule.weekdays.ifEmpty { setOf(AgentWorkflowWeekday.MONDAY) },
         zoneId = schedule.zoneId,
-        enabled = schedule.enabled
+        enabled = schedule.enabled,
+        deltaThresholdText = schedule.deltaThreshold?.let(::formatThresholdText) ?: "",
+        atMostOncePerDay = schedule.atMostOncePerDay
     )
 
 /**
  * Local form validation only; the host re-validates and may still reject. The message is shown
  * inline and never replaces a host rejection.
  */
-internal fun scheduleDraftValidationError(draft: AgentWorkflowScheduleDraftUi): String? {
-    if (draft.zoneId.isBlank()) return "缺少时区，无法保存定时计划。"
+/**
+ * 本地校验错误：资源 id + 数字参数 + 中文兜底。
+ *
+ * 复用既有的 [AgentWorkflowScheduleDraftUi.validationMessageResId] 机制，而不是再造一套码：
+ * 表单里这句话必须跟随界面语言，而"先看时区、再看间隔、最后看时间与星期"的判据只该有一处。
+ */
+internal data class AgentWorkflowScheduleValidationError(
+    val resId: Int,
+    val fallback: String,
+    val rangeParams: List<Int> = emptyList()
+)
+
+internal fun scheduleDraftValidationErrorCode(
+    draft: AgentWorkflowScheduleDraftUi
+): AgentWorkflowScheduleValidationError? {
+    if (draft.zoneId.isBlank()) {
+        return AgentWorkflowScheduleValidationError(
+            resId = R.string.agent_workflow_schedule_error_missing_timezone,
+            fallback = "缺少时区，无法保存定时计划。"
+        )
+    }
     when (draft.kind) {
         AgentWorkflowScheduleKind.INTERVAL -> {
             val minutes = draft.everyMinutesText.trim().toIntOrNull()
-                ?: return "间隔必须是整数分钟。"
+                ?: return AgentWorkflowScheduleValidationError(
+                    resId = R.string.agent_workflow_schedule_error_interval_not_integer,
+                    fallback = "间隔必须是整数分钟。"
+                )
             if (minutes !in AgentWorkflowScheduleLimits.MIN_INTERVAL_MINUTES..
                 AgentWorkflowScheduleLimits.MAX_INTERVAL_MINUTES
             ) {
-                return "间隔需在 ${AgentWorkflowScheduleLimits.MIN_INTERVAL_MINUTES}–" +
-                    "${AgentWorkflowScheduleLimits.MAX_INTERVAL_MINUTES} 分钟之间。"
+                return AgentWorkflowScheduleValidationError(
+                    resId = R.string.agent_workflow_schedule_error_interval_range,
+                    fallback = "间隔需在 ${AgentWorkflowScheduleLimits.MIN_INTERVAL_MINUTES}–" +
+                        "${AgentWorkflowScheduleLimits.MAX_INTERVAL_MINUTES} 分钟之间。",
+                    rangeParams = listOf(
+                        AgentWorkflowScheduleLimits.MIN_INTERVAL_MINUTES,
+                        AgentWorkflowScheduleLimits.MAX_INTERVAL_MINUTES
+                    )
+                )
             }
         }
 
         AgentWorkflowScheduleKind.DAILY, AgentWorkflowScheduleKind.WEEKLY -> {
-            if (parseScheduleTime(draft.timeText) == null) return "时间需为 24 小时制 HH:mm。"
+            if (parseScheduleTime(draft.timeText) == null) {
+                return AgentWorkflowScheduleValidationError(
+                    resId = R.string.agent_workflow_schedule_error_time_format,
+                    fallback = "时间需为 24 小时制 HH:mm。"
+                )
+            }
             if (draft.kind == AgentWorkflowScheduleKind.WEEKLY && draft.weekdays.isEmpty()) {
-                return "请至少选择一天。"
+                return AgentWorkflowScheduleValidationError(
+                    resId = R.string.agent_workflow_schedule_error_no_weekday,
+                    fallback = "请至少选择一天。"
+                )
             }
         }
     }
     return null
 }
+
+/** 中文兜底（既有调用方仍在用它；渲染侧应优先用 [scheduleDraftValidationErrorCode]）。 */
+internal fun scheduleDraftValidationError(draft: AgentWorkflowScheduleDraftUi): String? =
+    scheduleDraftValidationErrorCode(draft)?.fallback
+
 
 internal fun scheduleCommandFrom(
     recipeId: String,
@@ -213,8 +285,30 @@ internal fun scheduleCommandFrom(
     timeLabel = draft.timeText.trim(),
     weekdays = if (draft.kind == AgentWorkflowScheduleKind.WEEKLY) draft.weekdays else emptySet(),
     zoneId = draft.zoneId,
-    enabled = draft.enabled
+    enabled = draft.enabled,
+    deltaThresholdText = draft.deltaThresholdText.trim(),
+    atMostOncePerDay = draft.atMostOncePerDay
 )
+
+/**
+ * 门控文本的本地校验：阈值要么留空（不启用），要么是大于 0 的数字。
+ *
+ * 与宿主侧的解析保持同一语义（留空=不启用、0/负数/非数字=非法），页面只是提前反馈；
+ * 真正的权威拒绝仍由宿主给出。
+ */
+internal fun scheduleDraftGateValidationResId(draft: AgentWorkflowScheduleDraftUi): Int? {
+    val raw = draft.deltaThresholdText.trim()
+    if (raw.isEmpty()) return null
+    val value = raw.toDoubleOrNull()
+    if (value == null || value <= 0.0) return R.string.agent_workflow_schedule_gates_threshold_invalid
+    return null
+}
+
+/** 阈值文本的展示形式：整数不带小数点，其余保留原文精度。 */
+internal fun formatThresholdText(threshold: Double): String {
+    if (threshold == threshold.toLong().toDouble()) return threshold.toLong().toString()
+    return threshold.toString()
+}
 
 /** One-line description of a saved row; never a promised next-run instant. */
 internal fun scheduleSummaryLabel(schedule: AgentWorkflowScheduleUi): String {
@@ -254,3 +348,6 @@ internal fun formatScheduleTime(time: LocalTime): String =
 
 internal const val DEFAULT_INTERVAL_MINUTES = 60
 internal const val DEFAULT_TIME_LABEL = "08:00"
+
+/** 阈值输入框的字符上限：够表达常见阈值，又能挡住粘贴进来的长串噪音。 */
+internal const val MAX_THRESHOLD_CHARS = 8

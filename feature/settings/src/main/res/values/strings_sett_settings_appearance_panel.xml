@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Appearance panel (Simplified Chinese, the default resource set).
+
+  Covers every user-visible literal owned by SettingsAppearancePanel.kt: the onboarding replay card
+  (title / body / action), the "clear" and "processing image" status lines of an image slot, and the
+  whole launcher-icon card (title, unavailable explanation, body, per-variant current marker and the
+  switching status line).
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so the icon card can never be half-translated.
+
+  Conventions: `%1$s` is the launcher-icon variant label supplied by `McaAppIconVariant.label`; the
+  ellipsis of the busy lines is the single character U+2026 in both languages. No entry is
+  `translatable="false"` because every one of them carries visible copy.
+
+  Not extracted here on purpose: `SettingsAppearanceImageUiState.message` and
+  `SettingsAppearanceIconUiState.message` are already-localised strings produced by the caller
+  (`:app`), and `McaAppIconVariant.label` is owned by :core:designsystem.
+-->
+<resources>
+
+    <!-- Onboarding replay card. -->
+    <string name="settings_appearance_panel_onboarding_title">新手引导</string>
+    <string name="settings_appearance_panel_onboarding_body">重新走一遍首次启动时的功能说明；不会清除聊天记录、模型或已保存的设置。</string>
+    <string name="settings_appearance_panel_onboarding_action">重新查看新手引导</string>
+
+    <!-- Image slot (global wallpaper / launch image) actions and status. -->
+    <string name="settings_appearance_panel_clear">清除</string>
+    <string name="settings_appearance_panel_processing_image">正在处理所选图片…</string>
+
+    <!-- Launcher-icon card. -->
+    <string name="settings_appearance_panel_icon_title">应用图标</string>
+    <string name="settings_appearance_panel_icon_unavailable">这个版本不提供应用图标切换。</string>
+    <string name="settings_appearance_panel_icon_body">选择桌面图标的配色。切换后桌面图标可能需要几秒才会刷新。</string>
+    <!-- %1$s = McaAppIconVariant.label of the variant the switch is currently on. -->
+    <string name="settings_appearance_panel_icon_variant_current">%1$s（当前）</string>
+    <string name="settings_appearance_panel_icon_switching">正在切换图标…</string>
+
+    <!-- 聊天正文字号与正文颜色：只作用于助手/用户消息的正文语义文字。 -->
+    <string name="settings_appearance_panel_chat_text_title">聊天正文字号</string>
+    <string name="settings_appearance_panel_chat_text_body">调整聊天里回复与消息正文的大小。代码块、表格和标题会按同一倍数一起缩放；气泡边距不变。</string>
+    <!-- %1$s = 当前倍数，例如 1.15×。 -->
+    <string name="settings_appearance_panel_chat_text_value">当前 %1$s×</string>
+    <string name="settings_appearance_panel_chat_text_preview">这是一段预览文字，用来判断字号是否看得清楚。</string>
+    <string name="settings_appearance_panel_chat_text_color_title">正文颜色</string>
+    <string name="settings_appearance_panel_chat_text_color_body">选择正文文字的颜色。默认跟随主题；代码块与链接保持各自的可读配色。</string>
+    <string name="settings_appearance_panel_chat_text_color_default">默认</string>
+    <string name="settings_appearance_panel_chat_text_color_slate">深灰</string>
+    <string name="settings_appearance_panel_chat_text_color_blue">深蓝</string>
+    <string name="settings_appearance_panel_chat_text_color_green">墨绿</string>
+    <string name="settings_appearance_panel_chat_text_color_custom">自定义</string>
+    <string name="settings_appearance_panel_chat_text_reset">恢复默认</string>
+    <!-- 朗读：自动朗读开关与语速。 -->
+    <string name="settings_appearance_panel_chat_read_aloud_title">语音朗读</string>
+    <string name="settings_appearance_panel_chat_read_aloud_body">开启后，助手回复生成完成会自动念出来，不必一直盯着屏幕。代码块与表格会被跳过。</string>
+    <string name="settings_appearance_panel_chat_read_aloud_switch">自动朗读回复</string>
+    <!-- %1$s = 当前语速倍数，例如 1.2。 -->
+    <string name="settings_appearance_panel_chat_read_aloud_unavailable">这台设备没有可用的语音引擎，朗读不会出声。</string>
+    <string name="settings_appearance_panel_chat_read_aloud_rate">语速 %1$s 倍</string>
+
+    <!-- 聊天背景（A2）：卡片是「设置 → 外观」里唯一的入口，页面本体在 core:designsystem。 -->
+    <string name="settings_appearance_panel_chat_background_title">聊天背景</string>
+    <string name="settings_appearance_panel_chat_background_body">设置聊天画布的背景图片：可选全局、当前角色或当前会话。图片会复制到应用私有目录。</string>
+    <string name="settings_appearance_panel_chat_background_global_default">全局背景：使用默认主题背景</string>
+    <string name="settings_appearance_panel_chat_background_global_custom">全局背景：已设置自定义图片</string>
+    <string name="settings_appearance_panel_chat_background_overrides">当前角色或当前会话另有背景覆盖</string>
+    <string name="settings_appearance_panel_chat_background_action">调整聊天背景</string>
+    <string name="settings_appearance_panel_chat_background_importing">正在复制并优化背景图片…</string>
+</resources>

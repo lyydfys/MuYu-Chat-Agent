@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Runtime page (English).
+
+  Mirrors `values/strings_sett_settings_runtime_screen.xml` name for name and placeholder for
+  placeholder, so both sets always resolve the same call sites.
+
+  Product names and technical abbreviations (Hy-MT2, LLM, RSS, PSS, GPU, NPU, token/s, Release)
+  stay untranslated by design. `%1$d%%` is the literal percent sign of the download progress
+  line. The release-note cell separator keeps a trailing space via the `\u0020` escape, which
+  XML would otherwise trim.
+-->
+<resources>
+
+    <!-- Page title and the offline image-prompt-translation card. -->
+    <string name="settings_runtime_screen_title">Runtime status</string>
+    <string name="settings_runtime_screen_offline_translation_title">Offline image prompt translation · Hy-MT2</string>
+    <string name="settings_runtime_screen_download_progress">Download progress %1$d%%</string>
+    <string name="settings_runtime_screen_download_cancel">Cancel download</string>
+    <string name="settings_runtime_screen_download_retry">Retry download</string>
+    <!-- 离线语音模型卡片：第 28 轮只落了中文，设置页接线后这四条才第一次真正可见。 -->
+    <string name="settings_runtime_screen_speech_models_title">Speech models</string>
+    <string name="settings_runtime_screen_speech_models_empty">No offline model is installed; using the system speech engine.</string>
+    <string name="settings_runtime_screen_speech_models_delete">Delete</string>
+    <string name="settings_runtime_screen_speech_models_busy">Downloading</string>
+    <string name="settings_runtime_screen_download">Download</string>
+    <string name="settings_runtime_screen_installed">Installed</string>
+    <string name="settings_runtime_screen_import_cancel">Cancel import</string>
+    <string name="settings_runtime_screen_import_local">Import from a local file</string>
+    <!-- Placeholder status used when the host passes no offline-translation status at all. -->
+    <string name="settings_runtime_screen_not_installed">Not installed</string>
+
+    <!-- Model card. -->
+    <string name="settings_runtime_screen_model_title">Current model</string>
+    <string name="settings_runtime_screen_model_not_loaded">Not loaded</string>
+    <string name="settings_runtime_screen_model_loaded_prefix">Model loaded.</string>
+    <string name="settings_runtime_screen_model_load_hint">Load a model on the Models page first.</string>
+
+    <!-- Performance, memory and live-load cards. -->
+    <string name="settings_runtime_screen_performance_title">Performance</string>
+    <string name="settings_runtime_screen_performance_primary">First token %1$d ms · Speed %2$s token/s</string>
+    <string name="settings_runtime_screen_performance_secondary">Emitted %1$d outputs, about %2$d input tokens.</string>
+    <string name="settings_runtime_screen_memory_title">Memory</string>
+    <string name="settings_runtime_screen_memory_secondary">Native heap %1$s · Java heap %2$s · System free %3$s · Run budget %4$s</string>
+    <string name="settings_runtime_screen_load_title">Live load</string>
+    <string name="settings_runtime_screen_load_cpu_line">CPU %1$s · Process %2$s · Memory %3$s</string>
+    <string name="settings_runtime_screen_unavailable">Unavailable</string>
+    <string name="settings_runtime_screen_npu_executed_no_public_utilization">Executed (utilization not public)</string>
+
+    <!-- Diagnostic card. -->
+    <string name="settings_runtime_screen_diagnostic_title">Diagnostics</string>
+    <string name="settings_runtime_screen_diagnostic_title_recent_issue">Recent issue</string>
+    <string name="settings_runtime_screen_diagnostic_primary_ok">Running normally</string>
+    <string name="settings_runtime_screen_diagnostic_secondary_ok">To troubleshoot, export the full diagnostics from Logs &amp; Diagnostics.</string>
+    <string name="settings_runtime_screen_diagnostic_secondary_error">The full details are kept in the diagnostics report.</string>
+
+    <!-- Native component backends: one line per decoded component, plus its label vocabulary. -->
+    <string name="settings_runtime_screen_component_line">%1$s: selected %2$s; actual %3$s</string>
+    <string name="settings_runtime_screen_component_vision">Vision</string>
+    <string name="settings_runtime_screen_component_audio">Audio</string>
+    <string name="settings_runtime_screen_component_sdk_model_default">SDK/model default</string>
+    <string name="settings_runtime_screen_component_not_submitted">Not submitted</string>
+    <string name="settings_runtime_screen_unknown">Unknown</string>
+
+    <!-- App update card (also composed by the About page). -->
+    <string name="settings_runtime_screen_app_update_title">App update</string>
+    <string name="settings_runtime_screen_app_update_summary">Check the official GitHub Releases for stable updates and install them.</string>
+    <string name="settings_runtime_screen_app_update_current_version">Current version</string>
+    <string name="settings_runtime_screen_app_update_latest_version">Latest version</string>
+    <string name="settings_runtime_screen_app_update_not_checked">Not checked yet</string>
+    <string name="settings_runtime_screen_app_update_status">Status: %1$s</string>
+    <string name="settings_runtime_screen_app_update_last_checked">Last checked: %1$s</string>
+    <string name="settings_runtime_screen_app_update_apk_size">Package: %1$s</string>
+    <string name="settings_runtime_screen_app_update_apk_downloading">Package: %1$s · Downloaded %2$s / %3$s</string>
+    <string name="settings_runtime_screen_app_update_check">Check</string>
+    <string name="settings_runtime_screen_app_update_download">Download</string>
+    <string name="settings_runtime_screen_app_update_install">Install</string>
+    <string name="settings_runtime_screen_app_update_open_release">Open Release</string>
+
+    <!-- Update status labels produced by the status mapping. -->
+    <string name="settings_runtime_screen_update_status_not_checked">Not checked</string>
+    <string name="settings_runtime_screen_update_status_checking">Checking</string>
+    <string name="settings_runtime_screen_update_status_up_to_date">Up to date with the stable release</string>
+    <string name="settings_runtime_screen_update_status_available">Update available</string>
+    <string name="settings_runtime_screen_update_status_downloading">Downloading</string>
+    <string name="settings_runtime_screen_update_status_verifying">Verifying</string>
+    <string name="settings_runtime_screen_update_status_ready">Ready to install</string>
+    <string name="settings_runtime_screen_update_status_error">Failed</string>
+
+    <!-- Release notes rendering. The separator joins the label/value cells of a pipe table. -->
+    <string name="settings_runtime_screen_release_notes_title">Release notes</string>
+    <string name="settings_runtime_screen_release_notes_collapse">Collapse</string>
+    <string name="settings_runtime_screen_release_notes_expand">Show all</string>
+    <string name="settings_runtime_screen_release_note_cell_separator">:\u0020</string>
+
+</resources>

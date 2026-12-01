@@ -25,6 +25,9 @@ internal fun generationPresetParamsJsonFor(mapping: TavernPresetMapping): String
     JSONObject(mapping.params.toAssistantGenerationJson())
         .apply {
             mapping.promptAppendix?.let { put(PROMPT_APPENDIX_KEY, it) }
+            mapping.promptBundleJson?.let {
+                put(TavernPresetPromptBundleCodec.PARAMS_KEY, it)
+            }
             // Store the key even for an empty source array: presence is the runtime gate, and an
             // empty section still means the preset opted into the Tavern pipeline (macros included).
             if (mapping.hasRegexScriptsKey || mapping.regexScripts.isNotEmpty()) {
@@ -191,11 +194,19 @@ internal fun generationPresetImportMessage(
     failures: List<String>
 ): String {
     val detail = report.detailSuffix()
+    val unboundHint = if (imported.isNotEmpty() &&
+        imported.all { it.boundLocalModelIds.isEmpty() && it.boundCloudModelIds.isEmpty() }
+    ) {
+        "；尚未绑定模型，预设暂不生效（请在模型中心的预设管理里绑定当前模型）"
+    } else {
+        ""
+    }
     return when {
         imported.isEmpty() -> "模型预设导入失败：${failures.joinToString("；")}"
-        failures.isEmpty() && imported.size == 1 -> "已导入模型预设：${imported.first().name}$detail"
-        failures.isEmpty() -> "已导入 ${imported.size} 个模型预设$detail"
-        else -> "已导入 ${imported.size} 个模型预设$detail，${failures.size} 个失败：" +
+        failures.isEmpty() && imported.size == 1 ->
+            "已导入模型预设：${imported.first().name}$detail$unboundHint"
+        failures.isEmpty() -> "已导入 ${imported.size} 个模型预设$detail$unboundHint"
+        else -> "已导入 ${imported.size} 个模型预设$detail$unboundHint，${failures.size} 个失败：" +
             failures.joinToString("；")
     }
 }

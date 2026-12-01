@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  中文默认文案：内容导入预览对话框 ContentImportPreviewDialog。
+
+  只覆盖这个对话框自己的文案：标题、所属对话/所属角色的说明行、底部两个按钮。
+  预览里的格式名、SHA-256 值、字段名与字段值、告警正文都是运行时数据，不在资源里。
+
+  带变量的句子用位置占位符（%1$s），因为译文语序会变。
+  英文见 values-en/strings_app_content_import_preview_dialog.xml，名字一一对应、占位符一致。
+-->
+<resources>
+
+    <!-- 标题：冒号后接导入内容的名称。 -->
+    <string name="content_import_preview_dialog_title">导入预览：%1$s</string>
+
+    <!-- 说明行：有会话时显示所属对话，否则显示所属角色。 -->
+    <string name="content_import_preview_dialog_owner_session">所属对话：%1$s</string>
+    <string name="content_import_preview_dialog_owner_assistant">所属角色：%1$s</string>
+
+    <!-- 底部按钮：确认导入、取消。 -->
+    <string name="content_import_preview_dialog_confirm">确认导入</string>
+    <string name="content_import_preview_dialog_cancel">取消</string>
+
+</resources>

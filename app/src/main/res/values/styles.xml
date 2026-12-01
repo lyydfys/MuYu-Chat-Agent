@@ -10,6 +10,12 @@
     <style name="Theme.MuYuChatAgent" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#F8F9FA</item>
+        <!-- Android 12+ draws the launch window from the SplashScreen API and ignores
+             windowBackground for it. Declaring the same background keeps the cold-start frame
+             identical to the first Compose frame instead of falling back to the platform default.
+             Background colour only: no icon or branding, matching the "startup background-only"
+             contract the StartupThemeContractTest enforces. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#F8F9FA</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">#F8F9FA</item>
         <item name="android:statusBarColor">#F8F9FA</item>

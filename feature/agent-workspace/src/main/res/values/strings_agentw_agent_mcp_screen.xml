@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> MCP screen (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by AgentMcpScreen.kt: page chrome, the registered-server
+  section header, the three list states, each server row (local badge, both switches and the
+  remove action), the five progress lines, the add dialog and the remove confirmation.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a switch label or a progress line can never be half-translated.
+
+  Language-neutral technical literals stay in the Kotlin source and are deliberately not
+  duplicated here: the example endpoint https://example.com/mcp, the test tags, the status label
+  rendered from the UI model, and product terms that read the same in both sets (MCP, HTTPS,
+  Bearer token, Android Keystore, servers.json).
+-->
+<resources>
+
+    <!-- Page chrome: title, back action and the manual refresh action. -->
+    <string name="agent_mcp_screen_title">MCP 服务器</string>
+    <string name="agent_mcp_screen_action_back">返回任务列表</string>
+    <string name="agent_mcp_screen_action_refresh">刷新</string>
+
+    <!-- Registered-server section header: a static title plus one counted trailing line. -->
+    <string name="agent_mcp_screen_section_registered">已注册服务器</string>
+    <string name="agent_mcp_screen_section_registered_trailing">%1$d 个 · %2$d 已启用</string>
+
+    <!-- List states: first load, empty registry and the shared add action below the list. -->
+    <string name="agent_mcp_screen_loading_servers">正在载入 MCP 服务器…</string>
+    <string name="agent_mcp_screen_empty_title">尚未添加 MCP 服务器</string>
+    <string name="agent_mcp_screen_empty_body">这里只保存服务器地址和启用偏好；不会测试连通性，也不会发起连接。</string>
+    <string name="agent_mcp_screen_action_add_server">添加 MCP 服务器</string>
+
+    <!-- Standing note under the list: what is stored, and what "enabled" does not mean. -->
+    <string name="agent_mcp_screen_note_scope">Bearer token 只写入 Android Keystore；servers.json 只保存 opaque 引用。启用只表示注册表偏好；运行时仍需当次任务的出站授权，管理页不会验证服务器是否在线。</string>
+
+    <!-- One server row: local badge, the two switch labels with hints and the remove action. -->
+    <string name="agent_mcp_screen_badge_local">本地</string>
+    <string name="agent_mcp_screen_toggle_disable">停用 %1$s</string>
+    <string name="agent_mcp_screen_toggle_enable">启用 %1$s</string>
+    <string name="agent_mcp_screen_label_allow_network">允许 Agent 联网任务访问该服务器</string>
+    <string name="agent_mcp_screen_hint_allow_network">仅在该任务网络策略开启并取得出站授权时生效，不是长期 token。</string>
+    <string name="agent_mcp_screen_network_desc_off">关闭 %1$s 的 Agent 网络访问</string>
+    <string name="agent_mcp_screen_network_desc_on">允许 %1$s 的 Agent 网络访问</string>
+    <string name="agent_mcp_screen_action_remove">移除</string>
+
+    <!-- Progress lines, one per AgentMcpOperationKind; LISTING reuses the first-load text. -->
+    <string name="agent_mcp_screen_progress_saving_config">正在保存 MCP 服务器配置…</string>
+    <string name="agent_mcp_screen_progress_toggle">正在更新 MCP 服务器状态…</string>
+    <string name="agent_mcp_screen_progress_network">正在更新 MCP 网络许可…</string>
+    <string name="agent_mcp_screen_progress_remove">正在移除 MCP 服务器…</string>
+
+    <!-- Add dialog: title, three fields (name, endpoint, optional bearer token) and their hints. -->
+    <string name="agent_mcp_screen_add_dialog_title">添加 MCP 服务器</string>
+    <string name="agent_mcp_screen_label_name">名称</string>
+    <string name="agent_mcp_screen_label_endpoint">HTTPS 端点</string>
+    <string name="agent_mcp_screen_label_bearer_token">Bearer token（可选）</string>
+    <string name="agent_mcp_screen_placeholder_token">只写入 Android Keystore</string>
+
+    <!-- Add dialog: the local-server switch pair, the standing note and the two footer actions. -->
+    <string name="agent_mcp_screen_label_local_server">本地服务器</string>
+    <string name="agent_mcp_screen_hint_local_server">仅在明确允许时接受 loopback 或私网地址。</string>
+    <string name="agent_mcp_screen_add_note">不会保存 token 或 Authorization；端点中的查询参数和凭据会被拒绝。新服务器的 Agent 网络访问默认关闭。</string>
+    <string name="agent_mcp_screen_busy_saving">正在保存…</string>
+    <string name="agent_mcp_screen_action_cancel">取消</string>
+    <string name="agent_mcp_screen_action_add">添加</string>
+
+    <!-- Remove confirmation: title, consequence body, busy line and the two footer actions. -->
+    <string name="agent_mcp_screen_remove_dialog_title">移除 MCP 服务器？</string>
+    <string name="agent_mcp_screen_remove_dialog_body">移除后新任务不再加载该服务器；运行中的任务会保留其工具快照。这不会删除任何该服务器上的数据。</string>
+    <string name="agent_mcp_screen_busy_removing">正在移除…</string>
+
+</resources>

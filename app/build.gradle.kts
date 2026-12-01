@@ -270,6 +270,7 @@ val buildPrivServerJar = tasks.register("buildPrivServerJar") {
 tasks.named("preBuild") { dependsOn(buildPrivServerJar) }
 
 android {
+
     namespace = "com.muyuchat.mca"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
@@ -405,12 +406,19 @@ android {
 
     sourceSets {
         getByName("main") {
+            // 内置特权通道服务端（dex jar），由 :app:buildPrivServerJar 生成。
+            assets.srcDir(privServerAssetsDir)
             assets.srcDir(generatedLiteRtQualcommAssets)
             assets.srcDir(generatedQwenImage21Assets)
             // The official-DSH payload assets and jniLibs live in :core:dsh-runtime itself
             // (core/dsh-runtime/src/main/{assets,jniLibs}), staged by scripts/dsh/stage.ps1.
             // Keeping them module-local makes the payload part of the runtime AAR and avoids a
             // second app-level sourceSet that could silently diverge from the verified manifest.
+            //
+            // 离线语音（sherpa-onnx）：官方 Android AAR 解包后 vendor 化，只保留本项目打包的
+            // arm64-v8a / x86_64（与 -Pmca.abis 默认值一致）。清单与逐文件校验和见
+            // vendor/sherpa-onnx/sherpa-onnx.properties；这里只声明目录，不再复制文件。
+            jniLibs.srcDir(rootProject.file("vendor/sherpa-onnx"))
         }
         // Room's MigrationTestHelper reads the exported schema from the instrumentation APK's
         // assets. The JSON under app/schemas is generated at compile time; packaging it into the
@@ -622,16 +630,34 @@ configurations.configureEach {
 
 dependencies {
     implementation(project(":core:designsystem"))
+    // Shizuku 特权通道的登记入口。
+    //
+    // 只声明 `moe.shizuku.manager.permission.API_V23` 是不够的：真机实测权限声明后
+    // Shizuku 的「应用管理」页仍然是空的，因此用户**根本没有地方授权**，
+    // rish 连接会被服务端拒绝并报 "Request timeout ... may be blocked by your system"。
+    //
+    // Shizuku 是靠在应用里注册 ShizukuProvider（一个 ContentProvider）来发现"谁想用我"，
+    // 这个库提供的正是它；本身不含 Kotlin API，所以不需要改任何业务代码。
+    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // provider 只负责"被 Shizuku 看见"；要真正拿到授权还得主动发起一次 requestPermission，
+    // 否则 Shizuku 的「应用管理」页永远为空（真机实测）。api 库提供 Shizuku.pingBinder /
+    // checkSelfPermission / requestPermission，不含 UI，也不引入额外运行时服务。
+    implementation("dev.rikka.shizuku:api:13.1.5")
     // The engine library exposes GenieX-backed runners but cannot embed a
     // local AAR in its own AAR. Package the vendored, hash-verified artifact
     // directly in the final application instead.
     implementation(files(rootProject.file("vendor/geniex/geniex-android-0.10.0-mca1.aar")))
+    // sherpa-onnx Kotlin/Java API（来自官方 v2.0.3 AAR 的 classes.jar）。原生库经上面的
+    // jniLibs.srcDir 打包；两者版本必须同源，见 vendor/sherpa-onnx/sherpa-onnx.properties。
+    implementation(files(rootProject.file("vendor/sherpa-onnx/sherpa-onnx-classes.jar")))
     if (mcaQnnRuntimeOverrideGenieX) {
         implementation(project(":core:native"))
     }
     implementation(project(":core:engine"))
     implementation(project(":core:agent-contract"))
     implementation(project(":core:agent-runtime"))
+    // app 的 projection 适配器实现聊天侧端口；端口在中立模块，所以 app 不必 import feature:chat（Rule 12）。
+    implementation(project(":core:chat-agent-surface"))
     // Independent official-DSH mode (proposal agent-dsh-embedded-v1). The app composition root
     // wires the runtime owner, the loopback model gateway and the workspace container; no DSH
     // feature may depend on the Kotlin Agent feature internals.
@@ -670,6 +696,8 @@ dependencies {
     implementation(project(":feature:settings"))
 
     implementation(libs.androidx.core.ktx)
+    // OCR 兜底：无障碍树读不到文字时对截图做离线识别
+    implementation(libs.mlkit.text.recognition)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -700,7 +728,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
@@ -738,3 +765,20 @@ if ((project.findProperty("mcaIteration") as String?)?.toBoolean() == true) {
     // Lint-vital is a release gate, not part of the iteration loop.
     tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
 }
+
+// 测试 JVM 的临时目录。
+//
+// 为什么需要：`AgentSkillImportTest` 会创建一个 `MAX_PACKAGE_BYTES + 1`（512 MB + 1 B）的
+// 稀疏文件来验证"超大包被拒绝"。当系统盘（`java.io.tmpdir` 默认所在）可用空间不足时，
+// `RandomAccessFile.setLength` 抛 IOException，测试就会**因环境而非代码**失败。
+//
+// 通过系统属性 `mca.testTmpDir` 指定即可（例如放到构建盘上）：
+//   ./gradlew :app:testDebugUnitTest -Dmca.testTmpDir=E:/tmp/mca-tests
+// 未指定时保持 Gradle 默认行为，不改变任何现有环境。
+val mcaTestTmpDir = System.getProperty("mca.testTmpDir")
+if (!mcaTestTmpDir.isNullOrBlank()) {
+    tasks.withType<Test>().configureEach {
+        systemProperty("java.io.tmpdir", mcaTestTmpDir)
+    }
+}
+

@@ -30,7 +30,7 @@ class AgentToolInvocationPipelineTest {
     private val validator = SupportedToolSchemaValidator()
     private val descriptor = AgentV1ToolSpecs.descriptor(AgentV1ToolSpecs.WORKSPACE_READ_TEXT, validator)
     private val journal = InMemoryAgentJournal()
-    private val clock = ManualAgentMonotonicClock()
+    private val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
     private val ids = SequentialAgentIdGenerator("pipeline")
     private lateinit var task: AgentTask
     private lateinit var run: AgentRun
@@ -167,3 +167,6 @@ class AgentToolInvocationPipelineTest {
         assertTrue(prepared is AgentToolInvocationPipeline.Preparation.Unbound)
     }
 }
+
+/** 夹具的"现在"，取墙钟量级；绝对时刻随之平移，时长（timeout/ttl/lease/grace）不动。 */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

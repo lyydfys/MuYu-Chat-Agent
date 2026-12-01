@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  中文默认文案：首次引导宿主 OnboardingFlowHost。
+  只覆盖这个宿主自己的两处文案——顶部的一行提示，以及路径页上方的运行环境安装条。
+  引导各页的正文在 core:designsystem 的 strings_onboarding.xml 里，不在这里。
+
+  带变量的句子用位置占位符（%1$d / %1$s），因为译文语序会变。
+  英文见 values-en/strings_app_onboarding_flow_host.xml，名字一一对应、占位符一致。
+-->
+<resources>
+
+    <!-- 被拒操作或写盘失败的单行提示，按原因各一条。 -->
+    <string name="onboarding_flow_host_notice_path_not_selected">先选择一种运行方式，再继续。</string>
+    <string name="onboarding_flow_host_notice_at_first_step">已经是第一步了。</string>
+    <string name="onboarding_flow_host_notice_not_on_model_step">回到模型这一步才能这样操作。</string>
+    <string name="onboarding_flow_host_notice_flow_completed">引导已经完成，可以在设置里重新查看。</string>
+    <string name="onboarding_flow_host_notice_last_step">这是最后一步，点下面的「进入应用」继续。</string>
+    <string name="onboarding_flow_host_notice_write_failure">这一步没能保存；如果现在关闭应用，可能会回到上一步。</string>
+
+    <!-- 安装条的标题行：安装中（有 / 无百分比）、成功、已取消、失败、尚未开始。 -->
+    <string name="onboarding_flow_host_install_running_percent">正在安装运行环境 %1$d%%</string>
+    <string name="onboarding_flow_host_install_running">正在安装运行环境…</string>
+    <string name="onboarding_flow_host_install_succeeded">运行环境已就绪。</string>
+    <string name="onboarding_flow_host_install_cancelled">已取消安装。已解压的内容会保留，重试时不会重复下载。</string>
+    <string name="onboarding_flow_host_install_failed">安装没有完成。</string>
+    <string name="onboarding_flow_host_install_preparing">准备安装运行环境…</string>
+    <string name="onboarding_flow_host_install_idle_hint">选择上面的「本机运行」会开始安装运行环境。</string>
+
+    <!-- 安装条在运行中、失败或取消后给出的操作。 -->
+    <string name="onboarding_flow_host_install_cancel_action">取消安装</string>
+    <string name="onboarding_flow_host_install_retry_action">重试安装</string>
+
+</resources>

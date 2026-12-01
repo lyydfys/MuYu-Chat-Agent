@@ -30,6 +30,9 @@ class AgentNativeSystemPromptBuilder : AgentSystemPromptBuilder {
         appendLine("- Never invent a tool result; use the returned tool output as evidence.")
         appendLine("- When finished, answer in natural language and cite what the tools actually returned.")
         appendLine("- If a tool fails, explain the typed failure instead of pretending success.")
+        appendLine("- When a step needs the user's own credentials or consent (sign-in, one-time code, " +
+            "biometrics, payment), do not guess and do not type secrets: ask the user to perform that " +
+            "step on the phone, wait for their answer, then continue from the screen they left.")
         appendLine()
         appendLine("Policy version: $policyVersion")
         appendLine("Budget: $budgetSummaryJson")

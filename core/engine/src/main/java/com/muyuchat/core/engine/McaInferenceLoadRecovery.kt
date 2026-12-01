@@ -4,10 +4,12 @@ import android.util.Log
 import com.muyuchat.core.modelstore.QairtBundleRuntimeIdentity
 import com.muyuchat.core.modelstore.validateLiteRtLmLoadPreflight
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.util.UUID
 
@@ -282,6 +284,39 @@ internal suspend fun McaInferenceService.unloadModelImpl(lease: EngineLifecycleL
         }
 
     /**
+     * Bounded wait for the runner's native generation to stop before a replacement load.
+     *
+     * LiteRT settles a one-way cancel asynchronously; entering `load` while the old stop ticket is
+     * still pending is refused by the worker's cancellation gate. Waiting here (instead of loading
+     * immediately) lets the normal cancel path finish. If the worker still reports ACTIVE after the
+     * grace window, or cannot prove anything, its disposable process is recycled so the replacement
+     * load starts from a clean native owner instead of being permanently refused.
+     *
+     * IDLE is the only value that proves the old generation ended. UNKNOWN is treated as "not a
+     * live cancellation" and is allowed through: for the isolated worker it means the session is
+     * already lost, and runtimes without a probe have no LiteRT stop ticket to wait for.
+     */
+    internal suspend fun LocalChatRunner.awaitIdleOrRecycleForReload(
+        timeoutMs: Long = REPLACEMENT_LOAD_QUIESCENCE_TIMEOUT_MS
+    ): Boolean {
+        if (timeoutMs > 0L) {
+            val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+            while (true) {
+                when (nativeGenerationActivityOrUnknown()) {
+                    NativeGenerationActivity.IDLE -> return true
+                    NativeGenerationActivity.ACTIVE -> Unit
+                    NativeGenerationActivity.UNKNOWN -> return true
+                }
+                if (System.nanoTime() >= deadline) break
+                delay(QUIESCENCE_POLL_INTERVAL_MS)
+            }
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching { recycleWorkerForReplacement() }.getOrDefault(false)
+        }
+    }
+
+    /**
      * Discards text KV/checkpoint state after a user edits, removes, or switches
      * a conversation. The operation is serialized with generation so a later
      * request can never continue from the removed history.
@@ -364,6 +399,10 @@ internal suspend fun McaInferenceService.reloadActiveSessionForNextRequestLocked
         }
         withContext(io) {
             runCatching { runner.requestStop() }
+            // A LiteRT stop is asynchronous. Loading while its ticket is still pending is refused
+            // by the worker gate; wait for it (or recycle the disposable worker) before unloading
+            // and replacing the native owner.
+            runner.awaitIdleOrRecycleForReload()
             runCatching { runner.unloadModel() }
         }
         parameterCoordinator.markUnloaded()
@@ -573,6 +612,9 @@ internal suspend fun McaInferenceService.reloadCoordinatedProfileLocked(
         return null
     }
 
+
+private const val REPLACEMENT_LOAD_QUIESCENCE_TIMEOUT_MS = 2_500L
+private const val QUIESCENCE_POLL_INTERVAL_MS = 50L
 
 internal data class LoadedModelSession(
         val modelPath: String,

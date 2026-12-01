@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  用户消息溢出菜单的文案（简体中文，默认资源集）。
+
+  含菜单入口的无障碍描述、编辑并重发的三种状态措辞、引用回复。
+  英文集在 values-en 里，名字一一对应。
+
+  三条编辑措辞不是同一句话的变体：只读和生成中不可用各自解释了为什么点不动，
+  所以分成三个独立资源，而不是一个字符串拼后缀。
+
+  本文件没有插值占位符。
+-->
+<resources>
+
+    <!-- 溢出菜单入口 -->
+    <string name="chat_message_action_menus_more_actions">更多消息操作</string>
+
+    <!-- 编辑并重发：可用 / 只读 / 生成中不可用 -->
+    <string name="chat_message_action_menus_edit_resend">编辑并重发</string>
+    <string name="chat_message_action_menus_edit_resend_read_only">编辑并重发（只读）</string>
+    <string name="chat_message_action_menus_edit_resend_unavailable">编辑并重发（生成中不可用）</string>
+
+    <!-- 引用回复 -->
+    <string name="chat_message_action_menus_quote_reply">引用回复</string>
+
+</resources>

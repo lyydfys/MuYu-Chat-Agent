@@ -153,7 +153,7 @@ class AgentPauseReasonFaultTest {
 
     private suspend fun TestScope.pauseHarness(): PauseHarness {
         val journal = InMemoryAgentJournal()
-        val clock = ManualAgentMonotonicClock()
+        val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
         val ids = SequentialAgentIdGenerator("pause-reason")
         val executor = GatedExecutor()
         val owner = AgentRunOwner(
@@ -221,3 +221,6 @@ class AgentPauseReasonFaultTest {
     }
 
 }
+
+/** 夹具的"现在"，取墙钟量级；绝对时刻随之平移，时长（timeout/ttl/lease/grace）不动。 */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

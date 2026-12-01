@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Shared settings component copy (English).
+
+  Same names and same order as values/strings_sett_settings_support.xml, one entry for one entry,
+  with identical positional placeholders.
+
+  Translation notes:
+  - The two accessibility strings are read out as the expand-state description of the header row.
+    They are worded as the action that toggles the card, so the open card announces "Collapse" and
+    the closed card announces "Expand" (matching the existing release-notes wording in
+    strings_sett_settings_runtime_screen.xml).
+  - The evidence labels are field labels of the copied plain-text diagnostic; the layout, colons,
+    indentation and list numbering stay in code, so only the label words are localized here.
+  - The list separator is the English "; " pair that joins several reasons on one line; the Chinese
+    file uses the full-width "；" for the same slot.
+-->
+<resources>
+
+    <!-- Expandable card header: accessibility state labels -->
+    <string name="settings_support_action_collapse">Collapse</string>
+    <string name="settings_support_action_expand">Expand</string>
+
+    <!-- Copy diagnostics: report title and field labels -->
+    <string name="settings_support_evidence_title">MCA web search diagnostic</string>
+    <string name="settings_support_evidence_status">Status</string>
+    <string name="settings_support_evidence_status_success">Succeeded</string>
+    <string name="settings_support_evidence_status_incomplete">Not completed</string>
+    <string name="settings_support_evidence_service">Provider</string>
+    <string name="settings_support_evidence_trigger">Trigger</string>
+    <string name="settings_support_evidence_time">Time</string>
+    <string name="settings_support_evidence_elapsed">Elapsed</string>
+    <string name="settings_support_evidence_source_count">Sources</string>
+    <string name="settings_support_evidence_cache">Cache</string>
+    <string name="settings_support_evidence_closed_loop">Closed-loop evidence</string>
+    <string name="settings_support_evidence_trigger_reasons">Trigger reasons</string>
+    <string name="settings_support_evidence_warnings">Search warnings</string>
+    <string name="settings_support_evidence_health">Search health</string>
+    <string name="settings_support_evidence_health_reasons">Health reasons</string>
+    <string name="settings_support_evidence_advice">Suggested actions</string>
+    <string name="settings_support_evidence_quality">Source quality</string>
+    <string name="settings_support_evidence_source_types">Source types</string>
+    <string name="settings_support_evidence_quality_reasons">Quality reasons</string>
+    <string name="settings_support_evidence_research_confidence">Research confidence</string>
+    <string name="settings_support_evidence_groups">Evidence groups</string>
+    <string name="settings_support_evidence_conflicts">Conflicts / uncertainty</string>
+    <string name="settings_support_evidence_synthesis">Synthesis suggestion</string>
+    <string name="settings_support_evidence_question">Question</string>
+    <string name="settings_support_evidence_empty_question">No question</string>
+    <string name="settings_support_evidence_result">Result</string>
+    <string name="settings_support_evidence_queries">Queries</string>
+    <string name="settings_support_evidence_pages">Pages</string>
+    <string name="settings_support_evidence_sources">Sources</string>
+    <string name="settings_support_evidence_source_kind">Type</string>
+    <string name="settings_support_evidence_snippet">Snippet</string>
+    <string name="settings_support_evidence_list_separator">"; "</string>
+
+    <!-- Runtime error card: friendly sentences for RuntimeFailureKind -->
+    <string name="settings_support_error_no_backend_loaded">The engine backend is not initialized. Restart the app or reload the model.</string>
+    <string name="settings_support_error_connection_aborted">The network connection was interrupted. You can continue the download later.</string>
+    <string name="settings_support_error_out_of_memory">Not enough memory. Try a smaller model or reduce the context size.</string>
+    <string name="settings_support_error_not_gguf">This file is not a loadable GGUF model.</string>
+
+</resources>

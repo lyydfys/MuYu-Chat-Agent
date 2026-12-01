@@ -118,6 +118,15 @@ open class LocalChatWorkerService : Service() {
             var loadSucceeded = false
             var loadEpoch: Long? = null
             prepareLoadDiagnostic(runtime, modelPath, paramsJson)
+            // A pending LiteRT stop ticket can only be settled by a live runner. A previous failed
+            // load/unload leaves no runner, so the ticket would otherwise refuse every later load
+            // with "cancellation is still in progress" for the rest of the worker process. When a
+            // runner still exists but is idle, clear only an idle stale ticket.
+            if (synchronized(lock) { activeRunner == null }) {
+                liteRtCancellationState.clear()
+            } else {
+                liteRtCancellationState.clearIfIdle()
+            }
             try {
                 val result = guarded(
                     stage = "load",
@@ -249,6 +258,14 @@ open class LocalChatWorkerService : Service() {
         }
 
         override fun unloadModel() {
+            // Same rule as loadModel: with no live runner there is no native cancel to wait for,
+            // so a leftover ticket must not block the explicit unload. With a live but idle runner,
+            // clear only an idle stale ticket.
+            if (synchronized(lock) { activeRunner == null }) {
+                liteRtCancellationState.clear()
+            } else {
+                liteRtCancellationState.clearIfIdle()
+            }
             guarded("unload") {
                 synchronized(lock) {
                     val runner = activeRunner

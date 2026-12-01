@@ -31,6 +31,7 @@ import com.muyuchat.feature.agent.AgentCandidateProgress
 data class ImageTranslationFields(
     override val snapshot: MainUiState,
     val offlineTranslationStatus: String = snapshot.offlineTranslationStatus,
+    val offlineTranslationStatusKind: com.muyuchat.feature.settings.OfflineTranslationStatusKind = snapshot.offlineTranslationStatusKind,
     val imageJobs: List<ImageGenerationJobRecord> = snapshot.imageJobs,
     val statusMessage: String? = snapshot.statusMessage,
 ) : UiStateFields
@@ -39,6 +40,7 @@ fun MainUiState.toImageTranslationFields(): ImageTranslationFields = ImageTransl
 
 fun ImageTranslationFields.mergeInto(current: MainUiState): MainUiState = current.copy(
     offlineTranslationStatus = offlineTranslationStatus,
+    offlineTranslationStatusKind = offlineTranslationStatusKind,
     imageJobs = imageJobs,
     statusMessage = statusMessage,
 )

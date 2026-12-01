@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -119,6 +120,29 @@ internal fun DshFloatingBall(
     var showModels by rememberSaveable { mutableStateOf(false) }
     var pendingModelId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Every label is read here, at the composable top level, because the two places that consume
+    // them are not composable scopes: the panel rows sit behind `if` blocks in a Column, and the
+    // ball's copy is consumed inside Modifier.semantics{} and CustomAccessibilityAction lambdas.
+    val backToMcaLabel = stringResource(R.string.dsh_floating_ball_action_back_to_mca)
+    val modelsLabel = stringResource(R.string.dsh_floating_ball_action_models)
+    val consoleLabel = stringResource(R.string.dsh_floating_ball_action_console)
+    val overlayAppearanceLabel = stringResource(R.string.dsh_floating_ball_action_overlay_appearance)
+    val overlayOnLabel = stringResource(R.string.dsh_floating_ball_action_overlay_on)
+    val overlayOffLabel = stringResource(R.string.dsh_floating_ball_action_overlay_off)
+    val expandLabel = stringResource(R.string.dsh_floating_ball_action_expand)
+    val collapseLabel = stringResource(R.string.dsh_floating_ball_action_collapse)
+    // An expanded panel is collapsed by the next tap, so the verb flips with the state.
+    val ballDescription = stringResource(
+        R.string.dsh_floating_ball_content_description,
+        if (expanded) collapseLabel else expandLabel
+    )
+    val stateExpandedLabel = stringResource(R.string.dsh_floating_ball_state_expanded)
+    val stateCollapsedLabel = stringResource(R.string.dsh_floating_ball_state_collapsed)
+    val moveLeftLabel = stringResource(R.string.dsh_floating_ball_move_left)
+    val moveRightLabel = stringResource(R.string.dsh_floating_ball_move_right)
+    val moveUpLabel = stringResource(R.string.dsh_floating_ball_move_up)
+    val moveDownLabel = stringResource(R.string.dsh_floating_ball_move_down)
+
     val panelScale = animateFloatAsState(
         targetValue = if (expanded) 1f else 0.92f,
         animationSpec = McaMotion.press,
@@ -189,7 +213,7 @@ internal fun DshFloatingBall(
             ) {
                 Column {
                     BallActionRow(
-                        label = "返回 MCA",
+                        label = backToMcaLabel,
                         icon = McaIcons.Back,
                         onClick = {
                             expanded = false
@@ -199,7 +223,7 @@ internal fun DshFloatingBall(
                     if (modelSwitch != null) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         BallActionRow(
-                            label = "模型",
+                            label = modelsLabel,
                             icon = McaIcons.List,
                             onClick = {
                                 expanded = false
@@ -210,7 +234,7 @@ internal fun DshFloatingBall(
                     if (showConsole) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         BallActionRow(
-                            label = "DSH 控制台",
+                            label = consoleLabel,
                             icon = McaIcons.Settings,
                             onClick = {
                                 expanded = false
@@ -221,7 +245,7 @@ internal fun DshFloatingBall(
                     if (onToggleOverlay != null) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         BallActionRow(
-                            label = if (overlayEnabled) "App 外显示：已开启" else "App 外显示：已关闭",
+                            label = if (overlayEnabled) overlayOnLabel else overlayOffLabel,
                             icon = McaIcons.Visibility,
                             onClick = {
                                 expanded = false
@@ -232,7 +256,7 @@ internal fun DshFloatingBall(
                     if (onOpenOverlayPanel != null) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         BallActionRow(
-                            label = "悬浮窗外观",
+                            label = overlayAppearanceLabel,
                             icon = McaIcons.Tune,
                             onClick = {
                                 expanded = false
@@ -281,14 +305,14 @@ internal fun DshFloatingBall(
                     alpha = ballIdleAlpha.value
                 }
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "DSH 悬浮球。点击${if (expanded) "收起" else "展开"}操作，可拖动位置。"
-                    stateDescription = if (expanded) "操作已展开" else "操作已收起"
+                    contentDescription = ballDescription
+                    stateDescription = if (expanded) stateExpandedLabel else stateCollapsedLabel
                     role = Role.Button
                     customActions = listOf(
-                        CustomAccessibilityAction("向左移动悬浮球") { moveBy(-0.15f, 0f) },
-                        CustomAccessibilityAction("向右移动悬浮球") { moveBy(0.15f, 0f) },
-                        CustomAccessibilityAction("向上移动悬浮球") { moveBy(0f, -0.15f) },
-                        CustomAccessibilityAction("向下移动悬浮球") { moveBy(0f, 0.15f) }
+                        CustomAccessibilityAction(moveLeftLabel) { moveBy(-0.15f, 0f) },
+                        CustomAccessibilityAction(moveRightLabel) { moveBy(0.15f, 0f) },
+                        CustomAccessibilityAction(moveUpLabel) { moveBy(0f, -0.15f) },
+                        CustomAccessibilityAction(moveDownLabel) { moveBy(0f, 0.15f) }
                     )
                 }
                 .pointerInput(horizontalTravelPx, verticalTravelPx, ballSize) {

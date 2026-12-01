@@ -4,6 +4,7 @@ import android.app.Application
 
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.muyuchat.feature.settings.BackupStatusChannel
 import com.muyuchat.mca.backup.AndroidMcaBackupRestoreTarget
 import com.muyuchat.mca.backup.AndroidMcaBackupRowSource
 import com.muyuchat.mca.backup.McaBackupCoordinator
@@ -17,15 +18,21 @@ import kotlinx.coroutines.launch
  * all live in `com.muyuchat.mca.backup`, and the ViewModel keeps owning state writes. The database
  * adapters are built per call, so a restore never holds a stale `SupportSQLiteDatabase` handle and the
  * coordinator stays the single place that talks to Room.
+ *
+ * Every sentence the coordinator publishes is also recorded on the feature-local
+ * [BackupStatusChannel]: the settings backup card classifies its status line by that provenance
+ * record instead of matching the (translated) copy, and Rule 13 keeps the typed field out of
+ * `MainUiState`. The record is published before the status write so the card never sees the
+ * sentence without it.
  */
 
 internal fun MainViewModel.exportBackup(uri: Uri) {
-    backupCoordinator().exportBackup(uri, viewModelScope, ::fail)
+    backupCoordinator().exportBackup(uri, viewModelScope, ::failBackupStatus)
 }
 
 /** Verifies a picked backup without writing anything. */
 internal fun MainViewModel.previewBackupRestore(uri: Uri) {
-    backupCoordinator().previewRestore(uri, viewModelScope, ::fail)
+    backupCoordinator().previewRestore(uri, viewModelScope, ::failBackupStatus)
 }
 
 /**
@@ -37,18 +44,34 @@ internal fun MainViewModel.previewBackupRestore(uri: Uri) {
 internal fun MainViewModel.restoreBackup(uri: Uri) {
     viewModelScope.launch(Dispatchers.IO) {
         val failure = backupCoordinator().restoreBackup(uri)
-        if (failure != null) fail(failure)
+        if (failure != null) failBackupStatus(failure)
     }
 }
 
 /** File name the SAF create-document dialog should suggest. */
 internal fun MainViewModel.suggestedBackupFileName(): String = McaBackupCoordinator.suggestedFileName()
 
+/**
+ * Backup failure path: publish provenance first, then write the global status (which also clears
+ * `busy`, exactly as `fail` did before). The card hides a record that no longer matches the status,
+ * so this order never shows a stale line.
+ */
+private fun MainViewModel.failBackupStatus(message: String) {
+    BackupStatusChannel.publish(message)
+    fail(message)
+}
+
 private fun MainViewModel.backupCoordinator(): McaBackupCoordinator = McaBackupCoordinator(
     application = getApplication(),
     snapshot = { uiStateStore.current },
     appVersionName = mcaAppVersionName(),
-    showStatus = { message -> showStatus(message) },
+    showStatus = { message ->
+        // Provenance first: the settings card classifies the line by this record, never by the copy,
+        // so a localized sentence keeps its line. Rule 13 keeps the typed field out of MainUiState,
+        // which is why the record travels on the feature-local channel instead.
+        BackupStatusChannel.publish(message)
+        showStatus(message)
+    },
     // Both adapters are resolved lazily and defensively: a device where the database cannot be opened
     // must fail the action with a message, not crash the settings page.
     rowSource = { runCatching { AndroidMcaBackupRowSource(getApplication<Application>()) }.getOrNull() },

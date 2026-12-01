@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -34,19 +35,25 @@ internal fun ChatImageTranslationDraftDialog(
     }
     AlertDialog(
         onDismissRequest = { onCancel(draft.id) },
-        title = { Text("确认生图提示词") },
+        title = { Text(stringResource(R.string.chat_screen_dialogs_image_translation_title)) },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(draft.sourceLabel, style = MaterialTheme.typography.bodySmall)
-                Text("原始正向", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.chat_screen_dialogs_image_translation_original_positive),
+                    style = MaterialTheme.typography.labelMedium
+                )
                 SelectionContainer {
                     Text(draft.originalPositive, style = MaterialTheme.typography.bodyMedium)
                 }
                 draft.originalNegative?.let { original ->
-                    Text("原始负向", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        stringResource(R.string.chat_screen_dialogs_image_translation_original_negative),
+                        style = MaterialTheme.typography.labelMedium
+                    )
                     SelectionContainer {
                         Text(original, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -54,7 +61,9 @@ internal fun ChatImageTranslationDraftDialog(
                 McaTextField(
                     value = positive,
                     onValueChange = { positive = it },
-                    label = { Text("使用的正向提示词") },
+                    label = {
+                        Text(stringResource(R.string.chat_screen_dialogs_image_translation_positive_label))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                     maxLines = 7
@@ -62,7 +71,9 @@ internal fun ChatImageTranslationDraftDialog(
                 McaTextField(
                     value = negative,
                     onValueChange = { negative = it },
-                    label = { Text("使用的负向提示词") },
+                    label = {
+                        Text(stringResource(R.string.chat_screen_dialogs_image_translation_negative_label))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 5
@@ -83,11 +94,11 @@ internal fun ChatImageTranslationDraftDialog(
                     )
                 },
                 enabled = positive.isNotBlank()
-            ) { Text("使用提示词") }
+            ) { Text(stringResource(R.string.chat_screen_dialogs_image_translation_confirm)) }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text,onClick = { onCancel(draft.id) }) {
-                Text("取消")
+                Text(stringResource(R.string.chat_screen_dialogs_cancel))
             }
         }
     )
@@ -99,16 +110,35 @@ internal fun ChatImageActionDraftDialog(
     onResolve: (draftId: String, proceed: Boolean, editedText: String) -> Unit
 ) {
     var editedText by rememberSaveable(draft.id) { mutableStateOf(draft.sourceText) }
+    // 两个分支各自一套文案：条目标题、确认动作与取消动作都随 kind 变化，故各做独立资源。
+    val isAmbiguousDraft = draft.kind == ChatImageActionKind.AMBIGUOUS
+    val draftTitleRes = if (isAmbiguousDraft) {
+        R.string.chat_screen_dialogs_image_action_title_ambiguous
+    } else {
+        R.string.chat_screen_dialogs_image_action_title_cloud
+    }
+    val confirmLabelRes = if (isAmbiguousDraft) {
+        R.string.chat_screen_dialogs_image_action_confirm_ambiguous
+    } else {
+        R.string.chat_screen_dialogs_image_action_confirm_cloud
+    }
+    val dismissLabelRes = if (isAmbiguousDraft) {
+        R.string.chat_screen_dialogs_image_action_dismiss_ambiguous
+    } else {
+        R.string.chat_screen_dialogs_cancel
+    }
     AlertDialog(
         onDismissRequest = { onResolve(draft.id, false, editedText) },
-        title = { Text(if (draft.kind == ChatImageActionKind.AMBIGUOUS) "确认本轮操作" else "确认云端整理") },
+        title = { Text(stringResource(draftTitleRes)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(draft.reason, style = MaterialTheme.typography.bodyMedium)
                 McaTextField(
                     value = editedText,
                     onValueChange = { editedText = it },
-                    label = { Text("原始描述") },
+                    label = {
+                        Text(stringResource(R.string.chat_screen_dialogs_image_action_source_text_label))
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                     maxLines = 6
@@ -119,11 +149,11 @@ internal fun ChatImageActionDraftDialog(
             McaButton(style = McaButtonStyle.Text,
                 onClick = { onResolve(draft.id, true, editedText) },
                 enabled = editedText.isNotBlank()
-            ) { Text(if (draft.kind == ChatImageActionKind.AMBIGUOUS) "生成图片" else "使用云端整理") }
+            ) { Text(stringResource(confirmLabelRes)) }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text,onClick = { onResolve(draft.id, false, editedText) }) {
-                Text(if (draft.kind == ChatImageActionKind.AMBIGUOUS) "继续聊天" else "取消")
+                Text(stringResource(dismissLabelRes))
             }
         }
     )
@@ -137,18 +167,24 @@ internal fun ChatUltraFixSubmissionDialog(
 ) {
     val (prompt, options) = submission
     val ultraFix = requireNotNull(options.ultraFix)
+    val sizeWarning = stringResource(
+        R.string.chat_screen_dialogs_ultrafix_size_warning,
+        ultraFix.targetWidth,
+        ultraFix.targetHeight
+    )
+    val stepsWarning = stringResource(
+        R.string.chat_screen_dialogs_ultrafix_steps_warning,
+        ultraFix.inversionSteps,
+        ultraFix.refinementSteps
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("开始 UltraFix 精修？") },
+        title = { Text(stringResource(R.string.chat_screen_dialogs_ultrafix_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(sizeWarning)
                 Text(
-                    "将以 ${ultraFix.targetWidth}×${ultraFix.targetHeight} 分块处理整张图片，" +
-                        "通常明显慢于普通生成并会增加设备发热。"
-                )
-                Text(
-                    "当前去噪步数 ${ultraFix.inversionSteps} / 总步数 " +
-                        "${ultraFix.refinementSteps}。建议该比例不超过 0.5。",
+                    stepsWarning,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -157,11 +193,11 @@ internal fun ChatUltraFixSubmissionDialog(
         confirmButton = {
             McaButton(style = McaButtonStyle.Text,
                 onClick = { onConfirm(prompt, options) }
-            ) { Text("开始精修") }
+            ) { Text(stringResource(R.string.chat_screen_dialogs_ultrafix_confirm)) }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text,onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.chat_screen_dialogs_cancel))
             }
         }
     )

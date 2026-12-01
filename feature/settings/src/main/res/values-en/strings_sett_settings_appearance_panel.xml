@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Appearance panel (English).
+
+  Mirrors `values/strings_sett_settings_appearance_panel.xml` name for name and placeholder for
+  placeholder, so both sets always resolve the same call sites.
+
+  `%1$s` is the launcher-icon variant label supplied by `McaAppIconVariant.label` (owned by
+  :core:designsystem, not by this panel), and the busy lines keep the single ellipsis character
+  U+2026 rather than three dots, matching the Chinese set.
+-->
+<resources>
+
+    <!-- Onboarding replay card. -->
+    <string name="settings_appearance_panel_onboarding_title">Onboarding</string>
+    <string name="settings_appearance_panel_onboarding_body">Walk through the first-launch feature tour again; your chats, models and saved settings are kept.</string>
+    <string name="settings_appearance_panel_onboarding_action">Review onboarding again</string>
+
+    <!-- Image slot (global wallpaper / launch image) actions and status. -->
+    <string name="settings_appearance_panel_clear">Clear</string>
+    <string name="settings_appearance_panel_processing_image">Processing the selected image…</string>
+
+    <!-- Launcher-icon card. -->
+    <string name="settings_appearance_panel_icon_title">App icon</string>
+    <string name="settings_appearance_panel_icon_unavailable">This build does not offer app icon switching.</string>
+    <string name="settings_appearance_panel_icon_body">Choose a color for the home-screen icon. After switching, the home-screen icon may take a few seconds to refresh.</string>
+    <!-- %1$s = McaAppIconVariant.label of the variant the switch is currently on. -->
+    <string name="settings_appearance_panel_icon_variant_current">%1$s (current)</string>
+    <string name="settings_appearance_panel_icon_switching">Switching the icon…</string>
+
+    <!-- Chat body text size and colour: body-semantic text only. -->
+    <string name="settings_appearance_panel_chat_text_title">Chat text size</string>
+    <string name="settings_appearance_panel_chat_text_body">Adjusts the size of reply and message body text. Code blocks, tables and headings scale by the same factor; bubble padding does not change.</string>
+    <!-- %1$s = the current multiplier, e.g. 1.15x. -->
+    <string name="settings_appearance_panel_chat_text_value">Current %1$sx</string>
+    <string name="settings_appearance_panel_chat_text_preview">A preview line, so you can judge whether the size is comfortable to read.</string>
+    <string name="settings_appearance_panel_chat_text_color_title">Body text colour</string>
+    <string name="settings_appearance_panel_chat_text_color_body">Choose the colour of body text. The default follows the theme; code blocks and links keep their own readable colours.</string>
+    <string name="settings_appearance_panel_chat_text_color_default">Default</string>
+    <string name="settings_appearance_panel_chat_text_color_slate">Slate</string>
+    <string name="settings_appearance_panel_chat_text_color_blue">Navy</string>
+    <string name="settings_appearance_panel_chat_text_color_green">Forest</string>
+    <string name="settings_appearance_panel_chat_text_color_custom">Custom</string>
+    <string name="settings_appearance_panel_chat_text_reset">Reset to default</string>
+    <!-- Read aloud: automatic toggle and speech rate. -->
+    <string name="settings_appearance_panel_chat_read_aloud_title">Read aloud</string>
+    <string name="settings_appearance_panel_chat_read_aloud_body">When on, a finished reply is read out loud, so you do not have to keep watching the screen. Code blocks and tables are skipped.</string>
+    <string name="settings_appearance_panel_chat_read_aloud_switch">Read replies automatically</string>
+    <!-- %1$s = the current rate multiplier, e.g. 1.2. -->
+    <string name="settings_appearance_panel_chat_read_aloud_unavailable">This device has no usable speech engine, so read-aloud stays silent.</string>
+    <string name="settings_appearance_panel_chat_read_aloud_rate">Rate %1$sx</string>
+    <!-- Chat background (A2): the only entry under Settings -> Appearance; the page itself is in core:designsystem. -->
+    <string name="settings_appearance_panel_chat_background_title">Chat background</string>
+    <string name="settings_appearance_panel_chat_background_body">Set the background image of the chat canvas: global, current character or current chat. The image is copied into the app\'s private storage.</string>
+    <string name="settings_appearance_panel_chat_background_global_default">Global background: using the default theme background</string>
+    <string name="settings_appearance_panel_chat_background_global_custom">Global background: a custom image is set</string>
+    <string name="settings_appearance_panel_chat_background_overrides">The current character or chat has its own background override</string>
+    <string name="settings_appearance_panel_chat_background_action">Adjust chat background</string>
+    <string name="settings_appearance_panel_chat_background_importing">Copying and optimizing the background image…</string>
+</resources>

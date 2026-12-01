@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWebViewHost.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖官方 DSH 页面宿主里的两处原生文案：
+  - SAF 单次导出（ACTION_CREATE_DOCUMENT）的取消、成功与失败提示，经
+    DshWebHostCallbacks.onNotice 上抛；
+  - JS alert / confirm / prompt 对话框的标题、输入框标签与确认/取消按钮。
+
+  英文资源集在 values-en/strings_dshwor_dsh_web_view_host.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - 对话框正文 request.message 与输入框初值 request.defaultValue 来自页面
+    （WebView 的 JS 调用），属于运行时数据而不是本宿主的静态文案。
+  - 下载相关的提示由 DshDownloader / DshDownloadPolicy 生成，不在本文件重复。
+  - 本文件没有用中文做分支判据的代码，因此不含 i18n-exempt 项。
+-->
+<resources>
+
+    <!-- 单次导出提示：%1$s 为用户在 SAF 选择器里确认的文件名 -->
+    <string name="dsh_web_view_host_save_cancelled">已取消保存。</string>
+    <string name="dsh_web_view_host_save_succeeded">已保存（单次导出，不授予工作区目录）：%1$s</string>
+    <string name="dsh_web_view_host_save_failed">保存失败，请重试。</string>
+
+    <!-- JS 对话框标题：分别对应 DshJsDialogKind.ALERT / CONFIRM / PROMPT -->
+    <string name="dsh_web_view_host_dialog_title_alert">DSH 提示</string>
+    <string name="dsh_web_view_host_dialog_title_confirm">DSH 确认</string>
+    <string name="dsh_web_view_host_dialog_title_prompt">DSH 输入</string>
+
+    <!-- JS 对话框正文区与按钮 -->
+    <string name="dsh_web_view_host_dialog_prompt_label">输入内容</string>
+    <string name="dsh_web_view_host_dialog_confirm">确定</string>
+    <string name="dsh_web_view_host_dialog_cancel">取消</string>
+
+</resources>

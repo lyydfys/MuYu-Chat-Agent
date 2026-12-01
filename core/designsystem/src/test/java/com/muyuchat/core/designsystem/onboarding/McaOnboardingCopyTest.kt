@@ -18,16 +18,20 @@ class McaOnboardingCopyTest {
     @Test
     fun `every step has a non blank title and subtitle`() {
         McaOnboardingStep.entries.forEach { step ->
-            assertTrue("title of $step must not be blank", step.title.isNotBlank())
-            assertTrue("subtitle of $step must not be blank", step.subtitle.isNotBlank())
-            assertEquals(step.title, step.title.trim())
-            assertEquals(step.subtitle, step.subtitle.trim())
+            // The copy now lives in resources, so "non-blank" is asserted on the shipped text rather
+            // than on an enum field: a blank XML entry fails here exactly as a blank literal used to.
+            val title = McaOnboardingStrings.text(step.title)
+            val subtitle = McaOnboardingStrings.text(step.subtitle)
+            assertTrue("title of $step must not be blank", title.isNotBlank())
+            assertTrue("subtitle of $step must not be blank", subtitle.isNotBlank())
+            assertEquals(title, title.trim())
+            assertEquals(subtitle, subtitle.trim())
         }
     }
 
     @Test
     fun `step titles are distinct`() {
-        val titles = McaOnboardingStep.entries.map { it.title }
+        val titles = McaOnboardingStep.entries.map { McaOnboardingStrings.text(it.title) }
 
         assertEquals("two onboarding pages would read the same", titles.size, titles.toSet().size)
     }
@@ -56,16 +60,22 @@ class McaOnboardingCopyTest {
     @Test
     fun `every path choice has a non blank label summary and wire name`() {
         McaOnboardingPathChoice.entries.forEach { choice ->
-            assertTrue("label of $choice must not be blank", choice.label.isNotBlank())
-            assertTrue("summary of $choice must not be blank", choice.summary.isNotBlank())
+            assertTrue(
+                "label of $choice must not be blank",
+                McaOnboardingStrings.text(choice.label).isNotBlank()
+            )
+            assertTrue(
+                "summary of $choice must not be blank",
+                McaOnboardingStrings.text(choice.summary).isNotBlank()
+            )
             assertTrue("wire name of $choice must not be blank", choice.wireName.isNotBlank())
         }
     }
 
     @Test
     fun `path labels and summaries are distinct`() {
-        val labels = McaOnboardingPathChoice.entries.map { it.label }
-        val summaries = McaOnboardingPathChoice.entries.map { it.summary }
+        val labels = McaOnboardingPathChoice.entries.map { McaOnboardingStrings.text(it.label) }
+        val summaries = McaOnboardingPathChoice.entries.map { McaOnboardingStrings.text(it.summary) }
 
         assertEquals(labels.size, labels.toSet().size)
         assertEquals(summaries.size, summaries.toSet().size)
@@ -116,8 +126,8 @@ class McaOnboardingCopyTest {
 
     @Test
     fun `the two paths describe different install shapes`() {
-        val experience = McaOnboardingPathChoice.EXPERIENCE.summary
-        val production = McaOnboardingPathChoice.PRODUCTION.summary
+        val experience = McaOnboardingStrings.text(McaOnboardingPathChoice.EXPERIENCE.summary)
+        val production = McaOnboardingStrings.text(McaOnboardingPathChoice.PRODUCTION.summary)
 
         assertFalse(
             "the two summaries must not be the same sentence",

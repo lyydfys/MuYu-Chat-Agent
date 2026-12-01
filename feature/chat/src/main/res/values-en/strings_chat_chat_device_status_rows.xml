@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Device status panel row copy (English): the CPU / GPU / NPU / memory / temperature rows.
+
+   Same names, same entry count and same placeholder sets as
+   values/strings_chat_chat_device_status_rows.xml, so both files must be changed together.
+
+   The projection in ChatDeviceStatusRows.kt picks these ids and their arguments; the panel in
+   ChatDeviceStatusScreens.kt resolves them with stringResource. Temperature bands come from the
+   TemperatureBand enum, whose labelRes points at the three chat_device_status_temperature_band_*
+   entries below.
+
+   Translation notes:
+   - 在线 / 运行中 / 已选择 / 可用 / 不可用 / 待检测 / 未使用 = Online / Running / Selected /
+     Available / Unavailable / Detecting / Not in use. The right-hand column is a state word, not a
+     sentence, so it stays short enough for a single ellipsised line.
+   - 支持：X = "Support: X": the evidence line is a chain of colon-prefixed fragments, and the
+     ordering (actual execution proof first) is deliberate.
+   - 已选：%1$s = "Selected: %1$s" and 实际：%1$s（原生证据）= "Actual: %1$s (native proof)": the
+     placeholder is a backend id such as "npu" or "htp" and is not translated.
+   - 实际：本机 CPU 执行（原生证据）= "Actual: local CPU execution (native proof)": CPU is the one
+     backend that is always available, so its proof statement must not read weaker than the others.
+   - %1$s 层已验证 = "%1$s layers verified": the placeholder is the offload layer count.
+   - 内存 / 温度 = "Memory" / "Temperature": row headings, also read by the ball's summary.
+   - 可用 %1$s = "Available %1$s": the placeholder is an already formatted reading such as "5.0 GB".
+   - 传感器：%1$s · %2$s = "Sensor: %1$s · %2$s": %1$s is the thermal zone name, %2$s is the band
+     label below, resolved first so a localized label can be embedded in a localized sentence.
+   - 正常 / 偏热 / 偏热，可能接近降频 = "Normal" / "Warm" / "Warm, possibly approaching throttling":
+     the third band is the only one that mentions throttling, matching the HOT classification.
+-->
+<resources>
+
+    <!-- Accelerator row reading (the right-hand column) -->
+    <string name="chat_device_status_value_online">Online</string>
+    <string name="chat_device_status_value_running">Running</string>
+    <string name="chat_device_status_value_selected">Selected</string>
+    <string name="chat_device_status_value_available">Available</string>
+    <string name="chat_device_status_value_unavailable">Unavailable</string>
+    <string name="chat_device_status_value_pending">Detecting</string>
+    <string name="chat_device_status_value_idle">Not in use</string>
+
+    <!-- Capability probe conclusion, shown after the execution proof -->
+    <string name="chat_device_status_support_available">Support: available</string>
+    <string name="chat_device_status_support_unavailable">Support: unavailable</string>
+    <string name="chat_device_status_support_unknown">Support: not probed</string>
+
+    <!-- Selected backend: cloud, a concrete backend id at %1$s, or nothing configured -->
+    <string name="chat_device_status_selected_cloud">Selected: cloud</string>
+    <string name="chat_device_status_selected_backend">Selected: %1$s</string>
+    <string name="chat_device_status_selected_unspecified">Selected: not set</string>
+
+    <!-- Actual execution: this device unused, native proof at %1$s, unconfirmed execution, unknown -->
+    <string name="chat_device_status_actual_cloud">Actual: this device not used</string>
+    <string name="chat_device_status_actual_native_proof">Actual: %1$s (native proof)</string>
+    <string name="chat_device_status_actual_unconfirmed_execution">Actual: %1$s (execution unconfirmed)</string>
+    <string name="chat_device_status_actual_unconfirmed">Actual: unconfirmed</string>
+    <string name="chat_device_status_actual_cpu_native_proof">Actual: local CPU execution (native proof)</string>
+
+    <!-- Extra GPU proof: %1$s is the number of layers the native runtime actually offloaded -->
+    <string name="chat_device_status_gpu_layers_verified">%1$s layers verified</string>
+    <string name="chat_device_status_gpu_execution_verified">Native execution verified</string>
+
+    <!-- Row headings -->
+    <string name="chat_device_status_label_memory">Memory</string>
+    <string name="chat_device_status_label_temperature">Temperature</string>
+
+    <!-- Memory row evidence: %1$s is the available-memory reading, for example "5.0 GB" -->
+    <string name="chat_device_status_memory_available">Available %1$s</string>
+    <string name="chat_device_status_memory_not_reported">System memory data not available yet</string>
+
+    <!-- Temperature row evidence: %1$s the sensor name, %2$s the band label below -->
+    <string name="chat_device_status_temperature_detail">Sensor: %1$s · %2$s</string>
+    <string name="chat_device_status_temperature_no_sensor">No readable system temperature sensor detected</string>
+
+    <!-- Temperature band labels, one for each TemperatureBand: NORMAL / WARM / HOT -->
+    <string name="chat_device_status_temperature_band_normal">Normal</string>
+    <string name="chat_device_status_temperature_band_warm">Warm</string>
+    <string name="chat_device_status_temperature_band_hot">Warm, possibly approaching throttling</string>
+
+</resources>

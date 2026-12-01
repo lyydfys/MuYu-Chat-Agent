@@ -58,8 +58,10 @@ internal sealed interface AppearanceWallpaperOutcome {
  * recycled when replaced; this class never holds one.
  */
 internal class AppearanceWallpaperController(
-    private val preferences: AppearanceWallpaperPreferences,
-    private val store: AppearanceWallpaperStore
+    private val preferences: AppearanceImageFileNamePreferences,
+    private val store: AppearanceWallpaperStore,
+    /** Chinese noun used in the user-facing failure text ("壁纸" / "启动图"). */
+    private val subject: String = "壁纸"
 ) {
 
     private val lock = Any()
@@ -99,7 +101,7 @@ internal class AppearanceWallpaperController(
         } catch (error: IOException) {
             // The source is user-chosen, so the message stays about the file, not about our internals.
             return AppearanceWallpaperOutcome.Rejected(
-                userMessage = "这张图片无法用作壁纸，请换一张试试。",
+                userMessage = "这张图片无法用作${subject}，请换一张试试。",
                 diagnostic = "${error.javaClass.simpleName}: ${error.message}"
             )
         } catch (error: SecurityException) {
@@ -111,7 +113,7 @@ internal class AppearanceWallpaperController(
             // import() throws before returning a name, so nothing of the new image is referenced yet;
             // the staging file was already deleted in its finally block. The previous wallpaper stays.
             return AppearanceWallpaperOutcome.Rejected(
-                userMessage = "这张图片太大，无法作为壁纸使用。",
+                userMessage = "这张图片太大，无法作为${subject}使用。",
                 diagnostic = "OutOfMemoryError while decoding"
             )
         }

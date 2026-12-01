@@ -188,6 +188,12 @@ internal class AgentSettingsVmBinding(
     fun updateWorkflowScheduleEnabled(enabled: Boolean) =
         workflowScheduleCoordinator.updateEnabled(enabled)
 
+    fun updateWorkflowScheduleThreshold(value: String) =
+        workflowScheduleCoordinator.updateThreshold(value)
+
+    fun updateWorkflowScheduleOncePerDay(atMostOnce: Boolean) =
+        workflowScheduleCoordinator.updateOncePerDay(atMostOnce)
+
     fun submitWorkflowSchedule() = workflowScheduleCoordinator.save()
 
     fun deleteWorkflowSchedule() = workflowScheduleCoordinator.remove()

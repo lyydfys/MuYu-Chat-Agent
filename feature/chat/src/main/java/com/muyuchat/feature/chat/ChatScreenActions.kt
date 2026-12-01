@@ -1,5 +1,10 @@
 package com.muyuchat.feature.chat
 
+import com.muyuchat.core.chat.agent.surface.ChatAgentTaskActions
+import com.muyuchat.core.chat.agent.surface.ChatAgentInteractionLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentLiveRunLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentTaskLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentTraceLoader
 import androidx.compose.runtime.Composable
 
 import androidx.compose.runtime.Immutable
@@ -57,6 +62,18 @@ data class ChatConversationActions(
     /** Decides the run's pending one-shot approval. */
     val onResolveAgentApproval: (runId: String, revision: Long, approvalId: String, allow: Boolean) -> Unit =
         { _, _, _, _ -> },
+    /**
+     * 从聊天里停止一轮 Agent。
+     *
+     * 此前停止只能从**通知栏**或**悬浮胶囊**发出，聊天里看着它跑却没有停下入口。
+     * 只传 `runId`：revision 由实现方在点击时现读 —— run 每提交一步 revision 就前进，
+     * 捕获的旧值会让 owner 直接拒绝取消，表现为"按了没反应"。
+     */
+    val onStopAgentRun: (runId: String) -> Unit = {},
+    /** 接管：暂停这一轮，把手机交回用户。 */
+    val onPauseAgentRun: (runId: String) -> Unit = {},
+    /** 接管完继续（`ContinueAgentTask`）。 */
+    val onContinueAgentRun: (runId: String) -> Unit = {},
     /** Lists the agent tasks started from this chat, for the drawer. */
     /**
      * Reports the conversation's in-flight agent run.
@@ -95,7 +112,7 @@ data class ChatGenerationActions(
     val releaseGenerationImageGrantsIfCoordinatorIdle: ((() -> Unit) -> Boolean),
 )
 
-/** 内容与背景：助手、世界书、知识库、助手记忆、聊天背景。 */
+/** 内容：助手、世界书、知识库、助手记忆。（聊天背景设置已迁到「设置 → 外观」，不再是聊天动作。） */
 @Immutable
 data class ChatContentActions(
     val onDeleteAssistant: (String) -> Unit = {},
@@ -113,8 +130,6 @@ data class ChatContentActions(
     val onDeleteAssistantMemory: (assistantId: String, id: String) -> Unit = { _, _ -> },
     val onUpsertAssistantMemory: (assistantId: String, id: String?, scope: String, content: String) -> Deferred<Boolean> =
         { _, _, _, _ -> CompletableDeferred(false) },
-    val onChatBackgroundChange: (ChatBackgroundScope, ChatBackgroundState?) -> Unit = { _, _ -> },
-    val onChatBackgroundImageSelected: (ChatBackgroundScope, String) -> Unit = { _, _ -> },
 )
 
 /** 生图与图库：生图请求审批/重试、模型与 LoRA/反演/放大器管理、资产、放大、翻译草稿、token 计量。 */
@@ -189,6 +204,22 @@ data class ChatShellActions(
     val onChangeAgentMode: (Boolean) -> Unit = {},
     /** Task-package and delete intents from the chat's agent task list. */
     val agentTaskActions: ChatAgentTaskActions = ChatAgentTaskActions(),
+    /**
+     * Reads agent task pages for the in-chat task list.
+     *
+     * Defaulted to [ChatAgentTaskLoader.Unavailable] so every existing construction site and fixture
+     * keeps compiling with no list entry, exactly like the trace loader. The app implements it with
+     * the same Room projection the workspace uses, so the two surfaces cannot disagree about a task.
+     */
+    val agentTaskListLoader: ChatAgentTaskLoader = ChatAgentTaskLoader.Unavailable,
+    /**
+     * Hold-to-talk voice input for the composer.
+     *
+     * Carries the whole capability as one value so the composer can test one thing ("can this host
+     * listen?") instead of two, and so `Unavailable` cannot be paired with a live port by accident.
+     * Defaulted to unavailable: a host that has not wired speech recognition shows no microphone.
+     */
+    val voiceInput: ChatVoiceInputUiState = ChatVoiceInputUiState.Unavailable,
     /**
      * Starts the SAF source picker for a task package and imports it when one is chosen.
      *

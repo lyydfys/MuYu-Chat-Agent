@@ -453,6 +453,20 @@ open class ScriptedRunExecutor(
     var suspendForever: Boolean = false
     var gate: CompletableDeferred<Unit>? = null
 
+    /**
+     * 每条 run 自己的放行开关（`gatedPerRun = true` 时生效）。
+     *
+     * 存在的理由：要验证「一条 run 结束、但模型仍被另一条占用时，排队的 run 必须让位」，
+     * 就必须能**单独**结束其中一条。全局 `gate` 做不到这点，只能一起放行。
+     */
+    val perRunGates = mutableMapOf<String, CompletableDeferred<Unit>>()
+    var gatedPerRun: Boolean = false
+
+    /** 放行某条 run（它随后会返回预置结果或 `completed`）。 */
+    fun release(runId: String) {
+        perRunGates.getOrPut(runId) { CompletableDeferred() }.complete(Unit)
+    }
+
     fun enqueue(result: AgentLoopResult) {
         results += result
     }
@@ -466,6 +480,9 @@ open class ScriptedRunExecutor(
         executeCount += 1
         calls += run
         resumes += resume
+        if (gatedPerRun) {
+            perRunGates.getOrPut(run.runId) { CompletableDeferred() }.await()
+        }
         if (suspendForever) {
             try {
                 awaitCancellation()
@@ -480,14 +497,31 @@ open class ScriptedRunExecutor(
     }
 }
 
+/**
+ * Spec source for the harness.
+ *
+ * 不传 [spec] 时**采用任务自己的冻结绑定**：并发/模型争用相关的用例必须能表达
+ * 「这条 run 用哪份模型」，而固定一份夹具绑定会把所有 run 都变成同一个本地模型，
+ * 于是「容量 2 能不能并行」这类用例测的其实是别的东西。
+ */
 class FixedRunSpecProvider(
-    private val spec: AgentRunSpec = AgentRunSpec(
-        modelBinding = AgentRuntimeFixtures.binding(),
-        policy = AgentRunPolicy(),
-        budget = AgentBudget()
-    )
+    private val spec: AgentRunSpec? = null,
+    /** taskId → 这条任务要用的模型绑定；并发/模型争用用例靠它区分。 */
+    private val bindingsByTask: Map<String, AgentModelBinding> = emptyMap()
 ) : AgentRunSpecProvider {
-    override suspend fun specFor(task: AgentTask): AgentRunSpec = spec
+    /**
+     * 不传 [spec] 时**采用任务自己的冻结绑定**。
+     *
+     * 并发/模型争用相关的用例必须能表达「这条 run 用哪份模型」。固定一份夹具绑定会把所有 run
+     * 都变成同一个本地模型，于是「容量 2 能不能并行」这类用例测的其实是别的东西。
+     * 策略与预算仍取默认值，避免把绑定之外的因素卷进来。
+     */
+    override suspend fun specFor(task: AgentTask): AgentRunSpec =
+        spec ?: AgentRunSpec(
+            modelBinding = bindingsByTask[task.taskId] ?: AgentRuntimeFixtures.binding(),
+            policy = AgentRunPolicy(),
+            budget = AgentBudget()
+        )
 }
 
 /** Minimal immutable catalog entry for custom-schema tests. */
@@ -519,9 +553,20 @@ class AgentOwnerHarness(
     dispatchSink: com.muyuchat.core.agent.runtime.run.AgentApprovedDispatchSink? = null,
     /** S4 durable park/wake tokens; a fresh in-memory store keeps legacy tests isolated. */
     val parkTokens: com.muyuchat.core.agent.runtime.run.AgentParkTokenStore =
-        com.muyuchat.core.agent.runtime.run.InMemoryAgentParkTokenStore()
+        com.muyuchat.core.agent.runtime.run.InMemoryAgentParkTokenStore(),
+    /**
+     * 持久化时间戳用的墙钟；**null 表示不注入**，即保持 AgentRunOwner 的默认（单调钟）。
+     *
+     * 默认 null 是有意的：既有夹具都用单调钟，注入会改变它们断言的时间值。
+     */
+    wallClockMillis: (() -> Long)? = null,
+    /** 并发上限；默认沿用运行时默认值（1），只有并发相关用例会改它。 */
+    maxConcurrentRuns: Int = com.muyuchat.core.agent.runtime.run.DEFAULT_MAX_CONCURRENT_RUNS
 ) {
     val clock = com.muyuchat.core.agent.runtime.run.ManualAgentMonotonicClock()
+
+    /** taskId → 该任务冻结的模型绑定；`createTask(binding = …)` 写入，`specProvider` 读取。 */
+    private val bindingsByTask = HashMap<String, com.muyuchat.core.agent.contract.AgentModelBinding>()
     val ids = com.muyuchat.core.agent.runtime.run.SequentialAgentIdGenerator("owner")
     val registry = com.muyuchat.core.agent.runtime.run.AgentActiveAttemptRegistry()
     val journal = InMemoryAgentJournal()
@@ -534,13 +579,14 @@ class AgentOwnerHarness(
         approvalReader = journal,
         toolLedger = journal,
         toolAuthorization = toolAuthorization,
-        specProvider = FixedRunSpecProvider(),
+        specProvider = FixedRunSpecProvider(bindingsByTask = bindingsByTask),
         executor = executor,
         processor = com.muyuchat.core.agent.runtime.run.AgentCommandProcessor(
             scope,
             maxPendingNormal = maxPendingCommands
         ),
         clock = clock,
+        wallClockMillis = wallClockMillis ?: { clock.nowMillis() },
         ids = ids,
         scope = scope,
         attemptRegistry = registry,
@@ -549,7 +595,8 @@ class AgentOwnerHarness(
         dispatchHandoff = dispatchHandoff,
         dispatchSink = dispatchSink,
         parkTokens = parkTokens,
-        stopJoinTimeoutMillis = stopJoinTimeoutMillis
+        stopJoinTimeoutMillis = stopJoinTimeoutMillis,
+        maxConcurrentRuns = maxConcurrentRuns
     )
 
     /**
@@ -596,14 +643,17 @@ class AgentOwnerHarness(
 
     suspend fun createTask(
         goal: String = "整理 inputs/brief.txt",
-        budget: AgentBudget = AgentBudget()
+        budget: AgentBudget = AgentBudget(),
+        /** 冻结在 run 上的模型绑定；模型争用相关的用例靠它区分本地/云端。 */
+        binding: com.muyuchat.core.agent.contract.AgentModelBinding =
+            AgentRuntimeFixtures.binding()
     ): com.muyuchat.core.agent.contract.AgentTask {
         val result = owner.createTask(
             com.muyuchat.core.agent.contract.CreateAgentTask(
                 commandId = ids.nextId("cmd"),
                 goal = goal,
                 displayTitle = "fixture task",
-                modelBinding = AgentRuntimeFixtures.binding(),
+                modelBinding = binding,
                 policy = AgentRunPolicy(),
                 budget = budget
             )
@@ -611,7 +661,9 @@ class AgentOwnerHarness(
         check(result is com.muyuchat.core.agent.contract.AgentCommandResult.Accepted) {
             "createTask rejected: $result"
         }
-        return journal.allTasks().last()
+        val created = journal.allTasks().last()
+        bindingsByTask[created.taskId] = binding
+        return created
     }
 
     suspend fun start(

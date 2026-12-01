@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UserGuidance.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖三处出口：GuidanceNotice 提示条与其「错误详情」对话框、QuickStartDialog 快速开始
+  弹窗、以及 GuidanceAction 三个按钮的标签。英文集在 values-en/strings_chat_user_guidance.xml，
+  名字一一对应，两边必须同时增删。
+
+  尚未搬走的文案：userNotice() 里的 problem / nextStep 以及 failureSummaryLine() 的兜底句仍在
+  Kotlin 里。它们是纯函数返回的字符串，被非 composable 调用方直接消费（app 模块的结算步骤、
+  feature:chat 的状态判定），并受 UserGuidanceTest 的断言约束（.problem 必须是中文原文）。
+  改成 @StringRes 会同时破坏这两处，属于把它们改成资源 id 的独立切片。见该文件里的说明。
+-->
+<resources>
+
+    <!-- GuidanceAction 按钮标签 -->
+    <string name="user_guidance_action_models">选择模型</string>
+    <string name="user_guidance_action_edit">返回修改</string>
+    <string name="user_guidance_action_details">查看详情</string>
+
+    <!-- GuidanceNotice 提示条 -->
+    <string name="user_guidance_details">详情</string>
+    <string name="user_guidance_close">关闭</string>
+
+    <!-- 错误详情对话框 -->
+    <string name="user_guidance_error_details_title">错误详情</string>
+    <string name="user_guidance_details_copied">已复制详情</string>
+    <string name="user_guidance_copy_details">复制详情</string>
+    <string name="user_guidance_back">返回</string>
+
+    <!-- QuickStartDialog 快速开始 -->
+    <string name="user_guidance_quick_start_title">快速开始</string>
+    <string name="user_guidance_mode_chat">聊天</string>
+    <string name="user_guidance_mode_image">生图</string>
+    <string name="user_guidance_steps_image">1. 在推荐页下载生图模型，或导入完整模型包。\n\n2. 在图片页选择模型，保留模型默认参数。\n\n3. 输入图片描述并生成，结果保存到图片库。</string>
+    <string name="user_guidance_steps_chat">1. 在推荐页下载聊天模型，或导入已有模型。\n\n2. 从此入口下载推荐模型会自动加载；实验模型或已有模型可在本地页手动加载。\n\n3. 等待加载完成，返回聊天发送问题。</string>
+    <string name="user_guidance_note_image">部分模型需要英文提示词；尺寸按模型设定。生成失败时，输入会保留，可从错误提示继续处理。</string>
+    <string name="user_guidance_note_chat">已有云端服务账号时，也可在模型管理的云端页配置连接。下载、加载和生成是不同阶段。</string>
+    <string name="user_guidance_open_recommendations">打开推荐页</string>
+
+</resources>

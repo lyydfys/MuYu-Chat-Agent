@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the markdown block renderers in ChatMarkdownBlockRenderers.kt (English).
+
+   Same names as values/strings_chat_chat_markdown_block_renderers.xml, one entry for one entry,
+   same placeholder set, so both files must be changed together.
+
+   Translation notes, keyed by resource name:
+   - show_more: "Show more (%1$d/%2$d)". Paged trailing-text button; the two numbers are the
+     shown and total character counts. The Chinese uses full-width parentheses; English uses
+     ASCII parentheses with a space before the group, which is the normal English shape.
+   - code_block_label_fallback: "Code". Header label shown when a fenced block carries neither a
+     file name nor a language identifier, so there is nothing but the word "Code" to name it.
+   - copy_code / copied_code: "Copy" / "Copied". Visible label of the copy button; short enough
+     to sit next to a 14dp icon on one 30dp row.
+   - copy_code_description / copied_code_description: "Copy code" / "Code copied". Accessibility
+     description of the same button. Kept longer than the visible label on purpose: a screen
+     reader announcement is not constrained by the row width, and "Copy" alone is ambiguous out
+     of context.
+-->
+<resources>
+
+    <!-- Paged trailing-text button: shown and total character counts, both filled positionally -->
+    <string name="chat_markdown_block_renderers_show_more">Show more (%1$d/%2$d)</string>
+
+    <!-- Header label when a code block has neither a file name nor a language identifier -->
+    <string name="chat_markdown_block_renderers_code_block_label_fallback">Code</string>
+
+    <!-- Visible copy-button label, not-yet-copied state -->
+    <string name="chat_markdown_block_renderers_copy_code">Copy</string>
+
+    <!-- Visible copy-button label, copied state -->
+    <string name="chat_markdown_block_renderers_copied_code">Copied</string>
+
+    <!-- Accessibility description of the copy button, not-yet-copied state -->
+    <string name="chat_markdown_block_renderers_copy_code_description">Copy code</string>
+
+    <!-- Accessibility description of the copy button, copied state -->
+    <string name="chat_markdown_block_renderers_copied_code_description">Code copied</string>
+
+</resources>

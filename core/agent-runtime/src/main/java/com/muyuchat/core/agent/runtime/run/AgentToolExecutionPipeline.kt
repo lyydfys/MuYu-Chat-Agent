@@ -46,7 +46,32 @@ class AgentToolExecutionPipeline(
     private val toolLedger: AgentToolInvocationLedger,
     private val clock: AgentMonotonicClock,
     private val codec: StrictJsonCodec = StrictAgentJsonCodec(),
-    private val catalog: AgentToolCatalog
+    private val catalog: AgentToolCatalog,
+    /**
+     * 设备资源互斥锁（同一个 App 的屏幕操作串行）。
+     *
+     * ## 为什么默认值是**进程级共享**实例，而不是每个管线一把
+     *
+     * 要保护的是"这台设备的屏幕"，它是**进程级**资源，不是某个管线、某个 run 或某个 owner 的。
+     * 早先这里写的是 `AgentDeviceResourceLock()`，而三处生产构造（`AgentPromptedLoopCoordinator`、
+     * `AgentToolBatchExecution`、`AgentToolCallHandling`）都在**每次调用时新建管线**——于是每次
+     * 都拿到一把全新的空锁，谁也挡不住谁，互斥形同不存在。默认共享同一个实例让这一层自动成立，
+     * 不必要求每个调用点记得传。
+     *
+     * 测试要验证互斥本身时仍可注入自己的实例，那个用例需要一个可观察的锁。
+     */
+    private val deviceResources: AgentDeviceResourceLock = SHARED_DEVICE_RESOURCES,
+    /**
+     * 哪些工具键参与屏幕资源互斥。
+     *
+     * 默认 [AgentDeviceResourceKeyResolver.DEFAULT]（**空集合**，即不锁）。运行时不认识 app 的
+     * 工具名，所以这是一个可注入的策略：真正的启用（`setOf(AgentScreenTool.TOOL_KEY)`）发生在
+     * app 组合根，测试则可以传入自己的键集来验证互斥本身。
+     */
+    private val deviceResourceKeys: AgentDeviceResourceKeyResolver =
+        AgentDeviceResourceKeyResolver.DEFAULT,
+    /** 落库时间戳用的墙钟；`clock` 是单调钟，只用于超时。默认取 [clock] 保持测试取值不变。 */
+    private val wallClockMillis: () -> Long = { clock.nowMillis() }
 ) {
 
     /** Outcome of the pre-execution stage: either the run may invoke the executor, or it is refused. */
@@ -72,14 +97,49 @@ class AgentToolExecutionPipeline(
         val began = begin(authorization, run, task, stepIndex, emit, readRun)
         if (began is Begin.Refused) return began.outcome
         val started = began as Begin.Started
-        // The run's own budget, not a constant: a policy may widen or tighten the tool deadline.
-        val result = try {
-            invoke(started, run.budget.toolTimeoutMillis)
-        } catch (cancelled: CancellationException) {
-            settleCancelled(started, started.run, emit)
-            throw cancelled
+
+        // 设备资源互斥：同一个 App 的屏幕操作串行化，避免两个并发工具互相打断对方。
+        //
+        // 拿不到锁时**不执行**工具，按 NOT_EXECUTED 结算（没有副作用，安全）；是否转
+        // WAITING_RESOURCE 由上层决定。为什么不在这里排队等待：`invoke` 已经是"超时竞速"的
+        // 结构，再叠一层阻塞等待会让停止路径变复杂，而"资源忙"本身就是可解释的终态。
+        val resourceKey = deviceResourceKeys.resolve(
+            started.command.toolKey,
+            started.command.normalizedArgumentsJson
+        )
+        if (resourceKey != null) {
+            // 锁的属主是**调用**（invocationId），不是 run。
+            //
+            // 用 runId 作属主会让同一 run 内的两个并发工具都命中"可重入"分支而全部放行——
+            // 锁等于不存在（Round 23 的端到端测试正是这么抓出来的）。一个 run 内允许 ≤4 个
+            // 工具重叠执行，所以并发调用必须彼此互斥；而同一调用不需要"重入"，
+            // 重复释放由 release 的幂等性兜住。
+            when (val acquire = deviceResources.acquire(resourceKey, started.command.invocationId)) {
+                is AgentDeviceResourceLock.Acquire.Busy -> {
+                    val busy = AgentToolResult(
+                        status = AgentToolResultStatus.NOT_EXECUTED,
+                        summary = "Resource is in use by another tool in the same app; nothing was done.",
+                        errorCode = AgentErrorCodes.RESOURCE_BUSY
+                    )
+                    return settle(started, busy, started.run, emit, readRun)
+                }
+                // 拿到锁即执行；释放必须在 finally，含取消与异常路径。
+                is AgentDeviceResourceLock.Acquire.Granted -> Unit
+            }
         }
-        return settle(started, result, started.run, emit, readRun)
+        try {
+            // The run's own budget, not a constant: a policy may widen or tighten the tool deadline.
+            val result = try {
+                invoke(started, run.budget.toolTimeoutMillis)
+            } catch (cancelled: CancellationException) {
+                settleCancelled(started, started.run, emit)
+                throw cancelled
+            }
+            return settle(started, result, started.run, emit, readRun)
+        } finally {
+            // 释放必须覆盖成功/失败/取消三条路径：漏释放会让该 App 的后续工具永远排队。
+            if (resourceKey != null) deviceResources.release(resourceKey, started.command.invocationId)
+        }
     }
 
     internal suspend fun begin(
@@ -109,7 +169,7 @@ class AgentToolExecutionPipeline(
                         status = ToolInvocationStatus.NOT_EXECUTED,
                         possibleSideEffects = false,
                         resultRef = null,
-                        atMillis = clock.nowMillis()
+                        atMillis = wallClockMillis()
                     )
                 }
                 runAfter = try {
@@ -246,6 +306,11 @@ class AgentToolExecutionPipeline(
         started: Begin.Started,
         timeoutMillis: Long = AgentBudget().toolTimeoutMillis
     ): AgentToolResult = try {
+        // 诊断：工具执行阶段的可见性。
+        //
+        // 2026-11-13 真机出现过一个 run 停在 `tool.started` 达 15 分钟、`state` 仍是 RUNNING，
+        // 而 logcat 里**没有任何工具错误**。要区分"工具没返回"与"结果没写回"，需要开始/结束两行。
+        AgentToolTraceLog.begin(started.command.invocationId, started.command.toolKey, timeoutMillis)
         // A deadline that holds even when the tool cannot be cancelled.
         //
         // `withTimeout` alone is cooperative: it asks the tool's coroutine to stop and waits for it
@@ -269,9 +334,23 @@ class AgentToolExecutionPipeline(
                 work.onAwait { false }
                 timer.onAwait { it }
             }
+            // 必须取消竞速的**败者**，否则 coroutineScope 会等它自然结束。
+            //
+            // 2026-11-12 真机实测：每个工具调用都恰好耗时 30073~30082ms（`workspace.read_text` 读
+            // 16 KiB 本地文件、`device.status` 读本机型号常量，两者都该是毫秒级），状态却都是
+            // SUCCEEDED。原因就是这一行缺失：`select` 在工具瞬间完成时就返回 `false`，但那个
+            // `timer` 子协程仍在执行 `delay(30_000)`，而 `coroutineScope` 要等**全部**子协程完成
+            // 才返回——于是每个成功的工具调用都被陪跑整整一个超时时长。
+            //
+            // 工具确实完成了，所以结果正确、只是慢了 30 秒；这正是它几轮都没被当成 bug 的原因：
+            // 没有失败、没有超时事件，只有"每一步都慢得可疑"。
+            if (!timedOut) timer.cancel()
             if (!timedOut) {
-                work.await()
+                work.await().also {
+                    AgentToolTraceLog.end(started.command.invocationId, it.status.name)
+                }
             } else {
+                AgentToolTraceLog.end(started.command.invocationId, "TIMEOUT")
                 work.cancel()
                 AgentToolResult(
                     status = AgentToolResultStatus.UNKNOWN,
@@ -287,6 +366,7 @@ class AgentToolExecutionPipeline(
         // handled by the race above, not by catching this exception type.
         throw cancelled
     } catch (_: Throwable) {
+        AgentToolTraceLog.end(started.command.invocationId, "THREW")
         AgentToolResult(
             status = AgentToolResultStatus.UNKNOWN,
             summary = "Tool execution failed unexpectedly; side effects are unknown.",
@@ -324,7 +404,7 @@ class AgentToolExecutionPipeline(
             status = ToolInvocationStatus.CANCELLED,
             possibleSideEffects = true,
             resultRef = null,
-            atMillis = clock.nowMillis()
+            atMillis = wallClockMillis()
         )
         runCatching {
             emit(
@@ -347,7 +427,7 @@ class AgentToolExecutionPipeline(
             status = ToolInvocationStatus.NOT_EXECUTED,
             possibleSideEffects = false,
             resultRef = null,
-            atMillis = clock.nowMillis()
+            atMillis = wallClockMillis()
         )
     }
 
@@ -411,7 +491,7 @@ class AgentToolExecutionPipeline(
                 status = result.status.toInvocationStatus(),
                 possibleSideEffects = result.possibleSideEffects,
                 resultRef = result.fullResultRef,
-                atMillis = clock.nowMillis()
+                atMillis = wallClockMillis()
             )
         }
         val runAfter = try {
@@ -429,5 +509,15 @@ class AgentToolExecutionPipeline(
             readRun(run.runId) ?: run
         }
         return AgentToolExecutionOutcome(runAfter, result)
+    }
+    companion object {
+        /**
+         * 全进程共享的设备资源锁。
+         *
+         * 放在伴生对象里而不是每个实例一份：受保护的资源是"这台设备的屏幕"，整个进程只有一块。
+         * 三处生产构造各自新建管线，如果每把管线自持一把锁，互斥就只剩形式（Round 29 实测确认
+         * 过这个失效）。测试需要独立锁时显式注入。
+         */
+        val SHARED_DEVICE_RESOURCES = AgentDeviceResourceLock()
     }
 }

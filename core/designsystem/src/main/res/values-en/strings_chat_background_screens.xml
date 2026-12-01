@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat background settings copy (English).
+
+  Same names as values/strings_chat_background_screens.xml, one entry for one entry, with the same
+  positional placeholders. `chat_background_screens_back_to_app_menu` now says "Back to appearance":
+  A2 moved this page under Settings → Appearance, so its back action returns there and not to the
+  app menu.
+-->
+<resources>
+
+    <!-- Header: back action, page title. -->
+    <string name="chat_background_screens_back_to_app_menu">Back to appearance</string>
+    <string name="chat_background_screens_title">Chat background</string>
+
+    <!-- Scope selector. -->
+    <string name="chat_background_screens_scope_section">Scope</string>
+    <string name="chat_background_screens_scope_global">Global</string>
+    <string name="chat_background_screens_scope_assistant">Current character</string>
+    <string name="chat_background_screens_scope_session">Current chat</string>
+
+    <!-- Current state of the selected scope. -->
+    <string name="chat_background_screens_status_importing">Copying and optimizing the background image…</string>
+    <string name="chat_background_screens_status_default_theme">Using the default theme background</string>
+    <string name="chat_background_screens_status_inherited">Inheriting the background from the level above</string>
+    <string name="chat_background_screens_status_custom">A custom background is set for this scope</string>
+
+    <!-- Image actions. -->
+    <string name="chat_background_screens_choose_image">Choose image</string>
+    <string name="chat_background_screens_reset_default">Restore default</string>
+    <string name="chat_background_screens_inherit_instead">Inherit instead</string>
+
+    <!-- Scrim and blur sliders. -->
+    <string name="chat_background_screens_scrim_label">Scrim %1$d%%</string>
+    <string name="chat_background_screens_blur_label">Blur %1$d dp</string>
+
+    <!-- Scale mode. -->
+    <string name="chat_background_screens_scale_section">Scale mode</string>
+    <string name="chat_background_screens_scale_crop">Crop to fill</string>
+    <string name="chat_background_screens_scale_fit">Show whole image</string>
+    <string name="chat_background_screens_scale_center">Center</string>
+
+    <!-- Notice when a higher-priority scope currently wins. -->
+    <string name="chat_background_screens_overridden_notice">The canvas is currently overridden by a higher-priority setting</string>
+
+</resources>

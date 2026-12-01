@@ -34,11 +34,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.mcaPressScale
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.designsystem.McaIconSize
@@ -86,17 +88,33 @@ internal fun HistoryRow(
     val rowInteraction = remember { MutableInteractionSource() }
     val menuInteraction = remember { MutableInteractionSource() }
     val haptics = rememberMcaHaptics()
+    // i18n: 行内文案统一在本 composable 顶层取一次，行内菜单与条件分支都只引用这里的值。
+    val pinnedBadge = stringResource(R.string.chat_history_drawer_rows_pinned_badge)
+    val mixedBadge = stringResource(R.string.chat_history_drawer_rows_mixed_badge)
+    val summaryLabel = stringResource(R.string.chat_history_drawer_rows_summary_wrapped, item.summary)
+    val updatedMetaLabel = stringResource(
+        R.string.chat_history_drawer_rows_updated_and_message_count,
+        item.updatedAtText,
+        item.messageCount
+    )
+    val moreActionsLabel = stringResource(R.string.chat_history_drawer_rows_more_actions)
+    val renameLabel = stringResource(R.string.chat_history_drawer_rows_rename)
+    val pinMenuLabel = stringResource(R.string.chat_history_drawer_rows_pin_menu)
+    val unpinMenuLabel = stringResource(R.string.chat_history_drawer_rows_unpin_menu)
+    val createBranchLabel = stringResource(R.string.chat_history_drawer_rows_create_character_branch)
+    val deleteLabel = stringResource(R.string.chat_history_drawer_rows_delete)
+    val darkTheme = LocalMcaDarkTheme.current
     Surface(
         color = if (item.selected) {
-            MaterialTheme.colorScheme.surface
+            if (darkTheme) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface
         } else {
             Color.Transparent
         },
         shape = RoundedCornerShape(12.dp),
         tonalElevation = 0.dp,
-        shadowElevation = if (item.selected) 5.dp else 0.dp,
+        shadowElevation = if (item.selected && !darkTheme) 5.dp else 0.dp,
         border = if (item.selected) {
-            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (darkTheme) 0.65f else 0.55f))
         } else {
             null
         },
@@ -138,7 +156,7 @@ internal fun HistoryRow(
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                "置顶",
+                                pinnedBadge,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
                                 color = MaterialTheme.colorScheme.primary,
@@ -148,13 +166,13 @@ internal fun HistoryRow(
                     }
                     if (item.mixedAssistantHistory) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("混合", style = MaterialTheme.typography.labelSmall,
+                        Text(mixedBadge, style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error)
                     }
                 }
                 if (item.summary.isNotBlank()) {
                     Text(
-                        "（${item.summary}）",
+                        summaryLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
@@ -162,7 +180,7 @@ internal fun HistoryRow(
                     )
                 }
                 Text(
-                    "${item.updatedAtText} · ${item.messageCount} 条消息",
+                    updatedMetaLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
@@ -171,7 +189,7 @@ internal fun HistoryRow(
             }
             Box {
                 McaIconButton(
-                    contentDescription = "更多操作",
+                    contentDescription = moreActionsLabel,
                     onClick = {
                         haptics.tick()
                         menuExpanded = true
@@ -204,7 +222,7 @@ internal fun HistoryRow(
                         verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         HistoryMenuItem(
-                            text = "重命名",
+                            text = renameLabel,
                             icon = { Icon(McaIcons.Edit, contentDescription = null, modifier = Modifier.size(McaIconSize.M)) },
                             onClick = {
                                 haptics.tick()
@@ -213,7 +231,7 @@ internal fun HistoryRow(
                             }
                         )
                         HistoryMenuItem(
-                            text = if (item.pinned) "取消置顶" else "置顶",
+                            text = if (item.pinned) unpinMenuLabel else pinMenuLabel,
                             icon = { Icon(McaIcons.PushPin, contentDescription = null, modifier = Modifier.size(McaIconSize.M)) },
                             onClick = {
                                 haptics.tick()
@@ -223,7 +241,7 @@ internal fun HistoryRow(
                         )
                         if (item.mixedAssistantHistory) {
                             HistoryMenuItem(
-                                text = "创建角色分支",
+                                text = createBranchLabel,
                                 icon = { Icon(McaIcons.Add, contentDescription = null, modifier = Modifier.size(McaIconSize.M)) },
                                 onClick = {
                                     haptics.tick()
@@ -237,7 +255,7 @@ internal fun HistoryRow(
                             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                         )
                         HistoryMenuItem(
-                            text = "删除",
+                            text = deleteLabel,
                             icon = {
                                 Icon(
                                     McaIcons.Delete,

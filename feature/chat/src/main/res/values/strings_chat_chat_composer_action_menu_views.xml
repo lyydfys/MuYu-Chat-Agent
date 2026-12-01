@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入框动作菜单视图的文案资源（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/ChatComposerActionMenuViews.kt
+  （动作菜单 CompactInputActionMenu 与单行 CompactInputActionRow）。
+
+  内容：菜单开关、生图入口、角色生图授权、附件来源、联网检索标签与研究模式标签。
+
+  本切片是对同一个 Kotlin 文件早先一轮抽取的收尾：文案本身上一轮已经搬完，界面里已没有
+  可搬的中文句子，本轮只把资源命名归一到仓库统一约定（strings_chat_<源码文件名>.xml 与
+  <源码文件名>_ 前缀），条目内容与英文翻译逐一保留，不重写译文。
+
+  两条硬性约定：
+
+  1. 插值一律用位置占位符（%1$s 等），因为英文语序和中文不同：中文是「联网检索：智能判断」，
+     英文需要写成「Web search: decide automatically」。代码里多层
+     ${if (..) "A" else "B"} 的分支已拆成独立条目（见 composer_* 的成对条目）。
+  2. 非 composable 作用域（remember{}、事件回调、Modifier.semantics{}、
+     Modifier.clickable(onClickLabel=)、默认参数值）不能直接调 stringResource：
+     这些标签已经在 CompactInputActionMenu 函数顶层用 val 解析成普通 String 再引用
+     （menuCloseLabel / menuCloseAction）。
+
+  已知缺陷（本切片不修，只标注）：联网检索标签用 provider 显示名做分支判据 ——
+  webSearchProviderLabel.contains("协议自检源") / contains("智能") / contains("始终")。
+  那是判据不是文案，所以没有搬进资源。该缺陷后来已修复：判据改读
+  `webSearchIsPublicCheckSource`（布尔）与 `webSearchTriggerMode`
+  （`ChatWebSearchTriggerMode` 枚举），不再匹配 provider 显示名的中文子串，
+  因此 `// i18n-exempt` 标记已全部移除，相关专用文案也不再需要。
+
+  命名：条目名一律以 chat_composer_action_menu_views_ 开头；values 与 values-en 条数相同、
+  名字一一对应、占位符集合一致，两边必须同时增删。
+-->
+<resources>
+
+    <!-- 菜单关闭 -->
+    <string name="chat_composer_action_menu_views_menu_close_label">关闭菜单</string>
+    <string name="chat_composer_action_menu_views_menu_close_action">关闭</string>
+
+    <!-- 生图入口 -->
+    <string name="chat_composer_action_menu_views_image_exit_mode">退出聊天生图</string>
+    <string name="chat_composer_action_menu_views_image_enter_mode">在聊天中生成图片</string>
+
+    <!-- 角色生图授权 -->
+    <string name="chat_composer_action_menu_views_role_image_auto">角色生图：本对话自动授权</string>
+    <string name="chat_composer_action_menu_views_role_image_ask">角色生图：每次询问</string>
+    <string name="chat_composer_action_menu_views_role_image_need_chat">发送一条消息创建对话后即可设置</string>
+    <string name="chat_composer_action_menu_views_role_image_auto_hint">Responses 角色请求将直接生成，可随时关闭</string>
+    <string name="chat_composer_action_menu_views_role_image_ask_hint">Responses 角色请求会先显示确认卡片</string>
+
+    <!-- 附件来源 -->
+    <string name="chat_composer_action_menu_views_attach_camera">相机</string>
+    <string name="chat_composer_action_menu_views_attach_photo">照片</string>
+    <string name="chat_composer_action_menu_views_attach_file">文件</string>
+    <string name="chat_composer_action_menu_views_attach_from_library">从文件库添加</string>
+
+    <!-- 联网检索标签。%1$s 是当前提供方或模式的标签。 -->
+    <string name="chat_composer_action_menu_views_search_enable_now">联网检索：去启用</string>
+    <string name="chat_composer_action_menu_views_search_self_check">联网检索：协议自检</string>
+    <string name="chat_composer_action_menu_views_search_direct_read">联网检索：网页直读</string>
+    <string name="chat_composer_action_menu_views_search_named_mode">联网检索：%1$s</string>
+    <string name="chat_composer_action_menu_views_search_auto">联网检索：智能判断</string>
+    <string name="chat_composer_action_menu_views_search_always">联网检索：始终开启</string>
+    <string name="chat_composer_action_menu_views_search_turn">联网检索：本轮开启</string>
+    <string name="chat_composer_action_menu_views_search_manual">联网检索：手动开启</string>
+
+    <!-- 菜单里的联网检索说明 -->
+    <string name="chat_composer_action_menu_views_search_turn_enable">设置中开启</string>
+    <string name="chat_composer_action_menu_views_search_direct_read_hint">可直读链接 · 关键词搜索未接入</string>
+    <string name="chat_composer_action_menu_views_search_link_hint">可读取链接 · 搜索未配置</string>
+
+    <!-- 研究模式。%1$s 是研究模式标签，空时由代码兜底成「自动」。 -->
+    <string name="chat_composer_action_menu_views_research_mode">研究模式：%1$s</string>
+    <string name="chat_composer_action_menu_views_research_auto">自动</string>
+    <string name="chat_composer_action_menu_views_research_need_search">先启用联网检索</string>
+    <string name="chat_composer_action_menu_views_research_next_turn_only">仅影响下一轮发送</string>
+    <string name="chat_composer_action_menu_views_research_default">跟随联网检索默认设置</string>
+
+</resources>

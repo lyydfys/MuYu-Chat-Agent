@@ -13,18 +13,28 @@ import java.util.Locale
  * arguments, provider text or credentials.
  */
 
-enum class AgentToolLifecycleState(val label: String) {
-    PROPOSED("已准备"),
-    WAITING_APPROVAL("等待授权"),
-    APPROVED("已授权"),
-    RUNNING("运行中"),
-    SUCCEEDED("成功"),
-    FAILED("失败"),
-    DENIED("已拒绝"),
-    CANCELLED("已取消"),
-    NOT_EXECUTED("未执行"),
-    EXPIRED("已过期"),
-    UNKNOWN("状态未知");
+/**
+ * 工具生命周期状态。
+ *
+ * [label] 是中文兜底（既有调用方仍直接显示它）；[labelToken] 是稳定 token，供渲染层翻译成
+ * `values/values-en` 的资源。投影层没有 `Context`，所以只能用 token 的形式把"要显示哪一个"
+ * 传给 UI，而不是替它决定语言。
+ *
+ * 注意：本文件里 `inferStateFromText` 的那些中文关键词**不是**显示文案，而是用来匹配上游事件摘要
+ * 的（`"拒绝"`、`"成功"`…）。它们必须保留，翻译会让解析失效。
+ */
+enum class AgentToolLifecycleState(val label: String, val labelToken: String) {
+    PROPOSED("已准备", "proposed"),
+    WAITING_APPROVAL("等待授权", "waiting_approval"),
+    APPROVED("已授权", "approved"),
+    RUNNING("运行中", "running"),
+    SUCCEEDED("成功", "succeeded"),
+    FAILED("失败", "failed"),
+    DENIED("已拒绝", "denied"),
+    CANCELLED("已取消", "cancelled"),
+    NOT_EXECUTED("未执行", "not_executed"),
+    EXPIRED("已过期", "expired"),
+    UNKNOWN("状态未知", "unknown");
 
     val terminal: Boolean
         get() = this == SUCCEEDED || this == FAILED || this == DENIED || this == CANCELLED ||
@@ -54,10 +64,18 @@ enum class AgentToolLifecycleState(val label: String) {
 
 enum class AgentToolSourceKind { BUILT_IN, SKILL, PACKAGE, MCP, UNKNOWN }
 
-/** Bounded, already-safe source label. [label] is the only string the UI renders. */
+/**
+ * 有界的、已净化的工具来源。
+ *
+ * [label] 是中文兜底（既有多处直接显示它）；[kind] + [detail] 让渲染层能按类型翻译：
+ * 动态部分（skill id、包 id/版本、MCP server）单独放在 [detail] 里，配合
+ * `agent_tool_source_*_named` 这类带参资源使用。
+ */
 data class AgentToolSourceUi(
     val kind: AgentToolSourceKind,
-    val label: String
+    val label: String,
+    /** 动态标识（id / id@version / server）；没有则为 null。 */
+    val detail: String? = null
 ) {
     companion object {
         fun unknown(): AgentToolSourceUi = AgentToolSourceUi(AgentToolSourceKind.UNKNOWN, "来源未知")
@@ -312,7 +330,7 @@ private val BUILT_IN_TOKENS = setOf("builtin", "built_in", "built-in", "core", "
 private fun skillSource(rawId: String): AgentToolSourceUi {
     val id = sourceSegment(rawId)
     val label = if (id == null) "Skill" else "Skill · $id"
-    return AgentToolSourceUi(AgentToolSourceKind.SKILL, boundedLabel(label))
+    return AgentToolSourceUi(AgentToolSourceKind.SKILL, boundedLabel(label), detail = id)
 }
 
 private fun packageSource(rawBody: String): AgentToolSourceUi {
@@ -325,7 +343,11 @@ private fun packageSource(rawBody: String): AgentToolSourceUi {
         id != null -> "工具包 · $id"
         else -> "工具包"
     }
-    return AgentToolSourceUi(AgentToolSourceKind.PACKAGE, boundedLabel(label))
+    return AgentToolSourceUi(
+            AgentToolSourceKind.PACKAGE,
+            boundedLabel(label),
+            detail = if (version == null) id else "$id@$version"
+        )
 }
 
 private fun mcpSource(rawBody: String): AgentToolSourceUi {
@@ -333,7 +355,7 @@ private fun mcpSource(rawBody: String): AgentToolSourceUi {
     if (body.isEmpty()) return AgentToolSourceUi(AgentToolSourceKind.MCP, "MCP")
     val server = sourceSegment(body.substringBefore(':').substringBefore('/'))
     val label = if (server == null) "MCP" else "MCP · $server"
-    return AgentToolSourceUi(AgentToolSourceKind.MCP, boundedLabel(label))
+    return AgentToolSourceUi(AgentToolSourceKind.MCP, boundedLabel(label), detail = server)
 }
 
 private fun sourceSegment(raw: String): String? {

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image workspace shell screens (values-en).
+
+  Covers the few strings ImageWorkspaceScreens.kt still renders itself: the two
+  pre-submit input checks, the Textual Inversion selection cap, the batch save
+  result notices, the image-input rejection, and the placeholder the workspace
+  passes to the prompt bar.
+
+  Names and count match values/strings_chat_image_workspace_screens.xml one to
+  one, and no entry here is a verbatim copy of its Chinese default. Counted
+  sentences use positional placeholders (%1$d) because English word order
+  differs from Chinese and the call sites pass arguments in order.
+
+  Several call sites are not composable scopes (the submitFromImages local
+  function, the Textual Inversion activation and photo-picker callbacks, and the
+  batch save coroutine), so fixed copy is resolved with stringResource at the
+  composable top level and counted templates go through context.getString with
+  the arguments in order.
+
+  Not localised: this file has no branch that tests Chinese text, so nothing had
+  to be exempted from extraction.
+
+  Note: the placeholder value below intentionally matches the meaning of
+  image_prompt_bar_screens_prompt_placeholder. It stays a separate entry because
+  this file is the call site that passes it explicitly, and the shard naming
+  convention keeps its own prefix.
+-->
+<resources>
+
+    <!-- Pre-submit input checks (ImagesWorkspaceScreen.submitFromImages) -->
+    <string name="image_workspace_screens_generation_mode_unsupported">This model does not support this generation mode</string>
+    <string name="image_workspace_screens_mode_image_input_required">Select the image input this mode needs first</string>
+    <string name="image_workspace_screens_image_input_unsupported">This model does not support image input</string>
+
+    <!-- Prompt tag autocomplete: Textual Inversion selection cap -->
+    <string name="image_workspace_screens_textual_inversion_selection_limit">Select up to 8 Textual Inversions at a time</string>
+
+    <!-- Batch save result after a multi-select save; %1$d = images saved -->
+    <string name="image_workspace_screens_batch_save_all_done">Saved %1$d images</string>
+    <!-- %1$d = images saved; %2$d = images that failed -->
+    <string name="image_workspace_screens_batch_save_partial_done">Saved %1$d images, %2$d failed</string>
+
+    <!-- Prompt bar placeholder passed in by the workspace (ImagePromptBar placeholder argument) -->
+    <string name="image_workspace_screens_prompt_placeholder">Describe the image</string>
+
+</resources>

@@ -72,6 +72,18 @@ HARD_LOC_LIMITS = {
     "Video contract Kotlin": (VIDEO_CONTRACT_KOTLIN_DIR, 300),
 }
 
+# 硬锁第 8 节登记的单文件上限（按物理行统计）。
+#
+# 门禁此前只按**目录**扫 runtime，于是 `MainActivity.kt` 超了 37 行没人发现 ——
+# 书面规则写了、机器不查，等于没有（见 FINAL_DELIVERY 的 BS 节）。
+# 这里把预算表里能落到具体文件的条目变成可执行检查。
+HARD_LOC_FILE_LIMITS = {
+    "app/src/main/java/com/muyuchat/mca/MainViewModel.kt": 1000,
+    "app/src/main/java/com/muyuchat/mca/MainActivity.kt": 800,
+    # 页面 Screen 的预算也是 800；这一页是既有欠账，登记为「不得再涨」的祖父上限。
+    "feature/chat/src/main/java/com/muyuchat/feature/chat/ChatScreen.kt": 820,
+}
+
 LOCAL_ONLY_PATHS = [
     "AGENTS.md",
     "app/src/test/java/com/muyuchat/mca/UniversalDeviceAdmissionPolicyTest.kt"
@@ -152,6 +164,18 @@ def check_file_loc_limits(errors):
                             f"Rule 4 Violation: {path.relative_to(REPO_ROOT)} has {count} lines, "
                             f"exceeding hard ceiling of {limit} for {label}"
                         )
+
+    for rel_path, limit in HARD_LOC_FILE_LIMITS.items():
+        path = REPO_ROOT / rel_path
+        if not path.is_file():
+            continue
+        with open(path, "r", encoding="utf-8") as file_obj:
+            count = sum(1 for _ in file_obj)
+        if count > limit:
+            errors.append(
+                f"Rule 4 Violation: {rel_path} has {count} lines, "
+                f"exceeding hard ceiling of {limit} from MCA_PROJECT_HARD_LOCK section 8"
+            )
 
 def check_local_only_exclusions(errors):
     """Rule 5: Local-only policy files must be excluded in git."""
@@ -539,6 +563,105 @@ def check_video_workspace_boundary(errors):
                         )
 
 
+def check_agent_inline_wiring(errors):
+    """Rule 20: the in-chat agent capability chain must stay connected end to end.
+
+    Why this gate exists: in 2026-11-11 the whole inline question/approval chain was *declared*
+    (ChatScreenActions), *forwarded* (ChatViewModel) and *implemented* (app adapters) — yet
+    `ChatScreen` never read it, `ChatMessageListSection` had no parameter for it, and the bubble
+    call never passed it. The approval card therefore never rendered, and even a rendered card had
+    no callback: a run parked in WAITING_USER/WAITING_APPROVAL forever.
+
+    Approval is the only one-shot confirmation before a file write, a command, or a network call.
+    A silently dead approval surface is a safety hole, not a missing decoration, so it gets a gate
+    instead of another remembered manual check.
+
+    Each requirement is a fact this repository already satisfies; the gate only stops a future
+    "cleanup" from quietly unhooking it again.
+    """
+    print("Checking Rule 20: Agent in-chat wiring chain...")
+    screen = REPO_ROOT / "feature" / "chat" / "src" / "main" / "java" / "com" / "muyuchat" / "feature" / "chat" / "ChatScreen.kt"
+    message_list = REPO_ROOT / "feature" / "chat" / "src" / "main" / "java" / "com" / "muyuchat" / "feature" / "chat" / "ChatMessageListSection.kt"
+
+    required = [
+        "val onAnswerAgentQuestion = actions.conversation.onAnswerAgentQuestion",
+        "val onResolveAgentApproval = actions.conversation.onResolveAgentApproval",
+        "val agentInteractionLoader = actions.conversation.agentInteractionLoader",
+        "agentInteractionLoader = agentInteractionLoader",
+        "onAnswerAgentQuestion = onAnswerAgentQuestion",
+        "onResolveAgentApproval = onResolveAgentApproval",
+        "detailHost = agentTaskDetail",
+        "taskListLoader = actions.shell.agentTaskListLoader",
+        "taskListActions = agentTaskActions",
+        "onImportTaskPackage = onImportAgentTaskPackage",
+    ]
+    if not screen.is_file():
+        errors.append("Rule 20 Violation: ChatScreen.kt is missing (the in-chat surface is the agent's only UI)")
+        return
+    text = screen.read_text(encoding="utf-8")
+    for needle in required:
+        if needle not in text:
+            errors.append(
+                f"Rule 20 Violation: ChatScreen.kt no longer wires '{needle}' — the in-chat agent "
+                f"capability chain is broken (see this rule's docstring for what that costs)"
+            )
+
+    if not message_list.is_file():
+        errors.append("Rule 20 Violation: ChatMessageListSection.kt is missing")
+        return
+    list_text = message_list.read_text(encoding="utf-8")
+    for needle in [
+        "agentInteractionLoader: ChatAgentInteractionLoader",
+        "agentInteractionLoader.load(agentTrace.turnId)",
+        "interaction = interaction",
+        "onAnswerQuestion = onAnswerAgentQuestion",
+        "onResolveApproval = onResolveAgentApproval",
+    ]:
+        if needle not in list_text:
+            errors.append(
+                f"Rule 20 Violation: ChatMessageListSection.kt no longer contains '{needle}' — the "
+                f"inline question/approval card would stop loading or stop deciding"
+            )
+
+    # 第二层：`ChatScreenActions` 里每个 Agent 能力字段都必须真的**被这一页用到**，
+    # 而不是"定义了、转发了，却没人消费"。2026-11-11 的审批链断裂正是这种形态：
+    # 字段存在、ViewModel 转发存在、app 注入存在，界面却从未读取它。
+    #
+    # 判据不是"出现过几次"（注释、KDoc、声明行都会让计数变大，实测会放过 `= { }` 这种
+    # 把能力换成空 lambda 的改法），而是"除了 `val x = actions…` 声明行之外，还有一处
+    # 真正把它当值用"：作实参 `= x,`，或内联 `actions.<group>.x`。
+    agent_capability_fields = [
+        ("agentTraceLoader", "conversation"),
+        ("agentInteractionLoader", "conversation"),
+        ("onAnswerAgentQuestion", "conversation"),
+        ("onResolveAgentApproval", "conversation"),
+        ("agentLiveRunLoader", "conversation"),
+        ("agentTaskDetail", "conversation"),
+        ("agentTaskListLoader", "shell"),
+        ("agentTaskActions", "shell"),
+        ("onImportAgentTaskPackage", "shell"),
+        ("onChangeAgentMode", "shell"),
+        ("voiceInput", "shell"),
+    ]
+    for field, group in agent_capability_fields:
+        declared = re.search(rf"val\s+{re.escape(field)}\s*=\s*actions\.{group}\.{re.escape(field)}", text)
+        if declared is None:
+            # 声明行不存在（内联直接用），交给第一层的针去管，这里不重复判定。
+            continue
+        # 去掉声明行本身，再问"这个名字还在别处出现过吗"。
+        #
+        # 不用 `= x,` 这种精确形态：实测它漏掉两类真实用法——`onImportTaskPackage =
+        # onImportAgentTaskPackage`（左右名字不同）与作为条件/被调用的 `agentLiveRunLoader === …`
+        # /`agentLiveRunLoader.load(…)`。而"去掉声明行后仍在别处出现"既能抓住被换成 `{ }` 的
+        # 静默断开（实测有效），又不会误报这两类。
+        without_declaration = text.replace(declared.group(0), "")
+        if re.search(rf"\b{re.escape(field)}\b", without_declaration) is None:
+            errors.append(
+                f"Rule 20 Violation: ChatScreen.kt declares agent capability '{field}' but never uses "
+                f"it — the capability is silently dead (see this rule's docstring)"
+            )
+
+
 def main():
     print(f"=== MCA Architecture Gate Verification ===")
     print(f"Working tree: {REPO_ROOT}")
@@ -594,6 +717,8 @@ def main():
     print("Checking Rule 17: Field-limited state writers, retired host and typed injection...")
     errors.extend(state_write_boundary_errors(REPO_ROOT))
 
+    check_agent_inline_wiring(errors)
+
     print("\n-------------------------------------------")
     if errors:
         print(f"FAILED: Found {len(errors)} architecture rule violations:")
@@ -601,7 +726,7 @@ def main():
             print(f"  [X] {err}")
         sys.exit(1)
     else:
-        print("ALL 19 CHECKED ARCHITECTURE RULES PASSED (EXIT=0)")
+        print("ALL 20 CHECKED ARCHITECTURE RULES PASSED (EXIT=0)")
         print("  Scope: only the directories listed under SCOPE above were inspected.")
         print("  This is NOT a clean bill of health for any whole module: :core:engine remains an")
         print("  Android library depending on :core:native, and its non-contract sources were not")

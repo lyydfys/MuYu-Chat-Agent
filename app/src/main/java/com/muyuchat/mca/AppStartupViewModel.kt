@@ -113,7 +113,14 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     internal fun start(skipModelDiscovery: Boolean = false, checkPreviousAttempt: Boolean = false) {
-        if (starting || cleared || state.value.model != null) return
+        if (starting || cleared || state.value.model != null) {
+            android.util.Log.w("MCA-STARTUP", "start() ignored: starting=" + starting +
+                " cleared=" + cleared + " hasModel=" + (state.value.model != null) +
+                " skip=" + skipModelDiscovery + " checkPrev=" + checkPreviousAttempt)
+            return
+        }
+        android.util.Log.w("MCA-STARTUP", "start() begin: skip=" + skipModelDiscovery +
+            " checkPrev=" + checkPreviousAttempt)
         starting = true
         mutableState.value = AppStartupState()
         StartupLog.begin()
@@ -223,11 +230,35 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
 
     /** Cancels a slow startup safely before retrying with discovery deferred. */
     internal fun skipModelDiscovery() {
-        if (!starting || cleared || state.value.model != null) {
+        // 真机排查入口：先确认"点击是否送达"。没有这行日志时，界面上「点了没反应」
+        // 到底是命中不到按钮还是命令被静默丢弃，两者完全无法区分（见 FINAL_DELIVERY 的 BI 节）。
+        android.util.Log.w("MCA-STARTUP", "skipModelDiscovery tapped: starting=" + starting +
+            " hasJob=" + (startupJob != null) + " hasModel=" + (state.value.model != null))
+        // `starting` 是从 `startup.json` 恢复的持久化事实，而 `startupJob` 只活在内存里。
+        // 进程重启后两者会不一致：`starting == true` 但没有 job —— 而这恰恰是最需要
+        // 「暂缓扫描进入应用」的场景（上次启动没完成）。原实现走 `?: return`，按钮静默无效
+        // （真机 2026-11-16 复现：点「暂缓模型扫描，继续启动」毫无反应，只有「重新启动」有效）。
+        val current = startupJob
+        if (shouldRestartToSkipModelDiscovery(
+                starting = starting,
+                cleared = cleared,
+                hasModel = state.value.model != null,
+                hasStartupJob = current != null
+            )
+        ) {
+            // 防御：`starting` 与 `startupJob` 是在同一个同步块里设的，正常时序下不会出现
+            // 「starting = true 但没有 job」。但这个极窄窗口一旦被命中，`start()` 的第一行
+            // `if (starting || …) return` 会把重启挡回去 —— 按钮再次表现为「点了没反应」。
+            // 主修复不在这里：真正的原因是上一轮启动结束后 `startupJob == null`，
+            // 旧实现的 `?: return` 在那条路径上直接返回（见 FINAL_DELIVERY 的 BQ 节）。
+            if (shouldClearStaleStartingFlag(starting = starting, hasStartupJob = current != null)) {
+                android.util.Log.w("MCA-STARTUP", "clearing stale starting flag before skip restart")
+                starting = false
+            }
             start(skipModelDiscovery = true)
             return
         }
-        val current = startupJob ?: return
+        if (current == null) return
         viewModelScope.launch {
             current.cancelAndJoin()
             if (!cleared && state.value.model == null) {
@@ -282,3 +313,33 @@ internal object StartupDiagnostics {
         return text
     }
 }
+
+/**
+ * 「暂缓模型扫描，继续启动」该不该直接重启一次启动流程。
+ *
+ * ## 为什么单独抽出来
+ *
+ * 原实现的判断是 `if (!starting || cleared || hasModel) start(...) else startupJob ?: return`。
+ * `starting` 来自**持久化**的 `startup.json`，`startupJob` 只活在内存里 —— 进程重启后
+ * `starting == true` 但没有 job，于是按钮走进 `?: return`，**静默什么都不做**。
+ * 而这一刻正是用户最需要它的时刻（上次启动没完成）。
+ *
+ * 抽成纯函数后，这个不一致可以被穷举测到；`AppStartupViewModel` 本身是 AndroidViewModel，
+ * 在 JVM 单测里造不出来。
+ */
+internal fun shouldRestartToSkipModelDiscovery(
+    starting: Boolean,
+    cleared: Boolean,
+    hasModel: Boolean,
+    hasStartupJob: Boolean
+): Boolean = !starting || cleared || hasModel || !hasStartupJob
+
+/**
+ * `starting == true` 是否只是一枚**陈旧标记**（没有任何 job 指向它）。
+ *
+ * `starting` 会被写进 `startup.json` 跨进程保留，而 `startupJob` 只在内存里。进程重启之后
+ * 两者必然不一致；这时必须先清掉标记，否则 `start()` 的早退判断会把它自己挡回去 ——
+ * 表现就是「点了「暂缓模型扫描，继续启动」毫无反应」（真机 2026-11-16，见 FINAL_DELIVERY 的 BI/BJ 节）。
+ */
+internal fun shouldClearStaleStartingFlag(starting: Boolean, hasStartupJob: Boolean): Boolean =
+    starting && !hasStartupJob

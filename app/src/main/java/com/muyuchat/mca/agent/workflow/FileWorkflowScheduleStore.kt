@@ -108,7 +108,7 @@ class FileWorkflowScheduleStore(
             if (index < 0) return false
             val record = records[index]
             if (record.lastDeliveredMillis != null) return false
-            records[index] = record.copy(lastDeliveredMillis = nowMillis, lastSlotKey = SEED_KEY)
+            records[index] = record.copy(lastDeliveredMillis = nowMillis, lastSlotKey = SEED_SLOT_KEY)
             writeAll(records)
             return true
         }
@@ -149,9 +149,36 @@ class FileWorkflowScheduleStore(
             "schedule" to encodeSchedule(record.schedule),
             record.lastDeliveredMillis?.let { "lastDeliveredMillis" to AgentJsonValue.Num(it.toString()) },
             record.lastSlotKey?.let { "lastSlotKey" to AgentJsonValue.Str(it) },
-            record.agentTask?.let { "agentTask" to encodeAgentTask(it) }
+            record.agentTask?.let { "agentTask" to encodeAgentTask(it) },
+            // 门控是追加字段：没有配置时完全不写键，旧版本读到的文件形态保持原样。
+            record.gate?.let { "gate" to encodeGate(it) },
+            record.lastGateObserved?.let { "lastGateObserved" to AgentJsonValue.Num(it.toString()) }
         )
     )
+
+    private fun encodeGate(gate: WorkflowScheduleGate): AgentJsonValue = AgentJsonValue.Obj(
+        listOfNotNull(
+            gate.deltaThreshold?.let { "deltaThreshold" to AgentJsonValue.Num(it.toString()) },
+            "atMostOncePerDay" to AgentJsonValue.Bool(gate.atMostOncePerDay)
+        )
+    )
+
+    private fun decodeGate(value: AgentJsonValue): WorkflowScheduleGate? {
+        val fields = (value as? AgentJsonValue.Obj)?.fields?.toMap() ?: invalid("gate")
+        val deltaThreshold = when (val raw = fields["deltaThreshold"]) {
+            null, AgentJsonValue.Null -> null
+            is AgentJsonValue.Num -> raw.literal.toDoubleOrNull() ?: invalid("gate.deltaThreshold")
+            else -> invalid("gate.deltaThreshold")
+        }
+        val atMostOncePerDay = (fields["atMostOncePerDay"] as? AgentJsonValue.Bool)?.value
+            ?: invalid("gate.atMostOncePerDay")
+        // 构造器会拒绝 0/负数/NaN 阈值；坏文件在这里 fail-closed，而不是变成一个"永远放行"的门控。
+        // 两个门控都没开时归一化为 null：与"未配置门控"完全等价，避免把无意义的空对象写回文件。
+        return WorkflowScheduleGate(
+            deltaThreshold = deltaThreshold,
+            atMostOncePerDay = atMostOncePerDay
+        ).takeIf { it.enabled }
+    }
 
     private fun decodeRecord(value: AgentJsonValue): WorkflowScheduleRecord {
         val fields = (value as? AgentJsonValue.Obj)?.fields?.toMap() ?: invalid("record")
@@ -180,7 +207,15 @@ class FileWorkflowScheduleStore(
             lastSlotKey = lastSlot,
             // Absent in records written before scheduled agent tasks existed; null is the safe
             // "no authorized model" value and keeps AGENT_TASK typed NOT_SUPPORTED.
-            agentTask = fields["agentTask"]?.let(::decodeAgentTask)
+            agentTask = fields["agentTask"]?.let(::decodeAgentTask),
+            // 缺失即"未配置门控"，保持旧文件（含升级前写下的文件）的解码结果与行为不变。
+            gate = fields["gate"]?.let(::decodeGate),
+            lastGateObserved = when (val raw = fields["lastGateObserved"]) {
+                null, AgentJsonValue.Null -> null
+                is AgentJsonValue.Num -> raw.literal.toDoubleOrNull()
+                    ?: invalid("lastGateObserved")
+                else -> invalid("lastGateObserved")
+            }
         )
     }
 
@@ -381,6 +416,5 @@ class FileWorkflowScheduleStore(
         const val SCHEMA = 1
         const val MAX_BYTES = 512 * 1024
         const val MAX_RECORDS = 256
-        const val SEED_KEY = "seed"
     }
 }

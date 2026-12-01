@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  离线提示词翻译预览的状态文案（简体中文，默认资源集）。
+
+  覆盖 ImagePromptTranslationPreviewOperations.kt：该文件的函数不是 @Composable，写进
+  offlineTranslationStatus / statusMessage 的是 String，所以在写入前经
+  ImagePromptTranslationPreviewPort.localizedString 取当前语言的文案。英文集在
+  values-en/strings_app_image_prompt_translation_preview.xml，名字与条数一一对应。
+
+  旧代码用字符串插值拼中文（"Hy-MT2 正在翻译$fieldLabel"），文案与代码绑死；现在只保留
+  「哪个字段」这个参数，句子本身完全在资源里。中文集的标点与空格保持改造前的原样，避免界面
+  文案出现非预期变化。
+-->
+<resources>
+
+    <!-- 提示词字段名；%1$s 位置由字段名占位。 -->
+    <string name="image_prompt_translation_preview_field_positive">正向提示词</string>
+    <string name="image_prompt_translation_preview_field_negative">负面提示词</string>
+
+    <!-- 翻译进行中；%1$s 是字段名。 -->
+    <string name="image_prompt_translation_preview_translating">Hy-MT2 正在翻译%1$s</string>
+
+    <!-- 译文草稿；%1$s 是字段名，%2$s 是截断后的译文，%3$s 是超长时追加的省略号（否则为空串）。 -->
+    <string name="image_prompt_translation_preview_translated">%1$s 英文译文：%2$s%3$s</string>
+
+    <!-- 翻译完成；%1$s 是字段名。 -->
+    <string name="image_prompt_translation_preview_completed">Hy-MT2 已完成%1$s 离线翻译；英文草稿已生成，可编辑并确认使用。</string>
+
+    <!-- 翻译失败；%1$s 是 worker 给出的失败原因。 -->
+    <string name="image_prompt_translation_preview_failed">Hy-MT2 翻译失败：%1$s；原始提示词已保留。</string>
+
+    <!-- 输入校验（require 的拒绝原因，会作为异常文案抛给调用方） -->
+    <string name="image_prompt_translation_preview_require_blank_prompt">请先输入图片提示词。</string>
+    <string name="image_prompt_translation_preview_require_no_chinese">当前提示词没有中文内容。</string>
+    <string name="image_prompt_translation_preview_require_too_long">提示词超过离线翻译长度限制，请精简后重试。</string>
+    <string name="image_prompt_translation_preview_require_unsupported_format">提示词格式不受支持，请检查内容后重试。</string>
+
+</resources>

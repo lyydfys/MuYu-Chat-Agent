@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Runtime (运行状态) page (Simplified Chinese, the default resource set).
+
+  Covers every user-visible literal owned by SettingsRuntimeScreen.kt: the runtime status list
+  (offline translation card, model / performance / memory / live-load / diagnostic cards), the
+  native component-backend summary parsed from the stats JSON, the app-update card that the About
+  page also renders, and the release-notes renderer.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a progress line or a status line can never be half-translated.
+
+  Conventions: product names and technical abbreviations (Hy-MT2, LLM, RSS, PSS, GPU, NPU, token/s,
+  Release) stay untranslated by design; `%1$d%%` is the literal percent sign of the download
+  progress line; `translatable="false"` is not used here because every entry carries visible copy.
+-->
+<resources>
+
+    <!-- Page title and the offline image-prompt-translation card. -->
+    <string name="settings_runtime_screen_title">运行状态</string>
+    <string name="settings_runtime_screen_offline_translation_title">离线图片提示词翻译 · Hy-MT2</string>
+    <string name="settings_runtime_screen_download_progress">下载进度 %1$d%%</string>
+    <string name="settings_runtime_screen_download_cancel">取消下载</string>
+    <string name="settings_runtime_screen_download_retry">重试下载</string>
+    <string name="settings_runtime_screen_speech_models_title">语音模型</string>
+    <string name="settings_runtime_screen_speech_models_empty">尚未安装任何离线模型，正在使用系统语音。</string>
+    <string name="settings_runtime_screen_speech_models_delete">删除</string>
+    <string name="settings_runtime_screen_speech_models_busy">下载中</string>
+    <string name="settings_runtime_screen_download">下载</string>
+    <string name="settings_runtime_screen_installed">已安装</string>
+    <string name="settings_runtime_screen_import_cancel">取消导入</string>
+    <string name="settings_runtime_screen_import_local">本地导入</string>
+    <!-- Placeholder status used when the host passes no offline-translation status at all. -->
+    <string name="settings_runtime_screen_not_installed">未安装</string>
+
+    <!-- Model card. -->
+    <string name="settings_runtime_screen_model_title">当前模型</string>
+    <string name="settings_runtime_screen_model_not_loaded">未加载</string>
+    <string name="settings_runtime_screen_model_loaded_prefix">模型已加载。</string>
+    <string name="settings_runtime_screen_model_load_hint">请先在模型页加载模型。</string>
+
+    <!-- Performance, memory and live-load cards. -->
+    <string name="settings_runtime_screen_performance_title">性能</string>
+    <string name="settings_runtime_screen_performance_primary">首 token %1$d ms · 速度 %2$s token/s</string>
+    <string name="settings_runtime_screen_performance_secondary">已输出 %1$d 个片段，输入约 %2$d 个 token。</string>
+    <string name="settings_runtime_screen_memory_title">内存</string>
+    <string name="settings_runtime_screen_memory_secondary">Native 堆 %1$s · Java 堆 %2$s · 系统可用 %3$s · 运行预算 %4$s</string>
+    <string name="settings_runtime_screen_load_title">实时负载</string>
+    <string name="settings_runtime_screen_load_cpu_line">CPU %1$s · 进程 %2$s · 内存 %3$s</string>
+    <string name="settings_runtime_screen_unavailable">不可用</string>
+    <string name="settings_runtime_screen_npu_executed_no_public_utilization">已执行（无公开占用率）</string>
+
+    <!-- Diagnostic card. -->
+    <string name="settings_runtime_screen_diagnostic_title">诊断</string>
+    <string name="settings_runtime_screen_diagnostic_title_recent_issue">最近问题</string>
+    <string name="settings_runtime_screen_diagnostic_primary_ok">运行正常</string>
+    <string name="settings_runtime_screen_diagnostic_secondary_ok">需要排错时，可到“日志与诊断”导出完整诊断。</string>
+    <string name="settings_runtime_screen_diagnostic_secondary_error">完整信息已保留在诊断报告中。</string>
+
+    <!-- Native component backends: one line per decoded component, plus its label vocabulary. -->
+    <string name="settings_runtime_screen_component_line">%1$s：选择 %2$s；实际 %3$s</string>
+    <string name="settings_runtime_screen_component_vision">视觉</string>
+    <string name="settings_runtime_screen_component_audio">音频</string>
+    <string name="settings_runtime_screen_component_sdk_model_default">SDK/模型默认</string>
+    <string name="settings_runtime_screen_component_not_submitted">未提交</string>
+    <string name="settings_runtime_screen_unknown">未知</string>
+
+    <!-- App update card (also composed by the About page). -->
+    <string name="settings_runtime_screen_app_update_title">应用更新</string>
+    <string name="settings_runtime_screen_app_update_summary">从官方 GitHub Releases 检查并安装稳定版更新。</string>
+    <string name="settings_runtime_screen_app_update_current_version">当前版本</string>
+    <string name="settings_runtime_screen_app_update_latest_version">最新版本</string>
+    <string name="settings_runtime_screen_app_update_not_checked">尚未检查</string>
+    <string name="settings_runtime_screen_app_update_status">状态：%1$s</string>
+    <string name="settings_runtime_screen_app_update_last_checked">上次检查：%1$s</string>
+    <string name="settings_runtime_screen_app_update_apk_size">安装包：%1$s</string>
+    <string name="settings_runtime_screen_app_update_apk_downloading">安装包：%1$s · 已下载 %2$s / %3$s</string>
+    <string name="settings_runtime_screen_app_update_check">检查</string>
+    <string name="settings_runtime_screen_app_update_download">下载</string>
+    <string name="settings_runtime_screen_app_update_install">安装</string>
+    <string name="settings_runtime_screen_app_update_open_release">打开 Release</string>
+
+    <!-- Update status labels produced by the status mapping. -->
+    <string name="settings_runtime_screen_update_status_not_checked">未检查</string>
+    <string name="settings_runtime_screen_update_status_checking">检查中</string>
+    <string name="settings_runtime_screen_update_status_up_to_date">已是最新稳定版</string>
+    <string name="settings_runtime_screen_update_status_available">有可用更新</string>
+    <string name="settings_runtime_screen_update_status_downloading">下载中</string>
+    <string name="settings_runtime_screen_update_status_verifying">校验中</string>
+    <string name="settings_runtime_screen_update_status_ready">可安装</string>
+    <string name="settings_runtime_screen_update_status_error">失败</string>
+
+    <!-- Release notes rendering. The separator joins the label/value cells of a pipe table. -->
+    <string name="settings_runtime_screen_release_notes_title">更新说明</string>
+    <string name="settings_runtime_screen_release_notes_collapse">收起</string>
+    <string name="settings_runtime_screen_release_notes_expand">展开全部</string>
+    <string name="settings_runtime_screen_release_note_cell_separator">：</string>
+
+</resources>

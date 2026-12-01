@@ -107,7 +107,8 @@ class WebSearchProvider(
                             fallbackCollection.warnings
                         ).distinct(),
                     searchedQueries = (searchCollection.searchedQueries + fallbackCollection.searchedQueries).distinct(),
-                    providerLabels = (searchCollection.providerLabels + fallbackCollection.providerLabels).distinct()
+                    providerLabels = (searchCollection.providerLabels + fallbackCollection.providerLabels).distinct(),
+                    issueKinds = searchCollection.issueKinds + fallbackCollection.issueKinds
                 )
                 relevanceSelection = (directDocuments + searchCollection.documents)
                     .distinctBy { it.url.normalizedUrlKey() }
@@ -145,7 +146,8 @@ class WebSearchProvider(
                     relevanceSelection.warnings +
                     if (canSearchProvider) config.publicCheckSourceWarnings() else emptyList()
                 ).distinct(),
-            cacheStatus = cacheStatus
+            cacheStatus = cacheStatus,
+            issueKinds = searchCollection.issueKinds + relevanceSelection.issueKinds
         )
         if (cacheKey != null && result.documents.isNotEmpty()) {
             storeSearchResult(cacheKey, result)

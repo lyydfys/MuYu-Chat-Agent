@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  推理面板与生成性能簇的文案（简体中文，默认资源集）。
+
+  覆盖 ChatReasoningPerformanceScreens.kt 的三个 composable 出口：
+
+  1. ReasoningPanel：思考标题（等待答案与已结束两种状态，各自带不带用时）、
+     展开与收起的无障碍描述、分页「显示更多」按钮。
+  2. PendingReasoningPanel：生成阶段标题（加载、图片预处理、分词、上下文预填充、
+     解码生成、持久化收尾，null 阶段复用 thinking）、阶段标题的用时后缀、图片与
+     token 的已处理计数、缓存编码与序列化两个阶段名、已写入字节数。
+  3. PromptContextUsageLine：上下文预算摘要、保留与裁剪两条历史决策标签、
+     世界书与知识库的来源命中标签、无障碍状态描述。
+
+  英文集在 values-en/strings_chat_chat_reasoning_performance_screens.xml，
+  名字一一对应，条数相同，占位符集合一致，两边必须同时增删。
+
+  占位符约定：一律用位置占位符（%1$s、%1$d、%2$s、%2$d），由
+  stringResource(id, arg...) 按序传入，不把 if 分支或数值拼进句子模板。
+
+  4. cacheEvidenceLabel：生成性能簇旁的缓存证据标签（会话快照、固定前缀缓存、上下文 KV
+     三种来源的命中、未命中、复用与未知），由 ChatStatusBarHeader 的 composable 顶层调用。
+
+  未搬走的文案（已知缺陷，未修复，交付报告中列明）：剩下两个非 @Composable 函数返回的
+  中文 —— generationPerformanceSummary 与 modelHeaderSubtitle。它们不在 composable
+  作用域，取不到 stringResource：
+  1) 两者的中文结果被 GenerationPerformanceUiTest / ChatModelReadinessUiTest 逐字断言，
+     而测试文件不在本次可改范围，改成 @Composable 会破坏测试契约；
+  2) modelHeaderSubtitle 是普通 Kotlin 扩展函数，内部又嵌套调用
+     generationPerformanceSummary，两者只能一起留待处理。
+  这两处留待「结构化键 + 资源 id」的独立切片；届时测试需同步改为断言资源或英文文案。
+  generationPhaseLabel 与 cacheEvidenceLabel 原属同一批，因唯一调用点都在 composable
+  顶层，已在本轮改成 @Composable 并抽取完毕。
+-->
+<resources>
+
+    <!-- 思考标题：等待最终答案且已知用时。%1$d 是秒数 -->
+    <string name="chat_reasoning_performance_screens_thinking_with_elapsed">正在思考（用时 %1$d 秒）</string>
+
+    <!-- 思考标题：等待最终答案，用时为 0 时不报秒数 -->
+    <string name="chat_reasoning_performance_screens_thinking">正在思考</string>
+
+    <!-- 思考标题：推理已结束且已知用时。%1$d 是秒数 -->
+    <string name="chat_reasoning_performance_screens_thought_with_elapsed">已思考（用时 %1$d 秒）</string>
+
+    <!-- 思考标题：推理已结束，用时为 0 时不报秒数 -->
+    <string name="chat_reasoning_performance_screens_thought">已思考</string>
+
+    <!-- 折叠箭头描述：面板当前展开，点击收起 -->
+    <string name="chat_reasoning_performance_screens_collapse_thinking">收起思考</string>
+
+    <!-- 折叠箭头描述：面板当前收起，点击展开 -->
+    <string name="chat_reasoning_performance_screens_expand_thinking">展开思考</string>
+
+    <!-- 推理正文分页按钮：%1$d 是已显示字数，%2$d 是总字数 -->
+    <string name="chat_reasoning_performance_screens_show_more">显示更多（%1$d/%2$d）</string>
+
+    <!-- 等待面板的阶段标题：加载运行时 -->
+    <string name="chat_reasoning_performance_screens_phase_loading_runtime">正在加载运行时</string>
+
+    <!-- 等待面板的阶段标题：准备图片输入 -->
+    <string name="chat_reasoning_performance_screens_phase_preparing_images">正在准备图片</string>
+
+    <!-- 等待面板的阶段标题：分词 -->
+    <string name="chat_reasoning_performance_screens_phase_tokenizing">正在分词</string>
+
+    <!-- 等待面板的阶段标题：预填充，即预处理上下文 -->
+    <string name="chat_reasoning_performance_screens_phase_preprocessing_context">正在预处理上下文</string>
+
+    <!-- 等待面板的阶段标题：解码，即逐 token 生成回答 -->
+    <string name="chat_reasoning_performance_screens_phase_generating">正在生成回答</string>
+
+    <!-- 等待面板的阶段标题：持久化，即推理收尾写盘。与下面的阶段名同属 PendingReasoningPanel -->
+    <string name="chat_reasoning_performance_screens_phase_persisting">正在完成推理收尾</string>
+
+    <!-- 预处理阶段的图片计数：%1$d 是已处理张数，%2$d 是总张数 -->
+    <string name="chat_reasoning_performance_screens_processed_images">已处理 %1$d/%2$d 张图片</string>
+
+    <!-- 分词 / 预填充阶段的 token 计数：%1$d 是已处理数，%2$d 是总数 -->
+    <string name="chat_reasoning_performance_screens_processed_tokens">已处理 %1$d/%2$d tokens</string>
+
+    <!-- 持久化阶段名：历史缓冲正在编码 -->
+    <string name="chat_reasoning_performance_screens_persist_encoding">缓存编码中</string>
+
+    <!-- 持久化阶段名：历史缓冲正在写盘 -->
+    <string name="chat_reasoning_performance_screens_persist_serializing">缓存序列化</string>
+
+    <!-- 阶段标题加用时后缀：%1$s 是阶段名，%2$d 是秒数 -->
+    <string name="chat_reasoning_performance_screens_title_with_elapsed">%1$s (已用时 %2$d 秒)</string>
+
+    <!-- 持久化进度：%1$s 是已写入 MB，%2$s 是总 MB，两者都已格式化为一位小数 -->
+    <string name="chat_reasoning_performance_screens_persist_written">已写入 %1$s/%2$s MB</string>
+
+    <!-- 上下文摘要第一段：%1$d 是保留的消息条数 -->
+    <string name="chat_reasoning_performance_screens_summary_retained">保留 %1$d 条</string>
+
+    <!-- 上下文摘要的裁剪段，仅在确有裁剪时追加：%1$d 是裁剪条数 -->
+    <string name="chat_reasoning_performance_screens_summary_trimmed">裁剪 %1$d 条</string>
+
+    <!-- 上下文摘要的提示词段：%1$d 是角色壳占用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_summary_roles">角色 %1$d tokens</string>
+
+    <!-- 上下文摘要的世界书段：%1$d 是世界书条目占用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_summary_world_book">世界书 %1$d tokens</string>
+
+    <!-- 上下文摘要的知识库段：%1$d 是知识库片段占用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_summary_knowledge">知识库 %1$d tokens</string>
+
+    <!-- 上下文摘要末段：%1$s 是上面拼好的摘要，%2$d 是总估算 token 数 -->
+    <string name="chat_reasoning_performance_screens_summary_total">%1$s · 总 %2$d tokens</string>
+
+    <!-- 历史决策行的保留标签，后接「#序号 角色字母」列表，保持短标签 -->
+    <string name="chat_reasoning_performance_screens_retained_label">保留</string>
+
+    <!-- 历史决策行的裁剪标签，后接「#序号 角色字母」列表，保持短标签 -->
+    <string name="chat_reasoning_performance_screens_trimmed_label">裁剪</string>
+
+    <!-- 来源决策行的世界书命中标签，后接条目 id 列表 -->
+    <string name="chat_reasoning_performance_screens_source_world_book_hit">世界书命中</string>
+
+    <!-- 来源决策行的世界书跳过标签，后接条目 id 列表 -->
+    <string name="chat_reasoning_performance_screens_source_world_book_skip">世界书跳过</string>
+
+    <!-- 来源决策行的知识库命中标签，后接片段 id 列表 -->
+    <string name="chat_reasoning_performance_screens_source_knowledge_hit">知识库命中</string>
+
+    <!-- 来源决策行的知识库跳过标签，后接片段 id 列表 -->
+    <string name="chat_reasoning_performance_screens_source_knowledge_skip">知识库跳过</string>
+
+    <!-- 上下文用量行的无障碍状态描述（读屏软件朗读，不显示） -->
+    <string name="chat_reasoning_performance_screens_usage_state_description">当前上下文使用情况</string>
+
+    <!-- 缓存证据：持久前缀缓存命中，且归因于会话快照命中。%1$d 是复用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_hit">会话快照命中 · 复用 %1$d tokens</string>
+
+    <!-- 缓存证据：会话快照已保存。%1$d 是快照包含的 token 数 -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_saved">会话快照已保存 · %1$d tokens</string>
+
+    <!-- 缓存证据：固定前缀缓存命中。%1$d 是复用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_cache_prefix_hit">固定前缀缓存命中 · 复用 %1$d tokens</string>
+
+    <!-- 缓存证据：会话快照未命中。%1$s 是运行时给出的原始成因串，原样显示 -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_miss">会话快照未命中 · %1$s</string>
+
+    <!-- 缓存证据：固定前缀缓存未命中。%1$s 是运行时给出的原始成因串，原样显示 -->
+    <string name="chat_reasoning_performance_screens_cache_prefix_miss">固定前缀缓存未命中 · %1$s</string>
+
+    <!-- 缓存证据：上下文 KV 状态未知，运行时没有给出成因 -->
+    <string name="chat_reasoning_performance_screens_cache_context_unknown">上下文 KV：未知</string>
+
+    <!-- 缓存证据：上下文 KV 命中。%1$d 是复用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_cache_context_hit">上下文 KV 命中 · 复用 %1$d tokens</string>
+
+    <!-- 缓存证据：上下文 KV 复用了部分 token 但未报命中。%1$d 是复用的 token 数 -->
+    <string name="chat_reasoning_performance_screens_cache_context_reused">上下文 KV 复用 %1$d tokens</string>
+
+    <!-- 缓存证据：上下文 KV 未命中。%1$s 是运行时给出的原始成因串，原样显示 -->
+    <string name="chat_reasoning_performance_screens_cache_context_miss">上下文 KV 未命中 · %1$s</string>
+
+</resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the research-mode floating capsule (English).
+
+  Mirrors values/strings_chat_chat_composer_research_mode_views.xml one to one: same names,
+  same count, same placeholders. See the default set for the Chinese source wording.
+
+  - 研究模式 = "Research mode"; 本轮研究 = "Research this turn" (the header switches when a
+    single-turn override is active).
+  - 普通 / 自动 / 深度 are the three mode pills = "Standard" / "Automatic" / "Deep".
+  - %1$s is the shared design-system close verb (McaActionLabels.CLOSE, still a Kotlin
+    constant owned by another workspace), so the sentence keeps the verb first.
+-->
+<resources>
+
+    <!-- Panel header: default mode name vs. the single-turn override. -->
+    <string name="chat_composer_research_mode_views_header_research_mode">Research mode</string>
+    <string name="chat_composer_research_mode_views_header_this_turn">Research this turn</string>
+
+    <!-- Labels of the three mode pills. -->
+    <string name="chat_composer_research_mode_views_mode_off">Standard</string>
+    <string name="chat_composer_research_mode_views_mode_auto">Automatic</string>
+    <string name="chat_composer_research_mode_views_mode_deep">Deep</string>
+
+    <!-- Accessible action name of the close target. %1$s is the shared close verb. -->
+    <string name="chat_composer_research_mode_views_close_selector">%1$s research mode selection</string>
+
+</resources>

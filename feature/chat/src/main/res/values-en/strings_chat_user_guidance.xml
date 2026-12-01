@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  User guidance and failure-notice copy (English).
+
+  Same names as values/strings_chat_user_guidance.xml, one entry for one entry.
+
+  Translation notes:
+  - 返回修改 / Back to edit: the action returns to the generation page so the user can fix the
+    parameters, it is not a generic navigation Back.
+  - 生图 / Images: the chip selects the image workflow and matches the Images page it points at;
+    "Generate" alone would describe the action rather than the destination.
+  - 推荐页 / Recommended page: same wording as the app's own "Recommended" model entry.
+-->
+<resources>
+
+    <!-- GuidanceAction button labels -->
+    <string name="user_guidance_action_models">Choose model</string>
+    <string name="user_guidance_action_edit">Back to edit</string>
+    <string name="user_guidance_action_details">View details</string>
+
+    <!-- GuidanceNotice strip -->
+    <string name="user_guidance_details">Details</string>
+    <string name="user_guidance_close">Close</string>
+
+    <!-- Error details dialog -->
+    <string name="user_guidance_error_details_title">Error details</string>
+    <string name="user_guidance_details_copied">Details copied</string>
+    <string name="user_guidance_copy_details">Copy details</string>
+    <string name="user_guidance_back">Back</string>
+
+    <!-- QuickStartDialog -->
+    <string name="user_guidance_quick_start_title">Quick start</string>
+    <string name="user_guidance_mode_chat">Chat</string>
+    <string name="user_guidance_mode_image">Images</string>
+    <string name="user_guidance_steps_image">1. Download an image model from the Recommended page, or import a complete model package.\n\n2. On the Images page, select a model and keep its default settings.\n\n3. Describe the image and generate; the result is saved to the image gallery.</string>
+    <string name="user_guidance_steps_chat">1. Download a chat model from the Recommended page, or import an existing model.\n\n2. A recommended model downloaded from this entry loads automatically; experimental or existing models can be loaded manually on the Local page.\n\n3. Wait for loading to finish, then go back to chat and send your question.</string>
+    <string name="user_guidance_note_image">Some models require English prompts; image size follows the model settings. If generation fails, your input is kept and you can continue from the error message.</string>
+    <string name="user_guidance_note_chat">If you already have a cloud service account, you can also configure the connection on the Cloud page of model management. Download, loading and generation are separate stages.</string>
+    <string name="user_guidance_open_recommendations">Open Recommended page</string>
+
+</resources>

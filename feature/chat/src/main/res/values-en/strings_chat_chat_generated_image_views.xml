@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the in-chat generated image card (values-en).
+
+  Names and count match values/strings_chat_chat_generated_image_views.xml one to one.
+  Covers the approval, running, result and failed/cancelled/interrupted/missing states,
+  plus the result actions and the full screen preview overlay.
+
+  Placeholders (%1$d / %2$d / %1$s) keep the same meaning and order as the Chinese
+  default: the image count, the image pixel width and height, and the model label.
+
+  Not localised: prompt text, model label, job status message and the character's own
+  confirmation wording all come from runtime data; the preview title's "widthxheight"
+  is a pure data join.
+-->
+<resources>
+
+    <!-- Approval state -->
+    <string name="chat_generated_image_views_approval_title">The character asked to generate an image</string>
+    <string name="chat_generated_image_views_using_model">Using %1$s</string>
+    <string name="chat_generated_image_views_cloud_prompt_notice">Once you confirm, this prompt will be sent to the selected cloud image service.</string>
+    <string name="chat_generated_image_views_approval_request_message">Allow this image to be generated with the current image model?</string>
+    <string name="chat_generated_image_views_approve">Approve</string>
+    <string name="chat_generated_image_views_reject">Decline</string>
+
+    <!-- Running state -->
+    <string name="chat_generated_image_views_status_generating">Generating</string>
+    <string name="chat_generated_image_views_preparing_generation">Preparing image generation.</string>
+    <string name="chat_generated_image_views_cancel">Cancel</string>
+
+    <!-- Result state: follow-up character reply -->
+    <string name="chat_generated_image_views_continuation_running">Continuing the character reply…</string>
+    <string name="chat_generated_image_views_continuation_failed">The image is ready, but the character follow-up reply did not finish. You can retry to continue.</string>
+    <string name="chat_generated_image_views_continuation_preparing">The image is ready; preparing the character reply.</string>
+
+    <!-- Result state: multiple image hint and accessibility description. %1$d is the image count. -->
+    <string name="chat_generated_image_views_multiple_images_hint">%1$d images · Tap an image to view it full screen</string>
+    <!-- %1$d is the image width in pixels, %2$d is the height. -->
+    <string name="chat_generated_image_views_generated_image_content_description">Generated image %1$d×%2$d, tap to view it full screen</string>
+    <string name="chat_generated_image_views_image_unreadable">The image file cannot be read right now</string>
+    <string name="chat_generated_image_views_retry">Retry</string>
+    <!-- %1$d is the 1-based position of the selected image. -->
+    <string name="chat_generated_image_views_selected_image_index">Selected image: %1$d</string>
+
+    <!-- Result state: action buttons -->
+    <string name="chat_generated_image_views_view">View</string>
+    <string name="chat_generated_image_views_edit">Edit</string>
+    <string name="chat_generated_image_views_regenerate">Regenerate</string>
+    <string name="chat_generated_image_views_delete">Delete</string>
+    <string name="chat_generated_image_views_continue_character_reply">Continue the character reply</string>
+
+    <!-- Failed / cancelled / interrupted / missing result states -->
+    <string name="chat_generated_image_views_failed_title">Image generation failed</string>
+    <string name="chat_generated_image_views_cancelled_title">Image generation cancelled</string>
+    <string name="chat_generated_image_views_interrupted_title">Image generation interrupted</string>
+    <string name="chat_generated_image_views_missing_result_title">Image file unavailable</string>
+    <string name="chat_generated_image_views_unfinished_title">Image generation did not finish</string>
+    <string name="chat_generated_image_views_not_saved_to_gallery">The image was not saved to the local gallery.</string>
+    <string name="chat_generated_image_views_open_image_models">Image models</string>
+
+    <!-- Full screen preview overlay -->
+    <string name="chat_generated_image_views_close">Close</string>
+    <string name="chat_generated_image_views_preview_unreadable">The image file cannot be read right now.</string>
+
+</resources>

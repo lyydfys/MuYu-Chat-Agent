@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中文默认文案：DSH 悬浮球的两个面板（点按的操作面板、长按的设置面板）。 -->
+<resources>
+    <!-- 操作面板的两行。 -->
+    <string name="dsh_overlay_panels_action_return_to_dsh">返回 DSH</string>
+    <string name="dsh_overlay_panels_action_stop_background">停止后台运行</string>
+
+    <!-- 设置面板的标题栏、各开关行与说明文字。 -->
+    <string name="dsh_overlay_panels_settings_title">悬浮窗设置</string>
+    <string name="dsh_overlay_panels_settings_close">关闭</string>
+    <string name="dsh_overlay_panels_settings_notify_replies">回复时弹出气泡</string>
+    <string name="dsh_overlay_panels_settings_bubble_lines">回复气泡行数</string>
+    <string name="dsh_overlay_panels_settings_streaming">流式上屏</string>
+    <string name="dsh_overlay_panels_settings_draggable">允许拖动</string>
+    <string name="dsh_overlay_panels_settings_command_approval">命令需要确认</string>
+    <string name="dsh_overlay_panels_settings_keepalive_hint">开启后 DSH 在后台持续运行，回到 DSH 不会重启。</string>
+
+    <!-- 开关的取值文案与气泡行数计数。 -->
+    <string name="dsh_overlay_panels_value_on">开</string>
+    <string name="dsh_overlay_panels_value_off">关</string>
+    <string name="dsh_overlay_panels_value_disabled">关闭</string>
+    <string name="dsh_overlay_panels_value_bubble_lines">%1$d 行</string>
+</resources>

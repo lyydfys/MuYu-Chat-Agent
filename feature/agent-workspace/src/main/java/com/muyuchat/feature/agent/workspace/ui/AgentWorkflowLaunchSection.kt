@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,7 @@ import com.muyuchat.feature.agent.workspace.AgentWorkflowLaunchCheckUi
 import com.muyuchat.feature.agent.workspace.AgentWorkflowLaunchInputUi
 import com.muyuchat.feature.agent.workspace.AgentWorkflowLaunchUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * Manual launch preview for the selected task recipe.
@@ -38,6 +40,16 @@ internal fun AgentWorkflowLaunchSection(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth().testTag("workflows.launch")) {
+        val selectRecipeHint = stringResource(R.string.agent_workflow_launch_section_select_recipe_hint)
+        val manualCreateTitle = stringResource(R.string.agent_workflow_launch_section_title_manual_create)
+        val inputsHeader = stringResource(R.string.agent_workflow_launch_section_header_inputs)
+        val checksHeader = stringResource(R.string.agent_workflow_launch_section_header_checks)
+        val validatingLabel = stringResource(R.string.agent_workflow_launch_section_status_validating)
+        val unavailableLabel = stringResource(R.string.agent_workflow_launch_section_status_preview_unavailable)
+        val creatingLabel = stringResource(R.string.agent_workflow_launch_section_action_creating)
+        val createTaskLabel = stringResource(R.string.agent_workflow_launch_section_action_create_task)
+        val manualOnlyNote = stringResource(R.string.agent_workflow_launch_section_note_manual_only)
+
         val notice = launch.notice
         if (notice != null) {
             AgentInlineBanner(
@@ -57,7 +69,7 @@ internal fun AgentWorkflowLaunchSection(
         val recipeId = launch.selectedRecipeId
         if (recipeId == null) {
             Text(
-                text = "选择上方任务模板以预览并手动创建任务。",
+                text = selectRecipeHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp)
@@ -66,12 +78,12 @@ internal fun AgentWorkflowLaunchSection(
         }
 
         AgentSectionHeader(
-            title = "手动创建任务",
+            title = manualCreateTitle,
             trailing = launch.preview?.let { "v${it.versionLabel.removePrefix("v")}" }
         )
 
         if (launch.loadingPreview) {
-            AgentStaticLoading("正在校验任务模板…")
+            AgentStaticLoading(validatingLabel)
             return@Column
         }
 
@@ -79,7 +91,7 @@ internal fun AgentWorkflowLaunchSection(
         if (preview == null) {
             if (error == null) {
                 Text(
-                    text = "任务模板预览不可用。",
+                    text = unavailableLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -87,6 +99,11 @@ internal fun AgentWorkflowLaunchSection(
             }
             return@Column
         }
+
+        val modelLine = stringResource(
+            R.string.agent_workflow_launch_section_model_line,
+            preview.modelLabel
+        )
 
         Text(
             text = preview.title,
@@ -98,7 +115,7 @@ internal fun AgentWorkflowLaunchSection(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "模型 · ${preview.modelLabel} · 仅本地",
+            text = modelLine,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -114,7 +131,7 @@ internal fun AgentWorkflowLaunchSection(
 
         if (preview.inputs.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            AgentSectionHeader(title = "输入")
+            AgentSectionHeader(title = inputsHeader)
             preview.inputs.forEach { input ->
                 WorkflowInputField(
                     input = input,
@@ -129,7 +146,7 @@ internal fun AgentWorkflowLaunchSection(
 
         if (preview.checks.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            AgentSectionHeader(title = "创建前检查")
+            AgentSectionHeader(title = checksHeader)
             preview.checks.forEachIndexed { index, check ->
                 WorkflowCheckRow(index = index, check = check)
             }
@@ -143,7 +160,7 @@ internal fun AgentWorkflowLaunchSection(
 
         Spacer(Modifier.height(12.dp))
         AgentPrimaryButton(
-            text = if (launch.busy) "正在创建…" else "创建任务",
+            text = if (launch.busy) creatingLabel else createTaskLabel,
             onClick = actions.settings.onWorkflowCreateTask,
             enabled = launch.canCreate,
             busy = launch.busy,
@@ -153,8 +170,7 @@ internal fun AgentWorkflowLaunchSection(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "仅手动：点击后创建一次任务并启动一次运行；不包含定时、后台计划或外部触发，" +
-                "正常审批与预算不变。",
+            text = manualOnlyNote,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -168,12 +184,16 @@ private fun WorkflowInputField(
     enabled: Boolean,
     onValueChange: (String) -> Unit
 ) {
+    val requiredLabel = stringResource(
+        R.string.agent_workflow_launch_section_input_required,
+        input.label
+    )
     if (input.editable) {
         McaTextField(
             value = value,
             onValueChange = onValueChange,
             label = {
-                Text(if (input.required) "${input.label}（必填）" else input.label)
+                Text(if (input.required) requiredLabel else input.label)
             },
             singleLine = false,
             maxLines = 4,
@@ -211,6 +231,8 @@ private fun WorkflowInputField(
 
 @Composable
 private fun WorkflowCheckRow(index: Int, check: AgentWorkflowLaunchCheckUi) {
+    val passedLabel = stringResource(R.string.agent_workflow_launch_section_check_passed)
+    val failedLabel = stringResource(R.string.agent_workflow_launch_section_check_failed)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -229,7 +251,7 @@ private fun WorkflowCheckRow(index: Int, check: AgentWorkflowLaunchCheckUi) {
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = if (check.passed) "通过" else "未通过",
+            text = if (check.passed) passedLabel else failedLabel,
             style = MaterialTheme.typography.labelSmall,
             color = if (check.passed) {
                 MaterialTheme.colorScheme.onSurfaceVariant

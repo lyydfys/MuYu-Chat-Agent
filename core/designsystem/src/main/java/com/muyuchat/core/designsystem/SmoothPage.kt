@@ -86,8 +86,11 @@ public fun SmoothRightToLeftPage(
                     // Deferred, draw-phase read: composition never observes the animated value.
                     translationX = offsetX.value.x.toFloat()
                 }
+                .mcaSoftGlassPageCanvas()
 
-            content(pageModifier, position::dismiss)
+            McaSoftGlassPageScope(resetBackdrop = true, canvasOwned = false) {
+                content(pageModifier, position::dismiss)
+            }
         }
     }
 }

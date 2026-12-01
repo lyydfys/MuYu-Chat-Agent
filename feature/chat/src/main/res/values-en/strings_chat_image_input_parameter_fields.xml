@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image input parameter field area (values-en).
+
+  Covers the parameter import confirmation dialog (title, source line, target
+  hint, hidden field notice, empty state, buttons) and the role (reference
+  image) input row: pick, change, crop, clear and placeholder copy.
+  Names and count match values/strings_chat_image_input_parameter_fields.xml
+  one to one, and every placeholder (%1$s / %1$d) keeps the same meaning as the
+  Chinese default.
+
+  The source line is assembled piecewise with buildString on the Kotlin side,
+  so "Source: %1$s", "Model %1$s" and "Mode %1$s" are separate entries and the
+  " middle dot " separator stays in the code.
+
+  The two argument order of the target hint is swapped for English word order,
+  which is why the placeholders are positional rather than concatenated.
+
+  Pure dynamic data is not localised: the source enum display names (MCA and
+  Local Dream are product names), currentModelName, currentTaskMode.label and
+  the field label shown on each chip.
+-->
+<resources>
+
+    <!-- Parameter import dialog -->
+    <string name="image_input_parameter_fields_import_title">Choose parameters to import</string>
+    <string name="image_input_parameter_fields_source_prefix">Source: %1$s</string>
+    <string name="image_input_parameter_fields_source_model">Model %1$s</string>
+    <string name="image_input_parameter_fields_source_mode">Mode %1$s</string>
+    <string name="image_input_parameter_fields_import_target_hint">Only fills the %2$s panel of %1$s. It does not switch model or mode, and nothing is generated right away.</string>
+    <string name="image_input_parameter_fields_current_model">Current model</string>
+    <string name="image_input_parameter_fields_hidden_fields_notice">%1$d incompatible field(s) hidden.</string>
+    <string name="image_input_parameter_fields_no_compatible_fields">No fields apply to the current model and mode.</string>
+    <string name="image_input_parameter_fields_apply">Apply</string>
+    <string name="image_input_parameter_fields_cancel">Cancel</string>
+
+    <!-- Role (reference image) input row -->
+    <string name="image_input_parameter_fields_select_role">Select %1$s</string>
+    <string name="image_input_parameter_fields_change_role">Change %1$s</string>
+    <string name="image_input_parameter_fields_crop_role">Crop %1$s</string>
+    <string name="image_input_parameter_fields_clear_role">Clear %1$s</string>
+    <string name="image_input_parameter_fields_not_selected">Not selected</string>
+    <string name="image_input_parameter_fields_selected_image">Image selected</string>
+
+</resources>

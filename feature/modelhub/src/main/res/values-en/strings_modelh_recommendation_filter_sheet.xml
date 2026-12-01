@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for RecommendationFilterSheet.kt (English).
+
+  Same names as values/strings_modelh_recommendation_filter_sheet.xml, one entry for one entry,
+  and both files must change together.
+
+  Translation notes:
+  - The filter facet noun is rendered as "Filter" and the panel title as "Filters and sort": the
+    panel is a single sheet, so the same wording is kept instead of "filtering".
+  - The toolbar "all" action clears filters, so it reads "Show all".
+  - The backend facet title means the runtime a model runs on; "Runtime route" keeps that meaning
+    without inventing a new term.
+  - The ram facet title means a model's memory tier; "Memory tier" matches the tiers used
+    elsewhere in the app.
+  - The "not annotated" marker appears in the ram hint and in the ram sort hint; both use
+    "not annotated" / "unannotated" consistently.
+  - Straight double quotes are not used inside values: AAPT2 strips them from a resource string,
+    so the ram hint states the marker meaning without quoting it.
+  - The " · " separator and the "· N" filter counter are joined in code and are not in resources.
+  - Model labels (sort, task, backend, memory tier) and the result-count label still live in
+    RecommendationQuery.kt and other model files, owned by their own files.
+-->
+<resources>
+
+    <!-- Toolbar: show all -->
+    <string name="recommendation_filter_sheet_show_all">Show all</string>
+    <string name="recommendation_filter_sheet_show_all_description">Show all: clear filters, restore the recommended order and the detailed view</string>
+
+    <!-- Toolbar: filter and sort -->
+    <string name="recommendation_filter_sheet_filter">Filter</string>
+    <string name="recommendation_filter_sheet_filter_active_description">Filter, %1$d conditions applied</string>
+    <string name="recommendation_filter_sheet_sort">Sort</string>
+    <string name="recommendation_filter_sheet_sort_current_description">Sort, current: %1$s</string>
+
+    <!-- Toolbar: view mode toggle -->
+    <string name="recommendation_filter_sheet_view_detail_description">Detailed view, tap to switch to the compact view</string>
+    <string name="recommendation_filter_sheet_view_compact_description">Compact view, tap to switch to the detailed view</string>
+
+    <!-- Panel shell -->
+    <string name="recommendation_filter_sheet_panel_title">Filters and sort</string>
+    <string name="recommendation_filter_sheet_close_panel">Close filters and sort</string>
+    <string name="recommendation_filter_sheet_reset">Reset</string>
+
+    <!-- Filter tab facets -->
+    <string name="recommendation_filter_sheet_facet_task">Task</string>
+    <string name="recommendation_filter_sheet_facet_backend">Runtime route</string>
+    <string name="recommendation_filter_sheet_facet_ram">Memory tier</string>
+    <string name="recommendation_filter_sheet_facet_any">Any</string>
+    <string name="recommendation_filter_sheet_ram_hint">Not annotated means the catalog gives no recommended memory.</string>
+
+    <!-- Sort tab hints -->
+    <string name="recommendation_filter_sheet_sort_hint_catalog">Keep the catalog grouping and the recommended order inside each group</string>
+    <string name="recommendation_filter_sheet_sort_hint_download_size_asc">By the total size of the default download plan; unknown sizes sort last</string>
+    <string name="recommendation_filter_sheet_sort_hint_minimum_ram_asc">By the memory recommended in the catalog; unannotated entries sort last</string>
+
+</resources>

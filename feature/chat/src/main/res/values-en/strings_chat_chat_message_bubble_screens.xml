@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the message bubble screens in ChatMessageBubbleScreens.kt (English).
+
+   Same names as values/strings_chat_chat_message_bubble_screens.xml, one entry for one entry,
+   same placeholder set (none of these entries take arguments), so both files must be changed
+   together.
+
+   Translation notes, keyed by resource name:
+   - image_attachment_description: "Uploaded image". Fallback accessibility description for a user
+     message image attachment whose display name is blank. Not "Upload image": the attachment is
+     already uploaded and is being described, and this is the label a screen reader announces
+     rather than an action button.
+   - unpin_context / pin_context: "Unpin from context" / "Pin to context". Accessibility
+     descriptions on the pin toggle icon button; the verb states what the tap will do, matching
+     the Chinese pair 取消固定上下文 / 固定到上下文.
+   - copied: "Copied". Shown for about 1.4s after the clipboard write succeeds, when the copy
+     glyph has already swapped to a check mark, so it describes the finished state rather than
+     an action.
+   - copy_prompt: "Copy prompt". The resting state of the same button. Kept parallel with the
+     Chinese 复制提示词 which names the thing being copied, so the pair reads Copied / Copy prompt.
+-->
+<resources>
+
+    <!-- Fallback accessibility description for a user image attachment with a blank name -->
+    <string name="chat_message_bubble_screens_image_attachment_description">Uploaded image</string>
+
+    <!-- Accessibility description while pinned; the action unpins -->
+    <string name="chat_message_bubble_screens_unpin_context">Unpin from context</string>
+
+    <!-- Accessibility description while not pinned; the action pins -->
+    <string name="chat_message_bubble_screens_pin_context">Pin to context</string>
+
+    <!-- Accessibility description of the brief post-copy confirmation state -->
+    <string name="chat_message_bubble_screens_copied">Copied</string>
+
+    <!-- Accessibility description of the copy-prompt button at rest -->
+    <string name="chat_message_bubble_screens_copy_prompt">Copy prompt</string>
+
+    <!-- Shown when an image attachment is missing; the display decision is code, the copy is here. -->
+    <string name="chat_message_bubble_screens_image_absent">Image is missing</string>
+
+</resources>

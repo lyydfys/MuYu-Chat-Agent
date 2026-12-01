@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatImagesWorkspaceMainPage.kt (English, values-en).
+
+  Names and counts match values/strings_chat_chat_images_workspace_main_page.xml one to one.
+
+  Translation notes:
+  - Every entry is a transient notice raised from an image workspace event lambda, so each one names
+    the limit or the blocked action instead of describing an internal state.
+  - "8" stays a digit in both languages: the cap is a product rule, not prose.
+  - "LoRA", "Textual Inversion" and "UltraFix" are product or technical names and read the same in
+    both languages.
+  - "%1$s" is the file format of the Textual Inversion and keeps the Chinese position, so the call
+    site passes the same argument for both languages.
+  - No trailing period, matching the Chinese set: these land in a snackbar, not in body copy.
+-->
+<resources>
+
+    <!-- Selection cap and stale selection -->
+    <string name="chat_images_workspace_main_page_lora_selection_limit">Select at most 8 LoRAs at a time</string>
+    <string name="chat_images_workspace_main_page_textual_inversion_missing">That Textual Inversion no longer exists</string>
+    <!-- %1$s is the file format of this Textual Inversion. -->
+    <string name="chat_images_workspace_main_page_textual_inversion_format_unsupported">The current model does not support Textual Inversions in %1$s format</string>
+    <string name="chat_images_workspace_main_page_textual_inversion_selection_limit">Select at most 8 Textual Inversions at a time</string>
+
+    <!-- UltraFix toggle and source image size checks -->
+    <string name="chat_images_workspace_main_page_ultrafix_source_missing">Select a source image for UltraFix first</string>
+    <string name="chat_images_workspace_main_page_ultrafix_probe_pending">Checking the source image size. Try again in a moment</string>
+    <string name="chat_images_workspace_main_page_ultrafix_probe_failed">Could not read the source image size safely. Pick another image or crop this one first</string>
+    <string name="chat_images_workspace_main_page_ultrafix_source_size_unconfirmed">Wait for the source image size check to finish</string>
+    <string name="chat_images_workspace_main_page_ultrafix_target_range_exceeded">The source image size is outside the UltraFix target range of the current model. Crop the image first</string>
+
+</resources>

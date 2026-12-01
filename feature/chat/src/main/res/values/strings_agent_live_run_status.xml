@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  运行卡状态行文案（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/AgentLiveRunCard.kt
+  的 agentLiveRunStatusText()：把 ChatAgentLiveRunUi.statusToken 翻译成一句话。
+
+  边界与任务列表一致：token 由 app 数据层（RoomAgentLiveRunLoader）搬运，译文只在渲染层做——
+  那一层是 suspend 查询层，没有也不该拿 Context。英文集在 values-en/strings_agent_live_run_status.xml。
+
+  与任务列表 statusLabel 的措辞差异是有意的：运行卡说的是"这一轮现在怎样"（带主语 Agent），
+  任务列表说的是"这个任务现在怎样"（更短，适合列表行高）。
+-->
+<resources>
+
+    <string name="agent_live_run_status_queued">Agent 排队中</string>
+    <string name="agent_live_run_status_running">Agent 正在执行</string>
+    <string name="agent_live_run_status_waiting_resource">Agent 等待资源</string>
+    <string name="agent_live_run_status_pausing">Agent 正在暂停</string>
+    <string name="agent_live_run_status_stopping">Agent 正在停止</string>
+    <string name="agent_live_run_status_paused">Agent 已暂停</string>
+    <string name="agent_live_run_status_needs_review">Agent 待确认</string>
+    <string name="agent_live_run_status_awaiting_user">等待你答复或授权</string>
+    <!-- 静默时长：回答"还有没有在动"，与状态行（"在做什么"）是两个不同问题。
+         分三档是因为秒、分、时的读法完全不同，统一成秒会让"已 7200 秒"难以理解。 -->
+    <string name="agent_live_run_status_quiet_seconds">已 %1$d 秒没有新动静</string>
+    <string name="agent_live_run_status_quiet_minutes">已 %1$d 分钟没有新动静</string>
+    <string name="agent_live_run_status_quiet_hours">已 %1$d 小时没有新动静</string>
+
+</resources>

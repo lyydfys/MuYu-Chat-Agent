@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> About screen (English).
+
+  Same names and positional placeholders as values/strings_sett_settings_about_screen.xml.
+  Update-status labels come from the host state machine, not from strings, so only the presentation
+  text is translated here.
+-->
+<resources>
+
+    <!-- Hero / header and page-level status. -->
+    <string name="settings_about_screen_unknown">Unknown</string>
+    <string name="settings_about_screen_tagline">MuYu Chat Agent · Local-first · Your models and compute, under your control</string>
+    <string name="settings_about_screen_check_update">Check for updates</string>
+    <string name="settings_about_screen_update_history">Update history</string>
+    <string name="settings_about_screen_latest_version">Latest version v%1$s</string>
+
+    <!-- Page-level banners: skipped version and failed update check. -->
+    <string name="settings_about_screen_update_skipped">Skipped v%1$s. Check for updates to view it again.</string>
+    <string name="settings_about_screen_check_failed_retry">Update check failed. Please try again later.</string>
+    <string name="settings_about_screen_retry">Retry</string>
+
+    <!-- Link cards. -->
+    <string name="settings_about_screen_author">Lead author</string>
+    <string name="settings_about_screen_repository">Open-source repository</string>
+    <string name="settings_about_screen_sponsor">Sponsorship</string>
+    <string name="settings_about_screen_sponsor_subtitle">Support ongoing development</string>
+    <string name="settings_about_screen_feedback">Feedback</string>
+    <string name="settings_about_screen_feedback_subtitle">Report a problem or send a suggestion</string>
+
+    <!-- Update card. -->
+    <string name="settings_about_screen_update_found">New version available: v%1$s</string>
+    <string name="settings_about_screen_version_compare">Current v%1$s · Latest v%2$s</string>
+    <string name="settings_about_screen_apk_size">Package: %1$s</string>
+    <string name="settings_about_screen_download_progress">Downloaded %1$s / %2$s</string>
+    <string name="settings_about_screen_download_speed">Speed %1$s</string>
+    <string name="settings_about_screen_eta_hours_minutes">%1$d h %2$d min remaining</string>
+    <string name="settings_about_screen_eta_minutes">%1$d min remaining</string>
+    <string name="settings_about_screen_eta_seconds">%1$d sec remaining</string>
+    <string name="settings_about_screen_install">Install update</string>
+    <string name="settings_about_screen_processing">Working…</string>
+    <string name="settings_about_screen_update_now">Update now</string>
+    <string name="settings_about_screen_skip_version">Skip this version</string>
+    <string name="settings_about_screen_open_release">Open GitHub Release</string>
+
+    <!-- Star banner. -->
+    <string name="settings_about_screen_star_banner_title">If MCA has been helpful to you</string>
+    <string name="settings_about_screen_star_banner_subtitle">Please give us a star on GitHub — it means a great deal to us</string>
+    <string name="settings_about_screen_dismiss_star">Dismiss star reminder</string>
+    <string name="settings_about_screen_how_to_star">How do I star the project?</string>
+    <string name="settings_about_screen_go_star">Star on GitHub</string>
+
+    <!-- Build info card. -->
+    <string name="settings_about_screen_version_info">Version information</string>
+    <string name="settings_about_screen_current_version">Current version</string>
+    <string name="settings_about_screen_latest_label">Latest version</string>
+    <string name="settings_about_screen_last_checked">Last checked</string>
+    <string name="settings_about_screen_not_checked">Not checked yet</string>
+    <string name="settings_about_screen_auto_check">Automatic check</string>
+    <string name="settings_about_screen_auto_check_on">On</string>
+    <string name="settings_about_screen_auto_check_off">Off</string>
+    <string name="settings_about_screen_license">Open-source license</string>
+
+    <!-- Replay first-run guide card. -->
+    <string name="settings_about_screen_onboarding">First-run guide</string>
+    <string name="settings_about_screen_onboarding_hint">Walk through the first-launch feature tour again. Chat history, models and saved settings are left untouched.</string>
+    <string name="settings_about_screen_onboarding_action">View the first-run guide again</string>
+
+    <!-- Sponsor dialog. -->
+    <string name="settings_about_screen_share_chooser">Share MCA</string>
+    <string name="settings_about_screen_link_copied">Link copied</string>
+    <string name="settings_about_screen_dismiss_sponsor">Close sponsorship dialog</string>
+    <string name="settings_about_screen_sponsor_body">Keeping this open-source project maintained depends on every bit of support. Star the project, share it, or visit the GitHub sponsorship page to back continued development.</string>
+    <string name="settings_about_screen_donate">Sponsor</string>
+    <string name="settings_about_screen_share_project">Share project</string>
+    <string name="settings_about_screen_sponsor_footer">Sponsorship is entirely voluntary and affects no feature. Thank you for every bit of support!</string>
+    <string name="settings_about_screen_star_guide_hint">Not sure how to star? Open the tutorial</string>
+    <string name="settings_about_screen_offline_qr_hide">Hide offline donation codes</string>
+    <string name="settings_about_screen_offline_qr_show">Donate by scanning (direct access in China)</string>
+    <string name="settings_about_screen_alipay">Alipay</string>
+    <string name="settings_about_screen_wechat_pay">WeChat Pay</string>
+    <string name="settings_about_screen_offline_qr_hint">When GitHub is hard to reach, use the offline donation codes above.</string>
+    <string name="settings_about_screen_close">Close</string>
+
+    <!-- Star guide dialog: intro, three steps and the note. -->
+    <string name="settings_about_screen_repository_copied">Repository link copied</string>
+    <string name="settings_about_screen_star_guide_title">Give MCA a star</string>
+    <string name="settings_about_screen_star_guide_intro">Starring is completely free and only needs a GitHub account. Three steps:</string>
+    <string name="settings_about_screen_star_step1_title">Open the project page</string>
+    <string name="settings_about_screen_star_step1_detail">The button below opens the official GitHub repository. If it loads slowly, wait a moment or try again later.</string>
+    <string name="settings_about_screen_star_step2_title">Sign in to or sign up for GitHub</string>
+    <string name="settings_about_screen_star_step2_detail">No account yet? You can sign up right there with just an email address.</string>
+    <string name="settings_about_screen_star_step3_title">Click Star in the top-right corner</string>
+    <string name="settings_about_screen_star_step3_detail">When the button reads Starred, the star went through.</string>
+    <string name="settings_about_screen_star_guide_note">Starring only requires signing in to GitHub; it changes no code and costs nothing.</string>
+    <string name="settings_about_screen_star_guide_open">Open the repository and star it</string>
+    <string name="settings_about_screen_copy_link">Copy link</string>
+
+    <!-- Donation QR codes: the label is also the accessible name prefix. -->
+    <string name="settings_about_screen_qr_content_description">%1$s payment code</string>
+
+    <!-- Release notes dialog. -->
+    <string name="settings_about_screen_release_notes_title">Update notes · v%1$s</string>
+    <string name="settings_about_screen_release_notes_empty">This version has no release notes.</string>
+
+    <!-- Update-status labels rendered by the hero. -->
+    <string name="settings_about_screen_status_not_checked">Update not checked yet</string>
+    <string name="settings_about_screen_status_checking">Checking GitHub Releases…</string>
+    <string name="settings_about_screen_status_up_to_date">Up to date: v%1$s</string>
+    <string name="settings_about_screen_status_downloading">Downloading update…</string>
+    <string name="settings_about_screen_status_verifying">Verifying update package…</string>
+    <string name="settings_about_screen_status_ready">Update package ready to install</string>
+    <string name="settings_about_screen_status_error">Update check failed</string>
+
+</resources>

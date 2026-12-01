@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,11 +92,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaEnterReveal
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import kotlinx.coroutines.delay
 import com.muyuchat.core.designsystem.McaIconSize
@@ -138,20 +146,29 @@ private val historyRowRemoveSpec: FiniteAnimationSpec<Float> = tween(durationMil
 @OptIn(ExperimentalLayoutApi::class, ExperimentalAnimationApi::class)
 @Composable
 internal fun ChatHistoryDrawer(
-    state: ChatUiState,
+    history: List<ChatHistoryItem>,
+    assistants: List<AssistantUiItem>,
     onClose: () -> Unit,
     onNewConversation: () -> Unit,
     onOpenAppMenu: () -> Unit,
     onOpenImages: () -> Unit,
+    /**
+     * Opens the Agent task list in place, over the conversation.
+     *
+     * Task history belongs here: the drawer is where the user looks for "the work I started", and
+     * the rows below already carry the workspace entries. Unlike the removed workspace exit, this
+     * stays inside the chat — it is the list of the tasks, not another screen.
+     *
+     * Order is fixed: image -> DSH -> video. Task history and Agent configuration are not here:
+     * this drawer is the workspace rail, and both live in the app menu instead.
+     */
     // No agent workspace parameter: the standalone Agent page is no longer reachable from here.
     // Agent work is an in-chat mode; this drawer's job is history, so an exit to another screen
     // would only duplicate what the composer already offers.
-    /** Opens the independent official-DSH workspace. Order is fixed: image -> Agent -> DSH. */
+    /** Opens the independent official-DSH workspace. Order is fixed: image -> DSH. */
     onOpenDshWorkspace: () -> Unit,
-    /** Opens the native video workspace. Order is fixed: image -> Agent -> DSH -> video. */
+    /** Opens the native video workspace. Order is fixed: image -> DSH -> video. */
     onOpenVideoWorkspace: () -> Unit,
-    /** Opens the Agent configuration surface (settings tab: MCP / skills / packages / memory). */
-    onOpenAgentSettings: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onBranchMixedConversation: (String, String) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -178,8 +195,8 @@ internal fun ChatHistoryDrawer(
     val searchHistoryLabel = stringResource(R.string.chat_history_drawer_screens_search_history)
     val cancelLabel = stringResource(R.string.chat_history_drawer_screens_cancel)
     val deleteLabel = stringResource(R.string.chat_history_drawer_screens_delete)
-    val filteredHistory = remember(state.history, query) {
-        filterHistoryItems(state.history, query)
+    val filteredHistory = remember(history, query) {
+        filterHistoryItems(history, query)
     }
     // Keep the cached grouping date-aware so it still refreshes across midnight.
     val groupedHistory = remember(filteredHistory, query, java.time.LocalDate.now()) {
@@ -256,7 +273,7 @@ internal fun ChatHistoryDrawer(
                 .edgeSwipeBack {
                     if (searchActive) closeSearch() else onClose()
                 }
-                .background(MaterialTheme.colorScheme.background)
+                .mcaSoftGlassCanvas()
                 .navigationBarsPadding()
         ) {
             Column(
@@ -342,6 +359,7 @@ internal fun ChatHistoryDrawer(
                                 }
                             }
                         } else {
+                            val softGlass = LocalMcaSoftGlassTheme.current
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -353,10 +371,15 @@ internal fun ChatHistoryDrawer(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(
+                                    modifier = Modifier.mcaSoftGlass(
+                                        shape = CircleShape,
+                                        tier = McaSoftGlassTier.Pill,
+                                        sampleBackdrop = false
+                                    ),
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = CircleShape,
-                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                                    shadowElevation = 3.dp
+                                    border = McaHairline.stroke(alpha = 0.55f),
+                                    shadowElevation = if (softGlass) 0.dp else 3.dp
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 2.dp),
@@ -410,8 +433,8 @@ internal fun ChatHistoryDrawer(
                 // The standalone Agent workspace entry is gone on purpose. Agent work now happens
                 // inside a conversation (the `+` menu's "转为 Agent 任务"), so a sidebar row that
                 // jumps to a separate page duplicated a capability the chat owns and read as "the
-                // agent page is still here" — which is exactly what it was. Task history moved to
-                // the recent-task list in this drawer; that is the only Agent affordance left here.
+                // agent page is still here" — which is exactly what it was. Task history is the
+                // "最近任务" row further down, beside the other in-chat surfaces.
                 // Independent official-DSH mode sits below the image entry. It is a separate
                 // kernel/frontend/data mode and never opens the Kotlin Agent workspace.
                 AppFeatureButton(
@@ -440,20 +463,9 @@ internal fun ChatHistoryDrawer(
                         R.string.chat_history_drawer_screens_open_video_workspace
                     )
                 )
-                // Settings are a different thing from the removed workspace row: that one opened the
-                // standalone Agent *page*, which duplicated the in-chat mode. This row opens the
-                // Agent *configuration* surface (MCP / skills / tool packages / memory / workflows),
-                // which has no in-chat equivalent and was previously unreachable — the tab, its
-                // screen and its admin ports all existed while nothing could navigate to them.
-                AppFeatureButton(
-                    icon = { Icon(McaIcons.Settings, null) },
-                    text = stringResource(R.string.chat_history_drawer_screens_feature_agent_settings),
-                    onClick = onOpenAgentSettings,
-                    testTag = "drawer.agent_settings",
-                    accessibilityLabel = stringResource(
-                        R.string.chat_history_drawer_screens_open_agent_settings
-                    )
-                )
+                // 「最近任务」与「Agent 配置」不在侧边栏：侧栏是工作区入口（图片/DSH/视频），
+                // 这两项由应用菜单承载——任务历史从菜单进、Agent 配置本来就在菜单里，
+                // 侧栏再放一份只会和菜单里的同一入口互相稀释。
                 Spacer(modifier = Modifier.height(34.dp))
 
                 Text(
@@ -463,22 +475,33 @@ internal fun ChatHistoryDrawer(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                val historyListState = rememberLazyListState()
+                val historyScrolled by remember(historyListState) {
+                    derivedStateOf { historyListState.canScrollBackward }
+                }
                 var nextRevealIndex = 0
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    state = historyListState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .mcaTopScrollEdgeFade(scrolled = historyScrolled, fadeHeight = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     contentPadding = PaddingValues(bottom = 92.dp)
                 ) {
-                    if (state.history.isEmpty()) {
+                    if (history.isEmpty()) {
                         // i18n: item 的内容 lambda 是 composable 作用域，可以直接取资源；
                         // 这两句是空态提示而不是判据，所以只搬文案，isEmpty() 的条件保持原样。
-                        item { HistoryEmptyState(stringResource(R.string.chat_history_drawer_screens_empty_history)) }
+                        item(key = "history-empty", contentType = "empty") {
+                            HistoryEmptyState(stringResource(R.string.chat_history_drawer_screens_empty_history))
+                        }
                     } else if (filteredHistory.isEmpty()) {
-                        item { HistoryEmptyState(stringResource(R.string.chat_history_drawer_screens_empty_search_result)) }
+                        item(key = "history-search-empty", contentType = "empty") {
+                            HistoryEmptyState(stringResource(R.string.chat_history_drawer_screens_empty_search_result))
+                        }
                     } else {
                         groupedHistory.forEach { section ->
                             val sectionRevealIndex = nextRevealIndex
-                            item(key = "section-${section.kind.name}") {
+                            item(key = "section-${section.kind.name}", contentType = "section_header") {
                                 // Recreated per drawer-open epoch so mcaEnterReveal replays from zero
                                 // without rebuilding the LazyColumn itself (scroll position stays).
                                 key(revealEpoch) {
@@ -507,7 +530,8 @@ internal fun ChatHistoryDrawer(
                             nextRevealIndex += 1
                             itemsIndexed(
                                 items = section.items,
-                                key = { _, item -> item.id }
+                                key = { _, item -> item.id },
+                                contentType = { _, _ -> "history_row" }
                             ) { itemIndex, item ->
                                 val rowRevealIndex = sectionRevealIndex + 1 + itemIndex
                                 key(revealEpoch) {
@@ -559,7 +583,7 @@ internal fun ChatHistoryDrawer(
                 color = MaterialTheme.colorScheme.onBackground,
                 shape = CircleShape,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                shadowElevation = 6.dp
+                shadowElevation = if (LocalMcaSoftGlassTheme.current) 0.dp else 6.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp),
@@ -614,7 +638,7 @@ internal fun ChatHistoryDrawer(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(stringResource(R.string.chat_history_drawer_screens_branch_message))
-                    state.assistants.forEach { assistant ->
+                    assistants.forEach { assistant ->
                         McaButton(style = McaButtonStyle.Text,
                             onClick = {
                                 onBranchMixedConversation(item.id, assistant.id)

@@ -60,6 +60,24 @@ internal fun detectTimelineHint(events: List<AgentEvent>): AgentTimelineHint {
     return AgentTimelineHint.NONE
 }
 
+/**
+ * 轨迹里会出现的中文提示句（截断 / 参数省略 / 摘要不可解析 / 还有 N 条）。
+ *
+ * 投影层没有 `Context`，所以这些句子由渲染层翻译后传进来；默认值保持中文兜底。
+ */
+internal data class AgentTimelineNotes(
+    val truncated: String = "…（内容已截断）",
+    val argsOmitted: String = "参数已省略（不展示原始参数）",
+    val summaryUnparsable: String = "摘要不可解析（原始内容未展示）",
+    /**
+     * 模型往返两段事件的正文：它们的 `summary` 是 wire 值（`attemptOrdinal=1 step=0`、
+     * `terminal=SUCCEEDED`），不是给用户看的。真机 2026-11-13 在任务详情页原样显示过。
+     */
+    val modelAttemptStarted: String = "模型开始",
+    val modelAttemptSettled: String = "模型回复完成",
+    val moreActivities: (Int) -> String = { "…（还有 $it 条活动未展开）" }
+)
+
 /** Final answer text is the safe summary of the latest terminal event, bounded for display. */
 internal fun extractFinalAnswer(events: List<AgentEvent>): String? {
     val terminal = events.asReversed().firstOrNull {
@@ -72,7 +90,8 @@ internal fun extractFinalAnswer(events: List<AgentEvent>): String? {
 
 internal fun projectTimeline(
     events: List<AgentEvent>,
-    expandedRowKeys: Set<String>
+    expandedRowKeys: Set<String>,
+    notes: AgentTimelineNotes = AgentTimelineNotes()
 ): List<AgentTimelineRow> {
     val visible = events.filter { it.type !in HIDDEN_EVENT_TYPES }.sortedBy { it.sequence }
     if (visible.isEmpty()) return emptyList()
@@ -89,7 +108,7 @@ internal fun projectTimeline(
 
     val rows = mutableListOf<TimelineRowDraft>()
     for (activity in activities) {
-        val row = activity.toDraft()
+        val row = activity.toDraft(notes)
         val previous = rows.lastOrNull()
         if (previous != null && previous.canMerge(row)) {
             rows[rows.lastIndex] = previous.merge(row)
@@ -155,11 +174,25 @@ private class TimelineActivity(first: AgentEvent) {
         events += next
     }
 
-    fun toDraft(): TimelineRowDraft {
+    fun toDraft(notes: AgentTimelineNotes): TimelineRowDraft {
         val first = events.first()
         val parsedEvents = if (toolActivity) events.map(::parseToolLifecycleEvent) else emptyList()
         val toolSource = source
-        val summary = parsedEvents.asReversed()
+        // `model.*` / `protocol.*` 的 summary 是 wire 值（`attemptOrdinal=1 step=0`、
+        // `terminal=SUCCEEDED`、`PROTOCOL_INVALID_JSON`）——真机在详情页「轨迹」tab 原样显示过。
+        // 这里按**事件类型**改写，不靠"这段摘要脏不脏"的模糊判断；判据是稳定枚举，
+        // 所以历史脏数据也被一并拦住。
+        //
+        // 注意这是本文件的**第二条**渲染路径（第一条是 `timelineLines` 的 `events.map`，
+        // R196 修的是那条；详情页走这条 `TimelineActivity.toDraft`）。
+        val typedSummary = when {
+            first.type == AgentEventTypes.MODEL_ATTEMPT_STARTED -> notes.modelAttemptStarted
+            first.type == AgentEventTypes.MODEL_ATTEMPT_SETTLED -> notes.modelAttemptSettled
+            first.type == AgentEventTypes.PROTOCOL_ERROR || first.type.startsWith("protocol.") ->
+                eventTypeLabel(first.type)
+            else -> null
+        }
+        val summary = typedSummary ?: parsedEvents.asReversed()
             .firstNotNullOfOrNull { it.summary }
             ?.let(::previewText)
             ?: if (!toolActivity) previewText(first.summary) else null
@@ -172,9 +205,13 @@ private class TimelineActivity(first: AgentEvent) {
                 first.type == AgentEventTypes.TOOL_APPROVAL_RESOLVED -> AgentTimelineKind.APPROVAL
             else -> AgentTimelineKind.TOOL
         }
+        // 工具行用 toolKey 作为稳定标识（它就是工具名，渲染层另有本地化名）；
+        // 其它行用事件类型 token。两者都不含人类语言，翻译留给渲染层。
+        val titleToken = if (toolActivity) toolFallbackToken(first.type) else activityToken(first.type)
         return TimelineRowDraft(
             key = first.eventId,
             kind = kind,
+            titleToken = titleToken,
             tone = if (toolActivity) toolStateTone(state) else eventTone(first.type, first.summary),
             title = if (toolActivity) {
                 toolKey ?: toolFallbackTitle(first.type)
@@ -184,7 +221,7 @@ private class TimelineActivity(first: AgentEvent) {
             summary = summary,
             timeText = formatClockTime(first.createdAtMillis),
             eventIds = events.map { it.eventId },
-            details = buildDetails(events, toolActivity),
+            details = buildDetails(events, toolActivity, notes),
             repeatCount = 1,
             toolKey = toolKey,
             toolState = if (toolActivity) state else null,
@@ -196,25 +233,39 @@ private class TimelineActivity(first: AgentEvent) {
 private fun eventInvocationKey(event: AgentEvent, parsed: AgentToolLifecycleEvent): String? =
     event.causationId?.trim()?.takeIf { it.isNotEmpty() } ?: parsed.invocationId
 
-private fun buildDetails(events: List<AgentEvent>, toolActivity: Boolean): List<String> {
+private fun buildDetails(
+    events: List<AgentEvent>,
+    toolActivity: Boolean,
+    notes: AgentTimelineNotes
+): List<String> {
     val lines = events.map { event ->
         val label = eventTypeLabel(event.type)
         val safeSummary = if (toolActivity && event.type in TOOL_EVENT_TYPES) {
             val parsed = parseToolLifecycleEvent(event)
             when {
                 parsed.summary != null -> parsed.summary
-                parsed.argumentsOmitted -> "参数已省略（不展示原始参数）"
-                parsed.malformedSummary -> "摘要不可解析（原始内容未展示）"
+                parsed.argumentsOmitted -> notes.argsOmitted
+                parsed.malformedSummary -> notes.summaryUnparsable
                 else -> null
             }
         } else {
-            boundedText(event.summary, MAX_DETAIL_CHARS)
+            // `model.*` 与 `protocol.*` 的 summary 是 wire 值（真机详情页显示过
+            // `attemptOrdinal=1 step=0` / `terminal=SUCCEEDED` / `PROTOCOL_INVALID_JSON`）。
+            // 与 `feature:chat` 的 `agentStepBodyText` 同一口径：按**事件类型**改写，
+            // 不靠"这段摘要脏不脏"的模糊判断，因此历史脏数据也一并拦住。
+            when {
+                event.type == AgentEventTypes.MODEL_ATTEMPT_STARTED -> notes.modelAttemptStarted
+                event.type == AgentEventTypes.MODEL_ATTEMPT_SETTLED -> notes.modelAttemptSettled
+                event.type == AgentEventTypes.PROTOCOL_ERROR || event.type.startsWith("protocol.") ->
+                    eventTypeLabel(event.type)
+                else -> boundedText(event.summary, MAX_DETAIL_CHARS, "\n" + notes.truncated)
+            }
         }
         val prefix = "#${event.sequence} · ${formatClockTime(event.createdAtMillis)} · $label"
         if (safeSummary == null) prefix else "$prefix\n$safeSummary"
     }
     if (lines.size <= MAX_DETAIL_LINES) return lines
-    return lines.take(MAX_DETAIL_LINES) + "…（还有 ${lines.size - MAX_DETAIL_LINES} 条活动未展开）"
+    return lines.take(MAX_DETAIL_LINES) + notes.moreActivities(lines.size - MAX_DETAIL_LINES)
 }
 
 private fun timelineKind(type: String): AgentTimelineKind = when {
@@ -233,6 +284,21 @@ private fun timelineKind(type: String): AgentTimelineKind = when {
     else -> AgentTimelineKind.OTHER
 }
 
+/**
+ * 工具活动标题的 **token**（`tool_proposed` 等）。
+ *
+ * 投影层没有 `Context`，所以这里只能产出 token；翻译在渲染层（`values/values-en` 的
+ * `agent_timeline_label_tool_*`）。[toolFallbackTitle] 保留中文兜底，供尚未迁移的调用方使用。
+ */
+private fun toolFallbackToken(type: String): String = when (type) {
+    AgentEventTypes.TOOL_PROPOSED -> "tool_proposed"
+    AgentEventTypes.TOOL_APPROVAL_REQUESTED -> "tool_approval_requested"
+    AgentEventTypes.TOOL_APPROVAL_RESOLVED -> "tool_approval_resolved"
+    AgentEventTypes.TOOL_STARTED -> "tool_started"
+    AgentEventTypes.TOOL_RESULT -> "tool_result"
+    else -> "tool_other"
+}
+
 private fun toolFallbackTitle(type: String): String = when (type) {
     AgentEventTypes.TOOL_PROPOSED -> "准备工具调用"
     AgentEventTypes.TOOL_APPROVAL_REQUESTED -> "请求工具授权"
@@ -240,6 +306,21 @@ private fun toolFallbackTitle(type: String): String = when (type) {
     AgentEventTypes.TOOL_STARTED -> "工具调用"
     AgentEventTypes.TOOL_RESULT -> "工具结果"
     else -> "工具活动"
+}
+
+/** 活动标题的 token；与 [activityTitle] 一一对应。 */
+private fun activityToken(type: String): String = when (type) {
+    AgentEventTypes.MODEL_ATTEMPT_STARTED -> "activity_model_started"
+    AgentEventTypes.MODEL_ATTEMPT_SETTLED -> "activity_model_settled"
+    AgentEventTypes.PROTOCOL_ERROR -> "activity_protocol_error"
+    AgentEventTypes.QUESTION_ASKED -> "activity_question_asked"
+    AgentEventTypes.QUESTION_ANSWERED -> "activity_question_answered"
+    AgentEventTypes.ARTIFACT_COMMITTED -> "activity_artifact_committed"
+    AgentEventTypes.BUDGET_PAUSED -> "activity_budget_paused"
+    AgentEventTypes.RUN_INTERRUPTED -> "activity_run_interrupted"
+    AgentEventTypes.RUN_SUPERSEDED -> "activity_run_superseded"
+    AgentEventTypes.RUN_TERMINAL -> "activity_run_terminal"
+    else -> "activity_other"
 }
 
 private fun activityTitle(type: String): String = when (type) {
@@ -326,6 +407,8 @@ private data class TimelineRowDraft(
     val kind: AgentTimelineKind,
     val tone: AgentStatusTone,
     val title: String,
+    /** 稳定标签 token；[title] 是中文兜底，token 供渲染层翻译。 */
+    val titleToken: String,
     val summary: String?,
     val timeText: String,
     val eventIds: List<String>,
@@ -362,6 +445,7 @@ private data class TimelineRowDraft(
         kind = kind,
         tone = tone,
         title = title,
+        titleToken = titleToken,
         summary = summary,
         timeText = timeText,
         eventIds = eventIds,

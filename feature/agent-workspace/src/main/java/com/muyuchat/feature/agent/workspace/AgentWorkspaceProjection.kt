@@ -107,6 +107,7 @@ internal fun projectModelOption(
     } else {
         offlineLabel(choice.availableOffline)
     },
+    offlineConflict = !networkEnabled && !choice.availableOffline,
     loadState = choice.loadState,
     isLocal = isLocalModelProvider(choice.providerId),
     selectable = choice.protocolMode != AgentProtocolMode.NONE
@@ -300,6 +301,77 @@ internal fun describeRunStatus(
     }
 }
 
+/** 与 [projectRunLabel] 同源的结构化版本；UI 用它按语言拼装。 */
+internal fun projectRunLabelFacts(run: AgentRun): AgentRunLabelFacts {
+    val spent = run.spentBudget
+    val budget = run.budget
+    return AgentRunLabelFacts(
+        runOrdinal = run.runOrdinal,
+        modelAttempts = spent.modelAttempts,
+        modelAttemptsBudget = budget.modelAttempts,
+        toolInvocations = spent.toolInvocations,
+        toolInvocationsBudget = budget.toolInvocations,
+        activeTimeMillis = spent.runActiveTimeMillis
+    )
+}
+
+/**
+ * 与 [statusDetail] 同判据的**稳定码**。
+ *
+ * 判据（状态 + 暂停原因 + 审批结果 + 是否出现过协议错误）留在这里一处，UI 只负责把码翻译成
+ * 用户语言。把判据搬进 UI 会让"为什么暂停"这条产品规则分散到多个 Composable 里。
+ *
+ * 码与 [statusDetail] 的分支一一对应；改动任意一侧都必须同步另一侧
+ * （`AgentStatusDetailCodeTest` 会比对两边的非空性）。
+ */
+internal fun statusDetailCode(
+    snapshot: AgentRunSnapshot?,
+    status: AgentWorkspaceStatus,
+    events: List<AgentEvent> = emptyList()
+): String? {
+    val run = snapshot?.run
+    val approval = snapshot?.pendingApproval
+    return when (status) {
+        AgentWorkspaceStatus.WAITING_RESOURCE -> "waiting_resource"
+        AgentWorkspaceStatus.WAITING_APPROVAL -> "waiting_approval"
+        AgentWorkspaceStatus.WAITING_USER -> "waiting_user"
+        AgentWorkspaceStatus.STOPPING -> "stopping"
+        AgentWorkspaceStatus.PAUSING -> "pausing"
+        AgentWorkspaceStatus.PAUSED -> when (run?.reason) {
+            AgentPauseReason.MODEL_BINDING_CHANGED -> "paused_binding_changed"
+            AgentPauseReason.FOREGROUND_SERVICE_UNAVAILABLE -> "paused_no_foreground_service"
+            AgentPauseReason.RESOURCE_BUSY -> "paused_resource_timeout"
+            else -> "paused_generic"
+        }
+
+        AgentWorkspaceStatus.DENIED -> when {
+            run?.reason == AgentPauseReason.APPROVAL_EXPIRED -> "denied_approval_expired"
+            run?.reason == AgentPauseReason.APPROVAL_STALE -> "denied_approval_stale"
+            run?.reason == AgentPauseReason.PERMISSION_DENIED_LOOP -> "denied_loop"
+            approval?.status == AgentApprovalStatus.DENIED -> "denied_tool"
+            approval?.status == AgentApprovalStatus.EXPIRED -> "denied_approval_gone"
+            else -> "denied_generic"
+        }
+
+        AgentWorkspaceStatus.BUDGET_LIMIT -> when {
+            run?.reason == AgentPauseReason.CONTEXT_LIMIT -> "budget_context_limit"
+            events.any { it.type == com.muyuchat.core.agent.contract.AgentEventTypes.PROTOCOL_ERROR } ->
+                "budget_protocol_repair"
+            else -> "budget_spent"
+        }
+
+        AgentWorkspaceStatus.PROTOCOL_UNSUPPORTED -> "protocol_unsupported"
+        AgentWorkspaceStatus.MCP_OFFLINE -> "mcp_offline"
+        AgentWorkspaceStatus.SKILL_MISSING_TOOL -> "skill_missing_tool"
+        AgentWorkspaceStatus.RESTORED -> "restored"
+        AgentWorkspaceStatus.NEEDS_REVIEW -> "needs_review"
+        AgentWorkspaceStatus.CANCELLED -> "cancelled"
+        AgentWorkspaceStatus.FAILED -> "failed"
+        AgentWorkspaceStatus.IDLE -> "idle"
+        else -> null
+    }
+}
+
 internal fun projectRunLabel(run: AgentRun): String {
     val spent = run.spentBudget
     val budget = run.budget
@@ -326,6 +398,7 @@ internal fun projectArtifacts(artifacts: List<AgentArtifact>): List<AgentArtifac
             sizeText = formatBytes(artifact.sizeBytes),
             sha256Short = formatShortHash(artifact.sha256),
             committed = committed,
+            commitState = artifact.commitState,
             statusText = when (artifact.commitState) {
                 AgentArtifactCommitState.COMMITTED -> "已提交"
                 AgentArtifactCommitState.PREPARING -> "写入中"
@@ -368,6 +441,14 @@ internal fun projectWorkspaceState(input: AgentWorkspaceProjectionInput): AgentW
         loadState = selectedChoice?.loadState,
         selectionReason = selectedChoice?.let {
             modelSelectionReason(
+                protocolMode = it.protocolMode,
+                loadState = it.loadState,
+                availableOffline = it.availableOffline,
+                networkEnabled = input.networkEnabled
+            )
+        },
+        selectionReasonCode = selectedChoice?.let {
+            modelSelectionReasonCode(
                 protocolMode = it.protocolMode,
                 loadState = it.loadState,
                 availableOffline = it.availableOffline,
@@ -441,6 +522,7 @@ internal fun projectWorkspaceState(input: AgentWorkspaceProjectionInput): AgentW
         settings = input.settingsState,
         commandInFlight = input.ephemeral.commandInFlight,
         notice = input.ephemeral.notice,
+        noticeCode = input.ephemeral.noticeCode,
         error = input.ephemeral.error
     )
 }
@@ -504,12 +586,28 @@ private fun projectDetail(
         statusDetail = if (archived) ARCHIVED_TASK_DETAIL else {
             loadError ?: describeRunStatus(snapshot, status, events)
         },
+        statusDetailCode = if (archived) null else {
+            loadError?.let { "failed" } ?: statusDetailCode(snapshot, status, events)
+        },
+        statusDetailUsage = if (archived) {
+            null
+        } else {
+            run?.takeIf { status == AgentWorkspaceStatus.BUDGET_LIMIT }?.let { r ->
+                AgentStatusDetailUsage(
+                    modelAttemptsUsed = r.spentBudget.modelAttempts,
+                    modelAttemptsBudget = r.budget.modelAttempts,
+                    toolInvocationsUsed = r.spentBudget.toolInvocations,
+                    toolInvocationsBudget = r.budget.toolInvocations
+                )
+            }
+        },
         modelLabel = if (archived) null else {
             run?.modelBinding?.let(::projectBindingLabel) ?: models.selected?.let {
                 it.displayName + " · " + it.protocolLabel
             }
         },
         runLabel = if (archived) null else run?.let(::projectRunLabel),
+        runLabelFacts = if (archived) null else run?.let(::projectRunLabelFacts),
         runStats = if (archived) null else run?.let(::projectRunStats),
         finalAnswer = if (!archived && status == AgentWorkspaceStatus.SUCCEEDED) {
             extractFinalAnswer(events)

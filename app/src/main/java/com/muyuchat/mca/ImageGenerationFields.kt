@@ -36,6 +36,7 @@ data class ImageGenerationFields(
     val deferGenerationImageGrantRelease: Boolean = snapshot.deferGenerationImageGrantRelease,
     val localImageLoras: List<LocalImageLoraRecord> = snapshot.localImageLoras,
     val localImageTextualInversionMessage: String = snapshot.localImageTextualInversionMessage,
+    val localImageTextualInversionMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind = snapshot.localImageTextualInversionMessageKind,
     val statusMessage: String? = snapshot.statusMessage,
 ) : UiStateFields
 
@@ -48,5 +49,6 @@ fun ImageGenerationFields.mergeInto(current: MainUiState): MainUiState = current
     deferGenerationImageGrantRelease = deferGenerationImageGrantRelease,
     localImageLoras = localImageLoras,
     localImageTextualInversionMessage = localImageTextualInversionMessage,
+    localImageTextualInversionMessageKind = localImageTextualInversionMessageKind,
     statusMessage = statusMessage,
 )

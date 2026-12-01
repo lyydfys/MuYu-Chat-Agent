@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelSwitcherReasoningCapsules.kt 的界面文案（简体中文，默认资源集）。
+
+  只覆盖 ModelSwitcherReasoningCapsules.kt 一处：内联推理模式胶囊的分区标题（思考模式），以及
+  ReasoningMode.shortLabel() 提供的三个模式名（关闭、标准、进阶）。shortLabel() 同时被模型切换页
+  的模式行与生成参数对话框的组合按钮复用，因此这三个名字是本文件的共享文案。
+  英文集在 values-en/strings_chat_model_switcher_reasoning_capsules.xml，名字一一对应，
+  两边必须同时增删。
+
+  未搬走的文案：无字面量残留。本文件没有把中文当分支判据的写法，无需 i18n-exempt。
+  注意 ReasoningMode 枚举自带的 label 字段在 core/inference-contract 里，不在本文件范围。
+  KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 内联推理模式胶囊的分区标题 -->
+    <string name="model_switcher_reasoning_capsules_thinking_mode">思考模式</string>
+
+    <!-- ReasoningMode.shortLabel()：三个模式名，模型切换页与生成参数对话框同样引用 -->
+    <string name="model_switcher_reasoning_capsules_mode_off">关闭</string>
+    <string name="model_switcher_reasoning_capsules_mode_standard">标准</string>
+    <string name="model_switcher_reasoning_capsules_mode_advanced">进阶</string>
+
+</resources>

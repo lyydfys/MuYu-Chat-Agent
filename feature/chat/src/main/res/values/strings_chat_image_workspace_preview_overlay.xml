@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ImageWorkspacePreviewOverlay.kt（预览浮层的编排层）里仍然由本文件自己渲染的文案：
+  分享失败的兜底提示、复用历史参数时的源图尺寸不兼容提示，以及参数应用完成的提示。
+
+  英文资源在 values-en 里，名字与条数一一对应。这三条都不带变量，因此没有占位符；
+  若将来出现带变量的句子，统一使用位置占位符（%1$d / %1$s），因为英文语序与中文不同。
+
+  三条提示都不在 composable 作用域里触发：分享失败的提示位于分享协程内，
+  参数相关提示位于「复用参数」事件 lambda 内。所以固定文案在本 composable 顶层用
+  stringResource 解析后捕获，再由这些 lambda 引用。
+
+  未抽取（本分片无缺陷）：本文件没有用中文做分支判据的写法，
+  例如 contains("失败") 这类判断在本文件不存在，因此没有需要加 i18n-exempt 注释的行。
+-->
+<resources>
+
+    <!-- 分享图片失败时的兜底提示（分享协程内，notify 的 message 为空时使用） -->
+    <string name="image_workspace_preview_overlay_share_failed">图片分享失败</string>
+
+    <!-- 复用历史参数时，当前源图尺寸不足以承载这组 UltraFix 参数 -->
+    <string name="image_workspace_preview_overlay_preset_source_size_incompatible">当前源图尺寸与这组 UltraFix 参数不兼容</string>
+
+    <!-- 复用历史参数成功后，已把所选字段写回生成面板 -->
+    <string name="image_workspace_preview_overlay_preset_applied">已将所选参数应用到生成面板</string>
+
+</resources>

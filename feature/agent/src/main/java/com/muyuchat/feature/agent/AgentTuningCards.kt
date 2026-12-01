@@ -5,6 +5,7 @@ package com.muyuchat.feature.agent
 import com.muyuchat.core.designsystem.*
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.advisor.AgentCandidate
@@ -63,12 +65,30 @@ internal fun SmartDebugCard(
     onStabilitySmoke: (() -> Unit)?,
     onAgentInfo: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // Resolved here in the composable scope: the badge, the chip labels and the button labels are all
+    // evaluated inside lambdas, which is not a place to call `stringResource`.
+    val cardTitle = stringResource(R.string.agent_tuning_cards_title)
+    val notLoadedLabel = stringResource(R.string.agent_tuning_cards_model_not_loaded)
+    val currentModelText = stringResource(
+        R.string.agent_tuning_cards_current_model,
+        shortName(state.loadedModelName) ?: notLoadedLabel
+    )
+    val roleHint = stringResource(R.string.agent_tuning_cards_role_hint)
+    val debugTargetTitle = stringResource(R.string.agent_tuning_cards_debug_target)
+    val quickDebugLabel = stringResource(R.string.agent_tuning_cards_quick_debug)
+    val standardDebugLabel = stringResource(R.string.agent_tuning_cards_standard_debug)
+    val deepDebugLabel = stringResource(R.string.agent_tuning_cards_deep_debug)
+    val powerDebugLabel = stringResource(R.string.agent_tuning_cards_power_debug)
+    val tuningGuideLabel = stringResource(R.string.agent_tuning_cards_info_tuning_guide)
+    val debugExplanationLabel = stringResource(R.string.agent_tuning_cards_info_debug_explanation)
+    val infoButtonLabel = if (!state.hasBenchmark || !state.hasRecommendation) {
+        tuningGuideLabel
+    } else {
+        debugExplanationLabel
+    }
+    val stabilitySmokeLabel = stringResource(R.string.agent_tuning_cards_stability_smoke)
+
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -77,34 +97,34 @@ internal fun SmartDebugCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(McaIcons.Science, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("智能调试", fontWeight = FontWeight.Bold)
+                    Text(cardTitle, fontWeight = FontWeight.Bold)
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = McaShape.Capsule
                 ) {
                     Text(
-                        "智能调试",
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        cardTitle,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
             Text(
-                "当前模型：${shortName(state.loadedModelName) ?: "尚未加载"}",
+                currentModelText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "规则包负责实测调参，当前模型负责解释调试结果。",
+                roleHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("调试目标")
+                SectionTitle(debugTargetTitle)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(PerformanceMode.PowerSave, PerformanceMode.Balanced, PerformanceMode.Speed).forEach { mode ->
                         McaChip(
@@ -130,17 +150,17 @@ internal fun SmartDebugCard(
                     onClick = onQuickDebug,
                     enabled = !state.isBusy && state.loadedModelName != null,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("快速调试")
+                    Text(quickDebugLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = onStandardDebug,
                     enabled = !state.isBusy && state.loadedModelName != null,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("标准调试")
+                    Text(standardDebugLabel)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -148,29 +168,29 @@ internal fun SmartDebugCard(
                     onClick = onDeepDebug,
                     enabled = !state.isBusy && state.loadedModelName != null,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("深度调试")
+                    Text(deepDebugLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = onPowerDebug,
                     enabled = !state.isBusy && state.loadedModelName != null,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("省电调试")
+                    Text(powerDebugLabel)
                 }
             }
             McaButton(style = McaButtonStyle.Text, onClick = onAgentInfo, modifier = Modifier.fillMaxWidth()) {
-                Text(if (!state.hasBenchmark || !state.hasRecommendation) "调参说明" else "调试解释")
+                Text(infoButtonLabel)
             }
             McaButton(style = McaButtonStyle.Outlined,
                 onClick = { onStabilitySmoke?.invoke() },
                 enabled = onStabilitySmoke != null && !state.isBusy && state.loadedModelName != null,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp)
+                size = McaButtonSize.CardAction
             ) {
-                Text("稳定性自检")
+                Text(stabilitySmokeLabel)
             }
             state.localStabilitySmokeSummary?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -184,21 +204,23 @@ internal fun CurrentModelReportCard(
     loadedModelName: String?,
     presentation: AgentCurrentModelReportPresentation?
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // The presentation branch below only swaps subtrees; both texts are resolved up front so the
+    // `if` arms stay free of `stringResource` calls.
+    val reportTitle = stringResource(R.string.agent_tuning_cards_report_title)
+    val notLoadedLabel = stringResource(R.string.agent_tuning_cards_report_model_not_loaded)
+    val modelTitle = shortName(loadedModelName) ?: notLoadedLabel
+    val reportHint = stringResource(R.string.agent_tuning_cards_report_hint)
+
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(McaIcons.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("当前模型体检", fontWeight = FontWeight.Bold)
+                Text(reportTitle, fontWeight = FontWeight.Bold)
             }
-            Text(shortName(loadedModelName) ?: "尚未加载模型", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(modelTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val labels = presentation?.labels
             if (labels == null) {
-                Text("加载模型后会自动短基准；也可以手动重测。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(reportHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StaticStatusTag(labels.speedText)
@@ -241,35 +263,63 @@ internal fun RuntimeProfileCard(
         onRollbackProfile
     ).any { it != null }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // Resolved once in the composable scope. Every string below is either forwarded to a
+    // `RuntimeStatusLine` slot or built inside a `buildString` lambda, and neither place may call
+    // `stringResource`. The remaining-time and candidate-progress formats depend on `progress`, so
+    // they are resolved closer to their use, still inside the `Column` content scope.
+    val profileTitle = stringResource(R.string.agent_tuning_cards_profile_title)
+    val profileDescription = stringResource(R.string.agent_tuning_cards_profile_description)
+    val currentProfileLabel = stringResource(R.string.agent_tuning_cards_profile_label_current)
+    val notEstablishedLabel = stringResource(R.string.agent_tuning_cards_profile_not_established)
+    val recordVerificationLabel =
+        stringResource(R.string.agent_tuning_cards_profile_label_record_verification)
+    val engineJobLabel = stringResource(R.string.agent_tuning_cards_profile_label_engine_job)
+    val reloadRequiredNotice = stringResource(R.string.agent_tuning_cards_reload_required)
+    val pendingRowLabel = stringResource(R.string.agent_tuning_cards_pending_label)
+    val stagedLabel = stringResource(R.string.agent_tuning_cards_pending_staged)
+    val rollbackRowLabel = stringResource(R.string.agent_tuning_cards_rollback_label)
+    val previousStableLabel = stringResource(R.string.agent_tuning_cards_rollback_previous_stable)
+    val tuningModeTitle = stringResource(R.string.agent_tuning_cards_tuning_mode)
+    val autoApplyTitle = stringResource(R.string.agent_tuning_cards_auto_apply_title)
+    val autoApplyHint = stringResource(R.string.agent_tuning_cards_auto_apply_hint)
+    val startTuningLabel = stringResource(R.string.agent_tuning_cards_start_tuning)
+    val pauseLabel = stringResource(R.string.agent_tuning_cards_pause)
+    val resumeLabel = stringResource(R.string.agent_tuning_cards_resume)
+    val cancelingLabel = stringResource(R.string.agent_tuning_cards_cancel_canceling)
+    val cancelJobLabel = stringResource(R.string.agent_tuning_cards_cancel_job)
+    val cancelLabel = if (jobState == AgentTuningJobState.CANCELING) cancelingLabel else cancelJobLabel
+    val applyAndReloadLabel = stringResource(R.string.agent_tuning_cards_apply_and_reload)
+    val discardChangesLabel = stringResource(R.string.agent_tuning_cards_discard_changes)
+    val rollbackStableLabel = stringResource(R.string.agent_tuning_cards_rollback_stable)
+    val queryJobStateLabel = stringResource(R.string.agent_tuning_cards_query_job_state)
+    val footerConnected = stringResource(R.string.agent_tuning_cards_footer_controls_connected)
+    val footerMissing = stringResource(R.string.agent_tuning_cards_footer_controls_missing)
+    val footerText = if (controlsConnected) footerConnected else footerMissing
+
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("运行配置与调优任务", fontWeight = FontWeight.Bold)
+                Text(profileTitle, fontWeight = FontWeight.Bold)
                 Text(
-                    "Profile、引擎和任务是三套独立状态；Activity 重建只查询同一任务，不会把候选误判为失败。",
+                    profileDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             RuntimeStatusLine(
-                label = "当前 Profile",
+                label = currentProfileLabel,
                 value = buildString {
-                    append(shortIdentifier(state.profileId) ?: "尚未建立")
+                    append(shortIdentifier(state.profileId) ?: notEstablishedLabel)
                     state.revision?.let { append(" · r$it") }
                 }
             )
             RuntimeStatusLine(
-                label = "记录 / 验证",
+                label = recordVerificationLabel,
                 value = "${state.profileRecordState.label} · ${state.verification.label}"
             )
             RuntimeStatusLine(
-                label = "引擎 / 任务",
+                label = engineJobLabel,
                 value = "${state.engineLifecycle.label} · ${jobState.label}"
             )
 
@@ -280,7 +330,7 @@ internal fun RuntimeProfileCard(
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        "模型执行参数已变化，需要应用候选并重新加载。助手或会话的生成参数不会触发重载。",
+                        reloadRequiredNotice,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
@@ -290,9 +340,9 @@ internal fun RuntimeProfileCard(
 
             pending?.let { value ->
                 RuntimeStatusLine(
-                    label = "待应用候选",
+                    label = pendingRowLabel,
                     value = buildString {
-                        append(shortIdentifier(value.profileId) ?: "已暂存")
+                        append(shortIdentifier(value.profileId) ?: stagedLabel)
                         value.revision?.let { append(" · r$it") }
                         value.summary?.takeIf(String::isNotBlank)?.let { append(" · $it") }
                     }
@@ -300,9 +350,9 @@ internal fun RuntimeProfileCard(
             }
             rollback?.takeIf { it.available }?.let { value ->
                 RuntimeStatusLine(
-                    label = "回滚目标",
+                    label = rollbackRowLabel,
                     value = buildString {
-                        append(shortIdentifier(value.targetProfileId) ?: "上一个稳定配置")
+                        append(shortIdentifier(value.targetProfileId) ?: previousStableLabel)
                         value.targetRevision?.let { append(" · r$it") }
                         value.summary?.takeIf(String::isNotBlank)?.let { append(" · $it") }
                     }
@@ -312,24 +362,58 @@ internal fun RuntimeProfileCard(
             val progress = state.candidateProgress
             if (state.phase != null || state.etaSeconds != null || progress.total > 0) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    // Resolved inside the Column content scope: the two formats read `progress` and
+                    // `etaSeconds`, and both are needed as a plain String argument of `buildString`.
+                    val etaSeconds = state.etaSeconds?.takeIf { it >= 0L }
+                    val etaRemainingLabel = if (etaSeconds == null) {
+                        null
+                    } else if (etaSeconds >= 3600L) {
+                        stringResource(
+                            R.string.agent_tuning_cards_eta_remaining_hours_minutes,
+                            etaSeconds / 3600L,
+                            (etaSeconds % 3600L) / 60L
+                        )
+                    } else if (etaSeconds >= 60L) {
+                        stringResource(
+                            R.string.agent_tuning_cards_eta_remaining_minutes_seconds,
+                            etaSeconds / 60L,
+                            etaSeconds % 60L
+                        )
+                    } else {
+                        stringResource(
+                            R.string.agent_tuning_cards_eta_remaining_seconds,
+                            etaSeconds
+                        )
+                    }
                     Text(
                         buildString {
                             append(state.phase?.takeIf(String::isNotBlank) ?: jobState.label)
-                            state.etaSeconds?.takeIf { it >= 0L }?.let { append(" · 预计剩余 ${formatEta(it)}") }
+                            etaRemainingLabel?.let { append(" · $it") }
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     if (progress.total > 0) {
+                        val candidateProgressText = stringResource(
+                            R.string.agent_tuning_cards_candidates_progress,
+                            progress.completed.coerceIn(0, progress.total),
+                            progress.total
+                        )
+                        val passedRejectedText = stringResource(
+                            R.string.agent_tuning_cards_candidates_passed_rejected,
+                            progress.passed,
+                            progress.rejected
+                        )
                         LinearProgressIndicator(
                             progress = { progress.fraction },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             buildString {
-                                append("候选 ${progress.completed.coerceIn(0, progress.total)}/${progress.total}")
+                                append(candidateProgressText)
                                 progress.currentCandidate?.takeIf(String::isNotBlank)?.let { append(" · $it") }
-                                append(" · 通过 ${progress.passed} · 拒绝 ${progress.rejected}")
+                                append(" · ")
+                                append(passedRejectedText)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -339,7 +423,7 @@ internal fun RuntimeProfileCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("调优模式", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Text(tuningModeTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     AgentTuningMode.entries.forEach { mode ->
                         McaChip(
@@ -357,9 +441,9 @@ internal fun RuntimeProfileCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("通过后自动应用", style = MaterialTheme.typography.bodyMedium)
+                        Text(autoApplyTitle, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "默认关闭；关闭时先暂存候选，再由你点击“应用并重载”。",
+                            autoApplyHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -367,7 +451,7 @@ internal fun RuntimeProfileCard(
                     McaSwitch(
                         checked = autoApply,
                         onCheckedChange = { autoApply = it },
-                        contentDescription = "通过后自动应用",
+                        contentDescription = autoApplyTitle,
                         enabled = !jobState.isActive && !state.isBusy
                     )
                 }
@@ -378,18 +462,18 @@ internal fun RuntimeProfileCard(
                     onClick = { onStartTuning?.invoke(selectedMode, autoApply) },
                     enabled = onStartTuning != null && !state.isBusy && state.loadedModelName != null && jobState.canStart,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("开始调优")
+                    Text(startTuningLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = { onPauseTuning?.invoke() },
                     enabled = onPauseTuning != null &&
                         jobState.canPauseSearch(pending?.readyToApply == true),
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("暂停")
+                    Text(pauseLabel)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -398,18 +482,18 @@ internal fun RuntimeProfileCard(
                     enabled = onResumeTuning != null &&
                         jobState.canResumeSearch(pending?.readyToApply == true),
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("续跑")
+                    Text(resumeLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = { onCancelTuning?.invoke() },
                     enabled = onCancelTuning != null &&
                         jobState.canCancelSearch(pending?.readyToApply == true),
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text(if (jobState == AgentTuningJobState.CANCELING) "取消中" else "取消任务")
+                    Text(cancelLabel)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -420,40 +504,36 @@ internal fun RuntimeProfileCard(
                         !state.isBusy &&
                         jobState.canApplyPendingWhenIdle,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("应用并重载")
+                    Text(applyAndReloadLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = { onDiscardPendingProfile?.invoke() },
                     enabled = onDiscardPendingProfile != null && pending?.readyToApply == true && !state.isBusy,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
+                    size = McaButtonSize.CardAction
                 ) {
-                    Text("撤销修改")
+                    Text(discardChangesLabel)
                 }
             }
             McaButton(style = McaButtonStyle.Outlined,
                 onClick = { onRollbackProfile?.invoke() },
                 enabled = onRollbackProfile != null && rollback?.available == true && !state.isBusy,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp)
+                size = McaButtonSize.CardAction
             ) {
-                Text("回滚稳定配置")
+                Text(rollbackStableLabel)
             }
             McaButton(style = McaButtonStyle.Text,
                 onClick = { onQueryTuningJob?.invoke() },
                 enabled = onQueryTuningJob != null,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("查询任务状态")
+                Text(queryJobStateLabel)
             }
             Text(
-                if (controlsConnected) {
-                    "模型忙碌时仍可查询或取消任务；会改变模型生命周期的操作会等待安全边界。"
-                } else {
-                    "任务控制面尚未接入；状态字段与操作入口已保留，接入后无需改动页面结构。"
-                },
+                footerText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -483,13 +563,19 @@ private fun RuntimeStatusLine(label: String, value: String) {
     }
 }
 
-/** W9: stable copy for the recommendation card so runtime updates do not rebuild it. */
+/**
+ * W9: stable copy for the recommendation card so runtime updates do not rebuild it.
+ *
+ * The three tag values stay numeric on purpose. AgentScreen.kt builds this object inside
+ * `remember(recommendation) { ... }`, which is not a composable scope and therefore cannot call
+ * `stringResource`; [RecommendationCard] formats them in its own scope instead.
+ */
 internal data class RecommendationCardUi(
     val riskLabel: String,
     val explanation: String,
-    val contextText: String,
-    val threadsText: String,
-    val replyText: String,
+    val nCtx: Int,
+    val nThreads: Int,
+    val nPredict: Int,
     val reason: String
 )
 
@@ -497,27 +583,41 @@ internal fun recommendationCardUi(recommendation: AgentRecommendation): Recommen
     RecommendationCardUi(
         riskLabel = recommendation.risk.name,
         explanation = recommendation.explanation,
-        contextText = "上下文 ${recommendation.tuningPlan.nCtx}",
-        threadsText = "线程 ${recommendation.tuningPlan.nThreads}",
-        replyText = "回复 ${recommendation.tuningPlan.nPredict}",
+        nCtx = recommendation.tuningPlan.nCtx,
+        nThreads = recommendation.tuningPlan.nThreads,
+        nPredict = recommendation.tuningPlan.nPredict,
         reason = recommendation.tuningPlan.reason
     )
 
-/** W9: stable copy for one candidate row; [modelId] doubles as the list's stable key. */
+/**
+ * W9: stable copy for one candidate row; [modelId] doubles as the list's stable key.
+ *
+ * Like [RecommendationCardUi] this only carries the advisor's raw values: it is built inside
+ * `remember(recommendation) { ... }` in AgentScreen.kt, which cannot call `stringResource`, so
+ * [CandidateCard] formats the row text in its own scope.
+ */
 internal data class CandidateCardUi(
     val modelId: String,
-    val title: String,
-    val specification: String,
-    val expectation: String,
+    val displayName: String,
+    val source: String,
+    val parametersB: Double?,
+    val quant: String?,
+    val score: Int,
+    val expectedDecodeTpsRange: String,
+    val memoryRisk: String,
     val reason: String
 )
 
 internal fun candidateCardUi(candidate: AgentCandidate): CandidateCardUi =
     CandidateCardUi(
         modelId = candidate.model.id,
-        title = shortName(candidate.model.displayName) ?: "候选模型",
-        specification = "${sourceText(candidate.model.source)} · ${candidate.model.parametersB ?: "?"}B · ${candidate.model.quant ?: "未知量化"} · 匹配 ${candidate.score}",
-        expectation = "预计 ${candidate.expectedDecodeTpsRange} · ${candidate.memoryRisk}",
+        displayName = candidate.model.displayName,
+        source = candidate.model.source,
+        parametersB = candidate.model.parametersB,
+        quant = candidate.model.quant,
+        score = candidate.score,
+        expectedDecodeTpsRange = candidate.expectedDecodeTpsRange,
+        memoryRisk = candidate.memoryRisk,
         reason = candidate.reason
     )
 
@@ -526,12 +626,16 @@ internal fun RecommendationCard(
     ui: RecommendationCardUi,
     onApplyRecommendation: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // Resolved here in the composable scope: both labels are forwarded into slots that are evaluated
+    // as lambdas, where `stringResource` cannot be called.
+    val recommendationTitle = stringResource(R.string.agent_tuning_cards_recommendation_title)
+    val applyParamsLabel = stringResource(R.string.agent_tuning_cards_apply_params)
+    // The three tags are formatted here because [RecommendationCardUi] only carries numbers.
+    val contextTag = stringResource(R.string.agent_tuning_cards_recommendation_context, ui.nCtx)
+    val threadsTag = stringResource(R.string.agent_tuning_cards_recommendation_threads, ui.nThreads)
+    val replyTag = stringResource(R.string.agent_tuning_cards_recommendation_reply, ui.nPredict)
+
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -540,15 +644,15 @@ internal fun RecommendationCard(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(McaIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("推荐参数", fontWeight = FontWeight.Bold)
+                    Text(recommendationTitle, fontWeight = FontWeight.Bold)
                 }
                 RiskBadge(ui.riskLabel)
             }
             Text(ui.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StaticStatusTag(ui.contextText)
-                StaticStatusTag(ui.threadsText)
-                StaticStatusTag(ui.replyText)
+                StaticStatusTag(contextTag)
+                StaticStatusTag(threadsTag)
+                StaticStatusTag(replyTag)
             }
             if (ui.reason.isNotBlank()) {
                 Text(ui.reason, style = MaterialTheme.typography.bodySmall)
@@ -556,9 +660,9 @@ internal fun RecommendationCard(
             McaButton(style = McaButtonStyle.Primary,
                 onClick = onApplyRecommendation,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp)
+                size = McaButtonSize.CardAction
             ) {
-                Text("应用参数")
+                Text(applyParamsLabel)
             }
         }
     }
@@ -614,40 +718,73 @@ internal fun StaticStatusTag(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun RiskBadge(label: String) {
+    // Resolved here in the composable scope: the badge text used to be built by a pure helper, which
+    // cannot read resources. The two `when (label.lowercase())` blocks below stay untouched because
+    // they only pick colors from the advisor's English risk names, never from translated copy.
+    val riskNameLabel = when (label.lowercase()) {
+        "low" -> stringResource(R.string.agent_tuning_cards_risk_low)
+        "medium" -> stringResource(R.string.agent_tuning_cards_risk_medium)
+        "high" -> stringResource(R.string.agent_tuning_cards_risk_high)
+        "blocked" -> stringResource(R.string.agent_tuning_cards_risk_blocked)
+        else -> stringResource(R.string.agent_tuning_cards_risk_unknown)
+    }
+    val riskBadgeText = stringResource(R.string.agent_tuning_cards_risk_badge, riskNameLabel)
+    val dark = LocalMcaDarkTheme.current
+    val key = label.lowercase()
+    val accent = when (key) {
+        "low" -> if (dark) Color(0xFF81C995) else Color(0xFF137333)
+        "medium" -> if (dark) Color(0xFFFDD663) else Color(0xFFB06000)
+        else -> if (dark) Color(0xFFF28B82) else Color(0xFFC5221F)
+    }
+    val container = when (key) {
+        "low" -> if (dark) Color(0xFF81C995).copy(alpha = 0.16f) else Color(0xFFE6F4EA)
+        "medium" -> if (dark) Color(0xFFFDD663).copy(alpha = 0.16f) else Color(0xFFFFF4D7)
+        else -> if (dark) Color(0xFFF28B82).copy(alpha = 0.18f) else Color(0xFFFCE8E6)
+    }
     Surface(
-        color = when (label.lowercase()) {
-            "low" -> Color(0xFFE6F4EA)
-            "medium" -> Color(0xFFFFF4D7)
-            else -> Color(0xFFFCE8E6)
-        },
-        shape = RoundedCornerShape(6.dp)
+        color = container,
+        shape = McaShape.Capsule,
+        border = BorderStroke(McaHairline.Width, accent.copy(alpha = if (dark) 0.28f else 0.18f))
     ) {
         Text(
-            "风险 ${riskText(label)}",
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            riskBadgeText,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = when (label.lowercase()) {
-                "low" -> Color(0xFF137333)
-                "medium" -> Color(0xFFB06000)
-                else -> Color(0xFFC5221F)
-            }
+            color = accent
         )
     }
 }
 
 @Composable
 internal fun CandidateCard(ui: CandidateCardUi) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // Every string is resolved here: [CandidateCardUi] only carries the advisor's raw values because
+    // it is built inside `remember(recommendation) { ... }` in AgentScreen.kt.
+    val candidateTitle = stringResource(R.string.agent_tuning_cards_candidate_title)
+    val unknownQuantLabel = stringResource(R.string.agent_tuning_cards_candidate_quant_unknown)
+    val matchLabel = stringResource(R.string.agent_tuning_cards_candidate_match, ui.score)
+    val expectationText = stringResource(
+        R.string.agent_tuning_cards_candidate_expectation,
+        ui.expectedDecodeTpsRange,
+        ui.memoryRisk
+    )
+    val sourceLabel = candidateSourceLabel(ui.source)
+    val title = shortName(ui.displayName) ?: candidateTitle
+    // Only the " · " separator and the billion-parameter unit stay in code; every wording is a resource.
+    val specification = buildString {
+        append(sourceLabel)
+        append(" · ")
+        append(ui.parametersB?.toString() ?: "?")
+        append("B · ")
+        append(ui.quant ?: unknownQuantLabel)
+        append(" · ")
+        append(matchLabel)
+    }
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(ui.title, fontWeight = FontWeight.Bold)
-            Text(ui.specification)
-            Text(ui.expectation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(specification)
+            Text(expectationText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(ui.reason, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -658,22 +795,15 @@ private fun shortIdentifier(value: String?): String? =
         if (it.length > 20) "${it.take(9)}…${it.takeLast(7)}" else it
     }
 
-private fun formatEta(seconds: Long): String = when {
-    seconds >= 3600L -> "${seconds / 3600L}小时${(seconds % 3600L) / 60L}分"
-    seconds >= 60L -> "${seconds / 60L}分${seconds % 60L}秒"
-    else -> "${seconds}秒"
-}
-
-private fun riskText(label: String): String = when (label.lowercase()) {
-    "low" -> "低"
-    "medium" -> "中"
-    "high" -> "高"
-    "blocked" -> "阻止"
-    else -> "未知"
-}
-
-private fun sourceText(source: String): String = when (source.lowercase()) {
-    "local" -> "本机"
-    "modelscope" -> "魔塔"
-    else -> source.ifBlank { "未知来源" }
+// Resolved in the composable scope of [CandidateCard]; the advisor's source ids stay untranslated
+// when they are unknown, only the empty case falls back to a resource.
+@Composable
+private fun candidateSourceLabel(source: String): String = when (source.lowercase()) {
+    "local" -> stringResource(R.string.agent_tuning_cards_candidate_source_local)
+    "modelscope" -> stringResource(R.string.agent_tuning_cards_candidate_source_modelscope)
+    else -> if (source.isBlank()) {
+        stringResource(R.string.agent_tuning_cards_candidate_source_unknown)
+    } else {
+        source
+    }
 }

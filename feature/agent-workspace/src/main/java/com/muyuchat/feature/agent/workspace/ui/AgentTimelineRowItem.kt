@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.feature.agent.workspace.AgentStatusTone
 import com.muyuchat.feature.agent.workspace.AgentTimelineRow
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.core.designsystem.McaIconSize
 
 private val TimelineRowShape = RoundedCornerShape(10.dp)
@@ -47,9 +49,15 @@ internal fun AgentTimelineRowItem(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val expandActionLabel = stringResource(R.string.agent_timeline_row_item_action_expand)
+    val collapseActionLabel = stringResource(R.string.agent_timeline_row_item_action_collapse)
+    val expandedStateDescription = stringResource(R.string.agent_timeline_row_item_state_expanded)
+    val collapsedStateDescription = stringResource(R.string.agent_timeline_row_item_state_collapsed)
+    // The click label is read inside the clickable modifier, which is not a composable scope, so
+    // both labels are resolved here at the composable top level and only selected below.
     val clickModifier = if (row.expandable) {
         Modifier.clickable(
-            onClickLabel = if (row.expanded) "收起活动详情" else "展开活动详情",
+            onClickLabel = if (row.expanded) collapseActionLabel else expandActionLabel,
             role = Role.Button,
             onClick = onToggle
         )
@@ -58,7 +66,9 @@ internal fun AgentTimelineRowItem(
     }
     // Only expandable rows are controls; a non-interactive row must not announce an expansion state.
     val expansionStateModifier = if (row.expandable) {
-        Modifier.semantics { stateDescription = if (row.expanded) "已展开" else "已折叠" }
+        Modifier.semantics {
+            stateDescription = if (row.expanded) expandedStateDescription else collapsedStateDescription
+        }
     } else {
         Modifier
     }
@@ -90,7 +100,7 @@ internal fun AgentTimelineRowItem(
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = row.title,
+                        text = agentTimelineRowTitle(row),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
@@ -112,9 +122,14 @@ internal fun AgentTimelineRowItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                // 工具状态走 token 翻译；来源标签仍用它自己的中文兜底
+                // （`source` 带动态内容，如「工具包 · id @ version」，迁移另行处理）。
+                val stateLabel = row.toolState?.let { state ->
+                    agentToolStateLabel(state, state.label)
+                }
                 val meta = listOfNotNull(
-                    row.source?.label,
-                    row.toolState?.label
+                    row.source?.let { agentToolSourceLabel(it) },
+                    stateLabel
                 ).joinToString(" · ")
                 val secondary = listOfNotNull(
                     meta.takeIf { it.isNotBlank() },
@@ -177,32 +192,39 @@ internal fun AgentTimelineRowItem(
 
 @Composable
 private fun TimelineStatusGlyph(tone: AgentStatusTone) {
+    // Resolved here so the spinner's contentDescription can be set inside its semantics block,
+    // which is not a composable scope.
+    val runningDescription = stringResource(R.string.agent_timeline_row_item_status_running)
+    val completedDescription = stringResource(R.string.agent_timeline_row_item_status_completed)
+    val failedDescription = stringResource(R.string.agent_timeline_row_item_status_failed)
+    val needsAttentionDescription =
+        stringResource(R.string.agent_timeline_row_item_status_needs_attention)
     when (tone) {
         AgentStatusTone.ACTIVE -> CircularProgressIndicator(
             modifier = Modifier
                 .size(14.dp)
-                .semantics { contentDescription = "正在运行" },
+                .semantics { contentDescription = runningDescription },
             color = MaterialTheme.colorScheme.primary,
             strokeWidth = 1.5.dp
         )
 
         AgentStatusTone.SUCCESS -> Icon(
             imageVector = McaIcons.Check,
-            contentDescription = "已完成",
+            contentDescription = completedDescription,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(McaIconSize.Xs)
         )
 
         AgentStatusTone.ERROR -> Icon(
             imageVector = McaIcons.Error,
-            contentDescription = "执行失败",
+            contentDescription = failedDescription,
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(McaIconSize.Xs)
         )
 
         AgentStatusTone.WARNING -> Icon(
             imageVector = McaIcons.Warning,
-            contentDescription = "需要处理",
+            contentDescription = needsAttentionDescription,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(McaIconSize.Xs)
         )

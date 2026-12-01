@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.muyuchat.core.designsystem.McaTheme
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 
@@ -32,6 +33,13 @@ internal object SettingsGoldenDevice {
 
     /** Font scale, pinned to the platform default so text metrics do not follow the host machine. */
     const val FONT_SCALE: Float = 1.0f
+
+    /**
+     * The module's own large-font tier: `SettingsSectionGrid` switches the hub grid to a single
+     * column at `fontScale >= 1.3f`, so 1.3 is the largest font scale this module explicitly
+     * branches on. Large-font baselines use it so they exercise a size the UI already reasons about.
+     */
+    const val LARGE_FONT_SCALE: Float = 1.3f
 
     /** Robolectric qualifier string built from the three values above. */
     const val QUALIFIERS: String = "w${WIDTH_DP}dp-h${HEIGHT_DP}dp-${DENSITY_DPI}dpi"
@@ -69,21 +77,26 @@ internal object SettingsGoldenDevice {
  *
  * @param name baseline file name without the directory; `.png` is appended when absent.
  * @param dark `true` renders the dark colour scheme, `false` the light one.
+ * @param fontScale text scale to pin for this capture; defaults to the module's 1.0x geometry.
+ *   Passing a different value (e.g. [SettingsGoldenDevice.LARGE_FONT_SCALE]) renders the same
+ *   surface at that text size, which is how the large-font baseline is captured.
  */
 internal fun settingsGolden(
     name: String,
     dark: Boolean,
+    softGlass: Boolean = false,
+    fontScale: Float = SettingsGoldenDevice.FONT_SCALE,
     content: @Composable () -> Unit
 ) {
-    pinGoldenEnvironment()
+    pinGoldenEnvironment(fontScale)
     captureRoboImage(file = goldenFile(name)) {
         // The host activity uses a translucent theme, so paint an opaque backdrop: a transparent
         // capture would make every diff depend on what the image viewer puts behind it.
-        McaTheme(darkTheme = dark) {
+        McaTheme(darkTheme = dark, softGlass = softGlass) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .mcaSoftGlassCanvas()
             ) {
                 content()
             }
@@ -95,10 +108,10 @@ internal fun settingsGolden(
  * Pins the runner environment. Idempotent; called before every capture because a single test class
  * records several goldens and the values must not drift between them.
  */
-private fun pinGoldenEnvironment() {
+private fun pinGoldenEnvironment(fontScale: Float) {
     // "+" adds these qualifiers to the ones already configured instead of replacing the string.
     RuntimeEnvironment.setQualifiers("+${SettingsGoldenDevice.QUALIFIERS}")
-    RuntimeEnvironment.setFontScale(SettingsGoldenDevice.FONT_SCALE)
+    RuntimeEnvironment.setFontScale(fontScale)
 
     val resolver = RuntimeEnvironment.getApplication().contentResolver
     Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -113,6 +126,8 @@ private fun pinGoldenEnvironment() {
  * `roborazzi.output.dir`; reading it keeps this harness independent of the JVM working directory
  * and of `roborazzi.record.filePathStrategy`, and makes verify read back the same file.
  */
+internal fun settingsGoldenFile(name: String): File = goldenFile(name)
+
 private fun goldenFile(name: String): File {
     val fileName = if (name.endsWith(".png", ignoreCase = true)) name else "$name.png"
     val directory = goldensDirectory()

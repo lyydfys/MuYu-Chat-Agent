@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图库首页的文案（简体中文，默认资源集）。
+
+  覆盖「生成图片」「我的图片」两个分区标题，以及图库为空时的两种空态提示
+  （从未生成过任何图片 / 有图片但不匹配当前筛选条件）。英文集在 values-en 里，
+  名字和条数一一对应。
+
+  本文件当前没有带变量的句子；若后续新增带变量的条目，一律使用位置占位符
+  （%1$d / %2$d），并保持中英文实参顺序一致。
+
+  「ImageGalleryHome.kt」里的代码注释、KDoc 与 testTag 不属于用户可见文案，未抽出。
+-->
+<resources>
+
+    <!-- 图库首页分区标题 -->
+    <string name="image_gallery_home_generate_images_title">生成图片</string>
+    <string name="image_gallery_home_my_images_title">我的图片</string>
+
+    <!-- 图库空态提示 -->
+    <string name="image_gallery_home_empty_generated_hint">生成完成的图片会自动保存在这里</string>
+    <string name="image_gallery_home_empty_filtered_hint">没有符合当前筛选条件的图片</string>
+
+</resources>

@@ -101,8 +101,42 @@ class AgentSettingsSourceContractTest {
         val dialog = source(WORKFLOW_SCHEDULE_DIALOG)
         assertTrue(dialog.contains("onSubmitWorkflowSchedule"))
         assertTrue(dialog.contains("onDeleteWorkflowSchedule"))
-        assertTrue(dialog.contains("可能延迟"))
-        assertFalse(dialog.contains("Switch("))
+        // Copy never promises an exact run time; the platform may delay a wake. That sentence
+        // moved into the zone-note resource, so the guard follows it there, in both locales.
+        val zoneNoteKey = "agent_workflow_schedule_dialog_zone_note"
+        assertTrue(
+            dialog.contains(
+                "val zoneNoteLabel = " +
+                    "stringResource(R.string.$zoneNoteKey, draft.zoneId)"
+            )
+        )
+        assertTrue(dialog.contains("text = zoneNoteLabel"))
+        val zoneNote = AgentStringResourceSource.declaredInBothLocales(zoneNoteKey)
+        assertTrue("zh zone note must still admit the system may delay", zoneNote.contains("可能延迟"))
+        assertTrue(
+            "en zone note must still admit the system may delay",
+            AgentStringResourceSource
+                .text(zoneNoteKey, AgentStringResourceSource.ENGLISH_LOCALE)
+                .contains("delay", ignoreCase = true)
+        )
+        // 开关必须走设计系统的 McaSwitch（带方向感知触感），不能是裸 Material Switch。
+        // 原来的 `contains("Switch(")` 是子串匹配，会把 `McaSwitch(` 一并误判；这里改成
+        // 「前面不是 Mca 的 Switch(」，既保住「不用裸 Material 开关」的原意，又允许合规控件。
+        assertFalse(
+            "the schedule dialog must not compose a bare Material Switch",
+            Regex("""(?<!Mca)Switch\(""").containsMatchIn(dialog)
+        )
+        // 允许 McaSwitch 之后必须补一条：每个 McaSwitch 的 onCheckedChange 都要指向真实 settings
+        // 回调，不许 `{}` 之类的空实现——否则"能用开关"只是画了个不能生效的控件，比没有更糟。
+        Regex("""McaSwitch\((.*?)\)\s*""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(dialog)
+            .forEach { match ->
+                val args = match.groupValues[1]
+                assertTrue(
+                    "every schedule-dialog switch must bind a real callback: $args",
+                    Regex("""onCheckedChange\s*=\s*settings\.on\w+""").containsMatchIn(args)
+                )
+            }
         assertFalse(dialog.contains("WorkManager"))
         assertFalse(dialog.contains("AlarmManager"))
         assertFalse(dialog.contains("setExact"))
@@ -112,7 +146,11 @@ class AgentSettingsSourceContractTest {
         val coordinator = source(WORKFLOW_SCHEDULE_COORDINATOR)
         assertTrue(coordinator.contains("port.save(scheduleCommandFrom(recipeId, draft))"))
         assertTrue(coordinator.contains("port.remove(recipeId)"))
-        assertTrue(coordinator.contains("scheduleDraftValidationError(draft)"))
+        // 本地校验必须在保存前发生。这里断言"做了校验"，而不是绑定某个函数名：
+        // 2026-11-13 校验改为返回资源 id（消息要跟随界面语言），函数名随之变化。
+        assertTrue(
+            coordinator.contains("scheduleDraftValidationError"))
+        assertTrue(coordinator.contains("if (validation != null)"))
         assertFalse(coordinator.contains("WorkManager"))
         assertFalse(coordinator.contains("AlarmManager"))
         assertFalse(coordinator.contains("setExact"))

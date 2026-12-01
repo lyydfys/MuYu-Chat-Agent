@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,11 +113,27 @@ internal fun RecommendedModelCompactCard(
         deviceIsSnapdragon = host.state.deviceIsSnapdragon
     )
     var detailsExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
-    val fitColor = if (state.fitLabel == "低于建议内存") {
+    // 配色只看稳定的档位枚举：fitLabel 是本地化展示文案，按中文比较在英文界面下恒不成立。
+    val fitColor = if (state.fitLevel == DeviceFitLevel.BELOW_RECOMMENDATION) {
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    // 完整句子在 composable 顶层解析；下面的 Text 与 onClick lambda 只引用结果，
+    // 不在 lambda 或 remember{} 里调用 stringResource。
+    val capabilitySpecLine = stringResource(
+        R.string.recommended_model_compact_card_capability_spec_line,
+        state.capabilityLine,
+        state.specificationLine
+    )
+    val backendLine = stringResource(
+        R.string.recommended_model_compact_card_backend_line,
+        state.routeLabel
+    )
+    val detailsToggleLabel = stringResource(
+        if (detailsExpanded) R.string.recommended_model_compact_card_collapse_details
+        else R.string.recommended_model_compact_card_details
+    )
     CardBox(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -141,7 +158,7 @@ internal fun RecommendedModelCompactCard(
             }
         }
         Text(
-            "功能：${state.capabilityLine} · ${state.specificationLine}",
+            capabilitySpecLine,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -181,7 +198,7 @@ internal fun RecommendedModelCompactCard(
         RecommendedCardInstallStatus(state)
         RecommendedCardBlockLine(state)
         McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
-            Text(if (detailsExpanded) "收起详情" else "详情")
+            Text(detailsToggleLabel)
         }
         AnimatedVisibility(
             visible = detailsExpanded,
@@ -192,7 +209,7 @@ internal fun RecommendedModelCompactCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "后端：${state.routeLabel}",
+                    backendLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

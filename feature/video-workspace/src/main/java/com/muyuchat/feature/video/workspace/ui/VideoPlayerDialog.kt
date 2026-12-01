@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -50,6 +51,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSlider
 import com.muyuchat.core.video.contract.VideoMediaProjection
+import com.muyuchat.feature.video.workspace.R
 import kotlinx.coroutines.delay
 
 /**
@@ -59,6 +61,12 @@ import kotlinx.coroutines.delay
  * player owns nothing of the generation job: closing the dialog, leaving the page or a lifecycle
  * stop only pauses/stops this view. A broken file shows the platform error with close/retry, and
  * every path releases the surface via [AndroidView]'s `onRelease` plus a disposal guard.
+ *
+ * Every user-visible string lives in values/strings_videow_video_player_dialog.xml and is read
+ * through `stringResource` at composable scope. The `remember` initializer, the `VideoView`
+ * listeners and the `Modifier.semantics` blocks run outside composition, so they use a value
+ * hoisted above them; the parameterised player error formats the same resource through the view
+ * context.
  */
 @Composable
 internal fun VideoPlayerDialog(
@@ -79,10 +87,10 @@ internal fun VideoPlayerDialog(
     var positionMs by remember(attempt) { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var dragValueMs by remember { mutableFloatStateOf(0f) }
+    // The remember initializer below is not a composable scope, so the fallback text is hoisted.
+    val invalidReferenceError = stringResource(R.string.video_player_dialog_error_invalid_reference)
     var error by remember(attempt) {
-        mutableStateOf(
-            if (validReference) null else "视频引用无效：播放需要 app 提供的 content URI",
-        )
+        mutableStateOf(if (validReference) null else invalidReferenceError)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -152,12 +160,14 @@ internal fun VideoPlayerDialog(
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "播放视频",
+                        stringResource(R.string.video_player_dialog_title),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
                     McaIconButton(
-                        contentDescription = "关闭播放器",
+                        contentDescription = stringResource(
+                            R.string.video_player_dialog_close_a11y,
+                        ),
                         onClick = onDismiss,
                         glyphSize = McaIconSize.M,
                         modifier = Modifier.testTag("video.player_close"),
@@ -196,7 +206,13 @@ internal fun VideoPlayerDialog(
                                             dragValueMs = durationMs.toFloat()
                                         }
                                         setOnErrorListener { _, what, extra ->
-                                            error = "视频无法播放（播放器错误 $what/$extra）"
+                                            // Listener scope, not composition: the same resource is
+                                            // formatted through the view's own context.
+                                            error = viewContext.getString(
+                                                R.string.video_player_dialog_error_player,
+                                                what,
+                                                extra,
+                                            )
                                             prepared = false
                                             playing = false
                                             true
@@ -231,6 +247,11 @@ internal fun VideoPlayerDialog(
                 }
 
                 if (error != null) {
+                    // The semantics block below is not a composable scope, so the name is hoisted.
+                    val errorDescription = stringResource(
+                        R.string.video_player_dialog_error_a11y,
+                        error.orEmpty(),
+                    )
                     Text(
                         error.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
@@ -239,11 +260,11 @@ internal fun VideoPlayerDialog(
                             .fillMaxWidth()
                             .padding(top = 8.dp)
                             .testTag("video.player_error")
-                            .semantics { contentDescription = "播放错误：${error.orEmpty()}" },
+                            .semantics { contentDescription = errorDescription },
                     )
                 } else if (!prepared) {
                     Text(
-                        "正在准备播放…",
+                        stringResource(R.string.video_player_dialog_preparing),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -251,6 +272,8 @@ internal fun VideoPlayerDialog(
                 }
 
                 Spacer(Modifier.height(4.dp))
+                // The slider semantics block is not a composable scope, so the name is hoisted.
+                val seekDescription = stringResource(R.string.video_player_dialog_progress_a11y)
                 McaSlider(
                     value = if (dragging) dragValueMs else positionMs.toFloat(),
                     onValueChange = { value ->
@@ -267,7 +290,7 @@ internal fun VideoPlayerDialog(
                         .fillMaxWidth()
                         .testTag("video.player_seek")
                         .semantics {
-                            contentDescription = "播放进度"
+                            contentDescription = seekDescription
                             stateDescription = formatVideoClock(positionMs, durationMs)
                         },
                     enabled = prepared && error == null && durationMs > 0L,
@@ -279,9 +302,25 @@ internal fun VideoPlayerDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val canPlay = prepared && error == null
+                    // Each branch of the play/pause wording is its own resource.
+                    val playPauseDescription = if (playing) {
+                        stringResource(R.string.video_player_dialog_pause_a11y)
+                    } else {
+                        stringResource(R.string.video_player_dialog_play_a11y)
+                    }
+                    val playPauseState = if (playing) {
+                        stringResource(R.string.video_player_dialog_state_playing)
+                    } else {
+                        stringResource(R.string.video_player_dialog_state_paused)
+                    }
+                    val playPauseLabel = if (playing) {
+                        stringResource(R.string.video_player_dialog_pause)
+                    } else {
+                        stringResource(R.string.video_player_dialog_play)
+                    }
                     A11yLabeledControl(
-                        contentDescription = if (playing) "暂停播放" else "开始播放",
-                        stateDescription = if (playing) "正在播放" else "已暂停",
+                        contentDescription = playPauseDescription,
+                        stateDescription = playPauseState,
                         enabled = canPlay,
                         onClick = { togglePlayback() },
                     ) {
@@ -293,16 +332,22 @@ internal fun VideoPlayerDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("video.player_play_pause"),
                         ) {
-                            Text(if (playing) "暂停" else "播放")
+                            Text(playPauseLabel)
                         }
                     }
+                    // The semantics block below is not a composable scope, so both values are hoisted.
+                    val clockText = formatVideoClock(positionMs, durationMs)
+                    val clockDescription = stringResource(
+                        R.string.video_player_dialog_progress_a11y_value,
+                        clockText,
+                    )
                     Text(
-                        formatVideoClock(positionMs, durationMs),
+                        clockText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .testTag("video.player_progress")
-                            .semantics { contentDescription = "播放进度 ${formatVideoClock(positionMs, durationMs)}" },
+                            .semantics { contentDescription = clockDescription },
                     )
                     Spacer(Modifier.weight(1f))
                     if (error != null) {
@@ -312,8 +357,12 @@ internal fun VideoPlayerDialog(
                             dragValueMs = 0f
                         }
                         A11yLabeledControl(
-                            contentDescription = "重新准备视频播放",
-                            stateDescription = "当前播放失败",
+                            contentDescription = stringResource(
+                                R.string.video_player_dialog_retry_a11y,
+                            ),
+                            stateDescription = stringResource(
+                                R.string.video_player_dialog_retry_state,
+                            ),
                             enabled = validReference,
                             onClick = retryPrepare,
                         ) {
@@ -323,13 +372,18 @@ internal fun VideoPlayerDialog(
                                 enabled = validReference,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("重试")
+                                Text(stringResource(R.string.video_player_dialog_retry))
                             }
                         }
                     }
                 }
                 Text(
-                    "时长 ${formatVideoDuration(media.durationUs)} · ${formatVideoResolution(media.width, media.height)} · ${media.fps} fps",
+                    stringResource(
+                        R.string.video_player_dialog_meta,
+                        formatVideoDuration(media.durationUs),
+                        formatVideoResolution(media.width, media.height),
+                        media.fps,
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

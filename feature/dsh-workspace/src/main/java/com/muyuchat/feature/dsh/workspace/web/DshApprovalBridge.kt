@@ -170,6 +170,7 @@ class McaApprovalInterface(
 
     @JavascriptInterface
     fun cleared() {
+        android.util.Log.i("McaApproval", "cleared() firing, overlayId=" + DshApprovalBridge.overlayApprovalId)
         runCatching { notifier.dismiss() }
         runCatching {
             val id = DshApprovalBridge.overlayApprovalId

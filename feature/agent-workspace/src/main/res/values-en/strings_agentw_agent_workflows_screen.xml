@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowsScreen.kt copy (English).
+
+  Same names as values/strings_agentw_agent_workflows_screen.xml, one entry for one entry.
+
+  Translation notes:
+  - The recipe count keeps a single form ("12 total"): the app has no plural resources on purpose,
+    and a bare total next to the section header stays correct for every number.
+  - " · " between the manual label, the version label and the update label is a typographic
+    separator, not copy, so it stays in the Kotlin template and has no resource here.
+  - "定时" is both the noun for the schedule and the label of the row action; the row action uses
+    the verb "Schedule" while the page note talks about "a schedule".
+  - Recipe names, version labels, update times and goal previews come from the data layer, not
+    from this screen.
+  - The refresh button of the shared shell lives in AgentSettingsScaffold.kt, not here.
+-->
+<resources>
+
+    <!-- Page shell -->
+    <string name="agent_workflows_screen_title">Workflows</string>
+    <string name="agent_workflows_screen_back_description">Back to task list</string>
+
+    <!-- Recipes section -->
+    <string name="agent_workflows_screen_recipes_header">Task recipes</string>
+    <string name="agent_workflows_screen_recipes_trailing">%1$d total · manual / scheduled</string>
+    <string name="agent_workflows_screen_creating">Creating the manual recipe…</string>
+    <string name="agent_workflows_screen_loading">Loading workflow recipes…</string>
+    <string name="agent_workflows_screen_empty_title">No task recipes yet</string>
+    <string name="agent_workflows_screen_empty_body">Task recipes created by hand show up here; a schedule is set separately inside a recipe row.</string>
+    <string name="agent_workflows_screen_note">A recipe stores only the name and the task goal; after you create a task by hand the existing task/run owner executes it, with the usual approvals and budget unchanged. A schedule must be opened in the recipe row and saved explicitly, then a system wake fires it once when the slot comes due; the system may run late, and this page never promises a specific run time.</string>
+
+    <!-- Entry actions -->
+    <string name="agent_workflows_screen_action_create">New recipe</string>
+    <string name="agent_workflows_screen_action_open_run">Run graph (manual)</string>
+
+    <!-- Recipe row -->
+    <string name="agent_workflows_screen_select_recipe_a11y">Select %1$s</string>
+    <string name="agent_workflows_screen_state_selected">Selected</string>
+    <string name="agent_workflows_screen_state_preview">Preview</string>
+    <string name="agent_workflows_screen_action_schedule">Schedule</string>
+    <string name="agent_workflows_screen_meta_updated">Updated %1$s</string>
+
+    <!-- Create dialog -->
+    <string name="agent_workflows_screen_create_dialog_title">New manual recipe</string>
+    <string name="agent_workflows_screen_create_dialog_body">Only the name and the task goal are stored; no schedule is created and nothing runs in the background.</string>
+    <string name="agent_workflows_screen_label_recipe_name">Recipe name</string>
+    <string name="agent_workflows_screen_label_task_goal">Task goal</string>
+    <string name="agent_workflows_screen_action_cancel">Cancel</string>
+    <string name="agent_workflows_screen_busy_creating">Creating…</string>
+    <string name="agent_workflows_screen_action_create_confirm">Create</string>
+
+</resources>

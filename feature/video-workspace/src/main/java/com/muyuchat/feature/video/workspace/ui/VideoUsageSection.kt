@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +38,9 @@ import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaMotion
 import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.feature.video.workspace.R
 
 /**
  * Onboarding surfaces of the video page: a collapsed usage guide and a compact list of example
@@ -52,6 +56,22 @@ import com.muyuchat.core.designsystem.McaShape
 @Composable
 internal fun VideoUsageGuideCard(modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // The click action label and the merged semantics run outside composition, so every spoken
+    // string is resolved once here and the lambdas below only capture the finished values.
+    val guideTitle = stringResource(R.string.video_usage_section_guide_title)
+    val guideSummary = stringResource(
+        R.string.video_usage_section_guide_a11y_summary,
+        VideoUsageCopy.guideSteps.size,
+    )
+    val expandLabel = stringResource(R.string.video_usage_section_guide_expand_action)
+    val collapseLabel = stringResource(R.string.video_usage_section_guide_collapse_action)
+    val stateExpanded = stringResource(R.string.video_usage_section_state_expanded)
+    val stateCollapsed = stringResource(R.string.video_usage_section_state_collapsed)
+    val expandedHint = stringResource(R.string.video_usage_section_guide_expanded_hint)
+    val collapsedHint = stringResource(
+        R.string.video_usage_section_guide_collapsed_hint,
+        VideoUsageCopy.guideSteps.size,
+    )
     UsageCard(modifier = modifier.testTag("video.usage_guide")) {
         Column(Modifier.animateContentSize(McaMotion.sizeChangePx)) {
             Row(
@@ -59,29 +79,25 @@ internal fun VideoUsageGuideCard(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .clickable(
                         role = Role.Button,
-                        onClickLabel = if (expanded) "收起使用教程" else "展开使用教程",
+                        onClickLabel = if (expanded) collapseLabel else expandLabel,
                         onClick = { expanded = !expanded },
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("video.usage_guide_toggle")
                     .semantics {
-                        contentDescription = "使用教程，${VideoUsageCopy.guideSteps.size} 步"
-                        stateDescription = if (expanded) "已展开" else "已折叠"
+                        contentDescription = guideSummary
+                        stateDescription = if (expanded) stateExpanded else stateCollapsed
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "使用教程",
+                        guideTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (expanded) {
-                            "按顺序完成一次生成，随时可以收起"
-                        } else {
-                            "${VideoUsageCopy.guideSteps.size} 步完成第一个视频"
-                        },
+                        if (expanded) expandedHint else collapsedHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -124,6 +140,22 @@ internal fun VideoPromptExamplesCard(
     // and the model card until the user asks for examples. The header names the count, so the
     // content is discoverable without opening it first.
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Same reason as the guide card: the click action label and the merged semantics run outside
+    // composition, so each spoken string is resolved once here.
+    val examplesTitle = stringResource(R.string.video_usage_section_examples_title)
+    val examplesSummary = stringResource(
+        R.string.video_usage_section_examples_a11y_summary,
+        VideoUsageCopy.promptExamples.size,
+    )
+    val expandLabel = stringResource(R.string.video_usage_section_examples_expand_action)
+    val collapseLabel = stringResource(R.string.video_usage_section_examples_collapse_action)
+    val stateExpanded = stringResource(R.string.video_usage_section_state_expanded)
+    val stateCollapsed = stringResource(R.string.video_usage_section_state_collapsed)
+    val expandedHint = stringResource(R.string.video_usage_section_examples_expanded_hint)
+    val collapsedHint = stringResource(
+        R.string.video_usage_section_examples_collapsed_hint,
+        VideoUsageCopy.promptExamples.size,
+    )
     UsageCard(modifier = modifier.testTag("video.prompt_examples")) {
         Column(Modifier.animateContentSize(McaMotion.sizeChangePx)) {
             Row(
@@ -131,30 +163,25 @@ internal fun VideoPromptExamplesCard(
                     .fillMaxWidth()
                     .clickable(
                         role = Role.Button,
-                        onClickLabel = if (expanded) "收起示范提示词" else "展开示范提示词",
+                        onClickLabel = if (expanded) collapseLabel else expandLabel,
                         onClick = { expanded = !expanded },
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("video.prompt_examples_toggle")
                     .semantics {
-                        contentDescription =
-                            "示范提示词，${VideoUsageCopy.promptExamples.size} 条示例"
-                        stateDescription = if (expanded) "已展开" else "已折叠"
+                        contentDescription = examplesSummary
+                        stateDescription = if (expanded) stateExpanded else stateCollapsed
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "示范提示词",
+                        examplesTitle,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (expanded) {
-                            "点任意一条就填入提示词"
-                        } else {
-                            "${VideoUsageCopy.promptExamples.size} 条可直接填入的示例"
-                        },
+                        if (expanded) expandedHint else collapsedHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -205,7 +232,9 @@ private fun UsageCard(modifier: Modifier = Modifier, content: @Composable () -> 
         color = MaterialTheme.colorScheme.surface,
         shape = McaShape.CardAction,
         border = BorderStroke(McaHairline.Width, McaHairline.default()),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(McaShape.CardAction, McaSoftGlassTier.Regular, sampleBackdrop = false),
         content = content,
     )
 }
@@ -244,12 +273,18 @@ private fun PromptExampleRow(
     example: VideoUsageCopy.PromptExample,
     onUsePrompt: (String) -> Unit,
 ) {
+    // The click action label runs outside composition; the trailing label is plain text.
+    val fillLabel = stringResource(R.string.video_usage_section_fill)
+    val fillActionLabel = stringResource(
+        R.string.video_usage_section_fill_a11y,
+        example.title,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
                 role = Role.Button,
-                onClickLabel = "填入提示词 ${example.title}",
+                onClickLabel = fillActionLabel,
                 onClick = { onUsePrompt(example.prompt) },
             )
             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -272,7 +307,7 @@ private fun PromptExampleRow(
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            "填入",
+            fillLabel,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
         )

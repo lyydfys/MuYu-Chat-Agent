@@ -24,11 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.feature.chat.R
 
 // P9/S17：从 ChatChromeScreens.kt 等值移出的消息气泡/参数弹窗/助手块簇。
 // 原样逐字迁移，未做行为改动；入口原即 internal，双向扫描按协议处理。
@@ -45,7 +47,18 @@ internal fun AttachmentPreview(
     val isImageAttachment = remember(input) { hasImageAttachmentMarker(input) }
     val imageAttachmentCount = remember(input) { chatImageAttachmentMarkerCount(input) }
     val removeInteraction = remember { MutableInteractionSource() }
-    val statusColor = if (visionCapabilityReady) McaPrimaryBlue else MaterialTheme.colorScheme.error
+    // i18n：文案统一在 composable 顶层取，避免在 remember / 事件回调里调 stringResource；
+    // 带变量的句子用位置占位符，英文语序可以重排。资源见
+    // values/strings_chat_chat_attachment_preview.xml 与对应 values-en 文件。
+    val imageBadgeLabel = stringResource(R.string.chat_attachment_preview_image_badge)
+    val fileBadgeLabel = stringResource(R.string.chat_attachment_preview_file_badge)
+    val removeAttachmentLabel = stringResource(R.string.chat_attachment_preview_remove)
+    val imageMultiCountText = stringResource(
+        R.string.chat_attachment_preview_image_multi_count,
+        name,
+        imageAttachmentCount
+    )
+    val statusColor = if (visionCapabilityReady) mcaChatAccent() else MaterialTheme.colorScheme.error
     val containerColor = if (isImageAttachment) {
         if (visionCapabilityReady) McaInputIconSurface.copy(alpha = 0.92f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.44f)
     } else {
@@ -86,7 +99,7 @@ internal fun AttachmentPreview(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isImageAttachment) "识图" else "文件",
+                        text = if (isImageAttachment) imageBadgeLabel else fileBadgeLabel,
                         color = if (isImageAttachment) statusColor else MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold
@@ -97,7 +110,7 @@ internal fun AttachmentPreview(
             Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isImageAttachment && imageAttachmentCount > 1) {
-                            "$name · 共 $imageAttachmentCount 张图片"
+                            imageMultiCountText
                         } else {
                             name
                         },
@@ -127,9 +140,9 @@ internal fun AttachmentPreview(
                 }
             }
             McaIconButton(
-                contentDescription = "移除附件",
+                contentDescription = removeAttachmentLabel,
                 onClick = onRemove,
-                size = 30.dp,
+                size = 40.dp,
                 glyphSize = McaIconSize.Xs,
                 interactionSource = removeInteraction
             ) {

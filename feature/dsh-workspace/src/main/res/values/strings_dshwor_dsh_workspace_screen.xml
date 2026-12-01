@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWorkspaceScreen.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 DSH 工作区外壳的三个宿主态：启动中、启动/运行失败、以及 WebView 页面错误横幅。
+  DSH 官方设置、历史、审批、模型选择与插件页面由 WebView 原样渲染，不在本文件重复。
+
+  英文资源集在 values-en/strings_dshwor_dsh_workspace_screen.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - projection.title / projection.message / projection.primaryActionLabel 由
+    DshFailureProjection 投影层生成，属于投影层的字面量，本文件不重复。
+  - DshWebErrorClassifier.messageFor(kind) 由 web 宿主层的纯函数生成，不在本屏幕内，
+    本文件不重复。
+  - 运行期变量（失败代码、HTTP 状态码）以位置占位符传入，不在这里拼字符串。
+-->
+<resources>
+
+    <!-- 启动中 -->
+    <string name="dsh_workspace_screen_starting_title">正在启动 DSH</string>
+    <string name="dsh_workspace_screen_starting_hint">首次启动会准备官方 DSH 运行时，可能需要几秒。</string>
+
+    <!-- 返回按钮（启动中与失败态共用） -->
+    <string name="dsh_workspace_screen_back">返回</string>
+
+    <!-- 失败态 -->
+    <!-- %1$s 为失败代码 -->
+    <string name="dsh_workspace_screen_failure_code">错误代码：%1$s</string>
+    <string name="dsh_workspace_screen_open_maintenance_console">维护控制台</string>
+
+    <!-- 页面错误横幅 -->
+    <!-- %1$d 为 HTTP 状态码 -->
+    <string name="dsh_workspace_screen_page_http_error">官方页面返回 HTTP %1$d。</string>
+    <string name="dsh_workspace_screen_page_error_dismiss">关闭</string>
+    <string name="dsh_workspace_screen_page_error_reload">重新加载</string>
+
+</resources>

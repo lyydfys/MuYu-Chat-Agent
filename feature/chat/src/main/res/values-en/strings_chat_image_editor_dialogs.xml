@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image editor dialogs and failure page (values-en).
+
+  Names and count match values/strings_chat_image_editor_dialogs.xml one to one.
+  Covers two surfaces:
+  1. ImageEditorLoadFailure: the full-page failure state shown when the image
+     cannot be loaded (title plus back button). The body text is the runtime
+     message passed in by the caller and is not a literal here.
+  2. DiscardImageEditsDialog: the confirm dialog for discarding the current edit
+     (title, body, discard, keep editing).
+
+  None of these sentences contain variables, so there are no positional
+  placeholders and no Chinese-based branching is involved.
+-->
+<resources>
+
+    <!-- Image load failure page -->
+    <string name="image_editor_dialogs_load_failure_title">Unable to edit this image</string>
+    <string name="image_editor_dialogs_back">Back</string>
+
+    <!-- Discard edits confirmation dialog -->
+    <string name="image_editor_dialogs_discard_title">Discard these edits?</string>
+    <string name="image_editor_dialogs_discard_message">Unsaved crops and mask strokes will be lost.</string>
+    <string name="image_editor_dialogs_discard_confirm">Discard</string>
+    <string name="image_editor_dialogs_keep_editing">Keep editing</string>
+
+</resources>

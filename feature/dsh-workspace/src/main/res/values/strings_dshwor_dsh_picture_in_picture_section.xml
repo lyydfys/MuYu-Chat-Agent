@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshPictureInPictureSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 DSH 只读控制台「画中画」区块：区块标题、一行系统小窗状态（三种取值）、
+  「最近一次结果」行标签、进入按钮，以及进入成功后的提示。
+
+  英文资源集在 values-en/strings_dshwor_dsh_picture_in_picture_section.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案（引擎侧数据，不属于本文件）：DshPipPort.enterShrunken() 在画中画不可用时
+  返回的中文说明由 app 外壳生成，「最近一次结果」行直接渲染它，本文件不重复构造。
+-->
+<resources>
+
+    <!-- 区块标题 -->
+    <string name="dsh_picture_in_picture_section_title">画中画</string>
+
+    <!-- 系统小窗状态行 -->
+    <string name="dsh_picture_in_picture_section_row_system_window">系统小窗</string>
+    <string name="dsh_picture_in_picture_section_unavailable_no_port">当前版本没有接入画中画入口</string>
+    <string name="dsh_picture_in_picture_section_unavailable_unsupported">当前系统不支持画中画</string>
+    <string name="dsh_picture_in_picture_section_available_description">整页 DSH 缩成小窗继续运行，不需要悬浮窗权限</string>
+
+    <!-- 最近一次结果行 -->
+    <string name="dsh_picture_in_picture_section_row_last_result">最近一次结果</string>
+
+    <!-- 进入按钮与成功提示 -->
+    <string name="dsh_picture_in_picture_section_action_enter">进入画中画</string>
+    <string name="dsh_picture_in_picture_section_entered">已进入画中画</string>
+
+</resources>

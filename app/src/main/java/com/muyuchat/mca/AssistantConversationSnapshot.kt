@@ -37,7 +37,13 @@ data class AssistantConversationSnapshot(
     /** Earlier prompt versions explicitly applied to this same role and conversation. */
     val priorSystemPromptHashes: List<String> = emptyList(),
     /** Captured independently from later profile edits; absent legacy metadata remains unknown. */
-    val systemPromptProvenance: AssistantPromptProvenance = AssistantPromptProvenance.LEGACY_UNKNOWN
+    val systemPromptProvenance: AssistantPromptProvenance = AssistantPromptProvenance.LEGACY_UNKNOWN,
+    /**
+     * The card's post-history instruction text, when the imported card had one. It is the exact
+     * anchor between the example-dialogue section and the trailing instruction block, so world-book
+     * `after_examples` entries can be placed before it instead of at the very end of the card.
+     */
+    val postHistoryInstructions: String = ""
 ) {
     init {
         require(assistantId.isNotBlank()) { "Assistant snapshot requires an assistant id." }
@@ -63,6 +69,7 @@ data class AssistantConversationSnapshot(
         .put("capturedAt", capturedAt)
         .put("priorSystemPromptHashes", JSONArray(priorSystemPromptHashes))
         .put("systemPromptProvenance", systemPromptProvenance.name)
+        .put("postHistoryInstructions", postHistoryInstructions)
         .toString()
 
     companion object {
@@ -77,6 +84,16 @@ data class AssistantConversationSnapshot(
                 .trim()
                 .take(AssistantRecord.MAX_SYSTEM_PROMPT_CHARS)
                 .ifBlank { GenerationParams().systemPrompt }
+            val postHistory = assistant.characterCardJson
+                ?.let { raw ->
+                    runCatching {
+                        val data = JSONObject(raw).optJSONObject("data") ?: JSONObject(raw)
+                        data.optString("post_history_instructions")
+                    }.getOrNull()
+                }
+                .orEmpty()
+                .trim()
+                .take(MAX_POST_HISTORY_CHARS)
             return AssistantConversationSnapshot(
                 assistantId = assistant.id.trim().take(MAX_ASSISTANT_ID_CHARS)
                     .ifBlank { AssistantRecord.DEFAULT_ID },
@@ -86,7 +103,8 @@ data class AssistantConversationSnapshot(
                 webSearchEnabled = assistant.webSearchEnabled,
                 fileContextEnabled = assistant.fileContextEnabled,
                 capturedAt = capturedAt.coerceAtLeast(0L),
-                systemPromptProvenance = assistant.systemPromptProvenance
+                systemPromptProvenance = assistant.systemPromptProvenance,
+                postHistoryInstructions = postHistory
             )
         }
 
@@ -127,12 +145,16 @@ data class AssistantConversationSnapshot(
                     }.orEmpty(),
                     systemPromptProvenance = AssistantPromptProvenance.fromWireValue(
                         json.optString("systemPromptProvenance")
-                    )
+                    ),
+                    postHistoryInstructions = json.optString("postHistoryInstructions")
+                        .trim()
+                        .take(MAX_POST_HISTORY_CHARS)
                 )
             }.getOrNull()
         }
 
         private const val MAX_ASSISTANT_ID_CHARS = 128
+        private const val MAX_POST_HISTORY_CHARS = 16_384
         private const val MAX_ASSISTANT_NAME_CHARS = 96
     }
 }

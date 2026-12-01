@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  回答尾部「生成统计行」的文案资源（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/ChatGenerationMetricsUi.kt
+  （结构化字段 generationMetricsFields、用时分解 generationElapsedOf，composable 出口
+  GenerationMetricsRow 负责把字段解析成下面这些句子）。
+
+  英文集在 values-en/strings_chat_chat_generation_metrics_ui.xml，名字一一对应、条数相同、
+  占位符集合一致，两边必须同时增删。
+
+  判据与文案已经分开：Kotlin 侧只产出机器可读的 GenerationMetricField（枚举方向 + 数字 +
+  估算标记）和 GenerationElapsed（秒 / 分秒 / 时分秒 分解），不判断也不拼接任何界面文案；
+  这些条目只是它在 Compose 边缘的渲染结果，所以可以和界面一起翻译。
+
+  占位符约定：一律用位置占位符（%1$s、%1$d、%2$d、%3$d），由 stringResource(id, arg...) 按序
+  传入，不把 if 分支拼进模板。%1$s 收到的可能是「已格式化的数字」（Locale.US 分组，如 1,245）
+  或缺失占位符「—」，两者都由调用方格式化后传入，资源里不再判断。
+-->
+<resources>
+
+    <!-- 上行 / 下行 token 数：%1$s 是数字或缺失占位符「—」 -->
+    <string name="chat_generation_metrics_ui_prompt_tokens">上行 %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_prompt_tokens_estimated">上行 约 %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_completion_tokens">下行 %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_completion_tokens_estimated">下行 约 %1$s tokens</string>
+
+    <!-- 解码速率：%1$s 是保留一位小数的数字或缺失占位符「—」 -->
+    <string name="chat_generation_metrics_ui_speed">%1$s tok/s</string>
+    <string name="chat_generation_metrics_ui_speed_estimated">约 %1$s tok/s</string>
+
+    <!-- 用时：%1$s 是下面四种时长形态之一；估算标记是独立条目，不拼进模板 -->
+    <string name="chat_generation_metrics_ui_elapsed">用时 %1$s</string>
+    <string name="chat_generation_metrics_ui_elapsed_estimated">用时 %1$s（含估算）</string>
+
+    <!-- 时长分解：不足一秒 / 秒 / 分秒 / 时分秒 -->
+    <string name="chat_generation_metrics_ui_elapsed_under_one_second">不足1秒</string>
+    <string name="chat_generation_metrics_ui_elapsed_seconds">%1$d秒</string>
+    <string name="chat_generation_metrics_ui_elapsed_minutes_seconds">%1$d分%2$d秒</string>
+    <string name="chat_generation_metrics_ui_elapsed_hours_minutes_seconds">%1$d小时%2$d分%3$d秒</string>
+
+</resources>

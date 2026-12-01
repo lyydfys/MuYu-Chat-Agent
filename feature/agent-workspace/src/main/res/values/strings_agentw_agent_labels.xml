@@ -1,0 +1,345 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 工作区 -> 状态与工具生命周期标签（中文）。
+
+  这些文案过去硬编码在 AgentWorkspaceFormatting / AgentToolLifecycle 里，英文界面显示中文。
+  现在纯 Kotlin 层只产出 token，翻译发生在这里。
+-->
+<resources>
+    <!-- 工作区状态（AgentWorkspaceStatus） -->
+    <string name="agent_workspace_status_empty">还没有任务</string>
+    <string name="agent_workspace_status_loading">载入中</string>
+    <string name="agent_workspace_status_idle">待开始</string>
+    <string name="agent_workspace_status_queued">排队中</string>
+    <string name="agent_workspace_status_generating">生成中</string>
+    <string name="agent_workspace_status_waiting_resource">等待模型资源</string>
+    <string name="agent_workspace_status_waiting_approval">等待授权</string>
+    <string name="agent_workspace_status_waiting_user">等待回答</string>
+    <string name="agent_workspace_status_pausing">正在暂停</string>
+    <string name="agent_workspace_status_stopping">正在停止</string>
+    <string name="agent_workspace_status_paused">已暂停</string>
+    <string name="agent_workspace_status_denied">已拒绝</string>
+    <string name="agent_workspace_status_budget_limit">已到运行上限</string>
+    <string name="agent_workspace_status_protocol_unsupported">协议不支持</string>
+    <string name="agent_workspace_status_model_unloaded">模型未加载</string>
+    <string name="agent_workspace_status_no_model">没有可用模型</string>
+    <string name="agent_workspace_status_mcp_offline">MCP 已断线</string>
+    <string name="agent_workspace_status_skill_missing_tool">Skill 缺少工具</string>
+    <string name="agent_workspace_status_restored">中断已恢复</string>
+    <string name="agent_workspace_status_needs_review">需要人工确认</string>
+    <string name="agent_workspace_status_cancelled">已取消</string>
+    <string name="agent_workspace_status_failed">失败</string>
+    <string name="agent_workspace_status_succeeded">已完成</string>
+    <string name="agent_workspace_status_package_exporting">正在导出任务包</string>
+    <string name="agent_workspace_status_package_importing">正在导入任务包</string>
+    <string name="agent_workspace_status_package_deleting">正在删除任务</string>
+    <string name="agent_workspace_status_package_failed">任务包操作失败</string>
+
+    <!-- 工具生命周期状态（AgentToolLifecycleState） -->
+    <string name="agent_tool_state_proposed">已准备</string>
+    <string name="agent_tool_state_waiting_approval">等待授权</string>
+    <string name="agent_tool_state_approved">已授权</string>
+    <string name="agent_tool_state_running">运行中</string>
+    <string name="agent_tool_state_succeeded">成功</string>
+    <string name="agent_tool_state_failed">失败</string>
+    <string name="agent_tool_state_denied">已拒绝</string>
+    <string name="agent_tool_state_cancelled">已取消</string>
+    <string name="agent_tool_state_not_executed">未执行</string>
+    <string name="agent_tool_state_expired">已过期</string>
+    <string name="agent_tool_state_unknown">状态未知</string>
+
+    <!-- 相对时间 -->
+    <string name="agent_workspace_relative_just_now">刚刚</string>
+    <string name="agent_workspace_relative_minutes_ago">%1$d 分钟前</string>
+    <string name="agent_workspace_relative_hours_ago">%1$d 小时前</string>
+    <string name="agent_workspace_relative_days_ago">%1$d 天前</string>
+
+    <!-- 耗时 -->
+    <string name="agent_workspace_elapsed_seconds">%1$d 秒</string>
+    <string name="agent_workspace_elapsed_minutes_seconds">%1$d 分 %2$d 秒</string>
+    <string name="agent_workspace_elapsed_hours_minutes">%1$d 时 %2$d 分</string>
+
+    <!-- 重试建议 -->
+    <string name="agent_workspace_retry_never">不可重试</string>
+    <string name="agent_workspace_retry_after_user_action">处理后可重试</string>
+    <string name="agent_workspace_retry_safe">可安全重试</string>
+    <!-- 工具来源（AgentToolSourceKind）；带 %1$s 的用于有动态标识的情况 -->
+    <string name="agent_tool_source_builtin">内置工具</string>
+    <string name="agent_tool_source_skill">Skill</string>
+    <string name="agent_tool_source_skill_named">Skill · %1$s</string>
+    <string name="agent_tool_source_package">工具包</string>
+    <string name="agent_tool_source_package_named">工具包 · %1$s</string>
+    <string name="agent_tool_source_package_versioned">工具包 · %1$s @ %2$s</string>
+    <string name="agent_tool_source_mcp">MCP</string>
+    <string name="agent_tool_source_mcp_named">MCP · %1$s</string>
+    <string name="agent_tool_source_unknown">来源未知</string>
+    <!-- 运行标签（任务详情页）：由结构化数据拼装，语序交给翻译 -->
+    <string name="agent_run_label_ordinal">第 %1$d 次运行</string>
+    <string name="agent_run_label_model">模型 %1$d/%2$d</string>
+    <string name="agent_run_label_tools">工具 %1$d/%2$d</string>
+    <!-- 模型选型：分组标题、加载徽章、协议名、加载提示 -->
+    <string name="agent_model_local_section">本地模型</string>
+    <string name="agent_model_cloud_section">云端模型</string>
+    <string name="agent_model_badge_loaded">已加载</string>
+    <string name="agent_model_badge_unloaded">未加载</string>
+    <string name="agent_model_action_go_chat">去聊天页加载</string>
+    <string name="agent_model_action_load_directly">直接加载</string>
+    <string name="agent_model_reason_unloaded">该模型已安装但未加载，不能开始任务。</string>
+    <string name="agent_model_reason_offline">当前离线，所选模型需要联网。</string>
+    <string name="agent_model_reason_protocol_unsupported">该协议暂不支持 Agent</string>
+    <string name="agent_protocol_native">原生协议</string>
+    <string name="agent_protocol_prompted_v1">提示词协议 V1</string>
+    <string name="agent_protocol_none">不支持 Agent 协议</string>
+    <string name="agent_offline_available">离线可用</string>
+    <string name="agent_offline_required">需要联网</string>
+    <string name="agent_model_hint_unloaded">“%1$s”已安装但未加载，不能开始任务。请先去聊天页加载。</string>
+    <string name="agent_model_hint_unloaded_picker">“%1$s”已下载但未加载，不能开始任务。可直接加载，或去聊天页加载。</string>
+    <!-- 产物提交状态 -->
+    <string name="agent_artifact_commit_committed">已提交</string>
+    <string name="agent_artifact_commit_preparing">写入中</string>
+    <string name="agent_artifact_commit_failed">写入失败</string>
+    <string name="agent_artifact_commit_unknown">状态未知</string>
+    <!-- 归档任务 -->
+    <string name="agent_task_archived_label">已归档/不可运行</string>
+    <string name="agent_task_archived_detail">已导入的归档任务；只读，不可运行。可导出任务包或删除任务。</string>
+    <!-- 任务状态说明（statusDetail 的码版本） -->
+    <string name="agent_status_detail_waiting_resource">模型资源正被其他任务使用；最多等待 2 分钟。</string>
+    <string name="agent_status_detail_waiting_approval">有工具调用等待你的授权；授权 5 分钟内有效。</string>
+    <string name="agent_status_detail_waiting_user">模型需要你的回答后才能继续。</string>
+    <string name="agent_status_detail_stopping">正在停止执行并确认模型资源已释放。</string>
+    <string name="agent_status_detail_pausing">正在暂停当前执行。</string>
+    <string name="agent_status_detail_paused_binding_changed">运行绑定已变化；继续会在同一任务中新建一次运行。</string>
+    <string name="agent_status_detail_paused_no_foreground_service">应用当前不允许后台保活，任务已暂停。</string>
+    <string name="agent_status_detail_paused_resource_timeout">等待模型资源超时，任务已暂停。</string>
+    <string name="agent_status_detail_paused_generic">任务已暂停，可继续。</string>
+    <string name="agent_status_detail_denied_approval_expired">授权已过期（5 分钟有效），可继续后重新审批。</string>
+    <string name="agent_status_detail_denied_approval_stale">审批范围已变化，旧授权已失效。</string>
+    <string name="agent_status_detail_denied_loop">连续拒绝工具调用，任务已暂停。</string>
+    <string name="agent_status_detail_denied_tool">该工具调用已被拒绝。</string>
+    <string name="agent_status_detail_denied_approval_gone">授权已过期。</string>
+    <string name="agent_status_detail_denied_generic">工具调用被拒绝。</string>
+    <string name="agent_status_detail_budget_context_limit">上下文接近模型上限；继续时可调整目标或输入。</string>
+    <string name="agent_status_detail_budget_protocol_repair">模型连续输出非法协议（JSON），重试预算已用尽；请更换模型或重试。</string>
+    <string name="agent_status_detail_budget_spent">本次运行预算已用尽：模型 %1$d/%2$d 次，工具 %3$d/%4$d 次。</string>
+    <string name="agent_status_detail_protocol_unsupported">当前模型无法按 Agent 协议返回合法控制指令，任务已暂停。</string>
+    <string name="agent_status_detail_mcp_offline">MCP 服务器连接已断开；本次工具调用没有执行。</string>
+    <string name="agent_status_detail_skill_missing_tool">所选 Skill 声明的工具当前不可用。</string>
+    <string name="agent_status_detail_restored">上次运行因进程中断而停止；已保留记录，不会自动继续。</string>
+    <string name="agent_status_detail_needs_review">有工具副作用无法确认；继续前需要人工核对产物与工作区。</string>
+    <string name="agent_status_detail_cancelled">任务已取消；已经提交的产物仍然保留。</string>
+    <string name="agent_status_detail_failed">运行失败；可查看执行活动中的错误摘要后继续。</string>
+    <string name="agent_status_detail_idle">任务已创建但尚未开始。</string>
+    <!-- 记忆管理：错误横幅（按 code 翻译，message 仅兜底） -->
+    <string name="agent_memory_error_admin_failed">记忆空间列表暂时无法载入，请稍后重试。</string>
+    <string name="agent_memory_error_items_failed">记忆条目暂时无法载入，请稍后重试。</string>
+    <string name="agent_memory_error_candidates_failed">待审核候选暂时无法载入，请稍后重试。</string>
+    <string name="agent_memory_error_action_failed">记忆操作失败，请稍后重试。</string>
+    <string name="agent_memory_error_read_failed">记忆全文读取失败，请稍后重试。</string>
+    <string name="agent_memory_error_space_not_selected">请先选择一个记忆空间。</string>
+    <string name="agent_memory_error_read_deleted_entry">已删除的条目不支持编辑；请先恢复。</string>
+    <string name="agent_memory_error_full_text_unavailable">记忆全文读取尚未接入，暂时无法编辑条目。</string>
+    <!-- 记忆管理：通知（按码翻译，fallback 仅兜底） -->
+    <string name="agent_memory_notice_entry_deleted">已删除该条目；开启「显示已删除」后可恢复。</string>
+    <string name="agent_memory_notice_entry_restored">已恢复该条目。</string>
+    <string name="agent_memory_notice_entry_saved">已保存条目改动。</string>
+    <string name="agent_memory_notice_candidates_generated">已生成 %1$d 条待审核候选；接受后才会写入。</string>
+    <string name="agent_memory_notice_candidates_truncated">候选较多，仅显示前 %1$d 条；接受后才会写入。</string>
+    <string name="agent_memory_notice_candidates_dismissed">已忽略 %1$d 条候选。</string>
+    <string name="agent_memory_notice_candidates_applied">已接受 %1$d 条候选</string>
+    <string name="agent_memory_notice_candidates_applied_more_already">；%1$d 条已存在</string>
+    <string name="agent_memory_notice_candidates_applied_more_rejected">；%1$d 条被拒绝</string>
+    <!-- 记忆：检索模式降级原因 -->
+    <string name="agent_memory_reason_unspecified">未说明</string>
+    <string name="agent_memory_reason_not_configured">未配置本地向量</string>
+    <string name="agent_memory_reason_disabled_by_policy">已按设置关闭</string>
+    <string name="agent_memory_reason_index_unavailable">向量索引不可用</string>
+    <string name="agent_memory_reason_embedding_failed">本地向量生成失败</string>
+    <string name="agent_memory_reason_fingerprint_mismatch">向量指纹不匹配</string>
+    <string name="agent_memory_reason_dimension_mismatch">向量维度不匹配</string>
+    <!-- 记忆：条目来源 -->
+    <string name="agent_memory_source_auto_extraction">自动提取</string>
+    <string name="agent_memory_source_file_import">文件导入</string>
+    <string name="agent_memory_source_user_text">手动记录</string>
+    <!-- 记忆：候选置信度 -->
+    <string name="agent_memory_confidence_low">低</string>
+    <string name="agent_memory_confidence_medium">中</string>
+    <string name="agent_memory_confidence_high">高</string>
+    <!-- 记忆：数量 -->
+    <string name="agent_memory_items_count">%1$d 条记忆</string>
+    <!-- Skill / MCP 管理：错误横幅（按 code 翻译） -->
+    <string name="agent_admin_error_skill_status_update">Skill 状态未能更新，请稍后重试。</string>
+    <string name="agent_admin_error_skill_uninstall">Skill 未能卸载，请稍后重试。</string>
+    <string name="agent_admin_error_skill_import">Skill 未能导入，请检查包内容后重试。</string>
+    <string name="agent_admin_error_skill_unavailable">Skills 管理尚未接入。</string>
+    <string name="agent_admin_error_skill_unknown_result">Skills 操作返回了无法识别的结果，请稍后重试。</string>
+    <string name="agent_admin_error_skill_list_failed">Skills 列表暂时无法载入，请稍后重试。</string>
+    <string name="agent_admin_error_mcp_add">MCP 服务器未能添加，请检查配置后重试。</string>
+    <string name="agent_admin_error_mcp_status_update">MCP 服务器状态未能更新，请稍后重试。</string>
+    <string name="agent_admin_error_mcp_network_grant">MCP 网络许可未能更新，请稍后重试。</string>
+    <string name="agent_admin_error_mcp_remove">MCP 服务器未能移除，请稍后重试。</string>
+    <string name="agent_admin_error_mcp_unavailable">MCP 管理尚未接入。</string>
+    <string name="agent_admin_error_mcp_unknown_result">MCP 管理返回了无法识别的结果，请稍后重试。</string>
+    <string name="agent_admin_error_mcp_list_failed">MCP 服务器列表暂时无法载入，请稍后重试。</string>
+    <!-- Skill / MCP 通知（按码翻译；%1$s 为名称或数字） -->
+    <string name="agent_admin_notice_import_cancelled">已取消导入</string>
+    <string name="agent_admin_notice_limit_reached">最多同时启用 %1$s 个 Skill，请先停用其他 Skill。</string>
+    <string name="agent_admin_notice_skill_enabled">已启用 %1$s</string>
+    <string name="agent_admin_notice_skill_disabled">已停用 %1$s；待审批已失效，运行中任务保留其快照。</string>
+    <string name="agent_admin_notice_skill_uninstalled">已卸载 %1$s；运行中的任务会保留其 Skill 快照。</string>
+    <string name="agent_admin_notice_skill_imported">已导入 Skill：%1$s</string>
+    <string name="agent_admin_notice_skill_updated">已更新 Skill：%1$s</string>
+    <string name="agent_admin_notice_server_added">已添加 MCP 服务器：%1$s</string>
+    <string name="agent_admin_notice_server_updated">已更新 MCP 服务器：%1$s</string>
+    <string name="agent_admin_notice_server_enabled">已启用 %1$s</string>
+    <string name="agent_admin_notice_server_disabled">已停用 %1$s；运行中的任务保留其工具快照。</string>
+    <string name="agent_admin_notice_server_removed">已移除 %1$s；运行中的任务保留其工具快照。</string>
+    <string name="agent_admin_notice_network_allowed">已允许 %1$s 参与 Agent 联网任务：已记录 server 级出站授权（精确 origin、仅 PRIVATE 数据）；仍需任务联网策略与逐次审批。</string>
+    <string name="agent_admin_notice_network_denied">已关闭 %1$s 的 Agent 网络许可并撤销其出站授权。</string>
+    <!-- 工作流：运行状态与触发源 -->
+    <string name="agent_workflow_run_status_started">运行中</string>
+    <string name="agent_workflow_run_status_completed">已完成</string>
+    <string name="agent_workflow_run_status_failed">失败</string>
+    <string name="agent_workflow_run_status_rejected">已拒绝</string>
+    <string name="agent_workflow_receipt_status_paused">等待审批</string>
+    <string name="agent_workflow_trigger_manual">手动</string>
+    <string name="agent_workflow_trigger_schedule">定时</string>
+    <string name="agent_workflow_trigger_intent">外部调用</string>
+    <string name="agent_workflow_notice_replay">重复提交已复用上次运行结果。</string>
+    <!-- 工作流定时计划：本地校验文案 -->
+    <string name="agent_workflow_schedule_error_missing_timezone">缺少时区，无法保存定时计划。</string>
+    <string name="agent_workflow_schedule_error_interval_not_integer">间隔必须是整数分钟。</string>
+    <string name="agent_workflow_schedule_error_interval_range">间隔需在 %1$d–%2$d 分钟之间。</string>
+    <string name="agent_workflow_schedule_error_time_format">时间需为 24 小时制 HH:mm。</string>
+    <string name="agent_workflow_schedule_error_no_weekday">请至少选择一天。</string>
+    <string name="agent_workflow_schedule_unavailable">定时计划尚未接入。</string>
+    <!-- 工作流定时计划：一行摘要（计划 · 时区 · 状态） -->
+    <string name="agent_workflow_schedule_plan_interval">每 %1$d 分钟</string>
+    <string name="agent_workflow_schedule_plan_daily">每天 %1$s</string>
+    <string name="agent_workflow_schedule_plan_weekly">每周 %1$s %2$s</string>
+    <string name="agent_workflow_schedule_state_enabled">已启用</string>
+    <string name="agent_workflow_schedule_state_disabled">已停用</string>
+    <string name="agent_workflow_schedule_summary">%1$s · %2$s · %3$s</string>
+    <!-- 星期（单个字，用于"每周 一、三、五"这种紧凑列表） -->
+    <string name="agent_workflow_weekday_mon">一</string>
+    <string name="agent_workflow_weekday_tue">二</string>
+    <string name="agent_workflow_weekday_wed">三</string>
+    <string name="agent_workflow_weekday_thu">四</string>
+    <string name="agent_workflow_weekday_fri">五</string>
+    <string name="agent_workflow_weekday_sat">六</string>
+    <string name="agent_workflow_weekday_sun">日</string>
+    <string name="agent_workflow_weekday_separator">、</string>
+    <!-- 工具包：计数、状态标签 -->
+    <string name="agent_tool_pkg_count">%1$d 个可执行包</string>
+    <string name="agent_tool_pkg_status_revoked">已撤销</string>
+    <string name="agent_tool_pkg_status_unverified">校验失败</string>
+    <string name="agent_tool_pkg_status_enabled">已开启</string>
+    <string name="agent_tool_pkg_status_disabled">已停用</string>
+    <string name="agent_tool_pkg_verification_prefix">校验问题：%1$s</string>
+    <!-- 工具包：确认对话框（按 action） -->
+    <string name="agent_tool_pkg_confirm_enable_title">启用工具包？</string>
+    <string name="agent_tool_pkg_confirm_enable_body">启用后，该工具包的工具可在下一次运行中使用；需要写权限的宿主操作仍会逐次询问，声明写能力的包会被拒绝启用。</string>
+    <string name="agent_tool_pkg_confirm_enable_confirm">启用</string>
+    <string name="agent_tool_pkg_confirm_disable_title">停用工具包？</string>
+    <string name="agent_tool_pkg_confirm_disable_body">停用后下一次运行不再提供该包工具；已安装内容会保留，可随时再次启用。</string>
+    <string name="agent_tool_pkg_confirm_disable_confirm">停用</string>
+    <string name="agent_tool_pkg_confirm_rollback_title">回滚到上一版本？</string>
+    <string name="agent_tool_pkg_confirm_rollback_body">当前版本会保留为新的回滚目标；正在运行的运行仍使用其启动时冻结的工具快照。</string>
+    <string name="agent_tool_pkg_confirm_rollback_confirm">回滚</string>
+    <string name="agent_tool_pkg_confirm_revoke_title">撤销工具包？</string>
+    <string name="agent_tool_pkg_confirm_revoke_body">撤销会立即停用该包并阻止再次启用，直到手动解除撤销；本地内容不会删除。</string>
+    <string name="agent_tool_pkg_confirm_revoke_confirm">撤销</string>
+    <string name="agent_tool_pkg_confirm_uninstall_title">卸载工具包？</string>
+    <string name="agent_tool_pkg_confirm_uninstall_body">卸载会先停用再删除该包的本地记录与内容（可重新安装）。此操作不会回滚已发生的工具副作用。</string>
+    <string name="agent_tool_pkg_confirm_uninstall_confirm">卸载</string>
+    <!-- 轨迹详情：截断提示 -->
+    <string name="agent_timeline_detail_truncated">…（内容已截断）</string>
+    <string name="agent_timeline_args_omitted">参数已省略（不展示原始参数）</string>
+    <string name="agent_timeline_summary_unparsable">摘要不可解析（原始内容未展示）</string>
+    <string name="agent_timeline_more_activities">…（还有 %1$d 条活动未展开）</string>
+    <string name="agent_final_answer_truncated">…（内容已截断）</string>
+    <!-- 审批状态（注意：PENDING+已过期 显示为 expired） -->
+    <string name="agent_approval_status_pending">待授权</string>
+    <string name="agent_approval_status_approved">已允许</string>
+    <string name="agent_approval_status_denied">已拒绝</string>
+    <string name="agent_approval_status_expired">已过期</string>
+    <string name="agent_approval_status_consumed">已使用</string>
+    <string name="agent_approval_status_invalidated">已失效</string>
+    <!-- MCP 添加表单校验 -->
+    <string name="agent_mcp_form_name_required">请输入服务器名称。</string>
+    <string name="agent_mcp_form_name_too_long">名称不能超过 %1$d 个字符。</string>
+    <string name="agent_mcp_form_name_control_chars">名称只能是一行，不能包含控制字符。</string>
+    <string name="agent_mcp_form_endpoint_required">请输入 MCP 端点地址。</string>
+    <string name="agent_mcp_form_endpoint_too_long">端点地址不能超过 %1$d 个字符。</string>
+    <string name="agent_mcp_form_endpoint_control_chars">端点地址不能包含控制字符。</string>
+    <string name="agent_mcp_form_endpoint_scheme">端点必须以 https:// 开头（本地服务器可使用 http://）。</string>
+    <string name="agent_mcp_form_endpoint_requires_https">远程服务器必须使用 HTTPS 地址。</string>
+    <!-- 模型选择：需要联网但当前离线 -->
+    <string name="agent_model_offline_conflict">需要联网 · 当前离线</string>
+    <!-- 任务包操作通知 -->
+    <string name="agent_pkg_notice_task_not_found">找不到要导出的任务。</string>
+    <string name="agent_pkg_notice_export_cancelled">已取消导出</string>
+    <string name="agent_pkg_notice_import_cancelled">已取消导入</string>
+    <string name="agent_pkg_notice_delete_not_found">找不到要删除的任务。</string>
+    <string name="agent_pkg_notice_saved">任务包已保存到下载目录</string>
+    <string name="agent_pkg_notice_deleted">任务已删除</string>
+    <!-- 工作区页面级通知（含任务包操作） -->
+    <string name="agent_ws_notice_goal_required">先写下要完成的目标</string>
+    <string name="agent_ws_notice_no_model">没有可用模型；请先在模型管理中下载或导入模型</string>
+    <string name="agent_ws_notice_protocol_unsupported">当前模型不支持 Agent 工具协议</string>
+    <string name="agent_ws_notice_model_unloaded">当前模型尚未加载；请先去聊天页加载模型</string>
+    <string name="agent_ws_notice_offline_needs_network">当前为离线模式，所选模型需要联网</string>
+    <string name="agent_ws_notice_answer_required">请选择或输入回答</string>
+    <string name="agent_ws_notice_export_saved">任务包已导出</string>
+    <string name="agent_ws_notice_export_cancelled">已取消导出</string>
+    <string name="agent_ws_notice_import_done">任务包已导入（已归档）</string>
+    <string name="agent_ws_notice_import_done_titled">任务包已导入：%1$s（已归档）</string>
+    <!-- Agent 配置面的分组标签 -->
+    <string name="agent_settings_tab_mcp">MCP</string>
+    <string name="agent_settings_tab_skills">技能</string>
+    <string name="agent_settings_tab_tool_packages">工具包</string>
+    <string name="agent_settings_tab_memory">记忆</string>
+    <string name="agent_settings_tab_workflows">工作流</string>
+    <!-- 工具包/运行统计的计数 -->
+    <string name="agent_tool_pkg_resource_count">%1$d 个资源</string>
+    <string name="agent_tool_pkg_no_tunable">无可调参数</string>
+    <string name="agent_tool_pkg_zero_tools">0 个工具</string>
+    <string name="agent_run_stats_rounds">%1$d 轮</string>
+    <string name="agent_run_stats_steps">%1$d 步</string>
+    <string name="agent_run_stats_cache_hit">缓存命中 %1$d%%</string>
+    <!-- 计数文案：中文无复数变化，只需 other 一支 -->
+    <plurals name="agent_run_stats_rounds_p">
+        <item quantity="other">%1$d 轮</item>
+    </plurals>
+    <plurals name="agent_run_stats_steps_p">
+        <item quantity="other">%1$d 步</item>
+    </plurals>
+    <plurals name="agent_memory_items_count_p">
+        <item quantity="other">%1$d 条记忆</item>
+    </plurals>
+    <plurals name="agent_tool_pkg_count_p">
+        <item quantity="other">%1$d 个可执行包</item>
+    </plurals>
+    <plurals name="agent_tool_pkg_resource_count_p">
+        <item quantity="other">%1$d 个资源</item>
+    </plurals>
+    <string name="agent_workspace_relative_unknown">时间未知</string>
+</resources>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatImagesWorkspaceOverlay.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖图片工作台覆盖层的两处界面：离线翻译状态的兜底值、图片读取权限提示，
+  以及 UltraFix 精修确认弹窗的标题、两句说明和确认/取消按钮。英文集在
+  values-en/strings_chat_chat_images_workspace_overlay.xml，名字与条数一一对应。
+
+  这些句子都经 notify(...) 或弹窗正文显示。权限提示在 OpenDocument 回调里弹出，
+  该回调不是 composable 作用域，所以主文件在 composable 顶层先把它解析成普通 String；
+  离线翻译状态的默认值在参数列表里，同样无法在默认值中解析资源，主文件因此改成
+  可空默认并在 composable 顶层用 stringResource 兜底。两句带变量的说明保留位置占位符
+  %1$d / %2$d，在弹窗的 @Composable 内容 lambda 里用 stringResource 传参。
+
+  UltraFix 是产品名，两种语言写法相同，仍各保留一条。
+-->
+<resources>
+
+    <!-- 离线翻译状态兜底值与图片读取权限提示 -->
+    <string name="chat_images_workspace_overlay_offline_translation_status_missing">未安装</string>
+    <string name="chat_images_workspace_overlay_image_read_permission_denied">无法保留该图片的读取权限，请重新选择。</string>
+
+    <!-- UltraFix 精修确认弹窗 -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_title">开始 UltraFix 精修？</string>
+    <!-- %1$d 是分块宽度，%2$d 是分块高度。 -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_tile_summary">将以 %1$d×%2$d 分块处理整张图片，通常明显慢于普通生成并会增加设备发热。</string>
+    <!-- %1$d 是去噪步数，%2$d 是总步数。 -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_step_ratio">当前去噪步数 %1$d / 总步数 %2$d。建议该比例不超过 0.5。</string>
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_action">开始精修</string>
+    <string name="chat_images_workspace_overlay_cancel">取消</string>
+
+</resources>

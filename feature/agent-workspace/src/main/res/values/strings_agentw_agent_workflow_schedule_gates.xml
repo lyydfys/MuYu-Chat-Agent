@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  定时计划的条件门控与「下次三次」预览文案（简体中文，默认资源集）。
+
+  为什么单独一个文件：本切片新加的门控开关与预览行是独立能力，放在单独资源文件里
+  便于整片回退（删除本文件与两处 UI 引用即可，不影响既有定时弹窗文案）。
+  英文集在 values-en/strings_agentw_agent_workflow_schedule_gates.xml，
+  key 与声明顺序必须一一对应，两边同时增删。
+
+  未抽取、仍留在代码里的文案：
+  - 计划摘要（scheduleSummaryLabel）、星期简称（weekdayLabel）来自
+    AgentWorkflowScheduleContracts.kt 的非 composable 纯函数；
+  - 宿主返回的错误 message、notice、lastDeliveredLabel、nextOccurrenceLabels 都是
+    宿主投影的数据，不是本对话框的静态文案。
+-->
+<resources>
+
+    <!-- 门控区 -->
+    <string name="agent_workflow_schedule_gates_section">条件门控</string>
+    <string name="agent_workflow_schedule_gates_threshold_label">变化量阈值</string>
+    <string name="agent_workflow_schedule_gates_threshold_hint">留空表示不启用；观测值变化量需达到该值才触发。</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_label">每天最多一次</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_hint">同一自然日内只真正触发一次，其余时段跳过。</string>
+    <string name="agent_workflow_schedule_gates_threshold_invalid">阈值需为大于 0 的数字。</string>
+
+    <!-- 可访问性描述：开关本身没有可见文字标签，读屏必须说清它做什么 -->
+    <string name="agent_workflow_schedule_gates_threshold_cd">变化量阈值输入框</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_cd">每天最多触发一次</string>
+
+    <!-- 下次三次预览 -->
+    <string name="agent_workflow_schedule_preview_title">下次三次（按已保存计划）</string>
+    <string name="agent_workflow_schedule_preview_empty">暂无预览：宿主尚未返回到期时间。</string>
+    <string name="agent_workflow_schedule_preview_note">仅表示计划到期时间；阈值门控可能跳过某些时段。</string>
+
+</resources>

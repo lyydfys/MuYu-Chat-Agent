@@ -43,7 +43,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -253,15 +253,17 @@ import com.muyuchat.core.engine.isAsciiTriggerWordCharacter
 @Composable
 internal fun AssistantAvatar(name: String, avatar: String, selected: Boolean) {
     val label = avatar.trim().ifBlank { name.trim() }.firstOrNull()?.toString() ?: "M"
+    val accent = mcaChatAccent()
+    val onAccent = mcaChatOnAccent()
     Surface(
         modifier = Modifier.size(42.dp),
-        color = if (selected) McaPrimaryBlue else MaterialTheme.colorScheme.surfaceVariant,
+        color = if (selected) accent else MaterialTheme.colorScheme.surfaceVariant,
         shape = CircleShape
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 label,
-                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -270,7 +272,7 @@ internal fun AssistantAvatar(name: String, avatar: String, selected: Boolean) {
 
 @Composable
 internal fun AssistantCapabilityChip(label: String, enabled: Boolean) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     Surface(
         color = when {
             enabled && darkTheme -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)

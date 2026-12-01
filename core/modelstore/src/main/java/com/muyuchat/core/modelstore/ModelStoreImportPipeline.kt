@@ -24,8 +24,21 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
             val sources = validUris.mapIndexed { index, uri ->
                 modelImportSource(uri, queryDisplayName(uri)?.takeIf(String::isNotBlank) ?: "component-$index")
             }
-            val kind = if (sources.size == 1) sources.single().open().use { input ->
-                classifyModelImport(sources.single().path, input.readPrefix(IMPORT_MAGIC_BYTES))
+            val kind = if (sources.size == 1) {
+                sources.single().open().use { input ->
+                    val initial = classifyModelImport(
+                        sources.single().path,
+                        input.readPrefix(IMPORT_MAGIC_BYTES)
+                    )
+                    if (initial == ModelImportKind.MNN_ZIP) {
+                        // A ZIP is either an MNN package or a QAIRT/Genie package; the entry names
+                        // decide it, because both share the same archive magic.
+                        val entries = sources.single().open().use { stream -> zipEntryNames(stream) }
+                        if (isQairtBundleLayout(entries)) ModelImportKind.QAIRT_ZIP else initial
+                    } else {
+                        initial
+                    }
+                }
             } else ModelImportKind.MNN_COMPONENT
             if (sources.size == 1 && kind == ModelImportKind.MNN_COMPONENT) {
                 error("MNN 需要完整模型目录、ZIP 或全部组件；单个 .mnn 文件不能运行。请选择文件夹导入。")
@@ -85,7 +98,14 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
         require(sources.isNotEmpty()) { "所选模型文件夹为空。" }
         val directoryName = displayNameOverride ?: queryDisplayName(
             DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri)))
-        importPreparedSources(sources.sortedBy { it.path }, "tree:$treeUri", ModelImportKind.MNN_COMPONENT,
+        // A picked folder may be a QAIRT/Genie package; the component names decide the runtime
+        // before the MNN preflight ever runs, so a Genie bundle is not rejected as "missing llm.mnn".
+        val kind = if (isQairtBundleLayout(sources.map { it.path })) {
+            ModelImportKind.QAIRT_BUNDLE
+        } else {
+            ModelImportKind.MNN_COMPONENT
+        }
+        importPreparedSources(sources.sortedBy { it.path }, "tree:$treeUri", kind,
             directoryName, options, onProgress, checkCancelled)
     }
 
@@ -108,6 +128,8 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
                 when (kind) {
                     ModelImportKind.GGUF -> uniqueTarget(normalizedGgufImportName(sourceFileName))
                     ModelImportKind.LITERT_LM -> uniqueTarget(normalizedLiteRtLmImportName(sourceFileName))
+                    ModelImportKind.QAIRT_BUNDLE, ModelImportKind.QAIRT_ZIP ->
+                        uniqueBundleTarget(stripKnownExtension(name, ".zip").ifBlank { "qairt-bundle" })
                     else -> uniqueBundleTarget(stripKnownExtension(name, ".zip").ifBlank { "mnn-bundle" })
                 }
             }, onProgress, checkCancelled)
@@ -139,6 +161,25 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
                     val compatibility = validateLiteRtLmLoadPreflight(file, file.length())
                     require(compatibility.canLoad) { compatibility.message }
                     transaction.commit(file)
+                }
+                ModelImportKind.QAIRT_ZIP, ModelImportKind.QAIRT_BUNDLE -> {
+                    // A Genie package is a *directory* of context shards plus its configs; ZIP and
+                    // folder pickers converge here so one registration path owns both.
+                    val packageRoot = if (kind == ModelImportKind.QAIRT_ZIP) {
+                        val extracted = File(transaction.contentRoot, ".qairt-extracted")
+                        if (extracted.exists()) extracted.deleteRecursively()
+                        staged.single().inputStream().use { input ->
+                            QairtZipImportSupport.extract(input, extracted, onProgress, checkCancelled)
+                        }
+                    } else {
+                        resolveQairtPackageRoot(transaction.contentRoot)
+                    }
+                    // Genie repacks often ship only genie_config.json; derive the inventory the
+                    // readiness analyzer expects from the shards that are actually present.
+                    ensureQairtMetadata(packageRoot)
+                    val readiness = QairtBundleReadinessAnalyzer.analyze(packageRoot)
+                    require(readiness.canLoad) { readiness.diagnosticSummary() }
+                    transaction.commit(packageRoot)
                 }
                 ModelImportKind.MNN_ZIP -> {
                     val extracted = File(transaction.contentRoot, ".mnn-extracted")
@@ -181,6 +222,18 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
                         checkCancelled()
                         upsert(it)
                     }
+            }
+            ModelImportKind.QAIRT_BUNDLE, ModelImportKind.QAIRT_ZIP -> registerDownloadedQairtBundle(
+                displayName = displayNameOverride?.takeIf(String::isNotBlank)
+                    ?: stripKnownExtension(destination.name, ".zip"),
+                bundleDir = destination,
+                repoId = null,
+                revision = null,
+                source = ModelSource.LOCAL,
+                quant = "w4a16 QAIRT"
+            ).let { model ->
+                checkCancelled()
+                model
             }
             else -> registerDownloadedMnnBundle(
                 displayNameOverride ?: inferMnnDisplayName(destination.name), destination, null, null,

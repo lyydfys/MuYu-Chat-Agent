@@ -1,0 +1,8 @@
+// Temporary init script: redirect :feature:chat build output to a private directory so this
+// verification build does not contend with parallel shards for the shared intermediates
+// (R.jar is held open by another Gradle daemon, so generateDebugRFile cannot delete it).
+gradle.beforeProject { p ->
+    if (p.path == ':feature:chat') {
+        p.layout.buildDirectory.set(new File('E:/MAC/i18n-shard-build/chat'))
+    }
+}

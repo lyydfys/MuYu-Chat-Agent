@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendationFilterSheet.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖推荐页控制行（全部 / 筛选 / 排序 / 视图切换）与右侧筛选排序面板（面板标题、
+  页签、三个 facet 标题与“不限”芯片、资源档提示、重置按钮、排序项说明）。
+  英文集在 values-en/strings_modelh_recommendation_filter_sheet.xml，名字一一对应，
+  两边必须同时增删。带变量的句子统一用位置占位符（%1$s / %1$d）。
+
+  由代码拼接、不进资源的排版分隔符：「 · 」以及筛选计数前的「· 」（见控制行）。
+
+  未搬走的文案（都定义在本模块的其他文件里，不属于本文件的写集）：
+  - 排序项、任务、运行路线的条目名（query.sort.label、RecommendationTask.label、
+    RecommendationBackend.label）：数据/枚举标签来自对应模型文件。
+  - 资源档标签 recommendationRamTierLabel()、视图模式芯片 recommendationViewModeChipLabel()、
+    结果数量 recommendationResultCountLabel()：都在 RecommendationQuery.kt，仍是纯函数里的
+    中文拼接，由那个文件自己的抽取范围处理。
+  - 三个排序说明在本文件已抽取为 recommendation_filter_sheet_sort_hint_*，调用处
+    recommendationSortHint() 改为 @Composable 以便读取资源。
+-->
+<resources>
+
+    <!-- 控制行：全部 -->
+    <string name="recommendation_filter_sheet_show_all">全部</string>
+    <string name="recommendation_filter_sheet_show_all_description">全部：清除筛选、恢复推荐顺序和详细视图</string>
+
+    <!-- 控制行：筛选与排序 -->
+    <string name="recommendation_filter_sheet_filter">筛选</string>
+    <string name="recommendation_filter_sheet_filter_active_description">筛选，已应用 %1$d 个条件</string>
+    <string name="recommendation_filter_sheet_sort">排序</string>
+    <string name="recommendation_filter_sheet_sort_current_description">排序，当前为%1$s</string>
+
+    <!-- 控制行：视图模式切换 -->
+    <string name="recommendation_filter_sheet_view_detail_description">详细视图，点击切换为紧凑视图</string>
+    <string name="recommendation_filter_sheet_view_compact_description">紧凑视图，点击切换为详细视图</string>
+
+    <!-- 面板外壳 -->
+    <string name="recommendation_filter_sheet_panel_title">筛选与排序</string>
+    <string name="recommendation_filter_sheet_close_panel">关闭筛选与排序</string>
+    <string name="recommendation_filter_sheet_reset">重置</string>
+
+    <!-- 筛选页签的 facet -->
+    <string name="recommendation_filter_sheet_facet_task">任务</string>
+    <string name="recommendation_filter_sheet_facet_backend">运行路线</string>
+    <string name="recommendation_filter_sheet_facet_ram">资源档</string>
+    <string name="recommendation_filter_sheet_facet_any">不限</string>
+    <string name="recommendation_filter_sheet_ram_hint">“未标注”表示目录未提供建议内存。</string>
+
+    <!-- 排序页签的每项说明 -->
+    <string name="recommendation_filter_sheet_sort_hint_catalog">沿用目录分组与组内推荐顺序</string>
+    <string name="recommendation_filter_sheet_sort_hint_download_size_asc">按默认下载计划总体积，未知体积排在末尾</string>
+    <string name="recommendation_filter_sheet_sort_hint_minimum_ram_asc">按目录声明的建议内存，未标注排在末尾</string>
+
+</resources>

@@ -959,20 +959,26 @@ private fun DshPluginAdminBlock(
         )
     }
     pendingRemove?.let { target ->
-        AlertDialog(
+        com.muyuchat.core.designsystem.McaDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(stringResource(R.string.dsh_console_route_plugin_delete_title)) },
             text = {
                 Text(stringResource(R.string.dsh_console_route_plugin_delete_message, target))
             },
             confirmButton = {
-                TextButton(onClick = {
-                    pendingRemove = null
-                    submit { port.remove(target) }
-                }) { Text(stringResource(R.string.dsh_console_route_plugin_delete)) }
+                com.muyuchat.core.designsystem.McaButton(
+                    style = com.muyuchat.core.designsystem.McaButtonStyle.Destructive,
+                    onClick = {
+                        pendingRemove = null
+                        submit { port.remove(target) }
+                    }
+                ) { Text(stringResource(R.string.dsh_console_route_plugin_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) {
+                com.muyuchat.core.designsystem.McaButton(
+                    style = com.muyuchat.core.designsystem.McaButtonStyle.Text,
+                    onClick = { pendingRemove = null }
+                ) {
                     Text(stringResource(R.string.dsh_console_route_cancel))
                 }
             }

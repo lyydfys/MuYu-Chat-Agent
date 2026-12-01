@@ -34,6 +34,26 @@ object AgentToolResults {
 
     private val ERROR_CODE = Regex("^[A-Z][A-Z0-9_]{1,63}$")
 
+    /**
+     * 这条结果回给模型时该用多大预算。
+     *
+     * 默认 16 KiB；但**带内联图片**的结果要按 64 KiB 的图片预算放行 ——
+     * 否则一张 720x1280 的画面 base64 就有 40 KB 上下，会被 `MODEL_CAP` 砍成
+     * "截断"，模型拿到的是一句"截断了"而不是画面本身（真机 2026-11-15 实测）。
+     *
+     * 预算本来就分两档（[AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES] 与
+     * `..._WITH_IMAGES`），只是这里以前只认小那一档。
+     */
+    private fun modelBudgetFor(envelope: JSONObject): Int {
+        val data = envelope.optJSONObject("data")
+        val hasImage = data != null && data.optString("imageDataUrl").isNotEmpty()
+        return if (hasImage) {
+            AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES
+        } else {
+            MODEL_RESULT_MAX_BYTES
+        }
+    }
+
     fun success(
         command: FrozenToolCommand,
         descriptor: AgentToolDescriptor,
@@ -198,7 +218,7 @@ object AgentToolResults {
             require(AgentToolJson.utf8Size(text) <= PERSISTED_RESULT_MAX_BYTES) {
                 "tool result still exceeds the persistence budget after shrinking"
             }
-        } else if (AgentToolJson.utf8Size(text) > MODEL_RESULT_MAX_BYTES) {
+        } else if (AgentToolJson.utf8Size(text) > modelBudgetFor(envelope)) {
             truncated = true
             fullResultRef = "$FULL_RESULT_REF_PREFIX${command.invocationId}"
             envelope.put("truncated", true)

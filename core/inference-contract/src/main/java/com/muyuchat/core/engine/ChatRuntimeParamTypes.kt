@@ -68,14 +68,24 @@ data class LoadParams(
     }
 }
 
-/** One third of the window, floored at 512 and capped at the profile ceiling. */
+/** Half of the window, floored at 512 and capped at the profile ceiling. */
 fun defaultOutputBudget(nCtx: Int, ceiling: Int = MAX_OUTPUT_TOKENS): Int {
     val window = if (nCtx > 0) nCtx else 8192
     return (window / 2).coerceIn(MIN_OUTPUT_TOKENS, ceiling)
 }
 
 const val MIN_OUTPUT_TOKENS: Int = 512
-const val MAX_OUTPUT_TOKENS: Int = 65_536
+/**
+ * Upper bound accepted for `n_predict` / `max_tokens`.
+ *
+ * Long-output cloud models advertise hundreds of thousands of output tokens; the parameter model must
+ * be able to carry such a request. This is a parse/validation ceiling, not a product limit — local
+ * runtimes still clamp to what their context window can hold.
+ */
+const val MAX_OUTPUT_TOKENS: Int = 1_000_000
+
+/** Upper bound accepted by [GenerationParams.historyLimit]; 0 means no explicit cap. */
+const val MAX_HISTORY_LIMIT: Int = 512
 
 data class GenerationParams(
     val nCtx: Int = 8192,
@@ -87,6 +97,15 @@ data class GenerationParams(
      * hold. An explicit `n_predict`/`max_tokens` always wins (see [fromJson]).
      */
     val nPredict: Int = defaultOutputBudget(nCtx),
+    /**
+     * Maximum number of history messages (excluding durable/system/pinned messages and the
+     * newest user turn) carried into one request. `0` keeps the previous behaviour: the whole
+     * persisted conversation is offered to the budget/compression pipeline.
+     *
+     * This is a request-assembly policy, not a native load parameter: it never changes n_ctx or
+     * model quality, it only bounds how much of the transcript is re-prefilled on every turn.
+     */
+    val historyLimit: Int = 0,
     val nThreads: Int = Runtime.getRuntime().availableProcessors().coerceAtLeast(2) - 1,
     val temperature: Float = 0.6f,
     val topK: Int = 20,
@@ -129,6 +148,8 @@ data class GenerationParams(
                             root.optInt("max_num_tokens", root.optInt("maxNumTokens", defaults.nCtx))
                         )
                     ),
+                historyLimit = root.optInt("history_limit", defaults.historyLimit)
+                    .coerceIn(0, MAX_HISTORY_LIMIT),
                 nThreads = root.optInt("n_threads", defaults.nThreads),
                 temperature = root.optDouble("temperature", defaults.temperature.toDouble()).toFloat(),
                 topK = root.optInt("top_k", defaults.topK),
@@ -195,6 +216,7 @@ data class GenerationParams(
         return JSONObject()
             .put("n_ctx", nCtx)
             .put("n_predict", effectiveNPredict())
+            .put("history_limit", historyLimit)
             .put("n_threads", nThreads)
             .put("temperature", temperature)
             .put("top_k", topK)

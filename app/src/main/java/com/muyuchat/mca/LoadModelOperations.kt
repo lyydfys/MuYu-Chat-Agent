@@ -146,6 +146,11 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         failBeforeNativeReplacement("加载前内存检查失败：$message")
         return
     }
+    // Advisory only: the native load stays authoritative, but the user deserves to know why a
+    // QAIRT bundle may be reclaimed a few seconds later (see the QAIRT DMA-BUF estimate).
+    memoryAdmission.advisory?.let { advisory ->
+        store.update { it.copy(statusMessage = advisory) }
+    }
     var nativeReplacementOccurred = false
     var stagedBootstrapTransactionId: String? = null
     var stagedBootstrapIdentityKey: String? = null

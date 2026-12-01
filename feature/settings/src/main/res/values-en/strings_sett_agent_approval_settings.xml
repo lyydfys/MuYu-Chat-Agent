@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent tool approval card copy (English).
+
+  Same names and same order as values/strings_sett_agent_approval_settings.xml, one entry for one
+  entry, with identical positional placeholders. Translation notes:
+  - "Tier" is the approval level rendered as a chip; "preset" is the same thing in the code and in
+    the settings document, so the two words are used deliberately rather than interchangeably.
+  - "Costly" means an action that can actually spend money (payments, paid APIs); it is not a
+    synonym for "expensive to compute".
+  - "Autonomous" means the agent runs without asking first, not that the user is absent.
+  - "Read-only tools" are tools that cannot change anything, which is why they need no approval.
+
+  Copy that is still hard-coded in the enum lives in AgentApprovalPresetUi and is only read by the
+  app-side contract test; the card renders the entries below (see the Chinese header).
+-->
+<resources>
+
+    <!-- Card title and summary -->
+    <string name="agent_approval_settings_card_title">Agent tool approval</string>
+    <string name="agent_approval_settings_card_summary">Decides whether the agent asks for your confirmation before it calls a tool. Changes apply immediately and take effect on the next run.</string>
+
+    <!-- Three tiers: chip labels and tier explanations -->
+    <string name="agent_approval_settings_cautious_title">Cautious (default)</string>
+    <string name="agent_approval_settings_cautious_description">Asks before every tool call; read-only tools run without a prompt because there is no action to approve.</string>
+    <string name="agent_approval_settings_ask_money_only_title">Costly actions only</string>
+    <string name="agent_approval_settings_ask_money_only_description">Read-only and routine tools run directly; actions that can cost money or reach outside the app, such as screen capture, network access and commands, still ask first.</string>
+    <string name="agent_approval_settings_autonomous_title">Autonomous</string>
+    <string name="agent_approval_settings_autonomous_description">No more prompts except for dangerous actions, including payments and actions outside the app; use it only for tasks whose outcome you fully trust.</string>
+
+    <!-- Accessibility: chip tier description, %1$s is the tier name -->
+    <string name="agent_approval_settings_tier_content_description">Approval tier: %1$s</string>
+
+    <!-- Extra warning while the fully autonomous tier is selected -->
+    <string name="agent_approval_settings_autonomous_warning">Fully autonomous skips every confirmation, including actions that can cost money; make sure the task source is trustworthy.</string>
+
+</resources>

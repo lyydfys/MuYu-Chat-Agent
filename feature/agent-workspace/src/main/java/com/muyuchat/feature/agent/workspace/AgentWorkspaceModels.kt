@@ -118,6 +118,8 @@ data class AgentModelFeed(
 data class AgentWorkspaceEphemeralState(
     val commandInFlight: AgentWorkspaceCommandKind? = null,
     val notice: String? = null,
+    /** [notice] 的稳定码（任务包操作这类），供渲染层翻译。 */
+    val noticeCode: String? = null,
     val error: AgentWorkspaceErrorUi? = null,
     val modelPickerOpen: Boolean = false,
     val dismissedApprovalId: String? = null,
@@ -159,6 +161,8 @@ data class AgentModelOption(
     val protocolLabel: String,
     val offlineAvailable: Boolean,
     val offlineLabel: String,
+    /** 该模型需要联网，而当前网络已关闭——界面上要明确说明这个冲突。 */
+    val offlineConflict: Boolean = false,
     val loadState: AgentModelLoadState = AgentModelLoadState.LOADED,
     /**
      * Local = served by the on-device engine; cloud = configured remote provider. Derived from the
@@ -189,6 +193,13 @@ data class AgentModelPickerUiState(
     val loadState: AgentModelLoadState? = null,
     /** One-line reason why the effective selection cannot start a task; null when runnable. */
     val selectionReason: String? = null,
+    /**
+     * 同一个原因的**稳定码**（`protocol_unsupported` / `unloaded` / `offline`），供渲染层翻译。
+     *
+     * 判据顺序属于产品规则（协议 > 未加载 > 离线），仍由投影层决定；这里只把"结论"换成码，
+     * 让每个语言决定自己怎么表述。null 与 [selectionReason] 的 null 语义一致。
+     */
+    val selectionReasonCode: String? = null,
     val canCreate: Boolean = false,
     val blockedStatus: AgentWorkspaceStatus? = null,
     val errorMessage: String? = null
@@ -218,7 +229,46 @@ data class AgentTimelineRow(
      */
     val toolKey: String? = null,
     val toolState: AgentToolLifecycleState? = null,
-    val source: AgentToolSourceUi? = null
+    val source: AgentToolSourceUi? = null,
+    /**
+     * 该行的**稳定标签 token**（如 `activity_model_started`），由 UI 层翻译成资源字符串。
+     *
+     * ## 为什么需要它
+     *
+     * 投影层是纯 Kotlin（没有 `Context`、没有 `stringResource`），所以过去只能把标签
+     * 直接写成中文字面量——英文界面因此显示中文。现在标签以 token 形式产出，
+     * 翻译发生在渲染层。
+     *
+     * 为 null 表示这个行没有可翻译标签（例如既有调用方没提供），此时 [title] 仍可直接显示。
+     */
+    val titleToken: String? = null
+)
+
+/**
+ * 一次运行的可翻译事实。
+ *
+ * 之所以不直接拼成一句中文（旧 `projectRunLabel` 的做法），是因为语序属于语言：
+ * 中文说「第 2 次运行 · 模型 3/12 · 工具 1/8」，英文未必想这么说。
+ * 结构交给 UI，顺序交给资源。
+ *
+ * `activeTimeMillis` 为 0 表示**没有记录**（不是"跑了 0 毫秒"）——这时不显示耗时，
+ * 与项目既有的「0 表示未记录」口径一致。
+ */
+/** `budget_spent` 用的用量数字；与 `format` 无关，语言只决定怎么读它。 */
+data class AgentStatusDetailUsage(
+    val modelAttemptsUsed: Int,
+    val modelAttemptsBudget: Int,
+    val toolInvocationsUsed: Int,
+    val toolInvocationsBudget: Int
+)
+
+data class AgentRunLabelFacts(
+    val runOrdinal: Long,
+    val modelAttempts: Int,
+    val modelAttemptsBudget: Int,
+    val toolInvocations: Int,
+    val toolInvocationsBudget: Int,
+    val activeTimeMillis: Long
 )
 
 data class AgentOverwriteUi(
@@ -231,6 +281,14 @@ data class AgentApprovalUi(
     val approvalId: String,
     val invocationId: String,
     val statusLabel: String,
+    /**
+     * 审批状态的稳定码（`pending` / `approved` / `denied` / `expired` / `consumed` /
+     * `invalidated`），供渲染层翻译。
+     *
+     * 注意它与 [AgentApprovalStatus] 不完全等同：一个 PENDING 但已过期的审批在界面上必须显示
+     * "已过期"，所以这里用码而不是直接暴露枚举。
+     */
+    val statusCode: String,
     val toolAction: String,
     val readTargets: List<String>,
     val writeTargets: List<String>,
@@ -268,6 +326,8 @@ data class AgentArtifactUi(
     val sha256Short: String,
     val committed: Boolean,
     val statusText: String,
+    /** 提交状态，供渲染层翻译 [statusText]（中文串只作兜底）。 */
+    val commitState: com.muyuchat.core.agent.contract.AgentArtifactCommitState,
     val createdText: String
 )
 
@@ -302,8 +362,18 @@ data class AgentTaskDetailUiState(
     val status: AgentWorkspaceStatus = AgentWorkspaceStatus.LOADING,
     val statusLabel: String = "",
     val statusDetail: String? = null,
+    /** [statusDetail] 的稳定码，供渲染层翻译；`statusDetail` 保留中文兜底。 */
+    val statusDetailCode: String? = null,
+    /**
+     * `budget_spent` 要显示的用量（模型已用/上限、工具已用/上限）。
+     *
+     * 只有 `budget_spent` 需要数值，其它码不需要；因此用可空的一组而不是塞进字符串。
+     */
+    val statusDetailUsage: AgentStatusDetailUsage? = null,
     val modelLabel: String? = null,
     val runLabel: String? = null,
+    /** 可翻译的运行事实；有它时 UI 优先用它拼装（见 [AgentRunLabelFacts]）。 */
+    val runLabelFacts: AgentRunLabelFacts? = null,
     val runStats: AgentRunStatsUiState? = null,
     val finalAnswer: String? = null,
     /**
@@ -360,6 +430,8 @@ data class AgentWorkspaceUiState(
     val settings: AgentSettingsUiState = AgentSettingsUiState(),
     val commandInFlight: AgentWorkspaceCommandKind? = null,
     val notice: String? = null,
+    /** 页面级通知的稳定码，供渲染层翻译。 */
+    val noticeCode: String? = null,
     val error: AgentWorkspaceErrorUi? = null
 )
 
@@ -414,6 +486,10 @@ data class AgentSettingsActions(
     val onWorkflowScheduleTimeChange: (String) -> Unit = {},
     val onWorkflowScheduleWeekdayToggle: (AgentWorkflowWeekday) -> Unit = {},
     val onWorkflowScheduleEnabledChange: (Boolean) -> Unit = {},
+    /** 变化量阈值文本；空串表示不启用该门控。 */
+    val onWorkflowScheduleThresholdChange: (String) -> Unit = {},
+    /** 「每天最多一次」门控开关。 */
+    val onWorkflowScheduleOncePerDayChange: (Boolean) -> Unit = {},
     /** Persists the plan through the host; the host alone owns the row and the platform wake. */
     val onSubmitWorkflowSchedule: () -> Unit = {},
     val onDeleteWorkflowSchedule: () -> Unit = {}

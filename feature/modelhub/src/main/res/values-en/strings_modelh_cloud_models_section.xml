@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for CloudModelsSection.kt (English).
+
+  Same names as values/strings_modelh_cloud_models_section.xml, one entry for one
+  entry, and both files must change together.
+
+  Translation notes:
+  - "cloud_models_section_*_add" keeps the leading "+" because the button reads as
+    a quick add affordance, the same as the Chinese copy.
+  - Engine is used for both the chat (inference) and the image generation provider
+    rows; the Chinese copy calls both "引擎" and the editor titles stay parallel.
+  - The meta_* entries are fragments of the one-line model meta in CloudModelRow;
+    the code joins them with a middle dot separator that is not translated.
+  - Body text keeps the product names OpenAI, Anthropic, OpenAI Images, DashScope
+    Image, Responses, reasoning, Top P, MCA, Base URL and API key untouched.
+-->
+<resources>
+
+    <!-- CloudModelsSection: cloud inference engine group card -->
+    <string name="cloud_models_section_chat_engine_title">Cloud inference engines</string>
+    <string name="cloud_models_section_chat_engine_subtitle">Connected cloud inference engines: %1$d</string>
+    <string name="cloud_models_section_chat_engine_empty_title">No cloud inference engines yet</string>
+    <string name="cloud_models_section_chat_engine_empty_body">Tap the button below to choose the OpenAI or Anthropic protocol, then fill in a custom Base URL, model name and API key.</string>
+    <string name="cloud_models_section_chat_engine_load">Load</string>
+    <string name="cloud_models_section_chat_engine_add">+ Add another inference engine</string>
+
+    <!-- CloudModelsSection: image generation engine group card -->
+    <string name="cloud_models_section_image_engine_title">Image generation engines</string>
+    <string name="cloud_models_section_image_engine_subtitle">The image page uses the selected image generation engine</string>
+    <string name="cloud_models_section_image_engine_empty_title">No image generation engines yet</string>
+    <string name="cloud_models_section_image_engine_empty_body">Image generation engines are stored separately from cloud inference engines and support OpenAI Images, DashScope Image and custom paths added later.</string>
+    <string name="cloud_models_section_image_engine_set_current">Set as current</string>
+    <string name="cloud_models_section_image_engine_add">+ Add another image generation engine</string>
+
+    <!-- CloudModelEditorPage: title and subtitle -->
+    <string name="cloud_models_section_editor_title_image">Connect an image generation engine</string>
+    <string name="cloud_models_section_editor_title_chat">Connect a cloud inference engine</string>
+    <string name="cloud_models_section_editor_subtitle_image">Image generation engines are saved separately and used on the image page.</string>
+    <string name="cloud_models_section_editor_subtitle_chat">Cloud inference engines are used on the regular chat page.</string>
+    <string name="cloud_models_section_request_failed">Request failed</string>
+    <string name="cloud_models_section_back_to_cloud_models">Back to cloud models</string>
+
+    <!-- CloudModelEditorPage: basics card -->
+    <string name="cloud_models_section_basic_info_title">Basics</string>
+    <string name="cloud_models_section_basic_info_image_hint">Enter the image model name and an optional display name.</string>
+    <string name="cloud_models_section_basic_info_chat_hint">Enter the chat model name and an optional display name.</string>
+    <string name="cloud_models_section_enable_cloud_model">Enable cloud model</string>
+    <string name="cloud_models_section_display_name_label">Display name</string>
+    <string name="cloud_models_section_display_name_placeholder">Optional; falls back to the model name</string>
+    <string name="cloud_models_section_image_model_label">Image model name</string>
+    <string name="cloud_models_section_chat_model_label">Inference model name</string>
+
+    <!-- CloudModelEditorPage: model list fetching -->
+    <string name="cloud_models_section_fetching">Fetching</string>
+    <string name="cloud_models_section_fetch_models">Fetch model list</string>
+    <string name="cloud_models_section_fetch_models_hint">Fetch the available models with the current Base URL and API key.</string>
+    <string name="cloud_models_section_fetch_models_failed">Could not fetch the model list: %1$s</string>
+    <string name="cloud_models_section_fetch_image_models">Fetch image model list</string>
+    <string name="cloud_models_section_fetch_image_models_hint">Fetch the available image models with the current Base URL and API key.</string>
+    <string name="cloud_models_section_fetch_image_models_failed">Could not fetch the image model list: %1$s</string>
+    <string name="cloud_models_section_fetch_models_not_wired">Fetching the model list is not available here</string>
+
+    <!-- CloudModelEditorPage: capability switches -->
+    <string name="cloud_models_section_supports_tools">Tool calling</string>
+    <string name="cloud_models_section_supports_tools_hint">Turn this on only when both the model and the server really support Responses tool calls. Characters can then request image generation, and you are still asked to confirm before every call.</string>
+    <string name="cloud_models_section_reasoning_model">Reasoning model</string>
+    <string name="cloud_models_section_reasoning_model_hint">Turn this on only for models that support reasoning. It requests a reasoning summary and disables the temperature and Top P parameters.</string>
+    <string name="cloud_models_section_streaming">Streaming output</string>
+    <string name="cloud_models_section_streaming_hint">When off, every request returns a single whole block. Use it for gateways whose SSE streams never end properly; keep it on for normal gateways.</string>
+    <string name="cloud_models_section_supports_vision">Image input</string>
+    <string name="cloud_models_section_supports_vision_hint">Turn this on only when the current cloud model really supports multimodal image understanding.</string>
+
+    <!-- CloudModelEditorPage: protocol picker -->
+    <string name="cloud_models_section_protocol_title">Protocol</string>
+    <string name="cloud_models_section_protocol_hint_image">Choose the image generation API protocol.</string>
+    <string name="cloud_models_section_protocol_hint_chat">Choose the chat inference API protocol.</string>
+
+    <!-- CloudModelEditorPage: endpoint card -->
+    <string name="cloud_models_section_endpoint_title">Endpoint details</string>
+    <string name="cloud_models_section_endpoint_hint">The Base URL, API key and path details are stored on this device.</string>
+    <string name="cloud_models_section_image_path_label">Image path</string>
+    <string name="cloud_models_section_image_path_hint">You can leave this empty; MCA fills in the default path for the current protocol.</string>
+    <string name="cloud_models_section_image_size_label">Image size</string>
+    <string name="cloud_models_section_image_size_hint">You can leave this empty; 1024x1024 is used by default.</string>
+    <string name="cloud_models_section_api_key_placeholder">Leave empty for a local forwarding service that needs no key</string>
+
+    <!-- CloudModelEditorPage: status feedback and bottom action bar -->
+    <string name="cloud_models_section_status_title">Status feedback</string>
+    <string name="cloud_models_section_status_hint_image">After saving, verify real image generation on the image page with a short prompt. Image generation makes real requests and costs money, so no silent test runs here.</string>
+    <string name="cloud_models_section_status_hint_chat">Testing the connection before saving is recommended. The result shows up here instead of being hidden behind a dialog.</string>
+    <string name="cloud_models_section_cancel">Cancel</string>
+    <string name="cloud_models_section_save_image">Save and set as current</string>
+    <string name="cloud_models_section_test">Test</string>
+    <string name="cloud_models_section_save_chat">Save and load</string>
+
+    <!-- CloudModelEditorPage: fetched model picker dialog -->
+    <string name="cloud_models_section_pick_image_model">Choose an image model</string>
+    <string name="cloud_models_section_pick_chat_model">Choose an inference model</string>
+
+    <!-- CloudModelRow: model row and delete confirmation -->
+    <string name="cloud_models_section_edit">Edit</string>
+    <string name="cloud_models_section_current">Current</string>
+    <string name="cloud_models_section_model_label">Model: %1$s</string>
+    <string name="cloud_models_section_meta_protocol">Protocol: %1$s</string>
+    <string name="cloud_models_section_meta_size">Size: %1$s</string>
+    <string name="cloud_models_section_meta_vision">Image input</string>
+    <string name="cloud_models_section_meta_tools">Tool calling</string>
+    <string name="cloud_models_section_delete_dialog_title">Delete cloud model</string>
+    <string name="cloud_models_section_delete_dialog_body">Delete “%1$s”? This only removes the connection settings saved in MCA; it does not affect your cloud provider account.</string>
+    <string name="cloud_models_section_delete">Delete</string>
+    <string name="cloud_models_section_delete_action">Delete cloud model: %1$s</string>
+    <string name="cloud_models_section_unnamed_model">Unnamed model</string>
+
+</resources>

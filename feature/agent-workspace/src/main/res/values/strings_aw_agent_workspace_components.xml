@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> shared components (Simplified Chinese, the default resource set).
+
+  Covers the reusable pieces that AgentWorkspaceComponents.kt hands to the rest of the Agent
+  workspace: the accessibility description of the inline banner's dismiss icon button, the retry
+  hint the error banner appends to a retryable failure, the busy label of the primary button, and
+  the accessibility description of the shared brand mark.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a label can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the composable parameter names, and the status chip text, which comes from statusLabel() in the
+  status model rather than from this file.
+-->
+<resources>
+
+    <!-- Inline banner: accessibility description of the dismiss icon button. -->
+    <string name="agent_workspace_components_banner_dismiss">关闭提示</string>
+
+    <!-- Error banner: the retryable suffix appended to the failure message. -->
+    <string name="agent_workspace_components_error_retryable">%1$s（可处理后重试）</string>
+
+    <!-- Primary button: the label shown while the action is in flight. -->
+    <string name="agent_workspace_components_button_busy">处理中…</string>
+
+    <!-- Brand mark: accessibility description of the shared MCA mark. -->
+    <string name="agent_workspace_components_brand_mark_description">MCA 品牌标志</string>
+
+</resources>

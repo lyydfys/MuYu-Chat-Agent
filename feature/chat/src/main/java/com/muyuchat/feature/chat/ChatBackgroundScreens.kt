@@ -1,10 +1,5 @@
 package com.muyuchat.feature.chat
 
-import com.muyuchat.core.designsystem.McaIcons
-import com.muyuchat.core.designsystem.McaButton
-import com.muyuchat.core.designsystem.McaButtonStyle
-import com.muyuchat.core.designsystem.McaChip
-import com.muyuchat.core.designsystem.McaSlider
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -16,7 +11,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,38 +19,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.muyuchat.feature.chat.ImeAwareAlertDialog as AlertDialog
-import com.muyuchat.core.designsystem.McaChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.McaButton
+import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaMotion
-import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundScaleMode
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundState
 import com.muyuchat.core.designsystem.mcaEnterReveal
 import com.muyuchat.core.designsystem.mcaPressScale
 import kotlinx.coroutines.Dispatchers
@@ -64,59 +54,158 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import kotlin.math.roundToInt
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.muyuchat.core.designsystem.McaIconSize
 
 // P9/S19：从 ChatChromeScreens.kt 等值移出的背景/设置页/新会话对话框/空态簇。
 // 原样逐字迁移，未做行为改动；入口原即 internal，双向扫描按协议处理。
+//
+// A2：设置页（原 ChatBackgroundSettingsPage）与三个背景类型已搬到 core:designsystem
+// （appearance/McaChatBackgroundSettingsPage.kt + McaChatBackgroundPreference.kt），因为它现在
+// 属于「设置 → 外观」而不是应用菜单。这里只留聊天画布自己的渲染器；对话框与空态面板与背景无关，
+// 原样留在这里。
 @Composable
 internal fun ChatBackground(
-    state: ChatBackgroundState,
+    state: McaChatBackgroundState,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = state.imageUri) {
+    val decodedBitmap by produceState<Bitmap?>(initialValue = null, key1 = state.imageUri) {
         value = withContext(Dispatchers.IO) {
             val raw = state.imageUri?.trim().orEmpty()
             if (raw.isBlank()) return@withContext null
             decodeChatBackgroundBitmap(context, raw)
         }
     }
+    val quantizedBlurRadius = state.blurRadius.coerceIn(0f, 32f).roundToInt()
+    // Pre-blur the wallpaper off the main thread once per (bitmap, radius) pair instead of running
+    // a live full-screen GPU blur pass on every scroll/streaming frame. Also works on Android < 12.
+    val renderedBitmap by produceState<Bitmap?>(
+        initialValue = decodedBitmap,
+        key1 = decodedBitmap,
+        key2 = quantizedBlurRadius
+    ) {
+        val source = decodedBitmap
+        if (source == null || quantizedBlurRadius <= 0) {
+            value = source
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            preBlurWallpaperBitmap(source, quantizedBlurRadius)
+        }
+    }
+    val displayBitmap = renderedBitmap ?: decodedBitmap
     Box(modifier = modifier) {
         // `produceState` keeps the previous bitmap in its remembered state while the next image
         // decodes (a key change restarts the producer, it does not reset the value to null), so
         // this crossfade always starts from the picture still on screen: switching backgrounds
         // fades old to new instead of flashing the empty surface underneath.
         Crossfade(
-            targetState = bitmap,
+            targetState = displayBitmap,
             animationSpec = McaMotion.fade(180),
             modifier = Modifier.fillMaxSize(),
             label = "chatBackgroundImage"
         ) { image ->
             if (image != null) {
+                val imageBitmap = remember(image) { image.asImageBitmap() }
                 Image(
-                    bitmap = image.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = null,
                     contentScale = when (state.scaleMode) {
-                        ChatBackgroundScaleMode.CROP -> ContentScale.Crop
-                        ChatBackgroundScaleMode.FIT -> ContentScale.Fit
-                        ChatBackgroundScaleMode.CENTER -> ContentScale.None
+                        McaChatBackgroundScaleMode.CROP -> ContentScale.Crop
+                        McaChatBackgroundScaleMode.FIT -> ContentScale.Fit
+                        McaChatBackgroundScaleMode.CENTER -> ContentScale.None
                     },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (state.blurRadius > 0f) Modifier.blur(state.blurRadius.dp) else Modifier)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
         // The scrim only exists over a picture, exactly as before; it is not faded because it is a
         // plain read of the current scrim slider, not part of the image swap.
-        if (bitmap != null) {
+        if (displayBitmap != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.background.copy(alpha = state.scrimAlpha.coerceIn(0f, 0.9f)))
             )
+        }
+    }
+}
+
+private const val PREBLUR_MAX_EDGE_PX = 420
+
+private fun preBlurWallpaperBitmap(source: Bitmap, radiusDp: Int): Bitmap = runCatching {
+    val maxEdge = maxOf(source.width, source.height).coerceAtLeast(1)
+    val scale = if (maxEdge > PREBLUR_MAX_EDGE_PX) PREBLUR_MAX_EDGE_PX.toFloat() / maxEdge else 1f
+    val w = (source.width * scale).roundToInt().coerceAtLeast(2)
+    val h = (source.height * scale).roundToInt().coerceAtLeast(2)
+    val scaled = Bitmap.createScaledBitmap(source, w, h, true)
+    val working = if (scaled.config == Bitmap.Config.ARGB_8888 && scaled.isMutable) {
+        scaled
+    } else {
+        scaled.copy(Bitmap.Config.ARGB_8888, true).also {
+            if (scaled !== source) scaled.recycle()
+        }
+    }
+    val pixels = IntArray(w * h)
+    val scratch = IntArray(w * h)
+    working.getPixels(pixels, 0, w, 0, 0, w, h)
+    val r = (radiusDp * scale * 1.4f).roundToInt().coerceIn(1, 24)
+    repeat(3) {
+        boxBlurHorizontal(pixels, scratch, w, h, r)
+        boxBlurVertical(scratch, pixels, w, h, r)
+    }
+    working.setPixels(pixels, 0, w, 0, 0, w, h)
+    working
+}.getOrDefault(source)
+
+private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val div = radius * 2 + 1
+    for (y in 0 until h) {
+        val row = y * w
+        var aSum = 0
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        for (dx in -radius..radius) {
+            val p = src[row + dx.coerceIn(0, w - 1)]
+            aSum += (p ushr 24) and 0xFF
+            rSum += (p ushr 16) and 0xFF
+            gSum += (p ushr 8) and 0xFF
+            bSum += p and 0xFF
+        }
+        for (x in 0 until w) {
+            dst[row + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+            val add = src[row + (x + radius + 1).coerceAtMost(w - 1)]
+            val sub = src[row + (x - radius).coerceAtLeast(0)]
+            aSum += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
+            rSum += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
+            gSum += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
+            bSum += (add and 0xFF) - (sub and 0xFF)
+        }
+    }
+}
+
+private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int) {
+    val div = radius * 2 + 1
+    for (x in 0 until w) {
+        var aSum = 0
+        var rSum = 0
+        var gSum = 0
+        var bSum = 0
+        for (dy in -radius..radius) {
+            val p = src[dy.coerceIn(0, h - 1) * w + x]
+            aSum += (p ushr 24) and 0xFF
+            rSum += (p ushr 16) and 0xFF
+            gSum += (p ushr 8) and 0xFF
+            bSum += p and 0xFF
+        }
+        for (y in 0 until h) {
+            dst[y * w + x] = ((aSum / div) shl 24) or ((rSum / div) shl 16) or ((gSum / div) shl 8) or (bSum / div)
+            val add = src[(y + radius + 1).coerceAtMost(h - 1) * w + x]
+            val sub = src[(y - radius).coerceAtLeast(0) * w + x]
+            aSum += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
+            rSum += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
+            gSum += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
+            bSum += (add and 0xFF) - (sub and 0xFF)
         }
     }
 }
@@ -143,142 +232,6 @@ private fun decodeChatBackgroundBitmap(context: Context, rawUri: String): Bitmap
 }.getOrNull()
 
 @Composable
-internal fun ChatBackgroundSettingsPage(
-    modifier: Modifier = Modifier,
-    effectiveState: ChatBackgroundState,
-    globalState: ChatBackgroundState,
-    assistantState: ChatBackgroundState?,
-    sessionState: ChatBackgroundState?,
-    hasActiveSession: Boolean,
-    importing: Boolean,
-    onDismiss: () -> Unit,
-    onChooseImage: (ChatBackgroundScope) -> Unit,
-    onChange: (ChatBackgroundScope, ChatBackgroundState?) -> Unit,
-    onReset: (ChatBackgroundScope) -> Unit
-) {
-    var scope by rememberSaveable(hasActiveSession) {
-        mutableStateOf(if (hasActiveSession) ChatBackgroundScope.SESSION else ChatBackgroundScope.ASSISTANT)
-    }
-    val explicitState = when (scope) {
-        ChatBackgroundScope.GLOBAL -> globalState
-        ChatBackgroundScope.ASSISTANT -> assistantState
-        ChatBackgroundScope.SESSION -> sessionState
-    }
-    val inheritedState = when (scope) {
-        ChatBackgroundScope.GLOBAL -> ChatBackgroundState()
-        ChatBackgroundScope.ASSISTANT -> globalState
-        ChatBackgroundScope.SESSION -> assistantState ?: globalState
-    }
-    val state = explicitState ?: inheritedState
-    val hasOverride = when (scope) {
-        ChatBackgroundScope.GLOBAL -> globalState != ChatBackgroundState()
-        ChatBackgroundScope.ASSISTANT -> assistantState != null
-        ChatBackgroundScope.SESSION -> sessionState != null
-    }
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Same 48dp target and 24dp glyph as the previous IconButton; only the shared bounded
-            // ripple + layer-phase press weight differ. Tint keeps the previous content colour.
-            McaIconButton(
-                contentDescription = "返回应用菜单",
-                onClick = onDismiss,
-                glyphSize = McaIconSize.L,
-                tint = LocalContentColor.current
-            ) {
-                Icon(McaIcons.Back, contentDescription = null)
-            }
-            Text("聊天背景", style = MaterialTheme.typography.titleLarge)
-        }
-            Column(
-                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("应用范围", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    McaChip(
-                        selected = scope == ChatBackgroundScope.GLOBAL,
-                        onClick = { scope = ChatBackgroundScope.GLOBAL },
-                        label = { Text("全局") }
-                    )
-                    McaChip(
-                        selected = scope == ChatBackgroundScope.ASSISTANT,
-                        onClick = { scope = ChatBackgroundScope.ASSISTANT },
-                        label = { Text("当前角色") }
-                    )
-                    McaChip(
-                        selected = scope == ChatBackgroundScope.SESSION,
-                        onClick = { scope = ChatBackgroundScope.SESSION },
-                        enabled = hasActiveSession,
-                        label = { Text("当前会话") }
-                    )
-                }
-                Text(
-                    text = when {
-                        importing -> "正在复制并优化背景图片…"
-                        state.imageUri.isNullOrBlank() -> "使用默认主题背景"
-                        explicitState == null -> "正在继承上一级背景"
-                        else -> "已为此范围设置自定义背景"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    McaButton(style = McaButtonStyle.Primary,onClick = { onChooseImage(scope) }, enabled = !importing) { Text("选择图片") }
-                    McaButton(style = McaButtonStyle.Text,
-                        onClick = { onReset(scope) },
-                        enabled = hasOverride && !importing
-                    ) { Text(if (scope == ChatBackgroundScope.GLOBAL) "恢复默认" else "改为继承") }
-                }
-                Text("遮罩 ${((state.scrimAlpha.coerceIn(0f, 1f)) * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-                McaSlider(
-                    value = state.scrimAlpha.coerceIn(0f, 0.9f),
-                    onValueChange = { onChange(scope, state.copy(scrimAlpha = it)) },
-                    enabled = !importing,
-                    valueRange = 0f..0.9f
-                )
-                Text("模糊 ${state.blurRadius.roundToInt()} dp", style = MaterialTheme.typography.labelLarge)
-                McaSlider(
-                    value = state.blurRadius.coerceIn(0f, 24f),
-                    onValueChange = { onChange(scope, state.copy(blurRadius = it)) },
-                    enabled = !importing,
-                    valueRange = 0f..24f
-                )
-                Text("缩放方式", style = MaterialTheme.typography.labelLarge)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    McaChip(
-                        selected = state.scaleMode == ChatBackgroundScaleMode.CROP,
-                        onClick = { onChange(scope, state.copy(scaleMode = ChatBackgroundScaleMode.CROP)) },
-                        label = { Text("裁剪填充") }
-                    )
-                    McaChip(
-                        selected = state.scaleMode == ChatBackgroundScaleMode.FIT,
-                        onClick = { onChange(scope, state.copy(scaleMode = ChatBackgroundScaleMode.FIT)) },
-                        label = { Text("完整显示") }
-                    )
-                    McaChip(
-                        selected = state.scaleMode == ChatBackgroundScaleMode.CENTER,
-                        onClick = { onChange(scope, state.copy(scaleMode = ChatBackgroundScaleMode.CENTER)) },
-                        label = { Text("居中") }
-                    )
-                }
-                if (effectiveState.imageUri != state.imageUri) {
-                    Text(
-                        "当前画布由更高优先级的设置覆盖",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-    }
-}
-
-@Composable
 internal fun NewConversationAssistantDialog(
     assistants: List<AssistantUiItem>,
     history: List<ChatHistoryItem>,
@@ -291,16 +244,29 @@ internal fun NewConversationAssistantDialog(
 ) {
     val selected = assistants.firstOrNull { it.id == selectedAssistantId }
     val previous = history.filter { it.assistantId == selected?.id }
+    // i18n: 对话框的标题、按钮与列表提示都落在 AlertDialog 的 composable lambda 里，
+    // 这里先在 composable 顶层解析文案，lambda 内只引用取好的字符串。
+    val dialogTitle = if (selected == null) {
+        stringResource(R.string.chat_background_screens_pick_character_card)
+    } else {
+        selected.name
+    }
+    // 未选角色卡时按钮是取消，已选角色卡时是回到角色卡列表。
+    val dismissLabel = if (selected == null) {
+        stringResource(R.string.chat_background_screens_cancel)
+    } else {
+        stringResource(R.string.chat_background_screens_back_to_character_cards)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (selected == null) "选择角色卡" else selected.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(dialogTitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (selected == null) {
-                    if (assistants.isEmpty()) Text("暂无角色卡")
+                    if (assistants.isEmpty()) Text(stringResource(R.string.chat_background_screens_no_character_cards))
                     assistants.sortedByDescending { it.selected }.forEach { assistant ->
                         val rowInteraction = remember { MutableInteractionSource() }
                         Surface(
@@ -335,7 +301,7 @@ internal fun NewConversationAssistantDialog(
                         }
                     }
                 } else {
-                    Text("返回已有会话", style = MaterialTheme.typography.labelMedium,
+                    Text(stringResource(R.string.chat_background_screens_resume_existing_chat), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     previous.forEach { item ->
                         val rowInteraction = remember { MutableInteractionSource() }
@@ -366,12 +332,12 @@ internal fun NewConversationAssistantDialog(
         },
         confirmButton = {
             if (selected != null) {
-                McaButton(style = McaButtonStyle.Text,onClick = { onCreate(selected.id) }) { Text("创建新会话") }
+                McaButton(style = McaButtonStyle.Text,onClick = { onCreate(selected.id) }) { Text(stringResource(R.string.chat_background_screens_create_new_chat)) }
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text,onClick = if (selected == null) onDismiss else onBack) {
-                Text(if (selected == null) "取消" else "返回角色卡")
+                Text(dismissLabel)
             }
         }
     )
@@ -385,6 +351,12 @@ internal fun EmptyChatPanel(
     onImportModel: () -> Unit = {},
     onOpenQuickStart: () -> Unit = {}
 ) {
+    // i18n: 空态文案与三条起步按钮的文字都在按钮的 content lambda 里；
+    // 参数默认值、事件回调都不是 composable 作用域，所以统一在这里取好再引用。
+    val emptyHint = stringResource(R.string.chat_background_screens_empty_hint)
+    val chooseModelLabel = stringResource(R.string.chat_background_screens_choose_recommended_model)
+    val importModelLabel = stringResource(R.string.chat_background_screens_import_existing_model)
+    val quickStartLabel = stringResource(R.string.chat_background_screens_quick_start_hint)
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(22.dp),
@@ -403,7 +375,7 @@ internal fun EmptyChatPanel(
                 Text("MCA", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
             Text(
-                displayModelName(modelName) ?: "还没有开始聊天，选择一个模型即可使用。",
+                displayModelName(modelName) ?: emptyHint,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -413,19 +385,19 @@ internal fun EmptyChatPanel(
                     onClick = onChooseModel,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("选择推荐模型")
+                    Text(chooseModelLabel)
                 }
                 McaButton(style = McaButtonStyle.Outlined,
                     onClick = onImportModel,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("导入已有模型")
+                    Text(importModelLabel)
                 }
                 McaButton(style = McaButtonStyle.Text,
                     onClick = onOpenQuickStart,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("第一次使用？查看 3 步快速开始")
+                    Text(quickStartLabel)
                 }
             }
         }

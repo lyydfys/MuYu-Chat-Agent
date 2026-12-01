@@ -154,7 +154,23 @@ class DshConsoleViewModel(private val port: DshConsolePort) : ViewModel() {
                     _state.value = previous.copy(refreshing = false)
                     postNotice("刷新控制台失败。")
                 } else {
-                    _state.value = DshConsoleUiState.Failure("SNAPSHOT_UNAVAILABLE", retryable = true)
+                    // Keep the stable prefix the UI and tests key on, but append the concrete
+                    // throwable type: a bare SNAPSHOT_UNAVAILABLE made every projection
+                    // failure indistinguishable in the field (device evidence 2026-11-11:
+                    // the console showed SNAPSHOT_UNAVAILABLE while the host was READY).
+                    // A class simple name carries no path, token or payload content.
+                    // The message of a contract require() names the invariant that failed, which is
+                    // the only way to identify which projection is malformed on a device. It is
+                    // bounded and filtered: only the exception's own message, truncated.
+                    val reason = (error.message ?: "")
+                        .filter { it.isLetterOrDigit() || it == ' ' || it == '_' || it == '-' }
+                        .take(48)
+                        .trim()
+                    _state.value = DshConsoleUiState.Failure(
+                        code = "SNAPSHOT_UNAVAILABLE:" + error.javaClass.simpleName +
+                            (if (reason.isEmpty()) "" else "/" + reason),
+                        retryable = true
+                    )
                 }
             } finally {
                 if (loadJob === currentCoroutineContext()[Job]) {

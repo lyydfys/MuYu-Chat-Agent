@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowLaunchSection.kt 的界面文案（简体中文，默认资源集）。
+  覆盖手动创建预览区：空态提示、区块标题、校验与不可用状态、模型行、输入与检查区标题、
+  创建按钮的忙闲标签、仅手动说明，以及输入必填后缀与检查结果标签。
+  英文集在 values-en/strings_agentw_agent_workflow_launch_section.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：
+  - 预览标题、目标、模型标签、输入标签与路径提示、检查标题与详情、阻塞原因都来自数据层投影，不是本文件文案；
+  - 版本标签的 "v" 前缀是版本号书写格式，两种语言一致，属于语言中立数据，留在 Kotlin 模板里；
+  - AgentInlineBanner、AgentSectionHeader、AgentPrimaryButton、AgentStaticLoading 的排版属于共享组件；
+  - 本文件没有需要按中文分支判断的字符串，因此不产生 i18n-exempt 行。
+-->
+<resources>
+
+    <!-- 未选择配方时的空态提示 -->
+    <string name="agent_workflow_launch_section_select_recipe_hint">选择上方任务模板以预览并手动创建任务。</string>
+
+    <!-- 区块标题 -->
+    <string name="agent_workflow_launch_section_title_manual_create">手动创建任务</string>
+    <string name="agent_workflow_launch_section_header_inputs">输入</string>
+    <string name="agent_workflow_launch_section_header_checks">创建前检查</string>
+
+    <!-- 状态提示 -->
+    <string name="agent_workflow_launch_section_status_validating">正在校验任务模板…</string>
+    <string name="agent_workflow_launch_section_status_preview_unavailable">任务模板预览不可用。</string>
+    <string name="agent_workflow_launch_section_model_line">模型 · %1$s · 仅本地</string>
+
+    <!-- 动作与说明 -->
+    <string name="agent_workflow_launch_section_action_creating">正在创建…</string>
+    <string name="agent_workflow_launch_section_action_create_task">创建任务</string>
+    <string name="agent_workflow_launch_section_note_manual_only">仅手动：点击后创建一次任务并启动一次运行；不包含定时、后台计划或外部触发，正常审批与预算不变。</string>
+
+    <!-- 输入必填后缀 -->
+    <string name="agent_workflow_launch_section_input_required">%1$s（必填）</string>
+
+    <!-- 检查结果 -->
+    <string name="agent_workflow_launch_section_check_passed">通过</string>
+    <string name="agent_workflow_launch_section_check_failed">未通过</string>
+
+</resources>

@@ -238,20 +238,144 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatImageGenera
         ))
         assertTrue(chat.contains("releaseOwnedUrisIfCoordinatorIdle"))
         assertTrue(chat.contains("IMAGE_UPSCALE_TARGET_SCALES: List<Int> = listOf(2, 3, 4)"))
-        assertTrue(chat.contains("if (sourceUpscaleRunning) \"放大中，暂不可删除\""))
+        // i18n: 「放大中，暂不可删除」 is no longer a Kotlin literal - it moved into feature:chat's
+        // res/values/*.xml and this composable now renders a string resource. The old
+        // `chat.contains("\"放大中，暂不可删除\"")` therefore asserts the copy is GONE, so it is
+        // replaced (not dropped) by the pair below, which is stricter than the original:
+        //  * the state guard stays pinned structurally (the label is still chosen by
+        //    `if (sourceUpscaleRunning)`);
+        //  * the running branch must render the string resource whose text IS that sentence;
+        //  * the idle branch must still render the plain delete copy, so the two states cannot
+        //    collapse onto the same string.
+        val runningUpscaleBranch = bracedBlockAfter(chat, "if (sourceUpscaleRunning)")
+        assertReferencesResolvedText(
+            contract = "the delete item while an upscale is running",
+            source = runningUpscaleBranch,
+            moduleDirectory = "feature/chat",
+            expectedText = "放大中，暂不可删除"
+        )
+        val idleDeleteBranch = bracedBlockAfter(chat.substringAfter(runningUpscaleBranch), "else")
+        assertReferencesResolvedText(
+            contract = "the delete item while nothing is upscaling",
+            source = idleDeleteBranch,
+            moduleDirectory = "feature/chat",
+            expectedText = "删除图片"
+        )
     }
 
     private fun sourceFile(relativePath: String): String {
+        val file = File(repoRoot(), relativePath)
+        require(file.isFile) { "Unable to locate $relativePath under ${repoRoot()}" }
+        return file.readText(Charsets.UTF_8)
+    }
+
+    /**
+     * The repository root, the anchor for both the source and the resource lookups.
+     *
+     * Unit tests run with a working directory that depends on the Gradle task, so the root is found
+     * by walking up to the settings file instead of assuming `user.dir` is already it.
+     */
+    private fun repoRoot(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
         repeat(8) {
             val root = directory ?: return@repeat
-            File(root, relativePath).takeIf(File::isFile)?.let {
-                return it.readText(Charsets.UTF_8)
-            }
+            if (File(root, "settings.gradle.kts").isFile) return root
             directory = root.parentFile
         }
-        error("Unable to locate $relativePath")
+        error("Unable to locate the repository root from ${System.getProperty("user.dir")}")
     }
+
+    /**
+     * The brace-balanced block that starts at [signature] — an `if (guard)` branch is one too.
+     *
+     * The i18n pass moved copy only: which copy a state shows is still decided by Kotlin, so a
+     * text-bearing assertion can stay anchored on the guard's own block instead of on a literal
+     * that used to sit inside it.
+     */
+    private fun bracedBlockAfter(source: String, signature: String): String {
+        val start = source.indexOf(signature)
+        require(start >= 0) { "Missing source signature: $signature" }
+        val openingBrace = source.indexOf('{', start)
+        require(openingBrace >= 0) { "Missing block opening for: $signature" }
+        var depth = 0
+        for (index in openingBrace until source.length) {
+            when (source[index]) {
+                '{' -> depth += 1
+                '}' -> {
+                    depth -= 1
+                    if (depth == 0) return source.substring(start, index + 1)
+                }
+            }
+        }
+        error("Unterminated block: $signature")
+    }
+
+    /**
+     * Asserts that [source] shows [expectedText] by referencing the string resource that holds it.
+     *
+     * The literal now lives in the module's `res/values` XML files, so the lookup runs
+     * backwards: collect every resource whose value is exactly [expectedText] and require [source]
+     * to name at least one of those ids as `R.string.<name>`. A literal search alone never proved
+     * the code renders the sentence; this pins both halves - the copy is still that exact text, and
+     * this path really renders it by id.
+     */
+    private fun assertReferencesResolvedText(
+        contract: String,
+        source: String,
+        moduleDirectory: String,
+        expectedText: String
+    ) {
+        val resourceNames = resourceNamesForText(moduleDirectory, expectedText)
+        assertTrue(
+            "$contract: no string resource in $moduleDirectory/src/main/res/values carries the " +
+                "copy 「$expectedText」",
+            resourceNames.isNotEmpty()
+        )
+        assertTrue(
+            "$contract: the copy 「$expectedText」 is not rendered; expected one of " +
+                resourceNames.joinToString { "R.string.$it" },
+            resourceNames.any { name -> source.contains("R.string.$name") }
+        )
+    }
+
+    /**
+     * Every string-resource name under [moduleDirectory] whose value is exactly [text].
+     *
+     * Matching is by VALUE, never by the resource-name prefix: this project prefixes entries per
+     * owner (`sett_`, `chat_`, `app_` ...) and the same sentence is routinely duplicated per page, so
+     * any of those ids is a legitimate carrier of the copy. Locale-qualified `values-*` folders are
+     * scanned as well; the exact-text filter cannot turn a translation into a false match.
+     */
+    private fun resourceNamesForText(moduleDirectory: String, text: String): List<String> {
+        val resDirectory = File(repoRoot(), "$moduleDirectory/src/main/res")
+        val valueDirectories = resDirectory
+            .listFiles { file -> file.isDirectory && file.name.startsWith("values") }
+            .orEmpty()
+            .sortedBy { it.name }
+        require(valueDirectories.isNotEmpty()) {
+            "Missing $moduleDirectory/src/main/res/values* under ${repoRoot()}"
+        }
+        return valueDirectories
+            .flatMap { valueDirectory ->
+                valueDirectory
+                    .listFiles { file -> file.isFile && file.extension == "xml" }
+                    .orEmpty()
+                    .sortedBy { it.name }
+                    .flatMap { file -> stringResourcesIn(file.readText(Charsets.UTF_8)) }
+            }
+            .filter { entry -> entry.second == text }
+            .map { entry -> entry.first }
+            .distinct()
+    }
+
+    private fun stringResourcesIn(xml: String): List<Pair<String, String>> =
+        STRING_ELEMENT_PATTERN.findAll(xml)
+            .mapNotNull { element ->
+                val attributes = element.groupValues[1]
+                val name = NAME_ATTRIBUTE_PATTERN.find(attributes)?.groupValues?.get(1)
+                name?.let { it to unescapeAndroidString(element.groupValues[2]) }
+            }
+            .toList()
 
     private fun functionBody(source: String, signature: String): String {
         val start = source.indexOf(signature)
@@ -285,5 +409,56 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatImageGenera
             }
         }
         error("Unterminated function body: $signature")
+    }
+
+    /** Decodes the Android string-value escapes/entities that a plain XML read leaves behind. */
+    private fun unescapeAndroidString(raw: String): String {
+        val builder = StringBuilder(raw.length)
+        var index = 0
+        while (index < raw.length) {
+            val current = raw[index]
+            when {
+                current == '\\' && index + 1 < raw.length -> {
+                    when (val escaped = raw[index + 1]) {
+                        'n' -> builder.append('\n')
+                        't' -> builder.append('\t')
+                        else -> builder.append(escaped)
+                    }
+                    index += 2
+                }
+
+                current == '&' -> {
+                    val entityEnd = raw.indexOf(';', index)
+                    val entity = entityEnd.takeIf { it > index }?.let { raw.substring(index, it + 1) }
+                    val decoded = entity?.let { XML_ENTITIES[it] }
+                    if (decoded != null) {
+                        builder.append(decoded)
+                        index = entityEnd + 1
+                    } else {
+                        builder.append(current)
+                        index += 1
+                    }
+                }
+
+                else -> {
+                    builder.append(current)
+                    index += 1
+                }
+            }
+        }
+        return builder.toString()
+    }
+
+    private companion object {
+        /** `<string ...>value</string>`; requiring whitespace after the tag keeps `string-array` out. */
+        val STRING_ELEMENT_PATTERN = Regex("<string\\s+([^>]*)>([^<]*)</string>")
+        val NAME_ATTRIBUTE_PATTERN = Regex("name\\s*=\\s*\"([^\"]+)\"")
+        val XML_ENTITIES = mapOf(
+            "&lt;" to "<",
+            "&gt;" to ">",
+            "&quot;" to "\"",
+            "&apos;" to "'",
+            "&amp;" to "&"
+        )
     }
 }

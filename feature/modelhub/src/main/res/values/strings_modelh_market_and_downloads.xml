@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  模型广场与下载面板的文案（简体中文，默认资源集）。
+
+  英文集在 values-en 里，名字一一对应、占位符集合一致。
+
+  约定：
+  1. 本文件只覆盖 MarketAndDownloads.kt 抽出的文案。
+  2. 带变量的句子统一用位置占位符（%1$s / %2$d），不做拼接；调用方传参。
+  3. 下载阶段枚举 label（ModelHubDownloadPhase.label）和文件类型 label
+     （RemoteModelFile.kindLabel()）定义在本分片不可修改的其它源码里，仍是中文，这里不重复定义。
+  4. 纯函数 formatDuration 的"分/秒"单位在此成模板，由 composable 顶层解析后传入；
+     纯函数仍保持纯函数，不在里面调 stringResource。
+  5. 诊断文本（剪贴板）的每一行也是模板；downloadDiagnostics 由 DownloadDetailsDialog
+     在 composable 顶层把文案解析好再传进去。
+-->
+<resources>
+
+    <!-- 广场（MarketSection） -->
+    <string name="market_and_downloads_market_intro">搜索魔塔公开模型。下载后仍保存到 MCA 的受管模型目录。</string>
+    <string name="market_and_downloads_search_models">搜索模型</string>
+    <string name="market_and_downloads_search_action">搜索</string>
+    <string name="market_and_downloads_no_hub_results_title">没有找到模型</string>
+    <string name="market_and_downloads_no_hub_results_body">换个关键词或稍后重试。</string>
+    <string name="market_and_downloads_hub_page_summary">已显示 %1$d/%2$d · 第 %3$d 页</string>
+    <string name="market_and_downloads_next_page">下一页</string>
+
+    <!-- 远程文件（RemoteFilesSection） -->
+    <string name="market_and_downloads_import_local_engine">导入本地推理引擎</string>
+    <string name="market_and_downloads_remote_files_hint">支持 GGUF / LiteRT-LM 文件、MNN 完整目录或 ZIP。多选 MNN 文件时请包含配置引用的全部组件。</string>
+    <string name="market_and_downloads_repo_input_label">模型 ID 或链接</string>
+    <string name="market_and_downloads_fetch_remote_files">查找远程推理文件</string>
+    <string name="market_and_downloads_filter_current_files">筛选当前文件</string>
+    <string name="market_and_downloads_filter_placeholder">文件名、路径、类型或来源</string>
+    <string name="market_and_downloads_clear_filter">清除筛选</string>
+    <string name="market_and_downloads_reading_file_list">正在读取文件列表</string>
+    <string name="market_and_downloads_no_files_title">暂无文件</string>
+    <string name="market_and_downloads_no_files_body">可从推荐或广场读取文件列表。</string>
+    <string name="market_and_downloads_no_matching_files_title">没有匹配文件</string>
+    <string name="market_and_downloads_no_matching_files_body">清除筛选或换一个文件名、路径、类型关键词。</string>
+
+    <!-- 下载进度面板（DownloadProgressPanel） -->
+    <string name="market_and_downloads_failed">失败</string>
+    <string name="market_and_downloads_paused">已暂停</string>
+    <string name="market_and_downloads_done">完成</string>
+    <string name="market_and_downloads_processing">处理中</string>
+    <string name="market_and_downloads_downloading">下载中</string>
+    <string name="market_and_downloads_unknown_size">未知大小</string>
+    <string name="market_and_downloads_pause">暂停</string>
+    <string name="market_and_downloads_retry">重试</string>
+    <string name="market_and_downloads_continue">继续</string>
+    <string name="market_and_downloads_view_download_details">查看下载详情</string>
+    <string name="market_and_downloads_transfer_with_remaining">%1$s · 剩余约 %2$s</string>
+    <string name="market_and_downloads_transfer_remaining_only">剩余约 %1$s</string>
+    <string name="market_and_downloads_failure_with_source">%1$s：%2$s</string>
+    <string name="market_and_downloads_download_failed_fallback">下载失败，请查看详情后重试。</string>
+
+    <!-- 下载详情对话框（DownloadDetailsDialog） -->
+    <string name="market_and_downloads_downloaded_progress">%1$s · 已下载 %2$s / %3$s</string>
+    <string name="market_and_downloads_current_speed">当前速率：%1$s</string>
+    <string name="market_and_downloads_estimating">正在估算</string>
+    <string name="market_and_downloads_eta_label">预计剩余下载时间：%1$s</string>
+    <string name="market_and_downloads_total_size_unknown">总大小未知</string>
+    <string name="market_and_downloads_eta_approx">约 %1$s</string>
+    <string name="market_and_downloads_download_complete_processing">下载完成，正在处理文件</string>
+    <string name="market_and_downloads_integrity_check">文件完整性</string>
+    <string name="market_and_downloads_execution_check">本机执行兼容性</string>
+    <string name="market_and_downloads_view_local_models">查看本地模型</string>
+    <string name="market_and_downloads_copy_diagnostics">复制诊断</string>
+    <string name="market_and_downloads_close">关闭</string>
+    <string name="market_and_downloads_diagnostics_clip_label">模型下载诊断</string>
+
+    <!-- 校验状态行（DownloadCheckLine） -->
+    <string name="market_and_downloads_check_passed">通过</string>
+    <string name="market_and_downloads_check_preflight_passed">预检通过</string>
+    <string name="market_and_downloads_check_pending">检查中</string>
+    <string name="market_and_downloads_check_running">校验中</string>
+    <string name="market_and_downloads_check_experimental">运行提示</string>
+    <string name="market_and_downloads_check_not_applicable">不适用</string>
+    <string name="market_and_downloads_check_unknown">待检查</string>
+    <string name="market_and_downloads_check_line">%1$s：%2$s</string>
+    <string name="market_and_downloads_check_line_with_message">%1$s：%2$s · %3$s</string>
+
+    <!-- 广场模型卡片（HubModelCard） -->
+    <string name="market_and_downloads_hub_model_stats">%1$s · 下载 %2$d · 收藏 %3$d · %4$s</string>
+    <string name="market_and_downloads_unknown_license">未知许可</string>
+    <string name="market_and_downloads_model_gated_notice">该模型可能需要登录或访问授权。</string>
+    <string name="market_and_downloads_open_files">读取文件</string>
+    <string name="market_and_downloads_open_page">打开页面</string>
+
+    <!-- 远程文件卡片（RemoteFileCard） -->
+    <string name="market_and_downloads_file_source">来源：%1$s</string>
+    <string name="market_and_downloads_auxiliary_file_notice">这是辅助文件，不适合作为推理引擎加载。</string>
+    <string name="market_and_downloads_projector_notice">下载后会绑定到当前已加载的本地多模态主模型。</string>
+    <string name="market_and_downloads_litertlm_notice">这是独立 LiteRT-LM 容器，不是 GGUF；下载后会按 LiteRT-LM 运行时注册。</string>
+    <string name="market_and_downloads_download_and_bind">下载并绑定</string>
+    <string name="market_and_downloads_download_to_device">下载到本机</string>
+    <string name="market_and_downloads_auxiliary_file_action">辅助文件</string>
+
+    <!-- 时长模板（formatDuration 由调用方传入模板） -->
+    <string name="market_and_downloads_duration_hours_minutes">%1$d小时%2$d分</string>
+    <string name="market_and_downloads_duration_minutes_seconds">%1$d分%2$d秒</string>
+    <string name="market_and_downloads_duration_seconds">%1$d秒</string>
+
+    <!-- 下载状态标签（downloadStatusLabel） -->
+    <string name="market_and_downloads_status_queued">排队中</string>
+    <string name="market_and_downloads_status_failed_retry_hint">失败，请查看原因并重试</string>
+    <string name="market_and_downloads_status_done_imported">已导入本地模型</string>
+    <string name="market_and_downloads_status_preparing">准备中</string>
+
+    <!-- 诊断文本（downloadDiagnostics，复制到剪贴板） -->
+    <string name="market_and_downloads_diagnostics_task">任务: %1$s</string>
+    <string name="market_and_downloads_diagnostics_file">文件: %1$s</string>
+    <string name="market_and_downloads_diagnostics_status">状态: %1$s</string>
+    <string name="market_and_downloads_diagnostics_phase">阶段: %1$s</string>
+    <string name="market_and_downloads_diagnostics_failure_source">失败来源: %1$s</string>
+    <string name="market_and_downloads_diagnostics_progress">进度: %1$d/%2$d bytes</string>
+    <string name="market_and_downloads_diagnostics_speed">当前速率: %1$d bytes/s</string>
+    <string name="market_and_downloads_diagnostics_eta">预计剩余下载时间: %1$s</string>
+    <string name="market_and_downloads_diagnostics_eta_seconds">%1$d 秒</string>
+    <string name="market_and_downloads_diagnostics_integrity">文件完整性: %1$s: %2$s</string>
+    <string name="market_and_downloads_diagnostics_execution">本机执行: %1$s: %2$s</string>
+    <string name="market_and_downloads_diagnostics_note">说明: %1$s</string>
+    <string name="market_and_downloads_unknown">未知</string>
+
+</resources>

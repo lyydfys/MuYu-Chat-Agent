@@ -77,8 +77,25 @@ class AgentStaticStatusTagContractTest {
     @Test
     fun autoApplySwitchHasOneAccessibleActionName() {
         val source = sourceFile("AgentTuningCards.kt")
-        assertTrue(source.contains("contentDescription = \"通过后自动应用\""))
+        val strings = resourceFile("values/strings_agent_agent_tuning_cards.xml")
+        assertTrue(
+            strings.contains("""<string name="agent_tuning_cards_auto_apply_title">通过后自动应用</string>""")
+        )
+        assertTrue(
+            source.contains("val autoApplyTitle = stringResource(R.string.agent_tuning_cards_auto_apply_title)")
+        )
+        assertTrue(source.contains("contentDescription = autoApplyTitle"))
         assertTrue(source.contains("enabled = !jobState.isActive && !state.isBusy"))
+    }
+
+    private fun resourceFile(relativeResPath: String): String {
+        var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (directory != null) {
+            val candidate = File(directory, "feature/agent/src/main/res/$relativeResPath")
+            if (candidate.isFile) return candidate.readText(Charsets.UTF_8)
+            directory = directory.parentFile
+        }
+        error("Unable to locate agent resource file: $relativeResPath")
     }
 
     private fun sourceFile(fileName: String): String {

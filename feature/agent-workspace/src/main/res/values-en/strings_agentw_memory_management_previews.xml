@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Preview copy for MemoryManagementPreviews.kt (English).
+
+  Same names as values/strings_agentw_memory_management_previews.xml, one entry for one entry.
+
+  Translation notes:
+  - These strings are @Preview fixture data only; they mirror what the memory management screen
+    shows for a fixed state and never reach a release build path of their own.
+  - "仅本地" / "Local only" is the egress label of a space whose entries never leave the device.
+  - "任务复盘与接口约定" / "Task retros and interface agreements": retros are the team write-ups kept in
+    the project space, and the agreements are the interface contracts the same notes track.
+  - "%1$d 条记忆" / "%1$d memories": the count is a fixed-state total, so this stays one entry without a
+    separate plural resource in either language, matching the screen file.
+  - "自动提取" / "Auto-extracted", "手动记录" / "Recorded manually", "文件导入" / "File import" are the
+    source labels of an entry, the same axis the screen file lists under the item row.
+  - "高" / "High" and "中" / "Medium" are extraction confidence labels; the value itself is data.
+  - "规则：%1$s" / "Rule: %1$s" and "模型：%1$s" / "Model: %1$s" only localize the prefix; the rule id
+    (remember_explicit) and the model name (local-fake-v1) stay verbatim in code.
+  - "已删除的旧偏好，可在显示已删除后恢复。" / "... once Show deleted is on." reuses the switch label
+    "显示已删除" / "Show deleted" from the screen resource file so the two stay aligned.
+  - "仅词法检索（未配置本地向量）" / "Lexical search only (no local vector configured)": retrieval falls
+    back to lexical matching because no local vector index is configured, so "lexical" is kept rather
+    than the vaguer "keyword".
+-->
+<resources>
+
+    <!-- Space fixtures: preferences, project notes -->
+    <string name="memory_management_previews_space_preferences_name">Preferences</string>
+    <string name="memory_management_previews_space_items_count">%1$d memories</string>
+    <string name="memory_management_previews_egress_local_only">Local only</string>
+    <string name="memory_management_previews_space_projects_name">Project notes</string>
+    <string name="memory_management_previews_space_projects_description">Task retros and interface agreements</string>
+
+    <!-- Item fixtures: meeting, oolong tea preference, deleted old preference -->
+    <string name="memory_management_previews_item_meeting_title">Meeting at nine tomorrow</string>
+    <string name="memory_management_previews_item_tea_text">I like drinking oolong tea</string>
+    <string name="memory_management_previews_item_revoked_title">Deleted old preference</string>
+    <string name="memory_management_previews_item_revoked_excerpt">A deleted old preference; it can be restored once Show deleted is on.</string>
+    <string name="memory_management_previews_source_auto_extracted">Auto-extracted</string>
+    <string name="memory_management_previews_source_manual">Recorded manually</string>
+    <string name="memory_management_previews_source_file_import">File import</string>
+    <string name="memory_management_previews_updated_two_minutes_ago">2 minutes ago</string>
+    <string name="memory_management_previews_updated_one_hour_ago">1 hour ago</string>
+    <string name="memory_management_previews_updated_three_days_ago">3 days ago</string>
+
+    <!-- Candidate fixtures: release reminder, oolong tea preference -->
+    <string name="memory_management_previews_candidate_release_title">Release on Friday</string>
+    <string name="memory_management_previews_candidate_release_text">Remember this: release on Friday</string>
+    <string name="memory_management_previews_candidate_tea_title">Likes oolong tea</string>
+    <string name="memory_management_previews_confidence_high">High</string>
+    <string name="memory_management_previews_confidence_medium">Medium</string>
+    <string name="memory_management_previews_candidate_origin_rule">Rule: %1$s</string>
+    <string name="memory_management_previews_candidate_origin_model">Model: %1$s</string>
+    <string name="memory_management_previews_duplicate_in_space">Already exists in this space</string>
+
+    <!-- State fixtures: candidate submit time, retrieval semantics, revision conflict, editor body -->
+    <string name="memory_management_previews_candidates_submitted_just_now">Just now</string>
+    <string name="memory_management_previews_semantic_label_lexical_only">Lexical search only (no local vector configured)</string>
+    <string name="memory_management_previews_error_revision_conflict">This entry was changed by another operation. Reopen it before saving.</string>
+    <string name="memory_management_previews_editor_meeting_body">Meeting at nine tomorrow, in the third-floor meeting room.</string>
+
+</resources>

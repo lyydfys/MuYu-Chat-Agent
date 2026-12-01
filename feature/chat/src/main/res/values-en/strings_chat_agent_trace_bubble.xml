@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent turn trace copy (English).
+
+  Same names as values/strings_chat_agent_trace_bubble.xml, one entry for one entry.
+
+  Translation notes:
+  - 收起轨迹 / Hide trace: the toggle collapses the step timeline of this one turn; "Hide" matches
+    that it only affects the expanded panel, not the message itself.
+  - Agent 待审批 / Agent approval: the run is blocked waiting for a decision, but the label sits in a
+    compact header where "pending approval" wraps, and the prompt right below it already says
+    "The agent requests approval".
+  - 输入答复… / Type your answer…: the field is the free-text escape hatch next to the one-tap
+    options, so it is "your answer", not "the answer".
+  - 产物 / Artifacts: files the turn produced, consistent with "Artifacts" elsewhere in the app.
+  - The list prefix is "• " here and "· " in Chinese, following each locale's own list style.
+-->
+<resources>
+
+    <!-- Collapsed header: expand / collapse the trace -->
+    <string name="agent_trace_bubble_expand_trace">View trace</string>
+    <string name="agent_trace_bubble_collapse_trace">Hide trace</string>
+
+    <!-- Fallback when the turn produced no readable conclusion -->
+    <string name="agent_trace_bubble_summary_empty">The agent reached no readable conclusion this turn.</string>
+
+    <!-- AgentQuestionPrompt: waiting for the user -->
+    <string name="agent_trace_bubble_question_title">The agent needs your answer</string>
+    <string name="agent_trace_bubble_question_placeholder">Type your answer…</string>
+    <string name="agent_trace_bubble_question_send">Send answer</string>
+
+    <!-- AgentApprovalPrompt: one-shot approval -->
+    <string name="agent_trace_bubble_approval_title">The agent requests approval</string>
+    <string name="agent_trace_bubble_approval_title_with_action">The agent requests approval: %1$s</string>
+    <string name="agent_trace_bubble_approval_overwrites">This will overwrite existing content.</string>
+    <string name="agent_trace_bubble_approval_allow_once">Allow once</string>
+    <string name="agent_trace_bubble_approval_deny">Deny</string>
+    <string name="agent_trace_bubble_approval_expired">This approval is no longer valid.</string>
+
+    <!-- AgentTurnTimeline: the expanded step timeline -->
+    <string name="agent_trace_bubble_trace_loading">Loading trace…</string>
+    <string name="agent_trace_bubble_trace_empty">This turn has no steps to show.</string>
+    <string name="agent_trace_bubble_trace_artifacts">Artifacts</string>
+    <string name="agent_trace_bubble_trace_truncated">Showing the most recent steps only.</string>
+
+    <!-- Prefixed list row: shared by approval targets and artifact names -->
+    <string name="agent_trace_bubble_bullet_item">• %1$s</string>
+
+    <!-- agentTraceLabel: turn-kind labels -->
+    <string name="agent_trace_bubble_label_step">Agent step</string>
+    <string name="agent_trace_bubble_label_approval">Agent approval</string>
+    <string name="agent_trace_bubble_label_question">Agent question</string>
+    <string name="agent_trace_bubble_label_artifact">Agent artifact</string>
+    <string name="agent_trace_bubble_label_summary">Agent summary</string>
+
+</resources>

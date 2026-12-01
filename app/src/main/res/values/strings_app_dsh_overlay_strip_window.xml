@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中文默认文案：DSH 顶部流式条（内联命令确认卡片与整条的无障碍说明）。 -->
+<resources>
+    <!-- 内联命令确认卡片：标题与两个按钮。 -->
+    <string name="dsh_overlay_strip_window_approval_title">DSH 想执行一条命令</string>
+    <string name="dsh_overlay_strip_window_approval_deny">拒绝</string>
+    <string name="dsh_overlay_strip_window_approval_allow_once">允许一次</string>
+
+    <!-- 流式条的无障碍说明：点按返回 DSH，长按打开设置。 -->
+    <string name="dsh_overlay_strip_window_a11y_description">DSH 顶部流式条。点击返回 DSH，长按打开设置。</string>
+</resources>

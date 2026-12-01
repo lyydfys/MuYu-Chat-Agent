@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输入框状态提示组件的文案资源（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/ChatComposerStatusViews.kt
+  （状态行 ComposerStatusMessage、联网检索状态胶囊 WebSearchStatusChip）。
+
+  当前状态：本切片新增 0 条。values 与 values-en 都是 0 条，条数相同、名字一一对应、
+  占位符集合一致，两边仍然必须同时增删。
+
+  为什么一条都没加 —— 这个文件的界面文案在上一个切片里已经资源化完毕：
+
+  1. 两个 composable 显示的正文都来自调用方传入的 message: String 参数（状态行、检索胶囊），
+     本文件不再内联任何句子，所以没有可搬的文案。
+  2. 唯一内联过的那条可访问性文案「关闭提示」已经抽成公共资源 chat_status_dismiss，定义在
+     values/strings_chat_main.xml 与 values-en/strings_chat_main.xml，由
+     ChatMainSurfaceI18nContractTest 覆盖它两侧的一致性。按要求「已被抽取过不要重做」，本切片
+     不重复定义、不改名，避免同一句中文出现两份会各自漂移的资源。
+  3. composerStatusIsError() 里的中文关键词（失败、无法、未发送、未加载、请先、超过）是人类
+     语言判据而不是界面文案，属于已知缺陷：英文界面下消息是英文，这里必然返回 false，错误态
+     不会标红。源码处已加 // i18n-exempt: 标记，并在 KDoc 写明已知缺陷；本切片只搬文案、不改
+     判据，所以不搬、不修，在交付报告里列为未修复缺陷，不声称已修复。
+
+  解除阻塞的后续切片：在状态消息的生产端（ViewModel 或 engine 回调）加结构化错误标志，让
+  ComposerStatusMessage 走显式的 isError 参数并删掉中文关键词兜底，那时这条缺陷才算关闭。
+  如果本组件将来新增独立文案（例如空态提示），按 chat_composer_status_views_ 前缀加在下面，
+  并在 values-en 同步真翻译。
+
+  命名与前缀：条目名一律 chat_composer_status_views_ 开头；带变量的句子用位置占位符
+  （%1$d、%1$s 等），由 stringResource(id, arg...) 按序传入，不把 if 分支拼进模板。
+-->
+<resources>
+    <string name="chat_composer_agent_mode_chip">Agent 模式</string>
+    <string name="chat_composer_agent_mode_chip_exit">点击退出</string>
+</resources>

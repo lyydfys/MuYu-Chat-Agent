@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image input options panel, i.e. the "More parameters"
+  collapse row and everything it reveals (values-en).
+
+  Covers the collapse row title, each piece of the parameter summary, the
+  accessibility state and action labels, the clipboard import entry point and
+  hint, and the notices raised by parameter import where no composable scope is
+  available.
+  Names and count match values/strings_chat_image_input_options_panel.xml one to
+  one, and every placeholder (%1$s / %1$d) keeps the same meaning as the Chinese
+  default.
+
+  Parameterised sentences use positional placeholders because English word order
+  differs: "Applied %2$d parameter(s) from %1$s." swaps the two arguments, and
+  "%1$d embeddings" moves the count in front of the noun.
+
+  The parameter summary is assembled piecewise with buildString on the Kotlin
+  side, so "fixed model size", "N embeddings" and "N images" are separate
+  entries while the " middle dot " separator stays in the code.
+
+  Pure dynamic data is not localised: the parameter import source enum display
+  names (MCA and Local Dream are product names), plus LoRA and UltraFix, which
+  are technical names spelled the same in both languages and stay in the code.
+-->
+<resources>
+
+    <!-- Collapse row and parameter summary -->
+    <string name="image_input_options_panel_more_parameters">More parameters</string>
+    <string name="image_input_options_panel_parameter_summary_model_fixed_size">Fixed model size</string>
+    <string name="image_input_options_panel_parameter_summary_cloud">Negative prompt, batch, and advanced controls</string>
+
+    <!-- Accessibility state and action labels for the collapse row -->
+    <string name="image_input_options_panel_state_expanded">Expanded</string>
+    <string name="image_input_options_panel_state_collapsed">Collapsed</string>
+    <string name="image_input_options_panel_action_collapse_parameters">collapse generation parameters</string>
+    <string name="image_input_options_panel_action_expand_parameters">expand generation parameters</string>
+
+    <!-- Clipboard parameter import -->
+    <string name="image_input_options_panel_import_from_clipboard">Import from clipboard</string>
+    <string name="image_input_options_panel_import_from_clipboard_hint">Supports MCA JSON / MCAPARAMS and Local Dream LDPARAMS; only fields compatible with the current model are applied.</string>
+
+    <!-- Notices raised after parameter import -->
+    <string name="image_input_options_panel_clipboard_unrecognized_error">Could not recognize the image parameters on the clipboard.</string>
+    <string name="image_input_options_panel_ultrafix_source_changed_error">The source image or target size changed, so the UltraFix parameters cannot be applied safely</string>
+    <string name="image_input_options_panel_parameter_import_applied">Applied %2$d parameter(s) from %1$s.</string>
+
+    <plurals name="image_input_options_panel_parameter_summary_embedding_count_p">
+        <item quantity="one">%1$d embedding</item>
+        <item quantity="other">%1$d embeddings</item>
+    </plurals>
+    <plurals name="image_input_options_panel_parameter_summary_batch_count_p">
+        <item quantity="one">%1$d image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
+</resources>

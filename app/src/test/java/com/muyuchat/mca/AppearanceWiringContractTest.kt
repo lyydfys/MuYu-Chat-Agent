@@ -31,7 +31,17 @@ import org.junit.Test
  */
 class AppearanceWiringContractTest {
 
+        /** The shell: it still receives the root appearance choice and forwards it onward. */
     private val mainActivity = repoFile("app/src/main/java/com/muyuchat/mca/MainActivity.kt")
+
+    /**
+     * The settings tab's composable, where the `SettingsHubScreen` call lives.
+     *
+     * EX-001 moved it out of `MainActivity.kt`. The appearance rows are still wired at the
+     * composition root - the shell hands the root value down through `McaAppearanceCallbacks` - so
+     * the assertions below keep their meaning; only the file each one reads changed.
+     */
+    private val settingsTab = repoFile("app/src/main/java/com/muyuchat/mca/McaSettingsTab.kt")
     private val firstRunHost = repoFile("app/src/main/java/com/muyuchat/mca/FirstRunHost.kt")
 
     @Test
@@ -63,7 +73,7 @@ class AppearanceWiringContractTest {
 
     @Test
     fun `设置首页收到真实的外观回调而非默认值`() {
-        val call = callBlock(mainActivity, "SettingsHubScreen(")
+        val call = callBlock(settingsTab, "SettingsHubScreen(")
 
         assertTrue(
             "SettingsHubScreen must pass appearanceThemeChoice explicitly; omitting it falls back to the default 跟随系统",
@@ -77,13 +87,24 @@ class AppearanceWiringContractTest {
             "SettingsHubScreen must pass the onboarding replay callback, otherwise the row is dead",
             call.contains("onReplayOnboarding =")
         )
+        // The value still has to come from the root, not from a default. It now travels through
+        // `McaAppearanceCallbacks`, so the guarantee is asserted in two halves: the shell builds that
+        // bundle from the root choice, and the tab forwards it without substituting anything.
         assertTrue(
             "the choice must come from the root appearance state",
-            call.contains("appearanceThemeChoice = appearanceRememberedChoice")
+            mainActivity.contains("choice = appearanceRememberedChoice,")
         )
         assertTrue(
             "the callback must be the root writer, not a local lambda",
-            call.contains("onAppearanceThemeChoiceChange = onAppearanceRememberedChange")
+            mainActivity.contains("onChange = onAppearanceRememberedChange,")
+        )
+        assertTrue(
+            "the tab must forward the bundle's choice instead of substituting its own",
+            call.contains("appearanceThemeChoice = appearance.choice")
+        )
+        assertTrue(
+            "the tab must forward the bundle's writer instead of substituting its own",
+            call.contains("onAppearanceThemeChoiceChange = appearance.onChange")
         )
         // The root state itself must be wired to the controller, not to a constant. The observed
         // accessor is now read by FirstRunContent (which owns the theme node); the shell must forward

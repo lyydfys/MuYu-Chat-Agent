@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent task entry copy (English).
+
+  Same names as values/strings_chat_agent_task_entry.xml, one entry for one entry.
+
+  Translation notes:
+  - "最近任务" / "Recent tasks": the drawer row. "Recent" keeps the drawer's own history framing;
+    it is not a filter or a sort order, just the user's own tasks in this conversation's app.
+  - "打开最近任务" / "Open recent tasks": the accessibility name for the same row, phrased as the
+    action a screen reader announces rather than the visible label, like the neighbouring rows.
+  - "查看任务详情" / "View task details": opens one run's task in place. "Details" stays plural because
+    the detail surface carries more than one thing (goal, runs, timeline, artifacts).
+  - "查看全部任务" / "View all tasks": the wider list, deliberately contrasted with the one-task
+    action above so the two are never read as the same destination.
+  - "返回聊天" / "Back to chat": the exit from the in-place list overlay. It names the destination
+    ("chat") instead of a bare "Back", because the list is not a separate screen in the app.
+-->
+<resources>
+
+    <!-- Agent summary bubble, expanded area: this run's detail, or the whole task list -->
+    <string name="chat_agent_task_entry_open_detail">View task details</string>
+    <string name="chat_agent_task_entry_open_list">View all tasks</string>
+
+    <!-- Top of the in-place task list page: the page has no back control of its own -->
+    <string name="chat_agent_task_entry_back_to_chat">Back to chat</string>
+
+    <!-- App-menu "Recent tasks" row: the sidebar is workspaces only, task history is a menu action -->
+    <string name="app_menu_screens_agent_tasks_title">Recent tasks</string>
+    <string name="app_menu_screens_agent_tasks_subtitle">Review the agent tasks and runs started from chat</string>
+
+</resources>

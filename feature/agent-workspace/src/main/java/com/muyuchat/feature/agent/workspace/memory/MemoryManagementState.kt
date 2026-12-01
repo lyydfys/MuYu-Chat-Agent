@@ -6,6 +6,21 @@ package com.muyuchat.feature.agent.workspace.memory
  * All values come from `AgentMemoryAdminPort.list()`; [itemsLabel] is derived from the same count so
  * the row never shows a count it did not receive.
  */
+/**
+ * 记忆页的一条通知。
+ *
+ * 与错误横幅同理：纯 Kotlin 侧没有 `Context`，所以只产出**码 + 数字**，由渲染层翻译。
+ * [fallback] 是投影层算好的中文，仅在码未登记时使用。
+ */
+data class MemoryNoticeUi(
+    val code: String,
+    val fallback: String,
+    val count: Int? = null,
+    val stored: Int? = null,
+    val alreadyPresent: Int? = null,
+    val rejected: Int? = null
+)
+
 data class MemorySpaceRowUi(
     val spaceId: String,
     val displayName: String,
@@ -13,7 +28,9 @@ data class MemorySpaceRowUi(
     val itemCount: Int,
     val itemsLabel: String,
     val egressLabel: String?,
-    val updatedLabel: String?
+    val updatedLabel: String?,
+    /** `updatedLabel` 的结构化版本，供渲染层翻译。 */
+    val updatedRelative: com.muyuchat.feature.agent.workspace.AgentRelativeTime? = null
 )
 
 /** One row of the management list. The body is an excerpt; full text is loaded on demand. */
@@ -24,7 +41,11 @@ data class MemoryItemRowUi(
     val excerpt: String,
     val revision: Long,
     val sourceLabel: String,
+    /** `sourceLabel` 的原始码（`AUTO_EXTRACTION` 等），供渲染层翻译。 */
+    val sourceKind: String,
     val updatedLabel: String,
+    /** `updatedLabel` 的结构化版本。 */
+    val updatedRelative: com.muyuchat.feature.agent.workspace.AgentRelativeTime? = null,
     val revoked: Boolean,
     val hasSourceRef: Boolean
 )
@@ -35,6 +56,8 @@ data class MemoryCandidateRowUi(
     val title: String,
     val text: String,
     val confidenceLabel: String,
+    /** 置信度枚举，供渲染层翻译（`confidenceLabel` 是中文兜底）。 */
+    val confidence: com.muyuchat.feature.agent.workspace.AgentMemoryCandidateConfidence,
     val originLabel: String,
     val duplicateLabel: String?,
     val errorLabel: String? = null
@@ -91,6 +114,8 @@ data class MemoryManagementState(
     val candidateActionInFlight: Boolean = false,
     val actionError: MemoryManagementErrorUi? = null,
     val notice: String? = null,
+    /** [notice] 的结构化版本；有它时渲染层优先翻译。 */
+    val noticeUi: MemoryNoticeUi? = null,
     val semanticLabel: String? = null
 ) {
     val selectedSpace: MemorySpaceRowUi?

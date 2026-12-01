@@ -17,7 +17,17 @@ data class DshContainerInstallUi(
     val done: Boolean = false,
     /** 0..1 while extracting; null while a step has no measurable denominator. */
     val fraction: Float? = null,
-    val lines: List<DshContainerInstallLine> = emptyList()
+    val lines: List<DshContainerInstallLine> = emptyList(),
+    /**
+     * True when the run was stopped by the user rather than failing.
+     *
+     * Cancellation is a separate terminal outcome on purpose: a cancelled install left nothing broken,
+     * so a caller that renders "failed" would send the user to debug a network or storage problem that
+     * does not exist.
+     */
+    val cancelled: Boolean = false,
+    /** The owner's failure text when the run ended badly; null for success and cancellation. */
+    val failure: String? = null
 ) {
     fun reduce(event: DshContainerInstaller.Event): DshContainerInstallUi = when (event) {
         is DshContainerInstaller.Event.Started -> copy(
@@ -83,8 +93,36 @@ data class DshContainerInstallUi(
                 DshConsoleTone.NEGATIVE
             )
         }
-        return copy(running = false, done = true, fraction = null, lines = lines + summary)
+        return copy(
+            running = false,
+            done = true,
+            fraction = null,
+            lines = lines + summary,
+            cancelled = false,
+            // Success is the only outcome with nothing to report; every other result keeps the
+            // owner's own text so a caller can show a concrete reason instead of "出错了".
+            failure = if (result is DshContainerInstaller.Result.Installed) null else summary.text
+        )
     }
+
+    /**
+     * Terminal state for a user-requested stop.
+     *
+     * Kept distinct from [finished] because the pipeline never returns a result for a cancelled job:
+     * the coroutine simply stops, and without this the value would sit in `running = true` forever —
+     * a page that can never leave "正在安装…".
+     */
+    fun cancelled(): DshContainerInstallUi = copy(
+        running = false,
+        done = true,
+        fraction = null,
+        cancelled = true,
+        failure = null,
+        lines = lines + DshContainerInstallLine(
+            "已取消安装；已解压的内容会在下次安装时复用。",
+            DshConsoleTone.WARNING
+        )
+    )
 
     companion object {
         /** Fresh run: the log is cleared so a retry never mixes with the previous attempt. */

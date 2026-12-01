@@ -48,6 +48,9 @@ val UiStateFields.offlineTranslationDownloadProgress: Float?
 val UiStateFields.offlineTranslationStatus: String
     get() = snapshot.offlineTranslationStatus
 
+val UiStateFields.offlineTranslationStatusKind: com.muyuchat.feature.settings.OfflineTranslationStatusKind
+    get() = snapshot.offlineTranslationStatusKind
+
 val UiStateFields.offlineTranslationInstalled: Boolean
     get() = snapshot.offlineTranslationInstalled
 
@@ -111,6 +114,9 @@ val UiStateFields.localImageLoraImporting: Boolean
 val UiStateFields.localImageLoraMessage: String
     get() = snapshot.localImageLoraMessage
 
+val UiStateFields.localImageLoraMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind
+    get() = snapshot.localImageLoraMessageKind
+
 val UiStateFields.localImageTextualInversions: List<TextualInversionArtifact>
     get() = snapshot.localImageTextualInversions
 
@@ -128,6 +134,9 @@ val UiStateFields.localImageTextualInversionImporting: Boolean
 
 val UiStateFields.localImageTextualInversionMessage: String
     get() = snapshot.localImageTextualInversionMessage
+
+val UiStateFields.localImageTextualInversionMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind
+    get() = snapshot.localImageTextualInversionMessageKind
 
 val UiStateFields.localImageUpscalers: List<LocalImageUpscalerRecord>
     get() = snapshot.localImageUpscalers
@@ -182,6 +191,9 @@ val UiStateFields.selectedCloudImageModelId: String?
 
 val UiStateFields.editingCloudModelId: String?
     get() = snapshot.editingCloudModelId
+
+val UiStateFields.cloudEditorStatus: com.muyuchat.feature.modelhub.CloudEditorStatus?
+    get() = snapshot.cloudEditorStatus
 
 val UiStateFields.selectedChatBackend: ChatBackend
     get() = snapshot.selectedChatBackend
@@ -353,6 +365,12 @@ val UiStateFields.loadedModelName: String?
 
 val UiStateFields.statusMessage: String?
     get() = snapshot.statusMessage
+
+val UiStateFields.assistantImportStatus: com.muyuchat.feature.chat.AssistantImportStatus?
+    get() = snapshot.assistantImportStatus
+
+val UiStateFields.contextLibraryStatus: com.muyuchat.feature.chat.ContextLibraryStatus?
+    get() = snapshot.contextLibraryStatus
 
 val UiStateFields.params: GenerationParams
     get() = snapshot.params

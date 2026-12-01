@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -37,7 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muyuchat.mca.R
 import kotlinx.coroutines.delay
+
+// User-visible copy for this strip lives in res/values/strings_app_dsh_overlay_strip_window.xml
+// (values-en for English); add to both files together, and hoist stringResource out of any lambda that
+// is not a @Composable scope (Modifier.semantics, clickable(onClickLabel = ...), event callbacks).
 
 /**
  * Live state of the top streaming strip.
@@ -88,15 +94,18 @@ internal fun DshOverlayStripContent(
         val nowMs = rememberStripClock(state.visible || state.approval != null)
         val alpha = DshOverlayStripLogic.alphaAt(nowMs, state.fadeStartMs)
         val approval = state.approval
+        // Hoisted: Modifier.semantics { } is not a composable scope, so stringResource cannot be called there.
+        val stripDescription = stringResource(R.string.dsh_overlay_strip_window_a11y_description)
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { this.alpha = alpha }
                 .semantics {
-                    contentDescription = "DSH 顶部流式条。点击返回 DSH，长按打开设置。"
+                    contentDescription = stripDescription
                 }
         ) {
+            val lightStrip = state.settings.surface == DshOverlayStripSurface.LIGHT
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -105,18 +114,23 @@ internal fun DshOverlayStripContent(
                 color = stripColor(state.settings),
                 tonalElevation = 0.dp,
                 shadowElevation = 6.dp,
-                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f))
+                border = BorderStroke(
+                    0.5.dp,
+                    if (lightStrip) Color(0xFFDADCE0) else Color.White.copy(alpha = 0.16f)
+                )
             ) {
                 if (approval != null) {
                     StripApprovalRow(
                         approval = approval,
                         nowMs = nowMs,
+                        lightSurface = lightStrip,
                         onApprovalDecision = onApprovalDecision
                     )
                 } else {
                     StripTextRow(
                         state = state,
                         nowMs = nowMs,
+                        lightSurface = lightStrip,
                         onTap = onTap,
                         onLongPress = { panelOpen = !panelOpen }
                     )
@@ -138,6 +152,7 @@ internal fun DshOverlayStripContent(
 private fun StripTextRow(
     state: DshOverlayStripUiState,
     nowMs: Long,
+    lightSurface: Boolean,
     onTap: () -> Unit,
     onLongPress: () -> Unit
 ) {
@@ -161,6 +176,7 @@ private fun StripTextRow(
             } else {
                 1f
             },
+            lightSurface = lightSurface,
             modifier = Modifier.height((state.heightDp - 16).coerceAtLeast(12).dp)
         )
         Text(
@@ -184,13 +200,19 @@ private fun StripTextRow(
 
 /** 3 dp elapsed-time bar on the left; fills downward and holds at 100 %, never spins. */
 @Composable
-private fun StripProgressBar(progress: Float, modifier: Modifier = Modifier) {
+private fun StripProgressBar(
+    progress: Float,
+    lightSurface: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     Box(
         modifier = modifier
             .width(3.dp)
             .fillMaxHeight()
             .clip(RoundedCornerShape(2.dp))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(
+                if (lightSurface) Color(0xFF202124).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
+            )
     ) {
         Box(
             modifier = Modifier
@@ -210,10 +232,16 @@ private fun StripProgressBar(progress: Float, modifier: Modifier = Modifier) {
 private fun StripApprovalRow(
     approval: DshOverlayApprovalUi,
     nowMs: Long,
+    lightSurface: Boolean = false,
     onApprovalDecision: (Boolean) -> Unit
 ) {
     val timeout = approval.timeoutMillis.coerceAtLeast(1L)
     val remaining = ((approval.deadlineMillis - nowMs).toFloat() / timeout.toFloat()).coerceIn(0f, 1f)
+    val approvalTitle = stringResource(R.string.dsh_overlay_strip_window_approval_title)
+    val denyLabel = stringResource(R.string.dsh_overlay_strip_window_approval_deny)
+    val allowOnceLabel = stringResource(R.string.dsh_overlay_strip_window_approval_allow_once)
+    val rowTextColor = if (lightSurface) Color(0xFF202124) else MaterialTheme.colorScheme.onSurface
+    val subTextColor = if (lightSurface) Color(0xFF5F6368) else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -222,19 +250,19 @@ private fun StripApprovalRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "DSH 想执行一条命令",
+                text = approvalTitle,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = rowTextColor
             )
-            TextButton(onClick = { onApprovalDecision(false) }) { Text("拒绝") }
-            TextButton(onClick = { onApprovalDecision(true) }) { Text("允许一次") }
+            TextButton(onClick = { onApprovalDecision(false) }) { Text(denyLabel) }
+            TextButton(onClick = { onApprovalDecision(true) }) { Text(allowOnceLabel) }
         }
         Text(
             text = approval.commandMasked,
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = subTextColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -243,7 +271,9 @@ private fun StripApprovalRow(
                 .fillMaxWidth()
                 .height(2.dp)
                 .clip(RoundedCornerShape(1.dp))
-                .background(Color.White.copy(alpha = 0.16f))
+                .background(
+                    if (lightSurface) Color(0xFF202124).copy(alpha = 0.12f) else Color.White.copy(alpha = 0.16f)
+                )
         ) {
             Box(
                 modifier = Modifier

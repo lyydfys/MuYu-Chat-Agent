@@ -14,10 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +30,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,10 +98,12 @@ internal fun ImageGalleryHome(
     onAcceptLoraRestore: () -> Unit,
     loraImporting: Boolean,
     loraMessage: String,
+    loraMessageKind: ImageAdapterNoticeKind,
     textualInversions: List<ImageTextualInversionUiItem>,
     selectedTextualInversionIds: List<String>,
     textualInversionImporting: Boolean,
     textualInversionMessage: String,
+    textualInversionMessageKind: ImageAdapterNoticeKind,
     batchCount: Int,
     maxBatchCount: Int,
     taskMode: ImageGenerationUiTaskMode,
@@ -187,14 +196,26 @@ internal fun ImageGalleryHome(
     onBatchDelete: () -> Unit,
     onOpenBackup: () -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
-    val titleColor = if (darkTheme) MaterialTheme.colorScheme.onBackground else Color(0xFF202124)
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val titleColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onBackground else Color(0xFF202124)
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    // 文案在 composable 顶层解析一次，供下方的分区标题与空态分支直接引用。
+    val generateImagesTitle = stringResource(R.string.image_gallery_home_generate_images_title)
+    val myImagesTitle = stringResource(R.string.image_gallery_home_my_images_title)
+    val emptyGeneratedHint = stringResource(R.string.image_gallery_home_empty_generated_hint)
+    val emptyFilteredHint = stringResource(R.string.image_gallery_home_empty_filtered_hint)
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .testTag("image.gallery")
             .fillMaxSize()
+            .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 18.dp)
             .padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 118.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 118.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item { ImageGalleryTitleBar(onBack = onBack) }
@@ -240,10 +261,12 @@ internal fun ImageGalleryHome(
                 onAcceptLoraRestore = onAcceptLoraRestore,
                 loraImporting = loraImporting,
                 loraMessage = loraMessage,
+                loraMessageKind = loraMessageKind,
                 textualInversions = textualInversions,
                 selectedTextualInversionIds = selectedTextualInversionIds,
                 textualInversionImporting = textualInversionImporting,
                 textualInversionMessage = textualInversionMessage,
+                textualInversionMessageKind = textualInversionMessageKind,
                 batchCount = batchCount,
                 maxBatchCount = maxBatchCount,
                 inputImageUri = inputImageUri,
@@ -313,7 +336,7 @@ internal fun ImageGalleryHome(
         }
         item {
             Text(
-                "生成图片",
+                generateImagesTitle,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                 fontWeight = FontWeight.Bold,
                 color = titleColor
@@ -345,7 +368,7 @@ internal fun ImageGalleryHome(
         }
         item {
             Text(
-                "我的图片",
+                myImagesTitle,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                 fontWeight = FontWeight.Bold,
                 color = titleColor
@@ -414,7 +437,7 @@ internal fun ImageGalleryHome(
                         modifier = Modifier.size(30.dp)
                     )
                     Text(
-                        if (totalImageCount == 0) "生成完成的图片会自动保存在这里" else "没有符合当前筛选条件的图片",
+                        if (totalImageCount == 0) emptyGeneratedHint else emptyFilteredHint,
                         // At 2.0x the empty-state sentence wraps; center each line under the icon
                         // instead of leaving the wrapped block start-aligned. No font/color change.
                         textAlign = TextAlign.Center,

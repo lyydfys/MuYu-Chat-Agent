@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Route-level notices for DshWorkspaceRoute.kt (English).
+
+  Same names as values/strings_dshwor_dsh_workspace_route.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+  None of the four entries here takes a runtime variable, so both files are placeholder-free.
+
+  Scope: the four notices the route itself posts — the account sign-in browser is missing, an
+  external link cannot be opened, the sign-in popup waited too long, and the popup link was
+  refused. The route turns each one into DshWorkspaceViewModel.postNotice and the workspace shell
+  shows it as a snackbar.
+
+  Not extracted elsewhere:
+  - DshBlockReason.messageFor() (DshWebHostCallbacks.kt) and
+    DshPopupHandoffPolicy.outcomeFor() (DshPopupHandoffPolicy.kt) still return human text from
+    Chinese literals. They are pure functions in files this slice must not change; the route only
+    forwards their text, so it is not duplicated here.
+
+  Translation notes:
+  - "DSH" keeps the product name untranslated, matching the workspace shell.
+  - Keep the sender/owner wording ("sign-in browser", "sign-in window", "popup link") consistent
+    with dsh_workspace_screen_* and dsh_web_view_host_* so one flow reads the same in English.
+-->
+<resources>
+
+    <!-- The account sign-in browser is missing: ACCOUNT_AUTH popup without externalBrowserPort -->
+    <string name="dsh_workspace_route_notice_account_browser_missing">No account sign-in browser is available, so this sign-in window was blocked.</string>
+
+    <!-- An external link cannot be opened: direct call, popup fallback and WebView-reported links -->
+    <string name="dsh_workspace_route_notice_open_external_failed">The external link could not be opened.</string>
+
+    <!-- The account sign-in popup waited too long for its authorize URL -->
+    <string name="dsh_workspace_route_notice_popup_wait_timeout">The sign-in window timed out. Please start the sign-in again.</string>
+
+    <!-- The popup link was refused by the account policy -->
+    <string name="dsh_workspace_route_notice_popup_link_blocked">That popup link was blocked.</string>
+
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for RecommendedModelCompactCard.kt (English).
+
+  Same names as values/strings_modelh_recommended_model_compact_card.xml, one entry for one
+  entry, and both files must change together. Every sentence that takes a variable uses the
+  same positional placeholders (%1$s, %2$s) in both files.
+
+  Translation notes:
+  - The " · " separator between the capability text and the specification text stays inside
+    the resource, because it is part of the sentence and the reading order follows the
+    language, not the code.
+  - "功能" is the capability summary, so the prefix reads "Features: %1$s · %2$s".
+  - "后端" is the inference backend, kept short as in the detailed card: "Backend: %1$s".
+  - The toggle opens the technical details block, so "详情" / "收起详情" become
+    "Details" / "Hide details".
+  - Product and runtime names are left untouched: QNN, LiteRT-LM, GenieX, HTP0, HYBRID,
+    MNN, OpenCL, CPU, GPU, Anima, MCA.
+  - The copy that still lives in Kotlin (device fit labels, model titles, descriptions and
+    the presentation helpers) is owned by other files; see the Chinese file header.
+-->
+<resources>
+
+    <!-- Body line: capability + specification -->
+    <string name="recommended_model_compact_card_capability_spec_line">Features: %1$s · %2$s</string>
+
+    <!-- Details block: backend prefix -->
+    <string name="recommended_model_compact_card_backend_line">Backend: %1$s</string>
+
+    <!-- Details toggle -->
+    <string name="recommended_model_compact_card_details">Details</string>
+    <string name="recommended_model_compact_card_collapse_details">Hide details</string>
+
+</resources>

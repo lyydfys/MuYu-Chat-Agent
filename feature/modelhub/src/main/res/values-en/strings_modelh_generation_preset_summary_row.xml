@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for GenerationPresetSummaryRow.kt (English).
+
+  Same names as values/strings_modelh_generation_preset_summary_row.xml, one entry for one entry,
+  and both files must change together. Positional placeholders (%1$d, %1$s) match the default set
+  exactly.
+
+  Three groups of copy live here:
+  1. Parameter pill labels. top_p / top_k / min_p are sampler protocol names, identical in every
+     locale, so they stay as literals in the pill composable.
+  2. The freshness label in the card corner (just now / N min ago / N h ago / N d ago). Records
+     older than a week show a locale-formatted calendar date instead, which is a date pattern rather
+     than copy.
+  3. The bound-models subtitle: the empty sentence, the bound template, and the separator used to
+     join model names.
+
+  Translation notes:
+  - The output label names max_tokens / n_predict inside a compact pill ("Output 2048"), so it
+    reads "Output" rather than "Max tokens" to stay short next to the value.
+  - The repeat-penalty label is the sampler penalty applied to tokens that already appeared,
+    rendered as the conventional "Repeat penalty".
+  - Durations keep the compact min / h / d units, matching the narrow right-aligned slot of the
+    freshness label next to the preset name.
+  - The bound-models separator is quoted because it is a comma plus a trailing space; the quotes
+    are stripped by AAPT2 and keep the space that a plain value could lose.
+  - No apostrophes are used, so no escaping is needed.
+-->
+<resources>
+
+    <!-- Parameter pill labels -->
+    <string name="generation_preset_summary_row_label_temperature">Temperature</string>
+    <string name="generation_preset_summary_row_label_output">Output</string>
+    <string name="generation_preset_summary_row_label_repeat_penalty">Repeat penalty</string>
+
+    <!-- Freshness label -->
+    <string name="generation_preset_summary_row_updated_just_now">Just now</string>
+    <string name="generation_preset_summary_row_updated_minutes_ago">%1$d min ago</string>
+    <string name="generation_preset_summary_row_updated_hours_ago">%1$d h ago</string>
+    <string name="generation_preset_summary_row_updated_days_ago">%1$d d ago</string>
+
+    <!-- Bound models -->
+    <string name="generation_preset_summary_row_models_unbound">No models bound yet</string>
+    <string name="generation_preset_summary_row_models_bound">Bound: %1$s</string>
+    <string name="generation_preset_summary_row_models_separator">", "</string>
+
+</resources>

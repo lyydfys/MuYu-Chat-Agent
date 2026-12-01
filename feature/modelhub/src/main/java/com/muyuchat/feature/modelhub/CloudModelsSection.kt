@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +49,14 @@ import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaTextField
 import kotlinx.coroutines.launch
+
+/**
+ * Stable code returned when no fetch callback was wired into this editor (previews/test hosts).
+ *
+ * It is compared by equality and mapped to localized copy at the composable edge, so the failure
+ * path never stores or renders a language-dependent sentence.
+ */
+private const val CLOUD_MODEL_FETCH_NOT_WIRED_CODE = "cloud-model-fetch-not-wired"
 
 @Composable
 internal fun CloudModelsSection(
@@ -61,17 +72,41 @@ internal fun CloudModelsSection(
     val imageModels = state.cloudApi.connectedModels.filter { it.kind == "IMAGE" }
     // 与本地/推荐一致：busy 时禁用云端写操作，避免和保存/测试并发
     val enabled = !state.isBusy
-    LazyColumn(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    val chatEngineTitle = stringResource(R.string.cloud_models_section_chat_engine_title)
+    val chatEngineSubtitle =
+        stringResource(R.string.cloud_models_section_chat_engine_subtitle, chatModels.size)
+    val chatEngineEmptyTitle = stringResource(R.string.cloud_models_section_chat_engine_empty_title)
+    val chatEngineEmptyBody = stringResource(R.string.cloud_models_section_chat_engine_empty_body)
+    val chatEngineLoad = stringResource(R.string.cloud_models_section_chat_engine_load)
+    val chatEngineAdd = stringResource(R.string.cloud_models_section_chat_engine_add)
+    val imageEngineTitle = stringResource(R.string.cloud_models_section_image_engine_title)
+    val imageEngineSubtitle = stringResource(R.string.cloud_models_section_image_engine_subtitle)
+    val imageEngineEmptyTitle = stringResource(R.string.cloud_models_section_image_engine_empty_title)
+    val imageEngineEmptyBody = stringResource(R.string.cloud_models_section_image_engine_empty_body)
+    val imageEngineSetCurrent = stringResource(R.string.cloud_models_section_image_engine_set_current)
+    val imageEngineAdd = stringResource(R.string.cloud_models_section_image_engine_add)
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         item {
             CloudModelGroupCard(
-                title = "云端推理引擎",
-                subtitle = "已接入 ${chatModels.size} 个云端推理引擎",
-                emptyTitle = "还没有云端推理引擎",
-                emptyBody = "点击下方按钮选择 OpenAI 或 Anthropic 协议，再填写自定义 Base URL、模型名和 API Key。",
+                title = chatEngineTitle,
+                subtitle = chatEngineSubtitle,
+                emptyTitle = chatEngineEmptyTitle,
+                emptyBody = chatEngineEmptyBody,
                 models = chatModels,
                 enabled = enabled,
-                primaryAction = "加载",
-                addAction = "+ 接入更多推理引擎",
+                primaryAction = chatEngineLoad,
+                addAction = chatEngineAdd,
                 onAdd = { onBeginAddCloudModel("CHAT") },
                 onPrimaryAction = onSelectCloudChat,
                 onEdit = onEditCloudModel,
@@ -80,14 +115,14 @@ internal fun CloudModelsSection(
         }
         item {
             CloudModelGroupCard(
-                title = "图像生成引擎",
-                subtitle = "图片页会使用选中的图像生成引擎",
-                emptyTitle = "还没有图像生成引擎",
-                emptyBody = "图像生成引擎和云端推理引擎分开保存，支持 OpenAI Images、DashScope Image 和后续自定义路径。",
+                title = imageEngineTitle,
+                subtitle = imageEngineSubtitle,
+                emptyTitle = imageEngineEmptyTitle,
+                emptyBody = imageEngineEmptyBody,
                 models = imageModels,
                 enabled = enabled,
-                primaryAction = "设为当前",
-                addAction = "+ 接入更多图像生成引擎",
+                primaryAction = imageEngineSetCurrent,
+                addAction = imageEngineAdd,
                 onAdd = { onBeginAddCloudModel("IMAGE") },
                 onPrimaryAction = onSelectCloudImage,
                 onEdit = onEditCloudModel,
@@ -121,30 +156,42 @@ internal fun CloudModelEditorPage(
     onSaveChat: () -> Unit,
     onSaveImage: () -> Unit,
     onTest: () -> Unit,
+    // 默认回调只服务预览/测试宿主：未接入时抛出稳定错误码，由 composable 层映射成本地化文案。
     onFetchModels: suspend () -> Result<List<String>> = {
-        Result.failure(UnsupportedOperationException("获取模型列表未接入"))
+        Result.failure(UnsupportedOperationException(CLOUD_MODEL_FETCH_NOT_WIRED_CODE))
     },
     onFetchImageModels: suspend () -> Result<List<String>> = {
-        Result.failure(UnsupportedOperationException("获取图像模型列表未接入"))
+        Result.failure(UnsupportedOperationException(CLOUD_MODEL_FETCH_NOT_WIRED_CODE))
     },
     modifier: Modifier = Modifier
 ) {
     val isImage = kind == "IMAGE"
-    val title = if (isImage) "接入图像生成引擎" else "接入云端推理引擎"
-    val subtitle = if (isImage) {
-        "图像生成引擎独立保存，用于图片页。"
+    val title = if (isImage) {
+        stringResource(R.string.cloud_models_section_editor_title_image)
     } else {
-        "云端推理引擎用于普通聊天页。"
+        stringResource(R.string.cloud_models_section_editor_title_chat)
+    }
+    val subtitle = if (isImage) {
+        stringResource(R.string.cloud_models_section_editor_subtitle_image)
+    } else {
+        stringResource(R.string.cloud_models_section_editor_subtitle_chat)
     }
     val fetchScope = rememberCoroutineScope()
     var fetchingModels by rememberSaveable { mutableStateOf(false) }
     var fetchModelsError by rememberSaveable { mutableStateOf<String?>(null) }
     var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
     var modelsDialogOpen by rememberSaveable { mutableStateOf(false) }
+    val editorListState = rememberLazyListState()
+    val editorCanScrollBackward by remember(editorListState) {
+        derivedStateOf { editorListState.canScrollBackward }
+    }
     // Chat and image engines keep separate protocol fields, so the editor asks each one with its
     // own callback but shares one in-progress flag, one error slot and one result dialog.
     val fetchModelsFor: suspend () -> Result<List<String>> =
         if (isImage) onFetchImageModels else onFetchModels
+
+    // 事件/局部函数里不能直接调 stringResource，先在 composable 顶层取好再捕获。
+    val requestFailedMessage = stringResource(R.string.cloud_models_section_request_failed)
 
     fun fetchModels() {
         if (fetchingModels) return
@@ -157,7 +204,7 @@ internal fun CloudModelEditorPage(
                     modelsDialogOpen = true
                 }
                 .onFailure { error ->
-                    fetchModelsError = error.message ?: "请求失败"
+                    fetchModelsError = error.message ?: requestFailedMessage
                 }
             fetchingModels = false
         }
@@ -166,7 +213,7 @@ internal fun CloudModelEditorPage(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassCanvas()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -178,7 +225,7 @@ internal fun CloudModelEditorPage(
             // 2.0x 大字号下给标题列限宽，长副标题省略而不是越界裁切
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 McaIconButton(
-                    contentDescription = "返回云端模型",
+                    contentDescription = stringResource(R.string.cloud_models_section_back_to_cloud_models),
                     onClick = onBack,
                     glyphSize = McaIconSize.L,
                 ) {
@@ -202,7 +249,11 @@ internal fun CloudModelEditorPage(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            state = editorListState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .mcaTopScrollEdgeFade(scrolled = editorCanScrollBackward, fadeHeight = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
@@ -213,14 +264,18 @@ internal fun CloudModelEditorPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("基本信息", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.cloud_models_section_basic_info_title), fontWeight = FontWeight.Bold)
                             Text(
-                                if (isImage) "填写图像模型名和可选显示名。" else "填写聊天模型名和可选显示名。",
+                                if (isImage) {
+                                    stringResource(R.string.cloud_models_section_basic_info_image_hint)
+                                } else {
+                                    stringResource(R.string.cloud_models_section_basic_info_chat_hint)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        McaSwitch(checked = cloud.enabled, onCheckedChange = onEnabledChange, enabled = enabled, contentDescription = "启用云端模型")
+                        McaSwitch(checked = cloud.enabled, onCheckedChange = onEnabledChange, enabled = enabled, contentDescription = stringResource(R.string.cloud_models_section_enable_cloud_model))
                     }
                     McaTextField(
                         value = cloud.displayName,
@@ -228,8 +283,8 @@ internal fun CloudModelEditorPage(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         enabled = enabled,
-                        label = { Text("显示名称") },
-                        placeholder = { Text("可选，不填则使用模型名") }
+                        label = { Text(stringResource(R.string.cloud_models_section_display_name_label)) },
+                        placeholder = { Text(stringResource(R.string.cloud_models_section_display_name_placeholder)) }
                     )
                     McaTextField(
                         value = if (isImage) cloud.imageModel else cloud.chatModel,
@@ -237,7 +292,12 @@ internal fun CloudModelEditorPage(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         enabled = enabled && (!isImage || cloud.imageSupported),
-                        label = { Text(if (isImage) "图像模型名" else "推理模型名") },
+                        label = {
+                            Text(
+                                if (isImage) stringResource(R.string.cloud_models_section_image_model_label)
+                                else stringResource(R.string.cloud_models_section_chat_model_label)
+                            )
+                        },
                         placeholder = {
                             Text(
                                 if (isImage) {
@@ -263,10 +323,13 @@ internal fun CloudModelEditorPage(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Text(if (fetchingModels) "获取中" else "获取模型列表")
+                                Text(
+                                    if (fetchingModels) stringResource(R.string.cloud_models_section_fetching)
+                                    else stringResource(R.string.cloud_models_section_fetch_models)
+                                )
                             }
                             Text(
-                                "用当前 Base URL 和 API Key 拉取可用模型。",
+                                stringResource(R.string.cloud_models_section_fetch_models_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -274,7 +337,11 @@ internal fun CloudModelEditorPage(
                         }
                         fetchModelsError?.let { error ->
                             Text(
-                                "获取模型列表失败：$error",
+                                if (error == CLOUD_MODEL_FETCH_NOT_WIRED_CODE) {
+                                    stringResource(R.string.cloud_models_section_fetch_models_not_wired)
+                                } else {
+                                    stringResource(R.string.cloud_models_section_fetch_models_failed, error)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -297,10 +364,13 @@ internal fun CloudModelEditorPage(
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Text(if (fetchingModels) "获取中" else "获取图像模型列表")
+                                Text(
+                                    if (fetchingModels) stringResource(R.string.cloud_models_section_fetching)
+                                    else stringResource(R.string.cloud_models_section_fetch_image_models)
+                                )
                             }
                             Text(
-                                "用当前 Base URL 和 API Key 拉取可用图像模型。",
+                                stringResource(R.string.cloud_models_section_fetch_image_models_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -308,7 +378,11 @@ internal fun CloudModelEditorPage(
                         }
                         fetchModelsError?.let { error ->
                             Text(
-                                "获取图像模型列表失败：$error",
+                                if (error == CLOUD_MODEL_FETCH_NOT_WIRED_CODE) {
+                                    stringResource(R.string.cloud_models_section_fetch_models_not_wired)
+                                } else {
+                                    stringResource(R.string.cloud_models_section_fetch_image_models_failed, error)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -318,9 +392,9 @@ internal fun CloudModelEditorPage(
                         if (cloud.apiFormat == "OPENAI_RESPONSES") {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("支持工具调用", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.cloud_models_section_supports_tools), fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "仅在此模型和服务端实际支持 Responses 工具调用时开启。开启后角色可请求生图；每次调用前仍会向你确认。",
+                                        stringResource(R.string.cloud_models_section_supports_tools_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -328,25 +402,25 @@ internal fun CloudModelEditorPage(
                                 McaSwitch(
                                     checked = cloud.supportsTools,
                                     onCheckedChange = onSupportsToolsChange,
-                                    contentDescription = "支持工具调用",
+                                    contentDescription = stringResource(R.string.cloud_models_section_supports_tools),
                                     enabled = enabled
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("推理模型", fontWeight = FontWeight.SemiBold)
-                                    Text("仅对支持 reasoning 的模型开启。开启后请求推理摘要，并停用温度与 Top P 参数。",
+                                    Text(stringResource(R.string.cloud_models_section_reasoning_model), fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.cloud_models_section_reasoning_model_hint),
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 McaSwitch(checked = cloud.responsesReasoningEnabled,
-                                    onCheckedChange = onResponsesReasoningChange, enabled = enabled, contentDescription = "推理模型")
+                                    onCheckedChange = onResponsesReasoningChange, enabled = enabled, contentDescription = stringResource(R.string.cloud_models_section_reasoning_model))
                             }
                         }
 Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("流式输出", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.cloud_models_section_streaming), fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "关闭后每次请求只返回一整段结果，用于 SSE 流不会正常结束的网关；普通网关请保持开启。",
+                                        stringResource(R.string.cloud_models_section_streaming_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -354,7 +428,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                                 McaSwitch(
                                     checked = cloud.streaming,
                                     onCheckedChange = onStreamingChange,
-                                    contentDescription = "流式输出",
+                                    contentDescription = stringResource(R.string.cloud_models_section_streaming),
                                     enabled = enabled
                                 )
                             }
@@ -370,9 +444,9 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("支持图片输入", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.cloud_models_section_supports_vision), fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        "仅在当前云端模型确实支持多模态识图时开启。",
+                                        stringResource(R.string.cloud_models_section_supports_vision_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -380,7 +454,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                                 McaSwitch(
                                     checked = cloud.supportsVision,
                                     onCheckedChange = onSupportsVisionChange,
-                                    contentDescription = "支持图片输入",
+                                    contentDescription = stringResource(R.string.cloud_models_section_supports_vision),
                                     enabled = enabled
                                 )
                             }
@@ -391,9 +465,13 @@ Row(verticalAlignment = Alignment.CenterVertically) {
 
             item {
                 CardBox {
-                    Text("协议", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.cloud_models_section_protocol_title), fontWeight = FontWeight.Bold)
                     Text(
-                        if (isImage) "选择图像生成接口协议。" else "选择聊天推理接口协议。",
+                        if (isImage) {
+                            stringResource(R.string.cloud_models_section_protocol_hint_image)
+                        } else {
+                            stringResource(R.string.cloud_models_section_protocol_hint_chat)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -423,9 +501,9 @@ Row(verticalAlignment = Alignment.CenterVertically) {
 
             item {
                 CardBox {
-                    Text("接口信息", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.cloud_models_section_endpoint_title), fontWeight = FontWeight.Bold)
                     Text(
-                        "Base URL、API Key 和路径信息会保存在本机。",
+                        stringResource(R.string.cloud_models_section_endpoint_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -449,9 +527,9 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = enabled && cloud.imageSupported,
-                            label = { Text("图像路径") },
+                            label = { Text(stringResource(R.string.cloud_models_section_image_path_label)) },
                             placeholder = { Text(imageEndpointPlaceholder(cloud.imageApiFormat)) },
-                            supportingText = { Text("可以留空，MCA 会按当前协议补齐默认路径。") }
+                            supportingText = { Text(stringResource(R.string.cloud_models_section_image_path_hint)) }
                         )
                         McaTextField(
                             value = cloud.imageSize,
@@ -459,9 +537,9 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             enabled = enabled && cloud.imageSupported,
-                            label = { Text("图片尺寸") },
+                            label = { Text(stringResource(R.string.cloud_models_section_image_size_label)) },
                             placeholder = { Text(imageSizePlaceholder(cloud.imageApiFormat)) },
-                            supportingText = { Text("可以留空，默认使用 1024x1024。") }
+                            supportingText = { Text(stringResource(R.string.cloud_models_section_image_size_hint)) }
                         )
                     }
                     McaTextField(
@@ -472,24 +550,28 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                         enabled = enabled,
                         visualTransformation = PasswordVisualTransformation(),
                         label = { Text("API Key") },
-                        placeholder = { Text("不需要密钥的本地转发服务可以留空") }
+                        placeholder = { Text(stringResource(R.string.cloud_models_section_api_key_placeholder)) }
                     )
                 }
             }
 
             item {
-                val status = cloudDialogStatusMessage(statusMessage)
-                if (status != null) {
-                    // 保存/测试失败需要 error 语义，复用模块内已有的状态判定
-                    StatusMessageCard(message = status, isError = modelHubStatusMessageIsError(status))
+                // 结构化信号：severity 由生产端随文案一起发布。只有当前 statusMessage 仍等于
+                // 结构化状态携带的文案时才显示，迟到的全局状态不会继承旧 severity。
+                val editorStatus = cloud.editorStatus?.takeIf { it.message == statusMessage }
+                if (editorStatus != null) {
+                    StatusMessageCard(
+                        message = editorStatus.message,
+                        isError = editorStatus.kind == CloudEditorStatusKind.ERROR
+                    )
                 } else {
                     CardBox {
-                        Text("状态反馈", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.cloud_models_section_status_title), fontWeight = FontWeight.Bold)
                         Text(
                             if (isImage) {
-                                "保存后可在图片页用短提示词验证真实生图。图像生成会产生实际请求和费用，当前不做静默测试。"
+                                stringResource(R.string.cloud_models_section_status_hint_image)
                             } else {
-                                "保存前建议先测试连接。测试结果会显示在这里，不再被弹窗遮挡。"
+                                stringResource(R.string.cloud_models_section_status_hint_chat)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -520,7 +602,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("取消")
+                        Text(stringResource(R.string.cloud_models_section_cancel))
                     }
                     McaButton(style = McaButtonStyle.Primary,
                         onClick = onSaveImage,
@@ -528,7 +610,11 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                         modifier = Modifier.weight(1.45f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("保存并设为当前", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.cloud_models_section_save_image),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 } else {
                     McaButton(style = McaButtonStyle.Outlined,
@@ -537,7 +623,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("测试")
+                        Text(stringResource(R.string.cloud_models_section_test))
                     }
                     McaButton(style = McaButtonStyle.Primary,
                         onClick = onSaveChat,
@@ -545,7 +631,11 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                         modifier = Modifier.weight(1.45f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text("保存并加载", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.cloud_models_section_save_chat),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -554,11 +644,20 @@ Row(verticalAlignment = Alignment.CenterVertically) {
             McaDialog(
                 onDismissRequest = { modelsDialogOpen = false },
                 title = {
-                    Text(if (isImage) "选择图像模型" else "选择推理模型", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isImage) stringResource(R.string.cloud_models_section_pick_image_model)
+                        else stringResource(R.string.cloud_models_section_pick_chat_model),
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 text = {
                     LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                        items(fetchedModels) { modelId ->
+                        items(
+                            count = fetchedModels.size,
+                            key = { index -> "$index:${fetchedModels[index]}" },
+                            contentType = { "cloud_model_option" }
+                        ) { index ->
+                            val modelId = fetchedModels[index]
                             val currentModel = if (isImage) cloud.imageModel else cloud.chatModel
                             Text(
                                 modelId,
@@ -577,7 +676,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
                 },
                 confirmButton = {
                     McaButton(style = McaButtonStyle.Text, onClick = { modelsDialogOpen = false }) {
-                        Text("取消")
+                        Text(stringResource(R.string.cloud_models_section_cancel))
                     }
                 }
             )
@@ -629,12 +728,15 @@ private fun CloudModelGroupCard(
     }
 }
 
-internal fun cloudModelDeleteActionLabel(model: CloudModelUiItem): String {
-    val target = model.displayName.trim().ifBlank {
-        model.modelName.trim().ifBlank { "未命名模型" }
-    }
-    return "删除云端模型：$target"
-}
+/**
+ * Pure, non-localized target component of the delete action: the model name shown to the user.
+ *
+ * Returns only the target name (blank when the item has neither display name nor model name); the
+ * localized action phrase and the unnamed fallback are applied in [CloudModelRow] with
+ * `stringResource`, so this function needs no composable scope and no language-dependent copy.
+ */
+internal fun cloudModelDeleteActionLabel(model: CloudModelUiItem): String =
+    model.displayName.trim().ifBlank { model.modelName.trim() }
 
 @Composable
 private fun CloudModelRow(
@@ -648,6 +750,13 @@ private fun CloudModelRow(
     var confirmDelete by rememberSaveable(model.id) { mutableStateOf(false) }
     // 2.0x 下动作按钮只有一半宽：隐藏装饰图标并允许两行，避免“设为当前”被硬裁
     val largeText = LocalDensity.current.fontScale >= 1.5f
+    // 动作名在 composable 边缘渲染：纯函数只提供稳定的目标名，文案从资源取。
+    val deleteActionDescription = stringResource(
+        R.string.cloud_models_section_delete_action,
+        cloudModelDeleteActionLabel(model).ifBlank {
+            stringResource(R.string.cloud_models_section_unnamed_model)
+        }
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -669,7 +778,7 @@ private fun CloudModelRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "模型：${model.modelName}",
+                        stringResource(R.string.cloud_models_section_model_label, model.modelName),
                         modifier = Modifier.weight(1f),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -678,16 +787,21 @@ private fun CloudModelRow(
                     if (model.selected) {
                         // 与本地“已加载/当前”一致：primary/onPrimary 配对在明暗主题都 ≥4.5:1
                         Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(999.dp)) {
-                            Text("当前", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
+                            Text(stringResource(R.string.cloud_models_section_current), modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                 }
+                val metaProtocol = stringResource(R.string.cloud_models_section_meta_protocol, model.protocolLabel)
+                val metaSize = stringResource(R.string.cloud_models_section_meta_size, model.imageSize)
+                val metaVision = stringResource(R.string.cloud_models_section_meta_vision)
+                val metaTools = stringResource(R.string.cloud_models_section_meta_tools)
+                // 「 · 」是排版分隔符，两种语言写法相同，按仓库约定由代码拼接，不进资源。
                 val meta = buildString {
-                    append("协议：").append(model.protocolLabel)
-                    if (model.imageSize.isNotBlank()) append(" · 尺寸：").append(model.imageSize)
-                    if (model.kind == "CHAT" && model.supportsVision) append(" · 图片输入")
+                    append(metaProtocol)
+                    if (model.imageSize.isNotBlank()) append(" · ").append(metaSize)
+                    if (model.kind == "CHAT" && model.supportsVision) append(" · ").append(metaVision)
                     if (model.kind == "CHAT" && model.protocolLabel == "OpenAI Responses" && model.supportsTools) {
-                        append(" · 工具调用")
+                        append(" · ").append(metaTools)
                     }
                 }
                 Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -708,7 +822,7 @@ private fun CloudModelRow(
                             Spacer(Modifier.width(6.dp))
                         }
                         Text(
-                            if (model.selected) "当前" else primaryAction,
+                            if (model.selected) stringResource(R.string.cloud_models_section_current) else primaryAction,
                             maxLines = if (largeText) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -723,11 +837,15 @@ private fun CloudModelRow(
                             Icon(McaIcons.Edit, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                             Spacer(Modifier.width(6.dp))
                         }
-                        Text("编辑", maxLines = if (largeText) 2 else 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(R.string.cloud_models_section_edit),
+                            maxLines = if (largeText) 2 else 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     // 与本地模型卡删除按钮统一：48dp 触达 + 18dp muted 字形
                     McaIconButton(
-                        contentDescription = cloudModelDeleteActionLabel(model),
+                        contentDescription = deleteActionDescription,
                         onClick = { confirmDelete = true },
                         enabled = enabled,
                         modifier = Modifier.size(48.dp),
@@ -747,9 +865,9 @@ private fun CloudModelRow(
     if (confirmDelete) {
         McaDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除云端模型", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.cloud_models_section_delete_dialog_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text("确定删除「${model.modelName}」吗？这只会移除 MCA 中保存的接入配置，不会影响云端服务商账号。")
+                Text(stringResource(R.string.cloud_models_section_delete_dialog_body, model.modelName))
             },
             confirmButton = {
                 McaButton(style = McaButtonStyle.Text,
@@ -758,28 +876,14 @@ private fun CloudModelRow(
                         onDelete(model.id)
                     }
                 ) {
-                    Text("删除")
+                    Text(stringResource(R.string.cloud_models_section_delete))
                 }
             },
             dismissButton = {
                 McaButton(style = McaButtonStyle.Text, onClick = { confirmDelete = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.cloud_models_section_cancel))
                 }
             }
         )
-    }
-}
-
-private fun cloudDialogStatusMessage(message: String?): String? {
-    val clean = message?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    return clean.takeIf {
-        it.contains("云端 API") ||
-            it.contains("快速测试") ||
-            it.contains("请先") ||
-            it.contains("失败") ||
-            it.contains("错误") ||
-            it.contains("成功") ||
-            it.contains("Base URL", ignoreCase = true) ||
-            it.contains("API Key", ignoreCase = true)
     }
 }

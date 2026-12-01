@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  中文默认文案：应用级状态到聊天页状态的映射 ChatUiStateMapping.kt。
+
+  只覆盖这个文件自己的文案：模型选择器元信息行里的「本地生图 / 云端生图」类别标签，
+  以及联网检索提供方标签的两种兜底写法。
+
+  当前状态：译文已备好，源码侧尚未接线。buildChatUiState 与本文件其它函数都是纯函数，
+  不是 @Composable 作用域，按规则不能调 stringResource；唯一的生产调用点 MainActivity.kt
+  属于另一个切片，本切片不可写。因此下面四条现在还没有 Kotlin 引用。
+
+  接线前必须先解决两件事，否则会改坏行为：
+
+  1. 分支判据冲突。feature/chat/ChatComposerActionMenuViews.kt 用
+     webSearchProviderLabel.contains("协议自检源") 做分支判据（该处已标 i18n-exempt）。
+     这个 label 正是本文件第 3、4 条拼出来的。翻成英文后判据在英文界面下永远不成立，
+     标签会退化到兜底分支。必须先把判据改成结构化判断（例如按 provider 类型），
+     再引用这里的条目。
+  2. 同一行里另一半「网页直读」来自 app/WebSearchConfigModels.kt 的常量
+     WEB_SEARCH_DIRECT_READ_LABEL，并会经 triggerMode.label 出现在同一行。
+     只翻本文件这一半会得到中英混排的「直读 · 网页直读」。
+
+  chat_ui_state_mapping_search_direct_read：源码是「网页直读 · 」前缀再拼触发模式标签，
+  这里改写成带位置占位符的一整条，避免 XML 尾部空格被裁掉。
+
+  命名：条目名一律以 chat_ui_state_mapping_ 开头；values 与 values-en 条数相同、
+  名字一一对应、占位符集合一致，两边必须同时增删。
+  英文见 values-en/strings_app_chat_ui_state_mapping.xml。
+-->
+<resources>
+
+    <!-- 模型选择器元信息行首的类别标签：本地生图模型、云端生图模型。 -->
+    <string name="chat_ui_state_mapping_local_image_badge">本地生图</string>
+    <string name="chat_ui_state_mapping_cloud_image_badge">云端生图</string>
+
+    <!-- 联网检索提供方标签：公开协议自检源时的整条兜底写法。 -->
+    <string name="chat_ui_state_mapping_search_protocol_check_source">协议自检源 · 网页直读</string>
+
+    <!-- 联网检索提供方标签：只有网页直读时的写法，%1$s 是触发模式标签。 -->
+    <string name="chat_ui_state_mapping_search_direct_read">网页直读 · %1$s</string>
+
+</resources>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat background settings copy (Simplified Chinese, the default resource set).
+
+  A2 moved the settings page out of feature:chat into this shared module, so the copy it renders
+  moved with it. The names are unchanged on purpose: the page body is a verbatim move, and renaming
+  resources would have turned a move into a rewrite. The feature:chat resource file keeps only the
+  strings used by the new-conversation dialog and the empty panel.
+
+  The only wording change is `chat_background_screens_back_to_app_menu`: the page is no longer a
+  child of the app menu, it is a child of Settings → Appearance, so its back action now says
+  返回外观. The resource name is kept (it still means "the page's back action") because renaming it
+  would add churn to every call site of the same move.
+
+  The English translation lives in values-en with the same names and the same placeholders.
+-->
+<resources>
+
+    <!-- Header: back action, page title. -->
+    <string name="chat_background_screens_back_to_app_menu">返回外观</string>
+    <string name="chat_background_screens_title">聊天背景</string>
+
+    <!-- Scope selector. -->
+    <string name="chat_background_screens_scope_section">应用范围</string>
+    <string name="chat_background_screens_scope_global">全局</string>
+    <string name="chat_background_screens_scope_assistant">当前角色</string>
+    <string name="chat_background_screens_scope_session">当前会话</string>
+
+    <!-- Current state of the selected scope. -->
+    <string name="chat_background_screens_status_importing">正在复制并优化背景图片…</string>
+    <string name="chat_background_screens_status_default_theme">使用默认主题背景</string>
+    <string name="chat_background_screens_status_inherited">正在继承上一级背景</string>
+    <string name="chat_background_screens_status_custom">已为此范围设置自定义背景</string>
+
+    <!-- Image actions. -->
+    <string name="chat_background_screens_choose_image">选择图片</string>
+    <string name="chat_background_screens_reset_default">恢复默认</string>
+    <string name="chat_background_screens_inherit_instead">改为继承</string>
+
+    <!-- Scrim and blur sliders. -->
+    <string name="chat_background_screens_scrim_label">遮罩 %1$d%%</string>
+    <string name="chat_background_screens_blur_label">模糊 %1$d dp</string>
+
+    <!-- Scale mode. -->
+    <string name="chat_background_screens_scale_section">缩放方式</string>
+    <string name="chat_background_screens_scale_crop">裁剪填充</string>
+    <string name="chat_background_screens_scale_fit">完整显示</string>
+    <string name="chat_background_screens_scale_center">居中</string>
+
+    <!-- Notice when a higher-priority scope currently wins. -->
+    <string name="chat_background_screens_overridden_notice">当前画布由更高优先级的设置覆盖</string>
+
+</resources>

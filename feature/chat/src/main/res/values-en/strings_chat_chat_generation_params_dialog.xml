@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatGenerationParamsDialog.kt (English).
+
+  Same names and same count as values/strings_chat_chat_generation_params_dialog.xml; a missing
+  entry would silently render the Chinese text for an English user, and the build would not fail.
+
+  Translation notes:
+  - "Current model parameters": the dialog edits generation parameters that are scoped to one local
+    model, so the title names the scope instead of a generic "parameters" dialog.
+  - The scope hint states the two facts a user needs: the edit touches only this model, and switching
+    models brings back the settings stored for the other model.
+  - "Repetition penalty" and "Max output tokens" name engine fields; they are translated, not kept as
+    identifiers, because the field value is a human readable number and the label explains it.
+  - "Context n_ctx": the engine field name stays visible next to the translated word, because the
+    hint below it also refers to n_ctx by name.
+  - The n_ctx hint keeps the three facts of the Chinese copy in the same order: what the window is,
+    that it must exceed the output budget, and that a reload is required. "DSH standard tool mode"
+    is a product name and is not translated.
+  - "Apply" and "Cancel": the dialog commits the edited parameters or dismisses them unchanged.
+  - The last two entries are validation error templates filled in by two local pure functions, so the
+    positional placeholders (%1$s is the field label, %2$s to %3$s is the accepted range) must stay
+    in the same order and the same numbering as the Chinese set.
+-->
+<resources>
+
+    <!-- GenerationParamsQuickDialog -->
+    <string name="chat_generation_params_dialog_title">Current model parameters</string>
+    <string name="chat_generation_params_dialog_hint">Only affects the current model. Switching models restores the settings saved for that model.</string>
+
+    <!-- Parameter field labels -->
+    <string name="chat_generation_params_dialog_repeat_penalty">Repetition penalty</string>
+    <string name="chat_generation_params_dialog_max_output_tokens">Max output tokens</string>
+    <string name="chat_generation_params_dialog_context_window_label">Context n_ctx</string>
+    <string name="chat_generation_params_dialog_context_window_hint">n_ctx sets the context window available to a single turn and must be larger than the max output tokens; changing it requires reloading the model. DSH standard tool mode recommends 12288 or more.</string>
+    <string name="chat_generation_params_dialog_history_limit_label">History read limit (messages, 0 = auto)</string>
+    <string name="chat_generation_params_dialog_history_limit_hint">Caps how many history messages this turn sends to the model; system messages, pinned messages, durable memory and the newest user turn are always kept. Smaller values make long chats faster but drop older details from the prompt.</string>
+    <string name="chat_generation_params_dialog_history_limit_auto">Auto</string>
+
+    <!-- Reasoning mode section -->
+    <string name="chat_generation_params_dialog_reasoning_mode">Reasoning mode</string>
+
+    <!-- Bottom actions -->
+    <string name="chat_generation_params_dialog_apply">Apply</string>
+    <string name="chat_generation_params_dialog_cancel">Cancel</string>
+
+    <!-- Validation error templates; %1$s is the field label, %2$s and %3$s are the accepted range. -->
+    <string name="chat_generation_params_dialog_error_float_range">%1$s must be a number between %2$s and %3$s</string>
+    <string name="chat_generation_params_dialog_error_int_range">%1$s must be an integer between %2$d and %3$d</string>
+
+</resources>

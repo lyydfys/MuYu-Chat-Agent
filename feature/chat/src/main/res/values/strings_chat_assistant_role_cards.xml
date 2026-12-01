@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  助手角色卡片的文案（简体中文，默认资源集）。
+
+  覆盖聊天页里「当前助手」摘要卡与「助手列表」卡片：标题、头像占位的默认名、
+  模型跟随行、三个能力标签，以及卡片上的编辑 / 导出 / 切换 / 删除动作。
+
+  英文集在 values-en/strings_chat_assistant_role_cards.xml，名字一一对应、条数相同。
+  这里的文案都是无变量的短标签，因此没有位置占位符；卡片宽度有限，译文刻意保持短。
+
+  注意 "MCA" 与字符串 "default" 不在这批资源里：前者是头像占位的产品缩写，
+  后者是助手 id 判据，都不是界面文案。
+-->
+<resources>
+
+    <!-- 当前助手摘要卡 -->
+    <string name="assistant_role_cards_current_title">当前助手</string>
+    <string name="assistant_role_cards_default_name">默认助手</string>
+    <string name="assistant_role_cards_follow_current_model">跟随当前模型</string>
+
+    <!-- 能力标签 -->
+    <string name="assistant_role_cards_chip_memory">记忆</string>
+    <string name="assistant_role_cards_chip_web_search">联网检索</string>
+    <string name="assistant_role_cards_chip_file_context">文件上下文</string>
+
+    <!-- 卡片动作 -->
+    <string name="assistant_role_cards_action_edit">编辑</string>
+    <string name="assistant_role_cards_action_export">导出</string>
+    <string name="assistant_role_cards_action_switch">切换</string>
+    <string name="assistant_role_cards_action_delete">删除</string>
+
+    <!-- 助手列表卡 -->
+    <string name="assistant_role_cards_no_prompt">未设置提示词</string>
+    <string name="assistant_role_cards_state_in_use">使用中</string>
+
+</resources>

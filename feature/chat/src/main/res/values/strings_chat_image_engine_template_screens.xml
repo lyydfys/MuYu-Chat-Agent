@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片页「引擎切换器 + 提示词模板簇」的文案（简体中文，默认资源集）。
+
+  覆盖引擎来源（本地/云端）的名称与副标题、模型选择胶囊的占位、
+  图片生成终止卡的状态与按钮，以及 8 个提示词模板的标题。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  未抽取的内容（有意保留在 Kotlin 里）:
+  1. 模板的 prompt / negativePrompt 是直接发给模型的英文提示词正文，
+     不是界面文案；翻译会改变生成结果，所以不搬。
+
+  模型下拉的空态文案在这两个资源集里；imageEngineMenuEmptyTextRes 是纯函数，
+  返回 @StringRes id 作为与语言无关的信号，由 composition 用 stringResource 解析。
+  图片生成终止卡的分支判据用 ImageGenerationUiStatus 枚举，不再比较状态标签文本。
+
+  本文件没有带变量的句子，因此不涉及位置占位符。
+-->
+<resources>
+
+    <!-- 引擎来源：切换胶囊标题，同时是来源下拉项的文案 -->
+    <string name="image_engine_template_screens_source_local">本地生图</string>
+    <string name="image_engine_template_screens_source_local_summary">设备端图像引擎</string>
+    <string name="image_engine_template_screens_source_cloud">云端生图</string>
+    <string name="image_engine_template_screens_source_cloud_summary">API 图像引擎</string>
+
+    <!-- 模型胶囊在尚未选定模型时的占位 -->
+    <string name="image_engine_template_screens_model_placeholder">选择模型</string>
+
+    <!-- 模型下拉的空态：本地目录仍在准备 / 本地确实没有模型 / 云端没有模型 -->
+    <string name="image_engine_template_screens_empty_local_models_loading">正在加载本地生图模型…</string>
+    <string name="image_engine_template_screens_empty_local_models">暂无本地生图模型</string>
+    <string name="image_engine_template_screens_empty_cloud_models">暂无云端生图模型</string>
+
+    <!-- 图片生成终止卡：状态标签、说明与重试按钮 -->
+    <string name="image_engine_template_screens_status_cancelled">已取消</string>
+    <string name="image_engine_template_screens_generation_cancelled">图片生成已取消</string>
+    <string name="image_engine_template_screens_retry">重试</string>
+    <string name="image_engine_template_screens_regenerate_with_original_parameters">按原参数再生成</string>
+
+    <!-- 提示词模板标题：卡片下方文字，同时是模板图片的 contentDescription -->
+    <string name="image_engine_template_screens_template_liquid_garden">液态金属花园</string>
+    <string name="image_engine_template_screens_template_work_island">晨光工作岛</string>
+    <string name="image_engine_template_screens_template_mountain_memo">山海便签</string>
+    <string name="image_engine_template_screens_template_paper_avatar">纸雕分身</string>
+    <string name="image_engine_template_screens_template_travel_journal">旅行手帐</string>
+    <string name="image_engine_template_screens_template_mono_comic">黑白漫画感</string>
+    <string name="image_engine_template_screens_template_future_city">未来城市</string>
+    <string name="image_engine_template_screens_template_ceramic_dessert">陶瓷甜点</string>
+
+</resources>

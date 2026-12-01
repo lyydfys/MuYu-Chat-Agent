@@ -15,6 +15,15 @@ import com.muyuchat.core.engine.TokenProgress
 internal const val CLOUD_REASONING_LOCKED_TIP = "云端思考由模型服务商控制，MCA 已默认启用，暂不支持切换。"
 internal const val CHAT_BACKGROUND_MAX_DECODE_EDGE = 2048
 
+/**
+ * 联网检索触发模式的结构化信号（与给人看的本地化文案解耦）。
+ *
+ * `ChatUiState.webSearchProviderLabel` 是把 provider 显示名和触发模式标签拼起来的一整条展示文案，
+ * 不能反过来当分支判据（英文界面下对中文子串的匹配恒不成立）。菜单/状态行判断「智能」「始终」
+ * 时只读本枚举，显示文案仍由 label 字段提供。
+ */
+enum class ChatWebSearchTriggerMode { MANUAL, SMART, ALWAYS }
+
 @Immutable
 data class ChatUiState(
     val modelLoadMessage: String? = null,
@@ -31,15 +40,28 @@ data class ChatUiState(
     val worldBooks: List<WorldBookUiItem> = emptyList(),
     val knowledgeBases: List<KnowledgeBaseUiItem> = emptyList(),
     val statusMessage: String? = null,
+    /**
+     * 角色卡导入的结构化结果（文案 + 机器可读 outcome）。
+     *
+     * 导入页只读本字段决定是否显示、用什么颜色；[statusMessage] 仍是同一条展示文案，但不参与
+     * 任何分支判断，英文界面不会因为文案不含中文关键词而丢功能。
+     */
+    val assistantImportStatus: AssistantImportStatus? = null,
+    /** 上下文库操作的结构化状态；显示与配色只读 outcome，不解析本地化文案。 */
+    val contextLibraryStatus: ContextLibraryStatus? = null,
     val images: List<ImageAssetUiItem> = emptyList(),
     val generationHistoryInputUris: Set<String> = emptySet(),
     val imageLibraryBackup: ImageLibraryBackupUiState = ImageLibraryBackupUiState(),
     val imageLoras: List<ImageLoraUiItem> = emptyList(),
     val imageLoraImporting: Boolean = false,
     val imageLoraMessage: String = "",
+    /** [imageLoraMessage] 的机器可读语气；渲染错误色只读本字段，不再匹配句子内容。 */
+    val imageLoraMessageKind: ImageAdapterNoticeKind = ImageAdapterNoticeKind.NEUTRAL,
     val imageTextualInversions: List<ImageTextualInversionUiItem> = emptyList(),
     val imageTextualInversionImporting: Boolean = false,
     val imageTextualInversionMessage: String = "",
+    /** [imageTextualInversionMessage] 的机器可读语气；渲染错误色只读本字段，不再匹配句子内容。 */
+    val imageTextualInversionMessageKind: ImageAdapterNoticeKind = ImageAdapterNoticeKind.NEUTRAL,
     val imageUpscalers: List<ImageUpscalerUiItem> = emptyList(),
     val selectedImageUpscalerId: String? = null,
     val imageUpscalerImporting: Boolean = false,
@@ -98,6 +120,14 @@ data class ChatUiState(
     val webSearchResearchModeLabel: String = "",
     val webSearchResearchOverridden: Boolean = false,
     val webSearchProviderLabel: String = "",
+    /**
+     * 当前联网检索是否只有「公开 JSON 协议自检源」。
+     *
+     * 「协议自检」分支用本字段判断；不要再对 [webSearchProviderLabel] 做中文子串匹配。
+     */
+    val webSearchIsPublicCheckSource: Boolean = false,
+    /** 触发模式的结构化镜像；分支判断只读本字段，展示文案仍走 label 字段。 */
+    val webSearchTriggerMode: ChatWebSearchTriggerMode = ChatWebSearchTriggerMode.SMART,
     val visionCapabilityLabel: String = "识图未就绪",
     val visionCapabilityDetail: String = "请加载云端多模态模型，或绑定本地 mmproj 视觉投影器。",
     val visionCapabilityReady: Boolean = false,
@@ -113,17 +143,9 @@ data class ChatUiState(
 )
 
 /** Visual preferences for the conversation canvas. URI is copied to app-private storage by the host. */
-@Immutable
-data class ChatBackgroundState(
-    val imageUri: String? = null,
-    val scrimAlpha: Float = 0.22f,
-    val blurRadius: Float = 0f,
-    val scaleMode: ChatBackgroundScaleMode = ChatBackgroundScaleMode.CROP
-)
-
-enum class ChatBackgroundScaleMode { CROP, FIT, CENTER }
-
-enum class ChatBackgroundScope { GLOBAL, ASSISTANT, SESSION }
+// A2: McaChatBackgroundState / McaChatBackgroundScaleMode / McaChatBackgroundScope 已搬到
+// core:designsystem 的 appearance 包（McaChatBackgroundPreference.kt）。设置页在那里，聊天页只
+// 负责根据传入的 effective 状态渲染画布；类型不能留在 feature 里，否则 app 层无法同时看到页面。
 
 @Immutable
 data class ImageLibraryBackupUiState(
@@ -156,6 +178,16 @@ data class ImageTextualInversionUiItem(
     val inUse: Boolean = false,
     val compatibleWithSelectedModel: Boolean = true,
 )
+
+/**
+ * LoRA / Textual Inversion 状态句子的机器可读语气（与给人看的本地化文案解耦）。
+ *
+ * `ChatUiState.imageLoraMessage` / `imageTextualInversionMessage` 是整句展示文案：它们会被翻译，
+ * 也可能被生产端改写措辞，所以「这句话是不是错误」必须由生产端在写消息的同一次状态更新里给出，
+ * 消费端只读本枚举。禁止再退回 `message.contains("失败")` 一类的中文子串判据——英文界面下它恒不成立，
+ * 错误不会被标红。
+ */
+enum class ImageAdapterNoticeKind { NEUTRAL, ERROR }
 
 // P9/S30: private→internal（prefs 名/键前缀保留在本文件以维持 SharedPreferencesSurfaceGoldenTest 同文件解析，跨文件被 ChatImageGenerationSupport 引用）
 internal const val IMAGE_GENERATION_UI_PARAMETER_PREFS = "mca_image_generation_ui_parameters"

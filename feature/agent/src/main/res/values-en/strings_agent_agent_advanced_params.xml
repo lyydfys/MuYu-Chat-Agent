@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Advanced-parameter card copy (English).
+
+  Same names as values/strings_agent_agent_advanced_params.xml, one entry for one entry.
+  Placeholder sets are identical: positional arguments only, so both locales can reorder.
+
+  Translation notes:
+  - The card title: it splits one flat parameter set into model-execution,
+    hot-execution, and assistant-generation layers, so "layers" is the literal claim being made.
+  - runtime / backend / native / JSON keep their technical wording: users meet these words in
+    the JSON field names right below, not as prose.
+  - llama.cpp field names (n_ctx, n_batch, cache_reuse, use_jinja, ...) stay verbatim after the
+    translated label, matching how they are stored.
+  - The "quick value" line: these are slider snap positions, not a wizard step.
+  - The slider label formats use a half-width colon plus a space, following English UI
+    punctuation rather than the full-width colon of the Chinese entries.
+-->
+<resources>
+
+    <!-- Card header: title, subtitle, expand / collapse toggle -->
+    <string name="agent_advanced_params_title">Parameter layers</string>
+    <string name="agent_advanced_params_description">Model execution settings are stored separately from assistant/session generation settings; they no longer share one parameter set.</string>
+    <string name="agent_advanced_params_toggle_collapse">Show less</string>
+    <string name="agent_advanced_params_toggle_expand">Show more</string>
+
+    <!-- Collapsed two-line summary (context, threads, template mode / max output, temperature, top_p) -->
+    <string name="agent_advanced_params_execution_summary">Execution: context %1$d · threads %2$d · template %3$s</string>
+    <string name="agent_advanced_params_generation_summary">Generation: max output %1$d · temperature %2$s · top_p %3$s</string>
+
+    <!-- Layer one: model execution parameters -->
+    <string name="agent_advanced_params_model_execution_title">Model execution parameters (load / hot execution)</string>
+    <string name="agent_advanced_params_model_execution_description">Belongs only to the current model, device, and runtime. Changing a load field creates a pending-apply candidate; a hot-execution field applies in place only when the runtime explicitly supports it.</string>
+    <string name="agent_advanced_params_load_title">Load parameters</string>
+    <string name="agent_advanced_params_load_description">Context, batch, KV, GPU/MoE, MTP, mmap/mlock and similar fields go into the load signature and need a controlled reload after they change.</string>
+    <string name="agent_advanced_params_llama_only_note">The structured controls below are llama.cpp-only fields; runtimes such as MNN and QAIRT must filter them in their own adapters and must never pass them through across runtimes.</string>
+    <string name="agent_advanced_params_advanced_json_invalid">The advanced JSON is invalid. Fix it below before using the structured controls.</string>
+
+    <!-- Structured control titles -->
+    <string name="agent_advanced_params_n_batch_title">Logical batch size</string>
+    <string name="agent_advanced_params_n_ubatch_title">Physical batch size</string>
+    <string name="agent_advanced_params_spec_type_title">Speculative decoding</string>
+    <string name="agent_advanced_params_spec_draft_max_title">Max MTP draft tokens</string>
+    <string name="agent_advanced_params_n_parallel_title">Parallel sequences</string>
+    <string name="agent_advanced_params_n_parallel_note">The Android JNI build is a single-session executor, so parallel sequences are fixed at 1.</string>
+    <string name="agent_advanced_params_n_gpu_layers_title">GPU layers</string>
+    <string name="agent_advanced_params_gpu_layers_auto">Auto</string>
+    <string name="agent_advanced_params_gpu_layers_all">All</string>
+    <string name="agent_advanced_params_main_gpu_title">Main GPU</string>
+    <string name="agent_advanced_params_split_mode_title">Split mode</string>
+    <string name="agent_advanced_params_n_cpu_moe_title">CPU MoE layers</string>
+    <string name="agent_advanced_params_gpu_moe_note">The GPU/MoE controls record the requested values; whether they are supported, and what the effective value is, must come from the backend registered in the current APK and from native read-back.</string>
+    <string name="agent_advanced_params_perf_title">Performance stats</string>
+    <string name="agent_advanced_params_mmap_title">Memory mapping mmap</string>
+    <string name="agent_advanced_params_mlock_title">Lock memory mlock</string>
+
+    <!-- Layer two: hot-execution parameters -->
+    <string name="agent_advanced_params_hot_execution_title">Hot-execution parameters</string>
+    <string name="agent_advanced_params_hot_execution_description">Threads and cache reuse can be applied in place only when the current runtime policy declares HOT_EXECUTION; otherwise they also become pending-reload candidates.</string>
+    <string name="agent_advanced_params_n_threads_title">Runtime threads n_threads</string>
+    <string name="agent_advanced_params_n_threads_batch_title">Batch threads n_threads_batch</string>
+    <string name="agent_advanced_params_cache_reuse_title">Prefix cache reuse cache_reuse</string>
+
+    <!-- Layer three: template and correctness gate -->
+    <string name="agent_advanced_params_template_gate_title">Template and correctness gate</string>
+    <string name="agent_advanced_params_template_gate_description">The template/Jinja changes roles, prompts, and special tokens. Every change must rerun the full correctness check and cannot enter a performance-only search.</string>
+    <string name="agent_advanced_params_chat_template_mode_label">Chat template mode chat_template_mode</string>
+    <string name="agent_advanced_params_use_jinja_title">Jinja template use_jinja</string>
+    <string name="agent_advanced_params_cache_reuse_note">cache_reuse also affects correctness: a candidate must prove that cached and uncached answers are equivalent.</string>
+    <string name="agent_advanced_params_advanced_json_label">Runtime advanced JSON (current model only)</string>
+    <string name="agent_advanced_params_advanced_json_supporting">Unknown or unsupported fields must be isolated and never passed straight through to native.</string>
+
+    <!-- Layer four: assistant / session generation parameters -->
+    <string name="agent_advanced_params_assistant_params_title">Assistant / session generation parameters</string>
+    <string name="agent_advanced_params_assistant_params_description">Sampling parameters and max output affect generation only and do not trigger a model reload. Smart tuning can only offer suggestions.</string>
+    <string name="agent_advanced_params_n_predict_title">Max output n_predict</string>
+    <string name="agent_advanced_params_temperature_title">Creativity temperature</string>
+    <string name="agent_advanced_params_top_p_title">Answer focus top_p</string>
+    <string name="agent_advanced_params_top_k_title">Candidate count top_k</string>
+    <string name="agent_advanced_params_min_p_title">Minimum probability min_p</string>
+    <string name="agent_advanced_params_repeat_penalty_title">Repetition penalty</string>
+    <string name="agent_advanced_params_presence_penalty_title">Presence penalty</string>
+    <string name="agent_advanced_params_frequency_penalty_title">Frequency penalty</string>
+
+    <!-- Boolean chip on/off aliases -->
+    <string name="agent_advanced_params_boolean_on">On</string>
+    <string name="agent_advanced_params_boolean_off">Off</string>
+
+    <!-- Slider label composition: title plus value (integer / float) -->
+    <string name="agent_advanced_params_int_slider_label">%1$s: %2$d</string>
+    <string name="agent_advanced_params_float_slider_label">%1$s: %2$s</string>
+
+    <!-- Context length editor -->
+    <string name="agent_advanced_params_context_length_label">Context length n_ctx (exact value)</string>
+    <string name="agent_advanced_params_context_length_supporting">The exact value is saved as entered; if llama.cpp needs internal allocation alignment, it does not rewrite the logical value shown here.</string>
+    <string name="agent_advanced_params_context_shortcut_line">Quick value: %1$d</string>
+    <string name="agent_advanced_params_context_shortcut_hint">The slider offers the 2x quick values 128, 256, 512 … 1048576; you can also type any integer inside the range above, for example 8190.</string>
+
+</resources>

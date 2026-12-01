@@ -1,4 +1,4 @@
-package com.muyuchat.core.agent.runtime.run
+﻿package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentErrorCodes
 import com.muyuchat.core.agent.contract.AgentToolCatalog
@@ -95,5 +95,38 @@ class AgentToolTimeoutTest {
         assertEquals(1, executor.executeCount)
         assertEquals(AgentToolResultStatus.SUCCEEDED, result.status)
         assertFalse(result.possibleSideEffects)
+    }
+    /**
+     * 快速完成的工具必须**快速返回**，不能被计时器陪跑整个超时时长。
+     *
+     * ## 为什么这条测试比"结果正确"更要紧
+     *
+     * 2026-11-12 真机上每个工具都耗时 30073~30082ms，状态却是 SUCCEEDED：`select` 在工具完成时
+     * 立刻返回，但 `coroutineScope` 还要等那个仍在 `delay(30_000)` 的 timer 子协程结束。
+     * 既有用例只断言"状态正确"，所以它对这个缺陷完全无感——工具确实成功了，只是慢了三十秒。
+     *
+     * 因此这里断的是**耗时**：超时给到 30 秒，工具瞬间返回，那么整个 `invoke` 必须在远小于
+     * 30 秒内完成。用 2 秒作为上限，既远离 flaky（真机修复后实测是毫秒级），又足以抓住
+     * "陪跑 30 秒"这种数量级的错误。
+     */
+    @Test(timeout = 20_000)
+    fun `a fast tool returns fast instead of waiting out the timeout`() = runBlocking {
+        val descriptor = AgentRuntimeFixtures.toolDescriptors().first()
+        val executor = RecordingToolExecutor(descriptor)
+        val boundMillis = 30_000L
+
+        // 用墙钟直接量：`measureTimeMillis` 在这个模块的协程上下文里不可用，而这里要的
+        // 正是"真实经过的时间"，不需要协程语义。
+        val beganNanos = System.nanoTime()
+        val result = pipeline(InMemoryAgentJournal())
+            .invoke(started(executor), timeoutMillis = boundMillis)
+        val elapsed = (System.nanoTime() - beganNanos) / 1_000_000L
+        assertEquals(AgentToolResultStatus.SUCCEEDED, result.status)
+
+        assertTrue(
+            "a tool that answered immediately must not wait out the ${boundMillis}ms bound; " +
+                "measured ${elapsed}ms",
+            elapsed < 2_000L
+        )
     }
 }

@@ -1,0 +1,32 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Agent 配置页：能力与权限面板 + 页头。
+         文案遵循一条原则：先说"现在能做什么"，再说"缺什么"，动作放最后。 -->
+    <string name="agent_config_title">Agent 配置</string>
+    <string name="agent_config_subtitle">能力、权限与工具</string>
+    <string name="agent_config_back">返回</string>
+
+    <string name="agent_capability_title">能力与权限</string>
+    <string name="agent_capability_hint">Agent 在本机执行操作的前置条件</string>
+    <string name="agent_capability_count">%1$d/%2$d 就绪</string>
+    <string name="agent_capability_ready">已就绪</string>
+    <string name="agent_capability_granted">已具备</string>
+    <string name="agent_capability_optional">按需</string>
+
+    <string name="agent_capability_screen_title">屏幕控制</string>
+    <string name="agent_capability_screen_ready">可读取屏幕内容，并点击、滑动</string>
+    <string name="agent_capability_screen_missing">需要开启系统无障碍服务</string>
+    <string name="agent_capability_screen_action">去开启</string>
+
+    <string name="agent_capability_capture_title">截屏授权</string>
+    <string name="agent_capability_capture_ready">device.screen 可截取当前屏幕</string>
+    <string name="agent_capability_capture_missing">只有 device.screen 截图需要它；虚拟屏不再依赖截屏授权</string>
+    <string name="agent_capability_capture_action">去授权</string>
+
+    <string name="agent_capability_privilege_title">特权通道</string>
+    <string name="agent_capability_privilege_ready">可在隐藏屏上启动应用、抓帧并注入输入</string>
+    <string name="agent_capability_privilege_missing">需要 Shizuku 运行并授权本应用</string>
+    <string name="agent_capability_privilege_action">去授权</string>
+    <string name="agent_capability_privilege_stalled">Shizuku 已授权，但特权通道探测失败（请重启 Shizuku 服务）</string>
+    <string name="agent_capability_footnote">隐藏屏由特权通道承载：能启动应用、抓取画面、注入点击与滑动。截屏授权只在 device.screen 截图时用到。</string>
+</resources>

@@ -36,6 +36,7 @@ data class KnowledgeLibraryFields(
     val knowledgeBaseImportingIds: Set<String> = snapshot.knowledgeBaseImportingIds,
     val selectedKnowledgeBaseIds: Set<String> = snapshot.selectedKnowledgeBaseIds,
     val statusMessage: String? = snapshot.statusMessage,
+    val contextLibraryStatus: com.muyuchat.feature.chat.ContextLibraryStatus? = snapshot.contextLibraryStatus,
 ) : UiStateFields
 
 fun MainUiState.toKnowledgeLibraryFields(): KnowledgeLibraryFields = KnowledgeLibraryFields(this)
@@ -47,4 +48,5 @@ fun KnowledgeLibraryFields.mergeInto(current: MainUiState): MainUiState = curren
     knowledgeBaseImportingIds = knowledgeBaseImportingIds,
     selectedKnowledgeBaseIds = selectedKnowledgeBaseIds,
     statusMessage = statusMessage,
+    contextLibraryStatus = contextLibraryStatus,
 )

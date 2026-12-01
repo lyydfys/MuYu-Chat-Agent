@@ -179,16 +179,20 @@ class GenerationPresetTavernAdapterTest {
         val keys = mapping.unsupported.associate { it.key to it.reason }
 
         listOf(
-            "system_prompt", "instruct", "prompts", "prompt_order", "wi_format",
+            "instruct", "wi_format",
             "scenario_format", "personality_format", "impersonation_prompt",
             "new_chat_prompt", "new_group_chat_prompt", "new_example_chat_prompt",
-            "wrap_in_quotes", "names_behavior", "continue_prefill",
-            "squash_system_messages", "stream_openai", "use_sysprompt", "assistant_prefill"
+            "names_behavior",
+            "stream_openai"
         ).forEach { key ->
             assertTrue("missing unsupported entry for $key", keys.containsKey(key))
             assertTrue("empty reason for $key", !keys.getValue(key).isNullOrBlank())
         }
-        assertTrue(keys.getValue("assistant_prefill").contains("prefill"))
+        listOf(
+            "system_prompt", "jailbreak_prompt", "prompts", "prompt_order",
+            "assistant_prefill", "wrap_in_quotes", "squash_system_messages",
+            "use_sysprompt", "continue_prefill"
+        ).forEach { key -> assertFalse("$key is applied through the prompt bundle", keys.containsKey(key)) }
         // Unsupported fields are not double-reported as unknown.
         assertTrue(mapping.unsupported.map { it.key }.intersect(mapping.ignoredKeys.toSet()).isEmpty())
     }

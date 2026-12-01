@@ -75,6 +75,9 @@ sealed interface ChatMessageIntent {
     data class Delete(override val target: ChatMessageIdentity) : ChatMessageIntent
     data class Regenerate(override val target: ChatMessageIdentity) : ChatMessageIntent
     data class DeleteLastTurn(override val target: ChatMessageIdentity) : ChatMessageIntent
+
+    /** Continue a partial answer: append new tokens to the existing assistant turn. */
+    data class Continue(override val target: ChatMessageIdentity) : ChatMessageIntent
 }
 
 /**
@@ -88,7 +91,9 @@ internal class ChatMessageIntentDispatcher(
     private val onIntent: () -> ((ChatMessageIntent) -> Unit)?,
     private val legacyOnDeleteMessage: (Int) -> Unit,
     private val legacyOnRegenerate: () -> Unit,
-    private val legacyOnDeleteLastTurn: () -> Unit
+    private val legacyOnDeleteLastTurn: () -> Unit,
+    /** Legacy host callback for hosts that predate the identity-aware Continue intent. */
+    private val legacyOnContinue: () -> Unit = {}
 ) {
     fun delete(target: ChatMessageIdentity) = dispatch(ChatMessageIntent.Delete(target))
 
@@ -96,6 +101,8 @@ internal class ChatMessageIntentDispatcher(
 
     fun deleteLastTurn(target: ChatMessageIdentity) =
         dispatch(ChatMessageIntent.DeleteLastTurn(target))
+
+    fun continueAnswer(target: ChatMessageIdentity) = dispatch(ChatMessageIntent.Continue(target))
 
     fun isCurrent(target: ChatMessageIdentity): Boolean =
         target.resolveIndex(currentMessages(), activeConversationId()) != null
@@ -114,6 +121,8 @@ internal class ChatMessageIntentDispatcher(
                 if (index == messages.lastAssistantIndex()) legacyOnRegenerate()
             is ChatMessageIntent.DeleteLastTurn ->
                 if (index == messages.lastAssistantIndex()) legacyOnDeleteLastTurn()
+            is ChatMessageIntent.Continue ->
+                if (index == messages.lastAssistantIndex()) legacyOnContinue()
         }
     }
 }

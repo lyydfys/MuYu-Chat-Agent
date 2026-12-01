@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the app shell (MainActivity.kt).
+
+  This file covers only the shell's own copy: the picture-in-picture failure explanations,
+  the Agent decision history titles and detail line, and the local image readiness hints on
+  the model page. Chat, settings and workspace copy lives in each module's own resources.
+
+  Positional placeholders:
+  · main_activity_pip_launch_failed: %1$s is the exception class name;
+  · main_activity_agent_decision_detail: %1$s is the model name, %2$s is the risk level.
+  The three picture-in-picture entries are read by the Activity's PiP port, which is not a
+  composable scope, so it resolves them through the Activity's own resources.
+  Names and placeholders match values/strings_app_main_activity.xml one to one.
+-->
+<resources>
+
+    <!-- Picture-in-picture entry: unsupported platform, system refusal, launch exception. -->
+    <string name="main_activity_pip_unsupported">Picture-in-picture is not supported on this system</string>
+    <string name="main_activity_pip_refused">The system refused the picture-in-picture request</string>
+    <string name="main_activity_pip_launch_failed">Could not start picture-in-picture: %1$s</string>
+
+    <!-- Title of one Agent decision row, and its "model · risk level" detail line. -->
+    <string name="main_activity_agent_decision_applied">Parameters applied</string>
+    <string name="main_activity_agent_decision_auto">Automatic suggestion</string>
+    <string name="main_activity_agent_decision_no_model">No recommended model</string>
+    <string name="main_activity_agent_decision_detail">%1$s · Risk %2$s</string>
+
+    <!-- Local image entries on the model page: still reading configuration, and not-ready label. -->
+    <string name="main_activity_local_image_readiness_reading">Reading the model configuration in the background…</string>
+    <string name="main_activity_local_image_readiness_checking">Checking</string>
+
+</resources>

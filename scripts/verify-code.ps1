@@ -62,6 +62,7 @@ param(
     [switch] $VideoTests,
     [switch] $Rerun,
     [switch] $Changed,
+    [switch] $AllowRecentlyModifiedInputs,
     [string] $Since = 'HEAD'
 )
 
@@ -90,6 +91,62 @@ try { Assert-McaBuildSlot | Out-Null } catch {
     [Console]::Error.WriteLine('verify-code: refusing to start - ' + $_.Exception.Message)
     exit 3
 }
+# --- Pre-run quiet-window check (advisory refusal, added 2026-11-11) -------------------------
+# The before/after fingerprint already refuses a result that spans two snapshots
+# (`input-changed-during-run`), but by then the whole compile and test lane has already run - so a
+# known-conflicting window costs several minutes and produces no usable verdict. Measured 2026-11-11:
+# an agent-workspace test was rewritten at 19:42:07 while a gate started at 19:41 was running, and a
+# re-run four minutes later would have collided again because the writer was still active.
+#
+# So inspect recent writes BEFORE starting. This is deliberately a refusal, not a wait: a gate is a
+# snapshot claim, and silently sleeping here would hide the fact that another writer owns the tree
+# right now. Override with -AllowRecentlyModifiedInputs when the recent writes are one's own.
+if (-not $AllowRecentlyModifiedInputs) {
+    $quietMinutes = 3
+    $cutoff = (Get-Date).AddMinutes(-$quietMinutes)
+    $recent = @()
+    foreach ($ext in @('*.kt', '*.kts', '*.java', '*.xml', '*.json', '*.py', '*.ps1', '*.gradle')) {
+        $recent += Get-ChildItem -LiteralPath $repo -Filter $ext -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.LastWriteTime -gt $cutoff -and
+                $_.FullName -notmatch '\\(build|\.gradle|node_modules|\.cxx|\.git|\.agents)\\' -and
+                $_.FullName -notmatch '\\(bin|obj)\\' -and
+                $_.Length -lt 4MB
+            }
+    }
+    if ($recent.Count -gt 0) {
+        $shown = $recent | Sort-Object LastWriteTime -Descending | Select-Object -First 8
+        [Console]::Error.WriteLine(
+            "verify-code: refusing to start inside a busy window - $($recent.Count) production input(s) changed in the last $quietMinutes minutes:")
+        foreach ($item in $shown) {
+            [Console]::Error.WriteLine('   ' + $item.LastWriteTime.ToString('HH:mm:ss') + '  ' + $item.FullName.Substring($repo.Length + 1))
+        }
+        [Console]::Error.WriteLine('   cause: another writer is active, or this run would span two snapshots.')
+        [Console]::Error.WriteLine('   next: wait for the tree to settle, then re-run; pass -AllowRecentlyModifiedInputs if the recent writes are your own.')
+        exit 4
+    }
+}
+# --- Generated-package pins (added 2026-11-11) ------------------------------------------------
+# `third_party/mca-dsh/pins-generated.json` locks the bytes of the packages that Kotlin generates at
+# install time, so no file exists in CI to compare against. The checker therefore needs a device and
+# reports UNVERIFIED (exit 2) when it cannot look - never a pass. Here that is treated as a SKIP, not a
+# failure, because a device is not required to build; the point is that it can never silently certify.
+$pinChecker = Join-Path $repo 'scripts\dsh\verify-generated-pins.py'
+if (Test-Path -LiteralPath $pinChecker) {
+    Write-Host '== generated-package pins ==' -ForegroundColor Cyan
+    $pinOut = & python $pinChecker 2>&1
+    $pinCode = $LASTEXITCODE
+    $pinOut | ForEach-Object { Write-Host ('   ' + $_) -ForegroundColor DarkGray }
+    if ($pinCode -eq 0) {
+        Write-Host '   ok (device pins match)' -ForegroundColor Green
+    } elseif ($pinCode -eq 2) {
+        Write-Host '   SKIPPED (no reachable device; pins not observed, not certified)' -ForegroundColor Yellow
+    } else {
+        Write-Host '   DRIFT: generated-package pins do not match the device' -ForegroundColor Red
+        exit 1
+    }
+}
+
 $gradlew = Join-Path $repo 'gradlew.bat'
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\model\toolchains\jdk-21\jdk-21.0.12.1+1' }
 if (-not $env:MCA_QNN_SDK_ROOT) { $env:MCA_QNN_SDK_ROOT = 'E:\tools\qairt-sdk\2.45.0.260326' }
@@ -174,7 +231,23 @@ $crashed = $text -match 'Exception while generating code for'
 $succeeded = $text -match 'BUILD SUCCESSFUL'
 $taskFailures = ([regex]::Matches($text, '> Task \S+ FAILED')).Count
 
-if ($crashed) {
+# A concurrent Gradle instance holding the shared caches is NOT a code failure, and reporting it as
+# `compile-error` sends the reader hunting for a defect that does not exist (measured 2026-11-11:
+# "Timeout waiting to lock file hash cache ... Owner PID: 31792", misreported as compile-error).
+# Classify it separately so the verdict says what actually happened.
+$lockContended = $text -match 'Timeout waiting to lock ' -or
+                 $text -match 'Could not create service of type FileHasher' -or
+                 $text -match 'It is currently in use by another Gradle instance'
+
+if ($lockContended) {
+    Write-Host '   BUILD LOCK CONTENDED: another Gradle instance holds the shared caches' -ForegroundColor Yellow
+    foreach ($m in [regex]::Matches($text, 'Timeout waiting to lock \S+|Owner PID: \d+|Our PID: \d+')) {
+        Write-Host ('      ' + $m.Value) -ForegroundColor Yellow
+    }
+    Write-Host '      This is environment contention, not a code defect. Nothing was compiled;' -ForegroundColor Yellow
+    Write-Host '      re-run once the other build finishes.' -ForegroundColor Yellow
+    $failed += 'build-lock-contended'
+} elseif ($crashed) {
     Write-Host '   COMPILER CRASH: the Kotlin backend could not generate code' -ForegroundColor Red
     foreach ($m in [regex]::Matches($text, 'FUN name:(\w+)')) {
         Write-Host ('      crashing method: ' + $m.Groups[1].Value) -ForegroundColor Red
@@ -509,6 +582,49 @@ $fpAfter = Get-McaWorktreeFingerprint -RepoRoot $repo
 if ($fpAfter.fingerprint -ne $fpBefore.fingerprint) {
     Write-Host '   ERROR: production inputs changed while this run was executing; the result does not belong to one snapshot.' -ForegroundColor Red
     Write-Host ('      before=' + $fpBefore.fingerprint + '  after=' + $fpAfter.fingerprint) -ForegroundColor Red
+    # Name the movers. A bare before/after pair forced a manual bisect the first time this fired
+    # (2026-11-11), and a diagnosis that cannot be reproduced is not a diagnosis. Both snapshots
+    # carry per-entry sha256, so the delta is computed rather than guessed.
+    try {
+        $beforeMap = @{}
+        foreach ($e in $fpBefore.entries) { $beforeMap[$e.path] = [string]$e.sha256 }
+        $afterMap = @{}
+        foreach ($e in $fpAfter.entries) { $afterMap[$e.path] = [string]$e.sha256 }
+        $added = @($afterMap.Keys | Where-Object { -not $beforeMap.ContainsKey($_) } | Sort-Object)
+        $removed = @($beforeMap.Keys | Where-Object { -not $afterMap.ContainsKey($_) } | Sort-Object)
+        $modified = @($afterMap.Keys | Where-Object {
+            $beforeMap.ContainsKey($_) -and $beforeMap[$_] -ne $afterMap[$_]
+        } | Sort-Object)
+        Write-Host ('      moved entries: added=' + $added.Count + ' removed=' + $removed.Count + ' modified=' + $modified.Count) -ForegroundColor Red
+        # The fingerprint hashes more than the entry list: HEAD and submodule state are inputs too.
+        # Without naming those, a run can report added=0 removed=0 modified=0 and still fail, which
+        # is exactly what happened on 2026-11-11 and cost a round.
+        $headBefore = [string]$fpBefore.head
+        $headAfter = [string]$fpAfter.head
+        if ($headBefore -ne $headAfter) {
+            Write-Host ('      HEAD moved: ' + $headBefore + ' -> ' + $headAfter) -ForegroundColor Red
+        }
+        $subBefore = @($fpBefore.submodules | ForEach-Object { [string]$_ })
+        $subAfter = @($fpAfter.submodules | ForEach-Object { [string]$_ })
+        $subSetBefore = @{}
+        foreach ($x in $subBefore) { $subSetBefore[$x] = $true }
+        $subSetAfter = @{}
+        foreach ($x in $subAfter) { $subSetAfter[$x] = $true }
+        $subDiff = @(@($subAfter | Where-Object { -not $subSetBefore.ContainsKey($_) }) +
+                     @($subBefore | Where-Object { -not $subSetAfter.ContainsKey($_) }))
+        if ($subDiff.Count -gt 0) {
+            Write-Host ('      submodule state moved: ' + $subDiff.Count + ' line(s)') -ForegroundColor Red
+            foreach ($x in @($subDiff | Select-Object -First 6)) {
+                Write-Host ('      sub: ' + $x) -ForegroundColor Red
+            }
+        }
+        foreach ($n in @($added + $removed + $modified | Select-Object -First 12)) {
+            $kind = if ($added -contains $n) { 'added' } elseif ($removed -contains $n) { 'removed' } else { 'modified' }
+            Write-Host ('      ' + $kind + ': ' + $n) -ForegroundColor Red
+        }
+    } catch {
+        Write-Host ('      (entry delta unavailable: ' + $_.Exception.Message + ')') -ForegroundColor Red
+    }
     $failed += 'input-changed-during-run'
 }
 

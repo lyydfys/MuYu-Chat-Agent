@@ -110,6 +110,7 @@ internal fun GenerationParams.withChangedFieldsFrom(
 ): GenerationParams = copy(
     nCtx = if (previous.nCtx != candidate.nCtx) candidate.nCtx else nCtx,
     nPredict = if (previous.nPredict != candidate.nPredict) candidate.nPredict else nPredict,
+    historyLimit = if (previous.historyLimit != candidate.historyLimit) candidate.historyLimit else historyLimit,
     nThreads = if (previous.nThreads != candidate.nThreads) candidate.nThreads else nThreads,
     temperature = if (previous.temperature != candidate.temperature) candidate.temperature else temperature,
     topK = if (previous.topK != candidate.topK) candidate.topK else topK,

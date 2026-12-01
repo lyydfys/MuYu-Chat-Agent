@@ -58,6 +58,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,7 +90,18 @@ internal fun ImageInputTaskModePanel(
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
 ) {
-            Text("生成方式", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    // i18n: stringResource 只能在 composable 作用域里取。下面几个角色标题与强度标签在多个
+    // 任务模式分支里复用，统一在面板顶层取好再引用。
+    val inputImageLabel = stringResource(R.string.image_input_generation_panels_input_image_role_label)
+    val maskLabel = stringResource(R.string.image_input_generation_panels_mask_role_label)
+    val controlImageLabel = stringResource(R.string.image_input_generation_panels_control_image_role_label)
+    val redrawStrengthLabel = stringResource(R.string.image_input_generation_panels_redraw_strength_label)
+    val controlStrengthLabel = stringResource(R.string.image_input_generation_panels_control_strength_label)
+            Text(
+                stringResource(R.string.image_input_generation_panels_task_mode_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
             inputRestoreWarning?.let { warning ->
                 Text(
                     warning,
@@ -108,7 +121,13 @@ internal fun ImageInputTaskModePanel(
                         style = MaterialTheme.typography.bodySmall
                     )
                     McaButton(style = McaButtonStyle.Text,onClick = onAcceptLoraRestore) {
-                        Text(if (supportsLora) "按当前选择继续" else "继续不带 LoRA")
+                        Text(
+                            if (supportsLora) {
+                                stringResource(R.string.image_input_generation_panels_continue_with_current_selection)
+                            } else {
+                                stringResource(R.string.image_input_generation_panels_continue_without_lora)
+                            }
+                        )
                     }
                 }
             }
@@ -130,7 +149,7 @@ internal fun ImageInputTaskModePanel(
                     )
             ) {
                 Text(
-                    "当前云端连接器只声明了基础文生图；请选择本地引擎后再运行这些输入或高级控制。",
+                    stringResource(R.string.image_input_generation_panels_cloud_connector_limitation_notice),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -139,18 +158,18 @@ internal fun ImageInputTaskModePanel(
                 ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> Unit
                 ImageGenerationUiTaskMode.IMG2IMG -> {
                     ImageInputRoleRow(
-                        "原图",
+                        inputImageLabel,
                         "input",
                         inputImageUri,
                         onPickImageRole,
                         onClearImageRole,
                         onEdit = onCropImageRole
                     )
-                    ImageStrengthField("重绘强度 [0-1]", strengthText, onStrengthTextChange)
+                    ImageStrengthField(redrawStrengthLabel, strengthText, onStrengthTextChange)
                 }
                 ImageGenerationUiTaskMode.EDIT -> {
                     ImageInputRoleRow(
-                        "原图",
+                        inputImageLabel,
                         "input",
                         inputImageUri,
                         onPickImageRole,
@@ -160,14 +179,14 @@ internal fun ImageInputTaskModePanel(
                 }
                 ImageGenerationUiTaskMode.INPAINT -> {
                     ImageInputRoleRow(
-                        "原图",
+                        inputImageLabel,
                         "input",
                         inputImageUri,
                         onPickImageRole,
                         onClearImageRole,
                         onEdit = onCropImageRole
                     )
-                    ImageInputRoleRow("蒙版", "mask", maskImageUri, onPickImageRole, onClearImageRole)
+                    ImageInputRoleRow(maskLabel, "mask", maskImageUri, onPickImageRole, onClearImageRole)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         McaButton(style = McaButtonStyle.Text,
                             onClick = onDrawImageMask,
@@ -180,21 +199,21 @@ internal fun ImageInputTaskModePanel(
                                 modifier = Modifier.size(McaIconSize.S)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("绘制蒙版")
+                            Text(stringResource(R.string.image_input_generation_panels_draw_mask_action))
                         }
                     }
-                    ImageStrengthField("重绘强度 [0-1]", strengthText, onStrengthTextChange)
+                    ImageStrengthField(redrawStrengthLabel, strengthText, onStrengthTextChange)
                 }
                 ImageGenerationUiTaskMode.CONTROL -> {
                     ImageInputRoleRow(
-                        "控制图",
+                        controlImageLabel,
                         "control",
                         controlImageUri,
                         onPickImageRole,
                         onClearImageRole,
                         onEdit = onCropImageRole
                     )
-                    ImageStrengthField("控制强度 [0-2]", controlStrengthText, onControlStrengthTextChange)
+                    ImageStrengthField(controlStrengthLabel, controlStrengthText, onControlStrengthTextChange)
                 }
             }
 }
@@ -220,6 +239,10 @@ internal fun ImageInputGenerationParametersPanel(
     onSeedTextChange: (String) -> Unit,
     onSamplerChange: (String) -> Unit,
 ) {
+    // i18n: 宽高输入框的支撑文案在宽、高两处各用一次，先在 composable 顶层取好。
+    val runtimeSizeCombinationHint =
+        stringResource(R.string.image_input_generation_panels_runtime_size_combination_hint)
+    val modelFixedSizeHint = stringResource(R.string.image_input_generation_panels_model_fixed_size_hint)
             if (!selectedModelIsCloud && executionModel != null) {
                 val isQwenImage21Model = executionModel.isQwenImage21Model()
                 val displayedMinWidth = if (ultraFixEnabled) {
@@ -256,7 +279,7 @@ internal fun ImageInputGenerationParametersPanel(
                 val fixedHeight = displayedMinHeight == displayedMaxHeight
                 if (isQwenImage21Model) {
                     Text(
-                        "Qwen-Image-2.1 当前 runtime 的 21 个预设尺寸组合：Standard（7 种比例）512×512、576×448、448×576、640×416、416×640、672×384、384×672；Fast 384×384、448×320、320×448、480×320、320×480、512×288、288×512；Tiny 320×320、384×288、288×384、384×256、256×384、416×256、256×416。任意 32 对齐尺寸不代表可运行。",
+                        stringResource(R.string.image_input_generation_panels_qwen_image_21_preset_sizes_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -268,13 +291,13 @@ internal fun ImageInputGenerationParametersPanel(
                     McaTextField(
                         value = widthText,
                         onValueChange = { value -> if (!fixedWidth) onWidthTextChange(value) },
-                        label = { Text("宽度") },
+                        label = { Text(stringResource(R.string.image_input_generation_panels_width_label)) },
                         supportingText = {
                             Text(
                                 if (isQwenImage21Model) {
-                                    "请选择当前 runtime 提供的宽高组合"
+                                    runtimeSizeCombinationHint
                                 } else if (fixedWidth) {
-                                    "模型固定尺寸"
+                                    modelFixedSizeHint
                                 } else {
                                     "$displayedMinWidth-$displayedMaxWidth / $displayedWidthMultiple"
                                 }
@@ -287,13 +310,13 @@ internal fun ImageInputGenerationParametersPanel(
                     McaTextField(
                         value = heightText,
                         onValueChange = { value -> if (!fixedHeight) onHeightTextChange(value) },
-                        label = { Text("高度") },
+                        label = { Text(stringResource(R.string.image_input_generation_panels_height_label)) },
                         supportingText = {
                             Text(
                                 if (isQwenImage21Model) {
-                                    "请选择当前 runtime 提供的宽高组合"
+                                    runtimeSizeCombinationHint
                                 } else if (fixedHeight) {
-                                    "模型固定尺寸"
+                                    modelFixedSizeHint
                                 } else {
                                     "$displayedMinHeight-$displayedMaxHeight / $displayedHeightMultiple"
                                 }
@@ -311,7 +334,7 @@ internal fun ImageInputGenerationParametersPanel(
                     McaTextField(
                         value = stepsText,
                         onValueChange = onStepsTextChange,
-                        label = { Text("步数") },
+                        label = { Text(stringResource(R.string.image_input_generation_panels_steps_label)) },
                         supportingText = {
                             Text("${executionModel.imageMinSteps}-${executionModel.imageMaxSteps}")
                         },
@@ -329,7 +352,7 @@ internal fun ImageInputGenerationParametersPanel(
                         value = seedText,
                         onValueChange = onSeedTextChange,
                         label = { Text("Seed") },
-                        placeholder = { Text("随机") },
+                        placeholder = { Text(stringResource(R.string.image_input_generation_panels_seed_random_placeholder)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("image.seed")
                     )
@@ -344,25 +367,35 @@ internal fun ImageInputGenerationParametersPanel(
                         selectedLoras.single().multiplierText.toDoubleOrNull() == 1.0
                     Text(
                         when {
-                            !viggleIncluded -> "未启用 Viggle LoRA：使用基座原生步数与调度。"
+                            !viggleIncluded ->
+                                stringResource(R.string.image_input_generation_panels_viggle_lora_not_enabled_hint)
                             !viggleSelected ->
-                                "Viggle LoRA 已启用；仅单独选用且倍率为 1 时使用其蒸馏调度，当前使用原生调度。"
+                                stringResource(
+                                    R.string.image_input_generation_panels_viggle_lora_needs_single_selection_hint
+                                )
                             cfgScaleText.toDoubleOrNull() != 1.0 ->
-                                "Viggle LoRA 已启用；蒸馏调度要求 CFG 1，当前使用原生调度。"
+                                stringResource(R.string.image_input_generation_panels_viggle_lora_requires_cfg_one_hint)
                             stepsText.toIntOrNull() == 4 ->
-                                "Viggle v0.2.1 四步调度已选；四步可能减少细节与多样性，建议先用六步比较。"
+                                stringResource(R.string.image_input_generation_panels_viggle_lora_four_step_hint)
                             stepsText.toIntOrNull()?.let { it in 5..8 } == true ->
-                                "Viggle v0.2.1 蒸馏调度已选；六步为官方推荐，可自行调整为四至八步。"
+                                stringResource(
+                                    R.string.image_input_generation_panels_viggle_lora_distilled_schedule_hint
+                                )
                             else ->
-                                "Viggle LoRA 已启用；当前步数使用基座原生调度。四至八步才启用蒸馏调度。"
+                                stringResource(
+                                    R.string.image_input_generation_panels_viggle_lora_native_scheduler_hint
+                                )
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                Text("采样器", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.image_input_generation_panels_sampler_label),
+                    style = MaterialTheme.typography.labelMedium
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(executionModel.imageSupportedSamplersForTask(taskMode)) { method ->
+                    items(executionModel.imageSupportedSamplersForTask(taskMode), key = { it }, contentType = { "sampler_chip" }) { method ->
                         McaChip(
                             selected = method == sampler,
                             onClick = { onSamplerChange(method) },
@@ -412,7 +445,7 @@ internal fun ImageInputUltraFixPanel(
                             value = clipSkipText,
                             onValueChange = onClipSkipTextChange,
                             label = { Text("CLIP skip") },
-                            placeholder = { Text("模型默认") },
+                            placeholder = { Text(stringResource(R.string.image_input_generation_panels_model_default_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -422,7 +455,7 @@ internal fun ImageInputUltraFixPanel(
                             selected = vaeTilingEnabled,
                             onClick = { onVaeTilingEnabledChange(!vaeTilingEnabled) },
                             enabled = !ultraFixEnabled,
-                            label = { Text("VAE 分块") }
+                            label = { Text(stringResource(R.string.image_input_generation_panels_vae_tiling_label)) }
                         )
                     }
                 }
@@ -441,10 +474,18 @@ internal fun ImageInputUltraFixPanel(
                     if (!ultraFixEnabled && !ultraFixInputReady) {
                         Text(
                             when {
-                                inputImageUri == null -> "选择源图后可启用 UltraFix"
+                                inputImageUri == null ->
+                                    stringResource(
+                                        R.string.image_input_generation_panels_ultra_fix_need_source_image_hint
+                                    )
                                 inputImageWidth <= 0 || inputImageHeight <= 0 ->
-                                    "源图尺寸检查完成后可启用 UltraFix"
-                                else -> "源图超出当前模型的 UltraFix 目标范围，请先裁剪图片"
+                                    stringResource(
+                                        R.string.image_input_generation_panels_ultra_fix_waiting_for_size_hint
+                                    )
+                                else ->
+                                    stringResource(
+                                        R.string.image_input_generation_panels_ultra_fix_source_out_of_range_hint
+                                    )
                             },
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall
@@ -458,7 +499,7 @@ internal fun ImageInputUltraFixPanel(
                             McaTextField(
                                 value = ultraFixRefinementStepsText,
                                 onValueChange = onUltraFixRefinementStepsTextChange,
-                                label = { Text("总精修步数") },
+                                label = { Text(stringResource(R.string.image_input_generation_panels_total_refinement_steps_label)) },
                                 supportingText = { Text("1-20") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -466,7 +507,7 @@ internal fun ImageInputUltraFixPanel(
                             McaTextField(
                                 value = ultraFixInversionStepsText,
                                 onValueChange = onUltraFixDenoisingStepsTextChange,
-                                label = { Text("实际去噪步数") },
+                                label = { Text(stringResource(R.string.image_input_generation_panels_actual_denoising_steps_label)) },
                                 supportingText = {
                                     val maximum = ultraFixRefinementStepsText.toIntOrNull()
                                         ?.coerceIn(1, IMAGE_GENERATION_ULTRAFIX_MAX_REFINEMENT_STEPS)
@@ -490,13 +531,21 @@ internal fun ImageInputUltraFixPanel(
                             McaTextField(
                                 value = ultraFixTileSizeText,
                                 onValueChange = onUltraFixTileSizeTextChange,
-                                label = { Text("分块尺寸") },
+                                label = { Text(stringResource(R.string.image_input_generation_panels_tile_size_label)) },
                                 supportingText = {
+                                    // i18n: `?.let {}` 不是 composable 作用域，取值先完成，
+                                    // 再在 Text 的参数位置取 stringResource。
+                                    val requiredTileSize = executionModel?.imageUltraFixRequiredTileSize
+                                        ?.takeIf { it > 0 }
                                     Text(
-                                        executionModel?.imageUltraFixRequiredTileSize
-                                            ?.takeIf { it > 0 }
-                                            ?.let { "图固定：$it" }
-                                            ?: "128-2048 / 8"
+                                        if (requiredTileSize != null) {
+                                            stringResource(
+                                                R.string.image_input_generation_panels_tile_size_fixed_by_model,
+                                                requiredTileSize,
+                                            )
+                                        } else {
+                                            "128-2048 / 8"
+                                        }
                                     )
                                 },
                                 readOnly = executionModel?.imageUltraFixRequiredTileSize
@@ -507,7 +556,7 @@ internal fun ImageInputUltraFixPanel(
                             McaTextField(
                                 value = ultraFixOverlapText,
                                 onValueChange = onUltraFixOverlapTextChange,
-                                label = { Text("重叠比例") },
+                                label = { Text(stringResource(R.string.image_input_generation_panels_overlap_ratio_label)) },
                                 supportingText = { Text("0-0.5") },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
@@ -522,7 +571,7 @@ internal fun ImageInputUltraFixPanel(
                                 modifier = Modifier.size(McaIconSize.S)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("恢复默认")
+                            Text(stringResource(R.string.image_input_generation_panels_restore_defaults_action))
                         }
                     }
                 }

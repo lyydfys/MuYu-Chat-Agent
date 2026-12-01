@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图库「日期筛选」弹窗的文案（简体中文，默认资源集）。
+
+  覆盖 Material3 日期范围选择器三个按钮：应用 / 清除 / 取消。
+  英文集在 values-en/strings_chat_image_library_date_filters.xml 里，
+  名字和条数一一对应，没有占位符。
+
+  「MM/dd」「–」等日期格式串留在 Kotlin 的 DateTimeFormatter 里，
+  它们是格式化模式而不是界面文案，抽到资源里反而会改变日期显示行为。
+-->
+<resources>
+
+    <!-- 确认当前选中的日期范围 -->
+    <string name="image_library_date_filter_apply">应用</string>
+
+    <!-- 清除已选日期范围（仅在有选中范围时显示） -->
+    <string name="image_library_date_filter_clear">清除</string>
+
+    <!-- 关闭弹窗且不应用 -->
+    <string name="image_library_date_filter_cancel">取消</string>
+
+</resources>

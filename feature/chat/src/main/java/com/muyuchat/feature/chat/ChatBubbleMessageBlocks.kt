@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaMotion
@@ -135,12 +136,14 @@ internal fun AssistantMessageBlock(
     onDeleteImageAsset: (String) -> Unit,
     showActions: Boolean,
     canRegenerate: Boolean,
+    canContinue: Boolean,
     isGenerating: Boolean,
     generationPhase: GenerationPhase?,
     generationTokenProgress: TokenProgress?,
     generationPersistProgress: PersistProgress?,
     generationStats: RuntimeStats?,
     onRegenerate: () -> Unit,
+    onContinue: () -> Unit,
     onTogglePinned: () -> Unit,
     canTogglePinned: Boolean,
     onDeleteLastTurn: () -> Unit,
@@ -156,6 +159,22 @@ internal fun AssistantMessageBlock(
     richBlocksEnabled: Boolean = false
 ) {
     val richTextIdentity = ChatMessageIdentity(browserSessionId, message.id)
+    // 自动朗读：只在生成结束后念一次整段回答（见 AutoReadAloudEffect 的 KDoc）。
+    // 关闭时不产生任何副作用，也不绑定引擎（ChatTtsSpeaker 懒初始化）。
+    AutoReadAloudEffect(
+        messageKey = message.id,
+        text = message.content,
+        isComplete = !isGenerating
+    )
+    // i18n: 文案统一在 composable 顶层取一次，下面的按钮/无障碍内容 lambda 只引用局部变量，
+    // 避免在事件回调 lambda 里调用 stringResource。
+    val backToPreviewLabel = stringResource(R.string.chat_bubble_message_blocks_back_to_preview)
+    val viewSourceLabel = stringResource(R.string.chat_bubble_message_blocks_view_source)
+    val htmlOnlyUndisplayableLabel = stringResource(R.string.chat_bubble_message_blocks_html_only_undisplayable)
+    val contextSourcesLabel = stringResource(R.string.chat_bubble_message_blocks_context_sources)
+    val unpinContextLabel = stringResource(R.string.chat_bubble_message_blocks_unpin_context)
+    val pinContextLabel = stringResource(R.string.chat_bubble_message_blocks_pin_context)
+    val quoteReplyLabel = stringResource(R.string.chat_bubble_message_blocks_quote_reply)
     val streamedContent = rememberSmoothedStreamingText(
         content = message.content,
         isGenerating = isGenerating,
@@ -172,7 +191,7 @@ internal fun AssistantMessageBlock(
     val htmlProjection by produceState<CharacterHtmlProjection?>(
         initialValue = null,
         key1 = message.id,
-        key2 = message.content,
+        key2 = if (htmlCandidate) message.content else null,
         key3 = htmlCandidate
     ) {
         val blocks = if (htmlCandidate) {
@@ -197,7 +216,7 @@ internal fun AssistantMessageBlock(
     val richProjection by produceState<RichBlockResult?>(
         initialValue = null,
         key1 = message.id,
-        key2 = message.content,
+        key2 = if (richBlocksActive) message.content else null,
         key3 = richBlocksActive,
     ) {
         value = if (richBlocksActive && message.content.isNotBlank()) {
@@ -221,7 +240,13 @@ internal fun AssistantMessageBlock(
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (message.reasoningContent.isNotBlank()) {
+            // agent 总结消息把 `agent-run:<runId>` 写在 reasoningContent 列当去重标记
+            // （复用该列以避免一次只为内部标记的 schema 迁移）。它不是推理内容：
+            // 原样渲染会把 `agent-run:run-xxxx` 显示成"模型的思考过程"。
+            val reasoningText = message.reasoningContent
+                .takeIf { it.isNotBlank() && !it.startsWith(AGENT_RUN_MARKER) }
+                .orEmpty()
+            if (reasoningText.isNotBlank()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
@@ -232,14 +257,14 @@ internal fun AssistantMessageBlock(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     ReasoningPanel(
-                        content = message.reasoningContent,
+                        content = reasoningText,
                         durationMs = message.reasoningDurationMs,
                         awaitingFinalAnswer = isGenerating && message.content.isBlank(),
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
-            if (message.content.isBlank() && message.reasoningContent.isBlank()) {
+            if (message.content.isBlank() && reasoningText.isBlank()) {
                 if (isGenerating) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -268,7 +293,7 @@ internal fun AssistantMessageBlock(
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             McaButton(style = McaButtonStyle.Text, onClick = { showRichSource = !showRichSource }) {
-                                Text(if (showRichSource) "返回预览" else "查看原文")
+                                Text(if (showRichSource) backToPreviewLabel else viewSourceLabel)
                             }
                         }
                         SelectionContainer {
@@ -279,7 +304,7 @@ internal fun AssistantMessageBlock(
                                 )
 
                                 richResult.blocks.isEmpty() -> Text(
-                                    "该消息只包含不可显示的 HTML 内容",
+                                    htmlOnlyUndisplayableLabel,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -295,7 +320,7 @@ internal fun AssistantMessageBlock(
                     Column {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             McaButton(style = McaButtonStyle.Text,onClick = { showHtmlSource = !showHtmlSource }) {
-                                Text(if (showHtmlSource) "返回预览" else "查看原文")
+                                Text(if (showHtmlSource) backToPreviewLabel else viewSourceLabel)
                             }
                         }
                         SelectionContainer {
@@ -310,12 +335,20 @@ internal fun AssistantMessageBlock(
                     }
                 } else if (previewPending) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else if (isGenerating) {
+                    // Defer SelectionContainer registration until streaming settles so SelectionRegistrar
+                    // does not re-index layout coordinates on every incoming token frame.
+                    PagedAssistantRichText(
+                        streamedContent,
+                        contentIdentity = richTextIdentity,
+                        isStreaming = true
+                    )
                 } else {
                     SelectionContainer {
                         PagedAssistantRichText(
                             streamedContent,
                             contentIdentity = richTextIdentity,
-                            isStreaming = isGenerating
+                            isStreaming = false
                         )
                     }
                 }
@@ -367,7 +400,7 @@ internal fun AssistantMessageBlock(
                     ) {
                         Icon(McaIcons.Info, contentDescription = null, modifier = Modifier.size(McaIconSize.Xs))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("上下文来源", style = MaterialTheme.typography.labelMedium)
+                        Text(contextSourcesLabel, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 if (showActions) {
@@ -376,34 +409,42 @@ internal fun AssistantMessageBlock(
                         readOnly = readOnly,
                         canRegenerate = canRegenerate,
                         onRegenerate = onRegenerate,
+                        canContinue = canContinue,
+                        onContinue = onContinue,
                         onDeleteLastTurn = onDeleteLastTurn,
                         onQuote = onQuote,
                         onCopy = onCopy,
                         copied = copied,
                         pinned = message.pinned,
                         canTogglePinned = canTogglePinned,
-                        onTogglePinned = onTogglePinned
+                        onTogglePinned = onTogglePinned,
+                        // 朗读：宿主（app 层）通过 LocalChatSpeech 注入平台 TTS 实现。
+                        // 没有注入时为 null，菜单里就不会出现「朗读回答」这一项；注入时菜单项
+                        // 按 speech.speaking 在「朗读回答 / 停止朗读」之间切换（停止入口在这里）。
+                        readAloud = LocalChatSpeech.current,
+                        readAloudText = message.content
                     )
                 } else if (!readOnly) {
+                    val accent = mcaChatAccent()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         McaIconButton(
-                            contentDescription = if (message.pinned) "取消固定上下文" else "固定到上下文",
+                            contentDescription = if (message.pinned) unpinContextLabel else pinContextLabel,
                             onClick = onTogglePinned,
                             enabled = canTogglePinned,
                             hapticsEnabled = false,
                             size = 48.dp,
                             glyphSize = McaPlateSize.Medium,
-                            tint = if (message.pinned) McaPrimaryBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            tint = if (message.pinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                         ) {
                             McaIconPlate(
                                 size = 32.dp,
                                 selected = message.pinned,
                                 enabled = canTogglePinned,
-                                accent = McaPrimaryBlue,
+                                accent = accent,
                             ) {
                                 Icon(
                                     if (message.pinned) McaIcons.PushPin else McaIcons.PinUnselected,
@@ -413,14 +454,14 @@ internal fun AssistantMessageBlock(
                             }
                         }
                         McaIconButton(
-                            contentDescription = "引用回复",
+                            contentDescription = quoteReplyLabel,
                             onClick = onQuote,
                             hapticsEnabled = false,
                             size = 48.dp,
                             glyphSize = McaPlateSize.Medium,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                         ) {
-                            McaIconPlate(size = 32.dp) {
+                            McaIconPlate(size = 32.dp, animateColors = false) {
                                 Icon(
                                     McaIcons.ChatBubbleOutline,
                                     contentDescription = null,
@@ -441,3 +482,12 @@ internal fun AssistantMessageBlock(
         )
     }
 }
+
+/**
+ * 去重标记前缀，与 `RoomAgentTurnSummarySink` 的 `RUN_MARKER_PREFIX` 必须一致。
+ *
+ * 它不是推理内容，是持久层复用了 `reasoningContent` 列存放的内部值；
+ * 渲染时必须跳过，否则用户会看到 `agent-run:run-xxxx` 被当成"模型的思考过程"。
+ * `AgentRunMarkerContractTest` 会在两侧不一致时失败。
+ */
+private const val AGENT_RUN_MARKER: String = "agent-run:"

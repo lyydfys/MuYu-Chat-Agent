@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reasoning panel and generation performance copy (English).
+
+  Same names as values/strings_chat_chat_reasoning_performance_screens.xml, one entry for one
+  entry, same placeholder set (%1$s, %1$d, %2$s, %2$d), so both files must be changed together.
+
+  Translation notes:
+  - The reasoning panel has two states, waiting for the final answer and already finished.
+    Each state has a variant with elapsed seconds and one without, so the four titles stay
+    separate entries instead of being glued from fragments.
+  - "Thinking" is the in-progress state; "Thought for" is the finished state with a duration.
+    The duration keeps the integer second unit because the panel refreshes once per second
+    and never shows sub-second figures.
+  - "Show more" is the paging button of the reasoning body; both figures are character counts,
+    not token counts.
+  - "Processed" covers both the image preprocessing phase and the token phases; the unit noun
+    (images vs tokens) is the only difference between the two entries.
+  - "Encoding cache" and "Serializing cache" are the two persistence stages; "cache" here is
+    the on-disk history buffer, not the KV cache.
+  - "Wrote" reports megabyte counters already formatted to one decimal by the caller, so the
+    entries take %1$s and %2$s and never format numbers themselves.
+  - The context summary is built from one leading segment plus optional segments joined by a
+    middle dot; "Total" is the token estimate of the whole prompt.
+  - "Loading runtime", "Preparing images", "Tokenizing", "Preprocessing context",
+    "Generating reply" and "Finishing up reasoning" are the generation stage titles of the
+    pending panel; the null stage reuses "Thinking…" from the reasoning panel instead of
+    duplicating it.
+  - "Kept" and "Trimmed" are the short history decision labels; "World book hit/skipped" and
+    "Knowledge hit/skipped" are the source decision labels followed by id lists.
+  - "Current context usage" is an accessibility state description read by screen readers.
+
+  A fourth group covers cacheEvidenceLabel, the cache evidence label next to the generation
+  performance line: session snapshot, fixed prefix cache and in-memory KV, each with hit,
+  miss, reuse and unknown variants. It is called from the composable top level of
+  ChatStatusBarHeader.kt.
+
+  Not translated on purpose (known defects, reported, not fixed): the two remaining
+  Chinese-returning functions generationPerformanceSummary and modelHeaderSubtitle. They are
+  not composable, so they cannot read string resources.
+  GenerationPerformanceUiTest and ChatModelReadinessUiTest assert their Chinese output
+  verbatim, and modelHeaderSubtitle is a plain Kotlin extension that also calls
+  generationPerformanceSummary, so neither can become composable without breaking those
+  tests, which are outside this change's write scope. They need a separate "structured key +
+  resource id" slice; the tests must then assert a resource id or English text.
+  generationPhaseLabel and cacheEvidenceLabel were in that batch too and are now extracted:
+  the only caller of each is a composable.
+-->
+<resources>
+
+    <!-- Thinking title while the final answer is pending, with elapsed seconds (%1$d) -->
+    <string name="chat_reasoning_performance_screens_thinking_with_elapsed">Thinking… (%1$ds elapsed)</string>
+
+    <!-- Thinking title while the final answer is pending and elapsed seconds are zero -->
+    <string name="chat_reasoning_performance_screens_thinking">Thinking…</string>
+
+    <!-- Thinking title after reasoning finished, with elapsed seconds (%1$d) -->
+    <string name="chat_reasoning_performance_screens_thought_with_elapsed">Thought for %1$ds</string>
+
+    <!-- Thinking title after reasoning finished and elapsed seconds are zero -->
+    <string name="chat_reasoning_performance_screens_thought">Thought</string>
+
+    <!-- Chevron description while the panel is expanded -->
+    <string name="chat_reasoning_performance_screens_collapse_thinking">Collapse thinking</string>
+
+    <!-- Chevron description while the panel is collapsed -->
+    <string name="chat_reasoning_performance_screens_expand_thinking">Expand thinking</string>
+
+    <!-- Paging button of the reasoning body (%1$d shown characters, %2$d total characters) -->
+    <string name="chat_reasoning_performance_screens_show_more">Show more (%1$d/%2$d)</string>
+
+    <!-- Pending panel stage title: loading the runtime -->
+    <string name="chat_reasoning_performance_screens_phase_loading_runtime">Loading runtime</string>
+
+    <!-- Pending panel stage title: preparing image input -->
+    <string name="chat_reasoning_performance_screens_phase_preparing_images">Preparing images</string>
+
+    <!-- Pending panel stage title: tokenizing -->
+    <string name="chat_reasoning_performance_screens_phase_tokenizing">Tokenizing</string>
+
+    <!-- Pending panel stage title: prefill, i.e. preprocessing the context -->
+    <string name="chat_reasoning_performance_screens_phase_preprocessing_context">Preprocessing context</string>
+
+    <!-- Pending panel stage title: decode, i.e. generating the reply token by token -->
+    <string name="chat_reasoning_performance_screens_phase_generating">Generating reply</string>
+
+    <!-- Pending panel stage title: persisting, i.e. flushing the tail of the reasoning run -->
+    <string name="chat_reasoning_performance_screens_phase_persisting">Finishing up reasoning</string>
+
+    <!-- Image preprocessing counter (%1$d processed images, %2$d total images) -->
+    <string name="chat_reasoning_performance_screens_processed_images">Processed %1$d/%2$d images</string>
+
+    <!-- Token phase counter (%1$d processed tokens, %2$d total tokens) -->
+    <string name="chat_reasoning_performance_screens_processed_tokens">Processed %1$d/%2$d tokens</string>
+
+    <!-- Persistence stage name: history buffer is being encoded -->
+    <string name="chat_reasoning_performance_screens_persist_encoding">Encoding cache</string>
+
+    <!-- Persistence stage name: history buffer is being written to disk -->
+    <string name="chat_reasoning_performance_screens_persist_serializing">Serializing cache</string>
+
+    <!-- Stage title plus elapsed suffix (%1$s stage name, %2$d elapsed seconds) -->
+    <string name="chat_reasoning_performance_screens_title_with_elapsed">%1$s (%2$ds elapsed)</string>
+
+    <!-- Persistence progress (%1$s written MB, %2$s total MB, both preformatted to one decimal) -->
+    <string name="chat_reasoning_performance_screens_persist_written">Wrote %1$s/%2$s MB</string>
+
+    <!-- Context summary leading segment (%1$d retained message count) -->
+    <string name="chat_reasoning_performance_screens_summary_retained">Kept %1$d messages</string>
+
+    <!-- Context summary trimmed segment, appended only when something was trimmed (%1$d count) -->
+    <string name="chat_reasoning_performance_screens_summary_trimmed">Trimmed %1$d messages</string>
+
+    <!-- Context summary prompt shell segment (%1$d tokens used by role shell) -->
+    <string name="chat_reasoning_performance_screens_summary_roles">Role %1$d tokens</string>
+
+    <!-- Context summary world book segment (%1$d tokens used by world book entries) -->
+    <string name="chat_reasoning_performance_screens_summary_world_book">World book %1$d tokens</string>
+
+    <!-- Context summary knowledge segment (%1$d tokens used by knowledge chunks) -->
+    <string name="chat_reasoning_performance_screens_summary_knowledge">Knowledge base %1$d tokens</string>
+
+    <!-- Context summary trailing segment (%1$s built summary, %2$d total estimated tokens) -->
+    <string name="chat_reasoning_performance_screens_summary_total">%1$s · Total %2$d tokens</string>
+
+    <!-- History decision label for retained messages, followed by a short index list -->
+    <string name="chat_reasoning_performance_screens_retained_label">Kept</string>
+
+    <!-- History decision label for trimmed messages, followed by a short index list -->
+    <string name="chat_reasoning_performance_screens_trimmed_label">Trimmed</string>
+
+    <!-- Source decision label for selected world book entries -->
+    <string name="chat_reasoning_performance_screens_source_world_book_hit">World book hits</string>
+
+    <!-- Source decision label for skipped world book entries -->
+    <string name="chat_reasoning_performance_screens_source_world_book_skip">World book skipped</string>
+
+    <!-- Source decision label for knowledge chunks that were selected -->
+    <string name="chat_reasoning_performance_screens_source_knowledge_hit">Knowledge hits</string>
+
+    <!-- Source decision label for knowledge chunks that were skipped -->
+    <string name="chat_reasoning_performance_screens_source_knowledge_skip">Knowledge skipped</string>
+
+    <!-- Accessibility state description of the context usage line (spoken, never shown) -->
+    <string name="chat_reasoning_performance_screens_usage_state_description">Current context usage</string>
+
+    <!-- Cache evidence: persistent prefix hit attributed to a session snapshot hit (%1$d tokens) -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_hit">Session snapshot hit · reused %1$d tokens</string>
+
+    <!-- Cache evidence: the session snapshot was saved (%1$d tokens) -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_saved">Session snapshot saved · %1$d tokens</string>
+
+    <!-- Cache evidence: persistent fixed prefix cache hit (%1$d reused tokens) -->
+    <string name="chat_reasoning_performance_screens_cache_prefix_hit">Fixed prefix cache hit · reused %1$d tokens</string>
+
+    <!-- Cache evidence: session snapshot miss (%1$s is the raw runtime reason, shown as is) -->
+    <string name="chat_reasoning_performance_screens_cache_snapshot_miss">Session snapshot missed · %1$s</string>
+
+    <!-- Cache evidence: fixed prefix cache miss (%1$s is the raw runtime reason, shown as is) -->
+    <string name="chat_reasoning_performance_screens_cache_prefix_miss">Fixed prefix cache missed · %1$s</string>
+
+    <!-- Cache evidence: in-memory KV state unknown, no runtime reason reported -->
+    <string name="chat_reasoning_performance_screens_cache_context_unknown">Context KV: unknown</string>
+
+    <!-- Cache evidence: in-memory KV cache hit (%1$d reused tokens) -->
+    <string name="chat_reasoning_performance_screens_cache_context_hit">Context KV hit · reused %1$d tokens</string>
+
+    <!-- Cache evidence: in-memory KV cache reused tokens without reporting a hit (%1$d tokens) -->
+    <string name="chat_reasoning_performance_screens_cache_context_reused">Context KV reused %1$d tokens</string>
+
+    <!-- Cache evidence: in-memory KV cache miss (%1$s is the raw runtime reason, shown as is) -->
+    <string name="chat_reasoning_performance_screens_cache_context_miss">Context KV missed · %1$s</string>
+
+</resources>

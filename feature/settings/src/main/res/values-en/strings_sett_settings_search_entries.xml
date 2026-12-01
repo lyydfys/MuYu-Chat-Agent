@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Row titles of the settings search index (English).
+
+  Mirrors values/strings_sett_settings_search_entries.xml name for name, in the same order and
+  with the same placeholder set. Android falls back to the default resource silently, so a name
+  missing here would render Chinese inside an English result list and nothing in the build would
+  complain.
+
+  Product names (`Hy-MT2`, `DSH`) stay untranslated by design. The middle dot and the full width
+  parentheses of the source copy become an ASCII middle dot and plain parentheses, which is the
+  English convention for the same separator.
+-->
+<resources>
+
+    <!-- RUNTIME page rows -->
+    <string name="settings_search_entries_runtime_offline_translation">Offline image prompt translation · Hy-MT2</string>
+    <string name="settings_search_entries_runtime_app_update">App updates</string>
+    <string name="settings_search_entries_runtime_model">Current model</string>
+    <string name="settings_search_entries_runtime_performance">Performance</string>
+    <string name="settings_search_entries_runtime_memory">Memory</string>
+    <string name="settings_search_entries_runtime_load">Live system load</string>
+    <string name="settings_search_entries_runtime_diagnostic">Diagnostics</string>
+
+    <!-- LOGS page rows -->
+    <string name="settings_search_entries_logs_diagnostic_report">Diagnostic report</string>
+    <string name="settings_search_entries_logs_runtime_records">Runtime records</string>
+    <string name="settings_search_entries_logs_agent_records">Tuning records</string>
+    <string name="settings_search_entries_logs_backup">Backup and restore</string>
+
+    <!-- PRIVACY page rows -->
+    <string name="settings_search_entries_privacy_memory">Memory management</string>
+    <string name="settings_search_entries_privacy_local_data">Local data</string>
+    <string name="settings_search_entries_privacy_file_index">File library index</string>
+    <string name="settings_search_entries_privacy_prefix_cache">Persistent prefix cache</string>
+    <string name="settings_search_entries_privacy_cleanup">Clean-up actions</string>
+
+    <!-- DEVICE page rows (spot ids keep their historical privacy prefix) -->
+    <string name="settings_search_entries_device_access">Device sensors and location (DSH capability)</string>
+    <string name="settings_search_entries_privacy_sms">Read-only SMS lookup (DSH capability)</string>
+
+</resources>

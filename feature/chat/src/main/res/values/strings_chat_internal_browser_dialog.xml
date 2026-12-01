@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  内嵌浏览器对话框的文案（简体中文，默认资源集）。
+
+  覆盖顶部导航按钮、搜索栏、新来源确认、事件状态行、WebView 失败提示
+  与浏览器阶段标签。英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d / %2$s），英文语序可能不同：
+  「网页加载失败 (错误码)：描述」在英文里是「Page failed to load (code): desc」。
+
+  数据拼接不属于文案，未抽取：事件行的「状态 · URL」、地址栏里的当前 URL、
+  页面标题为空时回退的主机名都只由动态值组成，没有需要翻译的字面文本。
+-->
+<resources>
+
+    <!-- 顶部导航按钮（无障碍描述） -->
+    <string name="internal_browser_dialog_back">返回</string>
+    <string name="internal_browser_dialog_search_web">搜索网页</string>
+    <string name="internal_browser_dialog_reload_web">刷新网页</string>
+    <string name="internal_browser_dialog_close_web">关闭网页</string>
+    <string name="internal_browser_dialog_zoom_out_web">缩小网页</string>
+    <string name="internal_browser_dialog_zoom_in_web">放大网页</string>
+
+    <!-- 搜索栏 -->
+    <string name="internal_browser_dialog_search_keywords_label">搜索关键词</string>
+    <string name="internal_browser_dialog_start_search">开始搜索</string>
+
+    <!-- 新来源确认：标题、放行按钮、拒绝按钮与拒绝后的提示 -->
+    <string name="internal_browser_dialog_new_source_title">访问新的来源</string>
+    <string name="internal_browser_dialog_visit">访问</string>
+    <string name="internal_browser_dialog_decline_navigation">取消跳转</string>
+    <string name="internal_browser_dialog_navigation_declined">已取消此跳转</string>
+
+    <!-- 本地校验与拦截提示 -->
+    <string name="internal_browser_dialog_invalid_search">搜索地址或关键词无效</string>
+    <string name="internal_browser_dialog_navigation_origin_not_approved">导航来源未获批准</string>
+    <string name="internal_browser_dialog_download_blocked">网页下载已拦截</string>
+    <string name="internal_browser_dialog_renderer_stopped">网页渲染进程已停止</string>
+
+    <!-- WebView 失败提示。%1$d 是错误码或 HTTP 状态码，%2$s 是系统错误描述。 -->
+    <string name="internal_browser_dialog_load_failed">网页加载失败 (%1$d)：%2$s</string>
+    <string name="internal_browser_dialog_http_error">网页返回 HTTP %1$d</string>
+    <string name="internal_browser_dialog_ssl_error">HTTPS 证书校验失败 (%1$d)</string>
+
+    <!-- 浏览器阶段标签 -->
+    <string name="internal_browser_dialog_phase_queued">等待窗口</string>
+    <string name="internal_browser_dialog_phase_searching">搜索中</string>
+    <string name="internal_browser_dialog_phase_awaiting_confirmation">待批准</string>
+    <string name="internal_browser_dialog_phase_navigating">访问中</string>
+    <string name="internal_browser_dialog_phase_completed">已加载</string>
+    <string name="internal_browser_dialog_phase_cancelled">已取消</string>
+    <string name="internal_browser_dialog_phase_blocked">已拦截</string>
+    <string name="internal_browser_dialog_phase_failed">加载失败</string>
+
+</resources>

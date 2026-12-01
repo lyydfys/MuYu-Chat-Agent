@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Console copy of DshConsoleRoute.kt (English).
+
+  Same names as values/strings_dshwor_dsh_console_route.xml, one entry for one entry.
+
+  Translation notes:
+  - 插件（只读） / Plugins (read-only): the block only lists what the official manager already
+    installed, so "read-only" stays in the title where the Chinese keeps it.
+  - 家 / home: "DSH home" is the install directory the rest of the console calls the DSH home,
+    not a user profile.
+  - 无（或不可读） / None (or unreadable): one row value, so it stays a short parenthetical.
+  - 等 %2$d 个 / and %2$d more: the row shows at most eight directories, so "more" is accurate
+    and the placeholder order matches the Chinese sentence.
+  - 未执行 / Not executed: the admin port refused the request before running pnpm, which is
+    different from 失败 (failed), so the two stay distinct.
+  - 处理中… / Working…: the install button while the packaged pnpm runs.
+  - The directory-list separator is a quoted comma plus one space: English needs the space and
+    the quotes keep it from being trimmed when the resources are packaged.
+  - The " → " step separator of the recovery plan is a symbol, not translatable copy, and stays in
+    the Kotlin source.
+  - dsh_console_route_catalog_cause_*: each one completes "Could not parse: %1$s", so they are
+    lowercase sentence fragments without a trailing period, one for one with the Chinese set.
+-->
+<resources>
+
+    <!-- Read-only plugin inventory: title, description, row labels -->
+    <string name="dsh_console_route_plugin_section_title">Plugins (read-only)</string>
+    <string name="dsh_console_route_plugin_section_description">The list comes from profiles/web/package.json in the official DSH home plus the installed directories; installing, upgrading and removing are owned by the official plugin manager, so this build offers no install or remove action.</string>
+    <string name="dsh_console_route_plugin_inventory_label">Plugin inventory</string>
+    <string name="dsh_console_route_plugin_inventory_reading">Reading…</string>
+    <string name="dsh_console_route_plugins_reload">Reload</string>
+    <string name="dsh_console_route_plugins_open_official">Open the official plugin page</string>
+    <string name="dsh_console_route_plugins_footer">Every row is owned by the official plugin manager; MCA only shows declared dependencies and installed directories.</string>
+
+    <!-- Installed-directories row: empty state, list separator, tail sentence past eight rows -->
+    <string name="dsh_console_route_installed_dirs_label">Installed directories</string>
+    <string name="dsh_console_route_installed_dirs_none">None (or unreadable)</string>
+    <!-- Directory separator: comma plus one space, quoted so the space survives packaging -->
+    <string name="dsh_console_route_dir_list_separator">", "</string>
+    <string name="dsh_console_route_installed_dirs_more">%1$s and %2$d more</string>
+
+    <!-- The four catalog outcomes and the per-plugin row -->
+    <string name="dsh_console_route_catalog_not_created">The DSH home has not been created yet (it appears after the first official DSH run)</string>
+    <string name="dsh_console_route_catalog_missing_dependencies">package.json declares no dependencies; the official plugin manager maintains it</string>
+    <string name="dsh_console_route_catalog_empty">No plugins are declared yet</string>
+    <string name="dsh_console_route_catalog_unreadable">Could not parse: %1$s</string>
+
+    <!-- Why the inventory is unreadable: DshPluginUnreadableCause values, grammar only, never branched on -->
+    <string name="dsh_console_route_catalog_cause_root_not_object">the root is not a JSON object</string>
+    <string name="dsh_console_route_catalog_cause_trailing_content">the document has content after the JSON value</string>
+    <string name="dsh_console_route_catalog_cause_key_not_quoted">an object key is not a quoted string</string>
+    <string name="dsh_console_route_catalog_cause_key_missing_colon">an object key is missing its colon</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_not_object">dependencies is not an object</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_trailing_comma">the dependency list ends with a trailing comma</string>
+    <string name="dsh_console_route_catalog_cause_dependency_name_not_quoted">a dependency name is not a quoted string</string>
+    <string name="dsh_console_route_catalog_cause_dependency_missing_colon">a dependency name is missing its colon</string>
+    <string name="dsh_console_route_catalog_cause_dependency_version_not_parsable">a dependency version cannot be parsed</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_missing_separator">the dependency list is missing a comma or closing brace</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_not_closed">the dependencies object is not closed</string>
+    <string name="dsh_console_route_catalog_cause_object_value_not_parsable">an object value cannot be parsed</string>
+    <string name="dsh_console_route_catalog_cause_object_missing_separator">the object is missing a comma or closing brace</string>
+    <string name="dsh_console_route_catalog_cause_file_not_read">package.json cannot be read</string>
+    <string name="dsh_console_route_catalog_cause_file_oversized">package.json exceeds the read limit</string>
+
+    <string name="dsh_console_route_declared_plugins_label">Declared plugins</string>
+    <string name="dsh_console_route_declared_plugins_count">%1$d</string>
+    <string name="dsh_console_route_declared_plugins_count_truncated">%1$d (list truncated)</string>
+    <string name="dsh_console_route_plugin_version_unknown">Version unknown</string>
+    <string name="dsh_console_route_plugin_row_managed">%1$s · Managed by the official plugin manager</string>
+    <string name="dsh_console_route_plugins_rows_visible_note">Only the first %1$d are shown; see the official plugin page for the rest.</string>
+
+    <!-- Install / remove block -->
+    <string name="dsh_console_route_plugin_admin_title">Install / remove (performed by the bundled pnpm inside the official profile)</string>
+    <string name="dsh_console_route_plugin_name_label">Plugin name, for example dsh-plugin-market or @scope/name</string>
+    <string name="dsh_console_route_plugin_version_label">Version (leave empty for the latest)</string>
+    <string name="dsh_console_route_plugin_admin_processing">Working…</string>
+    <string name="dsh_console_route_plugin_admin_install">Install</string>
+    <string name="dsh_console_route_plugin_admin_installed">Installed %1$s (takes effect when the runtime next starts)</string>
+    <string name="dsh_console_route_plugin_admin_removed">Removed %1$s (takes effect when the runtime next starts)</string>
+    <string name="dsh_console_route_plugin_admin_rejected">Not executed: %1$s</string>
+    <string name="dsh_console_route_plugin_admin_failed">Failed (%1$s)</string>
+    <string name="dsh_console_route_plugin_admin_failed_detail">Failed (%1$s): %2$s</string>
+    <string name="dsh_console_route_plugin_admin_call_failed">The call failed</string>
+    <string name="dsh_console_route_plugin_delete">Delete</string>
+    <string name="dsh_console_route_plugin_delete_title">Delete plugin</string>
+    <string name="dsh_console_route_plugin_delete_message">Delete %1$s from the official profile?</string>
+    <string name="dsh_console_route_cancel">Cancel</string>
+
+    <!-- Native terminal entry -->
+    <string name="dsh_console_route_terminal_title">Native terminal</string>
+    <string name="dsh_console_route_terminal_description">Drive the DSH shell directly inside the app (the runtime provides the PTY), with multiple tabs, an extended key row and pinch zoom.</string>
+    <string name="dsh_console_route_terminal_open">Open terminal</string>
+
+    <!-- Emergency recovery block -->
+    <string name="dsh_console_route_recovery_title">Emergency recovery</string>
+    <string name="dsh_console_route_recovery_evaluating">Assessing…</string>
+    <string name="dsh_console_route_recovery_plan">Plan: %1$s</string>
+    <string name="dsh_console_route_recovery_run_failed">Recovery failed</string>
+    <string name="dsh_console_route_recovery_running">Recovering…</string>
+    <string name="dsh_console_route_recovery_run">Run emergency recovery</string>
+    <string name="dsh_console_route_recovery_confirm_title">Confirm emergency recovery</string>
+    <string name="dsh_console_route_recovery_confirm_message">This plan moves the current DSH home aside (without deleting it) and then re-seeds it. Configuration and plugin state must be rebuilt.</string>
+    <string name="dsh_console_route_recovery_confirm_run">Run</string>
+
+</resources>

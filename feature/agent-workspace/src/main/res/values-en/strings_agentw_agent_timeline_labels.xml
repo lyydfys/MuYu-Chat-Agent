@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent task detail -> timeline labels (English).
+
+  Same names and same order as values/strings_agentw_agent_timeline_labels.xml, one entry for one
+  entry. Translation notes:
+  - "activity" labels are the folded-row titles: a whole run of collapsed activity shows one of
+    these. They are phrased as things the runner did, matching the Chinese originals.
+  - "tool" labels are used when the collapsed run is specifically tool activity, so they name the
+    tool step instead of the generic "activity". "Prepared a tool call" vs "Called a tool" is a
+    deliberate distinction: proposed != executed.
+  - "detail" labels prefix a single expanded event line and are therefore shorter; the line already
+    carries a sequence number and a clock time, so they must not repeat those.
+-->
+<resources>
+    <!-- Folded activity titles -->
+    <string name="agent_timeline_label_activity_model_started">Model generating</string>
+    <string name="agent_timeline_label_activity_model_settled">Model reply finished</string>
+    <string name="agent_timeline_label_activity_protocol_error">Protocol error</string>
+    <string name="agent_timeline_label_activity_question_asked">Asked you a question</string>
+    <string name="agent_timeline_label_activity_question_answered">Question answered</string>
+    <string name="agent_timeline_label_activity_artifact_committed">Artifact saved</string>
+    <string name="agent_timeline_label_activity_budget_paused">Run hit its limit</string>
+    <string name="agent_timeline_label_activity_run_interrupted">Run interrupted</string>
+    <string name="agent_timeline_label_activity_run_superseded">Run replaced by a newer one</string>
+    <string name="agent_timeline_label_activity_run_terminal">Run finished</string>
+    <string name="agent_timeline_label_activity_other">Run activity</string>
+
+    <!-- Tool activity titles -->
+    <string name="agent_timeline_label_tool_proposed">Prepared a tool call</string>
+    <string name="agent_timeline_label_tool_approval_requested">Requested tool permission</string>
+    <string name="agent_timeline_label_tool_approval_resolved">Permission handled</string>
+    <string name="agent_timeline_label_tool_started">Called a tool</string>
+    <string name="agent_timeline_label_tool_result">Tool result</string>
+    <string name="agent_timeline_label_tool_other">Tool activity</string>
+
+    <!-- Expanded-detail prefixes -->
+    <string name="agent_timeline_label_detail_model_started">Model started</string>
+    <string name="agent_timeline_label_detail_model_settled">Model finished</string>
+    <string name="agent_timeline_label_detail_protocol_error">Protocol error</string>
+    <string name="agent_timeline_label_detail_tool_proposed">Tool proposed</string>
+    <string name="agent_timeline_label_detail_tool_approval_requested">Permission requested</string>
+    <string name="agent_timeline_label_detail_tool_approval_resolved">Permission result</string>
+    <string name="agent_timeline_label_detail_tool_started">Tool started</string>
+    <string name="agent_timeline_label_detail_tool_result">Tool result</string>
+    <string name="agent_timeline_label_detail_question_asked">Model asked</string>
+    <string name="agent_timeline_label_detail_question_answered">User answered</string>
+    <string name="agent_timeline_label_detail_artifact_committed">Artifact committed</string>
+    <string name="agent_timeline_label_detail_budget_paused">Budget paused</string>
+    <string name="agent_timeline_label_detail_run_interrupted">Run interrupted</string>
+    <string name="agent_timeline_label_detail_run_superseded">Run superseded</string>
+    <string name="agent_timeline_label_detail_run_terminal">Run terminal</string>
+
+    <!-- Fallback for a folded row with no classifiable type -->
+    <string name="agent_timeline_label_kind_other">Other activity</string>
+</resources>

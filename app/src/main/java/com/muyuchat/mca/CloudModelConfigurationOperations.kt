@@ -3,6 +3,8 @@ package com.muyuchat.mca
 import android.app.Application
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.ReasoningMode
+import com.muyuchat.feature.modelhub.CloudEditorStatus
+import com.muyuchat.feature.modelhub.CloudEditorStatusKind
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -348,31 +350,66 @@ internal fun CloudApiConfig.normalized(): CloudApiConfig =
     scope: CoroutineScope,) {
         val config = port.uiState().cloudApiConfig.normalized()
         if (!config.configured) {
-            port.showStatus("请先启用云端 API，并填写 Base URL、API Key 和对话推理模型。")
+            port.publishCloudEditorStatus(
+                kind = CloudEditorStatusKind.ERROR,
+                message = "请先启用云端 API，并填写 Base URL、API Key 和对话推理模型。"
+            )
             return
         }
         scope.launch(Dispatchers.IO) {
-            port.busy("正在快速测试云端 API...")
+            port.publishCloudEditorStatus(
+                kind = CloudEditorStatusKind.NEUTRAL,
+                message = "正在快速测试云端 API...",
+                busy = true
+            )
             port.cloudChatProvider.quickTest(config)
                 .onSuccess {
                     val credential = port.cloudApiStore.save(config)
-                    port.updateUiState {
-                        it.copy(
-                            busy = false,
-                            cloudApiConfig = config,
-                            // The request succeeded either way, but the API key is only
-                            // usable later if it is durably stored. Never claim a completed
-                            // save when encryption was unavailable or unverifiable.
-                            statusMessage = credentialWriteFailureMessage(credential)
-                                ?: "云端 API 快速测试成功：${config.safeDisplayName()}"
-                        )
-                    }
+                    // The request succeeded either way, but the API key is only
+                    // usable later if it is durably stored. Never claim a completed
+                    // save when encryption was unavailable or unverifiable.
+                    val credentialFailure = credentialWriteFailureMessage(credential)
+                    port.publishCloudEditorStatus(
+                        kind = if (credentialFailure == null) {
+                            CloudEditorStatusKind.SUCCESS
+                        } else {
+                            CloudEditorStatusKind.ERROR
+                        },
+                        message = credentialFailure ?: "云端 API 快速测试成功：${config.safeDisplayName()}",
+                        cloudApiConfig = config
+                    )
                 }
                 .onFailure { error ->
-                    port.fail("云端 API 快速测试失败：${error.message ?: "请求失败"}")
+                    port.publishCloudEditorStatus(
+                        kind = CloudEditorStatusKind.ERROR,
+                        message = "云端 API 快速测试失败：${error.message ?: "请求失败"}"
+                    )
                 }
         }
     }
+
+/**
+ * Publishes the status sentence and its machine-readable severity in one CAS write.
+ *
+ * The cloud editor switches on [CloudEditorStatus.kind] for the card colour and only shows the
+ * card while the message still matches; it never inspects the localized [message]. Writing both
+ * here keeps them from describing different transitions.
+ */
+private fun CloudModelConfigPort.publishCloudEditorStatus(
+    kind: CloudEditorStatusKind,
+    message: String,
+    busy: Boolean = false,
+    cloudApiConfig: CloudApiConfig? = null
+) {
+    updateUiState {
+        it.copy(
+            busy = busy,
+            statusMessage = message,
+            cloudEditorStatus = CloudEditorStatus(kind = kind, message = message),
+            cloudApiConfig = cloudApiConfig ?: it.cloudApiConfig
+        )
+    }
+}
 
 internal fun applyCloudApiEnabled(
     port: CloudModelConfigPort,

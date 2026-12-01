@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设置页「语音模型」卡片在 :app 侧的文案。
+  卡片排版与按钮文字在 feature:settings（宿主传入），这里只负责模型清单的投影文案：
+  生效引擎描述、已安装前缀、档位回退告警、体积未知。见 OfflineSpeechSettingsProjection.Copy。
+  英文见 values-en/strings_app_speech_models.xml，条目一一对应。
+-->
+<resources>
+
+    <!-- 一个离线模型都没装时的生效引擎描述：必须如实说明仍在用系统语音。 -->
+    <string name="speech_models_system_engine">正在使用系统语音</string>
+    <!-- 只装了 ASR / 只装了 TTS 时的半边引擎描述。 -->
+    <string name="speech_models_offline_asr_prefix">离线输入</string>
+    <string name="speech_models_offline_tts_prefix">离线朗读</string>
+    <string name="speech_models_offline_both_prefix">离线输入 / 朗读</string>
+    <!-- 已安装行的体积前缀，后面跟真实磁盘体积。 -->
+    <string name="speech_models_installed_prefix">已安装</string>
+    <!-- 用户选的档位没装、实际用了另一个模型时的可见告警。 -->
+    <string name="speech_models_tier_fallback_warning">所选档位未安装，当前使用</string>
+    <!-- 已安装 QNN/NPU 条目、但本机当前没有可用 QNN/HTP 后端时的如实说明。
+         不按机型/芯片判断，也不把“缺少运行库/未编入后端”说成“设备不支持”。 -->
+    <string name="speech_models_npu_unavailable_note">该 NPU 模型当前无法启用：本机缺少可用的 QNN/HTP 运行库，或安装包内的 sherpa-onnx 未编入 QNN 后端，语音输入将回落系统引擎。</string>
+    <!-- 清单体积未知（例如按需编译的 NPU 变体）时如实写“体积未知”，不显示 0 MB。 -->
+    <string name="speech_models_unknown_size">体积未知</string>
+
+    <!-- 档位切换控件的两个标签。`:app` 传给 feature:settings 的卡片，后者不新增中文字面量
+         （settings-surface.golden.txt 因此不需要改动）。 -->
+    <string name="speech_models_tier_fast">快速</string>
+    <string name="speech_models_tier_accurate">高精度</string>
+
+    <!-- 以下五条与 feature:settings 的卡片文案同措辞；卡片本身用设置模块资源渲染，
+         这里填齐 Copy 是为了让投影契约保持完整（缺一条会编译失败而不是空行）。 -->
+    <string name="speech_models_card_title">语音模型</string>
+    <string name="speech_models_empty_hint">尚未安装任何离线模型，正在使用系统语音。</string>
+    <string name="speech_models_download">下载</string>
+    <string name="speech_models_delete">删除</string>
+    <string name="speech_models_busy">下载中</string>
+
+    <!-- 音色选择区（Kokoro 已安装才出现）。这些文案全部由 :app 解析后传入 feature:settings，
+         设置模块不新增中文字面量，settings-surface.golden.txt 因此不需要改动。 -->
+    <string name="speech_models_voice_title">音色</string>
+    <!-- 当前音色整句：%1$s=分组名（中文女声…），%2$s=官方音色名（zf_001…）。 -->
+    <string name="speech_models_voice_current">当前音色：%1$s %2$s</string>
+    <string name="speech_models_voice_preview">试听</string>
+    <!-- 试听文本必须由宿主传入：设置模块只上报“用户点了试听”，不决定念什么。 -->
+    <string name="speech_models_voice_preview_sample">这是一段试听：你好，我是 MCA 的离线朗读音色。</string>
+    <string name="speech_models_voice_group_chinese_female">中文女声</string>
+    <string name="speech_models_voice_group_chinese_male">中文男声</string>
+    <string name="speech_models_voice_group_english_female">英文女声</string>
+    <string name="speech_models_voice_group_english_male">英文男声</string>
+    <string name="speech_models_voice_group_other">其它</string>
+
+    <!-- 识别语言选择区（至少装了一个离线模型才出现）。偏好值 auto/zh/en/ja/ko/yue 与
+         SpeechLanguage.wireName 一一对应；文案由 :app 解析后传入 feature:settings，
+         设置模块不新增中文字面量，settings-surface.golden.txt 因此不动。
+         en/ja/ko/yue 时只支持中文的模型不参与识别，引擎会回落到多语种模型或系统语音。 -->
+    <string name="speech_models_language_title">识别语言</string>
+    <string name="speech_models_language_auto">自动</string>
+    <string name="speech_models_language_chinese">中文</string>
+    <string name="speech_models_language_english">English</string>
+    <string name="speech_models_language_japanese">日本語</string>
+    <string name="speech_models_language_korean">한국어</string>
+    <string name="speech_models_language_cantonese">粵語</string>
+    <!-- 当前生效语言整句：%1$s=语言标签或“跟随系统”/“自动判定”说明。 -->
+    <string name="speech_models_language_current">当前语言：%1$s</string>
+    <string name="speech_models_language_follow_system">跟随系统</string>
+    <!-- Qwen3-ASR 的 Kotlin 配置与随包 native 都没有 language 字段：它永远自动判定语种，
+         不能把用户偏好谎称成已生效。 -->
+    <string name="speech_models_language_auto_detected">自动判定（该模型没有语言提示入口）</string>
+
+    <!-- 按住说话但流式模型不可用时的输入区提示。文案在 :app，由语音端口传给 feature:chat
+         的 partial 占位；只有真的回落到整段离线识别时才出现，未装任何模型（走系统语音）时
+         不显示，避免“已使用整段识别”的谎话。 -->
+    <string name="speech_models_streaming_not_installed_hint">未安装流式模型，本次使用整段识别。</string>
+    <string name="speech_models_streaming_language_mismatch_hint">当前语言没有匹配的流式模型，本次使用整段识别。</string>
+
+    <!-- 云端语音的共用状态/标签文案（独立设置页与运行页入口行都从这里取）。
+         全部由 :app 解析后传给 feature:settings；设置模块不新增中文字面量，
+         settings-surface.golden.txt 因此不需要改动。默认关闭：未配置/未启用时不发请求。 -->
+    <string name="speech_cloud_asr_label">云端语音输入</string>
+    <string name="speech_cloud_tts_label">云端语音输出</string>
+    <string name="speech_cloud_current_voice">当前音色：%1$s</string>
+    <!-- 状态行整句：%1$s=路径标签（云端语音输入/输出），%2$s=该路状态。 -->
+    <string name="speech_cloud_status_line">%1$s：%2$s</string>
+    <string name="speech_cloud_state_ready">就绪（%1$s）</string>
+    <string name="speech_cloud_state_disabled">未启用</string>
+    <string name="speech_cloud_state_missing_base_url">缺少地址</string>
+    <string name="speech_cloud_state_missing_api_key">缺少密钥</string>
+    <string name="speech_cloud_state_invalid_model">模型名非法，不会启用</string>
+    <string name="speech_cloud_state_invalid_voice">音色非法，不会启用</string>
+    <!-- 云端朗读固定要求 response_format=wav；网关不支持时回落离线/系统朗读，这一句如实说明。 -->
+    <string name="speech_cloud_playback_note">云端朗读要求网关支持 wav 返回格式；不支持时会自动回落到离线 / 系统朗读。</string>
+
+    <!-- 云端语音的接口风格与音色获取（SP-CLOUD-GEN）。两种风格都是通用请求形状，不属于任何一家
+         渠道：音频接口 = /audio/transcriptions + /audio/speech；对话接口 = /chat/completions。
+         音色由渠道定义：输入框可直接填写，也可点「获取音色」从渠道动态读取；读不到清单时只显示
+         默认建议，绝不伪造清单。 -->
+    <string name="speech_cloud_style_label">接口风格</string>
+    <string name="speech_cloud_style_audio">音频接口</string>
+    <string name="speech_cloud_style_chat">对话接口</string>
+    <string name="speech_cloud_style_hint">音频接口走 /audio/transcriptions 与 /audio/speech；对话接口把识别与朗读都放在 /chat/completions。</string>
+    <string name="speech_cloud_style_current">当前接口风格：%1$s</string>
+    <string name="speech_cloud_voice_note">音色可直接填写；点「获取音色」会依次读取渠道的 /audio/voices、/voices、/models，读不到清单时只显示默认建议。</string>
+    <string name="speech_cloud_fetch_voices">获取音色</string>
+    <string name="speech_cloud_voice_catalog_success">已从 %1$s 读取 %2$d 个音色</string>
+    <string name="speech_cloud_voice_catalog_unsupported">该渠道没有提供音色清单接口（已尝试 %1$s）</string>
+    <string name="speech_cloud_voice_catalog_failure">获取音色失败：%1$s</string>
+
+    <!-- 独立云端语音设置页（SP-CLOUD-SEP）。地址、密钥、接口风格、模型名与音色全部由 :app 解析后
+         传给 feature:settings，设置模块不新增中文字面量，因此 settings-surface.golden.txt 不需要
+         改动。默认关闭：未配置/未启用时一句请求都不发，既有朗读与识别行为逐字不变。 -->
+    <string name="speech_cloud_settings_title">云端语音设置</string>
+    <string name="speech_cloud_settings_subtitle">独立于云端聊天与生图的语音通道：地址、密钥、接口风格与模型只在这里配置。</string>
+    <!-- 运行页入口行的摘要：%1$s=Base URL，%2$s=接口风格标签。 -->
+    <string name="speech_cloud_entry_summary_ready">%1$s · %2$s</string>
+    <string name="speech_cloud_entry_missing_address">尚未配置地址，点此填写</string>
+    <string name="speech_cloud_entry_missing_key">地址已填，尚未保存 API Key</string>
+    <string name="speech_cloud_base_url_label">Base URL</string>
+    <string name="speech_cloud_base_url_placeholder">https://gateway.example.com/v1</string>
+    <string name="speech_cloud_base_url_hint">可填任意 http(s) 绝对地址；是否带 /v1 由网关决定，空值表示未配置。</string>
+    <string name="speech_cloud_base_url_hint_empty">还没有填写地址；未填地址时不会发出任何请求。</string>
+    <string name="speech_cloud_api_key_label">API Key</string>
+    <string name="speech_cloud_api_key_placeholder_empty">粘贴 API Key（加密保存，不回显明文）</string>
+    <string name="speech_cloud_api_key_placeholder_saved">已保存；输入新值可替换</string>
+    <string name="speech_cloud_api_key_hint_empty">尚未保存密钥；保存后只显示状态，不显示明文。</string>
+    <string name="speech_cloud_api_key_hint_saved">已加密保存（不回显明文）</string>
+    <string name="speech_cloud_clear_key">清空密钥</string>
+    <string name="speech_cloud_asr_model_label">转写模型</string>
+    <string name="speech_cloud_tts_model_label">朗读模型</string>
+    <string name="speech_cloud_voice_field_label">音色（可编辑）</string>
+    <!-- 两条连通性测试：真的发一次请求，但只发本地合成音频/一小段测试文本。
+         文案如实说明“不录音、不播放”，避免把测试误解为一次真实的识别/朗读。 -->
+    <string name="speech_cloud_test_asr">测试转写</string>
+    <string name="speech_cloud_test_tts">测试朗读</string>
+    <string name="speech_cloud_test_note">测试会发送一段极短的本地合成音频 / 一小段测试文本，只验证地址、密钥与模型是否可达；不会录音，也不会播放。</string>
+    <string name="speech_cloud_test_transcribe_success">转写接口连通：服务端返回 %1$d 个字符</string>
+    <string name="speech_cloud_test_transcribe_empty">转写接口连通：服务端返回空文本</string>
+    <!-- %1$s 是保留一位小数的秒数。 -->
+    <string name="speech_cloud_test_speak_success">朗读接口连通：返回 %1$s 秒 WAV 音频</string>
+    <string name="speech_cloud_test_failure">测试失败：%1$s</string>
+    <!-- 测试朗读发送的固定文本；不是用户可见文案，但同样走资源以保持中英成对。 -->
+    <string name="speech_cloud_test_utterance">MCA cloud speech test</string>
+    <string name="speech_cloud_key_save_encryption_unavailable">保存失败：系统密钥库当前不可用，密钥未写入。</string>
+    <string name="speech_cloud_key_save_verification_failed">保存失败：写入后校验失败，密钥未确认保存。</string>
+    <string name="speech_cloud_reset_defaults">恢复默认（保留已保存的密钥）</string>
+
+</resources>

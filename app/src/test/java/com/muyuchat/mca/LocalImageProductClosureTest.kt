@@ -476,7 +476,22 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatImageGenera
         // (cross-file use), so the literal follows the registered widen; the assertion itself
         // is unchanged.
         assertTrue(editor.contains("internal fun PositionedMaskDrawingDialog("))
-        assertTrue(editor.contains("Text(\"在当前位置应用\")"))
+        // i18n: the apply-at-cursor label moved from a Kotlin literal into a string resource.
+        // Resolving the copy back to its resource name keeps both halves of the old contract --
+        // the dialog still paints 在当前位置应用 -- and adds evidence the literal could not give:
+        // res/values still carries that exact copy, and the dialog paints it through Text(...)
+        // instead of leaving a stale duplicate behind. Pinning the raw literal alone fails a
+        // correct move; pinning `R.string.*` alone would accept a resource whose copy was edited.
+        val applyAtCursorResources = stringResourceNamesForText("在当前位置应用")
+        assertFalse(
+            "res/values must still carry 在当前位置应用 as a string resource",
+            applyAtCursorResources.isEmpty()
+        )
+        assertTrue(
+            "PositionedMaskDrawingDialog must paint 在当前位置应用 from a string resource; " +
+                "candidates=$applyAtCursorResources",
+            applyAtCursorResources.any { rendersStringResourceAsText(editor, it) }
+        )
         assertTrue(editor.contains("maskState.applyPointAtCursor("))
         assertFalse(adapter.contains("catch (error: Throwable)"))
         assertFalse(editor.contains("catch (saveError: Throwable)"))
@@ -610,11 +625,20 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatScreenHeadT
         assertTrue(resultScreens.contains("enabled = job?.isWorking != true"))
         assertFalse(resultScreens.contains("enabled = false,"))
         assertTrue(chat.contains("loading = imageModelsLoading"))
-        assertTrue(chat.contains("imageEngineMenuEmptyText(isCloud = source == ImageEngineSource.CLOUD, loading = loading)"))
-        assertTrue(chat.contains("internal fun imageEngineMenuEmptyText(isCloud: Boolean, loading: Boolean): String"))
-        assertTrue(chat.contains("\"正在加载本地生图模型…\""))
-        assertTrue(chat.contains("\"暂无本地生图模型\""))
-        assertTrue(chat.contains("\"暂无云端生图模型\""))
+        assertTrue(chat.contains("val emptyStateRes = imageEngineMenuEmptyTextRes("))
+        assertTrue(chat.contains("isCloud = source == ImageEngineSource.CLOUD"))
+        assertTrue(chat.contains("loading = loading"))
+        assertTrue(chat.contains("Text(stringResource(emptyStateRes))"))
+        assertTrue(chat.contains("internal fun imageEngineMenuEmptyTextRes(isCloud: Boolean, loading: Boolean): Int"))
+        // The three sentences are no longer Kotlin literals: the pure helper hands back a
+        // language-independent resource id and the copy lives in the resource sets. Pin the names so
+        // a renamed or dropped entry still fails here instead of rendering a missing string.
+        val emptyStateStrings = sourceFile(
+            "feature/chat/src/main/res/values/strings_chat_image_engine_template_screens.xml"
+        )
+        assertTrue(emptyStateStrings.contains("name=\"image_engine_template_screens_empty_local_models_loading\""))
+        assertTrue(emptyStateStrings.contains("name=\"image_engine_template_screens_empty_local_models\""))
+        assertTrue(emptyStateStrings.contains("name=\"image_engine_template_screens_empty_cloud_models\""))
     }
 
     // The QNN bridge was slimmed from ~11.9k lines to ~1k and the conditioning / graph / runtime
@@ -713,5 +737,121 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatScreenHeadT
             }
         }
         error("Unterminated function body: $signature")
+    }
+
+    // ---- i18n contract support -------------------------------------------------------------
+    // Product copy was moved out of Kotlin into res/values/*.xml, so a contract that used to pin
+    // `Text("中文")` can no longer look for the literal. Pinning the literal alone fails a correct
+    // move; pinning `R.string.*` alone would accept a resource whose copy had been edited. These
+    // helpers resolve the expected copy to the resource name(s) that still carry it, and then
+    // require the surveyed source to paint one of them. The lookup is by copy, never by name, so
+    // the `_`-prefixed buckets (`sett_`, `chat_`, `app_`, ...) are irrelevant, and carrying the
+    // same sentence in several pages just means any one of those ids satisfies the assertion.
+
+    private data class DefaultLocaleStringResource(val name: String, val text: String)
+
+    /** Every `<string>` of every module's default-locale `src/main/res/values/` bucket. */
+    private val defaultLocaleStringResources: List<DefaultLocaleStringResource> by lazy {
+        val stringEntry = Regex(
+            """<string\s+name="([^"]+)"[^>]*>(.*?)</string>""",
+            RegexOption.DOT_MATCHES_ALL
+        )
+        repositoryRoot()
+            .walkTopDown()
+            .onEnter { directory -> descendsTowardStringResources(directory) }
+            .filter { file -> isDefaultLocaleStringXml(file) }
+            .flatMap { file ->
+                stringEntry.findAll(file.readText(Charsets.UTF_8)).map { match ->
+                    DefaultLocaleStringResource(
+                        name = match.groupValues[1],
+                        text = androidStringText(match.groupValues[2])
+                    )
+                }.asSequence()
+            }
+            .toList()
+    }
+
+    // Generated output, VCS metadata, other worktrees and vendored upstream demos ship their own
+    // res/values copies; indexing them would let a stale duplicate stand in for the live module.
+    private val skippedResourceDirectories = setOf(
+        "build", "node_modules", "cxx", "third_party", "vendor", "artifacts", "out", "dist"
+    )
+
+    private fun descendsTowardStringResources(directory: File): Boolean {
+        val name = directory.name
+        if (name.startsWith(".") || name in skippedResourceDirectories) return false
+        // Only the default-locale `values/` bucket carries the copy under test; sibling buckets
+        // (values-en, values-night) and non-string resource dirs hold no default-locale string.
+        val parent = directory.parentFile
+        if (parent != null && parent.name == "res" && name != "values") return false
+        return true
+    }
+
+    private fun isDefaultLocaleStringXml(file: File): Boolean {
+        if (!file.isFile || !file.name.endsWith(".xml")) return false
+        val values = file.parentFile ?: return false
+        val res = values.parentFile ?: return false
+        return values.name == "values" &&
+            res.name == "res" &&
+            res.parentFile?.name == "main" &&
+            res.parentFile?.parentFile?.name == "src"
+    }
+
+    private fun stringResourceNamesForText(text: String): Set<String> =
+        defaultLocaleStringResources
+            .filter { it.text == text }
+            .mapTo(LinkedHashSet()) { it.name }
+
+    /**
+     * True when [source] both references `R.string.[resourceName]` through `stringResource(...)`
+     * and paints that value with `Text(...)`, i.e. the resource is live and not just declared.
+     */
+    private fun rendersStringResourceAsText(source: String, resourceName: String): Boolean {
+        val reference = "R\\.string\\." + Regex.escape(resourceName) + "(?![A-Za-z0-9_])"
+        val bound = Regex(
+            "val\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*stringResource\\(\\s*$reference"
+        ).find(source)?.groupValues?.get(1)
+        if (bound != null && source.contains("Text($bound)")) return true
+        return Regex("Text\\(\\s*stringResource\\(\\s*$reference").containsMatchIn(source)
+    }
+
+    /** Android string-resource body: XML entities, numeric entities and `\`-escapes resolved. */
+    private fun androidStringText(raw: String): String {
+        var value = raw.replace("\r\n", "\n")
+        listOf(
+            "&lt;" to "<",
+            "&gt;" to ">",
+            "&quot;" to "\"",
+            "&apos;" to "'",
+            "&amp;" to "&"
+        ).forEach { (entity, replacement) -> value = value.replace(entity, replacement) }
+        value = Regex("&#(\\d+);").replace(value) { match ->
+            match.groupValues[1].toInt().toChar().toString()
+        }
+        val escapes = mapOf('n' to '\n', 't' to '\t', '\'' to '\'', '"' to '"', '\\' to '\\')
+        val unescaped = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            val current = value[index]
+            val escaped = value.getOrNull(index + 1)?.let(escapes::get)
+            if (current == '\\' && escaped != null) {
+                unescaped.append(escaped)
+                index += 2
+            } else {
+                unescaped.append(current)
+                index += 1
+            }
+        }
+        return unescaped.toString().trim()
+    }
+
+    private fun repositoryRoot(): File {
+        var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
+        repeat(8) {
+            val root = directory ?: return@repeat
+            if (File(root, "settings.gradle.kts").isFile) return root
+            directory = root.parentFile
+        }
+        error("Unable to locate the repository root (settings.gradle.kts)")
     }
 }

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片工作区弹窗的文案（简体中文，默认资源集）。
+
+  覆盖入口：ImageWorkspaceDeleteDialog（图片删除确认弹窗）。
+  按选中数量分成两种文案：单张删除与批量删除。
+  批量删除正文带选中数量，使用位置占位符 %1$d。
+
+  ImageWorkspaceBackupDialogHost 不含字面文案，正文由 ImageLibraryBackupDialog 渲染，
+  不属于本文件范围。
+
+  英文集在 values-en 里，名字和条数一一对应。
+-->
+<resources>
+
+    <!-- 删除确认弹窗：标题 -->
+    <string name="image_workspace_dialogs_delete_single_title">删除图片</string>
+    <string name="image_workspace_dialogs_delete_batch_title">批量删除</string>
+
+    <!-- 删除确认弹窗：正文 -->
+    <string name="image_workspace_dialogs_delete_single_message">确定删除这张图片吗？此操作无法撤销。</string>
+    <string name="image_workspace_dialogs_delete_batch_message">确定删除选中的 %1$d 张图片吗？此操作无法撤销。</string>
+
+    <!-- 删除确认弹窗：按钮 -->
+    <string name="image_workspace_dialogs_delete_confirm">删除</string>
+    <string name="image_workspace_dialogs_cancel">取消</string>
+
+</resources>

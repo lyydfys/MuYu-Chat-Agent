@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshConsoleRoute.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖这个 Route 里三块可选内容：官方插件只读清单与安装/删除块、原生终端入口、应急恢复块。
+  英文集在 values-en/strings_dshwor_dsh_console_route.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：
+  - 应急恢复「计划」行里步骤之间的 " → " 是语言无关的分隔符号，保留在代码中。
+  - KDoc 与行内注释里的中文按抽取规则保持原样。
+
+  解析失败的原因（dsh_console_route_catalog_cause_*）：parseInstalledPlugins / readPluginInventory
+  是非 @Composable 的纯函数，不再产出中文句子，而是返回 DshPluginUnreadableCause 枚举；下面这组
+  文案只由 Compose 端的 DshPluginUnreadableCause.label() 读取，与 values-en 一一对应。
+-->
+<resources>
+
+    <!-- 插件只读清单：标题、说明、行标签 -->
+    <string name="dsh_console_route_plugin_section_title">插件（只读）</string>
+    <string name="dsh_console_route_plugin_section_description">列表来自官方 DSH 家的 profiles/web/package.json 与已安装目录；安装、升级、删除都由官方插件管理器负责，本版不提供安装/删除。</string>
+    <string name="dsh_console_route_plugin_inventory_label">插件清单</string>
+    <string name="dsh_console_route_plugin_inventory_reading">正在读取…</string>
+    <string name="dsh_console_route_plugins_reload">重新读取</string>
+    <string name="dsh_console_route_plugins_open_official">打开官方插件页</string>
+    <string name="dsh_console_route_plugins_footer">每行都由官方插件管理器管理；MCA 只显示已声明的依赖与已安装目录。</string>
+
+    <!-- 已安装目录行：空态、列表分隔符、超出 8 个时的收尾句 -->
+    <string name="dsh_console_route_installed_dirs_label">已安装目录</string>
+    <string name="dsh_console_route_installed_dirs_none">无（或不可读）</string>
+    <string name="dsh_console_route_dir_list_separator">、</string>
+    <string name="dsh_console_route_installed_dirs_more">%1$s 等 %2$d 个</string>
+
+    <!-- 插件清单的四种读取结果与条目渲染 -->
+    <string name="dsh_console_route_catalog_not_created">DSH 家尚未创建（首次运行官方 DSH 后出现）</string>
+    <string name="dsh_console_route_catalog_missing_dependencies">package.json 没有 dependencies；由官方插件管理器维护</string>
+    <string name="dsh_console_route_catalog_empty">当前没有已声明的插件</string>
+    <string name="dsh_console_route_catalog_unreadable">无法解析：%1$s</string>
+
+    <!-- 不可读的具体原因：由 DshPluginUnreadableCause 枚举映射，不参与任何判断 -->
+    <string name="dsh_console_route_catalog_cause_root_not_object">根节点不是 JSON 对象</string>
+    <string name="dsh_console_route_catalog_cause_trailing_content">JSON 之后存在多余内容</string>
+    <string name="dsh_console_route_catalog_cause_key_not_quoted">对象键不是合法字符串</string>
+    <string name="dsh_console_route_catalog_cause_key_missing_colon">对象键后缺少冒号</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_not_object">dependencies 不是对象</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_trailing_comma">依赖列表末尾有多余逗号</string>
+    <string name="dsh_console_route_catalog_cause_dependency_name_not_quoted">依赖名不是合法字符串</string>
+    <string name="dsh_console_route_catalog_cause_dependency_missing_colon">依赖名后缺少冒号</string>
+    <string name="dsh_console_route_catalog_cause_dependency_version_not_parsable">依赖版本无法解析</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_missing_separator">依赖列表缺少逗号或右括号</string>
+    <string name="dsh_console_route_catalog_cause_dependencies_not_closed">dependencies 对象没有闭合</string>
+    <string name="dsh_console_route_catalog_cause_object_value_not_parsable">对象值无法解析</string>
+    <string name="dsh_console_route_catalog_cause_object_missing_separator">对象缺少逗号或右括号</string>
+    <string name="dsh_console_route_catalog_cause_file_not_read">package.json 无法读取</string>
+    <string name="dsh_console_route_catalog_cause_file_oversized">package.json 超过读取上限</string>
+
+    <string name="dsh_console_route_declared_plugins_label">已声明插件</string>
+    <string name="dsh_console_route_declared_plugins_count">%1$d 个</string>
+    <string name="dsh_console_route_declared_plugins_count_truncated">%1$d 个（列表已截断）</string>
+    <string name="dsh_console_route_plugin_version_unknown">版本未知</string>
+    <string name="dsh_console_route_plugin_row_managed">%1$s · 由官方插件管理器管理</string>
+    <string name="dsh_console_route_plugins_rows_visible_note">仅显示前 %1$d 个；其余请到官方插件页查看。</string>
+
+    <!-- 安装 / 删除块 -->
+    <string name="dsh_console_route_plugin_admin_title">安装 / 删除（由随包的 pnpm 在官方 profile 内执行）</string>
+    <string name="dsh_console_route_plugin_name_label">插件名，例如 dsh-plugin-market 或 @scope/name</string>
+    <string name="dsh_console_route_plugin_version_label">版本（可留空 = 最新）</string>
+    <string name="dsh_console_route_plugin_admin_processing">处理中…</string>
+    <string name="dsh_console_route_plugin_admin_install">安装</string>
+    <string name="dsh_console_route_plugin_admin_installed">已安装 %1$s（下次启动运行时生效）</string>
+    <string name="dsh_console_route_plugin_admin_removed">已删除 %1$s（下次启动运行时生效）</string>
+    <string name="dsh_console_route_plugin_admin_rejected">未执行：%1$s</string>
+    <string name="dsh_console_route_plugin_admin_failed">失败（%1$s）</string>
+    <string name="dsh_console_route_plugin_admin_failed_detail">失败（%1$s）：%2$s</string>
+    <string name="dsh_console_route_plugin_admin_call_failed">调用失败</string>
+    <string name="dsh_console_route_plugin_delete">删除</string>
+    <string name="dsh_console_route_plugin_delete_title">删除插件</string>
+    <string name="dsh_console_route_plugin_delete_message">确定从官方 profile 中删除 %1$s 吗？</string>
+    <string name="dsh_console_route_cancel">取消</string>
+
+    <!-- 原生终端入口 -->
+    <string name="dsh_console_route_terminal_title">原生终端</string>
+    <string name="dsh_console_route_terminal_description">在应用内直接操作 DSH 的 shell（PTY 由运行时提供），支持多标签、扩展键行与双指缩放。</string>
+    <string name="dsh_console_route_terminal_open">打开终端</string>
+
+    <!-- 应急恢复块 -->
+    <string name="dsh_console_route_recovery_title">应急恢复</string>
+    <string name="dsh_console_route_recovery_evaluating">正在评估…</string>
+    <string name="dsh_console_route_recovery_plan">计划：%1$s</string>
+    <string name="dsh_console_route_recovery_run_failed">执行失败</string>
+    <string name="dsh_console_route_recovery_running">恢复中…</string>
+    <string name="dsh_console_route_recovery_run">执行应急恢复</string>
+    <string name="dsh_console_route_recovery_confirm_title">确认应急恢复</string>
+    <string name="dsh_console_route_recovery_confirm_message">该计划会把当前 DSH 家目录移到一旁（不会删除），然后重新播种。配置与插件状态需要重新建立。</string>
+    <string name="dsh_console_route_recovery_confirm_run">执行</string>
+
+</resources>

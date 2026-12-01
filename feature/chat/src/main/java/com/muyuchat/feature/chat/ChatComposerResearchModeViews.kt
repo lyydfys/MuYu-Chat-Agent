@@ -4,6 +4,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,7 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +68,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,10 +94,17 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-private enum class ResearchModeChoice(val key: String, val label: String) {
-    OFF("OFF", "普通"),
-    AUTO("AUTO", "自动"),
-    DEEP("DEEP", "深度");
+/**
+ * Research-mode choices shown as pills inside [ResearchModeFloatingCapsule].
+ *
+ * The pill label is a resource id, not prose: an enum constructor is outside composition and
+ * cannot call `stringResource`, so the call site resolves [labelRes]. Text lives in
+ * `strings_chat_chat_composer_research_mode_views.xml` under `values` and `values-en`.
+ */
+private enum class ResearchModeChoice(val key: String, @StringRes val labelRes: Int) {
+    OFF("OFF", R.string.chat_composer_research_mode_views_mode_off),
+    AUTO("AUTO", R.string.chat_composer_research_mode_views_mode_auto),
+    DEEP("DEEP", R.string.chat_composer_research_mode_views_mode_deep);
 
     companion object {
         fun selectedKey(value: String): String =
@@ -113,6 +122,21 @@ internal fun ResearchModeFloatingCapsule(
 ) {
     val haptics = rememberMcaHaptics()
     val scrollState = rememberScrollState()
+    // 文案在 composable 顶层解析：面板标题由 Text 渲染，而关闭目标的 onClickLabel 与
+    // contentDescription 落在 clickable / semantics 的非 composable 闭包里，那里不能调
+    // stringResource。关闭动词沿用设计系统的共享常量（McaActionLabels.CLOSE），用 %1$s
+    // 承接，避免在本文件里再复制一份「关闭」。
+    val thisTurnHeaderLabel = stringResource(
+        R.string.chat_composer_research_mode_views_header_this_turn
+    )
+    val researchModeHeaderLabel = stringResource(
+        R.string.chat_composer_research_mode_views_header_research_mode
+    )
+    val headerLabel = if (overridden) thisTurnHeaderLabel else researchModeHeaderLabel
+    val closeSelectorLabel = stringResource(
+        R.string.chat_composer_research_mode_views_close_selector,
+        McaActionLabels.CLOSE
+    )
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -163,7 +187,7 @@ internal fun ResearchModeFloatingCapsule(
                 menu.research.onContentComposed()
                 onDispose { menu.research.onContentDisposed() }
             }
-            val darkTheme = isSystemInDarkTheme()
+            val darkTheme = LocalMcaDarkTheme.current
             val acceptsActions = menu.research.acceptsActions
             val closeInteraction = remember { MutableInteractionSource() }
             // R08：the close target follows the measured header, so a glyph that grows with the font
@@ -217,7 +241,7 @@ internal fun ResearchModeFloatingCapsule(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (overridden) "本轮研究" else "研究模式",
+                                    text = headerLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                     color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF80868B),
                                     fontWeight = FontWeight.Medium,
@@ -238,7 +262,7 @@ internal fun ResearchModeFloatingCapsule(
                             val selectedKey = ResearchModeChoice.selectedKey(selected)
                             ResearchModeChoice.entries.forEach { mode ->
                                 ReasoningModePill(
-                                    label = mode.label,
+                                    label = stringResource(mode.labelRes),
                                     selected = selectedKey == mode.key,
                                     // Closing refuses the selection once; the pill keeps its own
                                     // ripple primitive from the shared reasoning capsules.
@@ -263,14 +287,14 @@ internal fun ResearchModeFloatingCapsule(
                                 interactionSource = closeInteraction,
                                 indication = null,
                                 enabled = acceptsActions,
-                                onClickLabel = "${McaActionLabels.CLOSE}研究模式选择",
+                                onClickLabel = closeSelectorLabel,
                                 role = Role.Button,
                                 onClick = {
                                     haptics.tick()
                                     menu.dismissResearch()
                                 }
                             )
-                            .semantics { contentDescription = "${McaActionLabels.CLOSE}研究模式选择" }
+                            .semantics { contentDescription = closeSelectorLabel }
                     )
                 }
             }

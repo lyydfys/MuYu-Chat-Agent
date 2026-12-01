@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> Skills management screen (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_skills_screen.xml, one entry for one entry. Translation notes:
+  - "Skill" is the product noun used across the app; "skills" is its ordinary plural, and the
+    page title stays the untranslated product term "Skills" in the Kotlin source.
+  - The switch is labelled by what the switch will do, so the visible label doubles as the
+    accessible name: "Enable/Disable <name>".
+  - "Validating and importing" covers both the manifest check and the copy step; nothing is
+    executed and no runtime is installed.
+  - "Snapshot" is the frozen skill binding a running task keeps after the skill is disabled or
+    removed, which is why pending approvals are invalidated but history is untouched.
+  - Technical literals (SKILL.md, ZIP, test tags) stay in the Kotlin source because they are
+    language-neutral.
+-->
+<resources>
+
+    <!-- Page chrome: the back action and the manual refresh action. -->
+    <string name="agent_skills_screen_action_back">Back to task list</string>
+    <string name="agent_skills_screen_action_refresh">Refresh</string>
+
+    <!-- Marker row shown while an uninstall confirmation is pending. -->
+    <string name="agent_skills_screen_pending_uninstall">Waiting to confirm uninstall of %1$s</string>
+
+    <!-- Installed-skills section header: static title plus the enabled/total counter. -->
+    <string name="agent_skills_screen_section_installed">Installed skills</string>
+    <string name="agent_skills_screen_section_enabled_trailing">%1$d/%2$d enabled</string>
+
+    <!-- List states: first load, empty registry and the enable-limit banner. -->
+    <string name="agent_skills_screen_loading_skills">Loading skills…</string>
+    <string name="agent_skills_screen_empty_title">No skills installed yet</string>
+    <string name="agent_skills_screen_empty_body">Choose a folder or ZIP that contains a root SKILL.md. Scripts are only listed as a source; they are never executed and no runtime is installed.</string>
+    <string name="agent_skills_screen_limit_reached">At most %1$d skills can be enabled at once; enabling more skills only narrows the available tools, never widens authorization.</string>
+
+    <!-- Standing note under the list: what a skill may and may not do. -->
+    <string name="agent_skills_screen_note_scope">A skill can only narrow tool authorization. Disabling or uninstalling it invalidates pending approvals; tasks that are running keep their skill snapshot.</string>
+
+    <!-- One skill row: the enabled/disabled state label behind the trailing fact line. -->
+    <string name="agent_skills_screen_state_enabled">Enabled</string>
+    <string name="agent_skills_screen_state_disabled">Disabled</string>
+
+    <!-- One skill row: the switch action label doubles as the accessible name. -->
+    <string name="agent_skills_screen_toggle_disable">Disable %1$s</string>
+    <string name="agent_skills_screen_toggle_enable">Enable %1$s</string>
+    <string name="agent_skills_screen_action_uninstall">Uninstall</string>
+
+    <!-- Import block: the section label and the two source pickers. -->
+    <string name="agent_skills_screen_import_section_title">Import skills</string>
+    <string name="agent_skills_screen_action_import_zip">Import ZIP</string>
+    <string name="agent_skills_screen_action_import_tree">Import folder</string>
+
+    <!-- Progress lines, one per AgentSkillOperationKind; LISTING reuses the first-load text. -->
+    <string name="agent_skills_screen_progress_import_zip">Validating and importing the skill ZIP…</string>
+    <string name="agent_skills_screen_progress_import_tree">Validating and importing the skill folder…</string>
+    <string name="agent_skills_screen_progress_toggle">Updating skill state…</string>
+    <string name="agent_skills_screen_progress_uninstall">Uninstalling skill…</string>
+
+    <!-- Uninstall confirmation: title, consequence body, busy line and the two footer actions. -->
+    <string name="agent_skills_screen_uninstall_dialog_title">Uninstall skill?</string>
+    <string name="agent_skills_screen_uninstall_dialog_body">After uninstalling, new tasks no longer use it; tasks that are running keep their skill snapshot and pending approvals are invalidated. Existing task history is not deleted.</string>
+    <string name="agent_skills_screen_busy_uninstalling">Uninstalling…</string>
+    <string name="agent_skills_screen_action_cancel">Cancel</string>
+
+</resources>

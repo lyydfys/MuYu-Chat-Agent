@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshModelSwitchDialog.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖从 DSH 悬浮球打开的模型面板：标题、顶部说明、空态、每个候选行右侧的状态标签
+  （已加载 / 加载中 / 已选择）、加载完成提示，以及关闭按钮。
+
+  英文资源集在 values-en/strings_dshwor_dsh_model_switch_dialog.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - 候选行的模型名 choice.label 与详情 choice.detail 来自 state.choices（宿主投影），不归本文件管。
+  - state.status 是加载阶段文本，同样由宿主生成。
+  - 本文件没有带变量的句子，因此不含占位符。
+-->
+<resources>
+
+    <!-- 对话框标题 -->
+    <string name="dsh_model_switch_dialog_title">选择 MCA 模型</string>
+
+    <!-- 顶部说明：选择后由 MCA 加载，无需重启 DSH -->
+    <string name="dsh_model_switch_dialog_description">选择后会由 MCA 加载该模型；加载完成后直接在 DSH 的模型选择器中使用，无需重启 DSH。</string>
+
+    <!-- 本地没有已下载模型时的空态 -->
+    <string name="dsh_model_switch_dialog_empty">MCA 还没有已下载的本地模型。</string>
+
+    <!-- 候选行右侧的状态标签 -->
+    <string name="dsh_model_switch_dialog_loaded">已加载</string>
+    <string name="dsh_model_switch_dialog_loading">加载中…</string>
+    <string name="dsh_model_switch_dialog_selected">已选择</string>
+
+    <!-- 待加载模型已成为激活模型后的提示 -->
+    <string name="dsh_model_switch_dialog_ready">模型已加载。可直接在 DSH 的模型选择器中使用它。</string>
+
+    <!-- 确认按钮 -->
+    <string name="dsh_model_switch_dialog_close">关闭</string>
+
+</resources>

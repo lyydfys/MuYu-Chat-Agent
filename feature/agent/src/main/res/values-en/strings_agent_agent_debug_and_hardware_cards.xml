@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for AgentDebugAndHardwareCards.kt: the hardware overview card, the
+  debug summary card, the debug details card, the benchmark history card and the
+  tuning decision history card. Candidate rows only render text supplied by the
+  caller, so this file has no entries for them.
+
+  Mirrors values/strings_agent_agent_debug_and_hardware_cards.xml one to one:
+  identical names, identical positional placeholders. Keep both files in sync and
+  keep the placeholder types unchanged so an int argument stays an int argument.
+
+  The chipset brand tokens "Exynos" and "Tensor" read the same in both languages,
+  so they stay as Kotlin literals and have no entries here; Snapdragon, Dimensity
+  and Kirin do have English names and therefore do have entries.
+-->
+<resources>
+
+    <!-- Hardware overview card: mobile platform metric -->
+    <string name="agent_debug_and_hardware_cards_platform_title">Mobile platform</string>
+    <string name="agent_debug_and_hardware_cards_model_detail">Model: %1$s</string>
+
+    <!-- Hardware overview card: core count metric -->
+    <string name="agent_debug_and_hardware_cards_cores_title">Cores</string>
+    <string name="agent_debug_and_hardware_cards_cores_detail">Big cores / total cores</string>
+
+    <!-- Hardware overview card: available memory and its three-part detail line -->
+    <string name="agent_debug_and_hardware_cards_memory_title">Available system memory</string>
+    <string name="agent_debug_and_hardware_cards_memory_detail">Nominal/total memory %1$s · Runtime budget %2$s · Temperature %3$s</string>
+
+    <!-- Debug summary card title -->
+    <string name="agent_debug_and_hardware_cards_this_run_title">This debug run</string>
+
+    <!-- Debug details card: title, expand/collapse actions and the three section titles -->
+    <string name="agent_debug_and_hardware_cards_details_title">Debug details</string>
+    <string name="agent_debug_and_hardware_cards_action_collapse">Collapse</string>
+    <string name="agent_debug_and_hardware_cards_action_view">View</string>
+    <string name="agent_debug_and_hardware_cards_thread_sweep_title">Thread sweep</string>
+    <string name="agent_debug_and_hardware_cards_short_benchmark_title">Short benchmark</string>
+    <string name="agent_debug_and_hardware_cards_explanation_title">Tuning explanation</string>
+
+    <!-- Benchmark history card: title and the "shown / total" notice -->
+    <string name="agent_debug_and_hardware_cards_history_title">Benchmark history</string>
+    <string name="agent_debug_and_hardware_cards_history_summary">Showing only the latest %1$d of %2$d records; the full history can be exported from the logs.</string>
+
+    <!-- Tuning decision history card: title and the record count notice -->
+    <string name="agent_debug_and_hardware_cards_decisions_title">Tuning history</string>
+    <string name="agent_debug_and_hardware_cards_decisions_summary">The latest %1$d decision records.</string>
+
+    <!-- SoC family names; unknown falls back to "Unknown platform" -->
+    <string name="agent_debug_and_hardware_cards_soc_snapdragon">Snapdragon</string>
+    <string name="agent_debug_and_hardware_cards_soc_dimensity">Dimensity</string>
+    <string name="agent_debug_and_hardware_cards_soc_kirin">Kirin</string>
+    <string name="agent_debug_and_hardware_cards_soc_unknown">Unknown platform</string>
+
+    <!-- Battery thermal level names -->
+    <string name="agent_debug_and_hardware_cards_thermal_normal">Normal</string>
+    <string name="agent_debug_and_hardware_cards_thermal_light">Slightly warm</string>
+    <string name="agent_debug_and_hardware_cards_thermal_moderate">Warm</string>
+    <string name="agent_debug_and_hardware_cards_thermal_severe">Hot</string>
+    <string name="agent_debug_and_hardware_cards_thermal_critical">Overheating</string>
+
+    <!-- Missing value placeholder shared by thermal level and temperature -->
+    <string name="agent_debug_and_hardware_cards_unknown">Unknown</string>
+
+</resources>

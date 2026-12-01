@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant role card copy (English).
+
+  Same names and same count as values/strings_chat_assistant_role_cards.xml.
+
+  Translation notes:
+  - 当前助手 = "Current assistant": the header of the summary card for the assistant in use,
+    not "current" as in the currently selected list row.
+  - 跟随当前模型 = "Follow current model": the assistant inherits whatever model the chat is on.
+  - 联网检索 = "Web search": the capability flag, same wording as the settings entry so the two
+    surfaces read as one feature.
+  - 使用中 = "In use": the state label on the row that is already active; its sibling action is
+    "Switch", so the pair reads In use / Switch rather than Use / In use.
+  - 未设置提示词 = "No prompt set": the tag/system-prompt fallback line, kept short because it
+    sits where a two-line tag would be.
+-->
+<resources>
+
+    <!-- Current assistant summary card -->
+    <string name="assistant_role_cards_current_title">Current assistant</string>
+    <string name="assistant_role_cards_default_name">Default assistant</string>
+    <string name="assistant_role_cards_follow_current_model">Follow current model</string>
+
+    <!-- Capability chips -->
+    <string name="assistant_role_cards_chip_memory">Memory</string>
+    <string name="assistant_role_cards_chip_web_search">Web search</string>
+    <string name="assistant_role_cards_chip_file_context">File context</string>
+
+    <!-- Card actions -->
+    <string name="assistant_role_cards_action_edit">Edit</string>
+    <string name="assistant_role_cards_action_export">Export</string>
+    <string name="assistant_role_cards_action_switch">Switch</string>
+    <string name="assistant_role_cards_action_delete">Delete</string>
+
+    <!-- Assistant list card -->
+    <string name="assistant_role_cards_no_prompt">No prompt set</string>
+    <string name="assistant_role_cards_state_in_use">In use</string>
+
+</resources>

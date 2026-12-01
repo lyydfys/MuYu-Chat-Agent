@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the embedded browser dialog (values-en).
+
+  Names and count match values/strings_chat_internal_browser_dialog.xml one to one.
+  Placeholders (%1$d / %2$s) keep the same meaning and order as the Chinese default.
+
+  Data joins are not localised: the "phase · URL" event line, the current URL in the
+  address row and the host fallback used when the page title is blank contain only
+  dynamic values.
+-->
+<resources>
+
+    <!-- Top navigation buttons (accessibility descriptions) -->
+    <string name="internal_browser_dialog_back">Back</string>
+    <string name="internal_browser_dialog_search_web">Search the web</string>
+    <string name="internal_browser_dialog_reload_web">Reload page</string>
+    <string name="internal_browser_dialog_close_web">Close page</string>
+    <string name="internal_browser_dialog_zoom_out_web">Zoom out page</string>
+    <string name="internal_browser_dialog_zoom_in_web">Zoom in page</string>
+
+    <!-- Search bar -->
+    <string name="internal_browser_dialog_search_keywords_label">Search keywords</string>
+    <string name="internal_browser_dialog_start_search">Start search</string>
+
+    <!-- New source confirmation: title, allow button, decline button and its message -->
+    <string name="internal_browser_dialog_new_source_title">Visit a new source</string>
+    <string name="internal_browser_dialog_visit">Visit</string>
+    <string name="internal_browser_dialog_decline_navigation">Block redirect</string>
+    <string name="internal_browser_dialog_navigation_declined">Redirect blocked</string>
+
+    <!-- Local validation and interception notices -->
+    <string name="internal_browser_dialog_invalid_search">The search URL or keywords are invalid</string>
+    <string name="internal_browser_dialog_navigation_origin_not_approved">Navigation source not approved</string>
+    <string name="internal_browser_dialog_download_blocked">Web downloads are blocked</string>
+    <string name="internal_browser_dialog_renderer_stopped">The page renderer stopped</string>
+
+    <!-- WebView failure notices. %1$d is the error or HTTP status code, %2$s is the system description. -->
+    <string name="internal_browser_dialog_load_failed">Page failed to load (%1$d): %2$s</string>
+    <string name="internal_browser_dialog_http_error">Page returned HTTP %1$d</string>
+    <string name="internal_browser_dialog_ssl_error">HTTPS certificate validation failed (%1$d)</string>
+
+    <!-- Browser phase labels -->
+    <string name="internal_browser_dialog_phase_queued">Waiting for window</string>
+    <string name="internal_browser_dialog_phase_searching">Searching</string>
+    <string name="internal_browser_dialog_phase_awaiting_confirmation">Awaiting approval</string>
+    <string name="internal_browser_dialog_phase_navigating">Visiting</string>
+    <string name="internal_browser_dialog_phase_completed">Loaded</string>
+    <string name="internal_browser_dialog_phase_cancelled">Cancelled</string>
+    <string name="internal_browser_dialog_phase_blocked">Blocked</string>
+    <string name="internal_browser_dialog_phase_failed">Failed to load</string>
+
+</resources>

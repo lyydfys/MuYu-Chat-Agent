@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
@@ -22,9 +23,22 @@ internal fun ContentImportPreviewDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
+    // 文案统一在组合作用域顶层取好：对话框槽位与按钮 lambda 里不再直接调 stringResource。
+    val titleText = stringResource(R.string.content_import_preview_dialog_title, preview.title)
+    val ownerSessionTemplate = stringResource(R.string.content_import_preview_dialog_owner_session)
+    val ownerAssistantTemplate = stringResource(R.string.content_import_preview_dialog_owner_assistant)
+    val confirmLabel = stringResource(R.string.content_import_preview_dialog_confirm)
+    val cancelLabel = stringResource(R.string.content_import_preview_dialog_cancel)
+    // 有会话时显示所属对话，否则显示所属角色；模板各自成条，译文语序可自由调整。
+    val sessionId = preview.owner.sessionId
+    val ownerText = if (sessionId != null) {
+        ownerSessionTemplate.format(sessionId)
+    } else {
+        ownerAssistantTemplate.format(preview.owner.assistantId)
+    }
     ImeAwareAlertDialog(
         onDismissRequest = { if (!committing) onCancel() },
-        title = { Text("导入预览：${preview.title}") },
+        title = { Text(titleText) },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -32,8 +46,7 @@ internal fun ContentImportPreviewDialog(
             ) {
                 Text(preview.format, style = MaterialTheme.typography.labelMedium)
                 Text("SHA-256 ${preview.sourceHash.take(16)}", style = MaterialTheme.typography.labelSmall)
-                Text(preview.owner.sessionId?.let { "所属对话：$it" } ?: "所属角色：${preview.owner.assistantId}",
-                    style = MaterialTheme.typography.labelSmall)
+                Text(ownerText, style = MaterialTheme.typography.labelSmall)
                 preview.fields.forEach { (name, value) ->
                     Text(name, style = MaterialTheme.typography.labelMedium)
                     Text(value.ifBlank { "(empty)" }, style = MaterialTheme.typography.bodySmall)
@@ -44,7 +57,7 @@ internal fun ContentImportPreviewDialog(
                 if (committing) LinearProgressIndicator()
             }
         },
-        confirmButton = { McaButton(style = McaButtonStyle.Text, onClick = onConfirm, enabled = !committing) { Text("确认导入") } },
-        dismissButton = { McaButton(style = McaButtonStyle.Text, onClick = onCancel, enabled = !committing) { Text("取消") } }
+        confirmButton = { McaButton(style = McaButtonStyle.Text, onClick = onConfirm, enabled = !committing) { Text(confirmLabel) } },
+        dismissButton = { McaButton(style = McaButtonStyle.Text, onClick = onCancel, enabled = !committing) { Text(cancelLabel) } }
     )
 }

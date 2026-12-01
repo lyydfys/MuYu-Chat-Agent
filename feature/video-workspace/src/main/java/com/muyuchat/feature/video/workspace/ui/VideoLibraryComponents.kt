@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -40,10 +41,18 @@ import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.video.contract.VideoMediaProjection
+import com.muyuchat.feature.video.workspace.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Thumbnail surface and destructive confirmation of the media library (V1-05). */
+/**
+ * Thumbnail surface and destructive confirmation of the media library (V1-05).
+ *
+ * Every user-visible string of this file lives in
+ * values/strings_videow_video_library_components.xml and is read through `stringResource` at
+ * composable scope. The retry callback, the `Modifier.semantics` block and the busy-state
+ * selections run outside composition, so they only read values hoisted above them.
+ */
 
 @Composable
 internal fun VideoThumbnail(
@@ -51,6 +60,10 @@ internal fun VideoThumbnail(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val thumbnailDescription = stringResource(R.string.video_library_components_thumbnail_a11y)
+    val reloadThumbnailDescription = stringResource(
+        R.string.video_library_components_thumbnail_retry_a11y,
+    )
     var attempt by remember(media.mediaId.value) { mutableIntStateOf(0) }
     var loading by remember(media.mediaId.value, attempt) { mutableStateOf(true) }
     var failed by remember(media.mediaId.value, attempt) { mutableStateOf(false) }
@@ -76,7 +89,7 @@ internal fun VideoThumbnail(
             when {
                 frame != null -> Image(
                     bitmap = frame.asImageBitmap(),
-                    contentDescription = "视频缩略图",
+                    contentDescription = thumbnailDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -89,7 +102,7 @@ internal fun VideoThumbnail(
                         modifier = Modifier.size(McaIconSize.S),
                     )
                     McaIconButton(
-                        contentDescription = "重新加载缩略图",
+                        contentDescription = reloadThumbnailDescription,
                         onClick = { attempt += 1 },
                         size = 48.dp,
                         glyphSize = McaIconSize.S,
@@ -115,13 +128,29 @@ internal fun VideoDeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // The dialog slots, the `Modifier.semantics` block and the busy selections run outside
+    // composition, so every string is resolved here and only selected below.
+    val dialogTitle = stringResource(R.string.video_library_components_delete_title)
+    val dialogBody = stringResource(R.string.video_library_components_delete_body)
+    val deleteLabel = stringResource(R.string.video_library_components_delete)
+    val deletingLabel = stringResource(R.string.video_library_components_deleting)
+    val deleteDescription = stringResource(R.string.video_library_components_delete_confirm_a11y)
+    val deletingDescription = stringResource(R.string.video_library_components_deleting_a11y)
+    val deletingState = stringResource(R.string.video_library_components_deleting_state)
+    val cancelLabel = stringResource(R.string.video_library_components_cancel)
+    val cancelDescription = stringResource(R.string.video_library_components_cancel_delete_a11y)
     McaDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("删除视频？") },
+        title = { Text(dialogTitle) },
         text = {
             Column {
-                Text("将删除 MCA 私有副本，不影响已导出的副本或原始输入。此操作无法撤销。")
+                Text(dialogBody)
                 if (error != null) {
+                    // The spoken name of this line carries the runtime failure detail.
+                    val deleteFailedDescription = stringResource(
+                        R.string.video_library_components_delete_error_a11y,
+                        error,
+                    )
                     Text(
                         error,
                         color = MaterialTheme.colorScheme.error,
@@ -129,15 +158,15 @@ internal fun VideoDeleteConfirmDialog(
                         modifier = Modifier
                             .padding(top = 8.dp)
                             .testTag("video.delete_error")
-                            .semantics { contentDescription = "删除失败：$error" },
+                            .semantics { contentDescription = deleteFailedDescription },
                     )
                 }
             }
         },
         confirmButton = {
             A11yLabeledControl(
-                contentDescription = if (busy) "正在删除" else "删除作品",
-                stateDescription = if (busy) "正在删除，请稍候" else null,
+                contentDescription = if (busy) deletingDescription else deleteDescription,
+                stateDescription = if (busy) deletingState else null,
                 enabled = !busy,
                 onClick = onConfirm,
             ) {
@@ -149,13 +178,13 @@ internal fun VideoDeleteConfirmDialog(
                     contentColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("video.delete_confirm"),
                 ) {
-                    Text(if (busy) "正在删除…" else "删除")
+                    Text(if (busy) deletingLabel else deleteLabel)
                 }
             }
         },
         dismissButton = {
             A11yLabeledControl(
-                contentDescription = "取消删除",
+                contentDescription = cancelDescription,
                 enabled = !busy,
                 onClick = onDismiss,
             ) {
@@ -165,7 +194,7 @@ internal fun VideoDeleteConfirmDialog(
                     enabled = !busy,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("取消")
+                    Text(cancelLabel)
                 }
             }
         },

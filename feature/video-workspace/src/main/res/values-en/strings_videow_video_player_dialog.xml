@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video playback dialog (English).
+
+  Same names and positional placeholders as values/strings_videow_video_player_dialog.xml.
+  "content URI", "app" and "fps" are platform / unit terms and stay as-is.
+-->
+<resources>
+
+    <!-- Dialog title. -->
+    <string name="video_player_dialog_title">Play video</string>
+
+    <!-- Close action: the spoken name of the icon button. -->
+    <string name="video_player_dialog_close_a11y">Close the player</string>
+
+    <!-- Initial error when the published media reference is not a content URI. -->
+    <string name="video_player_dialog_error_invalid_reference">Invalid video reference: playback needs a content URI provided by the app</string>
+
+    <!-- Platform player failure: what/extra are the platform error codes. -->
+    <string name="video_player_dialog_error_player">Cannot play this video (player error %1$d/%2$d)</string>
+
+    <!-- Spoken name of the error line; the error text is a runtime value. -->
+    <string name="video_player_dialog_error_a11y">Playback error: %1$s</string>
+
+    <!-- Preparing state line. -->
+    <string name="video_player_dialog_preparing">Preparing playback…</string>
+
+    <!-- Seek slider: the spoken name and the spoken position/duration pair. -->
+    <string name="video_player_dialog_progress_a11y">Playback progress</string>
+    <string name="video_player_dialog_progress_a11y_value">Playback progress %1$s</string>
+
+    <!-- Play-pause control: spoken name per state, spoken state, then the visible label. -->
+    <string name="video_player_dialog_pause_a11y">Pause playback</string>
+    <string name="video_player_dialog_play_a11y">Start playback</string>
+    <string name="video_player_dialog_state_playing">Playing</string>
+    <string name="video_player_dialog_state_paused">Paused</string>
+    <string name="video_player_dialog_pause">Pause</string>
+    <string name="video_player_dialog_play">Play</string>
+
+    <!-- Retry action after a player failure: spoken name, spoken state, visible label. -->
+    <string name="video_player_dialog_retry">Retry</string>
+    <string name="video_player_dialog_retry_a11y">Prepare the video again</string>
+    <string name="video_player_dialog_retry_state">Playback failed</string>
+
+    <!-- Media meta line: duration clock, resolution and frame rate are runtime values. -->
+    <string name="video_player_dialog_meta">Duration %1$s · %2$s · %3$d fps</string>
+
+</resources>

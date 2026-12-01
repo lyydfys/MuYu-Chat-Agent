@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,13 +50,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.muyuchat.mca.R
 import kotlinx.coroutines.delay
+
+// User-visible copy for this window lives in res/values/strings_app_dsh_overlay_window_content.xml
+// (values-en for English); add to both files together, and hoist stringResource out of any lambda that
+// is not a @Composable scope (Modifier.semantics, clickable(onClickLabel = ...), event callbacks).
 
 /** The three animation moods of the ball; no mascot, no artwork — just the DSH whale ball. */
 internal enum class DshOverlayBallMood {
@@ -330,21 +337,26 @@ private fun ApprovalCard(
     onApprovalDecision: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val title = stringResource(R.string.dsh_overlay_window_content_approval_title)
+    val oneShotHint = stringResource(R.string.dsh_overlay_window_content_approval_one_shot_hint)
+    val denyLabel = stringResource(R.string.dsh_overlay_window_content_approval_deny)
+    val allowOnceLabel = stringResource(R.string.dsh_overlay_window_content_approval_allow_once)
     val timeoutMs = approval.timeoutMillis.coerceAtLeast(1L)
     val remaining = ((approval.deadlineMillis - nowMs).toFloat() / timeoutMs).coerceIn(0f, 1f)
     Surface(
         modifier = modifier.widthIn(min = 216.dp, max = 300.dp),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 3.dp,
-        shadowElevation = 12.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "DSH 想执行一条命令",
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -361,7 +373,7 @@ private fun ApprovalCard(
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
             Text(
-                text = "只允许一次，执行后需要再次确认",
+                text = oneShotHint,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -378,8 +390,8 @@ private fun ApprovalCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = { onApprovalDecision(false) }) { Text("拒绝") }
-                Button(onClick = { onApprovalDecision(true) }) { Text("允许一次") }
+                TextButton(onClick = { onApprovalDecision(false) }) { Text(denyLabel) }
+                Button(onClick = { onApprovalDecision(true) }) { Text(allowOnceLabel) }
             }
         }
     }
@@ -415,8 +427,9 @@ private fun BubbleSurface(text: String, maxLines: Int, modifier: Modifier = Modi
         modifier = modifier.widthIn(max = 216.dp),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        shadowElevation = 3.dp
+        tonalElevation = 0.dp,
+        shadowElevation = 3.dp,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     ) {
         Text(
             text = text,
@@ -447,6 +460,8 @@ private fun Ball(
     onDrag: (Float, Float) -> Unit,
     onDragEnd: () -> Unit
 ) {
+    // Hoisted: Modifier.semantics { } is not a composable scope, so stringResource cannot be called there.
+    val ballDescription = stringResource(R.string.dsh_overlay_window_content_ball_description)
     val bounce = if (state.mood == DshOverlayBallMood.REPLIED) REPLIED_BOUNCE_SCALE else 1f
     Box(
         modifier = Modifier
@@ -456,7 +471,7 @@ private fun Ball(
                 scaleY = breath * bounce
             }
             .semantics {
-                contentDescription = "DSH 悬浮球。点击打开操作，长按打开设置，可拖动。"
+                contentDescription = ballDescription
                 role = Role.Button
             }
             .pointerInput(state.draggable) {
@@ -479,17 +494,18 @@ private fun Ball(
     ) {
         // Soft breathing halo behind the disc; deliberately very faint so it reads as light, not as a
         // second ring competing with the progress indicator.
+        val haloColor = MaterialTheme.colorScheme.primary
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(color = Color.White.copy(alpha = halo), radius = size.minDimension / 2f)
+            drawCircle(color = haloColor.copy(alpha = halo), radius = size.minDimension / 2f)
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .border(
                     width = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.68f),
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -559,12 +575,42 @@ private fun rememberStreamClock(active: Boolean): Long {
  */
 @Composable
 internal fun OverlayTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appContext = context.applicationContext ?: context
+    var themeMode by remember(appContext) {
+        mutableStateOf(
+            com.muyuchat.mca.appearance.AppearancePreferences(
+                com.muyuchat.mca.appearance.SharedPreferencesAppearanceStore(appContext)
+            ).loadThemeMode()
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(appContext) {
+        val prefs = appContext.getSharedPreferences(
+            com.muyuchat.mca.appearance.SharedPreferencesAppearanceStore.PREFERENCES_NAME,
+            android.content.Context.MODE_PRIVATE
+        )
+        val reader = com.muyuchat.mca.appearance.AppearancePreferences(
+            com.muyuchat.mca.appearance.SharedPreferencesAppearanceStore(appContext)
+        )
+        themeMode = reader.loadThemeMode()
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            themeMode = reader.loadThemeMode()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val isDark = com.muyuchat.mca.appearance.AppearanceThemeResolver.resolveDarkTheme(
+        systemDark = isSystemInDarkTheme(),
+        mode = themeMode
+    )
+    val scheme = if (isDark) {
         darkColorScheme(
             primary = Color(0xFF8AB4F8),
             secondary = Color(0xFF89B5F8),
             surface = Color(0xFF202124),
             onSurface = Color(0xFFE8EAED),
+            surfaceVariant = Color(0xFF303134),
+            onSurfaceVariant = Color(0xFF9AA0A6),
             outlineVariant = Color(0xFF3C4043)
         )
     } else {
@@ -573,10 +619,21 @@ internal fun OverlayTheme(content: @Composable () -> Unit) {
             secondary = Color(0xFF185ABC),
             surface = Color.White,
             onSurface = Color(0xFF202124),
+            surfaceVariant = Color(0xFFF1F3F4),
+            onSurfaceVariant = Color(0xFF5F6368),
             outlineVariant = Color(0xFFDADCE0)
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.muyuchat.core.designsystem.LocalMcaDarkTheme provides isDark
+    ) {
+        MaterialTheme(colorScheme = scheme) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+                content = content
+            )
+        }
+    }
 }
 
 // ---- breathing / layout constants -----------------------------------------------------------

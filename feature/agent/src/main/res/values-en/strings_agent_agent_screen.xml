@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentScreen copy (English).
+
+  Same names as values/strings_agent_agent_screen.xml, one entry for one entry.
+
+  Translation notes:
+  - 智能调参 / Smart tuning: the page-name form used by the screen title, and 返回智能调参 /
+    "Back to smart tuning" keeps the same page name so the two read as one destination.
+  - 体检 / Checkup: the scan action runs a device health and capability pass, not a model benchmark,
+    so "Checkup" stays distinct from 测速 / "Speed test" on the button next to it.
+  - 调参说明 / How tuning works: a short title for the explainer page rather than a literal
+    "tuning instructions"; the body below it is explanation, not steps.
+  - 调试解释 / Debugging explained: the same panel after a run, so it names the result it explains.
+  - 知道了 / Got it: acknowledgement only, it closes the panel without applying anything.
+  - No entries carry format arguments, so both files have an empty placeholder set.
+-->
+<resources>
+
+    <!-- AgentHeader: back affordance and page title -->
+    <string name="agent_screen_back_to_chat">Back to chat</string>
+    <string name="agent_screen_title">Smart tuning</string>
+    <string name="agent_screen_subtitle">Device checkup, speed test and parameter tuning</string>
+
+    <!-- AgentHeader: the two primary actions -->
+    <string name="agent_screen_scan_action">Checkup</string>
+    <string name="agent_screen_benchmark_action">Speed test</string>
+
+    <!-- AgentScreen: candidate model section title -->
+    <string name="agent_screen_candidates_section">Candidate models</string>
+
+    <!-- AgentInfoPage: page header -->
+    <string name="agent_screen_back_to_tuning">Back to smart tuning</string>
+    <string name="agent_screen_info_title_guide">How tuning works</string>
+    <string name="agent_screen_info_title_result">Debugging explained</string>
+    <string name="agent_screen_info_subtitle">How smart tuning works, and what this result means</string>
+
+    <!-- AgentInfoPage: explainer body -->
+    <string name="agent_screen_guide_line_intro">Smart tuning recommends parameters from the SoC, CPU cores, memory, thermal state, loaded model and measured token/s of this device.</string>
+    <string name="agent_screen_guide_line_single_entry">Smart debugging has a single entry point: the rule pack searches the parameter space and enforces the safety thresholds, while the loaded model explains the debugging result.</string>
+    <string name="agent_screen_guide_line_no_model">With no model loaded you can still run a checkup and read the recommendations; quick, deep and power-save debugging need a loaded model.</string>
+
+    <!-- AgentInfoPage: result body -->
+    <string name="agent_screen_result_empty">There is no debugging result to explain yet. Run quick, deep or power-save debugging first.</string>
+    <string name="agent_screen_result_footer">Deep debugging runs several validation rounds and keeps the better stable speed; power-save debugging leans clearly toward fewer threads and less heat.</string>
+
+    <!-- AgentInfoPage: bottom acknowledgement button -->
+    <string name="agent_screen_info_confirm">Got it</string>
+
+</resources>

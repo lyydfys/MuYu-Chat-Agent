@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatMarkdownBlockRenderers.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖 markdown 块渲染器簇里真正面向用户的文字：长回复分页的「显示更多」按钮、
+   代码块头部在既无文件名也无语言标识时的兜底标签、代码块复制按钮的可见文案
+   与无障碍描述。
+
+   英文集在 values-en/strings_chat_chat_markdown_block_renderers.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   show_more 带两个变量，用位置占位符 %1$d/%2$d 绑定「已显示字符数/总字符数」，
+   由 stringResource(id, visible, total) 填充；英文侧保持同一个占位符集合与顺序。
+
+   复制按钮的「复制 / 已复制」是可见文案，「复制代码 / 已复制代码」是图标的
+   accessibility 描述，四个条目不合并：可见文字与朗读文字在产品里本来就是两套措辞。
+
+   所有取值都在 composable 顶层用 val + stringResource 取好，再传给按钮内容 lambda、
+   Text 与 Icon 的 contentDescription，不在事件回调或非 composable 的 ifBlank{}
+   一类的 lambda 内部调用 stringResource。
+
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 长回复分页按钮：括号内是已显示字符数/总字符数，两个数字都按位置占位符填充 -->
+    <string name="chat_markdown_block_renderers_show_more">显示更多（%1$d/%2$d）</string>
+
+    <!-- 代码块头部的兜底标签：既没有文件名也没有语言标识时显示 -->
+    <string name="chat_markdown_block_renderers_code_block_label_fallback">代码</string>
+
+    <!-- 代码块复制按钮的可见文案，未复制状态 -->
+    <string name="chat_markdown_block_renderers_copy_code">复制</string>
+
+    <!-- 代码块复制按钮的可见文案，复制成功状态 -->
+    <string name="chat_markdown_block_renderers_copied_code">已复制</string>
+
+    <!-- 代码块复制按钮的无障碍描述，未复制状态：描述点下去会发生什么 -->
+    <string name="chat_markdown_block_renderers_copy_code_description">复制代码</string>
+
+    <!-- 代码块复制按钮的无障碍描述，复制成功状态 -->
+    <string name="chat_markdown_block_renderers_copied_code_description">已复制代码</string>
+
+</resources>

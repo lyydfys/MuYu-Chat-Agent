@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWebViewHost.kt screen copy (English).
+
+  Same names as values/strings_dshwor_dsh_web_view_host.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - dsh_web_view_host_save_cancelled / _save_succeeded / _save_failed are notices raised
+    through DshWebHostCallbacks.onNotice after the SAF create-document picker returns. The
+    Chinese copy is terse sentence-style, so the English keeps the same three-sentence shape.
+  - dsh_web_view_host_save_succeeded keeps %1$s exactly where the Chinese file has it: the
+    argument is the file name the user confirmed in the picker.
+  - The three dialog titles mirror DshJsDialogKind.ALERT / CONFIRM / PROMPT and keep the
+    "DSH" prefix, because the dialog belongs to the embedded DSH page.
+  - dsh_web_view_host_dialog_confirm / _dialog_cancel match the "OK" and "Cancel" wording
+    already used by the other dsh-workspace resource files.
+  - The dialog body (request.message) and the prompt default value come from the page at
+    runtime, so they are not duplicated here.
+  - Download notices are produced by DshDownloader / DshDownloadPolicy and are out of scope.
+-->
+<resources>
+
+    <!-- One-time export notices; %1$s is the file name confirmed in the SAF picker -->
+    <string name="dsh_web_view_host_save_cancelled">Save cancelled.</string>
+    <string name="dsh_web_view_host_save_succeeded">Saved (one-time export, the workspace folder is not granted): %1$s</string>
+    <string name="dsh_web_view_host_save_failed">Save failed. Try again.</string>
+
+    <!-- JS dialog titles: DshJsDialogKind.ALERT / CONFIRM / PROMPT -->
+    <string name="dsh_web_view_host_dialog_title_alert">DSH alert</string>
+    <string name="dsh_web_view_host_dialog_title_confirm">DSH confirmation</string>
+    <string name="dsh_web_view_host_dialog_title_prompt">DSH prompt</string>
+
+    <!-- JS dialog body area and buttons -->
+    <string name="dsh_web_view_host_dialog_prompt_label">Input text</string>
+    <string name="dsh_web_view_host_dialog_confirm">OK</string>
+    <string name="dsh_web_view_host_dialog_cancel">Cancel</string>
+
+</resources>

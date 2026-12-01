@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import com.muyuchat.api.local.imagePromptTranslationProofFingerprint
+import com.muyuchat.feature.settings.OfflineTranslationStatusKind
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
@@ -22,12 +23,18 @@ internal interface ImagePromptTranslationPort {
     ): OfflinePromptTranslationResolution
 
     /**
-     * Publishes a translation status line.
+     * Publishes a translation status line together with its [statusKind].
      *
      * The implementation still reads the live active image-job id and patches that job's message, so
-     * the job-updating behaviour is unchanged; only the state holder moved back to the caller.
+     * the job-updating behaviour is unchanged; only the state holder moved back to the caller. The
+     * kind is a required argument because the sentence is copy: consumers classify on the kind, so
+     * every publication has to say what it means instead of leaving that to the wording.
      */
-    fun publishTranslationStatus(status: String, taskMessage: String)
+    fun publishTranslationStatus(
+        status: String,
+        taskMessage: String,
+        statusKind: OfflineTranslationStatusKind
+    )
 }
 
 /**
@@ -206,7 +213,8 @@ internal suspend fun prepareLocalImagePromptExecution(
         val request = requireNotNull(translationRequest)
         port.publishTranslationStatus(
             status = "Hy-MT2 正在真实翻译中文提示词",
-            taskMessage = "正在使用 Hy-MT2 将中文提示词翻译为英文；图片生成尚未开始。"
+            taskMessage = "正在使用 Hy-MT2 将中文提示词翻译为英文；图片生成尚未开始。",
+            statusKind = OfflineTranslationStatusKind.NEUTRAL
         )
         val translationResolution = try {
             port.translate(
@@ -216,7 +224,8 @@ internal suspend fun prepareLocalImagePromptExecution(
         } catch (error: OfflinePromptTranslationCleanupException) {
             port.publishTranslationStatus(
                 status = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_STATUS,
-                taskMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_MESSAGE
+                taskMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_MESSAGE,
+                statusKind = OfflineTranslationStatusKind.NEUTRAL
             )
             throw LocalImageProductContractException(
                 code = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_CODE,
@@ -225,7 +234,8 @@ internal suspend fun prepareLocalImagePromptExecution(
         } catch (error: CancellationException) {
             port.publishTranslationStatus(
                 status = LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS,
-                taskMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS
+                taskMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS,
+                statusKind = OfflineTranslationStatusKind.NEUTRAL
             )
             throw error
         }
@@ -252,7 +262,8 @@ internal suspend fun prepareLocalImagePromptExecution(
                     "尚未启动图片生成。请检查翻译模型后重试。"
                 port.publishTranslationStatus(
                     status = "Hy-MT2 翻译失败：${resolution.reason.name}",
-                    taskMessage = failureMessage
+                    taskMessage = failureMessage,
+                    statusKind = OfflineTranslationStatusKind.FAILED
                 )
                 throw LocalImageProductContractException(
                     code = failureCode,
@@ -339,7 +350,8 @@ internal suspend fun prepareLocalImagePromptExecution(
         val previewSuffix = if (translatedTextForDisplay.length > 96) "..." else ""
         port.publishTranslationStatus(
             status = "英文译文：$translatedPreview$previewSuffix",
-            taskMessage = "中文提示词已转换为英文并用于本地生图：$translatedPreview$previewSuffix"
+            taskMessage = "中文提示词已转换为英文并用于本地生图：$translatedPreview$previewSuffix",
+            statusKind = OfflineTranslationStatusKind.NEUTRAL
         )
         return execution
 }

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> MCP screen (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_mcp_screen.xml, one entry for one entry. Translation notes:
+  - "MCP servers" is the page title and "Add MCP server" the dialog title; the confirm button
+    inside that dialog is just "Add", as in the Chinese set.
+  - Both switches are labelled by what the switch does, so the visible label doubles as the
+    accessible name: "Enable/Disable <name>" and "Allow/Disable agent network access for <name>".
+  - "Egress authorization" is the per-run outbound permission the host enforces; it is never a
+    standing token, which is why the hint says so explicitly.
+  - "Local server" means a loopback or private-network address explicitly allowed by the user.
+  - Product terms (MCP, HTTPS, Bearer token, Android Keystore, servers.json, token) stay as-is.
+  The example endpoint https://example.com/mcp and the test tags stay in the Kotlin source
+  because they are language-neutral.
+-->
+<resources>
+
+    <!-- Page chrome: title, back action and the manual refresh action. -->
+    <string name="agent_mcp_screen_title">MCP servers</string>
+    <string name="agent_mcp_screen_action_back">Back to task list</string>
+    <string name="agent_mcp_screen_action_refresh">Refresh</string>
+
+    <!-- Registered-server section header: a static title plus one counted trailing line. -->
+    <string name="agent_mcp_screen_section_registered">Registered servers</string>
+    <string name="agent_mcp_screen_section_registered_trailing">%1$d total · %2$d enabled</string>
+
+    <!-- List states: first load, empty registry and the shared add action below the list. -->
+    <string name="agent_mcp_screen_loading_servers">Loading MCP servers…</string>
+    <string name="agent_mcp_screen_empty_title">No MCP servers added yet</string>
+    <string name="agent_mcp_screen_empty_body">Only the server address and the enabled preference are stored here; connectivity is never tested and no connection is started.</string>
+    <string name="agent_mcp_screen_action_add_server">Add MCP server</string>
+
+    <!-- Standing note under the list: what is stored, and what "enabled" does not mean. -->
+    <string name="agent_mcp_screen_note_scope">The bearer token is written only to the Android Keystore; servers.json keeps an opaque reference only. Enabled is a registry preference only; every run still needs its own egress authorization, and this page never checks whether the server is online.</string>
+
+    <!-- One server row: local badge, the two switch labels with hints and the remove action. -->
+    <string name="agent_mcp_screen_badge_local">Local</string>
+    <string name="agent_mcp_screen_toggle_disable">Disable %1$s</string>
+    <string name="agent_mcp_screen_toggle_enable">Enable %1$s</string>
+    <string name="agent_mcp_screen_label_allow_network">Let agent network tasks reach this server</string>
+    <string name="agent_mcp_screen_hint_allow_network">Applies only while the network policy of that task is on and egress is authorized; this is not a long-lived token.</string>
+    <string name="agent_mcp_screen_network_desc_off">Disable agent network access for %1$s</string>
+    <string name="agent_mcp_screen_network_desc_on">Allow agent network access for %1$s</string>
+    <string name="agent_mcp_screen_action_remove">Remove</string>
+
+    <!-- Progress lines, one per AgentMcpOperationKind; LISTING reuses the first-load text. -->
+    <string name="agent_mcp_screen_progress_saving_config">Saving MCP server configuration…</string>
+    <string name="agent_mcp_screen_progress_toggle">Updating MCP server state…</string>
+    <string name="agent_mcp_screen_progress_network">Updating MCP network permission…</string>
+    <string name="agent_mcp_screen_progress_remove">Removing MCP server…</string>
+
+    <!-- Add dialog: title, three fields (name, endpoint, optional bearer token) and their hints. -->
+    <string name="agent_mcp_screen_add_dialog_title">Add MCP server</string>
+    <string name="agent_mcp_screen_label_name">Name</string>
+    <string name="agent_mcp_screen_label_endpoint">HTTPS endpoint</string>
+    <string name="agent_mcp_screen_label_bearer_token">Bearer token (optional)</string>
+    <string name="agent_mcp_screen_placeholder_token">Written only to the Android Keystore</string>
+
+    <!-- Add dialog: the local-server switch pair, the standing note and the two footer actions. -->
+    <string name="agent_mcp_screen_label_local_server">Local server</string>
+    <string name="agent_mcp_screen_hint_local_server">Loopback or private-network addresses are accepted only when this is explicitly allowed.</string>
+    <string name="agent_mcp_screen_add_note">The token is never stored, nor is the Authorization header; query parameters and credentials in the endpoint are rejected. Agent network access is off by default for a new server.</string>
+    <string name="agent_mcp_screen_busy_saving">Saving…</string>
+    <string name="agent_mcp_screen_action_cancel">Cancel</string>
+    <string name="agent_mcp_screen_action_add">Add</string>
+
+    <!-- Remove confirmation: title, consequence body, busy line and the two footer actions. -->
+    <string name="agent_mcp_screen_remove_dialog_title">Remove MCP server?</string>
+    <string name="agent_mcp_screen_remove_dialog_body">After removal, new tasks no longer load this server; tasks that are running keep their tool snapshot. No data on that server is deleted.</string>
+    <string name="agent_mcp_screen_busy_removing">Removing…</string>
+
+</resources>

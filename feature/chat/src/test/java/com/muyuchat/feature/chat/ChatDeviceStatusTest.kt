@@ -1,5 +1,6 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
 import com.muyuchat.core.engine.RuntimeStats
 import java.io.File
 import java.nio.file.Files
@@ -8,17 +9,51 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * 设备状态面板纯投影的契约。
+ *
+ * 每一行的 label / value / detail 是「资源 id + 参数」，温度分档是 [TemperatureBand] 枚举，所以
+ * 下面断言的是资源 id、参数和档位，而不是某一种语言的成品句子：英文界面下同样成立，改文案也不会
+ * 让契约变红，改阈值或改证据顺序才会。
+ */
 class ChatDeviceStatusTest {
+    /** 资源片段：投影只给 id 与参数，措辞在资源里。 */
+    private fun res(@StringRes resId: Int, vararg args: ChatDeviceStatusText): ChatDeviceStatusText =
+        ChatDeviceStatusText.Res(resId, args.toList())
+
+    /** 不需要翻译的数据：读数、后端 id、层数。 */
+    private fun data(value: String): ChatDeviceStatusText = ChatDeviceStatusText.Data(value)
+
+    /** 「实际：…」这一族证据片段，必须排在证据行最前面。 */
+    private val actualExecutionResIds = setOf(
+        R.string.chat_device_status_actual_cloud,
+        R.string.chat_device_status_actual_native_proof,
+        R.string.chat_device_status_actual_unconfirmed_execution,
+        R.string.chat_device_status_actual_unconfirmed,
+        R.string.chat_device_status_actual_cpu_native_proof
+    )
+
+    /** 「支持：…」这一族探测结论，必须排在执行证据之后。 */
+    private val supportResIds = setOf(
+        R.string.chat_device_status_support_available,
+        R.string.chat_device_status_support_unavailable,
+        R.string.chat_device_status_support_unknown
+    )
+
     @Test
     fun exposesFiveStableRowsWhenRuntimeHasNoEvidence() {
         val rows = ChatUiState().deviceStatusItems()
 
         assertEquals(listOf("cpu", "gpu", "npu", "memory", "temperature"), rows.map { it.key })
-        assertEquals("在线", rows.first { it.key == "cpu" }.value)
-        assertEquals("待检测", rows.first { it.key == "gpu" }.value)
-        assertEquals("未使用", rows.first { it.key == "npu" }.value)
-        assertEquals("待检测", rows.first { it.key == "memory" }.value)
-        assertEquals("不可用", rows.first { it.key == "temperature" }.value)
+        // 断言的是「用了哪条资源」，不是某一种语言的措辞：换成英文界面这些行同样成立。
+        assertEquals(res(R.string.chat_device_status_value_online), rows.first { it.key == "cpu" }.value)
+        assertEquals(res(R.string.chat_device_status_value_pending), rows.first { it.key == "gpu" }.value)
+        assertEquals(res(R.string.chat_device_status_value_idle), rows.first { it.key == "npu" }.value)
+        assertEquals(res(R.string.chat_device_status_value_pending), rows.first { it.key == "memory" }.value)
+        assertEquals(
+            res(R.string.chat_device_status_value_unavailable),
+            rows.first { it.key == "temperature" }.value
+        )
         assertFalse(rows.first { it.key == "gpu" }.active)
         assertFalse(rows.first { it.key == "temperature" }.known)
     }
@@ -39,12 +74,23 @@ class ChatDeviceStatusTest {
         )
 
         val rows = ChatUiState(stats = stats).deviceStatusItems()
+        val gpu = rows.first { it.key == "gpu" }
+        val memory = rows.first { it.key == "memory" }
 
-        assertEquals("运行中", rows.first { it.key == "gpu" }.value)
-        assertTrue(rows.first { it.key == "gpu" }.detail.contains("18 层"))
-        assertEquals("未使用", rows.first { it.key == "npu" }.value)
-        assertEquals("6.0 GB / 8.0 GB", rows.first { it.key == "memory" }.value)
-        assertTrue(rows.first { it.key == "memory" }.detail.contains("2.0 GB"))
+        assertEquals(res(R.string.chat_device_status_value_running), gpu.value)
+        // 层数不是文案，但必须带着真实数字出现在证据行里。
+        assertTrue(
+            "the verified layer count must stay in the evidence line: ${gpu.detail}",
+            gpu.detail.contains(
+                res(R.string.chat_device_status_gpu_layers_verified, data("18"))
+            )
+        )
+        assertEquals(res(R.string.chat_device_status_value_idle), rows.first { it.key == "npu" }.value)
+        assertEquals(data("6.0 GB / 8.0 GB"), memory.value)
+        assertEquals(
+            listOf(res(R.string.chat_device_status_memory_available, data("2.0 GB"))),
+            memory.detail
+        )
     }
 
     @Test
@@ -72,9 +118,9 @@ class ChatDeviceStatusTest {
 
         val npu = state.deviceStatusItems().first { it.key == "npu" }
 
-        assertEquals("已选择", npu.value)
+        assertEquals(res(R.string.chat_device_status_value_selected), npu.value)
         assertFalse(npu.active)
-        assertTrue(npu.detail.contains("实际：未确认"))
+        assertTrue(npu.detail.contains(res(R.string.chat_device_status_actual_unconfirmed)))
     }
 
     @Test
@@ -99,9 +145,14 @@ class ChatDeviceStatusTest {
             )
         ).deviceStatusItems().first { it.key == "npu" }
 
-        assertEquals("运行中", npu.value)
+        assertEquals(res(R.string.chat_device_status_value_running), npu.value)
         assertTrue(npu.active)
-        assertTrue(npu.detail.contains("原生证据"))
+        // 原生证据片段必须点名真正执行的后端（htp），而不是只写一句「有证据」。
+        assertTrue(
+            npu.detail.contains(
+                res(R.string.chat_device_status_actual_native_proof, data("htp"))
+            )
+        )
     }
 
     @Test
@@ -117,11 +168,15 @@ class ChatDeviceStatusTest {
             )
         ).deviceStatusItems()
 
-        assertEquals("未使用", rows.first { it.key == "gpu" }.value)
-        assertEquals("未使用", rows.first { it.key == "npu" }.value)
+        assertEquals(res(R.string.chat_device_status_value_idle), rows.first { it.key == "gpu" }.value)
+        assertEquals(res(R.string.chat_device_status_value_idle), rows.first { it.key == "npu" }.value)
         assertFalse(rows.first { it.key == "gpu" }.active)
         assertFalse(rows.first { it.key == "npu" }.active)
-        assertTrue(rows.first { it.key == "gpu" }.detail.contains("云端"))
+        assertTrue(
+            rows.first { it.key == "gpu" }.detail.contains(
+                res(R.string.chat_device_status_actual_cloud)
+            )
+        )
     }
 
     @Test
@@ -129,8 +184,18 @@ class ChatDeviceStatusTest {
         val row = ChatUiState().deviceStatusItems(
             temperatureSample = ChatDeviceTemperatureSample(42.5f, "cpu-thermal")
         ).first { it.key == "temperature" }
-        assertEquals("42.5°C", row.value)
-        assertTrue(row.detail.startsWith("传感器：cpu-thermal"))
+        assertEquals(data("42.5°C"), row.value)
+        // 传感器名是数据、分档标签是资源；整句由界面解析，这里钉住模板、参数和档位。
+        assertEquals(
+            listOf(
+                res(
+                    R.string.chat_device_status_temperature_detail,
+                    data("cpu-thermal"),
+                    res(TemperatureBand.NORMAL.labelRes)
+                )
+            ),
+            row.detail
+        )
         assertTrue(row.known)
         assertFalse(row.active)
         assertEquals(ChatDeviceStatusTone.NEUTRAL, row.tone)
@@ -140,6 +205,16 @@ class ChatDeviceStatusTest {
         ).first { it.key == "temperature" }
         assertTrue(hot.active)
         assertEquals(ChatDeviceStatusTone.WARN, hot.tone)
+        assertEquals(
+            listOf(
+                res(
+                    R.string.chat_device_status_temperature_detail,
+                    data("soc"),
+                    res(TemperatureBand.WARM.labelRes)
+                )
+            ),
+            hot.detail
+        )
     }
 
     @Test
@@ -154,8 +229,11 @@ class ChatDeviceStatusTest {
             lowMemory = false
         )).first { it.key == "memory" }
 
-        assertEquals("7.0 GB / 12.0 GB", current.value)
-        assertEquals("可用 5.0 GB", current.detail)
+        assertEquals(data("7.0 GB / 12.0 GB"), current.value)
+        assertEquals(
+            listOf(res(R.string.chat_device_status_memory_available, data("5.0 GB"))),
+            current.detail
+        )
         assertEquals(0f, memoryUsedFraction(12, 20)!!, 0.001f)
         assertEquals(1f, memoryUsedFraction(12, -3)!!, 0.001f)
     }
@@ -262,7 +340,7 @@ class ChatDeviceStatusTest {
                 actualBackend = null
             )
         ).deviceStatusItems().first { it.key == "npu" }
-        assertEquals("已选择", configured.value)
+        assertEquals(res(R.string.chat_device_status_value_selected), configured.value)
         assertFalse(configured.active)
         // A configured delegate must not be painted like a running one.
         assertEquals(ChatDeviceStatusTone.NEUTRAL, configured.tone)
@@ -285,9 +363,16 @@ class ChatDeviceStatusTest {
                 actualBackend = null
             )
         ).deviceStatusItems().first { it.key == "npu" }
+        // 证据行是片段列表，顺序就是显示顺序：proof 必须是第一段，支持/已选排在它后面。
+        val proof = npu.detail.first() as ChatDeviceStatusText.Res
         assertTrue(
-            "the execution proof must precede support/selection: ${npu.detail}",
-            npu.detail.indexOf("实际") < npu.detail.indexOf("支持")
+            "the execution proof must be the first fragment: ${npu.detail}",
+            proof.resId in actualExecutionResIds
+        )
+        val support = npu.detail[1] as ChatDeviceStatusText.Res
+        assertTrue(
+            "support must follow the execution proof: ${npu.detail}",
+            support.resId in supportResIds
         )
     }
 
@@ -296,8 +381,14 @@ class ChatDeviceStatusTest {
         val cpu = ChatUiState(
             stats = RuntimeStats(loaded = true, backend = "mnn_cpu")
         ).deviceStatusItems().first { it.key == "cpu" }
-        assertEquals("运行中", cpu.value)
-        assertTrue(cpu.detail.contains("实际"))
+        assertEquals(res(R.string.chat_device_status_value_running), cpu.value)
+        assertEquals(
+            listOf(
+                res(R.string.chat_device_status_actual_cpu_native_proof),
+                res(R.string.chat_device_status_support_available)
+            ),
+            cpu.detail
+        )
         assertEquals(ChatDeviceStatusTone.ACTIVE, cpu.tone)
     }
 
@@ -306,9 +397,17 @@ class ChatDeviceStatusTest {
         assertEquals(ChatDeviceStatusTone.NEUTRAL, chatTemperatureTone(41.1f))
         assertEquals(ChatDeviceStatusTone.WARN, chatTemperatureTone(54.8f))
         assertEquals(ChatDeviceStatusTone.CRITICAL, chatTemperatureTone(74.9f))
-        assertEquals("正常", chatTemperatureBandLabel(41.1f))
-        assertEquals("偏热", chatTemperatureBandLabel(54.8f))
-        assertTrue(chatTemperatureBandLabel(74.9f).contains("降频"))
+        // 分档是枚举：断言档位而不是某一种语言的标签。改文案不会让这条变红，改阈值会。
+        assertEquals(TemperatureBand.NORMAL, chatTemperatureBand(41.1f))
+        assertEquals(TemperatureBand.WARM, chatTemperatureBand(54.8f))
+        assertEquals(TemperatureBand.HOT, chatTemperatureBand(74.9f))
+        // 阈值边界必须与 tone 完全一致，否则同一读数会一边「正常」一边告警。
+        assertEquals(TemperatureBand.NORMAL, chatTemperatureBand(44.9f))
+        assertEquals(TemperatureBand.WARM, chatTemperatureBand(45f))
+        assertEquals(TemperatureBand.WARM, chatTemperatureBand(64.9f))
+        assertEquals(TemperatureBand.HOT, chatTemperatureBand(65f))
+        // 三个档位必须各有一条标签资源；复制粘贴同一个 id 会让三档显示同一句话。
+        assertEquals(3, TemperatureBand.entries.map { it.labelRes }.toSet().size)
     }
 
     @Test

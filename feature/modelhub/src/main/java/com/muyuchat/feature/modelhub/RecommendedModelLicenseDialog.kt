@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
@@ -40,30 +41,54 @@ internal fun RemoteImageBundleLicenseDialog(
     val variants = remember(spec) {
         spec.variants.sortedByDescending { it.id == spec.defaultVariantId }
     }
+    val dialogTitle = stringResource(R.string.recommended_model_license_dialog_title)
+    val derivativeNotice = stringResource(
+        R.string.recommended_model_license_dialog_derivative_weight_notice,
+        title
+    )
+    val derivativeDisclaimer = stringResource(
+        R.string.recommended_model_license_dialog_derivative_disclaimer
+    )
+    val packageTradeoff = stringResource(
+        R.string.recommended_model_license_dialog_package_tradeoff
+    )
+    val diskUsage = stringResource(R.string.recommended_model_license_dialog_disk_usage)
+    val commercialTerms = stringResource(
+        R.string.recommended_model_license_dialog_commercial_terms
+    )
+    val openFullLicense = stringResource(
+        R.string.recommended_model_license_dialog_open_full_license
+    )
+    val openAttribution = stringResource(
+        R.string.recommended_model_license_dialog_open_attribution
+    )
+    val confirmDownload = stringResource(
+        R.string.recommended_model_license_dialog_confirm_download
+    )
+    val cancelLabel = stringResource(R.string.recommended_model_license_dialog_cancel)
     McaDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("选择包型并同意非商业许可", fontWeight = FontWeight.Bold)
+            Text(dialogTitle, fontWeight = FontWeight.Bold)
         },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("「$title」是 Anima 的衍生权重（AOT 编译 / 量化），仅限非商业用途。")
+                Text(derivativeNotice)
+                // i18n-exempt: 逐字保持英文的许可原文（CircleStone）与署名（NVIDIA），
+                // 各语言必须完全一致，因此不进资源；见两个 strings 文件头与交付报告 skipped。
                 Text(
                     "The CircleStone Model is licensed by CircleStone Labs LLC under the " +
                         "CircleStone Non-Commercial License. Copyright CircleStone Labs LLC."
                 )
-                Text("本衍生版修改了原模型（NPUG/DLA 编译网络与打包资产），不是 CircleStone 官方产品。")
+                Text(derivativeDisclaimer)
                 Text(
                     "Licensed by NVIDIA Corporation under the NVIDIA Open Model License. " +
                         "Built on NVIDIA Cosmos."
                 )
-                Text(
-                    "固定包：Prompt 已预计算、不能修改；约 43 秒/张；适合快速演示或基准。" +
-                        "动态包：支持任意文本 Prompt；约 111 秒/张（其中文本编码约 73 秒）；推荐日常使用。"
-                )
+                Text(packageTradeoff)
                 variants.forEach { variant ->
                     VariantOption(
                         variant = variant,
@@ -71,27 +96,24 @@ internal fun RemoteImageBundleLicenseDialog(
                         onSelect = { selectedVariantId = variant.id }
                     )
                 }
-                Text("下载 + 解压可用空间：固定约 4 GB，动态约 7 GB。")
-                Text(
-                    "模型与衍生权重禁止商用；商用模型/衍生物需向 CircleStone Labs 单独申请授权。" +
-                        "输出图片可按模型卡商用。"
-                )
+                Text(diskUsage)
+                Text(commercialTerms)
                 McaButton(style = McaButtonStyle.Text, onClick = { onOpenPage(spec.licenseUrl) }) {
-                    Text("查看完整许可")
+                    Text(openFullLicense)
                 }
                 McaButton(style = McaButtonStyle.Text, onClick = { onOpenPage(spec.noticeUrl) }) {
-                    Text("查看署名与修改声明")
+                    Text(openAttribution)
                 }
             }
         },
         confirmButton = {
             McaButton(style = McaButtonStyle.Primary, onClick = { onConfirm(selectedVariantId) }) {
-                Text("同意并下载所选包")
+                Text(confirmDownload)
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                Text("取消")
+                Text(cancelLabel)
             }
         }
     )
@@ -104,18 +126,40 @@ private fun VariantOption(
     onSelect: () -> Unit
 ) {
     val gb = String.format(Locale.US, "%.1f", variant.sizeBytes / 1_000_000_000.0)
+    val dynamicLabel = stringResource(
+        R.string.recommended_model_license_dialog_variant_dynamic_label,
+        gb
+    )
+    val dynamicDetail = stringResource(
+        R.string.recommended_model_license_dialog_variant_dynamic_detail
+    )
+    val fixedLabel = stringResource(
+        R.string.recommended_model_license_dialog_variant_fixed_label,
+        gb
+    )
+    val fixedDetail = stringResource(
+        R.string.recommended_model_license_dialog_variant_fixed_detail
+    )
     val (label, detail) = when (variant.id) {
-        "dynamic" -> "动态包（推荐）· $gb GB" to "支持任意 Prompt · 约 111 秒/张（文本编码约 73 秒）"
-        "fixed" -> "固定包 · $gb GB" to "Prompt 固定不可改 · 约 43 秒/张 · 适合快速演示/基准"
+        "dynamic" -> dynamicLabel to dynamicDetail
+        "fixed" -> fixedLabel to fixedDetail
         else -> "${variant.id} · $gb GB" to variant.conditioningMode
     }
+    val selectedLabel = stringResource(
+        R.string.recommended_model_license_dialog_variant_selected,
+        label
+    )
+    val selectLabel = stringResource(
+        R.string.recommended_model_license_dialog_variant_select,
+        label
+    )
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         McaButton(
             style = if (selected) McaButtonStyle.Primary else McaButtonStyle.Outlined,
             onClick = onSelect,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(if (selected) "已选择：$label" else "选择$label")
+            Text(if (selected) selectedLabel else selectLabel)
         }
         Text(detail)
     }

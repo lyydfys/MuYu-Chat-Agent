@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,11 @@ internal fun ModelImportProgressCard(
     onResume: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // stringResource 在 composable 顶层解析：McaButton 的 content lambda 与
+    // if / else 分支里都不能直接取资源。
+    val pauseImportLabel = stringResource(R.string.model_hub_shared_components_pause_import)
+    val resumeOrRetryImportLabel = stringResource(R.string.model_hub_shared_components_resume_or_retry_import)
+    val importResumeHint = stringResource(R.string.model_hub_shared_components_import_resume_hint)
     CardBox(modifier = modifier) {
         Text(task.message, style = MaterialTheme.typography.bodyMedium)
         task.file?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -54,9 +60,9 @@ internal fun ModelImportProgressCard(
         }
         if (task.active || task.resumable) {
             McaButton(style = McaButtonStyle.Text, onClick = { if (task.active) onPause(task.id) else onResume(task.id) }) {
-                Text(if (task.active) "暂停导入" else "继续 / 重试导入")
+                Text(if (task.active) pauseImportLabel else resumeOrRetryImportLabel)
             }
-            Text("已完成组件经校验后可复用；未完成或源信息不明的组件重新复制。若源文件权限失效，请重新选择。", style = MaterialTheme.typography.bodySmall)
+            Text(importResumeHint, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -80,43 +86,55 @@ internal fun StatusMessageCard(message: String, isError: Boolean = false) {
     }
 }
 
+// 下面六个输入框占位符原本是非 composable 纯函数，函数体里不能取资源。唯一调用点是
+// CloudModelsSection.kt 里 McaTextField 的 placeholder lambda（composable 作用域），
+// 所以改成 @Composable 返回值，调用点写法完全不变，也没有波及其他 .kt。
+// 分支判据是协议常量（ANTHROPIC、OPENAI_RESPONSES、DASHSCOPE_IMAGE、CUSTOM_PATH），
+// 只用来选资源，不翻译。纯技术路径（DASHSCOPE 生图路径、默认 images/generations）
+// 在任何语言下都相同，继续留在代码里，不进资源。
+@Composable
 internal fun chatBaseUrlPlaceholder(format: String): String =
     when (format) {
-        "ANTHROPIC" -> "例如 https://api.anthropic.com/v1"
-        "OPENAI_RESPONSES" -> "例如 https://api.example.com/v1 或完整 /responses 地址"
-        else -> "例如 https://api.example.com/v1"
+        "ANTHROPIC" -> stringResource(R.string.model_hub_shared_components_chat_base_url_placeholder_anthropic)
+        "OPENAI_RESPONSES" -> stringResource(R.string.model_hub_shared_components_chat_base_url_placeholder_openai_responses)
+        else -> stringResource(R.string.model_hub_shared_components_chat_base_url_placeholder_default)
     }
 
+@Composable
 internal fun chatModelPlaceholder(format: String): String =
     when (format) {
-        "ANTHROPIC" -> "输入模型名，例如 your-anthropic-model"
-        else -> "输入模型名，例如 your-chat-model"
+        "ANTHROPIC" -> stringResource(R.string.model_hub_shared_components_chat_model_placeholder_anthropic)
+        else -> stringResource(R.string.model_hub_shared_components_chat_model_placeholder_default)
     }
 
+@Composable
 internal fun imageBaseUrlPlaceholder(format: String): String =
     when (format) {
-        "DASHSCOPE_IMAGE" -> "例如 https://dashscope.aliyuncs.com"
-        "CUSTOM_PATH" -> "例如 https://api.example.com/v1"
-        else -> "例如 https://api.example.com/v1"
+        "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_dashscope)
+        "CUSTOM_PATH" -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_custom_path)
+        else -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_default)
     }
 
+@Composable
 internal fun imageEndpointPlaceholder(format: String): String =
     when (format) {
         "DASHSCOPE_IMAGE" -> "api/v1/services/aigc/multimodal-generation/generation"
-        "CUSTOM_PATH" -> "例如 images/generations 或自建 image 路径"
+        "CUSTOM_PATH" -> stringResource(R.string.model_hub_shared_components_image_endpoint_placeholder_custom_path)
         else -> "images/generations"
     }
 
+@Composable
 internal fun imageModelPlaceholder(format: String): String =
     when (format) {
-        "DASHSCOPE_IMAGE" -> "输入生图模型名，例如 your-image-model"
-        else -> "输入生图模型名，例如 your-image-model"
+        "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_model_placeholder_dashscope)
+        else -> stringResource(R.string.model_hub_shared_components_image_model_placeholder_default)
     }
 
+@Composable
 internal fun imageSizePlaceholder(format: String): String =
     when (format) {
-        "DASHSCOPE_IMAGE" -> "例如 1024*1024 或 1024x1024"
-        else -> "例如 1024x1024"
+        "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_size_placeholder_dashscope)
+        else -> stringResource(R.string.model_hub_shared_components_image_size_placeholder_default)
     }
 
 @Composable
@@ -129,12 +147,16 @@ internal fun EmptyCard(title: String, body: String) {
 
 @Composable
 internal fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val cardShape = RoundedCornerShape(18.dp)
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (softGlass) 0.dp else 0.5.dp),
         border = McaHairline.stroke(),
-        shape = RoundedCornerShape(18.dp)
+        shape = cardShape
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
@@ -153,27 +175,36 @@ internal fun shortName(value: String): String =
         .removeSuffix(".mnn")
         .let { if (it.length > 36) it.take(33) + "..." else it }
 
-internal fun localVisionStatusText(model: ModelManifest, isLoaded: Boolean): String =
-    when {
+// 本地识图状态说明与来源标签原先都是非 composable 纯函数，函数体里不能取资源。
+// 它们的唯一调用点在本模块 LocalModelsSection.kt 的本地模型卡片里（composable 作用域），
+// 因此改成 @Composable 并按分支直接取资源；调用点写法不变，也没有改动别的 .kt。
+// 带变量的一句用位置占位符 %1$s 传入 mmproj 文件名。
+@Composable
+internal fun localVisionStatusText(model: ModelManifest, isLoaded: Boolean): String {
+    val projectorFileName = model.visionProjectorFileName ?: "mmproj"
+    return when {
         model.runtime == ChatModelRuntime.MNN ->
             if (isLoaded) {
-                "\u672c\u5730\u8bc6\u56fe\uff1aMNN \u591a\u6a21\u6001\u5305\u5df2\u52a0\u8f7d\uff1b\u5982\u5305\u5185\u542b visual.mnn\uff0c\u53ef\u76f4\u63a5\u53d1\u9001\u56fe\u7247\u3002"
+                stringResource(R.string.model_hub_shared_components_local_vision_mnn_loaded)
             } else {
-                "\u672c\u5730\u8bc6\u56fe\uff1aMNN \u591a\u6a21\u6001\u5305\u52a0\u8f7d\u540e\u53ef\u542f\u7528 visual.mnn\uff1b\u7eaf\u6587\u672c MNN \u4ecd\u53ea\u652f\u6301\u804a\u5929\u3002"
+                stringResource(R.string.model_hub_shared_components_local_vision_mnn_not_loaded)
             }
         model.hasVisionProjector && isLoaded ->
-            "\u672c\u5730\u8bc6\u56fe\uff1a\u5df2\u7ed1\u5b9a ${model.visionProjectorFileName ?: "mmproj"}\uff0c\u5982\u804a\u5929\u9875\u4ecd\u63d0\u793a\u672a\u5c31\u7eea\uff0c\u8bf7\u91cd\u65b0\u52a0\u8f7d\u6a21\u578b\u3002"
+            stringResource(R.string.model_hub_shared_components_local_vision_projector_loaded, projectorFileName)
         model.hasVisionProjector ->
-            "\u672c\u5730\u8bc6\u56fe\uff1a\u5df2\u7ed1\u5b9a ${model.visionProjectorFileName ?: "mmproj"}\uff0c\u52a0\u8f7d\u8be5\u6a21\u578b\u540e\u53ef\u53d1\u9001\u56fe\u7247\u3002"
-        else ->
-            "\u672c\u5730\u8bc6\u56fe\uff1a\u7eaf\u6587\u672c\u6a21\u578b\u4e0d\u80fd\u76f4\u63a5\u8bc6\u56fe\uff1b\u8bf7\u4f7f\u7528 MNN \u591a\u6a21\u6001\u5305\u6216\u7ed1\u5b9a\u5339\u914d mmproj\u3002"
+            stringResource(R.string.model_hub_shared_components_local_vision_projector_not_loaded, projectorFileName)
+        else -> stringResource(R.string.model_hub_shared_components_local_vision_text_only)
     }
+}
 
+// 来源标签同样在 composable 卡片里取用；魔塔 / 本地 / 本机 是可翻译的用户可见标签，
+// 只有产品名 Hugging Face 按既有约定保持原样、留在代码里。
+@Composable
 internal fun sourceLabel(value: String): String = when (value.lowercase()) {
-    "modelscope" -> "魔塔"
+    "modelscope" -> stringResource(R.string.model_hub_shared_components_source_label_modelscope)
     "hugging_face", "huggingface", "hugging-face" -> "Hugging Face"
-    "local" -> "本地"
-    else -> "本机"
+    "local" -> stringResource(R.string.model_hub_shared_components_source_label_local)
+    else -> stringResource(R.string.model_hub_shared_components_source_label_device)
 }
 
 internal fun totalRamGb(bytes: Long): Double = bytes / 1024.0 / 1024.0 / 1024.0
@@ -182,7 +213,9 @@ internal fun totalRamGb(bytes: Long): Double = bytes / 1024.0 / 1024.0 / 1024.0
 internal fun ModelStoragePath(path: String) {
     if (path.isBlank()) return
     var expanded by rememberSaveable(path) { mutableStateOf(false) }
-    McaButton(style = McaButtonStyle.Text, onClick = { expanded = !expanded }) { Text(if (expanded) "收起保存位置" else "查看保存位置") }
+    val showStoragePathLabel = stringResource(R.string.model_hub_shared_components_show_storage_path)
+    val collapseStoragePathLabel = stringResource(R.string.model_hub_shared_components_collapse_storage_path)
+    McaButton(style = McaButtonStyle.Text, onClick = { expanded = !expanded }) { Text(if (expanded) collapseStoragePathLabel else showStoragePathLabel) }
     AnimatedVisibility(
         visible = expanded,
         enter = fadeIn(animationSpec = McaMotion.fade()) +

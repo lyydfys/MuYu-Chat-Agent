@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Condition gating and next-three preview copy (English resource set).
+
+  Mirrors values/strings_agentw_agent_workflow_schedule_gates.xml key by key and in the
+  same declaration order; add or remove both sides together.
+-->
+<resources>
+
+    <!-- Gating section -->
+    <string name="agent_workflow_schedule_gates_section">Condition gating</string>
+    <string name="agent_workflow_schedule_gates_threshold_label">Change threshold</string>
+    <string name="agent_workflow_schedule_gates_threshold_hint">Leave empty to disable; the observed value must change by at least this much to fire.</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_label">At most once per day</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_hint">Fires only once per calendar day; other slots that day are skipped.</string>
+    <string name="agent_workflow_schedule_gates_threshold_invalid">Threshold must be a number greater than zero.</string>
+
+    <!-- Accessibility labels: the switches carry no visible text of their own -->
+    <string name="agent_workflow_schedule_gates_threshold_cd">Change threshold input</string>
+    <string name="agent_workflow_schedule_gates_once_per_day_cd">Fire at most once per day</string>
+
+    <!-- Next-three preview -->
+    <string name="agent_workflow_schedule_preview_title">Next three (saved plan)</string>
+    <string name="agent_workflow_schedule_preview_empty">No preview yet: the host has not reported the due times.</string>
+    <string name="agent_workflow_schedule_preview_note">Due times only; the threshold gate may skip some slots.</string>
+
+</resources>

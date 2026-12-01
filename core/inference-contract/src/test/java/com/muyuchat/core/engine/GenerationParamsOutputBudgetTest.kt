@@ -26,7 +26,10 @@ class GenerationParamsOutputBudgetTest {
                 budget >= MIN_OUTPUT_TOKENS && budget <= MAX_OUTPUT_TOKENS
             )
         }
-        assertEquals(MAX_OUTPUT_TOKENS, defaultOutputBudget(1_000_000))
+        // 1_000_000 的窗口按「窗口的一半」得 500_000，本来就在上界内 —— 不触发 clamp。
+        assertEquals(500_000, defaultOutputBudget(1_000_000))
+        // 真正触发上界的是「一半已经超过 MAX」的窗口：4_000_000 的一半 2_000_000 应被夹到 MAX。
+        assertEquals(MAX_OUTPUT_TOKENS, defaultOutputBudget(4_000_000))
     }
 
     @Test

@@ -15,11 +15,22 @@ class BatchImportContractTest {
 
     @Test
     fun `world book picker is multi select and reaches the batch entry`() {
-        val activity = source("app/src/main/java/com/muyuchat/mca/MainActivity.kt")
-        assertTrue(activity.contains("registerForActivityResult(OpenAnyDocumentsContract())"))
+        // The batch import launcher moved to the activity-intents owner under EX-001; the assertion is
+        // still "a multi-select picker reaches the batch entry", just found where it now lives.
+        val activity = source("app/src/main/java/com/muyuchat/mca/McaActivityIntents.kt")
+        // Registered through the Activity registry explicitly now, because the launcher moved into
+        // `McaActivityIntents` and no longer sits inside the Activity's own `registerForActivityResult`.
+        assertTrue(activity.contains("registry.register("))
+        assertTrue(activity.contains("OpenAnyDocumentsContract()"))
         assertTrue(activity.contains("it.importWorldBookFiles(uris.map(Uri::toString), scope, owner)"))
-        // The single-file path stays available (character cards, other callers).
-        assertTrue(activity.contains("onImportWorldBookFile"))
+        // The single-file path stays available (character cards, other callers). The launcher is in
+        // the intents owner; the `onImportWorldBookFile` wiring name is the shell's, so both files
+        // are checked - asserting only one would let the other half disappear unnoticed.
+        assertTrue(activity.contains("launchWorldBook("))
+        assertTrue(
+            source("app/src/main/java/com/muyuchat/mca/MainActivity.kt")
+                .contains("onImportWorldBookFile =")
+        )
     }
 
     @Test
@@ -37,7 +48,12 @@ class BatchImportContractTest {
         assertTrue(source.contains("WorldBookDuplicateGuard.fingerprints(existingWorldBooks())"))
         assertTrue(source.contains("skippedDuplicates++"))
         assertTrue(source.contains("WorldBookBatchImportSummary(imported, skippedDuplicates, failures)"))
-        assertTrue(source.contains("showStatus(summary.statusMessage())"))
+        // The batch line still reports every count and is still published as one status; it now
+        // travels with its structured outcome, so a partial failure is coloured from the summary's
+        // own failure count instead of from the words inside the sentence.
+        assertTrue(source.contains("val message = summary.statusMessage()"))
+        assertTrue(source.contains("if (summary.failed > 0) ContextLibraryStatus.failed(message)"))
+        assertTrue(source.contains("publishLibraryStatus("))
     }
 
     @Test

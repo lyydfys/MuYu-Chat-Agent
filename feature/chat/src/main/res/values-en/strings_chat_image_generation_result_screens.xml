@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image generation result screens (values-en).
+
+  Names and count match values/strings_chat_image_generation_result_screens.xml one to one.
+  Placeholders (%1$d / %1$s) keep the same meaning and order as the Chinese default.
+
+  Not localised: the `statusText` comparison in the source is a branch criterion, not copy. It stays
+  in Kotlin and is marked i18n-exempt there; under an English locale the app-layer status label is
+  never the Chinese "done" value, so the criterion never matches. That is a known defect reported
+  with this slice rather than quietly "fixed" here.
+-->
+<resources>
+
+    <!-- Gallery title bar and the canvas back row -->
+    <string name="image_generation_result_screens_back">Back</string>
+    <string name="image_generation_result_screens_gallery_title">Images</string>
+    <string name="image_generation_result_screens_back_to_images">Back to images</string>
+
+    <!-- User prompt bubble. Fallback copy when the prompt is blank. -->
+    <string name="image_generation_result_screens_preparing_request">Preparing image request</string>
+
+    <!-- Creating placeholder title and body -->
+    <string name="image_generation_result_screens_status_creating">Creating image</string>
+    <string name="image_generation_result_screens_status_finishing">Finishing the image</string>
+    <string name="image_generation_result_screens_waiting_engine">MCA is waiting for the image engine to return a result</string>
+    <string name="image_generation_result_screens_translation_draft_label">English draft (editable)</string>
+
+    <!-- Creating placeholder waiting line. %1$d is the live preview step number. -->
+    <string name="image_generation_result_screens_waiting_live_preview_step">Live preview · step %1$d</string>
+    <!-- %1$s is the MM:SS result of formatElapsed(), for example 01:20. -->
+    <string name="image_generation_result_screens_waiting_elapsed">Waited %1$s</string>
+    <string name="image_generation_result_screens_waiting_elapsed_running_long">Waited %1$s, local generation is still running</string>
+    <!-- %1$d is the elapsed time in seconds. -->
+    <string name="image_generation_result_screens_waiting_elapsed_seconds">Waited %1$d s</string>
+    <!-- Alternative text for the preview image. %1$d is the live preview step number. -->
+    <string name="image_generation_result_screens_preview_content_description">Live preview of the image being generated, step %1$d</string>
+    <string name="image_generation_result_screens_preview_read_failed">Failed to read the preview. Tap to retry</string>
+    <string name="image_generation_result_screens_cancel_generation">Cancel generation</string>
+
+    <!-- Failure card -->
+    <string name="image_generation_result_screens_failure_label">Failed</string>
+    <string name="image_generation_result_screens_generation_failed">Image generation failed</string>
+    <string name="image_generation_result_screens_retry">Retry</string>
+
+    <!-- Result image. %1$d is the image count in multi-image mode. -->
+    <!-- Alternative text when a thumbnail cannot be read. -->
+    <string name="image_generation_result_screens_thumbnail_unreadable">Cannot read this image. Tap to retry</string>
+    <string name="image_generation_result_screens_image_unreadable">This image file cannot be read right now</string>
+    <string name="image_generation_result_screens_edit">Edit</string>
+    <string name="image_generation_result_screens_share_image">Share image</string>
+    <string name="image_generation_result_screens_share_failed">Failed to share image</string>
+
+    <plurals name="image_generation_result_screens_image_count_p">
+        <item quantity="one">%1$d image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
+</resources>

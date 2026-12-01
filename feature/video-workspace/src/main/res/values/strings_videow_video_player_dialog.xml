@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video playback dialog (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by VideoPlayerDialog.kt: the dialog title, the close action, the
+  preparation / error bodies, the seek slider and progress line, the play-pause and retry actions
+  with their spoken names and states, and the duration / resolution / fps meta line.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime value (player error code, clock text, duration, resolution, fps) can
+  never be half-translated.
+
+  Not covered here: the clock and duration values themselves. They are produced by the pure,
+  non-composable formatVideoClock / formatVideoDuration / formatVideoResolution mappings in
+  VideoWorkspacePresentation.kt, which cannot read resources; that file is owned by another slice.
+-->
+<resources>
+
+    <!-- Dialog title. -->
+    <string name="video_player_dialog_title">播放视频</string>
+
+    <!-- Close action: the spoken name of the icon button. -->
+    <string name="video_player_dialog_close_a11y">关闭播放器</string>
+
+    <!-- Initial error when the published media reference is not a content URI. -->
+    <string name="video_player_dialog_error_invalid_reference">视频引用无效：播放需要 app 提供的 content URI</string>
+
+    <!-- Platform player failure: what/extra are the platform error codes. -->
+    <string name="video_player_dialog_error_player">视频无法播放（播放器错误 %1$d/%2$d）</string>
+
+    <!-- Spoken name of the error line; the error text is a runtime value. -->
+    <string name="video_player_dialog_error_a11y">播放错误：%1$s</string>
+
+    <!-- Preparing state line. -->
+    <string name="video_player_dialog_preparing">正在准备播放…</string>
+
+    <!-- Seek slider: the spoken name and the spoken position/duration pair. -->
+    <string name="video_player_dialog_progress_a11y">播放进度</string>
+    <string name="video_player_dialog_progress_a11y_value">播放进度 %1$s</string>
+
+    <!-- Play-pause control: spoken name per state, spoken state, then the visible label. -->
+    <string name="video_player_dialog_pause_a11y">暂停播放</string>
+    <string name="video_player_dialog_play_a11y">开始播放</string>
+    <string name="video_player_dialog_state_playing">正在播放</string>
+    <string name="video_player_dialog_state_paused">已暂停</string>
+    <string name="video_player_dialog_pause">暂停</string>
+    <string name="video_player_dialog_play">播放</string>
+
+    <!-- Retry action after a player failure: spoken name, spoken state, visible label. -->
+    <string name="video_player_dialog_retry">重试</string>
+    <string name="video_player_dialog_retry_a11y">重新准备视频播放</string>
+    <string name="video_player_dialog_retry_state">当前播放失败</string>
+
+    <!-- Media meta line: duration clock, resolution and frame rate are runtime values. -->
+    <string name="video_player_dialog_meta">时长 %1$s · %2$s · %3$d fps</string>
+
+</resources>

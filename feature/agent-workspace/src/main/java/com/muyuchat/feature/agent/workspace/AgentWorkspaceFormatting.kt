@@ -15,10 +15,42 @@ import java.util.Locale
 private const val MINUTE_MILLIS = 60_000L
 private const val HOUR_MILLIS = 3_600_000L
 private const val DAY_MILLIS = 86_400_000L
+
+/**
+ * 相对时间的可信上界：一年。
+ *
+ * 超过它就不是"多久以前"，而是**时间戳本身不可信**（历史行用单调钟写入过）。
+ * 此时 `relativeTimeOf` 返回 `unknown` bucket、`formatRelativeTime` 返回空串，
+ * 都不显示成"20690 天前"。
+ */
+internal const val MAX_PLAUSIBLE_AGE_MILLIS: Long = 365L * DAY_MILLIS
 private const val KIB = 1_024.0
+
+/**
+ * 相对时间的**结构化**版本：粒度 + 数值。
+ *
+ * 纯 Kotlin 层无法翻译（没有 `Context`），所以这里只给"几分钟前"这类事实，
+ * 词与单位交给渲染层。`formatRelativeTime` 保留为中文兜底。
+ */
+data class AgentRelativeTime(val bucket: String, val value: Long)
+
+internal fun relativeTimeOf(nowMillis: Long, thenMillis: Long): AgentRelativeTime {
+    val delta = nowMillis - thenMillis
+    // 历史脏时间戳（早期单调钟写入的行）会让 delta 变成几十年级别，
+    // 真机上"刚刚/几分钟前"那一行会变成「20690 天前」。超过可信上界就按"未知"处理。
+    if (delta > MAX_PLAUSIBLE_AGE_MILLIS) return AgentRelativeTime("unknown", 0L)
+    return when {
+        delta < MINUTE_MILLIS -> AgentRelativeTime("just_now", 0L)
+        delta < HOUR_MILLIS -> AgentRelativeTime("minutes", delta / MINUTE_MILLIS)
+        delta < DAY_MILLIS -> AgentRelativeTime("hours", delta / HOUR_MILLIS)
+        else -> AgentRelativeTime("days", delta / DAY_MILLIS)
+    }
+}
 
 internal fun formatRelativeTime(nowMillis: Long, thenMillis: Long): String {
     val delta = nowMillis - thenMillis
+    // 与 relativeTimeOf 同一口径：荒谬的"年龄"不显示成天数。
+    if (delta > MAX_PLAUSIBLE_AGE_MILLIS) return ""
     if (delta < MINUTE_MILLIS) return "刚刚"
     if (delta < HOUR_MILLIS) return "${delta / MINUTE_MILLIS} 分钟前"
     if (delta < DAY_MILLIS) return "${delta / HOUR_MILLIS} 小时前"
@@ -93,6 +125,23 @@ internal fun modelUnloadedPickerHint(modelDisplayName: String): String =
  * One-line explanation for an effective selection that cannot start. Pure, ordered by the concrete
  * blocking contract fact; never claims a model is runnable when only the row is visible.
  */
+/**
+ * 与 [modelSelectionReason] 同判据的稳定码。
+ *
+ * 判据顺序（协议 > 未加载 > 离线）留在这一处，避免 UI 与投影层各写一遍顺序而漂移。
+ */
+internal fun modelSelectionReasonCode(
+    protocolMode: AgentProtocolMode,
+    loadState: AgentModelLoadState,
+    availableOffline: Boolean,
+    networkEnabled: Boolean
+): String? = when {
+    protocolMode == AgentProtocolMode.NONE -> "protocol_unsupported"
+    loadState == AgentModelLoadState.UNLOADED -> "unloaded"
+    !networkEnabled && !availableOffline -> "offline"
+    else -> null
+}
+
 internal fun modelSelectionReason(
     protocolMode: AgentProtocolMode,
     loadState: AgentModelLoadState,
@@ -103,6 +152,50 @@ internal fun modelSelectionReason(
     loadState == AgentModelLoadState.UNLOADED -> MODEL_UNLOADED_SELECTION_REASON
     !networkEnabled && !availableOffline -> MODEL_OFFLINE_SELECTION_REASON
     else -> null
+}
+
+/**
+ * 工作区状态的**稳定 token**，与 [statusLabel] 一一对应。
+ *
+ * 投影层没有 `Context`，所以只能用 token 把"要显示哪一个状态"传给 UI；翻译在渲染层
+ * （`values/values-en` 的 `agent_workspace_status_*`）。[statusLabel] 保留中文兜底，
+ * 让尚未迁移的调用方行为不变。
+ */
+internal fun statusToken(status: AgentWorkspaceStatus): String = when (status) {
+    AgentWorkspaceStatus.EMPTY -> "empty"
+    AgentWorkspaceStatus.LOADING -> "loading"
+    AgentWorkspaceStatus.IDLE -> "idle"
+    AgentWorkspaceStatus.QUEUED -> "queued"
+    AgentWorkspaceStatus.GENERATING -> "generating"
+    AgentWorkspaceStatus.WAITING_RESOURCE -> "waiting_resource"
+    AgentWorkspaceStatus.WAITING_APPROVAL -> "waiting_approval"
+    AgentWorkspaceStatus.WAITING_USER -> "waiting_user"
+    AgentWorkspaceStatus.PAUSING -> "pausing"
+    AgentWorkspaceStatus.STOPPING -> "stopping"
+    AgentWorkspaceStatus.PAUSED -> "paused"
+    AgentWorkspaceStatus.DENIED -> "denied"
+    AgentWorkspaceStatus.BUDGET_LIMIT -> "budget_limit"
+    AgentWorkspaceStatus.PROTOCOL_UNSUPPORTED -> "protocol_unsupported"
+    AgentWorkspaceStatus.MODEL_UNLOADED -> "model_unloaded"
+    AgentWorkspaceStatus.NO_MODEL -> "no_model"
+    AgentWorkspaceStatus.MCP_OFFLINE -> "mcp_offline"
+    AgentWorkspaceStatus.SKILL_MISSING_TOOL -> "skill_missing_tool"
+    AgentWorkspaceStatus.RESTORED -> "restored"
+    AgentWorkspaceStatus.NEEDS_REVIEW -> "needs_review"
+    AgentWorkspaceStatus.CANCELLED -> "cancelled"
+    AgentWorkspaceStatus.FAILED -> "failed"
+    AgentWorkspaceStatus.SUCCEEDED -> "succeeded"
+    AgentWorkspaceStatus.PACKAGE_EXPORTING -> "package_exporting"
+    AgentWorkspaceStatus.PACKAGE_IMPORTING -> "package_importing"
+    AgentWorkspaceStatus.PACKAGE_DELETING -> "package_deleting"
+    AgentWorkspaceStatus.PACKAGE_FAILED -> "package_failed"
+}
+
+/// 重试建议的稳定 token，与 [retryabilityLabel] 一一对应。
+internal fun retryabilityToken(retryability: AgentRetryability): String = when (retryability) {
+    AgentRetryability.NEVER -> "never"
+    AgentRetryability.AFTER_USER_ACTION -> "after_user_action"
+    AgentRetryability.SAFE_RETRY -> "safe"
 }
 
 internal fun statusLabel(status: AgentWorkspaceStatus): String = when (status) {
@@ -175,8 +268,18 @@ internal fun retryabilityLabel(retryability: AgentRetryability): String = when (
 }
 
 /** Truncation helper shared by approval arguments and event details. */
-internal fun boundedText(text: String?, maxChars: Int): String? {
+/**
+ * 按字符上限截断文本；超限时追加 [truncationNote]。
+ *
+ * 为什么截断提示是**参数**而不是写死在这里：这句话会显示给用户，必须跟随界面语言；
+ * 这个函数本身是纯函数（无 `Context`），翻译只能由调用方在做完渲染决策后传入。
+ */
+internal fun boundedText(
+    text: String?,
+    maxChars: Int,
+    truncationNote: String = "\n…（内容已截断）"
+): String? {
     val value = text?.trim().orEmpty()
     if (value.isEmpty()) return null
-    return if (value.length <= maxChars) value else value.take(maxChars).trimEnd() + "\n…（内容已截断）"
+    return if (value.length <= maxChars) value else value.take(maxChars).trimEnd() + truncationNote
 }

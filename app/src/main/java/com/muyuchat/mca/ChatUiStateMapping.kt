@@ -71,13 +71,11 @@ import com.muyuchat.feature.chat.AssistantEditorDraft
 import com.muyuchat.feature.chat.AssistantMemoryUiItem
 import com.muyuchat.feature.chat.AssistantUiItem
 import com.muyuchat.feature.chat.ChatBackendFamily
-import com.muyuchat.feature.chat.ChatBackgroundScaleMode as UiChatBackgroundScaleMode
-import com.muyuchat.feature.chat.ChatBackgroundScope
-import com.muyuchat.feature.chat.ChatBackgroundState
 import com.muyuchat.feature.chat.ChatHistoryItem
 import com.muyuchat.feature.chat.ChatModelChoice
 import com.muyuchat.feature.chat.ChatScreen
 import com.muyuchat.feature.chat.ChatUiState
+import com.muyuchat.feature.chat.ChatWebSearchTriggerMode
 import com.muyuchat.feature.chat.ConsumeImeBackHandler
 import com.muyuchat.feature.chat.ContextSummaryModelOption
 import com.muyuchat.feature.chat.ContextSummaryUiItem
@@ -176,6 +174,43 @@ import kotlinx.coroutines.withContext
  *
  * 行为等值：逐字段来源未改；仅去掉 `viewModel.` 前缀（改为参数调用）并把上述派生内联。
  */
+/**
+ * [buildChatUiState] 需要的本地化文案。
+ *
+ * 这个映射函数是非 @Composable 的纯函数（见文件头说明），取不到 `stringResource`，
+ * 所以文案由调用方在 composable 层解析好再传进来。这样英文界面下显示的是英文，
+ * 而不是把中文硬编码留在映射层。
+ */
+internal data class ChatUiStateCopy(
+    val localImageBadge: String,
+    val cloudImageBadge: String,
+    val searchProtocolCheckSource: String,
+    val searchDirectReadPrefix: String,
+)
+
+internal fun resolveOnboardingGuideModelStep(
+    startupModel: MainViewModel?,
+    onDownloadRecommended: (com.muyuchat.core.download.ModelScopeRecommendedModel) -> Unit
+): @Composable () -> Pair<com.muyuchat.mca.onboarding.OnboardingModelStep, () -> Unit> = {
+    val guideState = if (startupModel != null) {
+        startupModel.uiState.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val guideRecommended = guideState?.recommendedRemoteModels?.firstOrNull()
+    val step = com.muyuchat.mca.onboarding.onboardingModelStep(
+        modelLabel = guideRecommended?.title,
+        downloadedBytes = guideState?.downloadedBytes ?: 0L,
+        totalBytes = guideState?.downloadTotalBytes ?: 0L,
+        running = guideState?.downloadStatus == com.muyuchat.core.download.DownloadStatus.RUNNING ||
+            guideState?.downloadStatus == com.muyuchat.core.download.DownloadStatus.QUEUED,
+        failed = guideState?.downloadStatus == com.muyuchat.core.download.DownloadStatus.FAILED,
+        failureReason = guideState?.downloadIntegrityMessage ?: guideState?.downloadExecutionMessage,
+        blockReason = guideRecommended?.let(::recommendedDownloadBlockReason)
+    )
+    step to { guideRecommended?.let(onDownloadRecommended) }
+}
+
 internal fun buildChatUiState(
     state: MainUiState,
     sessionPresentations: Map<String, AssistantSessionPresentation>,
@@ -190,15 +225,25 @@ internal fun buildChatUiState(
      * 以便断言"未变输入复用同一实例、每个依赖字段变化都失效"。缓存只复用纯映射结果，
      * 不改变任何字段来源。
      */
-    projectionCache: ChatUiProjectionCache = sharedChatUiProjectionCache
+    projectionCache: ChatUiProjectionCache = sharedChatUiProjectionCache,
+    /**
+     * 已解析好的本地化文案。默认值保持「无文案」的空串，只有测试/预览会用到；
+     * 生产调用点必须传入 `stringResource` 解析后的值。
+     */
+    copy: ChatUiStateCopy = ChatUiStateCopy("", "", "", "")
 ): ChatUiState {
     val chatVisionCapability = state.chatVisionCapability()
-    val generationHistoryInputUris = retainedGenerationImageContentReferences(
-        historyReferences = imageGenerationHistoryById.values
-        .filterNotNull()
-            .flatMapTo(mutableSetOf()) { history -> history.requiredContentInputReferences() },
-        jobInputDrafts = state.imageJobs.mapNotNull { job -> job.spec?.inputDraft }
-    )
+    val generationHistoryInputUris = projectionCache.generationHistoryInputUris(
+        imageGenerationHistoryById = imageGenerationHistoryById,
+        imageJobs = state.imageJobs
+    ) {
+        retainedGenerationImageContentReferences(
+            historyReferences = imageGenerationHistoryById.values
+                .filterNotNull()
+                .flatMapTo(mutableSetOf()) { history -> history.requiredContentInputReferences() },
+            jobInputDrafts = state.imageJobs.mapNotNull { job -> job.spec?.inputDraft }
+        )
+    }
     val activeChatSession = state.chatSessions.firstOrNull { it.id == state.activeChatSessionId }
     val contextSummaryProjection = projectionCache.contextSummary(state, activeChatSession) {
         ChatContextSummaryProjection(
@@ -219,104 +264,110 @@ internal fun buildChatUiState(
                         state.localChatReadinessLabel()
                     },
                     messages = state.messages,
-                    history = buildChatHistoryItems(state, sessionPresentations, timestampLocale),
+                    history = projectionCache.history(state, sessionPresentations, timestampLocale) {
+                        buildChatHistoryItems(state, sessionPresentations, timestampLocale)
+                    },
                     localModels = projectionCache.localModels(state, generationParamsForChatModel) { modelParams ->
                         buildLocalChatModelChoices(state) { modelId ->
                             modelParams[modelId] ?: generationParamsForChatModel(modelId)
                         }
                     },
-                    imageModels = buildList {
-                        addAll(
-                            state.localImageModels
-                                .sortedByDescending { if (it.id == state.selectedLocalImageModelId) 1 else 0 }
-                                .mapNotNull { model ->
-                                    val prepared = preparedImageUi[model.path] ?: return@mapNotNull null
-                                    val imageCapabilities = prepared.capabilities ?: return@mapNotNull null
-                                    val readiness = prepared.readiness
-                                    val readinessLabel = prepared.label
-                                    val imageDefaults = imageCapabilities.executionDefaults
-                                    ChatModelChoice(
-                                        id = MainViewModel.LOCAL_IMAGE_MODEL_CHOICE_PREFIX + model.id,
-                                        displayName = model.displayName,
-                                        quant = if (readiness == null) "本地生图" else readinessLabel,
-                                        sizeBytes = model.sizeBytes,
-                                        loaded = state.selectedImageBackend == ImageBackend.LOCAL && model.id == state.selectedLocalImageModelId,
-                                        subtitle = if (readiness == null) {
-                                            "${model.family.label} · ${model.runtime.label}"
-                                        } else {
-                                            "${model.family.label} · $readinessLabel"
-                                        },
-                                        cloud = false,
-                                        supportedImageTaskModes = imageCapabilities.supportedTaskModes,
-                                        supportsImageNegativePrompt = imageCapabilities.supportsNegativePrompt,
-                                        supportsImageClipSkip = imageCapabilities.supportsClipSkip,
-                                        supportsImageVaeTiling = imageCapabilities.supportsVaeTiling,
-                                        supportsImageTextualInversion = imageCapabilities.supportsTextualInversion,
-                                        supportedImageTextualInversionFormats =
-                                            imageCapabilities.supportedTextualInversionFormats,
-                                        supportsImageUltraFix = imageCapabilities.supportsUltraFix,
-                                        supportsImageLora = imageCapabilities.supportsLora,
-                                        isQwenImage21Gguf = imageCapabilities.isQwenImage21Gguf,
-                                        supportsImageLivePreview = imageCapabilities.supportsLivePreview,
-                                        imagePreviewMode = imageCapabilities.previewMode,
-                                        imageDefaultPreviewInterval = imageCapabilities.defaultPreviewInterval,
-                                        maxImageBatchCount = imageCapabilities.maxBatchCount,
-                                        imageDefaultWidth = imageDefaults.width,
-                                        imageDefaultHeight = imageDefaults.height,
-                                        imageDefaultSteps = imageDefaults.steps,
-                                        imageMinSteps = imageDefaults.minSteps,
-                                        imageMaxSteps = imageDefaults.maxSteps,
-                                        imageDefaultCfgScale = imageDefaults.cfgScale,
-                                        imageMinCfgScale = imageDefaults.minCfgScale,
-                                        imageMaxCfgScale = imageDefaults.maxCfgScale,
-                                        imageDefaultSeed = imageDefaults.seed,
-                                        imageDefaultSampler = imageDefaults.sampler,
-                                        imageMinWidth = imageDefaults.minWidth,
-                                        imageMaxWidth = imageDefaults.maxWidth,
-                                        imageMinHeight = imageDefaults.minHeight,
-                                        imageMaxHeight = imageDefaults.maxHeight,
-                                        imageWidthMultiple = imageDefaults.widthMultiple,
-                                        imageHeightMultiple = imageDefaults.heightMultiple,
-                                        imageUltraFixMinWidth = imageDefaults.ultraFixMinWidth,
-                                        imageUltraFixMaxWidth = imageDefaults.ultraFixMaxWidth,
-                                        imageUltraFixMinHeight = imageDefaults.ultraFixMinHeight,
-                                        imageUltraFixMaxHeight = imageDefaults.ultraFixMaxHeight,
-                                        imageUltraFixWidthMultiple = imageDefaults.ultraFixWidthMultiple,
-                                        imageUltraFixHeightMultiple = imageDefaults.ultraFixHeightMultiple,
-                                        // A fixed graph tile only means something when this same
-                                        // model advertises UltraFix support.  `ChatModelChoice`
-                                        // enforces that as a hard contract and it is built during
-                                        // Compose recomposition, so never hand it a self-contradictory
-                                        // pair -- that aborted the whole UI instead of one row.
-                                        imageUltraFixRequiredTileSize =
-                                            if (imageCapabilities.supportsUltraFix) {
-                                                imageDefaults.ultraFixRequiredTileSize
+                    imageModels = projectionCache.imageModels(state, preparedImageUi, copy) {
+                        buildList {
+                            addAll(
+                                state.localImageModels
+                                    .sortedByDescending { if (it.id == state.selectedLocalImageModelId) 1 else 0 }
+                                    .mapNotNull { model ->
+                                        val prepared = preparedImageUi[model.path] ?: return@mapNotNull null
+                                        val imageCapabilities = prepared.capabilities ?: return@mapNotNull null
+                                        val readiness = prepared.readiness
+                                        val readinessLabel = prepared.label
+                                        val imageDefaults = imageCapabilities.executionDefaults
+                                        ChatModelChoice(
+                                            id = MainViewModel.LOCAL_IMAGE_MODEL_CHOICE_PREFIX + model.id,
+                                            displayName = model.displayName,
+                                            quant = if (readiness == null) copy.localImageBadge else readinessLabel,
+                                            sizeBytes = model.sizeBytes,
+                                            loaded = state.selectedImageBackend == ImageBackend.LOCAL && model.id == state.selectedLocalImageModelId,
+                                            subtitle = if (readiness == null) {
+                                                "${model.family.label} · ${model.runtime.label}"
                                             } else {
-                                                0
+                                                "${model.family.label} · $readinessLabel"
                                             },
-                                        imageSupportedSamplers = imageDefaults.supportedSamplers,
-                                        imageImg2ImgSupportedSamplers =
-                                            imageDefaults.img2ImgSupportedSamplers
-                                    )
-                                }
-                        )
-                        addAll(
-                            state.cloudModels
-                                .filter { it.kind == CloudModelKind.IMAGE && it.configured }
-                                .sortedByDescending { it.updatedAt }
-                                .map { model ->
-                                    ChatModelChoice(
-                                        id = MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + model.id,
-                                        displayName = model.displayName.ifBlank { model.modelName },
-                                        quant = "云端生图",
-                                        loaded = state.selectedImageBackend == ImageBackend.CLOUD && model.id == state.selectedCloudImageModelId,
-                                        subtitle = model.protocolLabel,
-                                        cloud = true
-                                    )
-                            }
-                        )
+                                            cloud = false,
+                                            supportedImageTaskModes = imageCapabilities.supportedTaskModes,
+                                            supportsImageNegativePrompt = imageCapabilities.supportsNegativePrompt,
+                                            supportsImageClipSkip = imageCapabilities.supportsClipSkip,
+                                            supportsImageVaeTiling = imageCapabilities.supportsVaeTiling,
+                                            supportsImageTextualInversion = imageCapabilities.supportsTextualInversion,
+                                            supportedImageTextualInversionFormats =
+                                                imageCapabilities.supportedTextualInversionFormats,
+                                            supportsImageUltraFix = imageCapabilities.supportsUltraFix,
+                                            supportsImageLora = imageCapabilities.supportsLora,
+                                            isQwenImage21Gguf = imageCapabilities.isQwenImage21Gguf,
+                                            supportsImageLivePreview = imageCapabilities.supportsLivePreview,
+                                            imagePreviewMode = imageCapabilities.previewMode,
+                                            imageDefaultPreviewInterval = imageCapabilities.defaultPreviewInterval,
+                                            maxImageBatchCount = imageCapabilities.maxBatchCount,
+                                            imageDefaultWidth = imageDefaults.width,
+                                            imageDefaultHeight = imageDefaults.height,
+                                            imageDefaultSteps = imageDefaults.steps,
+                                            imageMinSteps = imageDefaults.minSteps,
+                                            imageMaxSteps = imageDefaults.maxSteps,
+                                            imageDefaultCfgScale = imageDefaults.cfgScale,
+                                            imageMinCfgScale = imageDefaults.minCfgScale,
+                                            imageMaxCfgScale = imageDefaults.maxCfgScale,
+                                            imageDefaultSeed = imageDefaults.seed,
+                                            imageDefaultSampler = imageDefaults.sampler,
+                                            imageMinWidth = imageDefaults.minWidth,
+                                            imageMaxWidth = imageDefaults.maxWidth,
+                                            imageMinHeight = imageDefaults.minHeight,
+                                            imageMaxHeight = imageDefaults.maxHeight,
+                                            imageWidthMultiple = imageDefaults.widthMultiple,
+                                            imageHeightMultiple = imageDefaults.heightMultiple,
+                                            imageUltraFixMinWidth = imageDefaults.ultraFixMinWidth,
+                                            imageUltraFixMaxWidth = imageDefaults.ultraFixMaxWidth,
+                                            imageUltraFixMinHeight = imageDefaults.ultraFixMinHeight,
+                                            imageUltraFixMaxHeight = imageDefaults.ultraFixMaxHeight,
+                                            imageUltraFixWidthMultiple = imageDefaults.ultraFixWidthMultiple,
+                                            imageUltraFixHeightMultiple = imageDefaults.ultraFixHeightMultiple,
+                                            // A fixed graph tile only means something when this same
+                                            // model advertises UltraFix support.  `ChatModelChoice`
+                                            // enforces that as a hard contract and it is built during
+                                            // Compose recomposition, so never hand it a self-contradictory
+                                            // pair -- that aborted the whole UI instead of one row.
+                                            imageUltraFixRequiredTileSize =
+                                                if (imageCapabilities.supportsUltraFix) {
+                                                    imageDefaults.ultraFixRequiredTileSize
+                                                } else {
+                                                    0
+                                                },
+                                            imageSupportedSamplers = imageDefaults.supportedSamplers,
+                                            imageImg2ImgSupportedSamplers =
+                                                imageDefaults.img2ImgSupportedSamplers
+                                        )
+                                    }
+                            )
+                            addAll(
+                                state.cloudModels
+                                    .filter { it.kind == CloudModelKind.IMAGE && it.configured }
+                                    .sortedByDescending { it.updatedAt }
+                                    .map { model ->
+                                        ChatModelChoice(
+                                            id = MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + model.id,
+                                            displayName = model.displayName.ifBlank { model.modelName },
+                                            quant = copy.cloudImageBadge,
+                                            loaded = state.selectedImageBackend == ImageBackend.CLOUD && model.id == state.selectedCloudImageModelId,
+                                            subtitle = model.protocolLabel,
+                                            cloud = true
+                                        )
+                                    }
+                            )
+                        }
                     },
-                    existingImageModelIds = existingImageModelIdsFor(state),
+                    existingImageModelIds = projectionCache.existingImageModelIds(state) {
+                        existingImageModelIdsFor(state)
+                    },
                     // B45/S2: selector rows are gated on preparedImageUi; until every local row is
                     // prepared, an empty dropdown must read as loading, never as "暂无本地生图模型".
                     imageModelsLoading = state.localImageModels.any { model -> preparedImageUi[model.path] == null },
@@ -324,6 +375,10 @@ internal fun buildChatUiState(
                     worldBooks = projectionCache.worldBooks(state) { buildWorldBookUiItems(state) },
                     knowledgeBases = projectionCache.knowledgeBases(state) { buildKnowledgeBaseUiItems(state) },
                     statusMessage = state.statusMessage,
+                    // 稳定信号：角色卡导入页按 outcome 分支，不解析 statusMessage 里的本地化文案。
+                    assistantImportStatus = state.assistantImportStatus,
+                    // 稳定信号：上下文库状态行的显示/配色只看 outcome，不匹配文案关键词。
+                    contextLibraryStatus = state.contextLibraryStatus,
                     selectedAssistantId = state.selectedAssistantId,
                     generationHistoryInputUris = generationHistoryInputUris,
                     images = projectionCache.images(state, imageGenerationHistoryById, timestampLocale) {
@@ -333,12 +388,16 @@ internal fun buildChatUiState(
                     imageLoras = projectionCache.imageLoras(state) { buildImageLoraUiItems(state) },
                     imageLoraImporting = state.localImageLoraImporting,
                     imageLoraMessage = state.localImageLoraMessage,
+                    // 稳定信号：面板只按 kind 决定错误色，不再对句子做 contains「失败/无效」。
+                    imageLoraMessageKind = state.localImageLoraMessageKind,
                     imageTextualInversions = projectionCache.textualInversions(state) {
                         buildImageTextualInversionUiItems(state)
                     },
                     imageTextualInversionImporting = state.localImageTextualInversionLoading ||
                         state.localImageTextualInversionImporting,
                     imageTextualInversionMessage = state.localImageTextualInversionMessage,
+                    // 稳定信号：同上，错误色由生产端写入的 kind 决定。
+                    imageTextualInversionMessageKind = state.localImageTextualInversionMessageKind,
                     imageUpscalers = projectionCache.upscalers(state) { buildImageUpscalerUiItems(state) },
                     selectedImageUpscalerId = state.selectedLocalImageUpscalerId,
                     imageUpscalerImporting = state.localImageUpscalerImporting,
@@ -430,15 +489,23 @@ internal fun buildChatUiState(
                     agentModeEnabled = state.agentModeEnabled,
                     webSearchResearchModeLabel = (state.webSearchResearchModeOverride ?: state.webSearchConfig.researchMode).label,
                     webSearchResearchOverridden = state.webSearchResearchModeOverride != null,
+                    // 稳定信号：分支判据不再读 provider 显示名（本地化文案），
+                    // 见 ChatComposerActionMenuViews 的「协议自检 / 智能 / 始终」分支。
+                    webSearchIsPublicCheckSource = state.webSearchConfig.isPublicCheckSource,
+                    webSearchTriggerMode = when (state.webSearchConfig.triggerMode) {
+                        WebSearchTriggerMode.MANUAL -> ChatWebSearchTriggerMode.MANUAL
+                        WebSearchTriggerMode.SMART -> ChatWebSearchTriggerMode.SMART
+                        WebSearchTriggerMode.ALWAYS -> ChatWebSearchTriggerMode.ALWAYS
+                    },
                     webSearchProviderLabel = buildString {
                         if (state.webSearchConfig.realSearchConfigured) {
                             append(state.webSearchConfig.realSearchProviderLabel.ifBlank { state.webSearchConfig.providerLabel })
                             append(" · ")
                             append(state.webSearchConfig.triggerMode.label)
                         } else if (state.webSearchConfig.isPublicCheckSource) {
-                            append("协议自检源 · 网页直读")
+                            append(copy.searchProtocolCheckSource)
                         } else if (state.webSearchConfig.enabled) {
-                            append("网页直读 · ")
+                            append(copy.searchDirectReadPrefix)
                             append(state.webSearchConfig.triggerMode.label)
                         } else {
                             append(state.webSearchConfig.providerLabel)

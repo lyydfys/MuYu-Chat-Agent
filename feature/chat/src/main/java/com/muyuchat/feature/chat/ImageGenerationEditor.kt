@@ -6,8 +6,10 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaIconButton
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -41,6 +43,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -76,6 +80,10 @@ internal fun GenerationImageEditorScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // 载入失败的回退文案在 LaunchedEffect 的协程里用，载入中的描述在 Modifier.semantics { } 里用，
+    // 两处都不是 composable 作用域，所以在 composable 顶层先取好。
+    val openImageFailureFallback = stringResource(R.string.image_generation_editor_open_image_failed)
+    val loadingEditorDescription = stringResource(R.string.image_generation_editor_loading_description)
     var decoded by remember(request) { mutableStateOf<DecodedGenerationImage?>(null) }
     var loadError by remember(request) { mutableStateOf<String?>(null) }
     LaunchedEffect(request) {
@@ -100,7 +108,7 @@ internal fun GenerationImageEditorScreen(
             throw cancelled
         } catch (error: Exception) {
             candidate?.bitmap?.takeUnless(Bitmap::isRecycled)?.recycle()
-            loadError = error.userFacingEditingMessage("无法打开图片。")
+            loadError = error.userFacingEditingMessage(context, openImageFailureFallback)
         }
     }
     DisposableEffect(decoded) {
@@ -116,7 +124,7 @@ internal fun GenerationImageEditorScreen(
             )
             decoded == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(modifier = Modifier.semantics {
-                    contentDescription = "正在载入图片编辑器"
+                    contentDescription = loadingEditorDescription
                 })
             }
             request is GenerationImageEditorRequest.Crop -> CropEditor(
@@ -185,6 +193,37 @@ private fun CropEditor(
         crop, bitmap.width, bitmap.height, targetWidth, targetHeight, scaleFactor = 1.1
     )
 
+    // 下面这批文案分别落在 ImageEditorScaffold 的参数、按钮回调、Modifier.semantics { } 与保存
+    // 协程的 catch 里，都不是 composable 作用域，所以在 composable 顶层用 stringResource 取好，
+    // 后面只引用变量。
+    val cropTitle = stringResource(R.string.image_generation_editor_crop_title)
+    val cropSubtitle = stringResource(
+        R.string.image_generation_editor_crop_subtitle,
+        targetWidth,
+        targetHeight,
+        boundedImageSummaryText(boundedImageSummary(sourceWidth, sourceHeight, bitmap, sampleSize))
+    )
+    val cropConfirmLabel = stringResource(R.string.image_generation_editor_crop_confirm)
+    val cropSaveFailedFallback = stringResource(R.string.image_generation_editor_crop_save_failed)
+    val cropSizeLabel = stringResource(R.string.image_generation_editor_crop_size_label)
+    val resetLabel = stringResource(R.string.image_generation_editor_reset)
+    val cropShrinkDescription = stringResource(R.string.image_generation_editor_crop_shrink_description)
+    val cropGrowDescription = stringResource(R.string.image_generation_editor_crop_grow_description)
+    val cropMoveLabel = stringResource(R.string.image_generation_editor_move_label)
+    val cropMoveLeftDescription = stringResource(R.string.image_generation_editor_move_left_description)
+    val cropMoveUpDescription = stringResource(R.string.image_generation_editor_move_up_description)
+    val cropMoveDownDescription = stringResource(R.string.image_generation_editor_move_down_description)
+    val cropMoveRightDescription = stringResource(R.string.image_generation_editor_move_right_description)
+    val cropTooSmallMessage = stringResource(R.string.image_generation_editor_crop_too_small)
+    val cropCanvasDescription = stringResource(R.string.image_generation_editor_crop_canvas_description)
+    val cropCanvasStateDescription = stringResource(
+        if (dirty) {
+            R.string.image_generation_editor_crop_canvas_state_adjusted
+        } else {
+            R.string.image_generation_editor_crop_canvas_state_default
+        }
+    )
+
     fun moveCrop(horizontalDirection: Int, verticalDirection: Int) {
         crop = translatedFixedAspectNormalizedCrop(
             crop = crop,
@@ -204,12 +243,11 @@ private fun CropEditor(
     BackHandler(enabled = !WindowInsets.isImeVisible, onBack = ::requestBack)
 
     ImageEditorScaffold(
-        title = "裁剪图片",
-        subtitle = "固定 ${targetWidth}:${targetHeight} 构图 · " +
-            boundedImageSubtitle(sourceWidth, sourceHeight, bitmap, sampleSize),
+        title = cropTitle,
+        subtitle = cropSubtitle,
         saving = saving,
         confirmEnabled = validCrop && !saving,
-        confirmLabel = "使用裁剪",
+        confirmLabel = cropConfirmLabel,
         onBack = ::requestBack,
         onConfirm = {
             saving = true
@@ -233,7 +271,7 @@ private fun CropEditor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (saveError: Exception) {
-                    error = saveError.userFacingEditingMessage("无法保存裁剪图片。")
+                    error = saveError.userFacingEditingMessage(context, cropSaveFailedFallback)
                     saving = false
                 }
             }
@@ -244,7 +282,7 @@ private fun CropEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "裁剪框大小",
+                    cropSizeLabel,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -253,9 +291,9 @@ private fun CropEditor(
                     onClick = { crop = defaultCrop },
                     enabled = dirty && !saving,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("重置") }
+                ) { Text(resetLabel) }
                 McaIconButton(
-                    contentDescription = "缩小裁剪框，放大保留内容",
+                    contentDescription = cropShrinkDescription,
                     onClick = { crop = smallerCrop },
                     enabled = smallerCrop != crop && !saving,
                     modifier = Modifier.size(48.dp),
@@ -264,7 +302,7 @@ private fun CropEditor(
                     Icon(McaIcons.ZoomIn, contentDescription = null)
                 }
                 McaIconButton(
-                    contentDescription = "放大裁剪框，缩小保留内容",
+                    contentDescription = cropGrowDescription,
                     onClick = { crop = largerCrop },
                     enabled = largerCrop != crop && !saving,
                     modifier = Modifier.size(48.dp),
@@ -278,13 +316,13 @@ private fun CropEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "移动裁剪框",
+                    cropMoveLabel,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 McaIconButton(
-                    contentDescription = "向左移动裁剪框",
+                    contentDescription = cropMoveLeftDescription,
                     onClick = { moveCrop(-1, 0) },
                     enabled = !saving,
                     modifier = Modifier.size(48.dp),
@@ -293,21 +331,21 @@ private fun CropEditor(
                     Icon(McaIcons.Previous, contentDescription = null)
                 }
                 McaIconButton(
-                    contentDescription = "向上移动裁剪框",
+                    contentDescription = cropMoveUpDescription,
                     onClick = { moveCrop(0, -1) },
                     enabled = !saving,
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
                 ) { Icon(McaIcons.KeyboardArrowUp, contentDescription = null) }
                 McaIconButton(
-                    contentDescription = "向下移动裁剪框",
+                    contentDescription = cropMoveDownDescription,
                     onClick = { moveCrop(0, 1) },
                     enabled = !saving,
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
                 ) { Icon(McaIcons.KeyboardArrowDown, contentDescription = null) }
                 McaIconButton(
-                    contentDescription = "向右移动裁剪框",
+                    contentDescription = cropMoveRightDescription,
                     onClick = { moveCrop(1, 0) },
                     enabled = !saving,
                     modifier = Modifier.size(48.dp),
@@ -317,7 +355,7 @@ private fun CropEditor(
                 }
             }
         },
-        error = error ?: if (!validCrop) "裁剪区域短边至少需要 32 像素。" else null
+        error = error ?: if (!validCrop) cropTooSmallMessage else null
     ) {
         Box(
             modifier = Modifier
@@ -325,8 +363,8 @@ private fun CropEditor(
                 .background(Color.Black)
                 .onSizeChanged { canvasSize = it }
                 .semantics {
-                    contentDescription = "裁剪画布。拖动手指选择要保留的图片区域。"
-                    stateDescription = if (dirty) "已调整固定比例裁剪区域" else "当前为默认固定比例裁剪区域"
+                    contentDescription = cropCanvasDescription
+                    stateDescription = cropCanvasStateDescription
                 }
                 .pointerInput(bitmap, canvasSize, saving) {
                     if (saving || canvasSize == IntSize.Zero) return@pointerInput
@@ -379,21 +417,96 @@ private fun CropEditor(
     }
 }
 
-internal fun boundedImageSubtitle(
+/**
+ * 编辑画布尺寸摘要的稳定信号：只回答「解码时有没有被安全缩放」和四个尺寸数字。
+ *
+ * 旧实现（boundedImageSubtitle）在一个非 @Composable 纯函数里拼中文句子，取不到
+ * stringResource，于是英文界面也照旧显示中文。现在纯函数只产出这个分类，文案由
+ * [boundedImageSummaryText] 在 Compose 层按 [BoundedImageSummaryKind] 渲染。
+ */
+internal enum class BoundedImageSummaryKind {
+    /** 解码按 inSampleSize 缩小过：界面要说明用户看到的是缩略尺寸。 */
+    SCALED,
+
+    /** 解码尺寸就是编辑尺寸：只显示宽×高。 */
+    EXACT,
+}
+
+/** [BoundedImageSummaryKind] 的载荷：分类 + 源尺寸 + 编辑尺寸。 */
+internal data class BoundedImageSummary(
+    val kind: BoundedImageSummaryKind,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val editWidth: Int,
+    val editHeight: Int,
+)
+
+/** 纯函数：只按 sampleSize 分类并搬运数字，不产生任何本地化文案。 */
+internal fun boundedImageSummary(
     sourceWidth: Int,
     sourceHeight: Int,
     bitmap: Bitmap,
     sampleSize: Int
-): String = if (sampleSize > 1) {
-    "${sourceWidth}×${sourceHeight} 已安全缩放为 ${bitmap.width}×${bitmap.height} 编辑"
-} else {
-    "${bitmap.width}×${bitmap.height}"
+): BoundedImageSummary = BoundedImageSummary(
+    kind = if (sampleSize > 1) {
+        BoundedImageSummaryKind.SCALED
+    } else {
+        BoundedImageSummaryKind.EXACT
+    },
+    sourceWidth = sourceWidth,
+    sourceHeight = sourceHeight,
+    editWidth = bitmap.width,
+    editHeight = bitmap.height
+)
+
+/**
+ * 把尺寸摘要渲染成文案：带词的句子走资源，宽×高这种纯数字拼接保持语言无关
+ * （与本模块其它地方 `"$zoomPercent%"` 的写法一致）。
+ */
+@Composable
+internal fun boundedImageSummaryText(summary: BoundedImageSummary): String =
+    when (summary.kind) {
+        BoundedImageSummaryKind.SCALED -> stringResource(
+            R.string.image_generation_editor_bounded_dimensions,
+            summary.sourceWidth,
+            summary.sourceHeight,
+            summary.editWidth,
+            summary.editHeight
+        )
+        BoundedImageSummaryKind.EXACT -> "${summary.editWidth}×${summary.editHeight}"
+    }
+
+/**
+ * [ImageEditingFailure] 到界面文案资源的唯一映射。
+ *
+ * 枚举是生产端（ImageGenerationBitmapEditing.kt）发出的机器可读信号；这里只做枚举 → 文案，
+ * 不读异常消息的措辞。新增分类时本 `when` 是穷尽的，漏一条编译不过。
+ */
+@StringRes
+internal fun ImageEditingFailure.messageRes(): Int = when (this) {
+    ImageEditingFailure.SOURCE_UNREADABLE ->
+        R.string.image_generation_editor_failure_source_unreadable
+    ImageEditingFailure.SOURCE_TOO_LARGE ->
+        R.string.image_generation_editor_failure_source_too_large
+    ImageEditingFailure.SOURCE_DIMENSIONS_UNSUPPORTED ->
+        R.string.image_generation_editor_failure_dimensions_unsupported
+    ImageEditingFailure.CROP_TOO_SMALL -> R.string.image_generation_editor_crop_too_small
+    ImageEditingFailure.MASK_INVALID -> R.string.image_generation_editor_failure_mask_invalid
+    ImageEditingFailure.OUTPUT_SAVE_FAILED ->
+        R.string.image_generation_editor_failure_output_save_failed
 }
 
-internal fun Exception.userFacingEditingMessage(fallback: String): String =
-    message
-        ?.takeIf(String::isNotBlank)
-        ?.takeIf { raw -> raw.any { character -> character in '\u4E00'..'\u9FFF' } }
-        ?.takeIf { raw -> '/' !in raw && '\\' !in raw }
-        ?.take(160)
-        ?: fallback
+/**
+ * 把编辑失败渲染成文案。
+ *
+ * 判据是异常类型 + [ImageEditingFailure] 枚举，不再看消息用哪种语言写。旧实现用「异常消息里
+ * 有没有汉字」判断能否直接上屏：那是语言判据，英文界面下恒为 false，任何具体原因都会一律退化成
+ * fallback，而且英文技术细节（可能带路径）反而有机会被当成文案贴出去。
+ *
+ * 只有本模块自己抛出的 [ImageEditingException] 带得出具体原因；其它异常（系统 IO、编解码库、
+ * 存储权限）一律用调用方已本地化的 [fallback]，原始消息只进日志。
+ */
+internal fun Throwable.userFacingEditingMessage(context: Context, fallback: String): String {
+    val failure = (this as? ImageEditingException)?.failure ?: return fallback
+    return context.getString(failure.messageRes())
+}

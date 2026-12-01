@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -71,6 +74,9 @@ internal data class ContextLengthInputValidation(
         get() = value != null && error == null
 }
 
+// 下面的 error 文案是非 composable 纯函数的返回值，且 error 字符串由同包的 AgentAdvancedParams.kt
+// 在组合之外直接渲染；本文件内无处调用 stringResource，改成资源 id 又要同时改那个文件，超出本次写集。
+// 因此保留中文字面量，并在交付说明中列为未处理项，不声称已资源化。
 internal fun validateContextLengthInput(raw: String): ContextLengthInputValidation {
     val normalized = raw.trim()
     if (normalized.isEmpty()) {
@@ -132,6 +138,9 @@ data class AgentUiState(
     val candidateProgress: AgentCandidateProgress = AgentCandidateProgress()
 )
 
+// 以下五个枚举的 label 都是非 composable 的构造参数字符串，label 又由同包的 AgentTuningCards.kt
+// 直接读取；改成资源 id 会破坏本文件之外调用者的编译，超出本次写集。保留中文字面量并在交付说明中
+// 列为未处理项。
 enum class AgentProfileRecordState(val label: String) {
     NONE("未建立"),
     STAGED("候选已暂存"),
@@ -348,154 +357,176 @@ fun AgentScreen(
             else -> presentationHolder.currentInfoResult
         }
     }
+    // Resource lookup once at the composable top level: the lazy item content below stays a plain
+    // String consumer, and the title does not change with recomposition.
+    val candidatesSectionTitle = stringResource(R.string.agent_screen_candidates_section)
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyColumn(
-            modifier = Modifier
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+
+    McaSoftGlassPageScope {
+        Box(
+            modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .mcaSoftGlassPageCanvas()
         ) {
-            item {
-                AgentHeader(
-                    isBusy = state.isBusy,
-                    statusMessage = state.statusMessage,
-                    onBack = onBack,
-                    onScan = onScan,
-                    onBenchmark = onBenchmark
-                )
-            }
-
-            state.deviceProfile?.let { profile ->
-                item { HardwareOverview(profile) }
-            }
-
-            item {
-                // Stable callback instance: keeps SmartDebugCard skippable while runtime progress
-                // updates recompose the page.
-                val onAgentInfoClick = remember(
-                    benchmark == null,
-                    recommendation == null,
-                    onAgentInfo
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)
                 ) {
-                    {
-                        onAgentInfo()
-                        infoDialog = if (benchmark == null || recommendation == null) {
-                            AgentInfoDialog.GUIDE
-                        } else {
-                            AgentInfoDialog.RESULT
+                    AgentHeader(
+                        isBusy = state.isBusy,
+                        statusMessage = state.statusMessage,
+                        onBack = onBack,
+                        onScan = onScan,
+                        onBenchmark = onBenchmark
+                    )
+                }
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    state.deviceProfile?.let { profile ->
+                        item { HardwareOverview(profile) }
+                    }
+
+                    item {
+                        // Stable callback instance: keeps SmartDebugCard skippable while runtime progress
+                        // updates recompose the page.
+                        val onAgentInfoClick = remember(
+                            benchmark == null,
+                            recommendation == null,
+                            onAgentInfo
+                        ) {
+                            {
+                                onAgentInfo()
+                                infoDialog = if (benchmark == null || recommendation == null) {
+                                    AgentInfoDialog.GUIDE
+                                } else {
+                                    AgentInfoDialog.RESULT
+                                }
+                            }
+                        }
+                        SmartDebugCard(
+                            state = SmartDebugCardUi(
+                                preference = state.preference,
+                                isBusy = state.isBusy,
+                                loadedModelName = state.loadedModelName,
+                                hasBenchmark = benchmark != null,
+                                hasRecommendation = recommendation != null,
+                                localStabilitySmokeSummary = state.localStabilitySmokeSummary
+                            ),
+                            onPreferenceChange = onPreferenceChange,
+                            onQuickDebug = onQuickDebug,
+                            onStandardDebug = onStandardDebug,
+                            onDeepDebug = onDeepDebug,
+                            onPowerDebug = onPowerDebug,
+                            onStabilitySmoke = onStabilitySmoke,
+                            onAgentInfo = onAgentInfoClick
+                        )
+                    }
+
+                    item {
+                        CurrentModelReportCard(
+                            loadedModelName = state.loadedModelName,
+                            presentation = presentations.currentModelReport
+                        )
+                    }
+
+                    item {
+                        RuntimeProfileCard(
+                            state = state,
+                            onStartTuning = onStartTuning,
+                            onPauseTuning = onPauseTuning,
+                            onResumeTuning = onResumeTuning,
+                            onCancelTuning = onCancelTuning,
+                            onQueryTuningJob = onQueryTuningJob,
+                            onApplyPendingProfile = onApplyPendingProfile,
+                            onDiscardPendingProfile = onDiscardPendingProfile,
+                            onRollbackProfile = onRollbackProfile
+                        )
+                    }
+
+                    recommendationUi?.let { ui ->
+                        item(key = "agent-recommendation") {
+                            Box(
+                                modifier = Modifier
+                                    .animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
+                                    .mcaEnterReveal(index = 0)
+                            ) {
+                                RecommendationCard(
+                                    ui = ui,
+                                    onApplyRecommendation = onApplyRecommendation
+                                )
+                            }
                         }
                     }
-                }
-                SmartDebugCard(
-                    state = SmartDebugCardUi(
-                        preference = state.preference,
-                        isBusy = state.isBusy,
-                        loadedModelName = state.loadedModelName,
-                        hasBenchmark = benchmark != null,
-                        hasRecommendation = recommendation != null,
-                        localStabilitySmokeSummary = state.localStabilitySmokeSummary
-                    ),
-                    onPreferenceChange = onPreferenceChange,
-                    onQuickDebug = onQuickDebug,
-                    onStandardDebug = onStandardDebug,
-                    onDeepDebug = onDeepDebug,
-                    onPowerDebug = onPowerDebug,
-                    onStabilitySmoke = onStabilitySmoke,
-                    onAgentInfo = onAgentInfoClick
-                )
-            }
 
-            item {
-                CurrentModelReportCard(
-                    loadedModelName = state.loadedModelName,
-                    presentation = presentations.currentModelReport
-                )
-            }
+                    if (benchmark != null) {
+                        presentations.diagnostics?.let { diagnostics ->
+                            item { DebugSummaryCard(diagnostics.summary) }
+                            item { DebugDetailsCard(diagnostics.details) }
+                        }
+                    }
 
-            item {
-                RuntimeProfileCard(
-                    state = state,
-                    onStartTuning = onStartTuning,
-                    onPauseTuning = onPauseTuning,
-                    onResumeTuning = onResumeTuning,
-                    onCancelTuning = onCancelTuning,
-                    onQueryTuningJob = onQueryTuningJob,
-                    onApplyPendingProfile = onApplyPendingProfile,
-                    onDiscardPendingProfile = onDiscardPendingProfile,
-                    onRollbackProfile = onRollbackProfile
-                )
-            }
+                    if (candidateUis.isNotEmpty()) {
+                        item(key = "agent-candidates-header") { SectionTitle(candidatesSectionTitle) }
+                        itemsIndexed(candidateUis, key = { _, candidate -> candidate.modelId }) { index, candidate ->
+                            Box(
+                                modifier = Modifier
+                                    .animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
+                                    .mcaEnterReveal(index = index)
+                            ) {
+                                CandidateCard(candidate)
+                            }
+                        }
+                    }
 
-            recommendationUi?.let { ui ->
-                item(key = "agent-recommendation") {
-                    Box(
-                        modifier = Modifier
-                            .animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
-                            .mcaEnterReveal(index = 0)
-                    ) {
-                        RecommendationCard(
-                            ui = ui,
-                            onApplyRecommendation = onApplyRecommendation
+                    if (state.benchmarkHistory.isNotEmpty()) {
+                        item {
+                            BenchmarkHistoryCard(
+                                history = presentations.benchmarkHistoryRows,
+                                totalCount = state.benchmarkHistory.size
+                            )
+                        }
+                    }
+
+                    if (state.agentDecisionHistory.isNotEmpty()) {
+                        item {
+                            AgentDecisionHistoryCard(presentations.decisionRows)
+                        }
+                    }
+
+                    item {
+                        AdvancedParamsCard(
+                            params = state.params,
+                            onParamsChange = onParamsChange
                         )
                     }
                 }
             }
 
-            if (benchmark != null) {
-                presentations.diagnostics?.let { diagnostics ->
-                    item { DebugSummaryCard(diagnostics.summary) }
-                    item { DebugDetailsCard(diagnostics.details) }
-                }
-            }
-
-            if (candidateUis.isNotEmpty()) {
-                item(key = "agent-candidates-header") { SectionTitle("候选模型") }
-                itemsIndexed(candidateUis, key = { _, candidate -> candidate.modelId }) { index, candidate ->
-                    Box(
-                        modifier = Modifier
-                            .animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
-                            .mcaEnterReveal(index = index)
-                    ) {
-                        CandidateCard(candidate)
-                    }
-                }
-            }
-
-            if (state.benchmarkHistory.isNotEmpty()) {
-                item {
-                    BenchmarkHistoryCard(
-                        history = presentations.benchmarkHistoryRows,
-                        totalCount = state.benchmarkHistory.size
-                    )
-                }
-            }
-
-            if (state.agentDecisionHistory.isNotEmpty()) {
-                item {
-                    AgentDecisionHistoryCard(presentations.decisionRows)
-                }
-            }
-
-            item {
-                AdvancedParamsCard(
-                    params = state.params,
-                    onParamsChange = onParamsChange
+            SmoothRightToLeftPage(
+                visible = infoDialog != null,
+                onDismiss = { infoDialog = null }
+            ) { pageModifier, closePage ->
+                AgentInfoPage(
+                    type = infoDialog ?: AgentInfoDialog.GUIDE,
+                    result = infoResult,
+                    onBack = closePage,
+                    modifier = pageModifier
                 )
             }
-        }
-
-        SmoothRightToLeftPage(
-            visible = infoDialog != null,
-            onDismiss = { infoDialog = null }
-        ) { pageModifier, closePage ->
-            AgentInfoPage(
-                type = infoDialog ?: AgentInfoDialog.GUIDE,
-                result = infoResult,
-                onBack = closePage,
-                modifier = pageModifier
-            )
         }
     }
 }
@@ -508,11 +539,34 @@ private fun AgentInfoPage(
     modifier: Modifier = Modifier
 ) {
     val isGuide = type == AgentInfoDialog.GUIDE
+    // Every label is read here, at the composable top level: the guide and result branches below are
+    // ordinary composable content, but the two title candidates are separate resources.
+    val backLabel = stringResource(R.string.agent_screen_back_to_tuning)
+    val infoTitle = stringResource(
+        if (isGuide) {
+            R.string.agent_screen_info_title_guide
+        } else {
+            R.string.agent_screen_info_title_result
+        }
+    )
+    val infoSubtitle = stringResource(R.string.agent_screen_info_subtitle)
+    val guideIntroLine = stringResource(R.string.agent_screen_guide_line_intro)
+    val guideSingleEntryLine = stringResource(R.string.agent_screen_guide_line_single_entry)
+    val guideNoModelLine = stringResource(R.string.agent_screen_guide_line_no_model)
+    val resultEmptyLine = stringResource(R.string.agent_screen_result_empty)
+    val resultFooterLine = stringResource(R.string.agent_screen_result_footer)
+    val confirmLabel = stringResource(R.string.agent_screen_info_confirm)
     val confirmInteraction = remember { MutableInteractionSource() }
+    val infoListState = rememberLazyListState()
+    val infoCanScrollBackward by remember(infoListState) {
+        derivedStateOf { infoListState.canScrollBackward }
+    }
     LazyColumn(
+        state = infoListState,
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .mcaSoftGlassCanvas()
+            .mcaTopScrollEdgeFade(scrolled = infoCanScrollBackward, fadeHeight = 16.dp),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -520,37 +574,31 @@ private fun AgentInfoPage(
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 McaIconButton(
                     onClick = onBack,
-                    contentDescription = "返回智能调参",
+                    contentDescription = backLabel,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(McaIcons.Back, contentDescription = null)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(if (isGuide) "调参说明" else "调试解释", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("智能调参的工作方式与本次结果说明", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(infoTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(infoSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            ) {
+            AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (isGuide) {
-                        Text("智能调参会根据本机 SoC、核心数、内存、温控、当前模型和实测 token/s 推荐参数。")
-                        Text("智能调试只有一个入口：规则包负责参数搜索和安全阈值，当前已加载模型负责解释调试结果。")
-                        Text("没有加载模型时，可以先查看体检和推荐；加载模型后才能运行快速、深度或省电调试。")
+                        Text(guideIntroLine)
+                        Text(guideSingleEntryLine)
+                        Text(guideNoModelLine)
                     } else if (result == null) {
-                        Text("当前还没有可解释的调试结果。请先运行快速调试、深度调试或省电调试。")
+                        Text(resultEmptyLine)
                     } else {
                         Text(result.speedText)
                         Text(result.planText)
                         Text(result.reasonText)
-                        Text("深度调试会做多轮验证，并采用较优稳定速度；省电调试会明显偏向低线程和低发热。")
+                        Text(resultFooterLine)
                     }
                 }
             }
@@ -564,7 +612,7 @@ private fun AgentInfoPage(
                 interactionSource = confirmInteraction,
                 shape = RoundedCornerShape(999.dp)
             ) {
-                Text("知道了")
+                Text(confirmLabel)
             }
         }
     }
@@ -581,6 +629,12 @@ private fun AgentHeader(
     val scanTextInteraction = remember { MutableInteractionSource() }
     val scanButtonInteraction = remember { MutableInteractionSource() }
     val benchmarkButtonInteraction = remember { MutableInteractionSource() }
+    // Labels for the header row and the two primary actions, read at the composable top level.
+    val backLabel = stringResource(R.string.agent_screen_back_to_chat)
+    val titleLabel = stringResource(R.string.agent_screen_title)
+    val subtitleLabel = stringResource(R.string.agent_screen_subtitle)
+    val scanLabel = stringResource(R.string.agent_screen_scan_action)
+    val benchmarkLabel = stringResource(R.string.agent_screen_benchmark_action)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -590,7 +644,7 @@ private fun AgentHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 McaIconButton(
                     onClick = onBack,
-                    contentDescription = "返回聊天",
+                    contentDescription = backLabel,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(McaIcons.Close, contentDescription = null)
@@ -608,8 +662,8 @@ private fun AgentHeader(
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("智能调参", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("本机体检、测速和参数优化", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(titleLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(subtitleLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             McaButton(style = McaButtonStyle.Text,
@@ -619,7 +673,7 @@ private fun AgentHeader(
             ) {
                 Icon(McaIcons.Refresh, contentDescription = null, modifier = Modifier.size(McaIconSize.Xs))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("体检")
+                Text(scanLabel)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -632,7 +686,7 @@ private fun AgentHeader(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Icon(McaIcons.AutoFixHigh, contentDescription = null)
-                Text("体检", modifier = Modifier.padding(start = 6.dp))
+                Text(scanLabel, modifier = Modifier.padding(start = 6.dp))
             }
             McaButton(style = McaButtonStyle.Outlined,
                 onClick = onBenchmark,
@@ -643,7 +697,7 @@ private fun AgentHeader(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Icon(McaIcons.Speed, contentDescription = null)
-                Text("测速", modifier = Modifier.padding(start = 6.dp))
+                Text(benchmarkLabel, modifier = Modifier.padding(start = 6.dp))
             }
         }
         if (isBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())

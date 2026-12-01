@@ -85,20 +85,36 @@ class DshPluginCatalogTest {
     }
 
     @Test
-    fun `malformed json is unreadable with a reason`() {
+    fun `malformed json is unreadable with a machine readable cause`() {
         val cases = listOf(
-            """{"dependencies": {"a": "1.0.0"""",              // unterminated object
-            """{"dependencies": {"a" "1.0.0"}}""",            // missing colon
-            """{"dependencies": ["a"]}""",                    // dependencies is an array
-            """[]""",                                         // root is not an object
-            """{"a": 1,}""",                                  // key after comma is missing
-            """{"dependencies":{"a":"1.0.0"}} trailing""",    // trailing text
-            """{"dependencies": {"a": "1.0.0",}}"""           // trailing comma in deps
+            // unterminated object: the dependency list stops before its closing brace
+            """{"dependencies": {"a": "1.0.0"""" to
+                DshPluginUnreadableCause.DEPENDENCIES_MISSING_SEPARATOR,
+            // missing colon after a dependency name
+            """{"dependencies": {"a" "1.0.0"}}""" to
+                DshPluginUnreadableCause.DEPENDENCY_MISSING_COLON,
+            // dependencies is an array, not an object
+            """{"dependencies": ["a"]}""" to
+                DshPluginUnreadableCause.DEPENDENCIES_NOT_OBJECT,
+            // root is not an object
+            """[]""" to DshPluginUnreadableCause.ROOT_NOT_OBJECT,
+            // the key after a trailing comma is missing
+            """{"a": 1,}""" to DshPluginUnreadableCause.OBJECT_KEY_NOT_QUOTED,
+            // trailing text after the document
+            """{"dependencies":{"a":"1.0.0"}} trailing""" to
+                DshPluginUnreadableCause.TRAILING_CONTENT,
+            // trailing comma in the dependency list
+            """{"dependencies": {"a": "1.0.0",}}""" to
+                DshPluginUnreadableCause.DEPENDENCIES_TRAILING_COMMA
         )
-        cases.forEach { text ->
+        cases.forEach { (text, expected) ->
             val result = parseInstalledPlugins(text)
             assertTrue("expected Unreadable for <$text>, was $result", result is DshPluginCatalog.Unreadable)
-            assertTrue((result as DshPluginCatalog.Unreadable).reason.isNotBlank())
+            assertEquals(
+                "the cause must distinguish the failure without reading localized copy: <$text>",
+                expected,
+                (result as DshPluginCatalog.Unreadable).cause
+            )
         }
     }
 

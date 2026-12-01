@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Market and download-panel copy (English).
+
+  Same names, same placeholder sets, one entry for one entry with
+  values/strings_modelh_market_and_downloads.xml.
+
+  Translation notes:
+  · Market / Recommended are the model-hub tab names, so the file-list empty
+    state points at those tab labels.
+  · The remaining-time prefix stays short: it sits inline in the download
+    strip next to a rate or a duration, so "about ... left" keeps the same
+    reading order.
+  · Durations use the compact %1$dh %2$dm / %1$dm %2$ds / %1$ds forms; the
+    strip suppresses the row when both parts are empty, exactly as before.
+  · ModelScope is the upstream model hub the Market tab searches; the source
+    copy names it by its Chinese brand name, which is rendered as
+    "ModelScope" here.
+  · Check-line rows are built from two templates so the full-width colon of
+    the source copy becomes ": " without a trailing-space resource.
+-->
+<resources>
+
+    <!-- Market section -->
+    <string name="market_and_downloads_market_intro">Search public models on ModelScope. Downloads are still saved to the managed model directory in MCA.</string>
+    <string name="market_and_downloads_search_models">Search models</string>
+    <string name="market_and_downloads_search_action">Search</string>
+    <string name="market_and_downloads_no_hub_results_title">No models found</string>
+    <string name="market_and_downloads_no_hub_results_body">Try another keyword or retry later.</string>
+    <string name="market_and_downloads_hub_page_summary">Showing %1$d/%2$d · page %3$d</string>
+    <string name="market_and_downloads_next_page">Next page</string>
+
+    <!-- Remote files -->
+    <string name="market_and_downloads_import_local_engine">Import a local inference engine</string>
+    <string name="market_and_downloads_remote_files_hint">Supports GGUF / LiteRT-LM files, a complete MNN directory, or a ZIP. When selecting multiple MNN files, include every component the configuration references.</string>
+    <string name="market_and_downloads_repo_input_label">Model ID or link</string>
+    <string name="market_and_downloads_fetch_remote_files">Find remote inference files</string>
+    <string name="market_and_downloads_filter_current_files">Filter these files</string>
+    <string name="market_and_downloads_filter_placeholder">File name, path, type, or source</string>
+    <string name="market_and_downloads_clear_filter">Clear filter</string>
+    <string name="market_and_downloads_reading_file_list">Reading file list</string>
+    <string name="market_and_downloads_no_files_title">No files yet</string>
+    <string name="market_and_downloads_no_files_body">Load a file list from Recommended or the Market.</string>
+    <string name="market_and_downloads_no_matching_files_title">No matching files</string>
+    <string name="market_and_downloads_no_matching_files_body">Clear the filter or try another file name, path, or type keyword.</string>
+
+    <!-- Download progress panel -->
+    <string name="market_and_downloads_failed">Failed</string>
+    <string name="market_and_downloads_paused">Paused</string>
+    <string name="market_and_downloads_done">Done</string>
+    <string name="market_and_downloads_processing">Processing</string>
+    <string name="market_and_downloads_downloading">Downloading</string>
+    <string name="market_and_downloads_unknown_size">Unknown size</string>
+    <string name="market_and_downloads_pause">Pause</string>
+    <string name="market_and_downloads_retry">Retry</string>
+    <string name="market_and_downloads_continue">Continue</string>
+    <string name="market_and_downloads_view_download_details">View download details</string>
+    <string name="market_and_downloads_transfer_with_remaining">%1$s · about %2$s left</string>
+    <string name="market_and_downloads_transfer_remaining_only">About %1$s left</string>
+    <string name="market_and_downloads_failure_with_source">%1$s: %2$s</string>
+    <string name="market_and_downloads_download_failed_fallback">Download failed. Check the details and retry.</string>
+
+    <!-- Download details dialog -->
+    <string name="market_and_downloads_downloaded_progress">%1$s · Downloaded %2$s / %3$s</string>
+    <string name="market_and_downloads_current_speed">Current speed: %1$s</string>
+    <string name="market_and_downloads_estimating">Estimating</string>
+    <string name="market_and_downloads_eta_label">Estimated time remaining: %1$s</string>
+    <string name="market_and_downloads_total_size_unknown">Total size unknown</string>
+    <string name="market_and_downloads_eta_approx">About %1$s</string>
+    <string name="market_and_downloads_download_complete_processing">Download complete, processing files</string>
+    <string name="market_and_downloads_integrity_check">File integrity</string>
+    <string name="market_and_downloads_execution_check">On-device execution compatibility</string>
+    <string name="market_and_downloads_view_local_models">View local models</string>
+    <string name="market_and_downloads_copy_diagnostics">Copy diagnostics</string>
+    <string name="market_and_downloads_close">Close</string>
+    <string name="market_and_downloads_diagnostics_clip_label">Model download diagnostics</string>
+
+    <!-- Check status rows -->
+    <string name="market_and_downloads_check_passed">Passed</string>
+    <string name="market_and_downloads_check_preflight_passed">Preflight passed</string>
+    <string name="market_and_downloads_check_pending">Checking</string>
+    <string name="market_and_downloads_check_running">Verifying</string>
+    <string name="market_and_downloads_check_experimental">Runtime note</string>
+    <string name="market_and_downloads_check_not_applicable">Not applicable</string>
+    <string name="market_and_downloads_check_unknown">Not checked</string>
+    <string name="market_and_downloads_check_line">%1$s: %2$s</string>
+    <string name="market_and_downloads_check_line_with_message">%1$s: %2$s · %3$s</string>
+
+    <!-- Hub model card -->
+    <string name="market_and_downloads_hub_model_stats">%1$s · downloads %2$d · likes %3$d · %4$s</string>
+    <string name="market_and_downloads_unknown_license">Unknown license</string>
+    <string name="market_and_downloads_model_gated_notice">This model may require signing in or access approval.</string>
+    <string name="market_and_downloads_open_files">Read files</string>
+    <string name="market_and_downloads_open_page">Open page</string>
+
+    <!-- Remote file card -->
+    <string name="market_and_downloads_file_source">Source: %1$s</string>
+    <string name="market_and_downloads_auxiliary_file_notice">This is a support file and is not meant to be loaded as an inference engine.</string>
+    <string name="market_and_downloads_projector_notice">After download it is bound to the local multimodal main model that is currently loaded.</string>
+    <string name="market_and_downloads_litertlm_notice">This is a standalone LiteRT-LM container, not a GGUF file; after download it is registered with the LiteRT-LM runtime.</string>
+    <string name="market_and_downloads_download_and_bind">Download and bind</string>
+    <string name="market_and_downloads_download_to_device">Download to this device</string>
+    <string name="market_and_downloads_auxiliary_file_action">Support file</string>
+
+    <!-- Duration templates supplied by the caller -->
+    <string name="market_and_downloads_duration_hours_minutes">%1$dh %2$dm</string>
+    <string name="market_and_downloads_duration_minutes_seconds">%1$dm %2$ds</string>
+    <string name="market_and_downloads_duration_seconds">%1$ds</string>
+
+    <!-- Download status labels -->
+    <string name="market_and_downloads_status_queued">Queued</string>
+    <string name="market_and_downloads_status_failed_retry_hint">Failed. Check the cause and retry</string>
+    <string name="market_and_downloads_status_done_imported">Imported as a local model</string>
+    <string name="market_and_downloads_status_preparing">Preparing</string>
+
+    <!-- Clipboard diagnostics text -->
+    <string name="market_and_downloads_diagnostics_task">Task: %1$s</string>
+    <string name="market_and_downloads_diagnostics_file">File: %1$s</string>
+    <string name="market_and_downloads_diagnostics_status">Status: %1$s</string>
+    <string name="market_and_downloads_diagnostics_phase">Phase: %1$s</string>
+    <string name="market_and_downloads_diagnostics_failure_source">Failure source: %1$s</string>
+    <string name="market_and_downloads_diagnostics_progress">Progress: %1$d/%2$d bytes</string>
+    <string name="market_and_downloads_diagnostics_speed">Current speed: %1$d bytes/s</string>
+    <string name="market_and_downloads_diagnostics_eta">Estimated time remaining: %1$s</string>
+    <string name="market_and_downloads_diagnostics_eta_seconds">%1$d s</string>
+    <string name="market_and_downloads_diagnostics_integrity">File integrity: %1$s: %2$s</string>
+    <string name="market_and_downloads_diagnostics_execution">On-device execution: %1$s: %2$s</string>
+    <string name="market_and_downloads_diagnostics_note">Note: %1$s</string>
+    <string name="market_and_downloads_unknown">Unknown</string>
+
+</resources>

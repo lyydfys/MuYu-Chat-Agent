@@ -24,14 +24,27 @@ class ImageAssetPreflightTest {
             limits,
         )
         assertEquals(ImageAssetPreflightReason.MISSING, reason)
-        assertEquals("输入图片已丢失，请重新选择图片。", imageAssetPreflightReasonMessage(reason))
+        assertEquals(
+            ImageAssetPreflightMessage(
+                R.string.chat_image_input_role_preflight_missing,
+                ImageInputRole.INPUT,
+            ),
+            imageAssetPreflightReasonMessage(reason),
+        )
     }
 
     @Test
     fun `unreadable file is not reported as missing`() {
         val reason = classifyImageAssetProbe(probe(canRead = false), limits)
         assertEquals(ImageAssetPreflightReason.NOT_READABLE, reason)
-        assertTrue(imageAssetPreflightReasonMessage(reason)!!.contains("无法读取"))
+        // 不可读必须是自己的资源，不能和 MISSING 共用一句「已丢失」。
+        assertEquals(
+            ImageAssetPreflightMessage(
+                R.string.chat_image_input_role_preflight_not_readable,
+                ImageInputRole.INPUT,
+            ),
+            imageAssetPreflightReasonMessage(reason),
+        )
     }
 
     @Test
@@ -115,14 +128,46 @@ class ImageAssetPreflightTest {
             ImageAssetPreflightReason.MISSING,
             ImageInputRole.MASK,
         )!!
-        assertTrue(mask.contains("蒙版"))
-        assertTrue(mask.contains("重新选择"))
+        assertEquals(R.string.chat_image_input_role_preflight_missing, mask.messageRes)
+        assertEquals(ImageInputRole.MASK, mask.role)
+        assertEquals(R.string.chat_image_input_role_field_mask, mask.role.fieldLabelRes)
         val control = imageAssetPreflightReasonMessage(
             ImageAssetPreflightReason.UNSUPPORTED_FORMAT,
             ImageInputRole.CONTROL,
         )!!
-        assertTrue(control.contains("控制图片"))
-        assertTrue(control.contains("JPG"))
+        assertEquals(
+            R.string.chat_image_input_role_preflight_unsupported_format,
+            control.messageRes,
+        )
+        assertEquals(ImageInputRole.CONTROL, control.role)
+        assertEquals(R.string.chat_image_input_role_field_control, control.role.fieldLabelRes)
+    }
+
+    @Test
+    fun `every actionable reason maps to its own resource`() {
+        // 旧断言只钉一句话；改成资源 id 后要守住的是「六种失败各有独立文案」，
+        // 否则复制粘贴的资源 id 会让两种不同故障显示同一句原因。
+        val actionable = ImageAssetPreflightReason.values()
+            .filterNot { it == ImageAssetPreflightReason.OK }
+        val resources = actionable.map { reason ->
+            requireNotNull(imageAssetPreflightReasonMessage(reason)) {
+                "reason $reason must be actionable"
+            }.messageRes
+        }
+        assertEquals("每个可行动原因必须有独立文案", actionable.size, resources.toSet().size)
+    }
+
+    @Test
+    fun `role labels and field labels are distinct resources`() {
+        // 角色短名与字段名是两组资源：合成一条会让角色行标题显示成「输入图片」这种句子片段。
+        val labelResources = ImageInputRole.values().map { it.labelRes }
+        val fieldResources = ImageInputRole.values().map { it.fieldLabelRes }
+        assertEquals("角色短名必须互不相同", labelResources.size, labelResources.toSet().size)
+        assertEquals("字段名必须互不相同", fieldResources.size, fieldResources.toSet().size)
+        assertTrue(
+            "短名与字段名不得共用资源",
+            labelResources.toSet().intersect(fieldResources.toSet()).isEmpty(),
+        )
     }
 
     private fun probe(

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy for the two DSH floating-ball panels (tap action panel, long-press settings sheet). -->
+<resources>
+    <!-- The two rows of the action panel. -->
+    <string name="dsh_overlay_panels_action_return_to_dsh">Back to DSH</string>
+    <string name="dsh_overlay_panels_action_stop_background">Stop background run</string>
+
+    <!-- Settings sheet title bar, switch rows and hint text. -->
+    <string name="dsh_overlay_panels_settings_title">Floating window settings</string>
+    <string name="dsh_overlay_panels_settings_close">Close</string>
+    <string name="dsh_overlay_panels_settings_notify_replies">Bubble on new reply</string>
+    <string name="dsh_overlay_panels_settings_bubble_lines">Reply bubble lines</string>
+    <string name="dsh_overlay_panels_settings_streaming">Stream text live</string>
+    <string name="dsh_overlay_panels_settings_draggable">Allow dragging</string>
+    <string name="dsh_overlay_panels_settings_command_approval">Confirm commands</string>
+    <string name="dsh_overlay_panels_settings_keepalive_hint">While this is on, DSH keeps running in the background, so going back to DSH will not restart it.</string>
+
+    <!-- Switch values and the bubble line counter. -->
+    <string name="dsh_overlay_panels_value_on">On</string>
+    <string name="dsh_overlay_panels_value_off">Off</string>
+    <string name="dsh_overlay_panels_value_disabled">Off</string>
+    <string name="dsh_overlay_panels_value_bubble_lines">%1$d lines</string>
+</resources>

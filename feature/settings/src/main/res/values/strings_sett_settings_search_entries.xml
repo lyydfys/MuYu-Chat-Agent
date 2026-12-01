@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Row titles of the settings search index (Simplified Chinese, the default resource set).
+
+  `SettingsSearchEntries.kt` is a pure data table with no composition scope, so it cannot call
+  `stringResource` itself. Each row entry carries `SettingsSearchEntry.titleRes`, and the text the
+  user reads for that row lives here, with an English mirror of every name in
+  values-en/strings_sett_settings_search_entries.xml.
+
+  Deliberately NOT here:
+
+  - the search vocabulary (synonyms, English terms, retired names). That data is matched against
+    whatever the user typed, in either language, so it is language independent and stays in the
+    Kotlin table next to the entry it belongs to.
+  - the result-group headings. They are the `headingRes` of the closed `SettingsSearchGroupKind`
+    enum in `SettingsSearchEntries.kt`, and each one points at the resource the owning page already
+    draws for its own heading (for example `settings_runtime_screen_title`), so a heading is declared
+    once per language and translated by `values-en`. No result-group heading is spelled in Kotlin any
+    more: the enum is the group identity, the resource is only what it renders.
+
+  Names keep the `settings_search_entries_` prefix and follow the entry's `spotId` where the spot
+  id is stable, which is why `device_access` and `privacy_sms` still carry their historical
+  prefixes.
+-->
+<resources>
+
+    <!-- RUNTIME page rows -->
+    <string name="settings_search_entries_runtime_offline_translation">离线图片提示词翻译 · Hy-MT2</string>
+    <string name="settings_search_entries_runtime_app_update">应用更新</string>
+    <string name="settings_search_entries_runtime_model">当前模型</string>
+    <string name="settings_search_entries_runtime_performance">性能</string>
+    <string name="settings_search_entries_runtime_memory">内存</string>
+    <string name="settings_search_entries_runtime_load">实时负载</string>
+    <string name="settings_search_entries_runtime_diagnostic">诊断</string>
+
+    <!-- LOGS page rows -->
+    <string name="settings_search_entries_logs_diagnostic_report">诊断报告</string>
+    <string name="settings_search_entries_logs_runtime_records">运行记录</string>
+    <string name="settings_search_entries_logs_agent_records">调参记录</string>
+    <string name="settings_search_entries_logs_backup">备份与恢复</string>
+
+    <!-- PRIVACY page rows -->
+    <string name="settings_search_entries_privacy_memory">记忆管理</string>
+    <string name="settings_search_entries_privacy_local_data">本地数据</string>
+    <string name="settings_search_entries_privacy_file_index">文件库索引</string>
+    <string name="settings_search_entries_privacy_prefix_cache">持久化前缀缓存</string>
+    <string name="settings_search_entries_privacy_cleanup">清理能力</string>
+
+    <!-- DEVICE page rows (spot ids keep their historical privacy prefix) -->
+    <string name="settings_search_entries_device_access">设备传感器与位置（DSH 能力）</string>
+    <string name="settings_search_entries_privacy_sms">短信只读查询（DSH 能力）</string>
+
+</resources>

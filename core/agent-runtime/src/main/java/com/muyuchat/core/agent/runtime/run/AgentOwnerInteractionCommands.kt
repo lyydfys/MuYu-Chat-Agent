@@ -1,4 +1,4 @@
-package com.muyuchat.core.agent.runtime.run
+﻿package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentApproval
 import com.muyuchat.core.agent.contract.AgentApprovalDecision
@@ -97,8 +97,8 @@ internal suspend fun AgentRunOwner.continueLocked(command: ContinueAgentTask): A
             spentBudget = AgentSpentBudget(),
             lastSequence = 0L,
             revision = 1L,
-            createdAtMillis = now,
-            updatedAtMillis = now
+            createdAtMillis = wallClockMillis(),
+            updatedAtMillis = wallClockMillis()
         )
         val result = try {
             journal.commit(
@@ -147,7 +147,7 @@ internal suspend fun AgentRunOwner.answerLocked(command: AnswerAgentQuestion): A
                 command.commandId,
                 "The in-memory transcript for this run is not available."
             )
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         val next = run.copy(
             state = AgentRunState.RUNNING,
             reason = AgentPauseReason.NONE,
@@ -260,7 +260,7 @@ internal suspend fun AgentRunOwner.approvalLocked(command: ResolveAgentApproval)
                 command.commandId,
                 "The in-memory transcript for this run is not available."
             )
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         if (now > approval.expiresAtMillis) {
             return settleApprovalFailure(
                 command = command,
@@ -418,7 +418,7 @@ private suspend fun AgentRunOwner.prepareApprovalResume(
         state = AgentRunState.RUNNING,
         reason = AgentPauseReason.NONE,
         revision = run.revision + 1,
-        updatedAtMillis = now
+        updatedAtMillis = wallClockMillis()
     )
     journal.commit(
         UpdateRunTransition(
@@ -507,7 +507,7 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
     pauseReason: AgentPauseReason,
     fingerprint: String
 ): AgentCommandResult {
-    val now = clock.nowMillis()
+    val now = wallClockMillis()
     clearParkToken(run.runId)
     try {
         toolLedger.markTerminal(
@@ -528,7 +528,7 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
             runId = run.runId,
             sequence = run.lastSequence + 1,
             type = AgentEventTypes.TOOL_APPROVAL_RESOLVED,
-            createdAtMillis = now,
+            createdAtMillis = wallClockMillis(),
             causationId = pending.invocationId,
             summary = AgentToolLifecycle.approvalResolvedSummary(
                 codec,
@@ -542,7 +542,7 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
             runId = run.runId,
             sequence = run.lastSequence + 2,
             type = AgentEventTypes.TOOL_RESULT,
-            createdAtMillis = now,
+            createdAtMillis = wallClockMillis(),
             causationId = pending.invocationId,
             summary = AgentToolLifecycle.notExecutedSummary(
                 codec,
@@ -576,7 +576,7 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
         state = AgentRunState.PAUSED,
         reason = pauseReason,
         revision = afterEvents.revision + 1,
-        updatedAtMillis = now
+        updatedAtMillis = wallClockMillis()
     )
     try {
         journal.commit(
@@ -602,3 +602,37 @@ private suspend fun AgentRunOwner.settleApprovalFailure(
     // Execution lifecycle (serialized settlements).
     // ------------------------------------------------------------------------------------------
 
+
+/**
+ * 用户输入缓冲的公开入口（插话）。
+ *
+ * ## 为什么这些必须重新存在
+ *
+ * 它们在上一次改动里被意外抹掉了：`git checkout` 一个文件时，连**同文件内与本轮改动无关**的
+ * 内容一起回滚了，于是插话的公开 API 消失，而 `AgentOwnerInterjectionCommandsTest` 仍在调用它们。
+ * 记录的教训是：回滚必须按**改动单元**（hunk）而不是按文件。
+ *
+ * ## 语义
+ *
+ * 插话是**副作用缓冲**，不是 run 状态变化：入队、撤回、改写都不推进 `revision`，也不写 journal。
+ * run 在下一个步骤边界统一 `drain`，所以这些命令在 run 已经 drain 之后只能如实拒绝
+ * （`INTERJECTION_ALREADY_DELIVERED`）。
+ */
+internal fun AgentRunOwner.enqueueInterjection(runId: String, text: String): Boolean =
+    AgentInterjectionQueues.global.enqueue(runId, text, wallClock())
+
+/** 当前仍在缓冲区里的插话文本，按入队顺序。 */
+internal fun AgentRunOwner.pendingInterjections(runId: String): List<String> =
+    AgentInterjectionQueues.global.pending(runId)
+
+/** 当前仍在缓冲区里的插话条目（带 id，供撤回/改写定位）。 */
+internal fun AgentRunOwner.pendingInterjectionEntries(runId: String): List<PendingInterjection> =
+    AgentInterjectionQueues.global.pendingEntries(runId)
+
+/**
+ * 该缓冲用的时间戳。
+ *
+ * 用墙钟而不是 owner 的单调钟：条目的 `atMillis` 会进入 `AgentTranscriptEntry`，而转录是
+ * **持久化**内容，必须可跨进程比较（与 2026-11-12 那次双时钟缺陷同一条理由）。
+ */
+private fun AgentRunOwner.wallClock(): Long = System.currentTimeMillis()

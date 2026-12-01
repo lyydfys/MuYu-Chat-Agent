@@ -26,8 +26,10 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.feature.agent.workspace.AgentRunStatsUiState
 import com.muyuchat.feature.agent.workspace.formatRunCacheHitPercent
 import com.muyuchat.feature.agent.workspace.formatRunContextPercent
-import com.muyuchat.feature.agent.workspace.formatRunRoundsAndSteps
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.feature.agent.workspace.formatRunTokens
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Compact one-line cost/usage row placed at the very bottom, below the composer.
@@ -42,7 +44,12 @@ internal fun AgentRunStatsBar(
     stats: AgentRunStatsUiState,
     modifier: Modifier = Modifier
 ) {
-    val activity = formatRunRoundsAndSteps(stats.rounds, stats.steps)
+    // 轮/步两个计数分别翻译再拼接：语序与量词随语言变化，不能拼成一句中文。
+    val roundsText = stats.rounds?.let { pluralStringResource(R.plurals.agent_run_stats_rounds_p, it, it) }
+    val stepsText = stats.steps?.let { pluralStringResource(R.plurals.agent_run_stats_steps_p, it, it) }
+    val activity = listOfNotNull(roundsText, stepsText)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" ")
     val tokens = formatRunTokens(stats.tokensPerSecond, stats.totalTokens)
     val context = formatRunContextPercent(stats.contextPercent)
     val cache = formatRunCacheHitPercent(stats.cacheHitPercent)

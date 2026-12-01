@@ -183,6 +183,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -256,17 +257,51 @@ import com.muyuchat.core.designsystem.SystemBackMotionHandler
 import com.muyuchat.core.engine.isAsciiTriggerWordCharacter
 import com.muyuchat.core.designsystem.McaIconSize
 
-internal const val ASSISTANT_MEMORY_SAVE_FAILED_MESSAGE =
-    "保存角色记忆失败，草稿已保留，请重试。"
-internal const val ASSISTANT_MEMORY_SAVE_CANCELLED_MESSAGE =
-    "保存已取消，草稿已保留，请重试。"
+/**
+ * 角色记忆保存失败的稳定分类。
+ *
+ * 编辑状态机、界面渲染与契约测试只依赖本枚举，不再依赖任何本地化文案：英文界面下分类不变，
+ * “拒绝 / 取消 / 异常”三条分支不会因为界面语言而失效。
+ */
+internal enum class AssistantMemorySaveFailureKind {
+    /** 提交返回 false：调用方拒绝写入，草稿保留，可重试。 */
+    SUBMIT_REJECTED,
+
+    /** 保存协程被取消：草稿保留，重试可继续。 */
+    CANCELLED,
+
+    /** 提交抛出异常：[AssistantMemorySaveFailure.detail] 携带原始异常文本，草稿保留。 */
+    THROWN
+}
+
+/**
+ * 一次保存失败的机器可读信号。
+ *
+ * [detail] 只承载异常自带的诊断文本（例如 "disk full"），不是界面文案；界面文案由资源按
+ * [messageRes] 渲染，并在需要时把 [detail] 作为格式化参数插入。
+ */
+internal data class AssistantMemorySaveFailure(
+    val kind: AssistantMemorySaveFailureKind,
+    val detail: String? = null
+) {
+    /** 该失败对应的界面文案资源；带异常详情时使用带占位符的那条。 */
+    fun messageRes(): Int = when (kind) {
+        AssistantMemorySaveFailureKind.CANCELLED ->
+            R.string.assistant_memory_manager_dialog_save_cancelled
+        AssistantMemorySaveFailureKind.SUBMIT_REJECTED ->
+            R.string.assistant_memory_manager_dialog_save_failed
+        AssistantMemorySaveFailureKind.THROWN ->
+            if (detail == null) R.string.assistant_memory_manager_dialog_save_failed
+            else R.string.assistant_memory_manager_dialog_save_failed_with_detail
+    }
+}
 
 internal data class AssistantMemoryEditorState(
     val editingId: String?,
     val scope: String,
     val content: String,
     val isSaving: Boolean = false,
-    val saveError: String? = null
+    val saveError: AssistantMemorySaveFailure? = null
 ) {
     fun beginSave(): AssistantMemoryEditorState = copy(isSaving = true, saveError = null)
 
@@ -277,34 +312,50 @@ internal data class AssistantMemoryEditorState(
             isSaving = false,
             saveError = null
         )
-        is AssistantMemorySaveResult.Failed -> copy(isSaving = false, saveError = result.message)
+        is AssistantMemorySaveResult.Failed -> copy(isSaving = false, saveError = result.failure)
     }
 
     fun cancelSave(): AssistantMemoryEditorState = copy(
         isSaving = false,
-        saveError = ASSISTANT_MEMORY_SAVE_CANCELLED_MESSAGE
+        saveError = AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.CANCELLED)
     )
 }
 
 internal sealed interface AssistantMemorySaveResult {
     data object Saved : AssistantMemorySaveResult
-    data class Failed(val message: String) : AssistantMemorySaveResult
+    data class Failed(val failure: AssistantMemorySaveFailure) : AssistantMemorySaveResult
 }
 
 internal suspend fun awaitAssistantMemorySave(submit: suspend () -> Boolean): AssistantMemorySaveResult =
     try {
-        if (submit()) AssistantMemorySaveResult.Saved else AssistantMemorySaveResult.Failed(
-            ASSISTANT_MEMORY_SAVE_FAILED_MESSAGE
-        )
+        if (submit()) {
+            AssistantMemorySaveResult.Saved
+        } else {
+            AssistantMemorySaveResult.Failed(
+                AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.SUBMIT_REJECTED)
+            )
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
+        // 异常自带的诊断文本只作为结构化载荷保留，界面文案在 Compose 层按资源渲染。
         val detail = error.message?.trim()?.takeIf(String::isNotBlank)
         AssistantMemorySaveResult.Failed(
-            if (detail == null) ASSISTANT_MEMORY_SAVE_FAILED_MESSAGE
-            else "保存角色记忆失败：$detail；草稿已保留，请重试。"
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.THROWN, detail)
         )
     }
+
+/** 把机器可读的保存失败渲染成本地化文案；这是本文件唯一读取该文案的位置。 */
+@Composable
+private fun assistantMemorySaveFailureText(failure: AssistantMemorySaveFailure): String {
+    val resId = failure.messageRes()
+    val detail = failure.detail
+    return if (detail != null && resId == R.string.assistant_memory_manager_dialog_save_failed_with_detail) {
+        stringResource(resId, detail)
+    } else {
+        stringResource(resId)
+    }
+}
 
 @Composable
 internal fun AssistantMemoryManagerDialog(
@@ -317,7 +368,10 @@ internal fun AssistantMemoryManagerDialog(
     var selectedScope by rememberSaveable(assistant.id) { mutableStateOf("user_profile") }
     var editingId by rememberSaveable(assistant.id) { mutableStateOf<String?>(null) }
     var content by rememberSaveable(assistant.id) { mutableStateOf("") }
-    var saveError by rememberSaveable(assistant.id) { mutableStateOf<String?>(null) }
+    var saveErrorKind by rememberSaveable(assistant.id) {
+        mutableStateOf<AssistantMemorySaveFailureKind?>(null)
+    }
+    var saveErrorDetail by rememberSaveable(assistant.id) { mutableStateOf<String?>(null) }
     var isSaving by remember(assistant.id) { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AssistantMemoryUiItem?>(null) }
     val coroutineScope = rememberCoroutineScope()
@@ -332,7 +386,8 @@ internal fun AssistantMemoryManagerDialog(
         editingId = state.editingId
         selectedScope = state.scope
         content = state.content
-        saveError = state.saveError
+        saveErrorKind = state.saveError?.kind
+        saveErrorDetail = state.saveError?.detail
         isSaving = state.isSaving
     }
 
@@ -358,10 +413,10 @@ internal fun AssistantMemoryManagerDialog(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("角色记忆", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.assistant_memory_manager_dialog_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(assistant.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    McaIconButton(contentDescription = "关闭记忆管理", onClick = onDismiss, enabled = !isSaving, glyphSize = McaIconSize.L) {
+                    McaIconButton(contentDescription = stringResource(R.string.assistant_memory_manager_dialog_close_content_description), onClick = onDismiss, enabled = !isSaving, glyphSize = McaIconSize.L) {
                         Icon(McaIcons.Close, contentDescription = null)
                     }
                 }
@@ -373,7 +428,7 @@ internal fun AssistantMemoryManagerDialog(
                             selectedScope = "user_profile"
                             clearEditor()
                         },
-                        label = { Text("用户信息") }
+                        label = { Text(stringResource(R.string.assistant_memory_manager_dialog_scope_user_profile)) }
                     )
                     McaChip(
                         selected = selectedScope == "role_progress",
@@ -382,23 +437,31 @@ internal fun AssistantMemoryManagerDialog(
                             selectedScope = "role_progress"
                             clearEditor()
                         },
-                        label = { Text("角色进度") }
+                        label = { Text(stringResource(R.string.assistant_memory_manager_dialog_scope_role_progress)) }
                     )
                 }
                 McaTextField(
                     value = content,
                     onValueChange = { content = it.take(4000) },
                     label = {
-                        Text(if (selectedScope == "user_profile") "用户信息" else "角色进度")
+                        Text(
+                            if (selectedScope == "user_profile") {
+                                stringResource(R.string.assistant_memory_manager_dialog_scope_user_profile)
+                            } else {
+                                stringResource(R.string.assistant_memory_manager_dialog_scope_role_progress)
+                            }
+                        )
                     },
                     minLines = 3,
                     maxLines = 6,
                     readOnly = isSaving,
                     modifier = Modifier.fillMaxWidth()
                 )
-                saveError?.let { message ->
+                saveErrorKind?.let { kind ->
                     Text(
-                        message,
+                        text = assistantMemorySaveFailureText(
+                            AssistantMemorySaveFailure(kind, saveErrorDetail)
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth()
@@ -437,25 +500,35 @@ internal fun AssistantMemoryManagerDialog(
                         if (isSaving) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("保存中…")
+                            Text(stringResource(R.string.assistant_memory_manager_dialog_saving))
                         } else {
-                            Text(if (editingId == null) "添加记忆" else "保存修改")
+                            Text(
+                                if (editingId == null) {
+                                    stringResource(R.string.assistant_memory_manager_dialog_add_memory)
+                                } else {
+                                    stringResource(R.string.assistant_memory_manager_dialog_save_changes)
+                                }
+                            )
                         }
                     }
                     if (editingId != null) {
-                        McaButton(style = McaButtonStyle.Text,onClick = ::clearEditor, enabled = !isSaving) { Text("取消编辑") }
+                        McaButton(style = McaButtonStyle.Text,onClick = ::clearEditor, enabled = !isSaving) { Text(stringResource(R.string.assistant_memory_manager_dialog_cancel_edit)) }
                     }
                 }
                 HorizontalDivider()
                 Text(
-                    if (selectedScope == "user_profile") "已保存的用户信息" else "已保存的角色进度",
+                    if (selectedScope == "user_profile") {
+                        stringResource(R.string.assistant_memory_manager_dialog_saved_user_profile)
+                    } else {
+                        stringResource(R.string.assistant_memory_manager_dialog_saved_role_progress)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (visibleMemories.isEmpty()) {
                         item {
-                            Text("暂无记录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.assistant_memory_manager_dialog_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     items(visibleMemories, key = { it.id }) { memory ->
@@ -463,23 +536,26 @@ internal fun AssistantMemoryManagerDialog(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     when {
-                                        memory.source.equals("manual", ignoreCase = true) -> "手动"
-                                        memory.source.equals("automatic", ignoreCase = true) -> "自动总结"
-                                        else -> "已保存"
+                                        memory.source.equals("manual", ignoreCase = true) ->
+                                            stringResource(R.string.assistant_memory_manager_dialog_source_manual)
+                                        memory.source.equals("automatic", ignoreCase = true) ->
+                                            stringResource(R.string.assistant_memory_manager_dialog_source_auto_summary)
+                                        else -> stringResource(R.string.assistant_memory_manager_dialog_source_saved)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
-                                McaIconButton(contentDescription = "编辑记忆", onClick = {
+                                McaIconButton(contentDescription = stringResource(R.string.assistant_memory_manager_dialog_edit_content_description), onClick = {
                                     selectedScope = if (memory.scope == "auto_summary") "role_progress" else memory.scope
                                     editingId = memory.id
                                     content = memory.content
-                                    saveError = null
+                                    saveErrorKind = null
+                                    saveErrorDetail = null
                                 }, enabled = !isSaving, glyphSize = McaIconSize.L) {
                                     Icon(McaIcons.Edit, contentDescription = null)
                                 }
-                                McaIconButton(contentDescription = "删除记忆", onClick = { pendingDelete = memory }, enabled = !isSaving, glyphSize = McaIconSize.L, tint = MaterialTheme.colorScheme.error) {
+                                McaIconButton(contentDescription = stringResource(R.string.assistant_memory_manager_dialog_delete_content_description), onClick = { pendingDelete = memory }, enabled = !isSaving, glyphSize = McaIconSize.L, tint = MaterialTheme.colorScheme.error) {
                                     Icon(McaIcons.Delete, contentDescription = null)
                                 }
                             }
@@ -494,17 +570,17 @@ internal fun AssistantMemoryManagerDialog(
     pendingDelete?.let { memory ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除记忆？") },
+            title = { Text(stringResource(R.string.assistant_memory_manager_dialog_delete_title)) },
             text = { Text(memory.content.take(140)) },
             confirmButton = {
                 McaButton(style = McaButtonStyle.Text,onClick = {
                     onDelete(assistant.id, memory.id)
                     if (editingId == memory.id) clearEditor()
                     pendingDelete = null
-                }) { Text("删除") }
+                }) { Text(stringResource(R.string.assistant_memory_manager_dialog_delete_confirm)) }
             },
             dismissButton = {
-                McaButton(style = McaButtonStyle.Text,onClick = { pendingDelete = null }) { Text("取消") }
+                McaButton(style = McaButtonStyle.Text,onClick = { pendingDelete = null }) { Text(stringResource(R.string.assistant_memory_manager_dialog_cancel)) }
             }
         )
     }

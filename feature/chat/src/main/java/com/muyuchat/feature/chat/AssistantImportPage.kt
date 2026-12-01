@@ -180,6 +180,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -248,10 +249,43 @@ import java.util.Calendar
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.SystemBackMotionHandler
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
 import com.muyuchat.core.engine.isAsciiTriggerWordCharacter
 import com.muyuchat.core.designsystem.McaIconSize
+
+/**
+ * Result class of a role-card import, kept independent of the localized sentence.
+ *
+ * The import page decides whether to show a status and which colour it gets from this enum alone;
+ * it never inspects [AssistantImportStatus.message], so an English build takes exactly the same
+ * branch as a Chinese one.
+ */
+enum class AssistantImportOutcome {
+    /** The card was imported and no follow-up step needs the user's attention. */
+    SUCCEEDED,
+    /** The card was imported, but a follow-up step (session switch/book save/persist) failed. */
+    SUCCEEDED_WITH_WARNINGS,
+    /** The import was refused before it started (e.g. a generation is running). */
+    BLOCKED,
+    /** Parsing or saving failed; no card was imported. */
+    FAILED,
+}
+
+/**
+ * One role-card import status: the sentence shown to the user plus the machine-readable
+ * [outcome], published together in the same state write by the import producer.
+ *
+ * The page branches on [outcome] only. [message] is display copy and nothing else.
+ */
+data class AssistantImportStatus(
+    val outcome: AssistantImportOutcome,
+    val message: String,
+)
 
 @Composable
 internal fun AssistantImportPage(
@@ -259,13 +293,20 @@ internal fun AssistantImportPage(
     onImportFile: () -> Unit,
     onImport: (String) -> Unit,
     statusMessage: String?,
+    /**
+     * [statusMessage] 的结构化信号，由导入流程在同一次状态写入里发布。
+     *
+     * 是否显示、失败是否标红只看本对象；[statusMessage] 只用来确认这条结果仍是界面上正在显示的
+     * 那条状态（别的流程覆盖了文案却没更新本对象时，旧导入结果不能继续生效）。
+     */
+    importStatus: AssistantImportStatus?,
     modifier: Modifier = Modifier
 ) {
     var rawJson by remember { mutableStateOf("") }
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassCanvas()
             .padding(horizontal = 18.dp, vertical = 14.dp)
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -274,36 +315,49 @@ internal fun AssistantImportPage(
             // Shared icon button: same 48dp target and 24dp glyph as the previous IconButton,
             // now with the layer-phase press weight; the accessible name stays on the button.
             McaIconButton(
-                contentDescription = "返回助手列表",
+                contentDescription = stringResource(R.string.assistant_import_page_back_content_description),
                 onClick = onBack,
                 glyphSize = McaIconSize.L
             ) {
                 Icon(McaIcons.Back, contentDescription = null)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("导入角色卡", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("粘贴 MCA 角色卡 JSON", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.assistant_import_page_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.assistant_import_page_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        statusMessage
-            ?.takeIf { it.contains("角色卡") && it.contains("导入") }
-            ?.let { message ->
+        // Show only the import result that is still the current status line; if another flow
+        // overwrites statusMessage, the old result is stale and disappears exactly as before.
+        // The show/colour decision itself comes from [AssistantImportOutcome], never from parsing
+        // the sentence, so both locales take the same branch.
+        importStatus
+            ?.takeIf { it.message == statusMessage }
+            ?.let { status ->
                 Text(
-                    message,
-                    color = if (message.contains("失败") || message.contains("未完成")) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
+                    status.message,
+                    color = when (status.outcome) {
+                        AssistantImportOutcome.SUCCEEDED,
+                        AssistantImportOutcome.BLOCKED -> MaterialTheme.colorScheme.primary
+                        AssistantImportOutcome.SUCCEEDED_WITH_WARNINGS,
+                        AssistantImportOutcome.FAILED -> MaterialTheme.colorScheme.error
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+        val cardShape = RoundedCornerShape(24.dp)
         Surface(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp)
+            shape = cardShape,
+            border = McaHairline.stroke()
         ) {
             McaTextField(
                 value = rawJson,
                 onValueChange = { rawJson = it },
-                label = { Text("角色卡 JSON") },
+                label = { Text(stringResource(R.string.assistant_import_page_field_label)) },
                 minLines = 8,
                 modifier = Modifier.fillMaxSize().padding(12.dp)
             )
@@ -315,13 +369,15 @@ internal fun AssistantImportPage(
         ) {
             Icon(McaIcons.Folder, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
-            Text("选择 PNG / JSON 文件")
+            Text(stringResource(R.string.assistant_import_page_pick_file))
         }
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mcaSoftGlass(cardShape, McaSoftGlassTier.Elevated, sampleBackdrop = false),
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            shape = cardShape,
+            border = McaHairline.stroke()
         ) {
             Row(
                 modifier = Modifier.padding(10.dp),
@@ -333,7 +389,7 @@ internal fun AssistantImportPage(
                     // 2.0x font: both actions keep their 48dp minimum and are allowed to grow.
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                 ) {
-                    Text("取消")
+                    Text(stringResource(R.string.assistant_import_page_cancel))
                 }
                 McaButton(style = McaButtonStyle.Primary,
                     onClick = { onImport(rawJson) },
@@ -341,7 +397,7 @@ internal fun AssistantImportPage(
                     modifier = Modifier.weight(1.45f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(999.dp)
                 ) {
-                    Text("导入")
+                    Text(stringResource(R.string.assistant_import_page_import))
                 }
             }
         }

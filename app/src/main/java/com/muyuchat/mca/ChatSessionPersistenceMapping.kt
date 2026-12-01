@@ -393,13 +393,27 @@ internal fun ChatMessage.toEntity(sessionId: String, position: Int): ChatMessage
         generationMetricsJson = generationMetrics?.toJson()?.toString(),
         generatedImageJson = generatedImageRequest?.toJson()?.toString(),
         pinned = pinned,
-        contextAssemblyTraceJson = contextAssemblyTraceJson
+        contextAssemblyTraceJson = contextAssemblyTraceJson,
+        // 没有这一项，落库的 agent 轮次就丢掉 trace：读回时 `message.agentTrace` 恒为 null，
+        // 轨迹气泡（入口条件是它非空）永远不显示。
+        agentTraceJson = ChatAgentTraceJson.encode(agentTrace)
     ).withOversizedTextOffloaded()
 
 internal fun ChatMessageEntity.toChatMessage(): ChatMessage =
     ChatMessage(
         id = messageId.ifBlank { "$sessionId:$position:$createdAt" },
-        role = runCatching { Role.valueOf(role) }.getOrDefault(Role.USER),
+        // 大小写兼容：历史数据里存在小写 `assistant`（Agent 写入路径曾用 `.lowercase()`）。
+        // 直接 `getOrDefault(Role.USER)` 会把它们**静默当成用户消息**——那正是缺陷被掩盖的方式。
+        // 带 agent 轨迹的消息**一定是助手消息**：只有 Agent 会写 `agentTrace`。
+        // 历史脏数据里存在 `role='USER'` 却带 trace 的行（写入路径 bug，见 R109），
+        // 按 role 读会把 Agent 的总结显示成"用户说的话"。
+        role = if (agentTraceJson.isNullOrBlank()) {
+            runCatching { Role.valueOf(role) }
+                .recoverCatching { Role.valueOf(role.uppercase()) }
+                .getOrDefault(Role.USER)
+        } else {
+            Role.ASSISTANT
+        },
         content = LargeRowOffload.resolve(content).orEmpty(),
         createdAt = createdAt,
         tokenCount = tokenCount,
@@ -419,7 +433,10 @@ internal fun ChatMessageEntity.toChatMessage(): ChatMessage =
             generatedImageJson?.let { ChatGeneratedImageRequest.fromJsonOrNull(JSONObject(it)) }
         }.getOrNull(),
         pinned = pinned,
-        contextAssemblyTraceJson = contextAssemblyTraceJson
+        contextAssemblyTraceJson = contextAssemblyTraceJson,
+        // 这是**读库的主路径**（`ChatSessionStoreDao` 用它重建会话消息）。没有这一项，
+        // 上面写入的 `agentTraceJson` 就永远读不回来，轨迹气泡的入口条件恒为 false。
+        agentTrace = ChatAgentTraceJson.decode(agentTraceJson)
     )
 
 internal fun ImageAssetEntity.toImageAssetRecord(): ImageAssetRecord =

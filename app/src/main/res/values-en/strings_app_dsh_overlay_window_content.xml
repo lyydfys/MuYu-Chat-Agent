@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy for the DSH overlay window content (command approval card, bubble, ball description). -->
+<resources>
+    <!-- Command approval card: title, one-shot warning and the two buttons. -->
+    <string name="dsh_overlay_window_content_approval_title">DSH wants to run a command</string>
+    <string name="dsh_overlay_window_content_approval_one_shot_hint">Allowed only once; ask again after it runs</string>
+    <string name="dsh_overlay_window_content_approval_deny">Deny</string>
+    <string name="dsh_overlay_window_content_approval_allow_once">Allow once</string>
+
+    <!-- Accessibility description for the floating ball: tap, long press and drag usage. -->
+    <string name="dsh_overlay_window_content_ball_description">DSH floating ball. Tap to open actions, long-press to open settings, drag to move.</string>
+</resources>

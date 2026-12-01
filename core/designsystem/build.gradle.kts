@@ -39,6 +39,33 @@ android {
     }
 }
 
+// JDK 21 module access for Robolectric. Both flags are required, and both were derived from the
+// actual failure trace rather than guessed -- they are not interchangeable and neither is optional:
+//
+// 1) --add-exports java.base/jdk.internal.access
+//    Robolectric's FileDescriptorInterceptor implements Android's hidden FileDescriptor.setInt$ by
+//    reflectively calling jdk.internal.access.SharedSecrets.getJavaIOFileDescriptorAccess(). JDK
+//    modules export jdk.internal.access only to selected modules, so from the unnamed test module
+//    the call dies with IllegalAccessException. Since Android 16 (API 36) the damaged path is hit
+//    during *application setup*, before any test body runs -- com.android.internal.os
+//    .ApplicationSharedMemory.create() -> FileDescriptor.setInt$ -> interceptors
+//    (AndroidInterceptors.java:83) -- so every Robolectric test in this module failed, not just the
+//    ones that capture. Note: an --add-opens for java.io does NOT help here; the missing link is an
+//    export of a different package.
+// 2) --add-opens java.base/java.io
+//    The same interceptor's field-moving path (release$/setInt$ moving fd, closed, parent,
+//    otherParents, handle between FileDescriptor instances) reads JDK-private fields via
+//    getDeclaredField + setAccessible, which needs the package opened for deep reflection.
+//
+// Scoped to this module (`tasks.withType<Test>`), stated as jvmArgs on the test worker rather than
+// as org.gradle.jvmargs, so no other module and no Gradle daemon pays for or inherits them.
+tasks.withType<Test>().configureEach {
+    jvmArgs(
+        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED"
+    )
+}
+
 // Where the committed baselines live. This directory is the golden set itself: it is reviewed in a
 // diff, not regenerated blindly. The plugin turns this into the `roborazzi.output.dir` system
 // property it hands to the test JVM, and GoldenHarness reads that property so the harness never
@@ -76,7 +103,6 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.animation)

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentLiveRunCard.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖进行中的 Agent 轮次卡片头部：右上角的步骤计数，以及最右侧的展开 / 收起开关。
+  英文集在 values-en/strings_chat_agent_live_run_card.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：run.statusLabel、step.type 与 step.summary 由 ChatAgentLiveRunUi 的构造方在
+  非 composable 作用域里生成（见该类型的 KDoc，statusLabel 已由 app 本地化），本文件不重复搬运；
+  KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 头部步骤计数：%1$d 是本次运行已经记录的步骤数 -->
+
+    <!-- 头部展开 / 收起开关：折叠时展开最近的步骤行 -->
+    <string name="agent_live_run_card_show_details">详情</string>
+    <string name="agent_live_run_card_hide_details">收起</string>
+
+    <plurals name="agent_live_run_card_step_count_p">
+        <item quantity="other">%1$d 步</item>
+    </plurals>
+
+    <!-- 卡片一次只显示一条 run；这条告诉用户"后面还排着几个在等你" -->
+    <plurals name="agent_live_run_card_other_awaiting_p">
+        <item quantity="other">还有 %1$d 个任务在等你处理</item>
+    </plurals>
+    <!-- 运行中唯一的"停下"入口 -->
+    <string name="agent_live_run_card_stop">停止</string>
+    <string name="agent_live_run_card_stopping">停止中…</string>
+    <!-- 接管：把手机交给用户自己操作，Agent 先退到一边 -->
+    <string name="agent_live_run_card_pause">暂停，我来操作</string>
+    <string name="agent_live_run_card_pausing">当前这一步结束后暂停</string>
+    <string name="agent_live_run_card_continue">继续</string>
+    <string name="agent_live_run_card_takeover_hint">已暂停：你现在可以直接用手机，完成后点「继续」。</string>
+</resources>

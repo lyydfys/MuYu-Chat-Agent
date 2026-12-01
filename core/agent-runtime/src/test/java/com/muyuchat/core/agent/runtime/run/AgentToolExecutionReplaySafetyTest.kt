@@ -1,4 +1,4 @@
-package com.muyuchat.core.agent.runtime.run
+﻿package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentDisplayStatus
 import com.muyuchat.core.agent.contract.AgentEventTypes
@@ -99,9 +99,9 @@ class AgentToolExecutionReplaySafetyTest {
     @Test
     fun aRefusedResumeDoesNotEraseAnApprovedDispatchIntent() = runTest {
         val (journal, task, run, command) = frozenRun()
-        journal.markWaitingApproval(command.invocationId, 1_150L)
-        journal.markApproved(command.invocationId, 1_180L)
-        val stale = command.copy(expiresAtMillis = 1_000L)
+        journal.markWaitingApproval(command.invocationId, WALL_SCALE_NOW + 1_150L)
+        journal.markApproved(command.invocationId, WALL_SCALE_NOW + 1_180L)
+        val stale = command.copy(expiresAtMillis = WALL_SCALE_NOW - 1_000L)
 
         val outcome = pipeline(journal).execute(
             authorization = authorization(stale),
@@ -124,7 +124,7 @@ class AgentToolExecutionReplaySafetyTest {
     @Test
     fun aRefusedResumeDoesNotCancelAPendingApproval() = runTest {
         val (journal, task, run, command) = frozenRun()
-        journal.markWaitingApproval(command.invocationId, 1_150L)
+        journal.markWaitingApproval(command.invocationId, WALL_SCALE_NOW + 1_150L)
         val foreignEpoch = command.copy(runEpoch = command.runEpoch + 1)
 
         val outcome = pipeline(journal).execute(
@@ -148,7 +148,7 @@ class AgentToolExecutionReplaySafetyTest {
     fun anUnapprovedWaitingInvocationCannotEnterTheExecutionGate() = runTest {
         val (journal, task, run, command) = frozenRun()
         assertTrue(
-            journal.markWaitingApproval(command.invocationId, 1_150L) is
+            journal.markWaitingApproval(command.invocationId, WALL_SCALE_NOW + 1_150L) is
                 AgentToolInvocationUpdate.Updated
         )
 
@@ -177,7 +177,7 @@ class AgentToolExecutionReplaySafetyTest {
         val cancelling = SuspendingExecutor(descriptor)
         val cancellationPipeline = AgentToolExecutionPipeline(
             toolLedger = recording,
-            clock = AgentMonotonicClock { 1_500L },
+            clock = AgentMonotonicClock { WALL_SCALE_NOW },
             catalog = FakeToolCatalog(mapOf(descriptor.toolKey to cancelling))
         )
 
@@ -209,7 +209,7 @@ class AgentToolExecutionReplaySafetyTest {
     @Test
     fun aPreExecutionRefusalStillSettlesNotExecuted() = runTest {
         val (journal, task, run, command) = frozenRun()
-        val expired = command.copy(expiresAtMillis = 1_000L)
+        val expired = command.copy(expiresAtMillis = WALL_SCALE_NOW - 1_000L)
         val emitted = mutableListOf<String>()
 
         val outcome = pipeline(journal).execute(
@@ -229,7 +229,7 @@ class AgentToolExecutionReplaySafetyTest {
 
     private fun pipeline(journal: InMemoryAgentJournal) = AgentToolExecutionPipeline(
         toolLedger = journal,
-        clock = AgentMonotonicClock { 1_500L },
+        clock = AgentMonotonicClock { WALL_SCALE_NOW },
         catalog = catalog
     )
 
@@ -279,7 +279,7 @@ class AgentToolExecutionReplaySafetyTest {
             resourceFingerprint = "replay-resource",
             runEpoch = run.epoch,
             policyVersion = run.policy.policyVersion,
-            expiresAtMillis = 9_000_000L
+            expiresAtMillis = WALL_SCALE_NOW + 9_000_000L
         )
         journal.recordFrozen(
             AgentFrozenInvocation(
@@ -380,3 +380,18 @@ class AgentToolExecutionReplaySafetyTest {
             delegate.readFrozenInvocation(invocationId)
     }
 }
+
+/**
+ * 夹具的"现在"，取**墙钟量级**（约 2026 年）。
+ *
+ * ## 为什么不再用 1_500 这种小值
+ *
+ * 这些小值原本自洽（时钟 1_500、过期时间 1_000/9_000_000），但它们只在**单调钟**语义下成立：
+ * 一旦过期校验改用墙钟（≈1.79e12），"未来"的 9_000_000 就变成"过去"，所有正常用例会一起失败。
+ *
+ * 把夹具的绝对时间整体抬到墙钟量级后，**无论被测代码读哪个钟，过期/未过期的相对关系都成立**。
+ * 这样"统一时钟"的实施可以在不改夹具的前提下推进，避免了 2026-11-13 那次爆炸式失败。
+ *
+ * 常量而非 `System.currentTimeMillis()`：测试必须可重复，不能每次运行都变。
+ */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

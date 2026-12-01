@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatImagesWorkspaceMainPage.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖图片工作区的三类提示：LoRA / Textual Inversion 的选择上限与选择失效，
+  以及 UltraFix 开关与源图尺寸检查。英文集在
+  values-en/strings_chat_chat_images_workspace_main_page.xml，名字与条数一一对应。
+
+  这些文案全部在 ImagesWorkspaceScreen 的事件 lambda 里经 notify(...) 弹出，而 lambda 不是
+  composable 作用域，所以主文件在 composable 顶层先把它们解析成普通字符串；带变量的那一条
+  保留位置占位符 %1$s，在闭包里用 bindings.context.getString 取，资源文件仍是唯一文案来源。
+
+  LoRA、Textual Inversion、UltraFix 是产品名和技术名词，两种语言写法相同，仍各保留一条。
+-->
+<resources>
+
+    <!-- 选择上限与选择失效 -->
+    <string name="chat_images_workspace_main_page_lora_selection_limit">单次最多选择 8 个 LoRA</string>
+    <string name="chat_images_workspace_main_page_textual_inversion_missing">该 Textual Inversion 已不存在</string>
+    <!-- %1$s 是这个 Textual Inversion 的文件格式。 -->
+    <string name="chat_images_workspace_main_page_textual_inversion_format_unsupported">当前模型不支持 %1$s 格式的 Textual Inversion</string>
+    <string name="chat_images_workspace_main_page_textual_inversion_selection_limit">单次最多选择 8 个 Textual Inversion</string>
+
+    <!-- UltraFix 开关与源图尺寸检查 -->
+    <string name="chat_images_workspace_main_page_ultrafix_source_missing">请先选择 UltraFix 源图</string>
+    <string name="chat_images_workspace_main_page_ultrafix_probe_pending">正在检查源图尺寸，请稍后重试</string>
+    <string name="chat_images_workspace_main_page_ultrafix_probe_failed">无法安全读取源图尺寸，请重新选择或先裁剪图片</string>
+    <string name="chat_images_workspace_main_page_ultrafix_source_size_unconfirmed">请等待源图尺寸检查完成</string>
+    <string name="chat_images_workspace_main_page_ultrafix_target_range_exceeded">源图尺寸超出当前模型的 UltraFix 目标范围，请先裁剪图片</string>
+
+</resources>

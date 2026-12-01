@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片生成结果渲染簇的文案（简体中文，默认资源集）。
+
+  覆盖图库标题栏、生图画布、创建中占位卡、失败卡、结果图与多图缩略条。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d / %1$s），英文语序可能不同：
+  「共 3 张」在英文里是「3 images」，「已等待 01:20」在英文里是「Waited 01:20」。
+
+  未抽取的部分：`statusText == "完成"` 这类用中文做分支判据的写法不是文案，
+  留在源码里并就地标注 i18n-exempt，属已知缺陷（英文界面下判据恒不成立）。
+-->
+<resources>
+
+    <!-- 图库标题栏与生图画布顶部返回条 -->
+    <string name="image_generation_result_screens_back">返回</string>
+    <string name="image_generation_result_screens_gallery_title">图片</string>
+    <string name="image_generation_result_screens_back_to_images">返回图片</string>
+
+    <!-- 用户提示词气泡。提示词为空时的占位文案。 -->
+    <string name="image_generation_result_screens_preparing_request">正在准备图片请求</string>
+
+    <!-- 创建中占位卡的标题与正文 -->
+    <string name="image_generation_result_screens_status_creating">正在创建图片</string>
+    <string name="image_generation_result_screens_status_finishing">正在整理图片</string>
+    <string name="image_generation_result_screens_waiting_engine">MCA 正在等待图像引擎返回结果</string>
+    <string name="image_generation_result_screens_translation_draft_label">英文草稿（可编辑）</string>
+
+    <!-- 创建中占位卡的等待行。%1$d 是实时预览的步号。 -->
+    <string name="image_generation_result_screens_waiting_live_preview_step">实时预览 · 第 %1$d 步</string>
+    <!-- %1$s 是 formatElapsed() 的 MM:SS 结果，例如 01:20。 -->
+    <string name="image_generation_result_screens_waiting_elapsed">已等待 %1$s</string>
+    <string name="image_generation_result_screens_waiting_elapsed_running_long">已等待 %1$s，本地生成仍在运行</string>
+    <!-- %1$d 是已等待秒数。 -->
+    <string name="image_generation_result_screens_waiting_elapsed_seconds">已等待 %1$d 秒</string>
+    <!-- 预览图的替代文本。%1$d 是实时预览的步号。 -->
+    <string name="image_generation_result_screens_preview_content_description">生成中的实际预览，第 %1$d 步</string>
+    <string name="image_generation_result_screens_preview_read_failed">预览读取失败，点此重试</string>
+    <string name="image_generation_result_screens_cancel_generation">取消生成</string>
+
+    <!-- 失败卡 -->
+    <string name="image_generation_result_screens_failure_label">失败</string>
+    <string name="image_generation_result_screens_generation_failed">图片生成失败</string>
+    <string name="image_generation_result_screens_retry">重试</string>
+
+    <!-- 结果图。%1$d 是多图模式下的图片张数。 -->
+    <!-- 缩略图读取失败时的替代文本。 -->
+    <string name="image_generation_result_screens_thumbnail_unreadable">图片无法读取，点按重试</string>
+    <string name="image_generation_result_screens_image_unreadable">图片文件暂时无法读取</string>
+    <string name="image_generation_result_screens_edit">编辑</string>
+    <string name="image_generation_result_screens_share_image">分享图片</string>
+    <string name="image_generation_result_screens_share_failed">图片分享失败</string>
+
+    <plurals name="image_generation_result_screens_image_count_p">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
+</resources>

@@ -10,6 +10,7 @@ import com.muyuchat.core.agent.contract.AgentModelResult
 import com.muyuchat.core.agent.contract.AgentModelUsage
 import com.muyuchat.core.agent.contract.AgentRetryability
 import com.muyuchat.core.engine.ChatMessage
+import com.muyuchat.core.engine.ChatImageAttachment
 import com.muyuchat.core.engine.ChatRequest
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.ModelExecutionProfile
@@ -114,10 +115,29 @@ internal fun mapAgentRequestToChatRequest(
         id = "agent-system:${request.attempt.attemptId}"
     )
     request.conversationalMessages.forEach { message ->
+        // 工具输出里内联的截图在这里转成真正的图片附件（并从正文剥掉）。
+        // 契约的 `attachments` 通道目前没有写入方，所以模型此前只能看到一长串 base64 字符 ——
+        // 真机实测它对一张白底截图回答"深色主题"。见 AgentToolOutputImageExtraction 的说明。
+        val inline = extractInlineImage(message.content)
         messages += ChatMessage(
             role = message.role.toEngineRole(),
-            content = message.content,
-            id = message.messageId
+            content = inline.content,
+            id = message.messageId,
+            // 图片引用转成引擎的附件形态。
+            //
+            // 这里**只搬运引用**（artifact 标识），不做任何像素处理：
+            // - 引用的解析与去重/上限/预算回收由 `LocalVisionInputPreparer` 在使用时决定；
+            // - 是否真的把图喂给模型仍由 adapter 的能力声明把关（`modelAcceptsImages`）。
+            //
+            // 空列表时行为与改动前完全一致（既有工具行、文本行都不受影响）。
+            imageAttachments = message.attachments.map { ref ->
+                ChatImageAttachment(
+                    name = ref.artifactId,
+                    // 引用形态：引擎侧按 uri 读取，而不是内联 base64。
+                    uriString = ref.artifactId,
+                    mimeType = ref.mediaType
+                )
+            } + listOfNotNull(inline.attachment)
         )
     }
     return ChatRequest(

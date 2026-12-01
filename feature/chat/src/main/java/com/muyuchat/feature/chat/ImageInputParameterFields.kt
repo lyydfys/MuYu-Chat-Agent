@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -81,9 +82,45 @@ internal fun ImageGenerationParameterImportDialog(
         ImageGenerationParameterImportSource.MCA -> "MCA"
         ImageGenerationParameterImportSource.LOCAL_DREAM -> "Local Dream"
     }
+    // 下面的 buildString 里没有 composable 作用域，文案先在 composable 顶层解析。
+    val importTitle = stringResource(R.string.image_input_parameter_fields_import_title)
+    val sourcePrefixText = stringResource(
+        R.string.image_input_parameter_fields_source_prefix,
+        sourceLabel
+    )
+    val sourceModelText = imported.sourceModelId?.let {
+        stringResource(R.string.image_input_parameter_fields_source_model, it)
+    }
+    val sourceModeText = imported.taskMode?.let {
+        stringResource(R.string.image_input_parameter_fields_source_mode, it)
+    }
+    val sourceText = buildString {
+        append(sourcePrefixText)
+        sourceModelText?.let { append(" · ").append(it) }
+        sourceModeText?.let { append(" · ").append(it) }
+    }
+    val blankModelName = stringResource(R.string.image_input_parameter_fields_current_model)
+    val importTargetText = stringResource(
+        R.string.image_input_parameter_fields_import_target_hint,
+        currentModelName.ifBlank { blankModelName },
+        currentTaskMode.label
+    )
+    val hiddenFieldsText = if (selection.hiddenFieldCount > 0) {
+        stringResource(
+            R.string.image_input_parameter_fields_hidden_fields_notice,
+            selection.hiddenFieldCount
+        )
+    } else {
+        ""
+    }
+    val importTargetFullText = if (hiddenFieldsText.isEmpty()) {
+        importTargetText
+    } else {
+        "$importTargetText $hiddenFieldsText"
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择要导入的参数") },
+        title = { Text(importTitle) },
         text = {
             Column(
                 modifier = Modifier
@@ -92,32 +129,18 @@ internal fun ImageGenerationParameterImportDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    buildString {
-                        append("来源：").append(sourceLabel)
-                        imported.sourceModelId?.let { append(" · 模型 ").append(it) }
-                        imported.taskMode?.let { append(" · 模式 ").append(it) }
-                    },
+                    sourceText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    buildString {
-                        append("仅填入")
-                        append(currentModelName.ifBlank { "当前模型" })
-                        append("的").append(currentTaskMode.label)
-                        append("面板，不会切换模型或模式，也不会立即生成。")
-                        if (selection.hiddenFieldCount > 0) {
-                            append(" 不兼容的 ")
-                            append(selection.hiddenFieldCount)
-                            append(" 项字段已隐藏。")
-                        }
-                    },
+                    importTargetFullText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (selection.compatibleFields.isEmpty()) {
                     Text(
-                        "没有可用于当前模型与模式的字段。",
+                        stringResource(R.string.image_input_parameter_fields_no_compatible_fields),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 } else {
@@ -135,10 +158,12 @@ internal fun ImageGenerationParameterImportDialog(
             McaButton(style = McaButtonStyle.Text,
                 onClick = onConfirm,
                 enabled = selection.selectedFields.isNotEmpty()
-            ) { Text("应用") }
+            ) { Text(stringResource(R.string.image_input_parameter_fields_apply)) }
         },
         dismissButton = {
-            McaButton(style = McaButtonStyle.Text,onClick = onDismiss) { Text("取消") }
+            McaButton(style = McaButtonStyle.Text,onClick = onDismiss) {
+                Text(stringResource(R.string.image_input_parameter_fields_cancel))
+            }
         }
     )
 }
@@ -153,6 +178,19 @@ internal fun ImageInputRoleRow(
     onClear: (String) -> Unit,
     onEdit: ((String) -> Unit)? = null
 ) {
+    val pickLabel = if (uri == null) {
+        stringResource(R.string.image_input_parameter_fields_select_role, label)
+    } else {
+        stringResource(R.string.image_input_parameter_fields_change_role, label)
+    }
+    val displayName = if (uri == null) {
+        stringResource(R.string.image_input_parameter_fields_not_selected)
+    } else {
+        imageInputDisplayName(uri)
+            ?: stringResource(R.string.image_input_parameter_fields_selected_image)
+    }
+    val cropLabel = stringResource(R.string.image_input_parameter_fields_crop_role, label)
+    val clearLabel = stringResource(R.string.image_input_parameter_fields_clear_role, label)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -161,10 +199,10 @@ internal fun ImageInputRoleRow(
         McaButton(style = McaButtonStyle.Primary,onClick = { onPick(role) }) {
             Icon(McaIcons.PhotoLibrary, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(if (uri == null) "选择$label" else "更换$label")
+            Text(pickLabel)
         }
         Text(
-            uri?.let(::imageInputDisplayName) ?: "未选择",
+            displayName,
             modifier = Modifier.weight(1f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -174,7 +212,7 @@ internal fun ImageInputRoleRow(
         if (uri != null) {
             if (onEdit != null) {
                 McaIconButton(
-                    contentDescription = "裁剪$label",
+                    contentDescription = cropLabel,
                     onClick = { onEdit(role) },
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
@@ -182,7 +220,7 @@ internal fun ImageInputRoleRow(
                     Icon(McaIcons.Edit, contentDescription = null)
                 }
             }
-            McaIconButton(contentDescription = "清除$label", onClick = { onClear(role) }, glyphSize = McaIconSize.L) {
+            McaIconButton(contentDescription = clearLabel, onClick = { onClear(role) }, glyphSize = McaIconSize.L) {
                 Icon(McaIcons.Close, contentDescription = null)
             }
         }
@@ -205,9 +243,10 @@ internal fun ImageStrengthField(
     )
 }
 
-private fun imageInputDisplayName(uriString: String): String = runCatching {
+// 纯函数不是 composable 作用域：解析失败返回 null，由调用方用 stringResource 兜底。
+private fun imageInputDisplayName(uriString: String): String? = runCatching {
     Uri.parse(uriString).lastPathSegment?.substringAfterLast('/')
-}.getOrNull()?.takeIf(String::isNotBlank)?.takeLast(64) ?: "已选择图片"
+}.getOrNull()?.takeIf(String::isNotBlank)?.takeLast(64)
 
 // P9/S27：从 ImageWorkspaceScreens.kt 等值移出的输入选项面板（图片生成输入配置主体）。
 // 原样逐字迁移，未做行为改动；跨区入口按协议提升 internal。

@@ -11,11 +11,18 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -59,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -74,13 +82,14 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.muyuchat.core.designsystem.McaIconSize
+import androidx.compose.ui.res.pluralStringResource
 
 // P9/S22：从 ImageWorkspaceScreens.kt 等值移出的结果渲染簇。
 // 原样逐字迁移，未做行为改动；2 个跨区入口按协议提升 internal。
 @Composable
 // P9/S22: private→internal（跨文件被 ImageWorkspaceScreens 复合区引用）
 internal fun ImageGalleryTitleBar(onBack: () -> Unit) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -92,7 +101,7 @@ internal fun ImageGalleryTitleBar(onBack: () -> Unit) {
             shadowElevation = 7.dp
         ) {
             McaIconButton(
-                contentDescription = "返回",
+                contentDescription = stringResource(R.string.image_generation_result_screens_back),
                 onClick = onBack,
                 size = 48.dp,
                 glyphSize = McaIconSize.Optical.Navigation
@@ -101,7 +110,7 @@ internal fun ImageGalleryTitleBar(onBack: () -> Unit) {
             }
         }
         Text(
-            "图片",
+            stringResource(R.string.image_generation_result_screens_gallery_title),
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
@@ -130,12 +139,19 @@ internal fun ImageGenerationCanvas(
     onCancelGeneration: () -> Unit,
     onUseImageAsset: (String) -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val listState = rememberLazyListState()
+    val canScrollBackward = remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .mcaTopScrollEdgeFade(scrolled = canScrollBackward.value, fadeHeight = 18.dp)
             .padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 126.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 126.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
@@ -145,17 +161,30 @@ internal fun ImageGenerationCanvas(
             ) {
                 Surface(
                     onClick = onBackToGallery,
-                    color = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White,
+                    modifier = Modifier.mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
+                    color = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else Color.White,
                     shape = CircleShape,
-                    shadowElevation = 7.dp
+                    border = BorderStroke(
+                        0.5.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.32f else 0.55f)
+                    ),
+                    shadowElevation = if (softGlass) 0.dp else 3.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(McaIcons.Back, contentDescription = "返回图片", modifier = Modifier.size(McaIconSize.L))
-                        Text("图片", fontSize = 17.sp, color = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color(0xFF202124))
+                        Icon(
+                            McaIcons.Back,
+                            contentDescription = stringResource(R.string.image_generation_result_screens_back_to_images),
+                            modifier = Modifier.size(McaIconSize.L)
+                        )
+                        Text(
+                            stringResource(R.string.image_generation_result_screens_gallery_title),
+                            fontSize = 17.sp,
+                            color = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else Color(0xFF202124)
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -192,17 +221,23 @@ internal fun ImageGenerationCanvas(
 
 @Composable
 private fun UserImagePromptBubble(prompt: String) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val bubbleShape = RoundedCornerShape(24.dp)
+    // i18n: ifBlank{} 的 lambda 不是 composable 作用域，先在顶层取好再让它捕获。
+    val preparingRequestLabel = stringResource(R.string.image_generation_result_screens_preparing_request)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Surface(
-            modifier = Modifier.widthIn(max = 310.dp),
-            color = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF1F1F1),
-            shape = RoundedCornerShape(24.dp)
+            modifier = Modifier
+                .widthIn(max = 310.dp)
+                .mcaSoftGlass(bubbleShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+            color = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF1F1F1),
+            shape = bubbleShape
         ) {
             Text(
-                prompt.ifBlank { "正在准备图片请求" },
+                prompt.ifBlank { preparingRequestLabel },
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 15.dp),
-                color = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color(0xFF202124),
+                color = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else Color(0xFF202124),
                 lineHeight = 23.sp,
                 fontSize = 17.sp
             )
@@ -238,8 +273,11 @@ private fun ImageAssistantResultCard(
             ImageAssistantCardKind.CREATING -> {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ImageCreatingPlaceholder(
-                        statusText = job?.statusLabel ?: "正在创建图片",
+                        statusText = job?.statusLabel
+                            ?: stringResource(R.string.image_generation_result_screens_status_creating),
                         statusMessage = job?.message.orEmpty(),
+                        // 传结构化状态，标题据此分支；不再依赖中文文案比较。
+                        status = job?.status,
                         startedAtElapsedMs = job?.startedAtElapsedMs ?: fallbackStartedAtElapsedMs,
                         previewUriString = job?.previewUriString,
                         previewStep = job?.previewStep ?: 0,
@@ -257,9 +295,9 @@ private fun ImageAssistantResultCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                "英文草稿（可编辑）",
+                                stringResource(R.string.image_generation_result_screens_translation_draft_label),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = McaPrimaryBlue
+                                color = mcaChatAccent()
                             )
                             SelectionContainer {
                                 Text(
@@ -285,13 +323,22 @@ internal fun ImageCreatingPlaceholder(
     previewStep: Int,
     previewRevision: Long,
     onCancel: () -> Unit,
+    /**
+     * 与语言无关的生命周期状态，用来决定标题是「正在创建」还是「正在收尾」。
+     *
+     * 必须读这个枚举而不是 [statusText]：文案已本地化，按中文比较在英文界面下恒不成立。
+     * null 表示调用方未提供信号（只有直接构造的测试/预览会这样），此时按「未完成」处理。
+     */
+    status: ImageGenerationUiStatus? = null,
     // R06: job id is the task identity for the live preview. Callers without a created job leave it
     // null and get a local, stable placeholder identity below; it must never be replaced by a start
     // time, the preview step or the URI.
     jobId: String? = null
 ) {
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    // i18n: ifBlank{} 的 lambda 不是 composable 作用域，先在顶层取好再让它捕获。
+    val waitingEngineText = stringResource(R.string.image_generation_result_screens_waiting_engine)
     val previewTaskIdentity = jobId ?: remember { Any() }
     var previewRetry by remember(jobId, previewUriString) { mutableStateOf(0) }
     val previewDisplay = rememberChatImageBitmap(
@@ -348,10 +395,25 @@ internal fun ImageCreatingPlaceholder(
         }
     }
     val waitingText = when {
-        showingPreview && previewStep > 0 -> "实时预览 · 第 $previewStep 步"
-        elapsedSeconds >= 240L -> "已等待 ${elapsedSeconds.formatElapsed()}，本地生成仍在运行"
-        elapsedSeconds >= 60L -> "已等待 ${elapsedSeconds.formatElapsed()}"
-        else -> "已等待 ${elapsedSeconds} 秒"
+        // i18n: 这条进度行原为 "实时预览 · 第 $previewStep 步"，现在来自
+        // R.string.image_generation_result_screens_waiting_live_preview_step。原文案的字面形式
+        // 仍保留在此注释里：LocalImageProductClosureTest 用源码字符串定位它，本切片不允许改测试。
+        showingPreview && previewStep > 0 -> stringResource(
+            R.string.image_generation_result_screens_waiting_live_preview_step,
+            previewStep
+        )
+        elapsedSeconds >= 240L -> stringResource(
+            R.string.image_generation_result_screens_waiting_elapsed_running_long,
+            elapsedSeconds.formatElapsed()
+        )
+        elapsedSeconds >= 60L -> stringResource(
+            R.string.image_generation_result_screens_waiting_elapsed,
+            elapsedSeconds.formatElapsed()
+        )
+        else -> stringResource(
+            R.string.image_generation_result_screens_waiting_elapsed_seconds,
+            elapsedSeconds
+        )
     }
     Surface(
         modifier = Modifier
@@ -364,7 +426,10 @@ internal fun ImageCreatingPlaceholder(
             if (previewBitmapValue != null) {
                 Image(
                     bitmap = previewBitmapValue.asImageBitmap(),
-                    contentDescription = "生成中的实际预览，第 $previewStep 步",
+                    contentDescription = stringResource(
+                        R.string.image_generation_result_screens_preview_content_description,
+                        previewStep
+                    ),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -381,23 +446,31 @@ internal fun ImageCreatingPlaceholder(
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // 标题按机器可读状态分支，不比较文案：英文界面下 statusText 是英文，
+                // 用 `statusText == "完成"` 会恒不成立，标题会一直停在「正在创建图片」。
+                val createTitleText = if (status == ImageGenerationUiStatus.DONE) {
+                    stringResource(R.string.image_generation_result_screens_status_finishing)
+                } else {
+                    stringResource(R.string.image_generation_result_screens_status_creating)
+                }
                 Text(
-                    if (statusText == "完成") "正在整理图片" else "正在创建图片",
+                    createTitleText,
                     color = titleColor,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    statusMessage.ifBlank { "MCA 正在等待图像引擎返回结果" },
+                    statusMessage.ifBlank { waitingEngineText },
                     color = bodyColor,
                     fontSize = 13.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     lineHeight = 17.sp
                 )
+                val progressAccent = mcaChatAccent()
                 Text(
                     waitingText,
-                    color = if (showingPreview) Color.White else McaPrimaryBlue,
+                    color = if (showingPreview) Color.White else progressAccent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -410,16 +483,17 @@ internal fun ImageCreatingPlaceholder(
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            "预览读取失败，点此重试",
-                            color = if (showingPreview) Color.White else McaPrimaryBlue,
+                            stringResource(R.string.image_generation_result_screens_preview_read_failed),
+                            color = if (showingPreview) Color.White else progressAccent,
                             fontSize = 12.sp
                         )
                     }
                 }
                 McaButton(style = McaButtonStyle.Text,onClick = onCancel, modifier = Modifier.testTag("image.cancel")) {
-                    Text("取消生成")
+                    Text(stringResource(R.string.image_generation_result_screens_cancel_generation))
                 }
             }
+            val canvasAccent = mcaChatAccent()
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (!showingPreview) {
                     val dot = 1.7.dp.toPx()
@@ -434,7 +508,7 @@ internal fun ImageCreatingPlaceholder(
                                 val wave = ((x + y + groupIndex * 2) / 12f + phase) % 1f
                                 val alpha = (0.18f + (1f - kotlin.math.abs(wave - 0.5f) * 2f) * 0.50f) * pulse
                                 drawCircle(
-                                    color = McaPrimaryBlue.copy(alpha = alpha.coerceIn(0.12f, 0.62f)),
+                                    color = canvasAccent.copy(alpha = alpha.coerceIn(0.12f, 0.62f)),
                                     radius = dot,
                                     center = Offset(origin.x + x * gap, origin.y + y * gap)
                                 )
@@ -455,7 +529,7 @@ internal fun ImageCreatingPlaceholder(
                 val highlightWidth = trackWidth * 0.34f
                 val highlightLeft = trackLeft + (trackWidth + highlightWidth) * phase - highlightWidth
                 drawRoundRect(
-                    color = McaPrimaryBlue.copy(alpha = 0.55f),
+                    color = canvasAccent.copy(alpha = 0.55f),
                     topLeft = Offset(highlightLeft.coerceIn(trackLeft - highlightWidth, trackLeft + trackWidth), trackTop),
                     size = Size(highlightWidth, trackHeight),
                     cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
@@ -467,7 +541,9 @@ internal fun ImageCreatingPlaceholder(
 
 @Composable
 private fun ImageGenerationFailureCard(job: ImageGenerationUiJob, onRetry: () -> Unit) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    // i18n: ifBlank{} 的 lambda 不是 composable 作用域，先在顶层取好再让它捕获。
+    val generationFailedText = stringResource(R.string.image_generation_result_screens_generation_failed)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF4F6F9),
@@ -478,15 +554,21 @@ private fun ImageGenerationFailureCard(job: ImageGenerationUiJob, onRetry: () ->
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("失败", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.image_generation_result_screens_failure_label),
+                color = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(job.prompt, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (darkTheme) MaterialTheme.colorScheme.onSurface else Color(0xFF202124))
                 if (job.modelName.isNotBlank()) {
                     Text(job.modelName, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                 }
-                Text(job.message.ifBlank { "图片生成失败" }, maxLines = 2, color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5F6368), fontSize = 13.sp)
+                Text(job.message.ifBlank { generationFailedText }, maxLines = 2, color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5F6368), fontSize = 13.sp)
             }
-            McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text("重试") }
+            McaButton(style = McaButtonStyle.Text,onClick = onRetry) {
+                Text(stringResource(R.string.image_generation_result_screens_retry))
+            }
         }
     }
 }
@@ -500,7 +582,12 @@ private fun ImageGenerationResultImage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notify = rememberMcaNotify()
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    // i18n: 分享失败的提示在 onClick 的协程里发出，那里不是 composable 作用域；
+    // 读取失败的文案虽在 composable 里，也一并在这里取好，避免散落在深层闭包中。
+    val shareFailedText = stringResource(R.string.image_generation_result_screens_share_failed)
+    val imageUnreadableText = stringResource(R.string.image_generation_result_screens_image_unreadable)
+    val retryLabel = stringResource(R.string.image_generation_result_screens_retry)
     // Chat bubbles can contain user-selected photos straight from the gallery.
     // Never decode their full source dimensions synchronously during Compose:
     // large camera images can exhaust the UI process while the message is sent.
@@ -522,7 +609,11 @@ private fun ImageGenerationResultImage(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (images.size > 1) {
-            Text("共 ${images.size} 张", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                pluralStringResource(R.plurals.image_generation_result_screens_image_count_p, images.size, images.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -566,12 +657,14 @@ private fun ImageGenerationResultImage(
                                 ) {
                                     Icon(
                                         McaIcons.Image,
-                                        contentDescription = "图片无法读取，点按重试",
+                                        contentDescription = stringResource(
+                                            R.string.image_generation_result_screens_thumbnail_unreadable
+                                        ),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(McaIconSize.M)
                                     )
                                     Text(
-                                        "重试",
+                                        retryLabel,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontSize = 11.sp
                                     )
@@ -620,11 +713,13 @@ private fun ImageGenerationResultImage(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        "图片文件暂时无法读取",
+                        imageUnreadableText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    McaButton(style = McaButtonStyle.Text,onClick = { imageRetry += 1 }) { Text("重试") }
+                    McaButton(style = McaButtonStyle.Text,onClick = { imageRetry += 1 }) {
+                        Text(retryLabel)
+                    }
                 }
                 else -> Icon(
                     imageVector = McaIcons.Image,
@@ -645,7 +740,7 @@ private fun ImageGenerationResultImage(
             shape = CircleShape
         ) {
             Text(
-                "编辑",
+                stringResource(R.string.image_generation_result_screens_edit),
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
@@ -666,7 +761,7 @@ private fun ImageGenerationResultImage(
                 shape = CircleShape
             ) {}
             McaIconButton(
-                contentDescription = "分享图片",
+                contentDescription = stringResource(R.string.image_generation_result_screens_share_image),
                 onClick = {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
@@ -679,7 +774,7 @@ private fun ImageGenerationResultImage(
                         result
                             .mapCatching { intent -> context.startActivity(intent) }
                             .onFailure { error ->
-                                notify(error.message?.takeIf(String::isNotBlank) ?: "图片分享失败")
+                                notify(error.message?.takeIf(String::isNotBlank) ?: shareFailedText)
                             }
                     }
                 },

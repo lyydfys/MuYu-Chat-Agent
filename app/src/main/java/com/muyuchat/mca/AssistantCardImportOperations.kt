@@ -2,6 +2,8 @@ package com.muyuchat.mca
 
 import android.app.Application
 import android.net.Uri
+import com.muyuchat.feature.chat.AssistantImportOutcome
+import com.muyuchat.feature.chat.AssistantImportStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -10,13 +12,18 @@ import kotlinx.coroutines.withContext
 internal fun importAssistantCardFor(
     store: UiStateReadPort,
     scope: CoroutineScope,
-    showStatus: (String) -> Unit,
+    publishImportStatus: (AssistantImportStatus) -> Unit,
     captureContentImportOwner: () -> ContentImportOwner,
     finishCharacterCardImport: suspend (CharacterCardParseResult, ContentImportOwner) -> Boolean,
     rawJson: String
 ) {
     if (store.state.value.isGenerating) {
-        showStatus("请先停止当前生成，再导入角色卡")
+        publishImportStatus(
+            AssistantImportStatus(
+                outcome = AssistantImportOutcome.BLOCKED,
+                message = "请先停止当前生成，再导入角色卡"
+            )
+        )
         return
     }
     val owner = captureContentImportOwner()
@@ -32,14 +39,19 @@ internal fun importAssistantCardFileFor(
     store: UiStateReadPort,
     scope: CoroutineScope,
     application: Application,
-    showStatus: (String) -> Unit,
+    publishImportStatus: (AssistantImportStatus) -> Unit,
     captureContentImportOwner: () -> ContentImportOwner,
     finishCharacterCardImport: suspend (CharacterCardParseResult, ContentImportOwner) -> Boolean,
     uriString: String,
     importOwner: ContentImportOwner? = null
 ) {
     if (store.state.value.isGenerating) {
-        showStatus("请先停止当前生成，再导入角色卡")
+        publishImportStatus(
+            AssistantImportStatus(
+                outcome = AssistantImportOutcome.BLOCKED,
+                message = "请先停止当前生成，再导入角色卡"
+            )
+        )
         return
     }
     val owner = importOwner ?: captureContentImportOwner()

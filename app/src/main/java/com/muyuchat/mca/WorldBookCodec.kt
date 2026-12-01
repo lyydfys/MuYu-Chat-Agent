@@ -76,6 +76,8 @@ object WorldBookCodec {
         }
         val entries = parsedEntries.mapNotNull(ParsedWorldBookEntry::entry)
         val unsupportedRegexEntries = parsedEntries.count(ParsedWorldBookEntry::regexUnsupported)
+        val unappliedFields = parsedEntries.flatMapTo(sortedSetOf()) { it.unappliedFields }
+        val unappliedEntryCount = parsedEntries.count { it.unappliedFields.isNotEmpty() }
         require(entries.isNotEmpty()) {
             "世界书没有可用条目。请检查 entries 中是否有非空 content。"
         }
@@ -91,7 +93,18 @@ object WorldBookCodec {
             if (unsupportedRegexEntries > 0) {
                 add("有 $unsupportedRegexEntries 条正则触发条目含不受支持的表达式；条目已保留，但这些表达式不会触发。")
             }
+            if (unappliedFields.isNotEmpty()) {
+                add(
+                    "有 $unappliedEntryCount 条条目包含当前版本尚未执行的行为字段：" +
+                        "${unappliedFields.joinToString("、")}；条目已导入，但这些行为暂不生效。"
+                )
+            }
         }
+        val bookScanDepth = listOf(source, root).asSequence()
+            .mapNotNull { it.opt("scan_depth") as? Number ?: it.opt("scanDepth") as? Number }
+            .map { it.toInt() }
+            .firstOrNull { it > 0 }
+            ?.coerceAtMost(128)
         return WorldBookImportResult(
             book = WorldBookRecord(
                 name = name,
@@ -99,6 +112,7 @@ object WorldBookCodec {
                 assistantId = assistantId?.takeIf { it.isNotBlank() },
                 chatSessionId = chatSessionId?.takeIf { it.isNotBlank() },
                 entries = entries,
+                scanDepth = bookScanDepth,
                 originalJson = root.toString()
             ),
             warnings = warnings
@@ -107,7 +121,12 @@ object WorldBookCodec {
 
     private data class ParsedWorldBookEntry(
         val entry: WorldBookEntry?,
-        val regexUnsupported: Boolean = false
+        val regexUnsupported: Boolean = false,
+        /**
+         * Tavern fields that are stored but whose runtime behaviour this build does not execute yet.
+         * The import report names them so a user never wonders why they did nothing.
+         */
+        val unappliedFields: Set<String> = emptySet()
     )
 
     /** Accepts Tavern JSON exports plus entry-oriented JSON arrays and JSONL files. */
@@ -208,6 +227,45 @@ object WorldBookCodec {
         val constant = source.optBoolean("constant", false)
         val selective = source.optBoolean("selective", false)
         val caseSensitive = source.optBoolean("case_sensitive", source.optBoolean("caseSensitive", false))
+        val position = readPosition(source)
+        val depth = source.intValue("depth", default = 4).coerceIn(0, 9_999)
+        val probability = source.intValue("probability", default = 100).coerceIn(0, 100)
+        val useProbability = source.booleanValue(
+            "useProbability", "use_probability", default = true
+        )
+        val sticky = source.intValue("sticky", default = 0).coerceIn(0, 9_999)
+        val cooldown = source.intValue("cooldown", default = 0).coerceIn(0, 9_999)
+        val delay = source.intValue("delay", default = 0).coerceIn(0, 9_999)
+        val matchWholeWords = source.booleanValue(
+            "match_whole_words", "matchWholeWords", default = false
+        )
+        val excludeKeys = readStringValues(source, listOf("exclude_keys", "excludeKeys", "keyexclude"))
+            .flatMap { if (useRegex) listOf(it) else it.split(',', '\n') }
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(32)
+        val selectiveLogic = readSelectiveLogic(source)
+        val group = source.optString("group").trim().take(128)
+        val role = readDepthRole(source)
+        val scanDepth = source.intValueOrNull("scan_depth", "scanDepth")?.coerceIn(0, 9_999)
+        val preventRecursion = source.booleanValue("prevent_recursion", "preventRecursion", default = false)
+        val excludeRecursion = source.booleanValue("exclude_recursion", "excludeRecursion", default = false)
+        val groupWeight = source.intValueOrNull("weight", "group_weight", "groupWeight")
+            ?.coerceIn(1, 1_000)
+            ?: 100
+        val useGroupScoring = source.booleanValue(
+            "use_group_scoring",
+            "useGroupScoring",
+            default = false
+        )
+        // Stored but not executed by this build: the import report names them explicitly.
+        // sticky/cooldown/delay are executed by WorldBookActivation, every Tavern position is
+        // rendered by the request builder, and group scoring now selects one member per group.
+        val unappliedFields = buildSet {
+            if (source.booleanValue("vectorized", default = false)) add("vectorized")
+            if (source.has("automation_id") || source.has("automationId")) add("automation_id")
+        }
         // Tavern retains keyless non-constant entries for editing; selection cannot match them.
         return ParsedWorldBookEntry(
             entry = WorldBookEntry(
@@ -225,13 +283,105 @@ object WorldBookCodec {
                 ),
                 selective = selective,
                 useRegex = useRegex,
-                caseSensitive = caseSensitive
+                caseSensitive = caseSensitive,
+                title = source.optString("comment").ifBlank { source.optString("title") }
+                    .trim().take(256),
+                position = position,
+                depth = depth,
+                probability = probability,
+                useProbability = useProbability,
+                sticky = sticky,
+                cooldown = cooldown,
+                delay = delay,
+                matchWholeWords = matchWholeWords,
+                excludeKeys = excludeKeys,
+                selectiveLogic = selectiveLogic,
+                group = group,
+                role = role,
+                scanDepth = scanDepth,
+                preventRecursion = preventRecursion,
+                excludeRecursion = excludeRecursion,
+                weight = groupWeight,
+                useGroupScoring = useGroupScoring
             ),
             regexUnsupported = useRegex && !constant &&
                 (keys + if (selective) secondaryKeys else emptyList()).any {
                     compileWorldBookRegex(it, caseSensitive) == null
-                }
+                },
+            unappliedFields = unappliedFields
         )
+    }
+
+    private fun JSONObject.intValue(vararg keys: String, default: Int): Int =
+        intValueOrNull(*keys) ?: default
+
+    private fun JSONObject.intValueOrNull(vararg keys: String): Int? {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            return when (val raw = opt(key)) {
+                is Number -> raw.toInt()
+                is String -> raw.trim().toIntOrNull()
+                else -> null
+            }
+        }
+        return null
+    }
+
+    private fun JSONObject.booleanValue(vararg keys: String, default: Boolean): Boolean {
+        for (key in keys) {
+            if (!has(key) || isNull(key)) continue
+            return when (val raw = opt(key)) {
+                is Boolean -> raw
+                is Number -> raw.toInt() != 0
+                is String -> when (raw.trim().lowercase()) {
+                    "true", "1", "yes", "on" -> true
+                    "false", "0", "no", "off" -> false
+                    else -> default
+                }
+                else -> default
+            }
+        }
+        return default
+    }
+
+    private fun readPosition(source: JSONObject): WorldBookPosition? {
+        val key = listOf("position", "world_info_position")
+            .firstOrNull { source.has(it) && !source.isNull(it) }
+            ?: return null
+        return when (val raw = source.opt(key)) {
+            is Number -> WorldBookPosition.fromStValue(raw.toInt())
+            is String -> raw.trim().toIntOrNull()?.let(WorldBookPosition::fromStValue)
+                ?: WorldBookPosition.fromWireName(raw)
+            else -> null
+        }
+    }
+
+    private fun readSelectiveLogic(source: JSONObject): WorldBookSelectiveLogic {
+        val key = listOf("selectiveLogic", "selective_logic")
+            .firstOrNull { source.has(it) && !source.isNull(it) }
+            ?: return WorldBookSelectiveLogic.AND_ANY
+        return when (val raw = source.opt(key)) {
+            is Number -> WorldBookSelectiveLogic.fromStValue(raw.toInt())
+            is String -> raw.trim().toIntOrNull()?.let(WorldBookSelectiveLogic::fromStValue)
+                ?: WorldBookSelectiveLogic.fromWireName(raw)
+            else -> WorldBookSelectiveLogic.AND_ANY
+        }
+    }
+
+    /** Tavern stores depth-injection role as 0=system, 1=user, 2=assistant, or a string. */
+    private fun readDepthRole(source: JSONObject): String {
+        val raw = source.opt("role")
+        val value = when (raw) {
+            is Number -> raw.toInt().toString()
+            is String -> raw.trim()
+            else -> return "system"
+        }
+        return when (value.lowercase()) {
+            "0", "system" -> "system"
+            "1", "user" -> "user"
+            "2", "assistant" -> "assistant"
+            else -> "system"
+        }
     }
 
     private fun readStringValues(source: JSONObject, names: List<String>): List<String> = buildList {

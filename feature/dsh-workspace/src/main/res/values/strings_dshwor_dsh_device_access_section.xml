@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshDeviceAccessSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 DSH 只读控制台「设备权限」区块：Root / ADB 两条通道的标题与按钮、一键 Root 配置 ADB 的
+  确认弹窗、自动配置结果提示，以及实验性无线配对面板。
+
+  英文资源集在 values-en/strings_dshwor_dsh_device_access_section.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  dshAdbProvisioningNextStepHint() 是 @Composable 包装：按失败原因逐个返回下面的 advice_* 资源，
+  调用点再用「下一步：%1$s」前缀拼接，因此十一条故障建议也都在本文件与英文件里。
+-->
+<resources>
+
+    <!-- 区块标题与总说明 -->
+    <string name="dsh_device_access_section_title">设备权限</string>
+    <string name="dsh_device_access_section_description">Root 与 ADB 是两条独立通道，默认关闭、按需授权。命令统一经过危险命令白名单，被拒绝的命令不会执行，也没有「仍然执行」的开关。</string>
+
+    <!-- Root 通道 -->
+    <string name="dsh_device_access_section_root_channel_title">Root 通道（su -c）</string>
+    <string name="dsh_device_access_section_probe_root">探测 Root 授权</string>
+
+    <!-- ADB 通道：端点、按钮与状态说明 -->
+    <string name="dsh_device_access_section_adb_channel_title">ADB 通道（无线调试）</string>
+    <string name="dsh_device_access_section_adb_endpoint_label">ADB 端点</string>
+    <string name="dsh_device_access_section_connect_adb">连接 ADB</string>
+    <string name="dsh_device_access_section_refresh_status">刷新状态</string>
+    <string name="dsh_device_access_section_disconnect">断开</string>
+    <string name="dsh_device_access_section_provision_via_root">用 Root 自动配置 ADB</string>
+    <string name="dsh_device_access_section_provision_requires_root">「用 Root 自动配置」需要先在上方探测 Root 并授权成功。</string>
+    <string name="dsh_device_access_section_auto_reconnect">自动重连（1s → 2s → 4s → 8s → 8s，最多 %1$d 次，成功即重置）</string>
+
+    <!-- 只读诊断白名单说明 -->
+    <string name="dsh_device_access_section_read_only_diagnostics">只读诊断：允许 id / getprop / ls / cat（仅 /proc、/sys）/ df / ps / pm list 等；格式化、分区、SELinux、系统属性写入、提权与命令串联一律拒绝。</string>
+
+    <!-- 用 Root 自动配置 ADB 的确认弹窗 -->
+    <string name="dsh_device_access_section_provision_dialog_title">用 Root 自动配置 ADB？</string>
+    <string name="dsh_device_access_section_provision_dialog_body">这会把本应用的公钥加入系统的 adb 授权列表，等于给本应用一个 shell 通道；仅在你信任本应用时使用。</string>
+    <string name="dsh_device_access_section_provision_dialog_steps">依次执行：探测 Root → 读取 adb_keys → 追加本应用公钥（不覆盖其它公钥）→ setprop service.adb.tcp.port 5555 并重启 adbd → 回连校验 uid=2000。</string>
+    <string name="dsh_device_access_section_confirm_provision">确认配置</string>
+    <string name="dsh_device_access_section_cancel">取消</string>
+
+    <!-- 自动配置结果标题 -->
+    <string name="dsh_device_access_section_provisioning_running">自动配置进行中…</string>
+    <string name="dsh_device_access_section_provisioning_succeeded">自动配置成功</string>
+    <string name="dsh_device_access_section_provisioning_incomplete">自动配置未完成</string>
+
+    <!-- 失败后的下一步提示前缀，%1$s 为 dshAdbProvisioningNextStepHint() 给出的建议 -->
+    <string name="dsh_device_access_section_next_step">下一步：%1$s</string>
+
+    <!-- 十一条失败建议：dshAdbProvisioningNextStepHint() 按失败原因逐个返回下列 advice_* 资源 -->
+    <string name="dsh_device_access_section_advice_selinux_denied">SELinux 拒绝该操作：在 Magisk/内核侧放行 setprop service.adb.tcp.port（或改用系统无线调试配对后手动登记公钥）。</string>
+    <string name="dsh_device_access_section_advice_not_granted">先在 Magisk / KernelSU / APatch 中授予 MCA Root，然后重新点「探测 Root 授权」。</string>
+    <string name="dsh_device_access_section_advice_timeout">adbd 没在预期时间内响应：等几秒重试，或手动执行 stop adbd; start adbd 后再试。</string>
+    <string name="dsh_device_access_section_advice_policy_blocked">公钥校验失败（不是合法 base64），已拒绝执行；请重新生成/加载 ADB 身份后再试。</string>
+    <string name="dsh_device_access_section_advice_pairing_required">设备尚未信任本应用公钥：先完成系统无线调试配对，或重试自动配置。</string>
+    <string name="dsh_device_access_section_advice_connect_failed">无法连接 127.0.0.1:5555：确认 adbd 已重启（stop adbd; start adbd）且端口已监听。</string>
+    <string name="dsh_device_access_section_advice_handshake_failed">ADB 握手失败：确认 adb_keys 已写入且 adbd 已重启，然后重试。</string>
+    <string name="dsh_device_access_section_advice_protocol_error">ADB 协议错误：检查设备 ROM 的 adbd 是否被裁剪（部分定制系统移除了 tcp 调试）。</string>
+    <string name="dsh_device_access_section_advice_output_limit">命令输出超过上限：本不该发生在固定脚本上，请把原因码反馈给维护者。</string>
+    <string name="dsh_device_access_section_advice_not_integrated">ADB 通道未接入：先手动「连接 ADB」确认通道可用。</string>
+    <string name="dsh_device_access_section_advice_exec_failed">命令执行失败：可先手动「连接 ADB」确认端口，再重试自动配置。</string>
+
+    <!-- 实验性无线配对面板 -->
+    <string name="dsh_device_access_section_allow_experimental_pairing">允许实验性无线配对</string>
+    <string name="dsh_device_access_section_pairing_needs_switch">实验性配对需要先打开上面的开关。</string>
+    <string name="dsh_device_access_section_pairing_expand">配对无线调试</string>
+    <string name="dsh_device_access_section_pairing_collapse">收起：配对无线调试</string>
+    <string name="dsh_device_access_section_pairing_warning">自签证书 TLS + Curve25519 SPAKE2 直连配对端口；四项线格式假设尚未在真机确认，失败属预期；仅在你信任当前网络时使用。</string>
+    <string name="dsh_device_access_section_pairing_endpoint_label">配对端点 host:port</string>
+    <string name="dsh_device_access_section_pairing_code_label">6 位配对码</string>
+    <string name="dsh_device_access_section_start_pairing">开始配对</string>
+
+    <!-- 通道行标签 -->
+    <string name="dsh_device_access_section_row_status">状态</string>
+    <string name="dsh_device_access_section_row_last_result">最近结果</string>
+
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatGenerationParamsDialog.kt 的界面文案（简体中文，默认资源集）。
+
+  该文件只有一个含文案的弹窗 GenerationParamsQuickDialog：标题、作用范围说明、七个参数输入框
+  的标签、n_ctx 提示、思考模式分区标题，以及底部两个动作。
+
+  英文集在 values-en/strings_chat_chat_generation_params_dialog.xml，名字与条数一一对应，
+  两边必须同时增删。
+
+  带变量的两条是输入校验的错误模板，由文件内的两个本地非 Composable 纯函数 parseFloat 与
+  parseInt 套用，因此不能在纯函数里调 stringResource，改为在两个函数上方的 composable 顶层
+  取出模板字符串，再由纯函数按位置占位符填充：%1$s 是字段标签，%2$s 到 %3$s 是该字段的允许
+  区间。翻译时保持占位符编号与顺序不变。
+
+  未抽取的文案：无。temperature、top_p、top_k、min_p 四个标签是跨语言通用的技术标识，两种
+  语言都使用同一串原文，按本仓惯例不进资源。该文件也没有用中文做分支判据的代码，因此没有
+  i18n-exempt 标记。思考模式切换条目的文案来自其他文件的 ReasoningMode.shortLabel()，属于
+  跨文件来源，本文件不重复定义，见交付报告中的缺陷项。
+-->
+<resources>
+
+    <!-- GenerationParamsQuickDialog -->
+    <string name="chat_generation_params_dialog_title">当前模型参数</string>
+    <string name="chat_generation_params_dialog_hint">只影响当前模型，切换模型后会自动恢复该模型的设置。</string>
+
+    <!-- 参数输入框标签 -->
+    <string name="chat_generation_params_dialog_repeat_penalty">重复惩罚</string>
+    <string name="chat_generation_params_dialog_max_output_tokens">最大输出 tokens</string>
+    <string name="chat_generation_params_dialog_context_window_label">上下文 n_ctx</string>
+    <string name="chat_generation_params_dialog_context_window_hint">n_ctx 决定单次可用的上下文窗口，必须大于最大输出 tokens；修改后需重新加载模型。DSH 标准工具模式建议 12288 以上。</string>
+    <string name="chat_generation_params_dialog_history_limit_label">读取上限（条，0=自动）</string>
+    <string name="chat_generation_params_dialog_history_limit_hint">只限制本轮发给模型的历史消息数；系统消息、置顶、长期记忆和最新提问始终保留。数值越小，长对话响应越快，但更早的细节不再进入上下文。</string>
+    <string name="chat_generation_params_dialog_history_limit_auto">自动</string>
+
+    <!-- 思考模式分区 -->
+    <string name="chat_generation_params_dialog_reasoning_mode">思考模式</string>
+
+    <!-- 底部动作 -->
+    <string name="chat_generation_params_dialog_apply">应用</string>
+    <string name="chat_generation_params_dialog_cancel">取消</string>
+
+    <!-- 输入校验错误模板；%1$s 是字段标签，%2$s 与 %3$s 是允许区间。 -->
+    <string name="chat_generation_params_dialog_error_float_range">%1$s 请输入 %2$s 到 %3$s 之间的数字</string>
+    <string name="chat_generation_params_dialog_error_int_range">%1$s 请输入 %2$d 到 %3$d 之间的整数</string>
+
+</resources>

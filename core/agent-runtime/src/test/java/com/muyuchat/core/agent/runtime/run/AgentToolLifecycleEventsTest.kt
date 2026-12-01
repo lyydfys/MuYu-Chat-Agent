@@ -53,7 +53,7 @@ class AgentToolLifecycleEventsTest {
 
     private val validator = SupportedToolSchemaValidator()
     private val codec = StrictAgentJsonCodec()
-    private val clock = ManualAgentMonotonicClock()
+    private val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
     private val ids = SequentialAgentIdGenerator("p0-events")
     private val writeDescriptor = AgentV1ToolSpecs.descriptor(AgentV1ToolSpecs.ARTIFACT_WRITE_TEXT, validator)
 
@@ -243,7 +243,7 @@ class AgentToolLifecycleEventsTest {
                 resourceFingerprint = RESOURCE_FINGERPRINT,
                 runEpoch = request.run.epoch,
                 policyVersion = request.run.policy.policyVersion,
-                expiresAtMillis = 9_000_000L
+                expiresAtMillis = WALL_SCALE_NOW + 8000000
             )
             val recorded = ledger.recordFrozen(
                 AgentFrozenInvocation(
@@ -255,7 +255,7 @@ class AgentToolLifecycleEventsTest {
                         expectedOldHash = null,
                         networkDestinations = emptyList()
                     ),
-                    recordedAtMillis = 1_100L
+                    recordedAtMillis = WALL_SCALE_NOW - 998900
                 )
             )
             if (recorded !is AgentToolInvocationRecord.Recorded) {
@@ -277,9 +277,9 @@ class AgentToolLifecycleEventsTest {
         resourceFingerprint = command.resourceFingerprint,
         policyVersion = command.policyVersion,
         runEpoch = command.runEpoch,
-        expiresAtMillis = 5_000_000L,
+        expiresAtMillis = WALL_SCALE_NOW + 4000000,
         status = AgentApprovalStatus.PENDING,
-        createdAtMillis = 1_000_000L
+        createdAtMillis = WALL_SCALE_NOW
     )
 
     private fun statusOf(event: AgentEvent): String? {
@@ -309,3 +309,11 @@ class AgentToolLifecycleEventsTest {
             """{"path":"artifacts/report.md","content":"$SECRET","expectedOldHash":null}"""
     }
 }
+
+/**
+ * 夹具的"现在"，取**墙钟量级**（约 2026 年）。
+ *
+ * 旧的 1_000_000 基准只在单调钟语义下自洽；一旦被测代码读墙钟，"未来"的 9_000_000 会变成
+ * "过去"，正常用例会一起失败。整体平移到墙钟量级后，无论读哪个钟，相对关系都成立。
+ */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

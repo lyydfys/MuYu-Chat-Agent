@@ -1,10 +1,13 @@
 package com.muyuchat.mca
 
 import android.app.Application
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.annotation.StringRes
 import com.muyuchat.core.engine.McaInferenceService
 import com.muyuchat.core.engine.EngineLifecycleLease
+import com.muyuchat.feature.settings.OfflineTranslationStatusKind
 import com.muyuchat.mca.presentation.LocalApiImageBounds
 import com.muyuchat.mca.presentation.LocalApiImageLoraGateway
 import com.muyuchat.mca.presentation.LocalApiImageOperationBinding
@@ -35,11 +38,16 @@ internal class ImagePromptTranslationPortAdapter(
         request: OfflinePromptTranslationRequest
     ): OfflinePromptTranslationResolution = serviceProvider().translate(bundle, request)
 
-    override fun publishTranslationStatus(status: String, taskMessage: String) {
+    override fun publishTranslationStatus(
+        status: String,
+        taskMessage: String,
+        statusKind: OfflineTranslationStatusKind
+    ) {
         store.update { state ->
             val activeJobId = admission.activeImageGenerationJobId
             state.copy(
                 offlineTranslationStatus = status,
+                offlineTranslationStatusKind = statusKind,
                 imageJobs = if (activeJobId.isNullOrBlank()) state.imageJobs else {
                     state.imageJobs.map { job ->
                         if (job.id == activeJobId &&
@@ -437,7 +445,8 @@ internal class ImagePromptTranslationPreviewPortAdapter(
     private val offlineTranslationStore: UiStateWriter<OfflineTranslationFields>,
     private val admission: RuntimeAdmissionState,
     private val downloader: OfflinePromptTranslationBundleDownloader,
-    private val serviceProvider: () -> OfflinePromptTranslationService
+    private val serviceProvider: () -> OfflinePromptTranslationService,
+    private val context: Context
 ) : ImagePromptTranslationPreviewPort {
     override fun uiState(): MainUiState = store.current
 
@@ -450,6 +459,9 @@ internal class ImagePromptTranslationPreviewPortAdapter(
 
     override suspend fun verifiedOfflineTranslationBundle(): VerifiedOfflinePromptTranslationBundle? =
         verifiedOfflineTranslationBundleFor(offlineTranslationStore, admission, downloader)
+
+    override fun localizedString(@StringRes id: Int, vararg args: Any): String =
+        context.getString(id, *args)
 }
 
 /**

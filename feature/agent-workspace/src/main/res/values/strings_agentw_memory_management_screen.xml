@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MemoryManagementScreen.kt 的界面文案（简体中文，默认资源集）。
+  覆盖记忆管理页：空间列表、条目分页与搜索、编辑、删除与恢复、从文本提取候选，以及无障碍描述。
+  英文集在 values-en/strings_agentw_memory_management_screen.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：空间、条目、候选的名称与来源标签来自数据层，不是本页文案；「 · 」是排版分隔符，两种语言写法相同。
+-->
+<resources>
+
+    <!-- 页面骨架：标题、返回、空间区 -->
+    <string name="memory_management_screen_title">记忆管理</string>
+    <string name="memory_management_screen_back_description">返回任务列表</string>
+    <string name="memory_management_screen_spaces_header">记忆空间</string>
+    <string name="memory_management_screen_spaces_loading">正在载入记忆空间…</string>
+    <string name="memory_management_screen_spaces_empty_title">尚无记忆空间</string>
+    <string name="memory_management_screen_spaces_empty_body">这里只显示本机真实存在的记忆空间；不会创建或补造空间。</string>
+    <string name="memory_management_screen_select_space_hint">选择上方任一空间后，可查看、搜索、编辑、删除或恢复它的条目。</string>
+
+    <!-- 空间行 -->
+    <string name="memory_management_screen_space_a11y">记忆空间 %1$s，%2$s</string>
+    <string name="memory_management_screen_selected">已选择</string>
+    <string name="memory_management_screen_selected_suffix">，已选择</string>
+    <string name="memory_management_screen_space_meta_updated">更新 %1$s</string>
+
+    <!-- 条目区 -->
+    <string name="memory_management_screen_items_header">条目</string>
+    <string name="memory_management_screen_items_trailing">共 %1$d 条 · %2$s</string>
+    <string name="memory_management_screen_items_loading">正在载入记忆条目…</string>
+    <string name="memory_management_screen_items_empty_no_entries">该空间还没有条目</string>
+    <string name="memory_management_screen_items_empty_no_match">没有匹配的条目</string>
+    <string name="memory_management_screen_items_empty_body_no_entries">可以手动记录、导入文件，或在下方从文本提取候选记忆。</string>
+    <string name="memory_management_screen_items_empty_body_no_match">换一个关键词，或清空搜索后查看全部条目。</string>
+    <string name="memory_management_screen_load_more_loading">正在载入更多…</string>
+    <string name="memory_management_screen_load_more">加载更多</string>
+
+    <!-- 搜索与筛选 -->
+    <string name="memory_management_screen_search_label">搜索标题或内容</string>
+    <string name="memory_management_screen_search">搜索</string>
+    <string name="memory_management_screen_include_revoked_a11y">显示已删除条目</string>
+    <string name="memory_management_screen_include_revoked">显示已删除</string>
+
+    <!-- 条目行 -->
+    <string name="memory_management_screen_item_a11y">记忆条目 %1$s，版本 %2$d</string>
+    <string name="memory_management_screen_revoked_suffix">，已删除</string>
+    <string name="memory_management_screen_version_tag">版本 %1$d</string>
+    <string name="memory_management_screen_revoked">已删除</string>
+    <string name="memory_management_screen_no_source_ref">无来源引用</string>
+    <string name="memory_management_screen_restore_loading">正在恢复…</string>
+    <string name="memory_management_screen_restore">恢复</string>
+    <string name="memory_management_screen_edit">编辑</string>
+    <string name="memory_management_screen_delete_loading">正在删除…</string>
+    <string name="memory_management_screen_delete">删除</string>
+
+    <!-- 编辑区 -->
+    <string name="memory_management_screen_editor_header">编辑条目</string>
+    <string name="memory_management_screen_editor_loading">正在读取完整内容…</string>
+    <string name="memory_management_screen_editor_title_label">标题</string>
+    <string name="memory_management_screen_editor_text_label">内容</string>
+    <string name="memory_management_screen_editor_error">%1$s（%2$s）</string>
+    <string name="memory_management_screen_save">保存</string>
+    <string name="memory_management_screen_cancel">取消</string>
+    <string name="memory_management_screen_editor_note">保存以打开编辑器时读到的版本为准；若条目已被修改，会提示版本冲突，需要重新打开后再保存。</string>
+
+    <!-- 提取区 -->
+    <string name="memory_management_screen_extraction_header">从文本提取记忆</string>
+    <string name="memory_management_screen_extraction_trailing">候选需人工接受</string>
+    <string name="memory_management_screen_extraction_input_label">粘贴会话或任务文本</string>
+    <string name="memory_management_screen_extraction_submit">提取候选</string>
+    <string name="memory_management_screen_candidates_submitted">候选提交于 %1$s</string>
+    <string name="memory_management_screen_candidates_loading">正在载入待审核候选…</string>
+    <string name="memory_management_screen_candidates_empty">尚无待审核候选。提取结果只会在你接受后写入记忆条目。</string>
+
+    <!-- 候选行 -->
+    <string name="memory_management_screen_candidate_a11y">待审核候选 %1$s</string>
+    <string name="memory_management_screen_confidence_tag">置信 %1$s</string>
+    <string name="memory_management_screen_candidate_error_tag">未接受：%1$s</string>
+    <string name="memory_management_screen_accept">接受</string>
+    <string name="memory_management_screen_ignore">忽略</string>
+
+    <!-- 语义检索与删除说明 -->
+    <string name="memory_management_screen_semantic_note">检索能力：%1$s。语义检索能力由本机实际配置决定，界面不会伪造向量结果。</string>
+    <string name="memory_management_screen_semantic_unknown">未知</string>
+    <string name="memory_management_screen_tombstone_note">删除是可恢复的墓碑：条目会立即从检索中消失，但仍保留在该空间内；开启「显示已删除」后可以恢复。恢复只恢复本机记录，不承诺收回已经外发或已进入任务副本的内容。</string>
+
+    <plurals name="memory_management_screen_spaces_trailing_p">
+        <item quantity="other">%1$d 个空间</item>
+    </plurals>
+</resources>

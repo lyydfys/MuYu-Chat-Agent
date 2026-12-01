@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the assistant message action row in ChatAssistantActionViews.kt (English).
+
+   Same names as values/strings_chat_chat_assistant_action_views.xml, one entry for one entry,
+   same placeholder set (none of these entries take arguments), so both files must be changed
+   together.
+
+   Translation notes, keyed by resource name:
+   - regenerate: "Regenerate". Name of the regenerate button and of the same overflow menu row.
+     The Chinese default still equals McaActionLabels.REGENERATE so the wording does not drift
+     between the shared design-system label vocabulary and this screen.
+   - copied: "Copied". In-place confirmation state of the copy button; short on purpose because it
+     is also read aloud by TalkBack while the icon swaps to the check glyph.
+   - copy_answer: "Copy answer". Action name of the copy button and of the matching menu row. Both
+     surfaces share this single entry so the same action never gets two wordings.
+   - more_actions: "More message actions". Accessibility name of the overflow button only, so it
+     says which object is being acted on rather than a generic "More".
+   - pin_context: "Pin to context". The message is not yet pinned to the conversation context.
+   - unpin_context: "Unpin from context". The message is already pinned.
+   - quote_reply: "Quote reply". Quote this answer and continue from it.
+   - delete_last_turn: "Delete this turn". Rollback of the whole turn, rendered in the error color.
+
+   Not translated on purpose (known defect, reported, not fixed): the other McaActionLabels
+   constants are Chinese literals shared with surfaces outside this file, so English builds still
+   read Chinese for those buttons. They cannot be changed from this file's write scope.
+-->
+<resources>
+
+    <!-- Regenerate button name; also the matching overflow menu row -->
+    <string name="chat_assistant_action_views_regenerate">Regenerate</string>
+
+    <!-- Overflow menu: keep writing the previous partial answer (Tavern's Continue) -->
+    <string name="chat_assistant_action_views_continue_answer">Continue</string>
+
+    <!-- Copy button: confirmation state after a successful copy -->
+    <string name="chat_assistant_action_views_copied">Copied</string>
+
+    <!-- Copy button: action name when nothing was copied yet; also the matching menu row -->
+    <string name="chat_assistant_action_views_copy_answer">Copy answer</string>
+
+    <!-- Overflow button accessibility name -->
+    <string name="chat_assistant_action_views_more_actions">More message actions</string>
+
+    <!-- Overflow menu row: the message is not pinned to the context yet -->
+    <string name="chat_assistant_action_views_pin_context">Pin to context</string>
+
+    <!-- Overflow menu row: the message is already pinned to the context -->
+    <string name="chat_assistant_action_views_unpin_context">Unpin from context</string>
+
+    <!-- Overflow menu row: quote this answer and keep asking from it -->
+    <string name="chat_assistant_action_views_quote_reply">Quote reply</string>
+
+    <!-- Overflow menu row: roll back the whole turn, shown in the error color -->
+    <string name="chat_assistant_action_views_delete_last_turn">Delete this turn</string>
+    <!-- Overflow menu row: speak this answer with the platform TTS engine -->
+    <string name="chat_assistant_action_views_read_aloud">Read aloud</string>
+    <!-- Overflow menu row: same entry while reading is in progress; tapping stops the active tier -->
+    <string name="chat_assistant_action_views_stop_read_aloud">Stop reading aloud</string>
+    <!-- Agent summary card: turn this run's tool sequence into a reusable skill -->
+    <string name="chat_assistant_action_views_distill_skill">Save as skill</string>
+    <string name="chat_assistant_action_views_distilled">Saved to skills</string>
+    <string name="chat_assistant_action_views_distilled_disabled">Saved to skills (not enabled)</string>
+    <string name="chat_assistant_action_views_distill_not_applicable">No tool calls</string>
+    <string name="chat_assistant_action_views_distill_failed">Save failed</string>
+
+</resources>

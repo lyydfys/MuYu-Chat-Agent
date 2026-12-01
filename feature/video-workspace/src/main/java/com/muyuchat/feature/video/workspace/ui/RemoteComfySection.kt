@@ -17,17 +17,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaTextField
+import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.RemoteUiState
 
 /**
  * Explicit remote ComfyUI action surface (V3-01). Nothing here switches backends automatically:
  * the user types an endpoint, probes it, then explicitly submits. The API key lives only in this
  * composition's memory (never SavedState/Room/logs); only the non-secret endpoint id is persisted.
+ *
+ * Copy lives in values/strings_videow_remote_comfy_section.xml; the remote state names, the failure
+ * code and its detail arrive as values from the video owner and are wrapped, not re-formatted.
  */
 @Composable
 internal fun RemoteComfySection(
@@ -40,10 +45,49 @@ internal fun RemoteComfySection(
     var apiKey by remember { mutableStateOf("") }
     var targetedCancel by rememberSaveable { mutableStateOf(false) }
 
+    // Copy is resolved here, in the composable's own scope: the field labels, the state machine and
+    // the click/semantics callbacks below only read these values, so no stringResource call sits in
+    // a plain (non-composable) lambda.
+    val title = stringResource(R.string.remote_comfy_section_title)
+    val description = stringResource(R.string.remote_comfy_section_description)
+    val endpointLabel = stringResource(R.string.remote_comfy_section_endpoint_label)
+    val apiKeyLabel = stringResource(R.string.remote_comfy_section_api_key_label)
+    val statusIdle = stringResource(R.string.remote_comfy_section_status_idle)
+    val statusUnwired = stringResource(R.string.remote_comfy_section_status_unwired)
+    val statusProbing = stringResource(R.string.remote_comfy_section_status_probing)
+    val statusAuthFailed = stringResource(R.string.remote_comfy_section_status_auth_failed)
+    val targetedCancelAvailable = stringResource(R.string.remote_comfy_section_targeted_cancel_available)
+    val targetedCancelUnavailable = stringResource(R.string.remote_comfy_section_targeted_cancel_unavailable)
+    val probeLabel = stringResource(R.string.remote_comfy_section_probe)
+    val probeDescription = stringResource(R.string.remote_comfy_section_probe_a11y)
+    val submitLabel = stringResource(R.string.remote_comfy_section_submit)
+    val submitDescription = stringResource(R.string.remote_comfy_section_submit_a11y)
+    // The owner-reported code and its detail are runtime values, so the template wraps them verbatim
+    // as positional arguments (%1$s / %2$s); the targeted-cancel word is a separate resource picked
+    // by the capability flag, never string-concatenated here.
+    val status = when (state) {
+        RemoteUiState.Idle -> if (wired) statusIdle else statusUnwired
+        RemoteUiState.Probing -> statusProbing
+        is RemoteUiState.Ready -> stringResource(
+            R.string.remote_comfy_section_status_ready,
+            if (state.capabilities.supportsTargetedCancel) {
+                targetedCancelAvailable
+            } else {
+                targetedCancelUnavailable
+            },
+        )
+        RemoteUiState.AuthFailed -> statusAuthFailed
+        is RemoteUiState.Failed -> stringResource(
+            R.string.remote_comfy_section_status_failed,
+            state.code,
+            state.detail,
+        )
+    }
+
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text("远程 ComfyUI（显式选择）", style = MaterialTheme.typography.titleSmall)
+        Text(title, style = MaterialTheme.typography.titleSmall)
         Text(
-            "只提交已导入的 ComfyUI API-format 修订；本地失败不会自动切到远端。API Key 不写入数据库、日志或分享文件。",
+            description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
@@ -51,32 +95,24 @@ internal fun RemoteComfySection(
         McaTextField(
             value = baseUrl,
             onValueChange = { baseUrl = it },
-            label = { Text("Endpoint（例如 http://192.168.1.10:8188）") },
+            label = { Text(endpointLabel) },
             singleLine = true,
             enabled = wired,
             modifier = Modifier.fillMaxWidth().testTag("video.remote_endpoint"))
         McaTextField(
             value = apiKey,
             onValueChange = { apiKey = it },
-            label = { Text("API Key（可选，仅本次会话）") },
+            label = { Text(apiKeyLabel) },
             singleLine = true,
             enabled = wired,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("video.remote_api_key"))
-        val status = when (state) {
-            RemoteUiState.Idle -> if (wired) "未连接" else "远端端口未装配"
-            RemoteUiState.Probing -> "正在探测…"
-            is RemoteUiState.Ready -> "已连接；targeted cancel=" +
-                if (state.capabilities.supportsTargetedCancel) "可用" else "不可用（仅能停止本机等待）"
-            RemoteUiState.AuthFailed -> "认证失败（401/403）"
-            is RemoteUiState.Failed -> "失败：${state.code} ${state.detail}"
-        }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             A11yLabeledControl(
-                contentDescription = "测试连接远端 ComfyUI",
+                contentDescription = probeDescription,
                 stateDescription = status,
                 enabled = wired,
                 onClick = { onProbe(baseUrl, apiKey, targetedCancel) },
@@ -91,11 +127,11 @@ internal fun RemoteComfySection(
                         .heightIn(min = 48.dp)
                         .testTag("video.remote_probe"),
                 ) {
-                    Text("测试连接")
+                    Text(probeLabel)
                 }
             }
             A11yLabeledControl(
-                contentDescription = "提交任务到远端 ComfyUI",
+                contentDescription = submitDescription,
                 stateDescription = status,
                 enabled = wired,
                 onClick = { onSubmit(baseUrl, apiKey, targetedCancel) },
@@ -110,7 +146,7 @@ internal fun RemoteComfySection(
                         .heightIn(min = 48.dp)
                         .testTag("video.remote_submit"),
                 ) {
-                    Text("提交到远端")
+                    Text(submitLabel)
                 }
             }
         }

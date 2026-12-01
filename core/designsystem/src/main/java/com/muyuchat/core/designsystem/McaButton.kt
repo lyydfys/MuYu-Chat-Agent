@@ -101,6 +101,7 @@ public fun McaButton(
         McaButtonSize.CardAction -> McaShape.CardAction
     }
     val scheme = MaterialTheme.colorScheme
+    val softGlass = LocalMcaSoftGlassTheme.current
     val padding = contentPadding ?: when (style) {
         McaButtonStyle.Text -> ButtonDefaults.TextButtonContentPadding
         else -> ButtonDefaults.ContentPadding
@@ -120,6 +121,9 @@ public fun McaButton(
             disabledContainerColor = McaTonal.fill(false),
         )
         McaButtonStyle.Outlined -> ButtonDefaults.outlinedButtonColors(
+            containerColor = containerColor.orElse(
+                if (softGlass) scheme.surface.copy(alpha = 0.44f) else Color.Transparent
+            ),
             contentColor = contentColor.orElse(scheme.primary),
         )
         McaButtonStyle.Text -> ButtonDefaults.textButtonColors(
@@ -180,6 +184,11 @@ public fun McaButton(
     }
     // Preserve the original RowScope tree for the hundreds of non-loading call sites.
     val body = if (loading) loadingBody else buttonContent
+    val glassModifier = if (softGlass && enabled) {
+        Modifier.mcaSoftGlass(shape = resolvedShape, tier = McaSoftGlassTier.Pill, sampleBackdrop = false)
+    } else {
+        Modifier
+    }
     when (style) {
         McaButtonStyle.Primary -> Button(
             onClick = handleClick,
@@ -207,11 +216,14 @@ public fun McaButton(
 
         McaButtonStyle.Tonal -> TextButton(
             onClick = handleClick,
-            modifier = pressModifier,
+            modifier = pressModifier.then(glassModifier),
             enabled = actionable,
             shape = resolvedShape,
             colors = resolvedColors,
-            border = border ?: BorderStroke(McaHairline.Width, McaHairline.default(enabled)),
+            border = border ?: BorderStroke(
+                McaHairline.Width,
+                if (softGlass && enabled) McaHairline.subtle().copy(alpha = 0.20f) else McaHairline.default(enabled),
+            ),
             contentPadding = padding,
             interactionSource = source,
             content = body,
@@ -219,13 +231,17 @@ public fun McaButton(
 
         McaButtonStyle.Outlined -> OutlinedButton(
             onClick = handleClick,
-            modifier = pressModifier,
+            modifier = pressModifier.then(glassModifier),
             enabled = actionable,
             shape = resolvedShape,
             colors = resolvedColors,
             border = border ?: BorderStroke(
                 McaHairline.Width,
-                if (enabled) McaHairline.strong() else McaHairline.default(false),
+                when {
+                    !enabled -> McaHairline.default(false)
+                    softGlass -> McaHairline.subtle().copy(alpha = 0.24f)
+                    else -> McaHairline.strong()
+                },
             ),
             contentPadding = padding,
             interactionSource = source,

@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
@@ -34,6 +35,7 @@ import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.core.video.contract.VideoNode
 import com.muyuchat.core.video.contract.VideoNodeValue
 import com.muyuchat.core.video.contract.VideoWorkflowIssue
+import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
 import com.muyuchat.feature.video.workspace.ui.VideoNodePresentations.FieldKind
 
@@ -86,8 +88,9 @@ internal fun VideoNodeSheet(
             ConnectionsBlock(node, viewModel)
             Spacer(Modifier.height(12.dp))
 
+            val deleteNodeLabel = stringResource(R.string.video_node_sheet_delete_node)
             A11yLabeledControl(
-                contentDescription = "删除此节点",
+                contentDescription = deleteNodeLabel,
                 onClick = { confirmDelete = true },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -99,27 +102,39 @@ internal fun VideoNodeSheet(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    Text("删除此节点")
+                    Text(deleteNodeLabel)
                 }
             }
 
             if (confirmDelete) {
                 val impact = viewModel.deleteImpact(node.nodeId)
-                AlertDialog(
+                // The dialog body is assembled in a plain buildString {} lambda, where
+                // stringResource is unavailable, so each piece is resolved here first.
+                val noEdgesNote = stringResource(R.string.video_node_sheet_delete_no_edges)
+                val edgesHeader = stringResource(
+                    R.string.video_node_sheet_delete_edges_header,
+                    impact.size,
+                )
+                val edgesOverflow = stringResource(
+                    R.string.video_node_sheet_delete_edges_overflow,
+                    impact.size,
+                )
+                val downstreamNote = stringResource(R.string.video_node_sheet_delete_downstream_note)
+                com.muyuchat.core.designsystem.McaDialog(
                     onDismissRequest = { confirmDelete = false },
-                    title = { Text("删除节点") },
+                    title = { Text(stringResource(R.string.video_node_sheet_delete_dialog_title)) },
                     text = {
                         Text(
                             if (impact.isEmpty()) {
-                                "该节点没有连线，删除只移除它本身。"
+                                noEdgesNote
                             } else {
                                 buildString {
-                                    append("删除会同时移除 ${impact.size} 条连线：\n")
+                                    append(edgesHeader)
                                     impact.take(6).forEach { edge ->
                                         append("· ${edge.fromNodeId}.${edge.fromPort} → ${edge.toNodeId}.${edge.toPort}\n")
                                     }
-                                    if (impact.size > 6) append("… 共 ${impact.size} 条\n")
-                                    append("下游节点会因缺少输入而标记问题，不会被自动删除。")
+                                    if (impact.size > 6) append(edgesOverflow)
+                                    append(downstreamNote)
                                 }
                             },
                         )
@@ -131,18 +146,32 @@ internal fun VideoNodeSheet(
                             onDismiss()
                         }
                         A11yLabeledControl(
-                            contentDescription = "确认删除节点",
+                            contentDescription = stringResource(
+                                R.string.video_node_sheet_delete_confirm_description,
+                            ),
                             onClick = confirmDeleteAction,
                         ) {
-                            TextButton(onClick = confirmDeleteAction) { Text("删除") }
+                            com.muyuchat.core.designsystem.McaButton(
+                                style = com.muyuchat.core.designsystem.McaButtonStyle.Destructive,
+                                onClick = confirmDeleteAction,
+                            ) {
+                                Text(stringResource(R.string.video_node_sheet_delete_confirm))
+                            }
                         }
                     },
                     dismissButton = {
                         A11yLabeledControl(
-                            contentDescription = "取消删除",
+                            contentDescription = stringResource(
+                                R.string.video_node_sheet_delete_cancel_description,
+                            ),
                             onClick = { confirmDelete = false },
                         ) {
-                            TextButton(onClick = { confirmDelete = false }) { Text("取消") }
+                            com.muyuchat.core.designsystem.McaButton(
+                                style = com.muyuchat.core.designsystem.McaButtonStyle.Text,
+                                onClick = { confirmDelete = false },
+                            ) {
+                                Text(stringResource(R.string.video_node_sheet_delete_cancel))
+                            }
                         }
                     },
                 )
@@ -163,7 +192,7 @@ private fun IssuesBlock(issues: List<VideoWorkflowIssue>) {
         }
         if (issues.size > 5) {
             Text(
-                "… 另有 ${issues.size - 5} 个问题",
+                stringResource(R.string.video_node_sheet_issues_more, issues.size - 5),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -215,7 +244,7 @@ private fun NodeFieldRow(
                 isError = parseError,
                 supportingText = {
                     when {
-                        parseError -> Text("请输入整数")
+                        parseError -> Text(stringResource(R.string.video_node_sheet_require_integer))
                         field.hint != null -> Text(field.hint)
                         else -> {}
                     }
@@ -246,7 +275,7 @@ private fun NodeFieldRow(
                 isError = parseError,
                 supportingText = {
                     when {
-                        parseError -> Text("请输入小数（如 6.0）")
+                        parseError -> Text(stringResource(R.string.video_node_sheet_require_decimal))
                         field.hint != null -> Text(field.hint)
                         else -> {}
                     }
@@ -264,12 +293,20 @@ private fun ConnectionsBlock(node: VideoNode, viewModel: VideoWorkspaceViewModel
     if (incoming.isEmpty() && outgoing.isEmpty()) return
     Column {
         Text(
-            "连线",
+            stringResource(R.string.video_node_sheet_connections_title),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(4.dp))
         (incoming + outgoing).forEach { edge ->
+            // The edge endpoints are data; only the surrounding prose is a resource.
+            val disconnectDescription = stringResource(
+                R.string.video_node_sheet_disconnect_description,
+                edge.fromNodeId,
+                edge.fromPort,
+                edge.toNodeId,
+                edge.toPort,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -282,8 +319,7 @@ private fun ConnectionsBlock(node: VideoNode, viewModel: VideoWorkspaceViewModel
                     style = MaterialTheme.typography.bodySmall,
                 )
                 A11yLabeledControl(
-                    contentDescription =
-                        "断开连线 ${edge.fromNodeId}.${edge.fromPort} → ${edge.toNodeId}.${edge.toPort}",
+                    contentDescription = disconnectDescription,
                     onClick = {
                         viewModel.disconnect(edge.fromNodeId, edge.fromPort, edge.toNodeId, edge.toPort)
                     },
@@ -293,7 +329,7 @@ private fun ConnectionsBlock(node: VideoNode, viewModel: VideoWorkspaceViewModel
                             viewModel.disconnect(edge.fromNodeId, edge.fromPort, edge.toNodeId, edge.toPort)
                         },
                     ) {
-                        Text("断开")
+                        Text(stringResource(R.string.video_node_sheet_disconnect))
                     }
                 }
             }

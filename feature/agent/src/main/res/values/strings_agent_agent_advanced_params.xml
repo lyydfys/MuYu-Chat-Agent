@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentAdvancedParams.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 AdvancedParamsCard 的三层参数面板（模型执行 / 热执行 / 助手会话生成）、
+  两个芯片族组件（AdvancedChoiceChips 的标签、AdvancedBooleanChips 的开关别名）、
+  两个滑杆标签格式（整数 / 浮点）以及上下文长度编辑器。
+  英文集在 values-en/strings_agent_agent_advanced_params.xml，名字一一对应，
+  两边必须同时增删。
+
+  未搬走的文案：K Cache、V Cache、Flash Attention、CPU、999 等技术名词或纯数值
+  在两语言下写法相同，按抽取规则保持字面量；"auto"/"on"/"off"/"none" 等是写回
+  JSON 的协议值，不是展示文案。
+
+  带变量的句子一律用位置占位符，调用处用 stringResource(id, ...) 传参；
+  "%1$s：%2$d" 这类标题加数值的组合格式抽成独立条目，保证中文全角冒号与
+  英文半角冒号各自成立。
+-->
+<resources>
+
+    <!-- 卡片头部：标题、副标题、展开 / 收起开关 -->
+    <string name="agent_advanced_params_title">参数分层</string>
+    <string name="agent_advanced_params_description">模型执行配置与助手/会话生成配置独立保存，不再共用同一份参数。</string>
+    <string name="agent_advanced_params_toggle_collapse">收起</string>
+    <string name="agent_advanced_params_toggle_expand">展开</string>
+
+    <!-- 折叠状态下的两行摘要（变量：上下文、线程、模板模式 / 最大输出、温度、top_p） -->
+    <string name="agent_advanced_params_execution_summary">执行：上下文 %1$d · 线程 %2$d · 模板 %3$s</string>
+    <string name="agent_advanced_params_generation_summary">生成：最大输出 %1$d · 温度 %2$s · top_p %3$s</string>
+
+    <!-- 第一层：模型执行参数 -->
+    <string name="agent_advanced_params_model_execution_title">模型执行参数（加载 / 热执行）</string>
+    <string name="agent_advanced_params_model_execution_description">只属于当前模型、设备和 runtime。加载字段变化会创建待应用候选；热执行字段仅在 runtime 明确支持时原位生效。</string>
+    <string name="agent_advanced_params_load_title">加载参数</string>
+    <string name="agent_advanced_params_load_description">上下文、batch、KV、GPU/MoE、MTP、mmap/mlock 等会进入加载签名，修改后需要受控重载。</string>
+    <string name="agent_advanced_params_llama_only_note">下列结构化控件是 llama.cpp 专属字段；MNN、QAIRT 等 runtime 必须由各自适配器过滤，禁止跨 runtime 透传。</string>
+    <string name="agent_advanced_params_advanced_json_invalid">高级 JSON 格式无效，请先在下方修正后再使用结构化控件。</string>
+
+    <!-- 结构化控件标题 -->
+    <string name="agent_advanced_params_n_batch_title">逻辑批大小</string>
+    <string name="agent_advanced_params_n_ubatch_title">物理批大小</string>
+    <string name="agent_advanced_params_spec_type_title">推测解码</string>
+    <string name="agent_advanced_params_spec_draft_max_title">MTP 最大草稿 token</string>
+    <string name="agent_advanced_params_n_parallel_title">并行序列</string>
+    <string name="agent_advanced_params_n_parallel_note">当前 Android JNI 为单会话执行器，并行序列固定为 1。</string>
+    <string name="agent_advanced_params_n_gpu_layers_title">GPU 层</string>
+    <string name="agent_advanced_params_gpu_layers_auto">自动</string>
+    <string name="agent_advanced_params_gpu_layers_all">全部</string>
+    <string name="agent_advanced_params_main_gpu_title">主 GPU</string>
+    <string name="agent_advanced_params_split_mode_title">拆分模式</string>
+    <string name="agent_advanced_params_n_cpu_moe_title">CPU MoE 层</string>
+    <string name="agent_advanced_params_gpu_moe_note">GPU/MoE 控件记录的是请求值；是否支持及最终有效值必须以当前 APK 注册的 backend 与 Native 回读为准。</string>
+    <string name="agent_advanced_params_perf_title">性能统计</string>
+    <string name="agent_advanced_params_mmap_title">内存映射 mmap</string>
+    <string name="agent_advanced_params_mlock_title">锁定内存 mlock</string>
+
+    <!-- 第二层：热执行参数 -->
+    <string name="agent_advanced_params_hot_execution_title">热执行参数</string>
+    <string name="agent_advanced_params_hot_execution_description">线程与缓存复用只有在当前 runtime 策略声明 HOT_EXECUTION 时才可原位应用；否则仍会进入待重载候选。</string>
+    <string name="agent_advanced_params_n_threads_title">运行线程 n_threads</string>
+    <string name="agent_advanced_params_n_threads_batch_title">批处理线程 n_threads_batch</string>
+    <string name="agent_advanced_params_cache_reuse_title">前缀缓存复用 cache_reuse</string>
+
+    <!-- 第三层：模板与正确性 gate -->
+    <string name="agent_advanced_params_template_gate_title">模板与执行正确性 gate</string>
+    <string name="agent_advanced_params_template_gate_description">模板/Jinja 会改变 role、prompt 与特殊 token。每次变化必须重跑完整正确性验证，不能进入纯性能搜索。</string>
+    <string name="agent_advanced_params_chat_template_mode_label">对话模板模式 chat_template_mode</string>
+    <string name="agent_advanced_params_use_jinja_title">Jinja 模板 use_jinja</string>
+    <string name="agent_advanced_params_cache_reuse_note">cache_reuse 同样影响正确性，候选必须验证缓存命中与未命中回答等价。</string>
+    <string name="agent_advanced_params_advanced_json_label">Runtime 高级 JSON（当前模型专属）</string>
+    <string name="agent_advanced_params_advanced_json_supporting">未知或不支持字段必须隔离，不得直接透传 native。</string>
+
+    <!-- 第四层：助手 / 会话生成参数 -->
+    <string name="agent_advanced_params_assistant_params_title">助手 / 会话生成参数</string>
+    <string name="agent_advanced_params_assistant_params_description">采样参数和最大输出只影响生成，不触发模型重载。智能调参只能给出建议。</string>
+    <string name="agent_advanced_params_n_predict_title">最大输出 n_predict</string>
+    <string name="agent_advanced_params_temperature_title">创造性 temperature</string>
+    <string name="agent_advanced_params_top_p_title">回答聚焦度 top_p</string>
+    <string name="agent_advanced_params_top_k_title">候选数量 top_k</string>
+    <string name="agent_advanced_params_min_p_title">最小概率 min_p</string>
+    <string name="agent_advanced_params_repeat_penalty_title">重复惩罚</string>
+    <string name="agent_advanced_params_presence_penalty_title">存在惩罚</string>
+    <string name="agent_advanced_params_frequency_penalty_title">频率惩罚</string>
+
+    <!-- 布尔芯片的 on/off 别名 -->
+    <string name="agent_advanced_params_boolean_on">开启</string>
+    <string name="agent_advanced_params_boolean_off">关闭</string>
+
+    <!-- 滑杆标签组合格式：标题加取值（整数 / 浮点） -->
+    <string name="agent_advanced_params_int_slider_label">%1$s：%2$d</string>
+    <string name="agent_advanced_params_float_slider_label">%1$s：%2$s</string>
+
+    <!-- 上下文长度编辑器 -->
+    <string name="agent_advanced_params_context_length_label">上下文长度 n_ctx（精确值）</string>
+    <string name="agent_advanced_params_context_length_supporting">精确值会原样保存；llama.cpp 如需内部分配对齐，不会改写这里的逻辑值。</string>
+    <string name="agent_advanced_params_context_shortcut_line">快捷值：%1$d</string>
+    <string name="agent_advanced_params_context_shortcut_hint">滑杆提供 128、256、512…1048576 的 2 倍快捷值；也可在上方输入范围内任意整数，例如 8190。</string>
+
+</resources>

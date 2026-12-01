@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatImagesWorkspaceEffects.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖图片工作区效果层的两类提示：LoRA 选择恢复（模型不支持 / 数量减少 / 已被删除），
+  以及提交失败后输入图片角色（原图 / 蒙版 / 控制图）失效的提示。英文集在
+  values-en/strings_chat_chat_images_workspace_effects.xml，名字与条数一一对应。
+
+  这些文案写进 imageLoraRestoreWarning / imageInputRestoreWarning 状态，赋值发生在
+  LaunchedEffect 里，而 LaunchedEffect 不是 composable 作用域，不能直接调 stringResource，
+  所以主文件在 composable 顶层取固定文案；两条带变量的句子只保留位置占位符，在效果里经
+  bindings.context 带参取，资源文件仍是唯一文案来源。
+
+  LoRA 是产品名，两种语言写法相同，仍各保留一条。两条语言都保留句末句号：这些提示是输入面板
+  里的常驻警告（带确认按钮），不是一次性 snackbar。
+-->
+<resources>
+
+    <!-- LoRA 选择恢复 -->
+    <string name="chat_images_workspace_effects_lora_unsupported_model">当前模型不支持 LoRA，已停用之前保存的选择。</string>
+    <!-- %1$d 是已删除、导致选择失效的 LoRA 数量。 -->
+    <string name="chat_images_workspace_effects_lora_missing_count">之前选择的 %1$d 个 LoRA 已删除，请重新导入后选择。</string>
+    <string name="chat_images_workspace_effects_lora_deleted">所选 LoRA 已删除，请重新导入后选择。</string>
+
+    <!-- 输入图片角色与失效提示 -->
+    <string name="chat_images_workspace_effects_role_input">原图</string>
+    <string name="chat_images_workspace_effects_role_mask">蒙版</string>
+    <string name="chat_images_workspace_effects_role_control">控制图</string>
+    <!-- 多个角色拼进一句提示时用的连接符。 -->
+    <string name="chat_images_workspace_effects_roles_separator">、</string>
+    <!-- %1$s 是失效角色的名字列表，用上面的连接符拼接。 -->
+    <string name="chat_images_workspace_effects_restore_invalid_roles">之前选择的%1$s已被删除或读取权限已失效，请重新选择。</string>
+
+</resources>

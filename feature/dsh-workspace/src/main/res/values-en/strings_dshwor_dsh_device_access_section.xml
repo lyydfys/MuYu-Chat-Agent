@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Device access section copy (English).
+
+  Same names as values/strings_dshwor_dsh_device_access_section.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - Provision with Root: the Chinese action is "use Root to configure ADB automatically"; the
+    shorter English form keeps the button from wrapping next to its neighbour.
+  - Cancel is shared by the provisioning confirmation dialog and the pairing stop button: both mean
+    the same thing and the Chinese source also uses one word for both.
+  - The reconnect schedule keeps its literal 1s / 2s / 4s / 8s values, because those are the retry
+    delays the policy actually uses, not prose.
+  - dsh_device_access_section_next_step is the prefix and the advice_* entries are the bodies
+    resolved by the composable dshAdbProvisioningNextStepHint() helper, one body per failure
+    reason; changing a failure reason must change its matching advice entry.
+-->
+<resources>
+
+    <!-- Section heading and overview -->
+    <string name="dsh_device_access_section_title">Device permissions</string>
+    <string name="dsh_device_access_section_description">Root and ADB are two separate channels: both are off by default and granted only when needed. Every command goes through the dangerous-command allowlist, so a rejected command never runs and there is no run-anyway override.</string>
+
+    <!-- Root channel -->
+    <string name="dsh_device_access_section_root_channel_title">Root channel (su -c)</string>
+    <string name="dsh_device_access_section_probe_root">Probe Root grant</string>
+
+    <!-- ADB channel: endpoint, actions and status copy -->
+    <string name="dsh_device_access_section_adb_channel_title">ADB channel (wireless debugging)</string>
+    <string name="dsh_device_access_section_adb_endpoint_label">ADB endpoint</string>
+    <string name="dsh_device_access_section_connect_adb">Connect ADB</string>
+    <string name="dsh_device_access_section_refresh_status">Refresh status</string>
+    <string name="dsh_device_access_section_disconnect">Disconnect</string>
+    <string name="dsh_device_access_section_provision_via_root">Provision ADB with Root</string>
+    <string name="dsh_device_access_section_provision_requires_root">Provisioning with Root needs a successful Root probe and grant above first.</string>
+    <string name="dsh_device_access_section_auto_reconnect">Auto-reconnect (1s → 2s → 4s → 8s → 8s, at most %1$d attempts, reset on success)</string>
+
+    <!-- Read-only diagnostics allowlist -->
+    <string name="dsh_device_access_section_read_only_diagnostics">Read-only diagnostics: id / getprop / ls / cat (/proc and /sys only) / df / ps / pm list and similar are allowed; formatting, partitioning, SELinux, system property writes, privilege escalation and command chaining are always refused.</string>
+
+    <!-- Confirmation dialog for provisioning ADB through Root -->
+    <string name="dsh_device_access_section_provision_dialog_title">Provision ADB with Root?</string>
+    <string name="dsh_device_access_section_provision_dialog_body">This adds the app public key to the system adb authorization list, which amounts to giving this app a shell channel; use it only if you trust this app.</string>
+    <string name="dsh_device_access_section_provision_dialog_steps">Runs in order: probe Root → read adb_keys → append the app public key (other keys are not overwritten) → setprop service.adb.tcp.port 5555 and restart adbd → reconnect and verify uid=2000.</string>
+    <string name="dsh_device_access_section_confirm_provision">Confirm provisioning</string>
+    <string name="dsh_device_access_section_cancel">Cancel</string>
+
+    <!-- Provisioning result titles -->
+    <string name="dsh_device_access_section_provisioning_running">Auto-provisioning in progress…</string>
+    <string name="dsh_device_access_section_provisioning_succeeded">Auto-provisioning succeeded</string>
+    <string name="dsh_device_access_section_provisioning_incomplete">Auto-provisioning incomplete</string>
+
+    <!-- Prefix for the advice shown after a failed step; %1$s is the selected advice body -->
+    <string name="dsh_device_access_section_next_step">Next step: %1$s</string>
+
+    <!-- Failure advice bodies, one per DshDeviceCommandFailure, selected by the composable helper -->
+    <string name="dsh_device_access_section_advice_selinux_denied">SELinux refused this operation: allow setprop service.adb.tcp.port on the Magisk/kernel side (or switch to system wireless-debugging pairing and register the public key manually).</string>
+    <string name="dsh_device_access_section_advice_not_granted">Grant MCA Root in Magisk / KernelSU / APatch first, then tap “Probe Root grant” again.</string>
+    <string name="dsh_device_access_section_advice_timeout">adbd did not answer within the expected time: wait a few seconds and retry, or run stop adbd; start adbd manually and try again.</string>
+    <string name="dsh_device_access_section_advice_policy_blocked">Public-key validation failed (not valid base64), so execution was refused; regenerate or reload the ADB identity and try again.</string>
+    <string name="dsh_device_access_section_advice_pairing_required">The device does not trust the public key of this app yet: finish system wireless-debugging pairing first, or retry auto-provisioning.</string>
+    <string name="dsh_device_access_section_advice_connect_failed">Cannot connect to 127.0.0.1:5555: confirm adbd was restarted (stop adbd; start adbd) and the port is listening.</string>
+    <string name="dsh_device_access_section_advice_handshake_failed">ADB handshake failed: confirm adb_keys was written and adbd was restarted, then retry.</string>
+    <string name="dsh_device_access_section_advice_protocol_error">ADB protocol error: check whether the adbd binary of the device ROM is stripped down (some custom systems removed TCP debugging).</string>
+    <string name="dsh_device_access_section_advice_output_limit">Command output exceeded the limit: this should not happen with a fixed script, so please report the reason code to the maintainer.</string>
+    <string name="dsh_device_access_section_advice_not_integrated">The ADB channel is not wired up yet: tap “Connect ADB” manually first to confirm the channel works.</string>
+    <string name="dsh_device_access_section_advice_exec_failed">Command execution failed: tap “Connect ADB” manually to confirm the port, then retry auto-provisioning.</string>
+
+    <!-- Experimental wireless pairing panel -->
+    <string name="dsh_device_access_section_allow_experimental_pairing">Allow experimental wireless pairing</string>
+    <string name="dsh_device_access_section_pairing_needs_switch">Experimental pairing needs the switch above turned on first.</string>
+    <string name="dsh_device_access_section_pairing_expand">Pair wireless debugging</string>
+    <string name="dsh_device_access_section_pairing_collapse">Collapse: pair wireless debugging</string>
+    <string name="dsh_device_access_section_pairing_warning">Self-signed certificate TLS plus Curve25519 SPAKE2 straight to the pairing port; the four wire-format assumptions are not yet confirmed on a real device, so failures are expected; use it only on a network you trust.</string>
+    <string name="dsh_device_access_section_pairing_endpoint_label">Pairing endpoint host:port</string>
+    <string name="dsh_device_access_section_pairing_code_label">6-digit pairing code</string>
+    <string name="dsh_device_access_section_start_pairing">Start pairing</string>
+
+    <!-- Channel row labels -->
+    <string name="dsh_device_access_section_row_status">Status</string>
+    <string name="dsh_device_access_section_row_last_result">Last result</string>
+
+</resources>

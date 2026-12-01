@@ -12,6 +12,7 @@ import com.muyuchat.mca.ManagedRuntimeReadinessPort
 import com.muyuchat.mca.ManagedRuntimeReadinessPortAdapter
 import com.muyuchat.mca.AppUpdatePort
 import com.muyuchat.mca.AppUpdatePortAdapter
+import com.muyuchat.mca.AgentModePreferenceStore
 import com.muyuchat.mca.CloudModelConfigPort
 import com.muyuchat.mca.CloudModelConfigPortAdapter
 import com.muyuchat.mca.SelectChatSessionPort
@@ -80,7 +81,9 @@ internal fun McaAppContainer.createWebSearchWorkflowCoordinatorImpl(
         WebSearchWorkflowCoordinator(
             port = createWebSearchConfigPort(store),
             terminalPort = terminalPort,
-            scope = scope
+            scope = scope,
+            // Agent 模式要活过进程重启；注入点放在组合根，协调器只认端口。
+            agentModePreference = AgentModePreferenceStore(application)
         )
 
 internal fun McaAppContainer.createVisionAttachmentPortImpl(store: UiStateStore, engine: McaInferenceService): VisionAttachmentPort =

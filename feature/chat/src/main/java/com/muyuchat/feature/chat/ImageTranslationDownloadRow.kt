@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,10 @@ internal fun ImageTranslationDownloadRow(
     onDownload: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val titleText = stringResource(R.string.image_translation_download_row_title)
+    val installedLabel = stringResource(R.string.image_translation_download_row_installed)
+    val downloadLabel = stringResource(R.string.image_translation_download_row_download)
+    val cancelLabel = stringResource(R.string.image_translation_download_row_cancel)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -47,7 +52,7 @@ internal fun ImageTranslationDownloadRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("图片提示词翻译 · Hy-MT2", style = MaterialTheme.typography.titleSmall)
+                Text(titleText, style = MaterialTheme.typography.titleSmall)
                 Text(
                     status,
                     style = MaterialTheme.typography.bodySmall,
@@ -58,7 +63,7 @@ internal fun ImageTranslationDownloadRow(
             }
             if (installed && !downloading) {
                 Text(
-                    "已安装",
+                    installedLabel,
                     modifier = Modifier.testTag("image.translation.installed"),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge
@@ -75,7 +80,7 @@ internal fun ImageTranslationDownloadRow(
                         modifier = Modifier.size(McaIconSize.S)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(if (downloading) "取消" else "下载")
+                    Text(if (downloading) cancelLabel else downloadLabel)
                 }
             }
         }

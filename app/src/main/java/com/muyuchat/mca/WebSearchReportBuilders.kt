@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import com.muyuchat.feature.settings.WebSearchHealthBand
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.util.Calendar
@@ -141,16 +142,18 @@ internal fun WebSearchResult.toWebSearchHealthReport(): WebSearchHealthReport {
         }
     }
     score = score.coerceIn(0, 100)
-    val label = when {
-        score >= 82 -> "健康"
-        score >= 58 -> "降级"
-        score >= 28 -> "需检查"
+    val band = WebSearchHealthBand.fromScore(score)
+    val label = when (band) {
+        WebSearchHealthBand.HEALTHY -> "健康"
+        WebSearchHealthBand.DEGRADED -> "降级"
+        WebSearchHealthBand.NEEDS_ATTENTION -> "需检查"
         else -> "失败"
     }
     return WebSearchHealthReport(
         score = score,
         label = label,
-        reasons = reasons.distinct().take(8)
+        reasons = reasons.distinct().take(8),
+        band = band
     )
 }
 
@@ -255,10 +258,14 @@ internal fun JSONObject.toWebSearchDiagnosticHealthReport(): WebSearchHealthRepo
     val explicitLabel = optString("healthLabel")
     val explicitReasons = optJSONArray("healthReasons")?.toStringList().orEmpty()
     if (explicitLabel.isNotBlank()) {
+        val score = optInt("healthScore", 0).coerceIn(0, 100)
         return WebSearchHealthReport(
-            score = optInt("healthScore", 0).coerceIn(0, 100),
+            score = score,
             label = explicitLabel,
-            reasons = explicitReasons
+            reasons = explicitReasons,
+            band = WebSearchHealthBand.fromWireName(optString("healthBand"))
+                .takeUnless { it == WebSearchHealthBand.UNKNOWN }
+                ?: WebSearchHealthBand.fromLegacyScore(score, hasExplicitLabel = true)
         )
     }
     val success = optBoolean("success", false)
@@ -290,11 +297,12 @@ internal fun JSONObject.toWebSearchDiagnosticHealthReport(): WebSearchHealthRepo
     }
     if (warningSignals.isEmpty()) reasons += "历史记录：未发现 Provider 或相关性警告"
     score = score.coerceIn(0, 100)
-    val label = when {
-        score >= 82 -> "健康"
-        score >= 58 -> "降级"
-        score >= 28 -> "需检查"
+    val band = WebSearchHealthBand.fromScore(score)
+    val label = when (band) {
+        WebSearchHealthBand.HEALTHY -> "健康"
+        WebSearchHealthBand.DEGRADED -> "降级"
+        WebSearchHealthBand.NEEDS_ATTENTION -> "需检查"
         else -> "失败"
     }
-    return WebSearchHealthReport(score = score, label = label, reasons = reasons.distinct().take(8))
+    return WebSearchHealthReport(score = score, label = label, reasons = reasons.distinct().take(8), band = band)
 }

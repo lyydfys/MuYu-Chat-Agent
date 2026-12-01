@@ -1,5 +1,6 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
 import org.json.JSONObject
 
 /** Normalizes a user/native backend label to the accelerator family it names. */
@@ -20,63 +21,85 @@ internal fun normalizeChatAcceleratorBackend(raw: String?): String? {
  * Pure projection for one accelerator row.  `supported`, `selectedBackend`,
  * and `actualBackend` are intentionally independent so a configured delegate
  * cannot be presented as an executing delegate without native proof.
+ *
+ * The row carries resource ids and data arguments, never finished copy: the panel resolves
+ * [ChatDeviceStatusItem.label] / `.value` / `.detail` at the Compose edge, so the same projection
+ * renders correctly under every interface language.
  */
 internal fun chatAcceleratorStatusItem(
     key: String,
-    label: String,
+    label: ChatDeviceStatusText,
     accelerator: String,
     cloud: Boolean,
     supported: Boolean?,
     selectedBackend: String?,
     actualBackend: String?,
     executionObserved: Boolean,
-    unavailableValue: String = "不可用",
-    unknownValue: String = "待检测",
-    idleValue: String = "未使用",
-    extraDetail: String? = null
+    @StringRes unavailableValue: Int = R.string.chat_device_status_value_unavailable,
+    @StringRes unknownValue: Int = R.string.chat_device_status_value_pending,
+    @StringRes idleValue: Int = R.string.chat_device_status_value_idle,
+    extraDetail: ChatDeviceStatusText? = null
 ): ChatDeviceStatusItem {
     val selected = normalizeChatAcceleratorBackend(selectedBackend)
     val actual = normalizeChatAcceleratorBackend(actualBackend)
     val running = !cloud && executionObserved && actual == accelerator
     val selectedHere = !cloud && selected == accelerator
-    val value = when {
+    val valueRes = when {
         cloud -> idleValue
-        running -> "运行中"
+        running -> R.string.chat_device_status_value_running
         supported == false -> unavailableValue
-        selectedHere -> "已选择"
-        supported == true -> "可用"
+        selectedHere -> R.string.chat_device_status_value_selected
+        supported == true -> R.string.chat_device_status_value_available
         else -> unknownValue
     }
-    val supportLabel = when (supported) {
-        true -> "支持：可用"
-        false -> "支持：不可用"
-        null -> "支持：未探测"
-    }
+    val supportLabel = ChatDeviceStatusText.Res(
+        when (supported) {
+            true -> R.string.chat_device_status_support_available
+            false -> R.string.chat_device_status_support_unavailable
+            null -> R.string.chat_device_status_support_unknown
+        }
+    )
+    // Backend names are identifiers, not copy: they are passed through as data so a translated
+    // template can still name the delegate that the runtime reported.
+    val selectedName = selectedBackend?.trim().orEmpty()
+    val actualName = actualBackend?.trim().orEmpty()
     val selectedLabel = when {
-        cloud -> "已选：云端"
-        selectedHere -> "已选：${selectedBackend?.trim().orEmpty().ifBlank { accelerator }}"
-        selected != null -> "已选：${selectedBackend?.trim().orEmpty()}"
-        else -> "已选：未指定"
+        cloud -> ChatDeviceStatusText.Res(R.string.chat_device_status_selected_cloud)
+        selectedHere -> ChatDeviceStatusText.Res(
+            R.string.chat_device_status_selected_backend,
+            listOf(ChatDeviceStatusText.Data(selectedName.ifBlank { accelerator }))
+        )
+        selected != null -> ChatDeviceStatusText.Res(
+            R.string.chat_device_status_selected_backend,
+            listOf(ChatDeviceStatusText.Data(selectedName))
+        )
+        else -> ChatDeviceStatusText.Res(R.string.chat_device_status_selected_unspecified)
     }
     val actualLabel = when {
-        cloud -> "实际：未使用本机"
-        running -> "实际：${actualBackend?.trim().orEmpty().ifBlank { accelerator }}（原生证据）"
-        actual != null -> "实际：${actualBackend?.trim().orEmpty()}（未确认执行）"
-        else -> "实际：未确认"
+        cloud -> ChatDeviceStatusText.Res(R.string.chat_device_status_actual_cloud)
+        running -> ChatDeviceStatusText.Res(
+            R.string.chat_device_status_actual_native_proof,
+            listOf(ChatDeviceStatusText.Data(actualName.ifBlank { accelerator }))
+        )
+        actual != null -> ChatDeviceStatusText.Res(
+            R.string.chat_device_status_actual_unconfirmed_execution,
+            listOf(ChatDeviceStatusText.Data(actualName))
+        )
+        else -> ChatDeviceStatusText.Res(R.string.chat_device_status_actual_unconfirmed)
     }
     // Proof first.  This line is the narrowest thing in the panel, so whichever fragment
     // survives must be the one that says whether execution was actually proven.
-    val details = buildList {
+    val details: List<ChatDeviceStatusText> = buildList {
         add(actualLabel)
         add(supportLabel)
         add(selectedLabel)
-        extraDetail?.takeIf(String::isNotBlank)?.let(::add)
-    }.joinToString(" · ")
+        extraDetail?.let(::add)
+    }
     val known = cloud || supported != null || selected != null || actual != null || executionObserved
     return ChatDeviceStatusItem(
         key = key,
         label = label,
-        value = value,
+        value = ChatDeviceStatusText.Res(valueRes),
         detail = details,
         active = running,
         known = known,
@@ -128,16 +151,22 @@ internal fun ChatUiState.deviceStatusItems(
     } else {
         nativeActualBackend
     }
-    val gpuExtraDetail = when {
+    val nativeExecutionEvidence = stats.backendExecutionEvidence?.takeIf(String::isNotBlank)
+    val gpuExtraDetail: ChatDeviceStatusText? = when {
         stats.hasVerifiedGpuExecution && stats.gpuOffloadLayersKnown ->
-            "${stats.gpuOffloadLayers} 层已验证"
-        stats.hasVerifiedGpuExecution -> "已完成原生执行验证"
-        stats.backendExecutionEvidence?.isNotBlank() == true -> stats.backendExecutionEvidence
+            ChatDeviceStatusText.Res(
+                R.string.chat_device_status_gpu_layers_verified,
+                listOf(ChatDeviceStatusText.Data(stats.gpuOffloadLayers.toString()))
+            )
+        stats.hasVerifiedGpuExecution ->
+            ChatDeviceStatusText.Res(R.string.chat_device_status_gpu_execution_verified)
+        // The native evidence string is a wire value, not copy: it is shown verbatim in any locale.
+        nativeExecutionEvidence != null -> ChatDeviceStatusText.Data(nativeExecutionEvidence)
         else -> null
     }
     val gpuItem = chatAcceleratorStatusItem(
         key = "gpu",
-        label = "GPU",
+        label = ChatDeviceStatusText.Data("GPU"),
         accelerator = "gpu",
         cloud = selectedModelIsCloud,
         supported = stats.gpuOffloadSupported,
@@ -148,7 +177,7 @@ internal fun ChatUiState.deviceStatusItems(
     )
     val npuItem = chatAcceleratorStatusItem(
         key = "npu",
-        label = "NPU",
+        label = ChatDeviceStatusText.Data("NPU"),
         accelerator = "npu",
         cloud = selectedModelIsCloud,
         supported = stats.npuSupported,
@@ -157,36 +186,74 @@ internal fun ChatUiState.deviceStatusItems(
         executionObserved = npuExecutionObserved,
         // Without an explicit capability probe or execution proof, NPU is
         // idle/unknown.  A configured LiteRT NPU delegate is not execution.
-        unknownValue = "未使用",
-        extraDetail = stats.backendExecutionEvidence
+        unknownValue = R.string.chat_device_status_value_idle,
+        extraDetail = nativeExecutionEvidence?.let { ChatDeviceStatusText.Data(it) }
     )
     val freshMemory = memorySample?.takeIf { it.totalKb > 0L }
     val memoryTotal = freshMemory?.totalKb ?: stats.totalMemKb
     val memoryAvailable = (freshMemory?.availableKb ?: stats.availMemKb)
         .coerceIn(0L, memoryTotal.coerceAtLeast(0L))
     val memoryUsed = (memoryTotal - memoryAvailable).coerceAtLeast(0L)
-    val memoryValue = if (memoryTotal > 0L) {
-        "${formatMemoryMb(memoryUsed)} / ${formatMemoryMb(memoryTotal)}"
+    val memoryValue: ChatDeviceStatusText = if (memoryTotal > 0L) {
+        // A formatted reading, not a sentence: the same digits and units in every language.
+        ChatDeviceStatusText.Data(
+            "${formatMemoryMb(memoryUsed)} / ${formatMemoryMb(memoryTotal)}"
+        )
     } else {
-        "待检测"
+        ChatDeviceStatusText.Res(R.string.chat_device_status_value_pending)
     }
-    val memoryDetail = if (memoryTotal > 0L) {
-        "可用 ${formatMemoryMb(memoryAvailable)}"
+    val memoryDetail: List<ChatDeviceStatusText> = if (memoryTotal > 0L) {
+        listOf(
+            ChatDeviceStatusText.Res(
+                R.string.chat_device_status_memory_available,
+                listOf(ChatDeviceStatusText.Data(formatMemoryMb(memoryAvailable)))
+            )
+        )
     } else {
-        "系统内存数据尚未返回"
+        listOf(ChatDeviceStatusText.Res(R.string.chat_device_status_memory_not_reported))
     }
+    val temperatureValue: ChatDeviceStatusText = temperatureSample?.let {
+        ChatDeviceStatusText.Data("%.1f°C".format(java.util.Locale.US, it.celsius))
+    } ?: ChatDeviceStatusText.Res(R.string.chat_device_status_value_unavailable)
+    // The band is an enum and the label is a resource id: the sentence itself is assembled by the
+    // panel, so neither the pure function nor the test needs to know a language.
+    val temperatureDetail: List<ChatDeviceStatusText> = temperatureSample?.let {
+        listOf(
+            ChatDeviceStatusText.Res(
+                R.string.chat_device_status_temperature_detail,
+                listOf(
+                    ChatDeviceStatusText.Data(it.source),
+                    ChatDeviceStatusText.Res(chatTemperatureBand(it.celsius).labelRes)
+                )
+            )
+        )
+    } ?: listOf(ChatDeviceStatusText.Res(R.string.chat_device_status_temperature_no_sensor))
     return listOf(
         ChatDeviceStatusItem(
             key = "cpu",
-            label = "CPU",
-            value = if (!selectedModelIsCloud && stats.loaded && backend.contains("cpu")) "运行中" else "在线",
+            label = ChatDeviceStatusText.Data("CPU"),
+            value = ChatDeviceStatusText.Res(
+                if (!selectedModelIsCloud && stats.loaded && backend.contains("cpu")) {
+                    R.string.chat_device_status_value_running
+                } else {
+                    R.string.chat_device_status_value_online
+                }
+            ),
             // CPU previously carried an unconditional "系统线程与回退执行" blurb, so the one
             // backend that is always available was the only one with no proof statement.
             detail = when {
-                selectedModelIsCloud -> "实际：未使用本机 · 支持：可用"
-                !selectedModelIsCloud && stats.loaded && backend.contains("cpu") ->
-                    "实际：本机 CPU 执行（原生证据） · 支持：可用"
-                else -> "支持：可用 · 实际：未确认"
+                selectedModelIsCloud -> listOf(
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_actual_cloud),
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_support_available)
+                )
+                !selectedModelIsCloud && stats.loaded && backend.contains("cpu") -> listOf(
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_actual_cpu_native_proof),
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_support_available)
+                )
+                else -> listOf(
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_support_available),
+                    ChatDeviceStatusText.Res(R.string.chat_device_status_actual_unconfirmed)
+                )
             },
             active = !selectedModelIsCloud && stats.loaded && backend.contains("cpu"),
             tone = if (!selectedModelIsCloud && stats.loaded && backend.contains("cpu")) {
@@ -199,7 +266,7 @@ internal fun ChatUiState.deviceStatusItems(
         npuItem,
         ChatDeviceStatusItem(
             key = "memory",
-            label = "内存",
+            label = ChatDeviceStatusText.Res(R.string.chat_device_status_label_memory),
             value = memoryValue,
             detail = memoryDetail,
             active = freshMemory?.lowMemory ?: stats.isLowMemory,
@@ -212,12 +279,13 @@ internal fun ChatUiState.deviceStatusItems(
         ),
         ChatDeviceStatusItem(
             key = "temperature",
-            label = "温度",
-            value = temperatureSample?.let { "%.1f°C".format(java.util.Locale.US, it.celsius) } ?: "不可用",
-            detail = temperatureSample?.let {
-                "传感器：${it.source} · ${chatTemperatureBandLabel(it.celsius)}"
-            } ?: "未检测到可读的系统温度传感器",
-            active = temperatureSample?.celsius?.let { it >= 45f } ?: false,
+            label = ChatDeviceStatusText.Res(R.string.chat_device_status_label_temperature),
+            value = temperatureValue,
+            detail = temperatureDetail,
+            // The warning boundary comes from the band classification, not a second 45f literal.
+            active = temperatureSample?.let {
+                chatTemperatureBand(it.celsius) != TemperatureBand.NORMAL
+            } ?: false,
             known = temperatureSample != null,
             tone = temperatureSample?.let { chatTemperatureTone(it.celsius) }
                 ?: ChatDeviceStatusTone.UNKNOWN

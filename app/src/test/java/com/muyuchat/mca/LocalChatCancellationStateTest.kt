@@ -104,6 +104,44 @@ class LocalChatCancellationStateTest {
     }
 
     @Test
+    fun clearBreaksAStaleStopThatWouldOtherwiseRefuseTheNextLoad() {
+        val state = LocalChatCancellationState()
+        state.finish(state.begin("prefill"), terminal = false)
+        state.request()
+
+        // A pending stop refuses a replacement load until the worker proves there is no runner.
+        assertTrue(runCatching { state.begin("load") }.isFailure)
+
+        state.clear()
+        state.begin("load")
+    }
+
+    @Test
+    fun idleStaleStopCanBeClearedBeforeAReplacementLoad() {
+        val state = LocalChatCancellationState()
+        state.finish(state.begin("prefill"), terminal = false)
+        requireNotNull(state.request())
+        state.finish(state.begin("decode"), terminal = true)
+
+        assertTrue(state.clearIfIdle())
+        state.begin("load")
+    }
+
+    @Test
+    fun activeOperationOrRunningGenerationKeepsTheStopTicket() {
+        val state = LocalChatCancellationState()
+        state.finish(state.begin("prefill"), terminal = false)
+        val stop = requireNotNull(state.request()).stop
+        assertFalse(state.clearIfIdle())
+
+        state.returned(stop)
+        val operation = state.begin("decode")
+        state.request()
+        assertFalse(state.clearIfIdle())
+        state.finish(operation, terminal = true)
+    }
+
+    @Test
     fun allLiteRtBackendsKeepCancellationRecoveryIncludingUnknownFutureDelegates() {
         listOf("cpu", "gpu", "npu", "google_tensor", "future_delegate", null).forEach { backend ->
             listOf("load", "prefill", "decode", "unload").forEach { stage ->

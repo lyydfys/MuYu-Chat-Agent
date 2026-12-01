@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshFloatingBall.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖可拖动的 DSH 悬浮球：操作面板的各行（返回 MCA / 模型 / DSH 控制台 /
+  App 外显示两态 / 悬浮窗外观），以及悬浮球本身的读屏文案、展开状态描述和
+  四个方向的自定义无障碍动作。
+
+  英文资源集在 values-en/strings_dshwor_dsh_floating_ball.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - KDoc 与行内注释里的中文（含「返回 MCA / DSH 控制台」这句）是说明文字，不是界面文案。
+  - 面板各行的图标用 null contentDescription，可访问名称来自操作行文字本身，没有独立文案。
+  - moveDshBallFraction 是纯拖动数学函数，不含任何字符串。
+-->
+<resources>
+
+    <!-- 操作面板各行：「返回 MCA」「模型」「DSH 控制台」「悬浮窗外观」 -->
+    <string name="dsh_floating_ball_action_back_to_mca">返回 MCA</string>
+    <string name="dsh_floating_ball_action_models">模型</string>
+    <string name="dsh_floating_ball_action_console">DSH 控制台</string>
+    <string name="dsh_floating_ball_action_overlay_appearance">悬浮窗外观</string>
+
+    <!-- App 外显示开关的两个状态标签（开启与关闭各一条，源码里不再用 if 拼串） -->
+    <string name="dsh_floating_ball_action_overlay_on">App 外显示：已开启</string>
+    <string name="dsh_floating_ball_action_overlay_off">App 外显示：已关闭</string>
+
+    <!-- 悬浮球读屏文案：%1$s 为下面的「收起」或「展开」 -->
+    <string name="dsh_floating_ball_content_description">DSH 悬浮球。点击%1$s操作，可拖动位置。</string>
+    <string name="dsh_floating_ball_action_expand">展开</string>
+    <string name="dsh_floating_ball_action_collapse">收起</string>
+
+    <!-- 悬浮球展开状态描述（对应 contentDescription 里的同一状态） -->
+    <string name="dsh_floating_ball_state_expanded">操作已展开</string>
+    <string name="dsh_floating_ball_state_collapsed">操作已收起</string>
+
+    <!-- 四个方向的自定义无障碍动作名称 -->
+    <string name="dsh_floating_ball_move_left">向左移动悬浮球</string>
+    <string name="dsh_floating_ball_move_right">向右移动悬浮球</string>
+    <string name="dsh_floating_ball_move_up">向上移动悬浮球</string>
+    <string name="dsh_floating_ball_move_down">向下移动悬浮球</string>
+
+</resources>

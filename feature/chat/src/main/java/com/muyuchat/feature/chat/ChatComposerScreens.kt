@@ -26,7 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,11 +93,16 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaActionLabels
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.designsystem.McaIconSize
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 
 // P9/S13：从 ChatChromeScreens.kt 等值移出的输入区簇（附件助手 + 输入栏 + composer 状态/菜单）。
 // 原样逐字迁移，未做行为改动；双向跨区入口按协议提升 internal（4 随迁函数 + 保留区 2 项）。
@@ -157,6 +162,8 @@ internal fun ChatInputBar(
     webSearchResearchModeLabel: String,
     webSearchResearchOverridden: Boolean,
     webSearchProviderLabel: String,
+    webSearchIsPublicCheckSource: Boolean,
+    webSearchTriggerMode: ChatWebSearchTriggerMode,
     visionCapabilityLabel: String,
     visionCapabilityDetail: String,
     visionCapabilityReady: Boolean,
@@ -172,6 +179,10 @@ internal fun ChatInputBar(
     quotedMessage: ChatQuotedMessage? = null,
     onDismissQuote: () -> Unit = {},
     onMeasuredHeight: (Int) -> Unit = {},
+    /** Hold-to-talk microphone; [ChatVoiceInputUiState.Unavailable] hides the entry entirely. */
+    voiceInput: ChatVoiceInputUiState = ChatVoiceInputUiState.Unavailable,
+    /** Puts a finished transcript into the draft. It never sends: the user still presses send. */
+    onVoiceTranscript: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // R04：one owner for the sheet + research submenu pair. The two former booleans could disagree
@@ -215,12 +226,13 @@ internal fun ChatInputBar(
     }
     var showAutoImageApprovalConfirmation by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
-    val inputShellColor = if (darkTheme) MaterialTheme.colorScheme.surface else McaInputShell
-    val inputFieldColor = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else McaInputField
-    val inputIconSurfaceColor = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else McaInputIconSurface
-    val inputTextColor = if (darkTheme) MaterialTheme.colorScheme.onSurface else McaInputText
-    val inputPlaceholderColor = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val inputShellColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else McaInputShell
+    val inputFieldColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant else McaInputField
+    val inputIconSurfaceColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant else McaInputIconSurface
+    val inputTextColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else McaInputText
+    val inputPlaceholderColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
     val visibleInput = displayInputWithoutAttachment(input)
     val slashCommandSuggestions = remember(visibleInput) {
         chatSlashCommandSuggestions(visibleInput)
@@ -239,6 +251,46 @@ internal fun ChatInputBar(
         mutableStateOf(if (attachmentPresent) input else null)
     }
     val quoteForExit = remember { mutableStateOf(quotedMessage) }
+    // i18n：文案统一在 composable 顶层解析。semantics{}、clickable{}、ifBlank{} 等作用域不是
+    // composable，里面调不到 stringResource，只能引用这里的值；带变量的句子用位置占位符。
+    val autoImageApprovalTitle =
+        stringResource(R.string.chat_composer_screens_auto_image_approval_title)
+    val autoImageApprovalBody =
+        stringResource(R.string.chat_composer_screens_auto_image_approval_body)
+    val autoImageModelNotSelected =
+        stringResource(R.string.chat_composer_screens_auto_image_model_not_selected)
+    val autoImageCurrentModelText = stringResource(
+        R.string.chat_composer_screens_auto_image_current_model,
+        selectedImageModelName.orEmpty().ifBlank { autoImageModelNotSelected }
+    )
+    val autoImageCloudBilling =
+        stringResource(R.string.chat_composer_screens_auto_image_cloud_billing)
+    val autoImageConfirmLabel =
+        stringResource(R.string.chat_composer_screens_auto_image_confirm)
+    val cancelLabel = stringResource(R.string.chat_composer_screens_cancel)
+    val imageModeTitle = stringResource(R.string.chat_composer_screens_image_mode_title)
+    val imageModeCloudLabel = stringResource(R.string.chat_composer_screens_image_mode_cloud)
+    val imageModeLocalLabel = stringResource(R.string.chat_composer_screens_image_mode_local)
+    val imageModeBusyText = stringResource(
+        R.string.chat_composer_screens_image_mode_busy,
+        selectedImageModelName.orEmpty()
+    )
+    val imageModeNoModelText =
+        stringResource(R.string.chat_composer_screens_image_mode_no_model)
+    val imageModeCurrentText = stringResource(
+        R.string.chat_composer_screens_image_mode_current,
+        if (selectedImageModelIsCloud) imageModeCloudLabel else imageModeLocalLabel,
+        selectedImageModelName.orEmpty()
+    )
+    val imageModeExitDescription =
+        stringResource(R.string.chat_composer_screens_image_mode_exit_action)
+    val moreActionsDescription = stringResource(R.string.chat_composer_screens_more_actions)
+    val messageInputDescription =
+        stringResource(R.string.chat_composer_screens_message_input_description)
+    val attachmentCheckingDescription =
+        stringResource(R.string.chat_composer_screens_attachment_checking_description)
+    val generateImageActionLabel =
+        stringResource(R.string.chat_composer_screens_generate_image_action)
     SideEffect {
         if (composerStatus != null) composerStatusForExit.value = composerStatus
         if (composerWebSearchStatus != null) webSearchStatusForExit.value = composerWebSearchStatus
@@ -248,13 +300,13 @@ internal fun ChatInputBar(
     if (showAutoImageApprovalConfirmation) {
         AlertDialog(
             onDismissRequest = { showAutoImageApprovalConfirmation = false },
-            title = { Text("允许本对话自动生图？") },
+            title = { Text(autoImageApprovalTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("之后角色发起的图片请求会直接执行，不再逐次询问。你可以随时切回“每次询问”。")
-                    Text("当前生图模型：${selectedImageModelName.orEmpty().ifBlank { "尚未选择" }}")
+                    Text(autoImageApprovalBody)
+                    Text(autoImageCurrentModelText)
                     if (selectedImageModelIsCloud) {
-                        Text("提示词会发送给云端生图服务；服务商可能按其规则计费。")
+                        Text(autoImageCloudBilling)
                     }
                 }
             },
@@ -262,10 +314,10 @@ internal fun ChatInputBar(
                 McaButton(style = McaButtonStyle.Text,onClick = {
                     showAutoImageApprovalConfirmation = false
                     onSetAssistantImageToolAutoApproval(true)
-                }) { Text("允许本对话自动生成") }
+                }) { Text(autoImageConfirmLabel) }
             },
             dismissButton = {
-                McaButton(style = McaButtonStyle.Text,onClick = { showAutoImageApprovalConfirmation = false }) { Text("取消") }
+                McaButton(style = McaButtonStyle.Text,onClick = { showAutoImageApprovalConfirmation = false }) { Text(cancelLabel) }
             }
         )
     }
@@ -324,6 +376,8 @@ internal fun ChatInputBar(
         webSearchResearchModeLabel = webSearchResearchModeLabel,
         webSearchResearchOverridden = webSearchResearchOverridden,
         webSearchProviderLabel = webSearchProviderLabel,
+        webSearchIsPublicCheckSource = webSearchIsPublicCheckSource,
+        webSearchTriggerMode = webSearchTriggerMode,
         modifier = modifier
     )
     // R04/R05：kept composed so its own exit frame can draw (the host used to remove it on the same
@@ -339,12 +393,16 @@ internal fun ChatInputBar(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { onMeasuredHeight(it.height) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .mcaSoftGlass(RoundedCornerShape(36.dp), McaSoftGlassTier.Elevated),
         color = inputShellColor,
         shape = RoundedCornerShape(36.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.55f)
+        ),
         // Calibrated down from 10dp/8dp: a subtle 4dp shadow + 0.5dp optical hairline gives a clean flagship floating shell.
-        shadowElevation = 4.dp
+        shadowElevation = if (softGlass) 0.dp else 4.dp
     ) {
         Column(
             modifier = Modifier
@@ -373,6 +431,18 @@ internal fun ChatInputBar(
                     }
                 }
             }
+            // Agent 模式的常驻状态：开启时出现在输入框上方，点一下退出。
+            // 与联网检索胶囊同款同位置 —— 两者都是"这一条消息会怎么发"的开关状态。
+            AnimatedVisibility(
+                visible = agentMode,
+                enter = composerRowEnter,
+                exit = composerRowExit
+            ) {
+                AgentModeChip(
+                    onExit = { onAgentModeChange(false) },
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp)
+                )
+            }
             AnimatedVisibility(
                 visible = composerWebSearchStatus != null,
                 enter = composerRowEnter,
@@ -398,17 +468,17 @@ internal fun ChatInputBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "聊天内生图",
-                        color = McaPrimaryBlue,
+                        imageModeTitle,
+                        color = mcaChatAccent(),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         when {
-                            imageGenerationBusy -> "图片任务进行中，完成后可继续 · ${selectedImageModelName.orEmpty()}"
-                            selectedImageModelName.isNullOrBlank() -> "尚未选择生图模型，点击查看模型"
-                            else -> "当前：${if (selectedImageModelIsCloud) "云端" else "本地"} · $selectedImageModelName"
+                            imageGenerationBusy -> imageModeBusyText
+                            selectedImageModelName.isNullOrBlank() -> imageModeNoModelText
+                            else -> imageModeCurrentText
                         },
                         color = inputPlaceholderColor,
                         style = MaterialTheme.typography.labelSmall,
@@ -421,7 +491,7 @@ internal fun ChatInputBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     McaIconButton(
-                        contentDescription = "退出聊天生图模式",
+                        contentDescription = imageModeExitDescription,
                         onClick = { imagePromptMode = false },
                         modifier = Modifier.size(48.dp)
                     ) {
@@ -502,7 +572,7 @@ internal fun ChatInputBar(
                             ) {
                                 Text(
                                     text = command.command,
-                                    color = McaPrimaryBlue,
+                                    color = mcaChatAccent(),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -525,122 +595,103 @@ internal fun ChatInputBar(
                     }
                 }
             }
-            val moreInteraction = remember { MutableInteractionSource() }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // R08：visible circle (40dp) and glyph (24dp) are unchanged. The press feedback now
-                // uses the shared scale + a bounded ripple, and the button carries role/name and an
-                // explicit action label instead of an unnamed bare clickable. The interactive bounds
-                // stay 40dp here: a 48dp target inside this frozen 40dp composer row would either
-                // grow the composer by 8dp or need an out-of-bounds hit area; the exact exception is
-                // reported in ChatComposerMenuMetricsTest instead of quietly stretching the layout.
-                val moreOpen = composerMenu.menu.wantsVisible
-                val moreRotation = animateFloatAsState(
-                    targetValue = if (moreOpen) 45f else 0f,
-                    animationSpec = McaMotion.press,
-                    label = "composerMoreRotation"
+            val chatAccent = mcaChatAccent()
+            val outerControlGap = if (voiceInput.available) 8.dp else 10.dp
+            Row(verticalAlignment = Alignment.Bottom) {
+                ComposerMoreButton(
+                    moreOpen = composerMenu.menu.wantsVisible,
+                    isGenerating = isGenerating,
+                    darkTheme = darkTheme,
+                    inputIconSurfaceColor = inputIconSurfaceColor,
+                    inputPlaceholderColor = inputPlaceholderColor,
+                    chatAccent = chatAccent,
+                    moreActionsDescription = moreActionsDescription,
+                    onOpenMore = {
+                        haptics.tick()
+                        composerMenu.open()
+                    }
                 )
-                val moreBgColor = animateColorAsState(
-                    targetValue = when {
-                        isGenerating -> MaterialTheme.colorScheme.surfaceVariant
-                        moreOpen -> McaPrimaryBlue.copy(alpha = if (darkTheme) 0.24f else 0.14f)
-                        else -> inputIconSurfaceColor
-                    },
-                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
-                    label = "composerMoreBg"
-                )
-                val moreBorderColor = animateColorAsState(
-                    targetValue = if (moreOpen) {
-                        McaPrimaryBlue.copy(alpha = 0.38f)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (darkTheme) 0.45f else 0.32f)
-                    },
-                    animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
-                    label = "composerMoreBorder"
-                )
-                  Box(
-                    modifier = Modifier
-                        .size(ComposerMenuMetrics.COMPOSER_MORE_VISIBLE_DP.dp)
-                        .mcaPressScale(moreInteraction, enabled = !isGenerating)
-                        .mcaIconPlate(
-                            size = ComposerMenuMetrics.COMPOSER_MORE_VISIBLE_DP.dp,
-                            shape = CircleShape,
-                            containerColor = moreBgColor.value,
-                            borderColor = moreBorderColor.value,
-                            animateColors = false,
-                        )
-                        .clickable(
-                            interactionSource = moreInteraction,
-                            indication = ripple(bounded = true),
-                            enabled = !isGenerating,
-                            onClickLabel = McaActionLabels.OPEN_MORE,
-                            role = Role.Button,
-                            onClick = {
-                                haptics.tick()
-                                composerMenu.open()
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                      Icon(
-                          McaIcons.Add,
-                          contentDescription = "更多操作",
-                          modifier = Modifier
-                              .size(ComposerMenuMetrics.COMPOSER_MORE_GLYPH_DP.dp)
-                              .graphicsLayer { rotationZ = moreRotation.value },
-                          tint = if (isGenerating) inputPlaceholderColor else McaPrimaryBlue
-                      )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(outerControlGap))
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 40.dp)
-                        .animateContentSize(animationSpec = McaMotion.sizeChangePx),
+                        .mcaSoftGlass(RoundedCornerShape(20.dp), McaSoftGlassTier.Pill, sampleBackdrop = false)
+                        .animateContentSize(animationSpec = McaMotion.sizeChangePx)
+                        .testTag("chat.editor_pill"),
                     color = inputFieldColor,
                     // 20dp corner radius is optically a true capsule at single-line 40dp height,
                     // while preventing giant semicircular side distortion when expanding to 2-4 lines.
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(
                         0.5.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (darkTheme) 0.40f else 0.28f)
+                        MaterialTheme.colorScheme.outlineVariant.copy(
+                            alpha = if (softGlass) 0.24f else if (darkTheme) 0.45f else 0.34f
+                        )
                     )
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.CenterStart
+                            .padding(
+                                start = 16.dp,
+                                end = if (voiceInput.available) 4.dp else 16.dp,
+                                top = if (voiceInput.available) 4.dp else 10.dp,
+                                bottom = if (voiceInput.available) 4.dp else 10.dp
+                            ),
+                        verticalAlignment = Alignment.Bottom
                     ) {
-                        if (visibleInput.isBlank()) {
-                            Text(
-                                ChatComposerModes.composerPlaceholder(composerModes),
-                                color = inputPlaceholderColor,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = if (voiceInput.available) 5.dp else 0.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (visibleInput.isBlank()) {
+                                Text(
+                                    ChatComposerModes.composerPlaceholder(composerModes),
+                                    color = inputPlaceholderColor,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = visibleInput,
+                                onValueChange = { visibleText ->
+                                    onInputChange(mergeInputWithExistingAttachment(input, visibleText))
+                                },
+                                enabled = !isGenerating && !attachmentPreflightRunning,
+                                maxLines = 4,
+                                textStyle = TextStyle(
+                                    color = inputTextColor,
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp
+                                ),
+                                cursorBrush = SolidColor(chatAccent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    // The placeholder is a separate Text; give the field itself a
+                                    // name so TalkBack (and the a11y probe) can announce it.
+                                    .semantics { contentDescription = messageInputDescription }
+                                    .testTag("chat.editor")
                             )
                         }
-                        BasicTextField(
-                            value = visibleInput,
-                            onValueChange = { visibleText ->
-                                onInputChange(mergeInputWithExistingAttachment(input, visibleText))
-                            },
-                            enabled = !isGenerating && !attachmentPreflightRunning,
-                            maxLines = 4,
-                            textStyle = TextStyle(
-                                color = inputTextColor,
-                                fontSize = 15.sp,
-                                lineHeight = 20.sp
-                            ),
-                            cursorBrush = SolidColor(McaPrimaryBlue),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                // The placeholder is a separate Text; give the field itself a
-                                // name so TalkBack (and the a11y probe) can announce it.
-                                .semantics { contentDescription = "消息输入框" }
-                                .testTag("chat.editor")
-                        )
+                        // Hold-to-talk sits concentrically inside the trailing curve of the 40dp
+                        // input pill (20dp outer radius - 4dp inset = 16dp inner radius), keeping
+                        // outer `+` <-> pill <-> Send strictly mirror-symmetric at 8dp.
+                        if (voiceInput.available) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            ChatVoiceInputButton(
+                                state = voiceInput,
+                                onTranscript = onVoiceTranscript,
+                                enabled = !isGenerating && !attachmentPreflightRunning,
+                                embedded = true
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(outerControlGap))
                 // An empty composer with no attachment must not present an enabled primary action:
                 // the button previously looked ready while send was a no-op.
                 val hasSendableContent = visibleInput.isNotBlank() || attachmentPresent
@@ -672,6 +723,7 @@ internal fun ChatInputBar(
                     shape = CircleShape,
                     modifier = Modifier
                         .size(40.dp)
+                        .testTag("chat.send_fab")
                         .graphicsLayer { alpha = sendFabAlpha.value }
                         .border(
                             0.5.dp,
@@ -688,7 +740,7 @@ internal fun ChatInputBar(
                             // the disabled FAB does not become an unnamed clickable in that state.
                             modifier = Modifier
                                 .size(McaIconSize.Optical.Compact)
-                                .semantics { contentDescription = "正在检查附件" },
+                                .semantics { contentDescription = attachmentCheckingDescription },
                             strokeWidth = 2.dp,
                             color = Color.White
                         )
@@ -714,16 +766,12 @@ internal fun ChatInputBar(
                                 },
                                 contentDescription = when (action) {
                                     ComposerPrimaryAction.Stop -> McaActionLabels.STOP
-                                    ComposerPrimaryAction.GenerateImage -> "生成图片"
+                                    ComposerPrimaryAction.GenerateImage -> generateImageActionLabel
                                     else -> McaActionLabels.SEND
                                 },
-                                // The send glyph's ink sits left of its 24dp box; a 2dp shift puts
-                                // the visible mass on the FAB centre (stop/image stay untouched).
-                                modifier = if (action == ComposerPrimaryAction.Send) {
-                                    Modifier.offset(x = 2.dp)
-                                } else {
-                                    Modifier
-                                },
+                                // Custom 1.68dp Send glyph is optically centered on (12, 12); 20dp
+                                // inside the 40dp FAB preserves an airy 50% breathing ratio.
+                                modifier = Modifier.size(McaIconSize.M),
                                 tint = Color.White
                             )
                         }
@@ -731,5 +779,75 @@ internal fun ChatInputBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ComposerMoreButton(
+    moreOpen: Boolean,
+    isGenerating: Boolean,
+    darkTheme: Boolean,
+    inputIconSurfaceColor: Color,
+    inputPlaceholderColor: Color,
+    chatAccent: Color,
+    moreActionsDescription: String,
+    onOpenMore: () -> Unit
+) {
+    val moreInteraction = remember { MutableInteractionSource() }
+    // R08：visible circle (40dp) and glyph (24dp) are unchanged. Isolating this button into its
+    // own composable scope keeps `+` rotation and color transitions from recomposing the sibling
+    // BasicTextField and Send FAB while the sheet opens or closes.
+    val moreRotation = animateFloatAsState(
+        targetValue = if (moreOpen) 45f else 0f,
+        animationSpec = McaMotion.press,
+        label = "composerMoreRotation"
+    )
+    val moreBgColor = animateColorAsState(
+        targetValue = when {
+            isGenerating -> MaterialTheme.colorScheme.surfaceVariant
+            moreOpen -> chatAccent.copy(alpha = if (darkTheme) 0.22f else 0.14f)
+            else -> inputIconSurfaceColor
+        },
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
+        label = "composerMoreBg"
+    )
+    val moreBorderColor = animateColorAsState(
+        targetValue = if (moreOpen) {
+            chatAccent.copy(alpha = 0.38f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (darkTheme) 0.45f else 0.32f)
+        },
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 160),
+        label = "composerMoreBorder"
+    )
+    Box(
+        modifier = Modifier
+            .size(ComposerMenuMetrics.COMPOSER_MORE_VISIBLE_DP.dp)
+            .mcaPressScale(moreInteraction, enabled = !isGenerating)
+            .mcaIconPlate(
+                size = ComposerMenuMetrics.COMPOSER_MORE_VISIBLE_DP.dp,
+                shape = CircleShape,
+                containerColor = moreBgColor.value,
+                borderColor = moreBorderColor.value,
+                animateColors = false,
+            )
+            .clickable(
+                interactionSource = moreInteraction,
+                indication = ripple(bounded = true),
+                enabled = !isGenerating,
+                onClickLabel = McaActionLabels.OPEN_MORE,
+                role = Role.Button,
+                onClick = onOpenMore
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            McaIcons.Add,
+            contentDescription = moreActionsDescription,
+            modifier = Modifier
+                .size(ComposerMenuMetrics.COMPOSER_MORE_GLYPH_DP.dp)
+                .graphicsLayer { rotationZ = moreRotation.value },
+            tint = if (isGenerating) inputPlaceholderColor else chatAccent
+        )
     }
 }

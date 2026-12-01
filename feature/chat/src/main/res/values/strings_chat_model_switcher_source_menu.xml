@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelSwitcherSourceMenu.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖三处：
+  - InferenceSource 枚举的来源标题与副标题（本地/云端的标题和副标题各一条）；
+  - 模型列表为空时的兜底句：原代码是同一个多分支 if 的云端与本地两个字符串，
+    按规则把每个分支拆成独立资源；
+  - 空列表下方的「模型管理」入口文案。
+
+  InferenceSource 在 composition 之外构造，枚举项里不能调用 stringResource，
+  所以枚举只存资源 id，标题在 composable 里解析（解析方式见该文件的注释）。
+  英文集在 values-en/strings_chat_model_switcher_source_menu.xml，名字一一对应，
+  两份文件必须同时增删，占位符集合保持一致。
+
+  InferenceSource.subtitle 目前没有调用点，但枚举项里原本是中文常量，
+  按抽取规则一并资源化，避免把中文字面量留在代码里。
+-->
+<resources>
+
+    <!-- 来源标题与副标题 -->
+    <string name="model_switcher_source_menu_local_title">本地推理</string>
+    <string name="model_switcher_source_menu_local_subtitle">设备端模型</string>
+    <string name="model_switcher_source_menu_cloud_title">云端推理</string>
+    <string name="model_switcher_source_menu_cloud_subtitle">API 推理引擎</string>
+
+    <!-- 模型列表为空时的兜底句 -->
+    <string name="model_switcher_source_menu_empty_local">暂无本地模型</string>
+    <string name="model_switcher_source_menu_empty_cloud">暂无云端模型</string>
+
+    <!-- 空列表下方的模型管理入口 -->
+    <string name="model_switcher_source_menu_manage_models">模型管理</string>
+
+</resources>

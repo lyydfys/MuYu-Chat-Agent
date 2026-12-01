@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片工作区空态（还没有可用的生图模型）的文案（简体中文，默认资源集）。
+
+  覆盖空态标题，以及「选择推荐模型」「导入已有模型」两个引导按钮。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  本文件当前没有带变量的句子；若后续新增带变量的条目，一律使用位置占位符
+  （%1$d / %2$s），并保持中英文实参顺序一致。
+
+  「ImageWorkspaceEmptyState.kt」里的代码注释、KDoc 与 testTag 不属于用户可见文案，未抽出。
+-->
+<resources>
+
+    <!-- 空态标题 -->
+    <string name="image_workspace_empty_state_no_model_title">还没有可用的生图模型</string>
+
+    <!-- 空态引导按钮 -->
+    <string name="image_workspace_empty_state_choose_recommended_model">选择推荐模型</string>
+    <string name="image_workspace_empty_state_import_existing_model">导入已有模型</string>
+
+</resources>

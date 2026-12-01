@@ -141,7 +141,28 @@ data class ChatRuntimeContextPlan(
     val worldBook: WorldBookSelection = WorldBookSelection(),
     val knowledge: KnowledgeRetrieval = KnowledgeRetrieval(),
     val tokenBudget: Int = 0,
-    val trace: ContextAssemblyTrace? = null
+    val trace: ContextAssemblyTrace? = null,
+    /** Absolute-depth preset prompts, inserted into the request message list by the caller. */
+    val presetDepthInjections: List<WorldBookDepthInjection> = emptyList(),
+    /** World-book entries Tavern places before/after the character card. */
+    val beforeCharacterContext: String = "",
+    val afterCharacterContext: String = "",
+    /** World-book entries around the author-note slot (MCA's long-term memory block). */
+    val beforeAuthorNoteContext: String = "",
+    val afterAuthorNoteContext: String = "",
+    /** World-book entries around the card's example-dialogue section. */
+    val beforeExamplesContext: String = "",
+    val afterExamplesContext: String = "",
+    /** Tavern preset `system_prompt`, placed before the role card by the request builder. */
+    val presetSystemPrompt: String = "",
+    /** Tavern preset `assistant_prefill`, appended as a trailing assistant turn for this request. */
+    val presetAssistantPrefill: String = "",
+    /** Tavern preset `wrap_in_quotes`, applied to user turns in this request. */
+    val presetWrapInQuotes: Boolean = false,
+    /** Tavern `use_sysprompt`; false omits the character-card system prompt. */
+    val useSysprompt: Boolean = true,
+    /** Tavern `continue_prefill`: keep the preset prefill when continuing a partial answer. */
+    val presetContinuePrefill: Boolean = true
 ) {
     val hasContext: Boolean
         get() = runtimeSystemContext.isNotBlank()
@@ -157,15 +178,18 @@ data class ChatRuntimeContextPlan(
  * to take the two concrete stores, which is why it could not be tested without a real store.
  */
 class ChatContextComposer(
-    private val sources: ChatContextSources
+    private val sources: ChatContextSources,
+    private val activationStore: WorldBookActivationStore = WorldBookActivationStores.shared
 ) {
-    fun compose(
+    internal fun compose(
         messages: List<ChatMessage>,
         params: GenerationParams,
         assistantId: String,
         chatSessionId: String?,
         knowledgeBaseIds: Set<String>,
-        fileContextEnabled: Boolean = true
+        fileContextEnabled: Boolean = true,
+        /** Active bound Tavern preset's expanded prompt bundle, or null when none applies. */
+        presetPromptPlan: TavernPresetPromptPlan? = null
     ): ChatRuntimeContextPlan {
         // Agent turns are transcript, not conversation: a step/approval/question/artifact message
         // must never be replayed to the model, and a turn summary may replace its raw content.
@@ -175,20 +199,31 @@ class ChatContextComposer(
         val contextMessages = messages.agentContextProjection()
         val promptBudget = localContextWindowBudget(params.nCtx).promptBudgetTokens
         if (promptBudget <= 0) return ChatRuntimeContextPlan()
-        // Dynamic data is deliberately a minority of the usable window so it
-        // cannot crowd out the latest user turn or normal conversation history.
-        val dynamicBudget = (promptBudget / 5)
+        // Tavern's default World Info budget is 25% of the usable context; knowledge retrieval is a
+        // separate 10%. The old 12%/8% split (a fifth of the window, then 3:2) silently dropped
+        // ordinary entries after one or two constant ones, which read as "the world book is dead".
+        // These remain hard ceilings: the latest user turn and normal history keep the rest.
+        val loreBudget = (promptBudget * WORLD_BOOK_BUDGET_PERCENT / 100)
             .coerceAtLeast(1)
             .coerceAtMost(promptBudget)
-        val loreBudget = dynamicBudget * 3 / 5
-        val retrievalBudget = dynamicBudget - loreBudget
-        val lore = WorldBookResolver.select(
-            books = sources.loadWorldBooks(),
-            messages = contextMessages,
-            assistantId = assistantId,
-            chatSessionId = chatSessionId,
-            tokenBudget = loreBudget
-        )
+        val retrievalBudget = (promptBudget * KNOWLEDGE_BUDGET_PERCENT / 100)
+            .coerceAtLeast(0)
+            .coerceAtMost(promptBudget - loreBudget)
+        val dynamicBudget = loreBudget + retrievalBudget
+        val turnKey = contextMessages.asReversed()
+            .firstOrNull { it.role == Role.USER }
+            ?.let { "${it.createdAt}:${it.content.length}:${it.content.hashCode()}" }
+        val books = sources.loadWorldBooks()
+        val lore = activationStore.select(chatSessionId, turnKey) { activation ->
+            WorldBookResolver.select(
+                books = books,
+                messages = contextMessages,
+                assistantId = assistantId,
+                chatSessionId = chatSessionId,
+                tokenBudget = loreBudget,
+                activation = activation
+            )
+        }
         val knowledge = if (fileContextEnabled) {
             val query = contextMessages.asReversed()
                 .firstOrNull { it.role == Role.USER && it.content.isNotBlank() }
@@ -206,14 +241,37 @@ class ChatContextComposer(
             // persona lore, so its scope and matching behavior stay unchanged.
             KnowledgeRetrieval()
         }
-        val context = listOf(lore.context, knowledge.context)
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
+        val presetPrompt = presetPromptPlan?.render(
+            worldBookContext = lore.context,
+            maxChars = (promptBudget / 2).coerceIn(2_048, 24_000),
+            includeSystemPrompt = false
+        )
+        val context = buildList {
+            presetPrompt?.text?.takeIf { it.isNotBlank() }?.let(::add)
+            // The preset may have placed world-book text at its own anchor. Only append the lore
+            // block when no anchor did so, otherwise every world book would be sent twice.
+            if (presetPrompt?.includesWorldBook != true) {
+                lore.context.takeIf { it.isNotBlank() }?.let(::add)
+            }
+            knowledge.context.takeIf { it.isNotBlank() }?.let(::add)
+        }.joinToString("\n\n")
         return ChatRuntimeContextPlan(
             runtimeSystemContext = context,
             worldBook = lore,
             knowledge = knowledge,
             tokenBudget = dynamicBudget,
+            presetDepthInjections = presetPromptPlan?.depthInjections().orEmpty(),
+            beforeCharacterContext = lore.beforeCharacterContext,
+            afterCharacterContext = lore.afterCharacterContext,
+            beforeAuthorNoteContext = lore.beforeAuthorNoteContext,
+            afterAuthorNoteContext = lore.afterAuthorNoteContext,
+            beforeExamplesContext = lore.beforeExamplesContext,
+            afterExamplesContext = lore.afterExamplesContext,
+            presetSystemPrompt = presetPromptPlan?.systemPrompt?.trim().orEmpty(),
+            presetAssistantPrefill = presetPromptPlan?.assistantPrefill?.trim().orEmpty(),
+            presetWrapInQuotes = presetPromptPlan?.wrapInQuotes == true,
+            useSysprompt = presetPromptPlan?.useSysprompt ?: true,
+            presetContinuePrefill = presetPromptPlan?.continuePrefill ?: true,
             trace = ContextAssemblyTrace(
                 rolePromptHash = sha256(params.systemPrompt),
                 selectedWorldBookSources = lore.selectedSources,
@@ -233,6 +291,10 @@ class ChatContextComposer(
 
         const val MAX_QUERY_CHARS = 8_192
         const val MAX_KNOWLEDGE_CHUNKS = 4
+        /** Tavern's default World Info budget share of the usable prompt window. */
+        const val WORLD_BOOK_BUDGET_PERCENT = 25
+        /** Separate ceiling for lexical knowledge retrieval; never part of the lore budget. */
+        const val KNOWLEDGE_BUDGET_PERCENT = 10
 
         fun boundedQuery(value: String): String {
             if (value.length <= MAX_QUERY_CHARS) return value

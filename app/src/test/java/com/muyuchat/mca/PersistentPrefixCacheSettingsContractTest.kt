@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +38,10 @@ class PersistentPrefixCacheSettingsContractTest {
 
         assertTrue(startGeneration.contains("initialState.persistentPrefixCacheEnabled"))
         assertTrue(startGeneration.contains("persistentPrefixSystemPrompt = persistentLlamaPrefix"))
+        // A stable preset system prompt is part of the prefix, so it no longer disables reuse.
+        assertTrue(startGeneration.contains("positionedRequestParams.systemPrompt.trim()"))
+        assertTrue(startGeneration.contains("beforeExamplesContext.isBlank()"))
+        assertFalse(startGeneration.contains("presetSystemPrompt.isBlank()"))
     }
 
     @Test
@@ -44,7 +49,7 @@ class PersistentPrefixCacheSettingsContractTest {
         // The callback wiring is still in MainActivity. The state field this checks moved to the
         // presentation package during P2, so it is read from there. Both assertions are unchanged
         // from before the move -- only the file each one reads.
-        val source = sourceFile("MainActivity.kt")
+        val source = sourceFile("McaSettingsTab.kt")
         val mapperSource = sourceFile("presentation/SettingsUiStateMapping.kt")
 
         assertTrue(mapperSource.contains("persistentPrefixCacheEntryCount = persistentPrefixCacheEntryCount"))

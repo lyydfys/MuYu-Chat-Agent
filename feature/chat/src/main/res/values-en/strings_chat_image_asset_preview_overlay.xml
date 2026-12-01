@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image asset full-screen preview overlay (values-en).
+
+  Names and count match values/strings_chat_image_asset_preview_overlay.xml one to one.
+  Placeholders (%1$s / %1$d) keep the same meaning and order as the Chinese default.
+
+  Data joins are not localised: the "source · time · size" info line, the model
+  "size · checksum" line, the "2x" scale chips and the "widthxheight → widthxheight"
+  output dimensions contain only dynamic values.
+-->
+<resources>
+
+    <!-- Top bar buttons -->
+    <string name="image_asset_preview_overlay_close_preview">Close preview</string>
+    <string name="image_asset_preview_overlay_unfavorite">Remove from favorites</string>
+    <string name="image_asset_preview_overlay_favorite">Add to favorites</string>
+    <string name="image_asset_preview_overlay_more_actions">More image actions</string>
+
+    <!-- Overflow menu -->
+    <string name="image_asset_preview_overlay_show_generation_details">View generation parameters</string>
+    <string name="image_asset_preview_overlay_use_as_img2img">Use as image-to-image input</string>
+    <string name="image_asset_preview_overlay_use_ultrafix">Refine with UltraFix</string>
+    <string name="image_asset_preview_overlay_upscale">HD upscale</string>
+    <string name="image_asset_preview_overlay_share">Share image</string>
+    <string name="image_asset_preview_overlay_saving">Saving…</string>
+    <string name="image_asset_preview_overlay_save_to_gallery">Save to system gallery</string>
+    <string name="image_asset_preview_overlay_upscaling_cannot_delete">Upscaling, cannot delete yet</string>
+    <string name="image_asset_preview_overlay_delete_image">Delete image</string>
+
+    <!-- Gallery save result. %1$s is the written path, resolved through LocalContext in the callback. -->
+    <string name="image_asset_preview_overlay_saved_to_path">Saved to %1$s</string>
+    <string name="image_asset_preview_overlay_save_failed">Failed to save image</string>
+
+    <!-- Image load states -->
+    <string name="image_asset_preview_overlay_loading_image">Loading image</string>
+    <string name="image_asset_preview_overlay_image_unreadable">Cannot read image</string>
+    <string name="image_asset_preview_overlay_retry_image">Retry</string>
+    <string name="image_asset_preview_overlay_gesture_hint">Pinch to zoom · Double-tap to zoom in or restore · Tap to close</string>
+
+    <!-- HD upscale dialog -->
+    <string name="image_asset_preview_overlay_upscale_intro">Pick a local ESRGAN model and a target scale. The task keeps a snapshot of the current source image and model, and the result is added to the gallery when it finishes.</string>
+    <string name="image_asset_preview_overlay_upscale_model_label">Upscale model</string>
+    <string name="image_asset_preview_overlay_importing_model">Importing upscale model…</string>
+    <string name="image_asset_preview_overlay_no_upscaler_imported">No upscale model imported yet.</string>
+    <string name="image_asset_preview_overlay_importing">Importing…</string>
+    <string name="image_asset_preview_overlay_import_model">Import model</string>
+    <string name="image_asset_preview_overlay_delete_selected">Delete selected</string>
+    <string name="image_asset_preview_overlay_target_scale">Target scale</string>
+    <string name="image_asset_preview_overlay_upscale_limit_exceeded">The current size and scale exceed the local upscale limit (input 2048/4MP, output 4096/16MP).</string>
+    <string name="image_asset_preview_overlay_another_image_upscaling">Another image is being upscaled. Wait for it to finish or stop that task first.</string>
+    <string name="image_asset_preview_overlay_stop">Stop</string>
+    <string name="image_asset_preview_overlay_retry_upscale">Retry upscale</string>
+    <string name="image_asset_preview_overlay_start_upscale">Start upscale</string>
+    <string name="image_asset_preview_overlay_close">Close</string>
+
+    <!-- Delete upscale model confirmation. %1$s is the model name or the "selected model" fallback. -->
+    <string name="image_asset_preview_overlay_delete_upscaler_title">Delete upscale model</string>
+    <string name="image_asset_preview_overlay_delete_upscaler_confirm">Delete %1$s? The model file will be removed from this device.</string>
+    <string name="image_asset_preview_overlay_selected_model">the selected model</string>
+    <string name="image_asset_preview_overlay_delete">Delete</string>
+    <string name="image_asset_preview_overlay_cancel">Cancel</string>
+
+    <!-- Generation parameters dialog -->
+    <string name="image_asset_preview_overlay_generation_parameters_title">Generation parameters</string>
+    <string name="image_asset_preview_overlay_prompt_label">Prompt</string>
+    <string name="image_asset_preview_overlay_parameters_copied">Generation parameters copied</string>
+    <string name="image_asset_preview_overlay_copy_parameters">Copy parameters</string>
+    <string name="image_asset_preview_overlay_encode_failed">Failed to encode parameters</string>
+    <string name="image_asset_preview_overlay_base64_copied">Base64 parameters copied</string>
+    <string name="image_asset_preview_overlay_copy_base64">Copy Base64</string>
+    <string name="image_asset_preview_overlay_reuse_parameters">Reuse parameters</string>
+    <string name="image_asset_preview_overlay_recreate_with_original_parameters">Regenerate with original parameters</string>
+
+    <!-- Parameter reuse dialog. %1$d is the number of hidden incompatible parameters. -->
+    <string name="image_asset_preview_overlay_choose_parameters_to_reuse">Choose parameters to reuse</string>
+    <string name="image_asset_preview_overlay_reuse_hint">The parameters will be filled into the generation panel of the current model; generation will not start immediately.</string>
+    <string name="image_asset_preview_overlay_reuse_hint_with_hidden">The parameters will be filled into the generation panel of the current model; generation will not start immediately. %1$d parameters incompatible with the current model are hidden.</string>
+    <string name="image_asset_preview_overlay_apply">Apply</string>
+
+</resources>

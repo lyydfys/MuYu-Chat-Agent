@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image library date filter dialog (values-en).
+
+  Names and count match values/strings_chat_image_library_date_filters.xml one to one.
+  These three labels carry no placeholders, so call sites need no per-language handling.
+
+  Date format patterns such as "MM/dd" and the en dash stay in Kotlin inside the
+  DateTimeFormatter, because they are formatting patterns rather than UI copy;
+  moving them into resources would change how dates are rendered.
+-->
+<resources>
+
+    <!-- Applies the currently selected date range -->
+    <string name="image_library_date_filter_apply">Apply</string>
+
+    <!-- Clears the selected date range (shown only when a range is selected) -->
+    <string name="image_library_date_filter_clear">Clear</string>
+
+    <!-- Dismisses the dialog without applying anything -->
+    <string name="image_library_date_filter_cancel">Cancel</string>
+
+</resources>

@@ -145,11 +145,27 @@ class CloudPromptBudgetTest {
         }
     }
 
+    /**
+     * 输出预算由「窗口 − 提示预留 − tokenizer 预留」决定，**不再是窗口的一半**。
+     *
+     * 旧契约（半窗口）会把 128 k 窗口永远压到 64 k，长输出模型因此永远拿不到它宣称的额度。
+     */
     @Test
-    fun theOutputBudgetIsAtMostHalfTheWindowAndAtMostTheHardCeiling() {
-        assertEquals(2_048, CloudPromptBudget.outputTokens(4_096, Int.MAX_VALUE))
-        assertEquals(64_000, CloudPromptBudget.outputTokens(128_000, Int.MAX_VALUE))
+    fun theOutputBudgetLeavesRoomForThePromptInsteadOfTakingHalfTheWindow() {
+        val smallWindow = CloudPromptBudget.outputTokens(4_096, Int.MAX_VALUE)
+        assertTrue("4 k 窗口仍要给出可用的输出预算：$smallWindow", smallWindow >= 1_024)
+        assertTrue(
+            "提示 + 输出 + 预留必须放得进 4 k 窗口",
+            smallWindow + CloudPromptBudget.MIN_PROMPT_TOKENS +
+                CloudPromptBudget.SYSTEM_RESERVE_TOKENS <= 4_096
+        )
+
+        val large = CloudPromptBudget.outputTokens(128_000, Int.MAX_VALUE)
+        assertEquals(128_000 - CloudPromptBudget.MIN_PROMPT_TOKENS - CloudPromptBudget.SYSTEM_RESERVE_TOKENS, large)
+
+        // 用户显式要的更小，就按用户的来。
         assertEquals(8_192, CloudPromptBudget.outputTokens(128_000, 8_192))
+        // 传输上限仍然生效（Anthropic 通道过去就是这么传的），只是不再由我们写死小数字。
         assertEquals(32_768, CloudPromptBudget.outputTokens(262_144, 99_999, outputCap = 32_768))
     }
 
@@ -157,6 +173,8 @@ class CloudPromptBudgetTest {
     fun theOutputBudgetNeverFallsBelowItsFloorUnlessTheWindowIsSmaller() {
         assertEquals(256, CloudPromptBudget.outputTokens(2_048, requested = 1))
         assertEquals(256, CloudPromptBudget.outputTokens(128_000, requested = 0))
+        // 窗口小到连下限都放不下时，按窗口的一半收敛，而不是给出 1 个 token。
+        assertEquals(256, CloudPromptBudget.outputTokens(1_024, requested = 1))
     }
 
     @Test
@@ -171,7 +189,11 @@ class CloudPromptBudgetTest {
     fun theModelWindowTableFallsBackForUnknownNames() {
         assertEquals(128_000, CloudModelWindow.windowTokens("some-gateway-model-v3"))
         assertEquals(128_000, CloudModelWindow.windowTokens(""))
-        assertEquals(8_192, CloudModelWindow.outputTokens(16_384))
+        // 16 k 窗口的可输出额度同样按"窗口 − 提示 − 预留"算，而不是半窗口的 8 192。
+        assertEquals(
+            16_384 - CloudPromptBudget.MIN_PROMPT_TOKENS - CloudPromptBudget.SYSTEM_RESERVE_TOKENS,
+            CloudModelWindow.outputTokens(16_384)
+        )
     }
 
     @Test
@@ -198,5 +220,62 @@ class CloudPromptBudgetTest {
         assertTrue(fit.request.messages.isNotEmpty())
         assertEquals(Role.SYSTEM, fit.request.messages.first().role)
         assertTrue(fit.promptTokens + fit.outputTokens <= fit.windowTokens)
+    }
+
+    /**
+     * 长输出模型必须能真的要到长输出。
+     *
+     * 旧规则是「输出 ≤ 窗口的一半」，于是 128 k 窗口永远最多给 64 k，一个宣称 384 k 输出的模型在
+     * App 里也只能吐 64 k。新规则是「提示 + 输出 + 预留 ≤ 窗口」，窗口够大时用户填多少就给多少。
+     */
+    @Test
+    fun aLargeWindowAllowsALargeOutputRequest() {
+        assertEquals(
+            384_000,
+            CloudPromptBudget.outputTokens(windowTokens = 512_000, requested = 384_000)
+        )
+    }
+
+    @Test
+    fun theOutputRequestIsClampedByTheWindowNotByAHalfWindowRule() {
+        // 128 k 窗口：输出上限 = 窗口 − 提示预留 − 预留，而不是 64 k。
+        val allowed = CloudPromptBudget.outputTokens(windowTokens = 128_000, requested = 384_000)
+        assertTrue("必须比旧的半窗口规则更大：$allowed", allowed > 64_000)
+        assertTrue(
+            "提示 + 输出 + 预留必须放得进窗口：$allowed",
+            allowed + CloudPromptBudget.MIN_PROMPT_TOKENS + CloudPromptBudget.SYSTEM_RESERVE_TOKENS <= 128_000
+        )
+    }
+
+    /**
+     * 用户要的输出比窗口还大时，窗口跟着放大，输出**不被砍**。
+     *
+     * 这是"云端永远不截断输出"的落点：模型宣称 384 k 输出，App 就发 384 k 的 max_tokens；
+     * provider 不接受时由它报错，而不是我们悄悄少写一半。
+     */
+    @Test
+    fun anOutputRequestLargerThanTheWindowIsHonouredByGrowingTheWindow() {
+        val original = request(systemChars = 200, history = listOf(400, 400), requestedOutput = 384_000)
+
+        val fit = CloudPromptBudget.fit(original, windowTokens = 128_000, requestedOutputTokens = 384_000)
+
+        assertEquals(384_000, fit.outputTokens)
+        assertEquals(384_000, fit.request.params.nPredict)
+        assertTrue(
+            "放大后的窗口必须仍然容纳提示 + 输出 + 预留",
+            fit.promptTokens + fit.outputTokens + CloudPromptBudget.SYSTEM_RESERVE_TOKENS <= fit.windowTokens
+        )
+        // 提示没被裁：这是一次短请求，放大窗口后应当原样发出。
+        assertNull(fit.note)
+    }
+
+    @Test
+    fun theCeilingIsASanityGuardRatherThanAProductCap() {
+        // 云端不再有 32 768 / 8 192 的传输上限；唯一的硬顶是"没人会填更大的数字"。
+        assertTrue(CloudPromptBudget.MAX_OUTPUT_TOKENS >= 384_000)
+        assertEquals(
+            CloudPromptBudget.MAX_OUTPUT_TOKENS,
+            CloudPromptBudget.outputTokens(windowTokens = 4_000_000, requested = Int.MAX_VALUE)
+        )
     }
 }

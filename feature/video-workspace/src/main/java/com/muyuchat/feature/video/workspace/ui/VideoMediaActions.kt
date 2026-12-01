@@ -9,6 +9,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.muyuchat.core.video.contract.VideoMediaProjection
+import com.muyuchat.feature.video.workspace.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,16 +41,24 @@ internal fun defaultVideoExportName(nowMs: Long = System.currentTimeMillis()): S
 internal fun shareVideo(context: Context, media: VideoMediaProjection): String? {
     val uri = runCatching { Uri.parse(media.reference) }.getOrNull()
     if (uri == null || !uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
-        return "媒体引用不是 content URI，已阻止分享以避免暴露文件路径"
+        // 文案从资源读：这个函数本就持有 Context，不需要硬编码中文。
+        return context.getString(R.string.video_library_overlay_share_blocked)
     }
-    val clip = ClipData.newUri(context.contentResolver, "MCA 视频", uri)
+    val clip = ClipData.newUri(
+        context.contentResolver,
+        context.getString(R.string.video_library_overlay_share_clip_label),
+        uri,
+    )
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "video/*"
         putExtra(Intent.EXTRA_STREAM, uri)
         clipData = clip
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    val chooser = Intent.createChooser(sendIntent, "分享视频").apply {
+    val chooser = Intent.createChooser(
+        sendIntent,
+        context.getString(R.string.video_library_overlay_share_chooser_title),
+    ).apply {
         clipData = clip
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

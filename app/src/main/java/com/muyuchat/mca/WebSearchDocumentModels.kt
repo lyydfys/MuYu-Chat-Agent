@@ -1,6 +1,8 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.ChatSourceReference
+import com.muyuchat.feature.settings.WebSearchHealthBand
+import com.muyuchat.feature.settings.WebSearchIssueKind
 
 data class WebSearchDocument(
     val title: String,
@@ -47,7 +49,9 @@ data class WebSearchResult(
     val searchedQueries: List<String> = listOf(query),
     val directUrls: List<String> = emptyList(),
     val warnings: List<String> = emptyList(),
-    val cacheStatus: String = ""
+    val cacheStatus: String = "",
+    /** Machine-readable issue classes collected from provider failures and relevance filtering. */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet()
 ) {
     val sourceReferences: List<ChatSourceReference>
         get() = documents.map { it.toSourceReference() }
@@ -141,7 +145,9 @@ data class WebSearchQualityReport(
 data class WebSearchHealthReport(
     val score: Int,
     val label: String,
-    val reasons: List<String> = emptyList()
+    val reasons: List<String> = emptyList(),
+    /** Machine-readable health band; [label] is display copy derived from the same score. */
+    val band: WebSearchHealthBand = WebSearchHealthBand.UNKNOWN
 )
 
 data class WebSearchSourceTrustClass(
@@ -162,20 +168,26 @@ internal data class WebSearchProviderCollection(
     val documents: List<WebSearchDocument> = emptyList(),
     val warnings: List<String> = emptyList(),
     val searchedQueries: List<String> = emptyList(),
-    val providerLabels: List<String> = emptyList()
+    val providerLabels: List<String> = emptyList(),
+    /** Machine-readable issue classes behind [warnings]; never parsed from the warning text. */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet()
 )
 
 // P7/S17: shared with WebSearchCollectionOperations.kt.
 internal data class WebSearchQueryAttempt(
     val query: String,
     val documents: List<WebSearchDocument> = emptyList(),
-    val failure: String? = null
+    val failure: String? = null,
+    /** Machine-readable issue classes of [failure], derived from the thrown error type. */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet()
 )
 
 // P7/S5: shared with WebSearchScoringOperations.kt.
 internal data class WebSearchRelevanceSelection(
     val documents: List<WebSearchDocument>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** Machine-readable issue classes behind [warnings] (e.g. low relevance). */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet()
 )
 
 // P7/S5: shared with WebSearchScoringOperations.kt.

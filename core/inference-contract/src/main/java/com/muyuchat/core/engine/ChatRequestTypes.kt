@@ -59,7 +59,16 @@ data class ChatRequest(
 
     fun messagesJson(
         multimodal: Boolean = false,
-        contentEncoding: MultimodalContentEncoding = MultimodalContentEncoding.OPENAI_PARTS
+        contentEncoding: MultimodalContentEncoding = MultimodalContentEncoding.OPENAI_PARTS,
+        /**
+         * 是否带上 `id` / `created_at` 这两个**非 OpenAI 标准**字段。
+         *
+         * 2026-11-14 真机二分实测：给一条带 `image_url` 部件的消息加上 `id`（或 `created_at`，
+         * 两者单独皆可复现）之后，网关会把图片部件丢掉 —— 同一张白底截图据此回答"深色"；
+         * 去掉这两个字段则正确回答"浅色"。所以视觉请求的消息对象必须保持干净。
+         * 纯文本路径维持原样（默认 true），避免无谓的行为变化。
+         */
+        includeMetadata: Boolean = true
     ): String {
         val array = JSONArray()
         val effectiveMessages = messagesWithSystemPrompt()
@@ -67,9 +76,9 @@ data class ChatRequest(
             array.put(
                 JSONObject()
                     .put("role", message.role.name.lowercase())
-                    .put("id", message.id)
+                    .also { if (includeMetadata) it.put("id", message.id) }
                     .put("content", message.toJsonContent(multimodal, contentEncoding))
-                    .put("created_at", message.createdAt)
+                    .also { if (includeMetadata) it.put("created_at", message.createdAt) }
             )
         }
         return array.toString()

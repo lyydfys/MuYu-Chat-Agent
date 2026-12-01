@@ -1,4 +1,4 @@
-﻿package com.muyuchat.mca
+package com.muyuchat.mca
 
 import com.muyuchat.feature.dsh.workspace.web.DshApprovalBridge
 
@@ -101,6 +101,9 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
         runCatching { com.muyuchat.feature.dsh.workspace.web.DshNotificationPromotion.logFacts(this) }
         // The signer set is process-local and fail-closed if Android cannot expose it.
         ImagePromptLanguageProofTrust.initialize(this)
+        // Sticky/cooldown world-book state is a per-chat hint; keep it across process restarts so a
+        // sticky entry does not disappear just because Android reclaimed the worker.
+        WorldBookActivationStores.initialize(this)
         // 调试自检：验证「常驻 shell 服务建虚拟屏 → 启动应用 → 抓帧」这条链路。
         // 仅在 debug 构建里跑，日志 TAG 为 McaVscreenShell。
         if (BuildConfig.DEBUG) {

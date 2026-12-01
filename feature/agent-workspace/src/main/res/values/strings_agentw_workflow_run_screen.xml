@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WorkflowRunScreen.kt 的界面文案（简体中文，默认资源集）。
+  覆盖手动工作流运行页：页面骨架、工作流定义列表、运行按钮与不可运行提示、运行结果回执、运行历史、底部说明。
+  英文集在 values-en/strings_agentw_workflow_run_screen.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：
+  - 工作流名称、版本标签、目标预览、时间标签、状态与触发方式标签来自数据层投影，不是本页文案；
+  - WorkflowRunStateHolder 的中文常量（NOTICE_REPLAY）与错误消息由持有者产生，纯类作用域无法调用 stringResource；
+  - 「 · 」是排版分隔符，两种语言写法相同，因此不建资源。
+-->
+<resources>
+
+    <!-- 页面骨架 -->
+    <string name="workflow_run_screen_title">工作流运行</string>
+    <string name="workflow_run_screen_back_description">返回工作流</string>
+
+    <!-- 工作流定义区 -->
+    <string name="workflow_run_screen_definitions_header">工作流定义</string>
+    <string name="workflow_run_screen_definitions_trailing">%1$d 个</string>
+    <string name="workflow_run_screen_definitions_loading">正在载入工作流定义…</string>
+    <string name="workflow_run_screen_definitions_empty_title">尚无工作流定义</string>
+    <string name="workflow_run_screen_definitions_empty_body">请先在「工作流」页创建任务配方，再回到这里手动运行。</string>
+
+    <!-- 定义行 -->
+    <string name="workflow_run_screen_definition_a11y">工作流 %1$s，版本 %2$s</string>
+    <string name="workflow_run_screen_definition_unresolved_a11y">工作流 %1$s，版本 %2$s，版本无法解析</string>
+    <string name="workflow_run_screen_version_tag">版本 %1$s</string>
+    <string name="workflow_run_screen_updated">更新 %1$s</string>
+
+    <!-- 运行按钮与不可运行提示 -->
+    <string name="workflow_run_screen_run_action">运行所选工作流</string>
+    <string name="workflow_run_screen_run_busy">正在运行…</string>
+    <string name="workflow_run_screen_run_busy_a11y">工作流正在运行，运行按钮暂不可用</string>
+    <string name="workflow_run_screen_version_hint">该定义版本标签「%1$s」无法解析为具体版本，不能运行。</string>
+
+    <!-- 运行结果回执 -->
+    <string name="workflow_run_screen_receipt_a11y_status">运行结果：%1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_run_id">，运行编号 %1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_error">，错误 %1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_replay">，复用了上次结果</string>
+    <string name="workflow_run_screen_receipt_run_id">运行编号 %1$s</string>
+
+    <!-- 运行历史区 -->
+    <string name="workflow_run_screen_history_header">运行历史</string>
+    <string name="workflow_run_screen_history_trailing">%1$d 条</string>
+    <string name="workflow_run_screen_history_loading">正在载入运行历史…</string>
+    <string name="workflow_run_screen_history_empty_title">尚无运行记录</string>
+    <string name="workflow_run_screen_history_empty_body">运行一次工作流后，运行编号、状态、触发方式和时间会显示在这里。</string>
+    <string name="workflow_run_screen_history_a11y">运行 %1$s，%2$s，%3$s，%4$s</string>
+
+    <!-- 底部说明与刷新时间 -->
+    <string name="workflow_run_screen_note">这里只发起手动运行并读取既有运行历史；定时触发由后台调度负责。重复点击同一操作会复用上次 receipt，不会创建第二次运行。</string>
+    <string name="workflow_run_screen_last_refreshed">上次刷新 %1$s</string>
+
+</resources>

@@ -1,15 +1,18 @@
 package com.muyuchat.feature.agent.workspace.ui
 
 import com.muyuchat.core.designsystem.McaIcons
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,12 +22,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 
 /**
  * Shared shell for the Agent settings lists (工具包 / 记忆空间 / 工作流).
@@ -44,46 +54,63 @@ internal fun AgentSettingsScaffold(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text(title, style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    McaIconButton(
-                        contentDescription = backDescription,
-                        onClick = onBack
-                    ) {
-                        Icon(McaIcons.Back, contentDescription = null)
-                    }
-                },
-                actions = {
-                    McaButton(
-                        style = McaButtonStyle.Text,
-                        shape = ButtonDefaults.textShape,
-                        onClick = onRefresh,
-                        enabled = refreshEnabled,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("刷新")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+    McaSoftGlassPageScope {
+        Box(
+            modifier = modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .testTag(listTestTag),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                .mcaSoftGlassPageCanvas()
         ) {
-            content()
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    TopAppBar(
+                        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+                        expandedHeight = 52.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        navigationIcon = {
+                            McaIconButton(
+                                contentDescription = backDescription,
+                                onClick = onBack
+                            ) {
+                                Icon(McaIcons.Back, contentDescription = null)
+                            }
+                        },
+                        actions = {
+                            McaButton(
+                                style = McaButtonStyle.Text,
+                                shape = ButtonDefaults.textShape,
+                                onClick = onRefresh,
+                                enabled = refreshEnabled,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("刷新")
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+            ) { innerPadding ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp)
+                        .testTag(listTestTag),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                ) {
+                    content()
+                }
+            }
         }
     }
 }

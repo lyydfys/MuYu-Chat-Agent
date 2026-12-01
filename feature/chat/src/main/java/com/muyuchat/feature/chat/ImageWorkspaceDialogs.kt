@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,25 +24,38 @@ internal fun ImageWorkspaceDeleteDialog(
     onDismiss: () -> Unit
 ) {
     if (pendingDeleteIds.isEmpty()) return
+    val isSingleSelection = pendingDeleteIds.size == 1
+    val deleteTitle = if (isSingleSelection) {
+        stringResource(R.string.image_workspace_dialogs_delete_single_title)
+    } else {
+        stringResource(R.string.image_workspace_dialogs_delete_batch_title)
+    }
+    val deleteMessage = if (isSingleSelection) {
+        stringResource(R.string.image_workspace_dialogs_delete_single_message)
+    } else {
+        stringResource(
+            R.string.image_workspace_dialogs_delete_batch_message,
+            pendingDeleteIds.size
+        )
+    }
     McaDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (pendingDeleteIds.size == 1) "删除图片" else "批量删除") },
-        text = {
-            Text(
-                if (pendingDeleteIds.size == 1) {
-                    "确定删除这张图片吗？此操作无法撤销。"
-                } else {
-                    "确定删除选中的 ${pendingDeleteIds.size} 张图片吗？此操作无法撤销。"
-                }
-            )
-        },
+        title = { Text(deleteTitle) },
+        text = { Text(deleteMessage) },
         confirmButton = {
             McaButton(style = McaButtonStyle.Text,
                 onClick = { onConfirmDelete(pendingDeleteIds.toList()) }
-            ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            ) {
+                Text(
+                    stringResource(R.string.image_workspace_dialogs_delete_confirm),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         },
         dismissButton = {
-            McaButton(style = McaButtonStyle.Text,onClick = onDismiss) { Text("取消") }
+            McaButton(style = McaButtonStyle.Text,onClick = onDismiss) {
+                Text(stringResource(R.string.image_workspace_dialogs_cancel))
+            }
         }
     )
 }

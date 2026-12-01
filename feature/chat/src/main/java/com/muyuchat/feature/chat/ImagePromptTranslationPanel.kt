@@ -16,7 +16,7 @@ import com.muyuchat.core.designsystem.McaMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -66,8 +67,6 @@ private const val IMAGE_PROMPT_TRANSLATION_VISIBLE_LINES = 3
 /** 目标语言标签；当前离线翻译固定产出英文。 */
 private const val IMAGE_PROMPT_TRANSLATION_TARGET_TAG = "EN"
 
-private const val IMAGE_PROMPT_TRANSLATION_FALLBACK_FAILURE = "Hy-MT2 翻译失败，请重试；原提示词已保留。"
-
 /** 提示词翻译的四个状态；只有 [Ready] 的草稿可以被显式写回输入框。 */
 private sealed interface ImagePromptTranslationStage {
     data object Idle : ImagePromptTranslationStage
@@ -79,7 +78,7 @@ private sealed interface ImagePromptTranslationStage {
 /** 结果区与状态行的强调色：浅色沿用提示词栏的蓝，深色跟随主题主色。 */
 @Composable
 private fun imagePromptTranslationAccent(): Color =
-    if (isSystemInDarkTheme()) MaterialTheme.colorScheme.primary else McaPrimaryBlue
+    if (LocalMcaDarkTheme.current) MaterialTheme.colorScheme.primary else McaPrimaryBlue
 
 /**
  * 图片提示词翻译的结果区与状态行。
@@ -135,10 +134,14 @@ internal fun ImagePromptTranslationBarSection(
  *
  * epoch 让过期请求的回调写不进新一次翻译；[reset] 同时作废译文和在跑请求。译文只保存在这里，
  * 不会因为翻译完成而改动输入框。
+ *
+ * 控制器不是 composable，拿不到 stringResource；失败兜底文案由组合层通过 [fallbackFailure] 传入，
+ * 每次取值都读当前界面语言的资源，因此切换语言后不需要重建控制器。
  */
 private class ImagePromptTranslationController(
     private val scope: CoroutineScope,
     private val onBusyChange: (Boolean) -> Unit,
+    private val fallbackFailure: () -> String,
 ) {
     var stage by mutableStateOf<ImagePromptTranslationStage>(ImagePromptTranslationStage.Idle)
         private set
@@ -164,8 +167,7 @@ private class ImagePromptTranslationController(
                 if (workerEpoch == epoch) {
                     stage = ImagePromptTranslationStage.Failed(
                         source,
-                        failure.message?.takeIf(String::isNotBlank)
-                            ?: IMAGE_PROMPT_TRANSLATION_FALLBACK_FAILURE,
+                        failure.message?.takeIf(String::isNotBlank) ?: fallbackFailure(),
                     )
                 }
             } finally {
@@ -206,8 +208,14 @@ private fun rememberImagePromptTranslationController(
 ): ImagePromptTranslationController {
     val scope = rememberCoroutineScope()
     val latestBusyChange = rememberUpdatedState(onBusyChange)
+    val fallbackFailure = stringResource(R.string.image_prompt_translation_panel_fallback_failure)
+    val latestFallbackFailure = rememberUpdatedState(fallbackFailure)
     return remember(scope) {
-        ImagePromptTranslationController(scope) { busy -> latestBusyChange.value(busy) }
+        ImagePromptTranslationController(
+            scope = scope,
+            onBusyChange = { busy -> latestBusyChange.value(busy) },
+            fallbackFailure = { latestFallbackFailure.value },
+        )
     }
 }
 
@@ -230,6 +238,9 @@ private fun ImagePromptTranslationTriggerRow(
     enabled: Boolean,
     onTranslate: () -> Unit,
 ) {
+    // Modifier.semantics 的 lambda 不是 composable 作用域，资源必须先在组合里取好。
+    val translateActionDescription =
+        stringResource(R.string.image_prompt_translation_panel_translate_action_description)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -251,12 +262,15 @@ private fun ImagePromptTranslationTriggerRow(
             modifier = Modifier
                 .height(32.dp)
                 .testTag("image.prompt.translate")
-                .semantics { contentDescription = "翻译为英文" },
+                .semantics { contentDescription = translateActionDescription },
         ) {
-            Text("译成英文", style = MaterialTheme.typography.labelMedium)
+            Text(
+                stringResource(R.string.image_prompt_translation_panel_translate_action),
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         Text(
-            "译文单独预览，不替换原文",
+            stringResource(R.string.image_prompt_translation_panel_preview_notice),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
             maxLines = 1,
@@ -271,6 +285,9 @@ private fun ImagePromptTranslationProgressRow(
     cancelEnabled: Boolean,
     onCancel: () -> Unit,
 ) {
+    // 取消按钮的无障碍描述写在 semantics 里，先在组合里取好资源。
+    val cancelActionDescription =
+        stringResource(R.string.image_prompt_translation_panel_cancel_action_description)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -283,7 +300,7 @@ private fun ImagePromptTranslationProgressRow(
             color = accent,
         )
         Text(
-            "正在翻译…",
+            stringResource(R.string.image_prompt_translation_panel_translating),
             modifier = Modifier
                 .weight(1f)
                 .semantics { liveRegion = LiveRegionMode.Polite },
@@ -306,9 +323,12 @@ private fun ImagePromptTranslationProgressRow(
             modifier = Modifier
                 .height(32.dp)
                 .testTag("image.prompt.translate")
-                .semantics { contentDescription = "取消翻译" },
+                .semantics { contentDescription = cancelActionDescription },
         ) {
-            Text("取消", style = MaterialTheme.typography.labelMedium)
+            Text(
+                stringResource(R.string.image_prompt_translation_panel_cancel),
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
     }
 }
@@ -374,7 +394,7 @@ private fun ImagePromptTranslationResultHeader(
                 tint = accent,
             )
             Text(
-                "译文已就绪",
+                stringResource(R.string.image_prompt_translation_panel_ready_title),
                 modifier = Modifier.weight(1f, fill = false),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -393,7 +413,10 @@ private fun ImagePromptTranslationResultHeader(
                 .height(32.dp)
                 .testTag("image.prompt.translation.dismiss"),
         ) {
-            Text("撤销", style = MaterialTheme.typography.labelMedium)
+            Text(
+                stringResource(R.string.image_prompt_translation_panel_discard),
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         McaButton(
             onClick = onApply,
@@ -405,7 +428,10 @@ private fun ImagePromptTranslationResultHeader(
                 .height(32.dp)
                 .testTag("image.prompt.translation.apply"),
         ) {
-            Text("使用英文", style = MaterialTheme.typography.labelMedium)
+            Text(
+                stringResource(R.string.image_prompt_translation_panel_apply),
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
     }
 }
@@ -497,7 +523,10 @@ private fun ImagePromptTranslationFailureRow(
                     .height(32.dp)
                     .testTag("image.prompt.translation.retry"),
             ) {
-                Text("重试", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.image_prompt_translation_panel_retry),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
             McaButton(
                 onClick = onDismiss,
@@ -508,7 +537,10 @@ private fun ImagePromptTranslationFailureRow(
                     .height(32.dp)
                     .testTag("image.prompt.translation.error.dismiss"),
             ) {
-                Text("关闭", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    stringResource(R.string.image_prompt_translation_panel_close),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }

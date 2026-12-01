@@ -1,0 +1,67 @@
+package com.muyuchat.feature.video.workspace
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Guards against the double status-bar inset bug where `MainActivity`'s root `Scaffold` applies
+ * top status-bar padding without marking it consumed, causing nested `Scaffold` + `TopAppBar`
+ * screens (Video Workspace, Video Library dialog, Agent settings / Skills / MCP) to reserve a
+ * second ~42dp blank void at the top of the screen.
+ */
+class VideoWorkspaceLayoutContractTest {
+
+    @Test
+    fun `root activity consumes top status bar inset applied by outer scaffold`() {
+        val mainActivity = repoFile("app/src/main/java/com/muyuchat/mca/MainActivity.kt")
+        assertTrue(
+            "MainActivity root Box must consume the top inset already applied by Scaffold padding",
+            mainActivity.contains(".consumeWindowInsets(PaddingValues(top = padding.calculateTopPadding()))"),
+        )
+    }
+
+    @Test
+    fun `video workspace and library clear nested scaffold and top bar insets and wire soft glass`() {
+        val workspace = repoFile(
+            "feature/video-workspace/src/main/java/com/muyuchat/feature/video/workspace/ui/VideoWorkspaceScreen.kt",
+        )
+        assertTrue(workspace.contains("contentWindowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue(workspace.contains("windowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue(workspace.contains("expandedHeight = 52.dp"))
+        assertTrue(workspace.contains("McaSoftGlassPageScope"))
+        assertTrue(workspace.contains(".mcaSoftGlassPageCanvas()"))
+        assertTrue(workspace.contains(".mcaTopScrollEdgeFade("))
+
+        val library = repoFile(
+            "feature/video-workspace/src/main/java/com/muyuchat/feature/video/workspace/ui/VideoLibraryOverlay.kt",
+        )
+        assertTrue(library.contains("contentWindowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue(library.contains("windowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue(library.contains("expandedHeight = 52.dp"))
+    }
+
+    @Test
+    fun `nested agent settings top bars clear duplicate insets and match compact height`() {
+        listOf(
+            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSettingsScaffold.kt",
+            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSkillsScreen.kt",
+            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentMcpScreen.kt",
+        ).forEach { relative ->
+            val source = repoFile(relative)
+            assertTrue("$relative must clear nested Scaffold insets", source.contains("contentWindowInsets = WindowInsets(0, 0, 0, 0)"))
+            assertTrue("$relative must clear nested TopAppBar insets", source.contains("windowInsets = WindowInsets(0, 0, 0, 0)"))
+            assertTrue("$relative must use compact 52dp top bar height", source.contains("expandedHeight = 52.dp"))
+        }
+    }
+
+    private fun repoFile(relativePath: String): String {
+        var dir: File? = File(requireNotNull(System.getProperty("user.dir"))).canonicalFile
+        while (dir != null) {
+            val candidate = File(dir, relativePath)
+            if (candidate.isFile) return candidate.readText(Charsets.UTF_8)
+            dir = dir.parentFile
+        }
+        error("Unable to locate $relativePath from ${System.getProperty("user.dir")}")
+    }
+}

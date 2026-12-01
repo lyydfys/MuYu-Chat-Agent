@@ -16,7 +16,23 @@ import org.junit.Test
  * claim visual verification; real frame/recording evidence is collected by the measurement task.
  */
 class MainShellMotionContractTest {
-    private val shell = sourceFile("MainActivity.kt").replace("\r\n", "\n")
+    /**
+ * The shell's own source: `MainActivity` plus the files EX-001 split out of it.
+ *
+ * The overlay tabs and the system-picker launchers live in their own files now, but they are still
+ * part of the shell - same package, `internal`, no other owner. Concatenating them keeps every
+ * shell-wide assertion below meaningful; reading only `MainActivity.kt` would let a tab disappear
+ * from the composition without failing a test.
+ */
+private val shell = listOf(
+        "MainActivity.kt",
+        "MainActivityCrossfadeTabPage.kt",
+        "McaSettingsTab.kt",
+        "McaActivityIntents.kt",
+        "McaAgentSettingsTab.kt"
+    )
+    .joinToString("\n") { sourceFile(it) }
+    .replace("\r\n", "\n")
 
     /**
      * The first-frame shell: it owns the one `McaTheme` node and the guide/app gate, so the
@@ -24,29 +40,49 @@ class MainShellMotionContractTest {
      */
     private val firstRunHost = sourceFile("FirstRunHost.kt").replace("\r\n", "\n")
 
+    /** The settings overlay, split out of the shell under EX-001. */
+    private val settingsTab = sourceFile("McaSettingsTab.kt").replace("\r\n", "\n")
+
+    /** Agent 设置 overlay：同样走共享 crossfade，同样抽成了独立文件。 */
+    private val agentSettingsTab = sourceFile("McaAgentSettingsTab.kt").replace("\r\n", "\n")
+
     @Test
     fun tabOverlaysAllUseTheSharedCrossfadeAndMcaMotionFade() {
-        assertEquals(
-            "every overlay tab (chat stays the base layer) must go through the one crossfade wrapper",
-            8,
-            countMatches("\\n            CrossfadeTabPage\\(")
-        )
         assertEquals(
             "the crossfade spec must come from McaMotion, not a local tween",
             1,
             countMatches("animationSpec = McaMotion\\.fade\\(TAB_SWITCH_FADE_MILLIS\\)")
         )
-        // The helper pairs each visibility flag with its saveable-state key, so a tab cannot be
-        // added or renamed without also keeping its rememberSaveable state across the fade.
+        // The wrapper call and the visibility flag are matched by tab NAME, not by count: the settings
+        // overlay's flag still appears in the shell while its wrapper lives in `McaSettingsTab.kt`, so
+        // a numeric comparison would always be off by one and say the wrong thing when a tab is added.
+        // 每个 flag 都必须有一个 wrapper，但 wrapper 可能不在 shell 里：设置与 Agent 设置各自
+        // 抽到了独立文件。所以按"shell 里有的"+"独立文件里有的"合并判断，而不是写死一份排除名单
+        // —— 否则每新增一个 tab 这条契约都会假红一次，反而掩盖真正的问题（某个 tab 绕过 wrapper）。
+        val flaggedTabs = Regex("visible = state\\.tab == AppTab\\.(\\w+)")
+            .findAll(shell)
+            .map { it.groupValues[1] }
+            .toSet()
+        val wrappedInShell = Regex("tabKey = AppTab\\.(\\w+)\\.name")
+            .findAll(shell)
+            .map { it.groupValues[1] }
+            .toSet()
+        val wrappedInSplitFiles = listOf(settingsTab, agentSettingsTab)
+            .flatMap { source ->
+                Regex("tabKey = AppTab\\.(\\w+)\\.name")
+                    .findAll(source)
+                    .map { it.groupValues[1] }
+                    .toList()
+            }
+            .toSet()
         assertEquals(
-            "each tab's visibility must stay paired with its saveable-state key",
-            8,
-            countMatches(
-                "CrossfadeTabPage\\(\\n" +
-                    "                visible = state\\.tab == AppTab\\.(\\w+),\\n" +
-                    "                stateHolder = tabStateHolder,\\n" +
-                    "                tabKey = AppTab\\.\\1\\.name"
-            )
+            "every overlay flag must have a wrapper, in the shell or in a split-out tab file",
+            flaggedTabs,
+            wrappedInShell + wrappedInSplitFiles
+        )
+        assertTrue(
+            "the settings overlay must use the shared saveable holder",
+            settingsTab.contains("stateHolder = stateHolder")
         )
         assertTrue(
             "the wrapper must still host the existing SwipeBackPage",
@@ -161,9 +197,15 @@ class MainShellMotionContractTest {
 
     @Test
     fun shellMotionIntroducesNoVisualTokensAndNoNewSideEffects() {
-        listOf("Color(", "fontSize", ".dp", ".sp").forEach { token ->
+        // 注意：不能用裸的 ".sp" 子串 —— 它会把 `speech.speak(...)` 这类**方法调用**误判成字号字面量
+        // （2026-12-01 全量测试踩到过）。这里只匹配「数字 + .sp」这种真正的 Compose 字号写法。
+        listOf("Color(", "fontSize").forEach { token ->
             assertFalse("shell motion must not change visual tokens: $token", shell.contains(token))
         }
+        assertFalse(
+            "shell motion must not introduce text-size literals",
+            Regex("""\b\d+(\.\d+)?\.dp\b|\b\d+(\.\d+)?\.sp\b""").containsMatchIn(shell)
+        )
         // The crossfade itself is a pure appearance transition: it must not introduce a timer,
         // collector or other composition side effect into the shell.
         listOf("LaunchedEffect", "DisposableEffect", "SideEffect").forEach { token ->

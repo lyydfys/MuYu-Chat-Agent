@@ -11,6 +11,7 @@ import com.muyuchat.mca.WorldBookRecord
 import com.muyuchat.mca.WorldBookScope
 import com.muyuchat.mca.WorldBookStore
 import com.muyuchat.mca.worldBookPreview
+import com.muyuchat.feature.chat.ContextLibraryStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -63,7 +64,15 @@ internal data class KnowledgeLibraryChange(
     val knowledgeDocumentCounts: Map<String, Int>? = null,
     val knowledgeBaseImportingIds: Set<String>? = null,
     val selectedKnowledgeBaseIds: Set<String>? = null,
-    val statusMessage: String
+    val statusMessage: String,
+    /**
+     * 机器可读的那一半：这次操作成没成。
+     *
+     * [statusMessage] 是给人看的文案，会被翻译或改写措辞，任何分支都不许解析它；上下文库页面按
+     * 本字段决定失败是否标红。两者在同一次状态更新里发布。
+     */
+    val contextLibraryStatus: com.muyuchat.feature.chat.ContextLibraryStatus =
+        com.muyuchat.feature.chat.ContextLibraryStatus.info(statusMessage)
 )
 
 /** The state an operation needs to read before it decides anything. */
@@ -92,13 +101,19 @@ internal object KnowledgeLibraryOperations {
         return runCatching { port.removeWorldBook(worldBookId) }
             .fold(
                 onSuccess = { remaining ->
+                    val message = "已删除世界书：${removed.name}"
                     KnowledgeLibraryChange(
                         worldBooks = remaining,
-                        statusMessage = "已删除世界书：${removed.name}"
+                        statusMessage = message,
+                        contextLibraryStatus = ContextLibraryStatus.info(message)
                     )
                 },
                 onFailure = { error ->
-                    KnowledgeLibraryChange(statusMessage = "世界书删除失败：${error.message ?: "请重试"}")
+                    val message = "世界书删除失败：${error.message ?: "请重试"}"
+                    KnowledgeLibraryChange(
+                        statusMessage = message,
+                        contextLibraryStatus = ContextLibraryStatus.failed(message)
+                    )
                 }
             )
     }
@@ -118,21 +133,29 @@ internal object KnowledgeLibraryOperations {
     ): KnowledgeLibraryChange? {
         val book = snapshot.worldBooks.firstOrNull { it.id == worldBookId } ?: return null
         if (book.enabled == enabled) {
+            val message = "世界书「${book.name}」已是${if (enabled) "启用" else "停用"}状态"
             return KnowledgeLibraryChange(
-                statusMessage = "世界书「${book.name}」已是${if (enabled) "启用" else "停用"}状态"
+                statusMessage = message,
+                contextLibraryStatus = ContextLibraryStatus.info(message)
             )
         }
         return runCatching {
             port.upsertWorldBook(book.copy(enabled = enabled, updatedAt = System.currentTimeMillis()))
         }.fold(
             onSuccess = { updated ->
+                val message = if (enabled) "已启用世界书：${book.name}" else "已停用世界书：${book.name}"
                 KnowledgeLibraryChange(
                     worldBooks = updated,
-                    statusMessage = if (enabled) "已启用世界书：${book.name}" else "已停用世界书：${book.name}"
+                    statusMessage = message,
+                    contextLibraryStatus = ContextLibraryStatus.info(message)
                 )
             },
             onFailure = { error ->
-                KnowledgeLibraryChange(statusMessage = "世界书状态更新失败：${error.message ?: "请重试"}")
+                val message = "世界书状态更新失败：${error.message ?: "请重试"}"
+                KnowledgeLibraryChange(
+                    statusMessage = message,
+                    contextLibraryStatus = ContextLibraryStatus.failed(message)
+                )
             }
         )
     }
@@ -150,14 +173,20 @@ internal object KnowledgeLibraryOperations {
         description: String
     ): KnowledgeLibraryChange {
         val created = runCatching { port.createKnowledgeBase(name, description) }.getOrElse { error ->
-            return KnowledgeLibraryChange(statusMessage = "知识库创建失败：${error.message ?: "名称无效"}")
+            val message = "知识库创建失败：${error.message ?: "名称无效"}"
+            return KnowledgeLibraryChange(
+                statusMessage = message,
+                contextLibraryStatus = ContextLibraryStatus.failed(message)
+            )
         }
         val merged = (snapshot.knowledgeBases.filterNot { it.id == created.id } + created)
             .sortedBy { it.name.lowercase() }
+        val message = "已创建知识库：${created.name}"
         return KnowledgeLibraryChange(
             knowledgeBases = merged,
             knowledgeDocumentCounts = snapshot.knowledgeDocumentCounts + (created.id to 0),
-            statusMessage = "已创建知识库：${created.name}"
+            statusMessage = message,
+            contextLibraryStatus = ContextLibraryStatus.info(message)
         )
     }
 
@@ -176,16 +205,22 @@ internal object KnowledgeLibraryOperations {
         return runCatching { port.removeKnowledgeBase(knowledgeBaseId) }
             .fold(
                 onSuccess = {
+                    val message = "已删除知识库：${removed.name}"
                     KnowledgeLibraryChange(
                         knowledgeBases = snapshot.knowledgeBases.filterNot { it.id == knowledgeBaseId },
                         knowledgeDocumentCounts = snapshot.knowledgeDocumentCounts - knowledgeBaseId,
                         knowledgeBaseImportingIds = snapshot.knowledgeBaseImportingIds - knowledgeBaseId,
                         selectedKnowledgeBaseIds = snapshot.selectedKnowledgeBaseIds - knowledgeBaseId,
-                        statusMessage = "已删除知识库：${removed.name}"
+                        statusMessage = message,
+                        contextLibraryStatus = ContextLibraryStatus.info(message)
                     )
                 },
                 onFailure = { error ->
-                    KnowledgeLibraryChange(statusMessage = "知识库删除失败：${error.message ?: "请重试"}")
+                    val message = "知识库删除失败：${error.message ?: "请重试"}"
+                    KnowledgeLibraryChange(
+                        statusMessage = message,
+                        contextLibraryStatus = ContextLibraryStatus.failed(message)
+                    )
                 }
             )
     }
@@ -232,7 +267,14 @@ internal sealed interface WorldBookImportOutcome {
     ) : WorldBookImportOutcome
 
     /** Nothing to publish beyond a status line; the caller reports failure. */
-    data class Rejected(val statusMessage: String) : WorldBookImportOutcome
+    data class Rejected(
+        val statusMessage: String,
+        /**
+         * 机器可读结果，由拒绝点决定。默认按失败发布；「还没开始就被拒之门」的提示型拒绝显式传
+         * [ContextLibraryStatus.info]，保持与旧配色一致的语义（提示色而不是错误色）。
+         */
+        val contextLibraryStatus: ContextLibraryStatus = ContextLibraryStatus.failed(statusMessage)
+    ) : WorldBookImportOutcome
 }
 
 /**
@@ -244,7 +286,11 @@ internal sealed interface WorldBookImportOutcome {
  */
 internal suspend fun KnowledgeLibraryPort.importWorldBook(request: WorldBookImportRequest): WorldBookImportOutcome {
     if (request.scope == WorldBookScope.CHAT && !request.hasActiveSession) {
-        return WorldBookImportOutcome.Rejected("当前没有活动对话，无法导入当前对话作用域的世界书")
+        val message = "当前没有活动对话，无法导入当前对话作用域的世界书"
+        return WorldBookImportOutcome.Rejected(
+            statusMessage = message,
+            contextLibraryStatus = ContextLibraryStatus.info(message)
+        )
     }
     val result = withContext(Dispatchers.Default) {
         WorldBookCodec.parse(
@@ -279,7 +325,11 @@ internal suspend fun KnowledgeLibraryPort.importWorldBook(request: WorldBookImpo
         }
     }
     return WorldBookImportOutcome.Committed(
-        change = KnowledgeLibraryChange(worldBooks = updated, statusMessage = statusMessage),
+        change = KnowledgeLibraryChange(
+            worldBooks = updated,
+            statusMessage = statusMessage,
+            contextLibraryStatus = ContextLibraryStatus.info(statusMessage)
+        ),
         invalidateContext = ownerIsCurrent || request.scope == WorldBookScope.GLOBAL
     )
 }

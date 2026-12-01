@@ -28,10 +28,13 @@ import java.util.UUID
  *
  * Nothing here logs: the image is user content (`MCA_PROJECT_HARD_LOCK.md` §11).
  */
-internal class AppearanceWallpaperStore(context: Context) {
+internal class AppearanceWallpaperStore(
+    context: Context,
+    directoryName: String = DIRECTORY
+) {
 
     private val appContext = context.applicationContext
-    private val root: File = File(appContext.filesDir, DIRECTORY).also { it.mkdirs() }
+    private val root: File = File(appContext.filesDir, directoryName).also { it.mkdirs() }
 
     /**
      * Copies [uri] into private storage, bounded, and returns the stored file name.
@@ -187,12 +190,25 @@ internal fun sampleSizeFor(width: Int, height: Int, maxDimension: Int): Int {
     return sample
 }
 
+/**
+ * The one thing the shared image controller needs from a preference file: the stored file name.
+ *
+ * Extracted so the wallpaper and the launch image reuse the controller logic instead of growing a second
+ * copy of the import/persist/rollback sequence; each owner still has its own file and key.
+ */
+internal interface AppearanceImageFileNamePreferences {
+    fun loadFileName(): String?
+    fun saveFileName(fileName: String?)
+}
+
 /** Persisted wallpaper preference: the stored *file name*, never the picker Uri. */
-internal class AppearanceWallpaperPreferences(private val store: AppearancePreferenceStore) {
+internal class AppearanceWallpaperPreferences(
+    private val store: AppearancePreferenceStore
+) : AppearanceImageFileNamePreferences {
 
-    fun loadFileName(): String? = store.read(KEY_WALLPAPER_FILE)?.takeIf { it.isNotBlank() }
+    override fun loadFileName(): String? = store.read(KEY_WALLPAPER_FILE)?.takeIf { it.isNotBlank() }
 
-    fun saveFileName(fileName: String?) {
+    override fun saveFileName(fileName: String?) {
         store.write(KEY_WALLPAPER_FILE, fileName)
     }
 

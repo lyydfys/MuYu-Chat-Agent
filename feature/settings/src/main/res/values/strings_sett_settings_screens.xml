@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings shell: dashboard header, hero card, section-list row, detail-page actions and the compact
+  hub status labels (Simplified Chinese, the default resource set).
+
+  Covers the copy owned by SettingsScreens.kt that was still a Kotlin literal: the hub top bar and
+  its close action, the hero card, the "configuration centre / N sections" row, the privacy
+  footnote, the card call to action, the detail page back/close actions, and the short status
+  labels the hub derives for the section cards and hero pills (runtime state, model name, web
+  search state, log count, version fallback, app-update phase).
+
+  The English set lives in values-en with exactly the same names and positional placeholders, so a
+  pill or a card badge can never be half-translated.
+
+  Not here on purpose:
+  - section titles and summaries already live in strings_settings_sections.xml;
+  - "MCA · LOCAL CONTROL" and "LOCAL INTELLIGENCE" are brand lines, ASCII by design.
+
+  Conventions: `%1$d` is a count, `%1$s` embeds a label that is itself localized by another
+  resource in the same module; the log-count cap keeps a literal "99+" because that number is the
+  threshold, not a formatted value.
+-->
+<resources>
+
+    <!-- Hub top bar. The close glyph leaves settings and returns to chat, hence the wording. -->
+    <string name="settings_screens_hub_title">系统设置</string>
+    <string name="settings_screens_hub_subtitle">模型、数据与联网能力的一站式控制台。</string>
+    <string name="settings_screens_hub_back_to_chat">返回聊天</string>
+
+    <!-- Hero card. -->
+    <string name="settings_screens_hero_title">本地智能，一处掌控</string>
+    <string name="settings_screens_hero_subtitle">把模型、数据与联网能力的边界留在设备上。</string>
+
+    <!-- Hero status pills: a fixed prefix plus a value localized by its own resource. -->
+    <string name="settings_screens_hero_status_pill">状态 · %1$s</string>
+    <string name="settings_screens_hero_model_pill">模型 · %1$s</string>
+    <string name="settings_screens_hero_search_pill">检索 · %1$s</string>
+
+    <!-- Section list header, its count and the footnote under the grid. -->
+    <string name="settings_screens_hub_sections_title">配置中心</string>
+    <string name="settings_screens_hub_section_count">%1$d 个分区</string>
+    <string name="settings_screens_hub_privacy_note">配置即时生效，敏感数据留在本机。</string>
+
+    <!-- Section card call to action. -->
+    <string name="settings_screens_section_enter">进入</string>
+
+    <!-- Detail page header actions. -->
+    <string name="settings_screens_detail_back_to_hub">返回设置中心</string>
+    <string name="settings_screens_detail_close">关闭设置</string>
+
+    <!-- Hub badge: logs card. -->
+    <string name="settings_screens_status_unavailable">暂无</string>
+    <string name="settings_screens_status_log_count">%1$d 条</string>
+    <string name="settings_screens_status_log_count_capped">99+ 条</string>
+
+    <!-- Hub badge: cards whose state is fixed. -->
+    <string name="settings_screens_status_on_device">本机</string>
+    <string name="settings_screens_status_off_by_default">默认关闭</string>
+    <string name="settings_screens_status_preview">预览</string>
+
+    <!-- Hub badge: about card, i.e. version fallback and app-update phases. -->
+    <string name="settings_screens_version_fallback">版本</string>
+    <string name="settings_screens_status_updating">更新中</string>
+    <string name="settings_screens_status_pending_install">待安装</string>
+
+    <!-- Hub badge: runtime card. -->
+    <string name="settings_screens_runtime_online">在线</string>
+    <string name="settings_screens_runtime_loading">加载中</string>
+    <string name="settings_screens_runtime_idle">待机</string>
+    <string name="settings_screens_model_not_loaded">未加载</string>
+    <string name="settings_screens_model_local">本地模型</string>
+
+    <!-- Hub badge: web-search card. -->
+    <string name="settings_screens_search_disabled">已停用</string>
+    <string name="settings_screens_search_configured">已配置</string>
+    <string name="settings_screens_search_endpoint_ready">链接可用</string>
+    <string name="settings_screens_search_pending">待配置</string>
+
+</resources>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Published-video library overlay (English).
+
+  Same names and positional placeholders as values/strings_videow_video_library_overlay.xml.
+  MCA is a product name and stays as-is.
+-->
+<resources>
+
+    <!-- Dialog title and the spoken name of the close action. -->
+    <string name="video_library_overlay_title">Library</string>
+    <string name="video_library_overlay_close_a11y">Close the video library</string>
+
+    <!-- Ready count in the top bar; the count is a runtime value. -->
+    <string name="video_library_overlay_count">Videos: %1$d</string>
+
+    <!-- Loading state. -->
+    <string name="video_library_overlay_loading">Loading your videos…</string>
+
+    <!-- Empty state: headline and the honest explanation of how an item gets here. -->
+    <string name="video_library_overlay_empty_title">No published videos yet</string>
+    <string name="video_library_overlay_empty_body">A finished video appears here once a generation completes and publishes successfully.</string>
+
+    <!-- Failed state: headline, retry action with its spoken name, and the unwired hint. -->
+    <string name="video_library_overlay_load_failed">Could not load your videos</string>
+    <string name="video_library_overlay_retry">Retry</string>
+    <string name="video_library_overlay_retry_a11y">Reload the video library</string>
+    <string name="video_library_overlay_retry_unwired">Retry becomes available once the video port is connected.</string>
+
+    <!-- Save-as receipts: the copied size is a runtime value; the failure detail stays verbatim. -->
+    <string name="video_library_overlay_saved">Saved %1$s to the selected location.</string>
+    <string name="video_library_overlay_save_failed">Save As failed: %1$s</string>
+    <string name="video_library_overlay_saving">Saving…</string>
+
+    <!-- Share receipt, shown when the system chooser was opened. -->
+    <string name="video_library_overlay_share_opened">Share sheet opened.</string>
+
+    <!-- Delete receipts: the Deleted, Unknown and Failed port results. -->
+    <string name="video_library_overlay_deleted">Deleted the MCA private copy; exported copies and the original input are unaffected.</string>
+    <string name="video_library_overlay_delete_unknown">The media record is missing or was already removed (%1$s); the list follows what the port returns.</string>
+    <string name="video_library_overlay_delete_failed">Delete failed: %1$s — %2$s</string>
+
+    <!-- Card metadata: the creation stamp, and the resolution-plus-stamp identity used by a11y. -->
+    <string name="video_library_overlay_created_at">Created %1$s</string>
+    <string name="video_library_overlay_identity">%1$s, created %2$s</string>
+
+    <!-- Media actions: visible labels, the saving label, and the spoken names with the identity. -->
+    <string name="video_library_overlay_play">Play</string>
+    <string name="video_library_overlay_play_a11y">Play video, %1$s</string>
+    <string name="video_library_overlay_share">Share</string>
+    <string name="video_library_overlay_share_a11y">Share video, %1$s</string>
+    <string name="video_library_overlay_save">Save As</string>
+    <string name="video_library_overlay_saving_short">Saving</string>
+    <string name="video_library_overlay_save_a11y">Save video as, %1$s</string>
+    <string name="video_library_overlay_saving_a11y">Saving video, %1$s</string>
+    <string name="video_library_overlay_delete">Delete</string>
+    <string name="video_library_overlay_delete_a11y">Delete video, %1$s</string>
+
+    <!-- Share refused: the media reference is not a content URI, so sharing would expose a file path. -->
+    <string name="video_library_overlay_share_blocked">The media reference is not a content URI, so sharing was blocked to avoid exposing a file path</string>
+    <!-- Clip label and chooser title handed to the system share sheet. -->
+    <string name="video_library_overlay_share_clip_label">MCA video</string>
+    <string name="video_library_overlay_share_chooser_title">Share video</string>
+
+</resources>

@@ -111,15 +111,58 @@ class MessageIntentIdentityTest {
         onIntent: ((ChatMessageIntent) -> Unit)? = null,
         legacyDelete: (Int) -> Unit = {},
         legacyRegenerate: () -> Unit = {},
-        legacyDeleteLastTurn: () -> Unit = {}
+        legacyDeleteLastTurn: () -> Unit = {},
+        legacyContinue: () -> Unit = {}
     ): ChatMessageIntentDispatcher = ChatMessageIntentDispatcher(
         currentMessages = messages,
         activeConversationId = conversationId,
         onIntent = { onIntent },
         legacyOnDeleteMessage = legacyDelete,
         legacyOnRegenerate = legacyRegenerate,
-        legacyOnDeleteLastTurn = legacyDeleteLastTurn
+        legacyOnDeleteLastTurn = legacyDeleteLastTurn,
+        legacyOnContinue = legacyContinue
     )
+
+    @Test
+    fun `legacy continue stays on the last assistant target`() {
+        val messages = listOf(
+            message("user"),
+            message("old-assistant", Role.ASSISTANT),
+            message("new-user"),
+            message("new-assistant", Role.ASSISTANT)
+        )
+        val oldAssistant = chatMessageRows(messages, "conversation")
+            .first { row -> row.message.id == "old-assistant" }
+            .identity
+        var continueCount = 0
+        val dispatcher = dispatcher(
+            messages = { messages },
+            conversationId = { "conversation" },
+            legacyContinue = { continueCount += 1 }
+        )
+
+        dispatcher.continueAnswer(oldAssistant)
+        assertEquals(0, continueCount)
+
+        dispatcher.continueAnswer(chatMessageRows(messages, "conversation").last().identity)
+        assertEquals(1, continueCount)
+    }
+
+    @Test
+    fun `typed continue intent forwards`() {
+        val messages = listOf(message("user"), message("assistant", Role.ASSISTANT))
+        val target = chatMessageRows(messages, "conversation").last().identity
+        var forwarded: ChatMessageIntent? = null
+        val dispatcher = dispatcher(
+            messages = { messages },
+            conversationId = { "conversation" },
+            onIntent = { forwarded = it }
+        )
+
+        dispatcher.continueAnswer(target)
+
+        assertEquals(ChatMessageIntent.Continue(target), forwarded)
+    }
 
     private fun message(id: String, role: Role = Role.USER): ChatMessage = ChatMessage(
         role = role,

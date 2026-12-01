@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the attachment preview (ChatAttachmentPreview.kt), English resource set.
+
+  Same names as values/strings_chat_chat_attachment_preview.xml, one entry for one entry,
+  with the same placeholder set.
+
+  Translation notes:
+  - The image badge is a compact chip label meaning the attachment goes through the vision
+    path, so "Vision" is used instead of a literal "read image".
+  - The file badge is the matching label for non-image attachments.
+  - "%2$d images in total" only appears when one message carries more than one image.
+-->
+<resources>
+
+    <!-- Attachment badge: image attachment -->
+    <string name="chat_attachment_preview_image_badge">Vision</string>
+    <!-- Attachment badge: non-image attachment -->
+    <string name="chat_attachment_preview_file_badge">File</string>
+    <!-- %1$s: attachment name; %2$d: number of images carried by this message -->
+    <string name="chat_attachment_preview_image_multi_count">%1$s · %2$d images in total</string>
+    <!-- Accessibility description of the remove-attachment button -->
+    <string name="chat_attachment_preview_remove">Remove attachment</string>
+
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Conversation group headers for the history drawer (English), matching the HistorySectionKind
+  enum in ChatHistoryDrawerSections.kt.
+
+  Same names as values/strings_chat_chat_history_drawer_sections.xml, one entry for one entry,
+  and the declaration order mirrors the enum. The sort key is the enum ordinal, not these
+  strings, so translating a header can never reorder the groups.
+
+  Translation notes:
+  - "7 天内" is a window covering the past seven days, so "Last 7 days" keeps both the range and
+    the plural; a bare "7 days" would read as a count rather than a time bucket.
+  - "搜索结果" is the single header shown while a search query is active, so "Search results"
+    stays a noun phrase like the calendar headers around it.
+  - None of these entries has a variable, so none carries a placeholder.
+  - No apostrophes or ampersands are used, so no escaping is needed.
+-->
+<resources>
+
+    <string name="chat_history_drawer_section_pinned">Pinned</string>
+    <string name="chat_history_drawer_section_today">Today</string>
+    <string name="chat_history_drawer_section_yesterday">Yesterday</string>
+    <string name="chat_history_drawer_section_last_7_days">Last 7 days</string>
+    <string name="chat_history_drawer_section_earlier">Earlier</string>
+    <string name="chat_history_drawer_section_search_results">Search results</string>
+
+</resources>

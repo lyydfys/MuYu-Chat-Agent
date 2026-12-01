@@ -1,4 +1,4 @@
-package com.muyuchat.mca.agent.tools
+﻿package com.muyuchat.mca.agent.tools
 
 import com.muyuchat.core.dsh.a11y.policy.A11yCommand
 import com.muyuchat.core.dsh.a11y.policy.A11yOutcome
@@ -80,7 +80,9 @@ class AgentScreenPortImageFallbackTest {
         engineProvider = { engine },
         snapshotParser = { "WLAN (tap)" },
         encodeImage = encodeImage,
-        readScreenshot = readScreenshot
+        readScreenshot = readScreenshot,
+        // 这些用例都是"模型能看图"的行为契约：允许附着图片、失败时降级、超预算丢弃。
+        modelAcceptsImages = { true }
     )
 
     private fun read(port: AndroidAgentScreenPort, includeImage: Boolean) = runBlocking {
@@ -246,7 +248,10 @@ class AgentScreenPortImageFallbackTest {
     @Test
     fun `the tool result keeps the text when the image must be dropped for size`() {
         val descriptor = AgentScreenTool.DESCRIPTOR
-        val huge = "data:image/jpeg;base64," + "A".repeat(20_000)
+        // 跟着上限走：写死一个"刚好超标"的数字会在上限调整后变成"不超标"，
+        // 让这条断言静默失效（2026-11-14 上限从 8 KB 提到 56 KB 时正是如此）。
+        val huge = "data:image/jpeg;base64," +
+            "A".repeat(AgentScreenTool.MAX_IMAGE_DATA_URL_BYTES)
         val port = RecordingImagePort(AgentScreenOutcome.Observed("WLAN", huge))
 
         val result = runBlocking {
@@ -265,5 +270,38 @@ class AgentScreenPortImageFallbackTest {
 
     private class RecordingImagePort(private val outcome: AgentScreenOutcome) : AgentScreenPort {
         override suspend fun act(action: AgentScreenAction): AgentScreenOutcome = outcome
+    }
+
+    /**
+     * `Observed` 的契约是 `text` **永不为空**。
+     *
+     * ## 为什么这条要单独钉
+     *
+     * 2026-11-13 实测：读屏拿到空串时（树解析出 ""），旧代码返回 `Observed("")`——
+     * 把"什么都没看到"包装成一次成功观测，模型会以为界面确实是空的。
+     * 这类错误不抛异常、不报错，只是让模型基于一个假前提继续行动。
+     *
+     * 该不变量在两个分支上都必须成立：`read`（无图）与 `screenshot`（带图）。
+     */
+    @Test
+    fun `blank tree text never becomes a successful observation`() {
+        val engine = ScriptedEngine(onDump = { snapshot() }, onScreenshot = { screenshot() })
+        val blankPort = AndroidAgentScreenPort(
+            engineProvider = { engine },
+            snapshotParser = { "" },
+            encodeImage = { null },
+            readScreenshot = { null },
+            modelAcceptsImages = { true }
+        )
+
+        val noImage = runBlocking { blankPort.act(AgentScreenAction.ReadScreen) }
+        val withImage = runBlocking { blankPort.act(AgentScreenAction.ReadScreenshot) }
+
+        // 图与文本都没拿到 → 两边都应如实失败，而不是伪造一个空观测。
+        assertTrue("a blank tree must not look like a successful read", noImage is AgentScreenOutcome.Failed)
+        val observed = withImage as? AgentScreenOutcome.Observed
+        if (observed != null) {
+            assertTrue("an observation must never carry blank text", observed.text.isNotBlank())
+        }
     }
 }

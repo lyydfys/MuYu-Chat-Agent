@@ -7,6 +7,11 @@
     <style name="Theme.MuYuChatAgent" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#121212</item>
+        <!-- Dark counterpart of the values/styles.xml splash declaration: Android 12+ paints the
+             launch window from the SplashScreen API, so the cold-start frame must name the dark
+             background explicitly instead of inheriting a light platform default. Background only,
+             no icon or branding. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#121212</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">#121212</item>
         <item name="android:statusBarColor">#121212</item>

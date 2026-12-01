@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Device status floating ball and expanded panel copy (English).
+
+   Same names as values/strings_chat_chat_device_status_screens.xml, one entry for one
+   entry, same placeholder set (%1$s, %2$s, %3$s, %1$d), so both files must be changed
+   together.
+
+   Translation notes:
+   - MCA 设备状态 = "MCA device status": MCA stays untranslated as the product name and as
+     the leading phrase of the ball's accessibility description.
+   - 收起设备状态 = "Collapse device status": the label closes the expanded panel and is also
+     read by accessibility services, so it is an action, not a state.
+   - 刚刚更新 / 更新于 %1$d s 前 = "Just updated" / "Updated %1$d s ago": the second line only
+     appears once a previous sample exists, hence the elapsed-seconds placeholder.
+   - 内存 / 可用 %1$s = "Memory" / "Available %1$s": the heading stays a bare noun because the
+     same string doubles as the ball's fallback caption when no reading is available.
+   - 已用 %1$s / 共 %2$s = "Used %1$s / total %2$s": %1$s is used memory, %2$s is total memory,
+     both already formatted with their unit by formatMemoryMb.
+   - 小 / 中 / 大 / 特大 = "Small" / "Medium" / "Large" / "Extra large": the preset labels are
+     followed by the dp number inside one compact pill.
+   - 可用 = "Free": the caption above the used-memory ring, kept short because the ball is
+     physically small at the 28dp preset.
+   - The ball content description keeps the reading first, then the tap action word, then the
+     separator-joined row summary, matching the order of the Chinese sentence.
+   - The summary separator is a quoted single space after the comma: English needs the space,
+     the Chinese full-width comma must not get one.
+   - The summary row template keeps the heading and the reading apart: Chinese packs them
+     together, English needs one space between them, so the spacing itself is translated.
+
+   The accelerator / memory / temperature row label, value and detail strings are not in this
+   file: ChatUiState.deviceStatusItems() in ChatDeviceStatusRows.kt returns resource ids and
+   arguments, and the copy lives in values/strings_chat_chat_device_status_rows.xml and its
+   values-en twin.
+-->
+<resources>
+
+    <!-- Panel title, also the product-name prefix of the ball's accessibility description -->
+    <string name="chat_device_status_screens_panel_title">MCA device status</string>
+
+    <!-- Accessibility description of the panel's close button -->
+    <string name="chat_device_status_screens_collapse_panel">Collapse device status</string>
+
+    <!-- Freshness line: sample just arrived, or %1$d seconds have passed since the last one -->
+    <string name="chat_device_status_screens_freshness_just_now">Just updated</string>
+    <string name="chat_device_status_screens_freshness_updated_seconds_ago">Updated %1$d s ago</string>
+
+    <!-- Memory row heading, also the ball's fallback caption before a reading exists -->
+    <string name="chat_device_status_screens_memory">Memory</string>
+
+    <!-- Memory headline reading; %1$s is the available memory, for example "4.7 GB" -->
+    <string name="chat_device_status_screens_memory_available_value">Available %1$s</string>
+
+    <!-- No memory reading yet -->
+    <string name="chat_device_status_screens_memory_pending">Detecting memory</string>
+
+    <!-- Caption under the progress bar: %1$s used, %2$s total -->
+    <string name="chat_device_status_screens_memory_used_of_total">Used %1$s / total %2$s</string>
+
+    <!-- The system did not report memory data -->
+    <string name="chat_device_status_screens_memory_not_reported">System memory data not available yet</string>
+
+    <!-- Floating ball size section heading -->
+    <string name="chat_device_status_screens_ball_size_title">Floating ball size</string>
+
+    <!-- The four size presets, followed by the dp number inside one pill -->
+    <string name="chat_device_status_screens_size_small">Small</string>
+    <string name="chat_device_status_screens_size_medium">Medium</string>
+    <string name="chat_device_status_screens_size_large">Large</string>
+    <string name="chat_device_status_screens_size_extra_large">Extra large</string>
+
+    <!-- Caption inside the ball: "Free" with a reading, otherwise the memory heading -->
+    <string name="chat_device_status_screens_ball_available">Free</string>
+
+    <!--
+       Whole-ball accessibility description: %1$s available memory, %2$s the expand/collapse
+       action word, %3$s the row summary joined with the separator below.
+    -->
+    <string name="chat_device_status_screens_ball_content_description">MCA device status, %1$s memory available. Tap to %2$s. Drag to move. %3$s</string>
+
+    <!-- The two action words used at the %2$s position above -->
+    <string name="chat_device_status_screens_action_expand">expand</string>
+    <string name="chat_device_status_screens_action_collapse">collapse</string>
+
+    <!-- Accessibility state of the ball -->
+    <string name="chat_device_status_screens_state_expanded">Expanded</string>
+    <string name="chat_device_status_screens_state_collapsed">Collapsed</string>
+
+    <!-- The four custom accessibility move actions -->
+    <string name="chat_device_status_screens_move_left">Move floating ball left</string>
+    <string name="chat_device_status_screens_move_right">Move floating ball right</string>
+    <string name="chat_device_status_screens_move_up">Move floating ball up</string>
+    <string name="chat_device_status_screens_move_down">Move floating ball down</string>
+
+    <!-- Status summary separator: comma plus one space, quoted so the space survives packaging -->
+    <string name="chat_device_status_screens_summary_separator">", "</string>
+
+    <!--
+       One summary row: %1$s is the row heading and %2$s its reading. Quoted so the space between
+       them survives packaging; the Chinese default packs the two together.
+    -->
+    <string name="chat_device_status_screens_summary_row">"%1$s %2$s"</string>
+
+</resources>

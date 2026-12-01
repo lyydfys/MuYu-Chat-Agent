@@ -1,10 +1,9 @@
 package com.muyuchat.mca
 
+import com.muyuchat.core.chat.agent.surface.ChatAgentTaskActions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import com.muyuchat.mca.presentation.toAppearance
-import com.muyuchat.mca.presentation.toAppearanceScope
 import com.muyuchat.mca.presentation.toLocalImagePreviewOptions
 import com.muyuchat.feature.chat.AssistantEditorDraft
 import com.muyuchat.feature.chat.ChatContentActions
@@ -14,6 +13,7 @@ import com.muyuchat.feature.chat.ChatImageActions
 import com.muyuchat.feature.agent.workspace.AgentDocumentLauncher
 import com.muyuchat.feature.chat.ChatScreenActions
 import com.muyuchat.feature.chat.ChatShellActions
+import com.muyuchat.feature.chat.ChatVoiceInputUiState
 import com.muyuchat.feature.chat.ImageGenerationUiLoraSelection
 import com.muyuchat.feature.chat.ImageGenerationUiOptions
 import com.muyuchat.feature.chat.WorldBookImportScope
@@ -73,6 +73,10 @@ internal fun rememberMainChatScreenActions(
     setStartSettingsInWebSearch: (Boolean) -> Unit,
 ): ChatScreenActions {
     val host = remember { MainChatScreenActionHost() }
+    // The microphone capability is composed here because only an Activity can register the
+    // permission launcher; `feature:chat` receives it as a typed value and shows nothing when the
+    // device turns out to have no recognizer.
+    val voiceInput = rememberMcaVoiceInputUiState()
     SideEffect {
         host.onExportChatSession = onExportChatSession
         host.onImportAssistantCardFile = onImportAssistantCardFile
@@ -86,7 +90,7 @@ internal fun rememberMainChatScreenActions(
         host.setStartSettingsInWebSearch = setStartSettingsInWebSearch
         host.documentLauncher = documentLauncher
     }
-    return remember(viewModel, host) { mainChatScreenActions(viewModel, host) }
+    return remember(viewModel, host, voiceInput) { mainChatScreenActions(viewModel, host, voiceInput) }
 }
 
 /**
@@ -118,6 +122,8 @@ internal class MainChatScreenActionHost {
 internal fun mainChatScreenActions(
     viewModel: MainViewModel,
     host: MainChatScreenActionHost,
+    /** Hold-to-talk capability, resolved in the composition where the permission launcher lives. */
+    voiceInput: ChatVoiceInputUiState = ChatVoiceInputUiState.Unavailable,
 ): ChatScreenActions = ChatScreenActions(
         conversation = ChatConversationActions(
             onClearHistory = viewModel::clearChatHistory,
@@ -143,7 +149,20 @@ internal fun mainChatScreenActions(
             // live subscription: a finished turn's steps do not change, and one query per expanded
             // bubble beats one open flow per agent message in every conversation.
             agentTraceLoader = com.muyuchat.mca.agent.projection.RoomAgentTraceLoader(
-                viewModel.agentWorkspacePorts.runtime.queries
+                queries = viewModel.agentWorkspacePorts.runtime.queries,
+                // 轨迹展开时左列说人话（"读取文件"），与运行卡同一套 token。
+                // 一次查询取本 run 全部调用，按 invocationId 对上事件 causationId。
+                toolKeyByCausation = { runId ->
+                    (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
+                        ?.invocationToolKeysByInvocation(runId)
+                        .orEmpty()
+                },
+                // 一次性快照：展开轨迹时不做订阅，直接读当前行。走 Flow 会等 invalidation
+                // tracker 首次推送，真机上因此把"正在读取轨迹…"卡成了死界面。
+                snapshotFor = { runId ->
+                    (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
+                        ?.snapshotOnce(runId)
+                }
             ),
             agentInteractionLoader =
                 com.muyuchat.mca.agent.projection.RoomAgentInteractionLoader(
@@ -157,12 +176,30 @@ internal fun mainChatScreenActions(
             onResolveAgentApproval = { runId, revision, approvalId, allow ->
                 viewModel.submitAgentApprovalDecision(runId, revision, approvalId, allow)
             },
+            // 聊天里的「停止」：与通知栏走同一条 CancelAgentRun，revision 在点击时现读。
+            onStopAgentRun = { runId -> viewModel.stopAgentRun(runId)
+            },
+            // 接管：暂停把手机交回用户；继续用暂停时写的交接摘要续跑（同一 task 的后继 run）。
+            onPauseAgentRun = { runId -> viewModel.pauseAgentRun(runId) },
+            onContinueAgentRun = { runId -> viewModel.continueAgentRun(runId) },
             // A submitted agent turn is invisible until its summary lands, which reads as a frozen
             // chat. This reports the in-flight run so the transcript can show it working.
             agentLiveRunLoader = com.muyuchat.mca.agent.projection.RoomAgentLiveRunLoader(
                 queries = viewModel.agentWorkspacePorts.runtime.queries,
-                runIdFor = viewModel::liveAgentRunFor,
+                // 内存优先，空了回退查库：进程被杀后 `liveAgentRun` 归 null，而库里那条 run
+                // 仍是 RUNNING —— 不回退的话运行卡永远查不到它（真机上每秒一条
+                // `MCA-LIVE: no live run id`，卡片与轨迹入口都不出现）。
+                runIdFor = { sessionId ->
+                    viewModel.liveAgentRunFor(sessionId) ?: viewModel.recoverLiveAgentRunFor(sessionId)
+                },
                 onSettled = viewModel::forgetAgentRun,
+                // 同一会话还有几条在等：卡片只显示一条，其余的要靠这个数字才可见。
+                otherAwaitingFor = { runId, sessionId ->
+                    viewModel.agentWorkspacePorts.runtime.parkedRunCountForSession(
+                        chatSessionId = sessionId,
+                        excludeRunId = runId
+                    )
+                },
                 // Room-backed so the card can name the tool ("读取文件") rather than only counting
                 // steps. The queries interface deliberately does not grow this: it is a contract
                 // in `core:agent-contract`, and the table read is an app-data concern.
@@ -170,8 +207,18 @@ internal fun mainChatScreenActions(
                     (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
                         ?.toolKeysByStep(runId)
                         .orEmpty()
+                },
+                // 「排队中 · 前面还有 N 个任务」：单槽调度下，只有这个数字能让"排队"和"卡死"
+                // 区分开。同样是 app 数据层的表读取，所以走 lambda 而不是往契约里加成员。
+                queueAheadOf = { runId ->
+                    (viewModel.agentWorkspacePorts.runtime.queries as? com.muyuchat.mca.agent.data.RoomAgentWorkspaceQueries)
+                        ?.activeRunsAheadOf(runId)
                 }
             ),
+            // 任务详情的实现由 app 注入：feature:chat 只持有槽位，避免复制 699 行的详情页。
+            agentTaskDetail = { taskId, onClose ->
+                McaAgentTaskDetail(viewModel = viewModel, taskId = taskId, onClose = onClose)
+            },
         ),
         generation = ChatGenerationActions(
             onInputChange = viewModel::onInputChange,
@@ -230,12 +277,6 @@ internal fun mainChatScreenActions(
             onSetKnowledgeBaseSelected = viewModel::setKnowledgeBaseSelected,
             onDeleteAssistantMemory = viewModel::deleteAssistantMemory,
             onUpsertAssistantMemory = viewModel::upsertAssistantMemory,
-            onChatBackgroundChange = { scope, appearance ->
-                    viewModel.setChatAppearance(scope.toAppearanceScope(), appearance?.toAppearance())
-                },
-            onChatBackgroundImageSelected = { scope, uri ->
-                    viewModel.importChatBackground(scope.toAppearanceScope(), uri)
-                },
         ),
         image = ChatImageActions(
             onApproveChatImageRequest = viewModel::approveChatImageRequest,
@@ -316,12 +357,18 @@ internal fun mainChatScreenActions(
             onOpenBrowserTask = viewModel::startBrowserTask,
             onSelectWebSearchResearchMode = viewModel::selectWebSearchResearchModeForNextTurn,
             onChangeAgentMode = viewModel::changeAgentMode,
+            // Hold-to-talk microphone: the composer hides the entry when this port is unavailable.
+            voiceInput = voiceInput,
             // Task-package and delete intents come from the chat's agent task list. They reuse the
             // workspace coordinator, so the confirmation dialog and the delete policy stay the ones
             // the workspace already defines rather than a second implementation.
-            agentTaskActions = com.muyuchat.feature.chat.ChatAgentTaskActions(
+            agentTaskActions = com.muyuchat.core.chat.agent.surface.ChatAgentTaskActions(
                 onExport = viewModel::exportAgentTaskPackage,
                 onRequestDelete = viewModel::requestDeleteAgentTask
+            ),
+            // 聊天里的「最近任务」列表与工作区读同一份 Room 投影，两个界面不会对同一个任务给出不同结论。
+            agentTaskListLoader = com.muyuchat.mca.agent.projection.RoomAgentTaskLoader(
+                viewModel.agentWorkspacePorts.runtime.queries
             ),
             onImportAgentTaskPackage = {
                 // Read through `host` so a rebuilt launcher never leaves a stale one behind, same

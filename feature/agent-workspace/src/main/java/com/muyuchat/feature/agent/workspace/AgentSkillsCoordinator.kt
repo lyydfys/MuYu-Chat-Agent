@@ -51,7 +51,7 @@ internal class AgentSkillsCoordinator(
         if (mutable.value.busy != null) return
         documents.openDocument { source ->
             if (source == null) {
-                setNotice("已取消导入")
+                setNotice(code = "import_cancelled", message = "已取消导入")
             } else {
                 scope.launch { importZipNow(source) }
             }
@@ -62,7 +62,7 @@ internal class AgentSkillsCoordinator(
         if (mutable.value.busy != null) return
         documents.openTree { source ->
             if (source == null) {
-                setNotice("已取消导入")
+                setNotice(code = "import_cancelled", message = "已取消导入")
             } else {
                 scope.launch { importTreeNow(source) }
             }
@@ -73,7 +73,11 @@ internal class AgentSkillsCoordinator(
         if (mutable.value.busy != null) return
         val item = mutable.value.items.firstOrNull { it.skillId == skillId } ?: return
         if (enabled && mutable.value.limitReached) {
-            setNotice("最多同时启用 ${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 个 Skill，请先停用其他 Skill。")
+            setNotice(
+            code = "limit_reached",
+            message = "最多同时启用 ${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 个 Skill，请先停用其他 Skill。",
+            arg = AgentSkillAdminLimits.MAX_ENABLED_SKILLS.toString()
+        )
             return
         }
         if (item.enabled == enabled) return
@@ -158,7 +162,11 @@ internal class AgentSkillsCoordinator(
         if (mutable.value.busy != null) return
         val item = mutable.value.items.firstOrNull { it.skillId == skillId } ?: return
         if (enabled && mutable.value.limitReached) {
-            setNotice("最多同时启用 ${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 个 Skill，请先停用其他 Skill。")
+            setNotice(
+            code = "limit_reached",
+            message = "最多同时启用 ${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 个 Skill，请先停用其他 Skill。",
+            arg = AgentSkillAdminLimits.MAX_ENABLED_SKILLS.toString()
+        )
             return
         }
         begin(AgentSkillOperationKind.TOGGLE)
@@ -167,13 +175,19 @@ internal class AgentSkillsCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("SKILL_ADMIN_FAILED", "Skill 状态未能更新，请稍后重试。")
+            rejected("SKILL_STATUS_UPDATE_FAILED", "Skill 状态未能更新，请稍后重试。")
         }
         when (outcome) {
             is AgentSkillAdminOutcome.Enabled -> {
                 replaceItem(outcome.item)
                 mutable.update {
-                    it.copy(busy = null, error = null, notice = "已启用 ${outcome.item.name}")
+                    it.copy(
+                    busy = null,
+                    error = null,
+                    notice = "已启用 ${outcome.item.name}",
+                    noticeCode = "enabled",
+                    noticeArg = outcome.item.name
+                )
                 }
             }
 
@@ -183,7 +197,9 @@ internal class AgentSkillsCoordinator(
                     it.copy(
                         busy = null,
                         error = null,
-                        notice = "已停用 ${outcome.item.name}；待审批已失效，运行中任务保留其快照。"
+                        notice = "已停用 ${outcome.item.name}；待审批已失效，运行中任务保留其快照。",
+                    noticeCode = "disabled",
+                    noticeArg = outcome.item.name
                     )
                 }
             }
@@ -202,7 +218,7 @@ internal class AgentSkillsCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("SKILL_ADMIN_FAILED", "Skill 未能卸载，请稍后重试。")
+            rejected("SKILL_UNINSTALL_FAILED", "Skill 未能卸载，请稍后重试。")
         }
         when (outcome) {
             is AgentSkillAdminOutcome.Uninstalled -> mutable.update { current ->
@@ -210,7 +226,9 @@ internal class AgentSkillsCoordinator(
                     items = current.items.filterNot { it.skillId == outcome.skillId },
                     busy = null,
                     error = null,
-                    notice = "已卸载 ${outcome.name}；运行中的任务会保留其 Skill 快照。"
+                    notice = "已卸载 ${outcome.name}；运行中的任务会保留其 Skill 快照。",
+                    noticeCode = "uninstalled",
+                    noticeArg = outcome.name
                 )
             }
 
@@ -227,7 +245,7 @@ internal class AgentSkillsCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("SKILL_ADMIN_FAILED", "Skill 未能导入，请检查包内容后重试。")
+            rejected("SKILL_IMPORT_FAILED", "Skill 未能导入，请检查包内容后重试。")
         }
 
     private fun applyImport(outcome: AgentSkillAdminOutcome) {
@@ -239,7 +257,9 @@ internal class AgentSkillsCoordinator(
                         loading = false,
                         busy = null,
                         error = null,
-                        notice = "已导入 Skill：${outcome.item.name}"
+                        notice = "已导入 Skill：${outcome.item.name}",
+                    noticeCode = "imported",
+                    noticeArg = outcome.item.name
                     )
                 }
             }
@@ -251,7 +271,9 @@ internal class AgentSkillsCoordinator(
                         loading = false,
                         busy = null,
                         error = null,
-                        notice = "已更新 Skill：${outcome.item.name}"
+                        notice = "已更新 Skill：${outcome.item.name}",
+                    noticeCode = "updated",
+                    noticeArg = outcome.item.name
                     )
                 }
             }
@@ -315,8 +337,16 @@ internal class AgentSkillsCoordinator(
         }
     }
 
-    private fun setNotice(message: String) {
-        mutable.update { it.copy(notice = message, error = null) }
+    /**
+     * 写入一条通知。
+     *
+     * [code] 是渲染层翻译用的稳定码；[message] 保留为中文兜底（码未登记时才会显示）。
+     * [arg] 携带动态值（Skill 名、上限数字），让资源里能用占位符而不是把名字烘焙进句子。
+     */
+    private fun setNotice(code: String, message: String, arg: String? = null) {
+        mutable.update {
+            it.copy(notice = message, noticeCode = code, noticeArg = arg, error = null)
+        }
     }
 
     private fun rejected(code: String, safeMessage: String): AgentSkillAdminOutcome =

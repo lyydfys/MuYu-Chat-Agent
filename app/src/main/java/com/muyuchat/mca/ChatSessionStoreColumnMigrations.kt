@@ -33,6 +33,21 @@ internal fun addMessageWebSearchTraceColumnIfMissing(db: SupportSQLiteDatabase) 
             }
         }
 
+/**
+ * `agentTraceJson`：让 agent 轮次在落库后仍能显示轨迹气泡。
+ *
+ * 2026-11-12 真机：Agent 成功后聊天里**没有轨迹入口**。排查发现 `ChatMessage.agentTrace` 从未
+ * 落库（相邻的 webSearch / contextAssembly 两个 trace 各有一列，唯独 agent trace 没有），
+ * 读库重建消息时它恒为 null，于是气泡的入口条件 `message.agentTrace != null` 永远不成立。
+ *
+ * 默认 NULL（不是 `'{}'`）：空对象的语义是"有 trace 但内容为空"，而这一列在迁移前确实没有值。
+ */
+internal fun addMessageAgentTraceColumnIfMissing(db: SupportSQLiteDatabase) {
+    runCatching {
+        db.execSQL("ALTER TABLE chat_messages ADD COLUMN agentTraceJson TEXT")
+    }
+}
+
 internal fun addImageGenerationMetadataColumnIfMissing(db: SupportSQLiteDatabase) {
             if ("generationMetadataJson" !in tableColumns(db, "image_assets")) {
                 db.execSQL(

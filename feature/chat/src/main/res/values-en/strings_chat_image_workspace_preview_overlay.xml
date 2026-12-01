@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image workspace preview overlay (values-en).
+
+  Covers the three notices ImageWorkspacePreviewOverlay.kt still renders itself: the
+  share failure fallback, the source-size incompatibility notice raised when a
+  stored preset's UltraFix payload does not fit the current source image, and the
+  confirmation that the selected parameters were applied.
+
+  Names and count match values/strings_chat_image_workspace_preview_overlay.xml one
+  to one, and no entry here is a verbatim copy of its Chinese default. None of the
+  three carries a runtime argument, so no placeholders appear; any future counted
+  sentence must use positional placeholders (%1$d / %1$s) because English word
+  order differs from Chinese.
+
+  None of the three is raised from a composable scope: the share failure comes from
+  the share coroutine and the preset notices from the apply-parameters event
+  lambda. The copy is therefore resolved with stringResource at the composable top
+  level and captured by those lambdas.
+
+  Not localised: this file has no branch that tests Chinese text, so nothing had to
+  be exempted from extraction.
+-->
+<resources>
+
+    <!-- Share fallback when the share coroutine fails without a usable message -->
+    <string name="image_workspace_preview_overlay_share_failed">Failed to share the image</string>
+
+    <!-- Reusing a stored preset whose UltraFix payload does not fit the current source image -->
+    <string name="image_workspace_preview_overlay_preset_source_size_incompatible">The current source image size is not compatible with these UltraFix parameters</string>
+
+    <!-- Confirmation after a stored preset's selected fields are written back to the generation panel -->
+    <string name="image_workspace_preview_overlay_preset_applied">Applied the selected parameters to the generation panel</string>
+
+</resources>

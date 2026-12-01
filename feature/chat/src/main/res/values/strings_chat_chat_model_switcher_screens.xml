@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatModelSwitcherScreens.kt 的界面文案（简体中文，默认资源集）。
+
+  只覆盖 ModelSwitcherDropdown 一个 composable：推理来源分区标题、空模型提示、生成中禁止切换的
+  提示、思考模式行的标题与云端“默认开启”状态、生成参数行的标题与说明，以及“更多模型”入口。
+
+  英文集在 values-en/strings_chat_chat_model_switcher_screens.xml，名字与条数一一对应，两边必须
+  同时增删。本文件没有带变量的句子，因此不涉及位置占位符；两条提示是独立整句，不用拼接。
+
+  未搬走的文案：思考模式行 else 分支的模式名来自其他文件的 ReasoningMode.shortLabel()；点击思考
+  模式时的 notify(CLOUD_REASONING_LOCKED_TIP) 常量定义在 ChatScreenHeadTypes.kt。两者都是跨文件
+  来源，不在本分片写集内，本文件不重复定义，见交付报告中的缺陷项。
+
+  本文件源码没有用中文做分支判据的写法，无需 i18n-exempt 标记。KDoc 与行内注释里的中文按抽取
+  规则保持原样。
+-->
+<resources>
+
+    <!-- 推理来源分区 -->
+    <string name="chat_model_switcher_screens_reasoning_source">推理来源</string>
+    <string name="chat_model_switcher_screens_no_reasoning_models">暂无可用推理模型</string>
+    <string name="chat_model_switcher_screens_generating_stop_first">生成中请先停止，再切换模型。</string>
+
+    <!-- 思考模式行 -->
+    <string name="chat_model_switcher_screens_thinking_mode">思考模式</string>
+    <string name="chat_model_switcher_screens_default_on">默认开启</string>
+
+    <!-- 生成参数行 -->
+    <string name="chat_model_switcher_screens_generation_params">生成参数</string>
+    <string name="chat_model_switcher_screens_generation_params_hint">按当前模型保存采样和输出设置</string>
+
+    <!-- 更多模型入口 -->
+    <string name="chat_model_switcher_screens_more_models">更多模型</string>
+
+</resources>

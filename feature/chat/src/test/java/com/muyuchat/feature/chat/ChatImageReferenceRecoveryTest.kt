@@ -44,7 +44,11 @@ class ChatImageReferenceRecoveryTest {
                 state = ChatImageReferenceState.MISSING,
             ),
         )
-        assertEquals("图片已丢失", imageAbsenceHint(hasOtherContent = false))
+        // 纯函数返回资源 id 而不是文案：钉 id 比钉中文字符串更强（改错资源会红）。
+        assertEquals(
+            R.string.chat_message_bubble_screens_image_absent,
+            imageAbsenceHint(hasOtherContent = false)
+        )
     }
 
     @Test
@@ -94,7 +98,11 @@ class ChatImageReferenceRecoveryTest {
     @Test
     fun `absence hint is hidden when the message still has text or another image`() {
         assertNull(imageAbsenceHint(hasOtherContent = true))
-        assertEquals("图片已丢失", imageAbsenceHint(hasOtherContent = false))
+        // 纯函数返回资源 id 而不是文案：钉 id 比钉中文字符串更强（改错资源会红）。
+        assertEquals(
+            R.string.chat_message_bubble_screens_image_absent,
+            imageAbsenceHint(hasOtherContent = false)
+        )
     }
 
     @Test

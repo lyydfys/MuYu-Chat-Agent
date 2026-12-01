@@ -2,6 +2,7 @@ package com.muyuchat.feature.agent.workspace.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.muyuchat.feature.agent.workspace.R
 import androidx.compose.foundation.background
@@ -63,7 +64,9 @@ internal fun AgentStatusChip(
         shape = RoundedCornerShape(6.dp)
     ) {
         Text(
-            text = statusLabel(status),
+            // 走 token→资源翻译，而不是直接用中文兜底：这个组件目前没有调用方，
+            // 但谁将来用它，语言应当已经是对的（与任务详情页/问题卡同一口径）。
+            text = agentWorkspaceStatusLabel(status, statusLabel(status)),
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelMedium,
             color = content
@@ -122,6 +125,7 @@ internal fun AgentInlineBanner(
     isError: Boolean = false,
     onDismiss: (() -> Unit)? = null
 ) {
+    val dismissDescription = stringResource(R.string.agent_workspace_components_banner_dismiss)
     val container = if (isError) {
         MaterialTheme.colorScheme.errorContainer
     } else {
@@ -148,7 +152,7 @@ internal fun AgentInlineBanner(
                 color = contentColor
             )
             if (onDismiss != null) {
-                McaIconButton(contentDescription = "关闭提示", onClick = onDismiss) {
+                McaIconButton(contentDescription = dismissDescription, onClick = onDismiss) {
                     Icon(McaIcons.Close, contentDescription = null, tint = contentColor)
                 }
             }
@@ -162,9 +166,11 @@ internal fun AgentErrorBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val retryHint = if (error.retryable) "（可处理后重试）" else ""
+    val retryableMessage =
+        stringResource(R.string.agent_workspace_components_error_retryable, error.message)
+    val message = if (error.retryable) retryableMessage else error.message
     AgentInlineBanner(
-        message = error.message + retryHint,
+        message = message,
         modifier = modifier,
         isError = true,
         onDismiss = onDismiss
@@ -189,6 +195,7 @@ internal fun AgentPrimaryButton(
     enabled: Boolean = true,
     busy: Boolean = false
 ) {
+    val busyLabel = stringResource(R.string.agent_workspace_components_button_busy)
     McaButton(
         style = McaButtonStyle.Primary,
         shape = ButtonDefaults.shape,
@@ -197,7 +204,7 @@ internal fun AgentPrimaryButton(
         enabled = enabled && !busy,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
     ) {
-        Text(text = if (busy) "处理中…" else text, style = MaterialTheme.typography.labelLarge)
+        Text(text = if (busy) busyLabel else text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -217,9 +224,11 @@ internal fun AgentMetaText(
 /** Shared MCA mark; the drawer header and footer keep using it. */
 @Composable
 internal fun BrandMark(size: Dp = 78.dp) {
+    val brandMarkDescription =
+        stringResource(R.string.agent_workspace_components_brand_mark_description)
     Image(
         painter = painterResource(R.drawable.ic_agent_brand),
-        contentDescription = "MCA 品牌标志",
+        contentDescription = brandMarkDescription,
         modifier = Modifier.size(size)
     )
 }

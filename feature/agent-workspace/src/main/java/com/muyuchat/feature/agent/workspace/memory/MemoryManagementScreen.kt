@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,6 +41,7 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaSwitch
 import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.core.designsystem.rememberMcaHaptics
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.feature.agent.workspace.ui.AgentInlineBanner
 import com.muyuchat.feature.agent.workspace.ui.AgentPrimaryButton
 import com.muyuchat.feature.agent.workspace.ui.AgentSectionHeader
@@ -49,6 +51,7 @@ import com.muyuchat.feature.agent.workspace.ui.AgentSettingsScaffold
 import com.muyuchat.feature.agent.workspace.ui.AgentStaticLoading
 import com.muyuchat.feature.agent.workspace.ui.AgentTag
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Intents of [MemoryManagementScreen]. Every callback is forwarded to
@@ -143,20 +146,27 @@ fun MemoryManagementScreen(
     modifier: Modifier = Modifier
 ) {
     AgentSettingsScaffold(
-        title = "记忆管理",
+        title = stringResource(R.string.memory_management_screen_title),
         listTestTag = TEST_TAG_SCREEN,
-        backDescription = "返回任务列表",
+        backDescription = stringResource(R.string.memory_management_screen_back_description),
         onBack = actions.onBack,
         onRefresh = actions.onRefresh,
         refreshEnabled = !state.loadingSpaces,
         modifier = modifier
     ) {
-        state.notice?.let { notice ->
+        // 结构化通知存在时，翻译必须发生在 item 内部（@Composable 上下文）。
+        val hasNotice = state.notice != null || state.noticeUi != null
+        if (hasNotice) {
             item("memory.management.notice") {
-                AgentInlineBanner(
-                    message = notice,
-                    onDismiss = actions.onDismissNotice
-                )
+                val notice = state.noticeUi
+                    ?.let { com.muyuchat.feature.agent.workspace.ui.agentMemoryNoticeText(it) }
+                    ?: state.notice
+                if (notice != null) {
+                    AgentInlineBanner(
+                        message = notice,
+                        onDismiss = actions.onDismissNotice
+                    )
+                }
             }
         }
         state.actionError?.let { error ->
@@ -171,14 +181,18 @@ fun MemoryManagementScreen(
 
         item("memory.management.spaces.header") {
             AgentSectionHeader(
-                title = "记忆空间",
-                trailing = "${state.spaces.size} 个空间"
+                title = stringResource(R.string.memory_management_screen_spaces_header),
+                trailing = pluralStringResource(
+                    R.plurals.memory_management_screen_spaces_trailing_p,
+                    state.spaces.size,
+                    state.spaces.size
+                )
             )
         }
         when {
             state.loadingSpaces && state.spaces.isEmpty() -> item("memory.management.spaces.loading") {
                 AgentStaticLoading(
-                    message = "正在载入记忆空间…",
+                    message = stringResource(R.string.memory_management_screen_spaces_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
@@ -193,8 +207,8 @@ fun MemoryManagementScreen(
 
             state.spacesEmpty -> item("memory.management.spaces.empty") {
                 AgentSettingsEmptyState(
-                    title = "尚无记忆空间",
-                    body = "这里只显示本机真实存在的记忆空间；不会创建或补造空间。"
+                    title = stringResource(R.string.memory_management_screen_spaces_empty_title),
+                    body = stringResource(R.string.memory_management_screen_spaces_empty_body)
                 )
             }
 
@@ -208,15 +222,19 @@ fun MemoryManagementScreen(
         val selectedSpace = state.selectedSpace
         if (selectedSpace == null) {
             item("memory.management.selectHint") {
-                AgentSettingsNote("选择上方任一空间后，可查看、搜索、编辑、删除或恢复它的条目。")
+                AgentSettingsNote(stringResource(R.string.memory_management_screen_select_space_hint))
             }
             return@AgentSettingsScaffold
         }
 
         item("memory.management.items.header") {
             AgentSectionHeader(
-                title = "条目",
-                trailing = "共 ${state.itemsTotal} 条 · ${selectedSpace.displayName}"
+                title = stringResource(R.string.memory_management_screen_items_header),
+                trailing = stringResource(
+                    R.string.memory_management_screen_items_trailing,
+                    state.itemsTotal,
+                    selectedSpace.displayName
+                )
             )
         }
         item("memory.management.search") {
@@ -233,7 +251,7 @@ fun MemoryManagementScreen(
         when {
             state.loadingItems && state.items.isEmpty() -> item("memory.management.items.loading") {
                 AgentStaticLoading(
-                    message = "正在载入记忆条目…",
+                    message = stringResource(R.string.memory_management_screen_items_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
@@ -248,11 +266,15 @@ fun MemoryManagementScreen(
 
             state.itemsEmpty -> item("memory.management.items.empty") {
                 AgentSettingsEmptyState(
-                    title = if (state.query.isBlank()) "该空间还没有条目" else "没有匹配的条目",
-                    body = if (state.query.isBlank()) {
-                        "可以手动记录、导入文件，或在下方从文本提取候选记忆。"
+                    title = if (state.query.isBlank()) {
+                        stringResource(R.string.memory_management_screen_items_empty_no_entries)
                     } else {
-                        "换一个关键词，或清空搜索后查看全部条目。"
+                        stringResource(R.string.memory_management_screen_items_empty_no_match)
+                    },
+                    body = if (state.query.isBlank()) {
+                        stringResource(R.string.memory_management_screen_items_empty_body_no_entries)
+                    } else {
+                        stringResource(R.string.memory_management_screen_items_empty_body_no_match)
                     }
                 )
             }
@@ -280,7 +302,13 @@ fun MemoryManagementScreen(
                         .heightIn(min = 48.dp)
                         .testTag("memory.management.loadMore")
                 ) {
-                    Text(if (state.loadingMore) "正在载入更多…" else "加载更多")
+                    Text(
+                        if (state.loadingMore) {
+                            stringResource(R.string.memory_management_screen_load_more_loading)
+                        } else {
+                            stringResource(R.string.memory_management_screen_load_more)
+                        }
+                    )
                 }
             }
         }
@@ -297,13 +325,13 @@ fun MemoryManagementScreen(
         when {
             state.loadingCandidates -> item("memory.management.candidates.loading") {
                 AgentStaticLoading(
-                    message = "正在载入待审核候选…",
+                    message = stringResource(R.string.memory_management_screen_candidates_loading),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
 
             state.candidatesEmpty -> item("memory.management.candidates.empty") {
-                AgentSettingsNote("尚无待审核候选。提取结果只会在你接受后写入记忆条目。")
+                AgentSettingsNote(stringResource(R.string.memory_management_screen_candidates_empty))
             }
 
             else -> state.candidates.forEach { candidate ->
@@ -318,11 +346,16 @@ fun MemoryManagementScreen(
         }
 
         item("memory.management.semantic") {
-            AgentSettingsNote("检索能力：${state.semanticLabel ?: "未知"}。语义检索能力由本机实际配置决定，界面不会伪造向量结果。")
+            val storedSemanticLabel = state.semanticLabel
+            val semanticLabel = if (storedSemanticLabel != null) {
+                storedSemanticLabel
+            } else {
+                stringResource(R.string.memory_management_screen_semantic_unknown)
+            }
             AgentSettingsNote(
-                "删除是可恢复的墓碑：条目会立即从检索中消失，但仍保留在该空间内；开启「显示已删除」后可以恢复。" +
-                    "恢复只恢复本机记录，不承诺收回已经外发或已进入任务副本的内容。"
+                stringResource(R.string.memory_management_screen_semantic_note, semanticLabel)
             )
+            AgentSettingsNote(stringResource(R.string.memory_management_screen_tombstone_note))
         }
     }
 }
@@ -333,6 +366,19 @@ private fun SpaceRow(
     selected: Boolean,
     actions: MemoryManagementActions
 ) {
+    val spaceA11y = stringResource(
+        R.string.memory_management_screen_space_a11y,
+        space.displayName,
+        com.muyuchat.feature.agent.workspace.ui.agentMemoryItemsLabel(space.itemCount)
+    )
+    val selectedSuffix = stringResource(R.string.memory_management_screen_selected_suffix)
+    val selectedTag = stringResource(R.string.memory_management_screen_selected)
+    val storedUpdatedLabel = space.updatedLabel
+    val updatedText = if (storedUpdatedLabel != null) {
+        stringResource(R.string.memory_management_screen_space_meta_updated, storedUpdatedLabel)
+    } else {
+        null
+    }
     Column {
         Row(
             modifier = Modifier
@@ -345,8 +391,7 @@ private fun SpaceRow(
                 .heightIn(min = 56.dp)
                 .testTag("memory.management.space.row.${space.spaceId}")
                 .semantics {
-                    contentDescription = "记忆空间 ${space.displayName}，${space.itemsLabel}" +
-                        if (selected) "，已选择" else ""
+                    contentDescription = spaceA11y + if (selected) selectedSuffix else ""
                 }
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -363,12 +408,18 @@ private fun SpaceRow(
                     )
                     if (selected) {
                         Spacer(Modifier.width(8.dp))
-                        AgentTag(text = "已选择")
+                        AgentTag(text = selectedTag)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = buildSpaceMeta(space),
+                    text = buildSpaceMeta(
+                        space = space,
+                        itemsLabel = com.muyuchat.feature.agent.workspace.ui.agentMemoryItemsLabel(
+                            space.itemCount
+                        ),
+                        updatedText = updatedText
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -401,7 +452,7 @@ private fun SearchRow(state: MemoryManagementState, actions: MemoryManagementAct
             modifier = Modifier
                 .weight(1f)
                 .testTag("memory.management.search.field"),
-            label = { Text("搜索标题或内容") },
+            label = { Text(stringResource(R.string.memory_management_screen_search_label)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             enabled = !state.busy
@@ -413,7 +464,7 @@ private fun SearchRow(state: MemoryManagementState, actions: MemoryManagementAct
             enabled = !state.busy,
             modifier = Modifier.heightIn(min = 48.dp).testTag("memory.management.search.submit")
         ) {
-            Text("搜索")
+            Text(stringResource(R.string.memory_management_screen_search))
         }
     }
 }
@@ -425,6 +476,8 @@ private fun IncludeRevokedRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val haptics = rememberMcaHaptics()
+    val toggleA11y = stringResource(R.string.memory_management_screen_include_revoked_a11y)
+    val toggleLabel = stringResource(R.string.memory_management_screen_include_revoked)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -439,11 +492,11 @@ private fun IncludeRevokedRow(
             )
             .heightIn(min = 48.dp)
             .testTag("memory.management.includeRevoked")
-            .semantics { contentDescription = "显示已删除条目" },
+            .semantics { contentDescription = toggleA11y },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "显示已删除",
+            text = toggleLabel,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,6 +511,20 @@ private fun ItemRow(
     busy: Boolean,
     actions: MemoryManagementActions
 ) {
+    val itemA11y = stringResource(
+        R.string.memory_management_screen_item_a11y,
+        item.title,
+        item.revision
+    )
+    val revokedSuffix = stringResource(R.string.memory_management_screen_revoked_suffix)
+    val versionTag = stringResource(R.string.memory_management_screen_version_tag, item.revision)
+    val revokedTag = stringResource(R.string.memory_management_screen_revoked)
+    val noSourceRefTag = stringResource(R.string.memory_management_screen_no_source_ref)
+    val restoreLoading = stringResource(R.string.memory_management_screen_restore_loading)
+    val restoreLabel = stringResource(R.string.memory_management_screen_restore)
+    val editLabel = stringResource(R.string.memory_management_screen_edit)
+    val deleteLoading = stringResource(R.string.memory_management_screen_delete_loading)
+    val deleteLabel = stringResource(R.string.memory_management_screen_delete)
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(
             text = item.title,
@@ -467,8 +534,7 @@ private fun ItemRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics {
-                contentDescription = "记忆条目 ${item.title}，版本 ${item.revision}" +
-                    if (item.revoked) "，已删除" else ""
+                contentDescription = itemA11y + if (item.revoked) revokedSuffix else ""
             }
         )
         Spacer(Modifier.height(2.dp))
@@ -484,11 +550,26 @@ private fun ItemRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AgentTag(text = item.sourceLabel)
-            AgentTag(text = "版本 ${item.revision}")
-            AgentTag(text = item.updatedLabel)
-            if (item.revoked) AgentTag(text = "已删除")
-            if (!item.hasSourceRef) AgentTag(text = "无来源引用")
+            AgentTag(
+                text = com.muyuchat.feature.agent.workspace.ui.agentMemorySourceLabel(
+                    item.sourceKind,
+                    item.sourceLabel
+                )
+            )
+            AgentTag(text = versionTag)
+            // 有结构化相对时间时按语言翻译（`updatedLabel` 仅作兜底）。
+            AgentTag(
+                text = item.updatedRelative
+                    ?.let {
+                        com.muyuchat.feature.agent.workspace.ui.agentRelativeTimeText(
+                            it,
+                            item.updatedLabel
+                        )
+                    }
+                    ?: item.updatedLabel
+            )
+            if (item.revoked) AgentTag(text = revokedTag)
+            if (!item.hasSourceRef) AgentTag(text = noSourceRefTag)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (item.revoked) {
@@ -501,7 +582,7 @@ private fun ItemRow(
                         .heightIn(min = 48.dp)
                         .testTag("memory.management.item.restore.${item.itemId}")
                 ) {
-                    Text(if (busy) "正在恢复…" else "恢复")
+                    Text(if (busy) restoreLoading else restoreLabel)
                 }
             } else {
                 McaButton(
@@ -513,7 +594,7 @@ private fun ItemRow(
                         .heightIn(min = 48.dp)
                         .testTag("memory.management.item.edit.${item.itemId}")
                 ) {
-                    Text("编辑")
+                    Text(editLabel)
                 }
                 McaButton(
                     style = McaButtonStyle.Text,
@@ -524,7 +605,7 @@ private fun ItemRow(
                         .heightIn(min = 48.dp)
                         .testTag("memory.management.item.delete.${item.itemId}")
                 ) {
-                    Text(if (busy) "正在删除…" else "删除")
+                    Text(if (busy) deleteLoading else deleteLabel)
                 }
             }
         }
@@ -534,11 +615,20 @@ private fun ItemRow(
 
 @Composable
 private fun EditorSection(editor: MemoryEditorUi, actions: MemoryManagementActions) {
+    val headerLabel = stringResource(R.string.memory_management_screen_editor_header)
+    val versionTrailing =
+        stringResource(R.string.memory_management_screen_version_tag, editor.expectedRevision)
+    val loadingMessage = stringResource(R.string.memory_management_screen_editor_loading)
+    val titleFieldLabel = stringResource(R.string.memory_management_screen_editor_title_label)
+    val textFieldLabel = stringResource(R.string.memory_management_screen_editor_text_label)
+    val saveLabel = stringResource(R.string.memory_management_screen_save)
+    val cancelLabel = stringResource(R.string.memory_management_screen_cancel)
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        AgentSectionHeader(title = "编辑条目", trailing = "版本 ${editor.expectedRevision}")
+        AgentSectionHeader(title = headerLabel, trailing = versionTrailing)
+        val editorError = editor.error
         if (editor.loading) {
             AgentStaticLoading(
-                message = "正在读取完整内容…",
+                message = loadingMessage,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
             return@Column
@@ -547,7 +637,7 @@ private fun EditorSection(editor: MemoryEditorUi, actions: MemoryManagementActio
             value = editor.title,
             onValueChange = actions.onEditorTitleChange,
             modifier = Modifier.fillMaxWidth().testTag("memory.management.editor.title"),
-            label = { Text("标题") },
+            label = { Text(titleFieldLabel) },
             singleLine = true,
             enabled = !editor.saving
         )
@@ -556,19 +646,23 @@ private fun EditorSection(editor: MemoryEditorUi, actions: MemoryManagementActio
             value = editor.text,
             onValueChange = actions.onEditorTextChange,
             modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).testTag("memory.management.editor.text"),
-            label = { Text("内容") },
+            label = { Text(textFieldLabel) },
             minLines = 4,
             enabled = !editor.saving
         )
-        editor.error?.let { error ->
+        if (editorError != null) {
             AgentInlineBanner(
-                message = "${error.message}（${error.code}）",
+                message = stringResource(
+                    R.string.memory_management_screen_editor_error,
+                    editorError.message,
+                    editorError.code
+                ),
                 isError = true
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AgentPrimaryButton(
-                text = "保存",
+                text = saveLabel,
                 onClick = actions.onSaveEditor,
                 enabled = editor.text.isNotBlank() && !editor.saving,
                 busy = editor.saving,
@@ -581,36 +675,44 @@ private fun EditorSection(editor: MemoryEditorUi, actions: MemoryManagementActio
                 enabled = !editor.saving,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("memory.management.editor.cancel")
             ) {
-                Text("取消")
+                Text(cancelLabel)
             }
         }
-        AgentSettingsNote("保存以打开编辑器时读到的版本为准；若条目已被修改，会提示版本冲突，需要重新打开后再保存。")
+        AgentSettingsNote(stringResource(R.string.memory_management_screen_editor_note))
     }
 }
 
 @Composable
 private fun ExtractionSection(state: MemoryManagementState, actions: MemoryManagementActions) {
+    val headerLabel = stringResource(R.string.memory_management_screen_extraction_header)
+    val trailingLabel = stringResource(R.string.memory_management_screen_extraction_trailing)
+    val inputLabel = stringResource(R.string.memory_management_screen_extraction_input_label)
+    val submitLabel = stringResource(R.string.memory_management_screen_extraction_submit)
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        AgentSectionHeader(title = "从文本提取记忆", trailing = "候选需人工接受")
+        AgentSectionHeader(title = headerLabel, trailing = trailingLabel)
         McaTextField(
             value = state.extractionInput,
             onValueChange = actions.onExtractionInputChange,
             modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp).testTag("memory.management.extraction.input"),
-            label = { Text("粘贴会话或任务文本") },
+            label = { Text(inputLabel) },
             minLines = 3,
             enabled = !state.busy
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AgentPrimaryButton(
-                text = "提取候选",
+                text = submitLabel,
                 onClick = actions.onSubmitExtraction,
                 enabled = state.extractionInput.isNotBlank() && !state.busy,
                 busy = state.submittingExtraction,
                 modifier = Modifier.testTag("memory.management.extraction.submit")
             )
-            state.candidatesSubmittedLabel?.let { label ->
+            val submittedLabel = state.candidatesSubmittedLabel
+            if (submittedLabel != null) {
                 Text(
-                    text = "候选提交于 $label",
+                    text = stringResource(
+                        R.string.memory_management_screen_candidates_submitted,
+                        submittedLabel
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically)
@@ -633,6 +735,18 @@ private fun CandidateRow(
     busy: Boolean,
     actions: MemoryManagementActions
 ) {
+    val candidateA11y =
+        stringResource(R.string.memory_management_screen_candidate_a11y, candidate.title)
+    val confidenceTag =
+        stringResource(
+            R.string.memory_management_screen_confidence_tag,
+            com.muyuchat.feature.agent.workspace.ui.agentMemoryConfidenceLabel(
+                candidate.confidence,
+                candidate.confidenceLabel
+            )
+        )
+    val acceptLabel = stringResource(R.string.memory_management_screen_accept)
+    val ignoreLabel = stringResource(R.string.memory_management_screen_ignore)
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(
             text = candidate.title,
@@ -641,7 +755,7 @@ private fun CandidateRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics {
-                contentDescription = "待审核候选 ${candidate.title}"
+                contentDescription = candidateA11y
             }
         )
         Spacer(Modifier.height(2.dp))
@@ -654,10 +768,17 @@ private fun CandidateRow(
         )
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AgentTag(text = "置信 ${candidate.confidenceLabel}")
+            AgentTag(text = confidenceTag)
             AgentTag(text = candidate.originLabel)
             candidate.duplicateLabel?.let { AgentTag(text = it) }
-            candidate.errorLabel?.let { AgentTag(text = "未接受：$it") }
+            candidate.errorLabel?.let { errorLabel ->
+                AgentTag(
+                    text = stringResource(
+                        R.string.memory_management_screen_candidate_error_tag,
+                        errorLabel
+                    )
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             McaButton(
@@ -669,7 +790,7 @@ private fun CandidateRow(
                     .heightIn(min = 48.dp)
                     .testTag("memory.management.candidate.accept.${candidate.candidateId}")
             ) {
-                Text("接受")
+                Text(acceptLabel)
             }
             McaButton(
                 style = McaButtonStyle.Text,
@@ -680,7 +801,7 @@ private fun CandidateRow(
                     .heightIn(min = 48.dp)
                     .testTag("memory.management.candidate.reject.${candidate.candidateId}")
             ) {
-                Text("忽略")
+                Text(ignoreLabel)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -695,7 +816,11 @@ private fun ErrorBanner(
 ) {
     Column(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         AgentInlineBanner(
-            message = error.message,
+            // 优先按错误码翻译；码未登记时才显示端口带来的原文（那种情况通常已经本地化过）。
+            message = com.muyuchat.feature.agent.workspace.ui.agentMemoryErrorText(
+                error.code,
+                error.message
+            ),
             isError = true,
             onDismiss = onDismiss
         )
@@ -708,10 +833,20 @@ private fun ErrorBanner(
     }
 }
 
-private fun buildSpaceMeta(space: MemorySpaceRowUi): String = buildString {
-    append(space.itemsLabel)
+/**
+ * 一行空间的次要信息。
+ *
+ * [itemsLabel] 由调用方在 Composable 上下文里翻译好再传进来：这个函数是纯函数，
+ * 在其中调用 `stringResource` 会把翻译职责藏进工具函数（也让非 Composable 调用方无法复用）。
+ */
+private fun buildSpaceMeta(
+    space: MemorySpaceRowUi,
+    itemsLabel: String,
+    updatedText: String?
+): String = buildString {
+    append(itemsLabel)
     space.egressLabel?.let { append(" · ").append(it) }
-    space.updatedLabel?.let { append(" · 更新 ").append(it) }
+    updatedText?.let { append(" · ").append(it) }
 }
 
 internal const val TEST_TAG_SCREEN: String = "memory.management"

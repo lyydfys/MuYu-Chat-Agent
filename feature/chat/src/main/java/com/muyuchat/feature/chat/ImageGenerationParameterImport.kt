@@ -1,5 +1,9 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.stringResource
 import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,25 +13,68 @@ internal enum class ImageGenerationParameterImportSource {
     LOCAL_DREAM
 }
 
+/**
+ * One importable image generation parameter field.
+ *
+ * The display name is a resource id rather than prose. An enum entry is constructed outside
+ * composition, so it cannot call `stringResource`, and the chip labels are rendered by dialogs
+ * in other files, so storing the id here and resolving it in [label] keeps those call sites
+ * unchanged while letting an English locale render English labels.
+ *
+ * CFG, Seed, CLIP skip, LoRA, Textual Inversion and UltraFix stay in Kotlin on purpose: both
+ * locales spell them the same, so resource entries for them would only be copy-paste rows in
+ * the English set.
+ *
+ * Translatable strings live in `strings_chat_image_generation_parameter_import.xml` under
+ * `values` and `values-en`.
+ */
 internal enum class ImageGenerationParameterImportField(
-    val label: String,
-    val presetField: ImageGenerationPresetField? = null
+    @StringRes val labelRes: Int? = null,
+    val presetField: ImageGenerationPresetField? = null,
+    private val neutralLabel: String? = null
 ) {
-    PROMPT("提示词", ImageGenerationPresetField.PROMPT),
-    NEGATIVE_PROMPT("负向提示词", ImageGenerationPresetField.NEGATIVE_PROMPT),
-    SIZE("尺寸", ImageGenerationPresetField.SIZE),
-    STEPS("步数", ImageGenerationPresetField.STEPS),
-    CFG("CFG", ImageGenerationPresetField.CFG),
-    SEED("Seed", ImageGenerationPresetField.SEED),
-    SAMPLER("采样器", ImageGenerationPresetField.SAMPLER),
-    CLIP_SKIP("CLIP skip", ImageGenerationPresetField.CLIP_SKIP),
-    LORA("LoRA", ImageGenerationPresetField.LORA),
-    TEXTUAL_INVERSION("Textual Inversion", ImageGenerationPresetField.TEXTUAL_INVERSION),
-    ULTRAFIX("UltraFix", ImageGenerationPresetField.ULTRAFIX),
-    BATCH("批次数量", ImageGenerationPresetField.BATCH),
-    VAE_TILING("VAE 分块", ImageGenerationPresetField.VAE_TILING),
-    STRENGTH("重绘强度"),
-    CONTROL_STRENGTH("Control 强度")
+    PROMPT(
+        R.string.image_generation_parameter_import_field_prompt,
+        ImageGenerationPresetField.PROMPT
+    ),
+    NEGATIVE_PROMPT(
+        R.string.image_generation_parameter_import_field_negative_prompt,
+        ImageGenerationPresetField.NEGATIVE_PROMPT
+    ),
+    SIZE(R.string.image_generation_parameter_import_field_size, ImageGenerationPresetField.SIZE),
+    STEPS(R.string.image_generation_parameter_import_field_steps, ImageGenerationPresetField.STEPS),
+    CFG(neutralLabel = "CFG", presetField = ImageGenerationPresetField.CFG),
+    SEED(neutralLabel = "Seed", presetField = ImageGenerationPresetField.SEED),
+    SAMPLER(
+        R.string.image_generation_parameter_import_field_sampler,
+        ImageGenerationPresetField.SAMPLER
+    ),
+    CLIP_SKIP(neutralLabel = "CLIP skip", presetField = ImageGenerationPresetField.CLIP_SKIP),
+    LORA(neutralLabel = "LoRA", presetField = ImageGenerationPresetField.LORA),
+    TEXTUAL_INVERSION(
+        neutralLabel = "Textual Inversion",
+        presetField = ImageGenerationPresetField.TEXTUAL_INVERSION
+    ),
+    ULTRAFIX(neutralLabel = "UltraFix", presetField = ImageGenerationPresetField.ULTRAFIX),
+    BATCH(
+        R.string.image_generation_parameter_import_field_batch_count,
+        ImageGenerationPresetField.BATCH
+    ),
+    VAE_TILING(
+        R.string.image_generation_parameter_import_field_vae_tiling,
+        ImageGenerationPresetField.VAE_TILING
+    ),
+    STRENGTH(R.string.image_generation_parameter_import_field_strength),
+    CONTROL_STRENGTH(R.string.image_generation_parameter_import_field_control_strength);
+
+    /**
+     * Chip label resolved in composition. Non-composable callers must not read it, which the
+     * Compose compiler enforces at every call site.
+     */
+    val label: String
+        @Composable
+        @ReadOnlyComposable
+        get() = labelRes?.let { stringResource(it) } ?: requireNotNull(neutralLabel)
 }
 
 internal data class ImageGenerationParameterImport(
@@ -107,6 +154,11 @@ internal data class ImageGenerationParameterImportApplication(
  * imports file paths, model files, source images, masks, control images, or credentials. Model and
  * capability compatibility is checked again by [compatibleImageGenerationParameterImportFields]
  * before the caller applies any field to the current model and task mode.
+ *
+ * Known gap, not fixed here: the validation messages thrown below are still Chinese literals.
+ * They come from pure functions without composable scope, and callers surface them through
+ * `error.message`, so localizing them needs a resource-id carrying message type plus a change
+ * in those callers. Only the field labels were extracted in this slice.
  */
 internal object ImageGenerationParameterImportCodec {
     private const val MCA_SCHEMA = "mca.image.generation.parameters"

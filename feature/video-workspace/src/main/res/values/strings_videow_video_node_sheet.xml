@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace node parameter sheet (Simplified Chinese, the default resource set).
+
+  Covers every user-visible string owned by VideoNodeSheet.kt: the destructive delete action, its
+  confirmation dialog (title, the two alternative bodies and the edge-impact preview), the inline
+  issue overflow line, the two numeric parse errors and the connections block.
+
+  Node ids, port names, node labels, field labels/hints and the validator's issue text stay as
+  data; only the surrounding prose is a resource. Edge endpoints and bullet glyphs stay inline in
+  the composable because they carry no prose.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime value such as an edge endpoint can never be half-translated.
+-->
+<resources>
+
+    <!-- Destructive action at the bottom of the sheet: spoken name and visible label. -->
+    <string name="video_node_sheet_delete_node">删除此节点</string>
+
+    <!-- Delete confirmation dialog: title, the two alternative bodies and the trailing clauses. -->
+    <string name="video_node_sheet_delete_dialog_title">删除节点</string>
+    <string name="video_node_sheet_delete_no_edges">该节点没有连线，删除只移除它本身。</string>
+    <string name="video_node_sheet_delete_edges_header">删除会同时移除 %1$d 条连线：\n</string>
+    <string name="video_node_sheet_delete_edges_overflow">… 共 %1$d 条\n</string>
+    <string name="video_node_sheet_delete_downstream_note">下游节点会因缺少输入而标记问题，不会被自动删除。</string>
+
+    <!-- Delete confirmation dialog: confirm and dismiss actions, each with its spoken name. -->
+    <string name="video_node_sheet_delete_confirm">删除</string>
+    <string name="video_node_sheet_delete_confirm_description">确认删除节点</string>
+    <string name="video_node_sheet_delete_cancel">取消</string>
+    <string name="video_node_sheet_delete_cancel_description">取消删除</string>
+
+    <!-- Inline validation issues: the overflow line shown when more than five issues exist. -->
+    <string name="video_node_sheet_issues_more">… 另有 %1$d 个问题</string>
+
+    <!-- Numeric field parse errors, shown as the field's supporting text. -->
+    <string name="video_node_sheet_require_integer">请输入整数</string>
+    <string name="video_node_sheet_require_decimal">请输入小数（如 6.0）</string>
+
+    <!-- Connections block: header, the per-edge disconnect description and its button label. -->
+    <string name="video_node_sheet_connections_title">连线</string>
+    <string name="video_node_sheet_disconnect_description">断开连线 %1$s.%2$s → %3$s.%4$s</string>
+    <string name="video_node_sheet_disconnect">断开</string>
+
+</resources>

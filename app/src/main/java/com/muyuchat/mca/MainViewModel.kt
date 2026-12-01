@@ -600,7 +600,7 @@ class MainViewModel @JvmOverloads internal constructor(
             chatExecutionPort = chatExecutionPort,
         )
     }
-    internal val documentImportCoordinator: DocumentImportCoordinator = injectedDocumentImportCoordinator ?: DocumentImportCoordinator(application = application, uiStateStore = uiStateStore.knowledgeLibraryWriter(), scope = viewModelScope, knowledgeBaseStore = container.knowledgeBaseStore, chatSessionStore = chatSessionStore, chatSessionPersistenceState = container.chatSessionPersistenceState, contentImportSelectionRevision = container.runtimeAdmission.contentImportSelectionRevision, stageContentImportPreview = { contentImportPreviewCoordinator.stageContentImportPreview(it) }, markLocalConversationContextInvalid = { markLocalConversationContextInvalid() }, showStatus = { showStatus(it) })
+    internal val documentImportCoordinator: DocumentImportCoordinator = injectedDocumentImportCoordinator ?: DocumentImportCoordinator(application = application, uiStateStore = uiStateStore.knowledgeLibraryWriter(), scope = viewModelScope, knowledgeBaseStore = container.knowledgeBaseStore, chatSessionStore = chatSessionStore, chatSessionPersistenceState = container.chatSessionPersistenceState, contentImportSelectionRevision = container.runtimeAdmission.contentImportSelectionRevision, stageContentImportPreview = { contentImportPreviewCoordinator.stageContentImportPreview(it) }, markLocalConversationContextInvalid = { markLocalConversationContextInvalid() })
     private val appLifecycleCoordinator: AppLifecycleCoordinator = injectedAppLifecycleCoordinator ?: runtimeAssembly.createAppLifecycleCoordinator(store = uiStateStore, chatRuns = chatRuns, localApiServerCoordinator = localApiServerCoordinator, offlinePromptTranslationAndChatImageCoordinator = offlinePromptTranslationAndChatImageCoordinator, assistantImageContinuationCoordinator = assistantImageContinuationCoordinator, maybeCheckForAppUpdate = { maybeCheckForAppUpdate() }, foregroundRecoverySequence = foregroundRecoverySequence, getForegroundRecoveryJob = { foregroundRecoveryJob }, setForegroundRecoveryJob = { foregroundRecoveryJob = it })
     internal val _uiEffects = kotlinx.coroutines.flow.MutableSharedFlow<com.muyuchat.mca.presentation.MainUiEffect>(extraBufferCapacity = 64)
     val uiEffects: kotlinx.coroutines.flow.SharedFlow<com.muyuchat.mca.presentation.MainUiEffect> = _uiEffects
@@ -608,6 +608,9 @@ class MainViewModel @JvmOverloads internal constructor(
     init { if (!deferStartup) startAfterConstruction() }
 
     internal fun startAfterConstruction() {
+        // Agent 模式必须活过进程重启：启动入口第一步恢复，先于任何读它的启动工作，避免首帧看到「关」。
+        // 只写 agentModeEnabled，仍走协调器 -> port.updateUiState 的唯一写入路径；重复启动幂等。
+        webSearchWorkflowCoordinator.restoreAgentMode()
         mainPostStartupCoordinator.runPostStartupWork()
         viewModelScope.launch {
             ProcessUiLifecycleEvents.events.collect { event ->
@@ -702,6 +705,7 @@ class MainViewModel @JvmOverloads internal constructor(
         startGeneration = { messages, reservation -> startGeneration(messages, reservation) },
     )
 
+
     fun deleteMessageAt(index: Int) {
         if (rejectWhileConversationMutationInProgress()) return
         deleteMessageAtFor(store = uiStateStore.conversationSessionWriter(), rejectWhileConversationMutationInProgress = ::rejectWhileConversationMutationInProgress, showStatus = ::showStatus, isChatImageRequestActive = ::isChatImageRequestActive, pendingAssistantImageToolTurns = container.runtimeAdmission.pendingAssistantImageToolTurns, persistConversationMutation = { sessions, rollback -> persistConversationMutation(sessions, rollback) }, index = index)
@@ -717,6 +721,8 @@ class MainViewModel @JvmOverloads internal constructor(
             is ChatMessageIntent.Regenerate -> regenerateLastResponseFor(intent.target)
             is ChatMessageIntent.DeleteLastTurn ->
                 chatWorkflowCoordinator.deleteLastConversationTurn(currentSessionId, intent.target)
+            is ChatMessageIntent.Continue -> continueLastResponseFor(intent.target)
+
         }
     }
 
@@ -728,7 +734,8 @@ class MainViewModel @JvmOverloads internal constructor(
     internal fun startGeneration(
         requestMessages: List<ChatMessage>, reservation: UiGenerationReservation? = null, toolExchanges: List<ChatToolExchange> = emptyList(),
         paramsOverride: GenerationParams? = null, offerAssistantImageTool: Boolean = true, chatModelIdOverride: String? = null,
-        continuationRequestId: String? = null, preflightCompression: com.muyuchat.core.engine.ContextCompressionResult? = null
+        continuationRequestId: String? = null, preflightCompression: com.muyuchat.core.engine.ContextCompressionResult? = null,
+        presetPromptPlan: TavernPresetPromptPlan? = null
     ): Boolean {
         val admittedReservation = reservation ?: reserveUiGenerationStart() ?: return false
         val generationRunId = admittedReservation.runId
@@ -740,7 +747,8 @@ class MainViewModel @JvmOverloads internal constructor(
             chatExecutionPort.runChatGeneration(
                 requestMessages = requestMessages, reservation = admittedReservation, replyMetrics = replyMetrics, toolExchanges = toolExchanges,
                 paramsOverride = paramsOverride, offerAssistantImageTool = offerAssistantImageTool, chatModelIdOverride = chatModelIdOverride,
-                continuationRequestId = continuationRequestId, preflightCompression = preflightCompression
+                continuationRequestId = continuationRequestId, preflightCompression = preflightCompression,
+                presetPromptPlan = presetPromptPlan
             )
         }
         if (!chatRuns.activate(admittedReservation, ownedGenerationJob)) {
@@ -924,17 +932,6 @@ class MainViewModel @JvmOverloads internal constructor(
         uiStateStore.chatLoraSelectionWriter().update { it.copy(chatImageLoraSelections = frozen.takeIf { valid }) }
     }
 
-    fun reportMissingLocalImageLoraSelection() {
-        val state = uiStateStore.current
-        val currentSelections = state.chatImageLoraSelections
-        if (!currentSelections.isNullOrEmpty()) {
-            val valid = runCatching { resolveCurrentLocalImageLorasFor(currentSelections, state.localImageLoras) }.isSuccess
-            if (!valid) {
-                uiStateStore.chatLoraSelectionWriter().update { it.copy(chatImageLoraSelections = null) }
-                showStatus("所选 LoRA 已删除，请重新选择。")
-            }
-        }
-    }
 
     private val localApiAuxProviderPort: LocalApiAuxProviderPort = ports.localApiAuxProviderPort
     private val chatLocalApiProviderPort: ChatLocalApiProviderPort = ports.chatLocalApiProviderPort
@@ -950,7 +947,12 @@ class MainViewModel @JvmOverloads internal constructor(
         localConversationContextInvalidationJob?.join()
         if (!localConversationContextNeedsInvalidation) return true
         val sequence = localConversationContextInvalidationSequence.get()
-        return runtimeAssembly.invalidateConversationContext()
+        // A user stop is asynchronous on LiteRT. Retry the two "cancellation still in progress"
+        // outcomes instead of cancelling the user's next turn; the worker's own 1.5 s watchdog (or
+        // the replacement worker it starts) settles the ticket inside this window.
+        return retryLocalContextInvalidation {
+            runtimeAssembly.invalidateConversationContext()
+        }
             .onSuccess { if (localConversationContextInvalidationSequence.get() == sequence) localConversationContextNeedsInvalidation = false }
             .onFailure { error ->
                 if (localConversationContextInvalidationSequence.get() == sequence) {

@@ -116,6 +116,7 @@
             android:name="com.muyuchat.api.local.LocalLlmService"
             android:exported="false" />
 
+
         <!-- D16: the official android_overlay tool's floating window owner (SYSTEM_ALERT_WINDOW).
              Started only from an authenticated /overlay action or the user's "App 外显示" switch;
              it never pulls the app forward. -->

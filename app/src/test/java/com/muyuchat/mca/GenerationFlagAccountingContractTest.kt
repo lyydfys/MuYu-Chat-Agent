@@ -129,6 +129,16 @@ import org.junit.Test
  * generation reservation cannot be activated. Its persistence-failure path deliberately does not
  * write the flag here: `runPersistConversationMutation` restores it through the recorded
  * `ChatSessionPersistenceOperations` reset, so the accounting does not double count.
+ *
+ * ## Re-derivation recorded (continue-prefill)
+ *
+ * The Continue action ("接着上一条未写完的回答继续生成", Tavern's `continue_prefill` owner) moved
+ * into `ConversationContinuationOperations.kt` (`continueConversationResponseFor`). It writes the
+ * same single optimistic start as regeneration — one raw `isGenerating = true`, no reset: a
+ * cancelled or failed continuation settles through the recorded stop/persistence paths exactly
+ * like a normal turn, because the assistant turn it appends to already owns the placeholder. The
+ * per-file counts above are unchanged; this file adds the continuation owner to the inventory so
+ * a future move is still caught.
  */
 class GenerationFlagAccountingContractTest {
 
@@ -178,6 +188,11 @@ class GenerationFlagAccountingContractTest {
      */
     private val conversationEdit: String by lazy {
         sourceFile("app/src/main/java/com/muyuchat/mca/ConversationEditOperations.kt")
+    }
+
+    /** continue-prefill: one optimistic start, no reset (settlement reuses the recorded paths). */
+    private val conversationContinuation: String by lazy {
+        sourceFile("app/src/main/java/com/muyuchat/mca/ConversationContinuationOperations.kt")
     }
 
     /**
@@ -451,6 +466,7 @@ class GenerationFlagAccountingContractTest {
             runtimeLifecycle, assistantImageContinuation, chatWorkflow, conversationReplay,
             runtimeFieldTransitions, chatExecutionFieldTransitions,
             conversationEdit,
+            conversationContinuation,
         )
         val root = sourcePath("app/src/main/java/com/muyuchat/mca/MainViewModel.kt")
             .parentFile

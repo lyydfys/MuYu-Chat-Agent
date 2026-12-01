@@ -21,6 +21,8 @@ import com.muyuchat.core.agent.runtime.run.AgentLoopResume
 import com.muyuchat.core.agent.runtime.run.AgentMonotonicClock
 import com.muyuchat.core.agent.runtime.run.AgentResumeToolDecision
 import com.muyuchat.core.agent.runtime.run.AgentToolAuthorizationBasis
+import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceKeyResolver
+import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceLock
 import com.muyuchat.core.agent.runtime.run.AgentToolExecutionPipeline
 import com.muyuchat.core.agent.runtime.run.AgentToolInvocationPipeline
 import com.muyuchat.core.agent.runtime.run.AuthorizedToolCommand
@@ -105,7 +107,27 @@ class PipelineWorkflowToolGateway(
         commandHook = commandHook,
         budgetPolicy = budgetPolicy,
         ids = ids,
-        clock = clock
+        clock = clock,
+        // 工具调用行会落库：时间戳必须与其它表同源（墙钟）。
+        wallClockMillis = System::currentTimeMillis
+    )
+
+    /**
+     * 执行管线：只注入"哪些工具键参与互斥"，**不注入锁实例**。
+     *
+     * 锁默认取 [AgentToolExecutionPipeline.SHARED_DEVICE_RESOURCES]（进程级单例）。这里曾经传过
+     * 一个新建的 `AgentDeviceResourceLock()`，那是错的：workflow 路径与模型循环路径各持一把锁，
+     * 两条路同时操作同一 App 时谁也挡不住谁——而它们争的正是同一块屏幕。
+     *
+     * [AgentDeviceResourceKeyResolver] 在这里显式给出 `device.screen`：工具名属于 app 层，运行时
+     * 默认不写死任何键（见该类 KDoc），所以"启用互斥"只能在组合根做。
+     */
+    private val executionPipeline = AgentToolExecutionPipeline(
+        toolLedger = toolLedger,
+        clock = clock,
+        codec = codec,
+        catalog = catalog,
+        deviceResourceKeys = AgentDeviceResourceKeyResolver(setOf(AgentScreenTool.TOOL_KEY))
     )
 
     override suspend fun invoke(call: WorkflowToolCall): WorkflowToolOutcome {
@@ -238,12 +260,7 @@ class PipelineWorkflowToolGateway(
         val spent = budgetPolicy.chargeToolInvocation(state.run.spentBudget)
         state.updateRun(state.run.copy(spentBudget = spent))
         val outcome = try {
-            AgentToolExecutionPipeline(
-                toolLedger = toolLedger,
-                clock = clock,
-                codec = codec,
-                catalog = catalog
-            ).execute(
+            executionPipeline.execute(
                 authorization = authorization,
                 run = state.run,
                 task = task,

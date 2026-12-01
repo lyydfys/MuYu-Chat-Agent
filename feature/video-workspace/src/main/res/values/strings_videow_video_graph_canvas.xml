@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace node canvas (Simplified Chinese, the default resource set).
+
+  Covers every user-visible string owned by VideoGraphCanvas.kt: the canvas header row, the
+  add-node menu trigger, the canvas semantics, the pending-connection banner, the zoom toolbar,
+  the gesture hint, the node card semantics and port dots, and the accessible node list sheet.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime value such as a node label or a port name can never be
+  half-translated.
+-->
+<resources>
+
+    <!-- Canvas header row: title, node-list entry and add-node entry. -->
+    <string name="video_graph_canvas_title">节点图</string>
+    <string name="video_graph_canvas_node_list_open_description">节点列表：打开节点与连接列表</string>
+    <string name="video_graph_canvas_node_list">节点列表</string>
+    <string name="video_graph_canvas_add_node_description">添加节点</string>
+    <string name="video_graph_canvas_add_node">添加节点</string>
+
+    <!-- Canvas surface semantics and the pending-connection banner. -->
+    <string name="video_graph_canvas_canvas_description">节点图画布</string>
+    <string name="video_graph_canvas_pending_output_hint">已选择输出端口，点击目标输入端口完成连线</string>
+
+    <!-- Zoom toolbar: live zoom readout and the three tool actions. -->
+    <string name="video_graph_canvas_zoom_state">当前缩放 %1$d%%</string>
+    <string name="video_graph_canvas_zoom_in">放大画布</string>
+    <string name="video_graph_canvas_zoom_out">缩小画布</string>
+    <string name="video_graph_canvas_zoom_reset">复位画布</string>
+
+    <!-- Gesture hint below the canvas. -->
+    <string name="video_graph_canvas_gesture_hint">双指缩放与平移；拖动节点；点输出圆点再点输入圆点连线。节点列表提供按钮式替代。</string>
+
+    <!-- Node card semantics: "label, summary" plus the state and action names. -->
+    <string name="video_graph_canvas_node_description">%1$s，%2$s</string>
+    <string name="video_graph_canvas_state_output_selected">已选择输出端口</string>
+    <string name="video_graph_canvas_state_selected">已选中</string>
+    <string name="video_graph_canvas_state_has_issues">存在校验问题</string>
+    <string name="video_graph_canvas_open_node_params">打开节点参数</string>
+
+    <!-- Port dot semantics: "node label output/input port port name". -->
+    <string name="video_graph_canvas_output_port_description">%1$s 输出端口 %2$s</string>
+    <string name="video_graph_canvas_input_port_description">%1$s 输入端口 %2$s</string>
+    <string name="video_graph_canvas_port_state_selected">已选择</string>
+    <string name="video_graph_canvas_connect_port">连接端口</string>
+
+    <!-- Accessible node list sheet. -->
+    <string name="video_graph_canvas_node_list_title">节点与连接列表</string>
+    <string name="video_graph_canvas_node_params_description">%1$s 参数</string>
+    <string name="video_graph_canvas_params">参数</string>
+    <string name="video_graph_canvas_pick_target_input_hint">选择下方任一节点的输入端口完成连线</string>
+    <string name="video_graph_canvas_connect_from_description">%1$s 从 %2$s 连出</string>
+    <string name="video_graph_canvas_state_this_output_selected">已选择此输出端口</string>
+    <string name="video_graph_canvas_connect_from">从 %1$s 连出</string>
+    <string name="video_graph_canvas_target_input_ports">目标节点输入端口：</string>
+    <string name="video_graph_canvas_connect_to_description">连接 %1$s 的 %2$s 输入端口</string>
+
+</resources>

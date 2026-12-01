@@ -22,7 +22,8 @@ internal class AgentWorkspacePackageCoordinator(
     private val actions: AgentPackageActions,
     private val documents: AgentDocumentLauncher,
     private val findTask: (String) -> AgentTask?,
-    private val onNotice: (String) -> Unit,
+    /** 两个参数：稳定码 + 中文兜底。 */
+    private val onNotice: (String, String) -> Unit,
     private val onTasksChanged: () -> Unit,
     private val onTaskDeleted: (String) -> Unit
 ) {
@@ -32,13 +33,13 @@ internal class AgentWorkspacePackageCoordinator(
     fun requestExport(taskId: String) {
         if (mutableState.value.busy) return
         if (findTask(taskId) == null) {
-            onNotice("找不到要导出的任务。")
+            onNotice("export_task_not_found", "找不到要导出的任务。")
             return
         }
         documents.createDocument(exportPackageFileName(taskId)) { target ->
             if (mutableState.value.busy) return@createDocument
             if (target == null) {
-                onNotice("已取消导出")
+                onNotice("export_cancelled", "已取消导出")
                 return@createDocument
             }
             start(AgentPackageOperationKind.EXPORT, taskId) { exportTo(taskId, target) }
@@ -48,7 +49,7 @@ internal class AgentWorkspacePackageCoordinator(
     fun requestExportToDownloads(taskId: String) {
         if (mutableState.value.busy) return
         if (findTask(taskId) == null) {
-            onNotice("找不到要导出的任务。")
+            onNotice("export_task_not_found", "找不到要导出的任务。")
             return
         }
         start(AgentPackageOperationKind.EXPORT, taskId) { exportToDownloads(taskId) }
@@ -59,7 +60,7 @@ internal class AgentWorkspacePackageCoordinator(
         documents.openDocument { source ->
             if (mutableState.value.busy) return@openDocument
             if (source == null) {
-                onNotice("已取消导入")
+                onNotice("import_cancelled", "已取消导入")
                 return@openDocument
             }
             start(AgentPackageOperationKind.IMPORT, taskId = null) { importFrom(source) }
@@ -70,7 +71,7 @@ internal class AgentWorkspacePackageCoordinator(
         if (mutableState.value.busy) return
         val task = findTask(taskId)
         if (task == null) {
-            onNotice("找不到要删除的任务。")
+            onNotice("delete_task_not_found", "找不到要删除的任务。")
             return
         }
         mutableState.update {
@@ -101,12 +102,12 @@ internal class AgentWorkspacePackageCoordinator(
         actions.export(taskId, destination).fold(
             onSuccess = { outcome ->
                 clearOperation()
-                onNotice(
-                    when (outcome) {
-                        AgentExportOutcome.Saved -> "任务包已导出"
-                        AgentExportOutcome.Canceled -> "已取消导出"
-                    }
-                )
+                when (outcome) {
+                    AgentExportOutcome.Saved ->
+                        onNotice("export_saved", "任务包已导出")
+                    AgentExportOutcome.Canceled ->
+                        onNotice("export_cancelled", "已取消导出")
+                }
             },
             onFailure = { error ->
                 fail(AgentPackageOperationKind.EXPORT, taskId, error)
@@ -118,7 +119,7 @@ internal class AgentWorkspacePackageCoordinator(
         actions.exportToDownloads(taskId).fold(
             onSuccess = {
                 clearOperation()
-                onNotice("任务包已保存到下载目录")
+                onNotice("package_saved", "任务包已保存到下载目录")
             },
             onFailure = { error -> fail(AgentPackageOperationKind.EXPORT, taskId, error) }
         )
@@ -130,13 +131,11 @@ internal class AgentWorkspacePackageCoordinator(
                 clearOperation()
                 onTasksChanged()
                 val title = outcome.displayTitle?.takeIf { it.isNotBlank() }
-                onNotice(
-                    if (title == null) {
-                        "任务包已导入（已归档）"
-                    } else {
-                        "任务包已导入：$title（已归档）"
-                    }
-                )
+                if (title == null) {
+                    onNotice("import_done", "任务包已导入（已归档）")
+                } else {
+                    onNotice("import_done_titled", "任务包已导入：$title（已归档）")
+                }
             },
             onFailure = { error ->
                 fail(AgentPackageOperationKind.IMPORT, taskId = null, error)
@@ -150,7 +149,7 @@ internal class AgentWorkspacePackageCoordinator(
                 clearOperation()
                 onTaskDeleted(it.deletedTaskId)
                 onTasksChanged()
-                onNotice("任务已删除")
+                onNotice("task_deleted", "任务已删除")
             },
             onFailure = { error ->
                 fail(AgentPackageOperationKind.DELETE, taskId, error)

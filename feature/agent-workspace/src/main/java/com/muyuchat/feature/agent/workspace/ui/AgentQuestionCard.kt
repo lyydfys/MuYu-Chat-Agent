@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -52,6 +53,7 @@ import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceCommandKind
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceStatus
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.core.designsystem.McaIconSize
 
 /**
@@ -66,6 +68,8 @@ internal fun AgentQuestionCard(
     onAnswerChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val title = stringResource(R.string.agent_question_card_title)
+    val hint = stringResource(R.string.agent_question_card_hint)
     Surface(
         modifier = modifier.fillMaxWidth().testTag("agent.question"),
         shape = RoundedCornerShape(16.dp),
@@ -77,7 +81,7 @@ internal fun AgentQuestionCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "模型需要你的回答",
+                text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -100,7 +104,7 @@ internal fun AgentQuestionCard(
                 }
             }
             Text(
-                text = "在下方输入回答并发送。",
+                text = hint,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp)
@@ -116,6 +120,9 @@ private fun QuestionOptionRow(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    // The click label is a modifier argument rather than visible text, so it is read once here at
+    // the top of the composable and passed into the modifier chain below.
+    val selectLabel = stringResource(R.string.agent_question_card_option_click_label)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = if (selected) {
@@ -135,7 +142,7 @@ private fun QuestionOptionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = "选择这个回答", enabled = enabled, onClick = onClick)
+                .clickable(onClickLabel = selectLabel, enabled = enabled, onClick = onClick)
                 .heightIn(min = 48.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -199,6 +206,18 @@ internal fun AgentDetailComposer(
     val enabled = mode != ComposerMode.ARCHIVED &&
         mode != ComposerMode.LOADING &&
         mode != ComposerMode.DISABLED
+    // Every label of this composer is read here, at the top of the composable, so that the when
+    // branches, the placeholder arguments and the semantics blocks stay free of resource lookups.
+    val answerPlaceholder = stringResource(R.string.agent_question_card_placeholder_answer)
+    val composerPlaceholder = stringResource(R.string.agent_question_card_placeholder_composer)
+    val startTitle = stringResource(R.string.agent_question_card_start_title)
+    val startSecondary = stringResource(R.string.agent_question_card_start_secondary)
+    val runningTitle = stringResource(R.string.agent_question_card_running_title)
+    val approvalTitle = stringResource(R.string.agent_question_card_approval_title)
+    val approvalSecondary = stringResource(R.string.agent_question_card_approval_secondary)
+    val archivedTitle = stringResource(R.string.agent_question_card_archived_title)
+    val archivedSecondary = stringResource(R.string.agent_question_card_archived_secondary)
+    val loadingTitle = stringResource(R.string.agent_question_card_loading_title)
 
     Column(
         modifier = Modifier
@@ -225,45 +244,46 @@ internal fun AgentDetailComposer(
                     ComposerMode.ANSWER -> DshTextField(
                         value = state.questionAnswerDraft,
                         onValueChange = actions.onQuestionAnswerChange,
-                        placeholder = "输入回答…",
+                        placeholder = answerPlaceholder,
                         enabled = !answerBusy
                     )
 
                     ComposerMode.CONTINUE -> DshTextField(
                         value = state.detailGoalDraft,
                         onValueChange = actions.onDetailGoalChange,
-                        placeholder = "发消息或创建任务，/ 调用指令，@ 文件或对话",
+                        placeholder = composerPlaceholder,
                         enabled = !continueBusy
                     )
 
                     ComposerMode.START -> ComposerPromptLine(
-                        title = "发送以开始这个任务",
-                        secondary = "Agent 会在本地执行目标并写入产物。"
+                        title = startTitle,
+                        secondary = startSecondary
                     )
 
                     ComposerMode.STOP -> ComposerPromptLine(
-                        title = "Agent 正在执行",
-                        secondary = detail.statusDetail ?: detail.statusLabel
+                        title = runningTitle,
+                        secondary = agentStatusDetailText(detail.statusDetailCode, detail.statusDetailUsage, detail.statusDetail)
+            ?: detail.statusLabel
                     )
 
                     ComposerMode.APPROVAL -> ComposerPromptLine(
-                        title = "等待你的授权",
-                        secondary = "处理授权后可继续执行。"
+                        title = approvalTitle,
+                        secondary = approvalSecondary
                     )
 
                     ComposerMode.ARCHIVED -> ComposerPromptLine(
-                        title = "已归档 · 只读",
-                        secondary = "导入的任务不会继续执行；仍可导出或删除。"
+                        title = archivedTitle,
+                        secondary = archivedSecondary
                     )
 
                     ComposerMode.LOADING -> ComposerPromptLine(
-                        title = "正在载入任务…",
+                        title = loadingTitle,
                         secondary = null
                     )
 
                     ComposerMode.DISABLED -> ComposerPromptLine(
                         title = detail.statusLabel,
-                        secondary = detail.statusDetail
+                        secondary = agentStatusDetailText(detail.statusDetailCode, detail.statusDetailUsage, detail.statusDetail)
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -354,13 +374,30 @@ private fun ComposerToolbar(
 ) {
     var policyMenuOpen by remember { mutableStateOf(false) }
     val networkEnabled = state.models.networkEnabled
+    // The network-policy description is set inside a semantics block, which is not a composable
+    // scope, so every label of this toolbar is resolved once here at the top of the composable.
+    val newTaskDescription = stringResource(R.string.agent_question_card_action_new_task)
+    val networkPolicyLabel = stringResource(R.string.agent_question_card_network_policy_click_label)
+    val networkPolicyDescription = if (networkEnabled) {
+        stringResource(R.string.agent_question_card_network_policy_on_desc)
+    } else {
+        stringResource(R.string.agent_question_card_network_policy_off_desc)
+    }
+    val localOnlyLabel = stringResource(R.string.agent_question_card_network_menu_local)
+    val allowNetworkLabel = stringResource(R.string.agent_question_card_network_menu_allow)
+    val modelPickerFallback = stringResource(R.string.agent_question_card_model_picker_fallback)
+    val stopDescription = stringResource(R.string.agent_question_card_action_stop)
+    val viewApprovalDescription = stringResource(R.string.agent_question_card_action_view_approval)
+    val submitAnswerDescription = stringResource(R.string.agent_question_card_action_submit_answer)
+    val continueDescription = stringResource(R.string.agent_question_card_action_continue)
+    val startTaskDescription = stringResource(R.string.agent_question_card_action_start)
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ComposerCircleButton(
             icon = McaIcons.Add,
-            contentDescription = "新建任务",
+            contentDescription = newTaskDescription,
             onClick = actions.onBackToHome,
             enabled = enabled
         )
@@ -370,16 +407,12 @@ private fun ComposerToolbar(
                 modifier = Modifier
                     .clickable(
                         enabled = enabled,
-                        onClickLabel = "联网策略",
+                        onClickLabel = networkPolicyLabel,
                         onClick = { policyMenuOpen = true }
                     )
                     .heightIn(min = 48.dp)
                     .semantics {
-                        contentDescription = if (networkEnabled) {
-                            "联网策略：允许联网，用于新任务"
-                        } else {
-                            "联网策略：仅本地运行"
-                        }
+                        contentDescription = networkPolicyDescription
                     }
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -402,7 +435,7 @@ private fun ComposerToolbar(
                 onDismissRequest = { policyMenuOpen = false }
             ) {
                 DropdownMenuItem(
-                    text = { Text("仅本地运行") },
+                    text = { Text(localOnlyLabel) },
                     onClick = {
                         policyMenuOpen = false
                         if (networkEnabled) actions.onNetworkEnabledChange(false)
@@ -415,7 +448,7 @@ private fun ComposerToolbar(
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 DropdownMenuItem(
-                    text = { Text("允许联网（用于新任务）") },
+                    text = { Text(allowNetworkLabel) },
                     onClick = {
                         policyMenuOpen = false
                         if (!networkEnabled) actions.onNetworkEnabledChange(true)
@@ -441,7 +474,7 @@ private fun ComposerToolbar(
                 .heightIn(min = 48.dp)
         ) {
             Text(
-                text = state.models.selected?.displayName ?: "选择模型",
+                text = state.models.selected?.displayName ?: modelPickerFallback,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -458,35 +491,35 @@ private fun ComposerToolbar(
         when (mode) {
             ComposerMode.STOP -> ComposerSendButton(
                 icon = McaIcons.Stop,
-                contentDescription = "停止任务",
+                contentDescription = stopDescription,
                 enabled = !detail.stopInFlight,
                 onClick = actions.onStop
             )
 
             ComposerMode.APPROVAL -> ComposerSendButton(
                 icon = McaIcons.Lock,
-                contentDescription = "查看审批",
+                contentDescription = viewApprovalDescription,
                 enabled = true,
                 onClick = actions.onOpenApproval
             )
 
             ComposerMode.ANSWER -> ComposerSendButton(
                 icon = McaIcons.Send,
-                contentDescription = "提交回答",
+                contentDescription = submitAnswerDescription,
                 enabled = detail.canAnswerQuestion && !answerBusy,
                 onClick = actions.onAnswerQuestion
             )
 
             ComposerMode.CONTINUE -> ComposerSendButton(
                 icon = McaIcons.Send,
-                contentDescription = "继续任务",
+                contentDescription = continueDescription,
                 enabled = !continueBusy,
                 onClick = actions.onContinue
             )
 
             ComposerMode.START -> ComposerSendButton(
                 icon = McaIcons.Send,
-                contentDescription = "开始任务",
+                contentDescription = startTaskDescription,
                 enabled = !startBusy,
                 onClick = actions.onStartTask
             )

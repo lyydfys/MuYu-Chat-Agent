@@ -51,7 +51,7 @@ class AppearanceThemeResolverTest {
     }
 
     @Test
-    fun `三种模式与系统明暗的全部组合都与真值表一致`() {
+    fun `全部模式与系统明暗的组合都与真值表一致`() {
         // Both system values for every mode, so a new mode or a changed branch cannot pass unnoticed.
         val expected = mapOf(
             (AppearanceThemeMode.SYSTEM to false) to false,
@@ -59,7 +59,9 @@ class AppearanceThemeResolverTest {
             (AppearanceThemeMode.LIGHT to false) to false,
             (AppearanceThemeMode.LIGHT to true) to false,
             (AppearanceThemeMode.DARK to false) to true,
-            (AppearanceThemeMode.DARK to true) to true
+            (AppearanceThemeMode.DARK to true) to true,
+            (AppearanceThemeMode.SOFT_GLASS to false) to false,
+            (AppearanceThemeMode.SOFT_GLASS to true) to true
         )
 
         expected.forEach { (input, dark) ->
@@ -79,14 +81,19 @@ class AppearanceThemeResolverTest {
     }
 
     @Test
-    fun `跟随系统是唯一会随系统翻转的模式`() {
+    fun `只有跟随系统与柔光玻璃会随系统日夜翻转`() {
         AppearanceThemeMode.entries.forEach { mode ->
             val light = AppearanceThemeResolver.resolveDarkTheme(systemDark = false, mode = mode)
             val dark = AppearanceThemeResolver.resolveDarkTheme(systemDark = true, mode = mode)
             assertEquals(
-                "只有 SYSTEM 允许系统设置改变结果，mode=$mode",
-                mode == AppearanceThemeMode.SYSTEM,
+                "只有 SYSTEM 与 SOFT_GLASS 允许系统深浅色改变明暗基底，mode=$mode",
+                mode == AppearanceThemeMode.SYSTEM || mode == AppearanceThemeMode.SOFT_GLASS,
                 light != dark
+            )
+            assertEquals(
+                "只有显式选择 SOFT_GLASS 才启用柔光玻璃，mode=$mode",
+                mode == AppearanceThemeMode.SOFT_GLASS,
+                AppearanceThemeResolver.resolveSoftGlass(mode)
             )
         }
     }

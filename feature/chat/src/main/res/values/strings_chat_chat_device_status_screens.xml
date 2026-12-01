@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   设备状态悬浮球与展开面板的文案（简体中文，默认资源集）。
+
+   覆盖 ChatDeviceStatusScreens.kt 的全部文案出口：
+
+   1. 面板标题、收起按钮、刷新时间行。
+   2. 内存区：行标题、可用读数、已用/总量读数、待检测与未返回提示。
+   3. 悬浮球大小区：标题与四档预设（小/中/大/特大）。预设名按 FloatingDeviceStatusSize
+      枚举常量映射到这里的资源，枚举本身不再带文案。
+   4. 悬浮球本体：球心「可用 / 内存」标题。
+   5. 无障碍语义：整球 contentDescription、展开/收起状态、四个自定义移动动作。
+   6. 无障碍摘要里每一行的拼接模板（行标题 + 读数；中文紧排，英文要一个空格）。
+
+   英文集在 values-en/strings_chat_chat_device_status_screens.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   占位符约定：一律用位置占位符（%1$s、%2$d），由 stringResource(id, arg...) 按序传入，
+   不把 if 分支或数值拼进句子模板。
+
+   加速器 / 内存 / 温度各行的 label、value、detail 不在本文件：它们由
+   ChatUiState.deviceStatusItems()（ChatDeviceStatusRows.kt）给出资源 id 与参数，文案在
+   values/strings_chat_chat_device_status_rows.xml 与对应的 values-en 文件里。
+-->
+<resources>
+
+    <!-- 面板标题，同时是悬浮球无障碍描述的产品名前缀 -->
+    <string name="chat_device_status_screens_panel_title">MCA 设备状态</string>
+
+    <!-- 面板右上角关闭按钮的无障碍描述 -->
+    <string name="chat_device_status_screens_collapse_panel">收起设备状态</string>
+
+    <!-- 刷新时间行：采样刚到，或距上次采样已经过了 %1$d 秒 -->
+    <string name="chat_device_status_screens_freshness_just_now">刚刚更新</string>
+    <string name="chat_device_status_screens_freshness_updated_seconds_ago">更新于 %1$d s 前</string>
+
+    <!-- 内存区行标题，同时是悬浮球在未取到内存值时的替代标题 -->
+    <string name="chat_device_status_screens_memory">内存</string>
+
+    <!-- 内存区右上角读数：%1$s 是可用内存，例如「4.7 GB」 -->
+    <string name="chat_device_status_screens_memory_available_value">可用 %1$s</string>
+
+    <!-- 内存读数尚未取到 -->
+    <string name="chat_device_status_screens_memory_pending">内存待检测</string>
+
+    <!-- 进度条下方说明：%1$s 已用、%2$s 总量 -->
+    <string name="chat_device_status_screens_memory_used_of_total">已用 %1$s / 共 %2$s</string>
+
+    <!-- 系统没有返回内存数据 -->
+    <string name="chat_device_status_screens_memory_not_reported">系统内存数据尚未返回</string>
+
+    <!-- 悬浮球大小区标题 -->
+    <string name="chat_device_status_screens_ball_size_title">悬浮球大小</string>
+
+    <!-- 四档预设名，与按钮上紧随其后的 dp 数值拼成一格 -->
+    <string name="chat_device_status_screens_size_small">小</string>
+    <string name="chat_device_status_screens_size_medium">中</string>
+    <string name="chat_device_status_screens_size_large">大</string>
+    <string name="chat_device_status_screens_size_extra_large">特大</string>
+
+    <!-- 球心读数标题：有内存值时是「可用」，否则退回「内存」 -->
+    <string name="chat_device_status_screens_ball_available">可用</string>
+
+    <!--
+       整球无障碍描述：%1$s 是可用内存读数，%2$s 是展开/收起动作词，
+       %3$s 是各行状态摘要（用下面的分隔符拼起来）。
+    -->
+    <string name="chat_device_status_screens_ball_content_description">MCA 设备状态，可用内存 %1$s。点击%2$s；可拖动位置。%3$s</string>
+
+    <!-- 上面 %2$s 位置的两个动作词 -->
+    <string name="chat_device_status_screens_action_expand">展开</string>
+    <string name="chat_device_status_screens_action_collapse">收起</string>
+
+    <!-- 球的无障碍状态朗读 -->
+    <string name="chat_device_status_screens_state_expanded">已展开</string>
+    <string name="chat_device_status_screens_state_collapsed">已收起</string>
+
+    <!-- 四个自定义无障碍移动动作 -->
+    <string name="chat_device_status_screens_move_left">向左移动悬浮球</string>
+    <string name="chat_device_status_screens_move_right">向右移动悬浮球</string>
+    <string name="chat_device_status_screens_move_up">向上移动悬浮球</string>
+    <string name="chat_device_status_screens_move_down">向下移动悬浮球</string>
+
+    <!-- 状态摘要的分隔符（全角逗号），两侧不留空格 -->
+    <string name="chat_device_status_screens_summary_separator">，</string>
+
+    <!--
+       摘要里一行的拼接模板：%1$s 是行标题，%2$s 是该行读数。中文把两者紧排在一起，
+       英文需要在标题与读数之间留一个空格，所以间距本身也是可翻译的。
+    -->
+    <string name="chat_device_status_screens_summary_row">%1$s%2$s</string>
+
+</resources>

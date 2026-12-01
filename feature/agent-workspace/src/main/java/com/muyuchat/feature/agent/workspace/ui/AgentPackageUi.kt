@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +27,7 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentDeleteConfirmationUi
 import com.muyuchat.feature.agent.workspace.AgentPackageOperationUi
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceStatus
+import com.muyuchat.feature.agent.workspace.R
 
 /** Quiet package-operation status line; progress is static text (no indeterminate animation). */
 @Composable
@@ -35,24 +37,30 @@ internal fun AgentPackageStatusBanner(
     modifier: Modifier = Modifier
 ) {
     val current = operation ?: return
+    // One lookup per status line, resolved once at the top of this composable so the when branches
+    // and the null-coalescing fallback below stay free of resource lookups.
+    val exportingText = stringResource(R.string.agent_package_ui_status_exporting)
+    val importingText = stringResource(R.string.agent_package_ui_status_importing)
+    val deletingText = stringResource(R.string.agent_package_ui_status_deleting)
+    val failedFallbackText = stringResource(R.string.agent_package_ui_status_failed)
     when (current.status) {
         AgentWorkspaceStatus.PACKAGE_EXPORTING -> PackageProgressBanner(
-            text = "正在导出任务包…",
+            text = exportingText,
             modifier = modifier
         )
 
         AgentWorkspaceStatus.PACKAGE_IMPORTING -> PackageProgressBanner(
-            text = "正在校验并导入任务包…",
+            text = importingText,
             modifier = modifier
         )
 
         AgentWorkspaceStatus.PACKAGE_DELETING -> PackageProgressBanner(
-            text = "正在停止运行并删除任务…",
+            text = deletingText,
             modifier = modifier
         )
 
         AgentWorkspaceStatus.PACKAGE_FAILED -> AgentInlineBanner(
-            message = current.message ?: "任务包操作失败。",
+            message = current.message ?: failedFallbackText,
             modifier = modifier,
             isError = true,
             onDismiss = onDismiss
@@ -114,6 +122,11 @@ internal fun AgentPackageToggleItem(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    // A semantics block is not a composable scope, so both state descriptions are resolved here at
+    // the top of the composable and only the captured value is assigned inside the block.
+    val checkedStateText = stringResource(R.string.agent_package_ui_toggle_state_on)
+    val uncheckedStateText = stringResource(R.string.agent_package_ui_toggle_state_off)
+    val stateText = if (checked) checkedStateText else uncheckedStateText
     DropdownMenuItem(
         text = {
             Text(
@@ -130,7 +143,7 @@ internal fun AgentPackageToggleItem(
         },
         modifier = Modifier
             .heightIn(min = 48.dp)
-            .semantics { stateDescription = if (checked) "已开启" else "已关闭" }
+            .semantics { stateDescription = stateText }
     )
 }
 
@@ -145,9 +158,16 @@ internal fun AgentDeleteTaskDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
+    // The dialog slots are non-composable lambdas of their own, so all five lines are resolved once
+    // here at the top of the composable instead of inside the slots.
+    val titleText = stringResource(R.string.agent_package_ui_delete_dialog_title)
+    val bodyText = stringResource(R.string.agent_package_ui_delete_dialog_body)
+    val busyText = stringResource(R.string.agent_package_ui_delete_dialog_busy)
+    val cancelText = stringResource(R.string.agent_package_ui_delete_dialog_cancel)
+    val confirmText = stringResource(R.string.agent_package_ui_delete_dialog_confirm)
     McaDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text("删除任务？") },
+        title = { Text(titleText) },
         text = {
             Column {
                 Text(
@@ -159,15 +179,14 @@ internal fun AgentDeleteTaskDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "如果任务仍在运行，会先停止当前运行并等待停止完成，然后删除任务与工作区。" +
-                        "已提交的产物会按删除策略清理；此操作不可撤销。",
+                    text = bodyText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (busy) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "正在删除…",
+                        text = busyText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -182,7 +201,7 @@ internal fun AgentDeleteTaskDialog(
                 enabled = !busy,
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("取消")
+                Text(cancelText)
             }
         },
         confirmButton = {
@@ -196,7 +215,7 @@ internal fun AgentDeleteTaskDialog(
                     contentColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("删除任务")
+                Text(confirmText)
             }
         }
     )

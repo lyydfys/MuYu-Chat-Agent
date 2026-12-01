@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片提示词标签联想的会话状态提示与清除确认文案（简体中文，默认资源集）。
+
+  覆盖两部分：一是 ImagePromptTagAutocompleteUiSession 里异步产生的状态提示
+  （设置恢复、读取失败、启用/停用结果、导入与清除结果），二是词典管理入口的
+  清除确认对话框标题、两种正文、确认与取消。英文集在 values-en 里，名字和条数
+  一一对应。
+
+  本组没有带变量的句子，因此不出现位置占位符。会话类不是 composable 作用域，
+  不能直接调用 stringResource；Provider 在 composable 顶层把
+  applicationContext.getString 作为解析器注入，文案仍以本文件为唯一来源。
+
+  未抽取：ImagePromptTagPreferencesAndLabels.kt 的词典状态说明
+  （imagePromptTagStoreIssueMessage 等）不属于本文件范围；require 里的
+  "Suggestion limit is out of range." 是开发者参数校验消息，不是界面文案，
+  留在代码里。
+-->
+<resources>
+
+    <!-- 会话状态提示 -->
+    <string name="image_prompt_tag_autocomplete_session_settings_restored">标签联想设置已恢复为启用状态，可在词典管理中重新选择。</string>
+    <string name="image_prompt_tag_autocomplete_session_dictionary_read_failed">标签词典读取失败，请重试。</string>
+    <string name="image_prompt_tag_autocomplete_session_enabled_success">标签联想已启用。</string>
+    <string name="image_prompt_tag_autocomplete_session_disabled_success">标签联想已停用。</string>
+    <string name="image_prompt_tag_autocomplete_session_enable_save_failed">无法保存标签联想设置，请重试。</string>
+    <string name="image_prompt_tag_autocomplete_session_tags_imported">主标签词典导入完成。</string>
+    <string name="image_prompt_tag_autocomplete_session_translations_imported">翻译词典导入完成。</string>
+    <string name="image_prompt_tag_autocomplete_session_import_failed">词典导入失败，请重试。</string>
+    <string name="image_prompt_tag_autocomplete_session_tags_cleared">主标签词典已清除。</string>
+    <string name="image_prompt_tag_autocomplete_session_translations_cleared">翻译词典已清除。</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_failed">无法清除词典，请重试。</string>
+
+    <!-- 清除词典确认对话框 -->
+    <string name="image_prompt_tag_autocomplete_session_clear_dialog_title">清除标签词典？</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_tags_body">清除主词典后，正向和负向提示词都将停止显示标签建议。</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_translations_body">仅清除翻译词典；英文标签建议仍可继续使用。</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_confirm">清除</string>
+    <string name="image_prompt_tag_autocomplete_session_cancel">取消</string>
+
+</resources>

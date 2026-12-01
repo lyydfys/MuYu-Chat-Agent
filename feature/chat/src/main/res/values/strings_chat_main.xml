@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  聊天主界面的文案（简体中文，默认资源集）。
+
+  这批是最常被看到的界面文字：会话头、消息列表、输入框状态行。英文集在 values-en 里，
+  名字一一对应；ChatMainSurfaceI18nContractTest 会在两边漂移时失败。
+
+  注意 composerStatusIsError 的判据：它原先靠中文关键词判断"这条状态是不是错误"，
+  在英文界面下永远返回 false（消息是英文，匹配不到中文词），错误态就不会标红。
+  因此错误态改由调用方显式传 isError，文案与判据解耦。
+-->
+<resources>
+
+    <!-- 会话头 -->
+    <string name="chat_not_installed">未安装</string>
+    <string name="chat_session_read_only">此会话仅供查看。可从历史菜单创建角色分支。</string>
+
+    <!-- 消息列表 -->
+    <string name="chat_role_assistant">助手</string>
+    <string name="chat_role_me">我</string>
+    <string name="chat_retrieval_cancel">取消检索</string>
+    <string name="chat_retrieval_running">正在检索来源</string>
+    <string name="chat_retrieval_pick_source">选择来源以在浏览器中打开</string>
+    <string name="chat_back_to_bottom">回到底部</string>
+
+    <!-- 输入框状态行 -->
+    <string name="chat_status_dismiss">关闭提示</string>
+
+</resources>

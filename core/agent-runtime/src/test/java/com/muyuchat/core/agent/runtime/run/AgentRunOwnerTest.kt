@@ -31,6 +31,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** K03 run-owner lifecycle tests (T05/T10/T13 memory level). */
+/**
+ * 单槽（`maxConcurrentRuns = 1`）契约。
+ *
+ * 默认并发已放开到 2（R359），但"一个槽"仍是受支持的配置，这一整个文件描述的就是它：
+ * 排队、交接、取消排队中的 run、park 后提升下一个。并发形态见 `AgentRunConcurrencyTest`。
+ */
 class AgentRunOwnerTest {
 
     @Test
@@ -38,7 +44,7 @@ class AgentRunOwnerTest {
         val executor = ScriptedRunExecutor().apply {
             gate = kotlinx.coroutines.CompletableDeferred()
         }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val task = harness.createTask()
         val started = harness.start(task) as AgentCommandResult.Accepted
         runCurrent()
@@ -68,7 +74,7 @@ class AgentRunOwnerTest {
         val executor = ScriptedRunExecutor().apply {
             gate = kotlinx.coroutines.CompletableDeferred()
         }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val task = harness.createTask()
         val started = harness.start(task) as AgentCommandResult.Accepted
         runCurrent()
@@ -101,7 +107,7 @@ class AgentRunOwnerTest {
     @Test
     fun pauseSettlesThenContinueCreatesSuccessorRun() = runTest {
         val executor = ScriptedRunExecutor().apply { suspendForever = true }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val task = harness.createTask()
         val started = harness.start(task) as AgentCommandResult.Accepted
         runCurrent()
@@ -149,7 +155,7 @@ class AgentRunOwnerTest {
     @Test
     fun cancelSettlesToCancelledAndDuplicateCancelCoalesces() = runTest {
         val executor = ScriptedRunExecutor().apply { suspendForever = true }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val task = harness.createTask()
         val started = harness.start(task) as AgentCommandResult.Accepted
         runCurrent()
@@ -181,7 +187,7 @@ class AgentRunOwnerTest {
     @Test
     fun cancellingAQueuedRunNeverStartsItsModel() = runTest {
         val executor = ScriptedRunExecutor().apply { suspendForever = true }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val firstTask = harness.createTask(goal = "first")
         val secondTask = harness.createTask(goal = "second")
         val first = harness.start(firstTask) as AgentCommandResult.Accepted
@@ -205,7 +211,7 @@ class AgentRunOwnerTest {
     @Test
     fun oneActiveAndFiveWaitingRunsThenResourceBusy() = runTest {
         val executor = ScriptedRunExecutor().apply { suspendForever = true }
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val tasks = (1..7).map { index -> harness.createTask(goal = "task $index") }
         val starts = tasks.map { task -> harness.start(task) }
         assertEquals(6, starts.count { it is AgentCommandResult.Accepted })
@@ -234,7 +240,7 @@ class AgentRunOwnerTest {
     fun answerQuestionResumesTheSameRunExactlyOnce() = runTest {
         val executor = ScriptedRunExecutor()
         executor.enqueue(AgentRuntimeFixtures.waitingUser(AgentRuntimeFixtures.run()))
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val task = harness.createTask()
         val started = harness.start(task) as AgentCommandResult.Accepted
         runCurrent()
@@ -274,7 +280,7 @@ class AgentRunOwnerTest {
 
     @Test
     fun closeRejectsEveryNewCommand() = runTest {
-        val harness = AgentOwnerHarness(backgroundScope)
+        val harness = AgentOwnerHarness(backgroundScope, maxConcurrentRuns = 1)
         harness.owner.close()
         val rejected = harness.owner.createTask(
             CreateAgentTask(
@@ -296,7 +302,7 @@ class AgentRunOwnerTest {
     @Test
     fun parkingAWaitingRunReleasesTheSlotAndPromotesTheQueuedRun() = runTest {
         val executor = ParkQueueExecutor()
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val firstTask = harness.createTask(goal = "first")
         val secondTask = harness.createTask(goal = "second")
         executor.enqueueFor(
@@ -333,7 +339,7 @@ class AgentRunOwnerTest {
     @Test
     fun approvalResumeQueuesBehindTheActiveRunAndStartsAfterItSettles() = runTest {
         val executor = ParkQueueExecutor()
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val firstTask = harness.createTask(goal = "approval-first")
         val secondTask = harness.createTask(goal = "second")
         val (firstRunId, approval) = parkWaitingApproval(harness, executor, firstTask)
@@ -386,7 +392,7 @@ class AgentRunOwnerTest {
     @Test
     fun duplicateApprovalResolutionOfAQueuedResumeExecutesOnce() = runTest {
         val executor = ParkQueueExecutor()
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val firstTask = harness.createTask(goal = "approval-first")
         val secondTask = harness.createTask(goal = "second")
         val (firstRunId, approval) = parkWaitingApproval(harness, executor, firstTask)
@@ -429,7 +435,7 @@ class AgentRunOwnerTest {
     @Test
     fun answerQuestionResumeAfterSlotHandoverResumesTheSameRun() = runTest {
         val executor = ParkQueueExecutor()
-        val harness = AgentOwnerHarness(backgroundScope, executor)
+        val harness = AgentOwnerHarness(backgroundScope, executor, maxConcurrentRuns = 1)
         val firstTask = harness.createTask(goal = "answer-first")
         val secondTask = harness.createTask(goal = "second")
         val firstRunId = parkWaitingUser(harness, executor, firstTask)
@@ -472,7 +478,7 @@ class AgentRunOwnerTest {
     fun queuedResumeWhoseEpochOrStateChangedFailsClosedWithoutExecuting() = runTest {
         // Epoch mismatch: the queued material no longer belongs to the durable run identity.
         val staleExecutor = ParkQueueExecutor()
-        val staleHarness = AgentOwnerHarness(backgroundScope, staleExecutor)
+        val staleHarness = AgentOwnerHarness(backgroundScope, staleExecutor, maxConcurrentRuns = 1)
         val staleFirst = staleHarness.createTask(goal = "stale-first")
         val staleSecond = staleHarness.createTask(goal = "stale-second")
         val staleRunId = parkWaitingUser(staleHarness, staleExecutor, staleFirst)
@@ -512,7 +518,7 @@ class AgentRunOwnerTest {
 
         // State mismatch: the queued run is cancelled before its resume reaches the slot.
         val cancelledExecutor = ParkQueueExecutor()
-        val cancelledHarness = AgentOwnerHarness(backgroundScope, cancelledExecutor)
+        val cancelledHarness = AgentOwnerHarness(backgroundScope, cancelledExecutor, maxConcurrentRuns = 1)
         val cancelledFirst = cancelledHarness.createTask(goal = "cancel-first")
         val cancelledSecond = cancelledHarness.createTask(goal = "cancel-second")
         val cancelledRunId = parkWaitingUser(cancelledHarness, cancelledExecutor, cancelledFirst)

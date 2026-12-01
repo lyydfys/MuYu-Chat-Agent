@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  生图输入引用准入前可用性提示（简体中文，默认资源集）。
+
+  覆盖 GenerationImageInputAvailability.kt：判定与提示都是非 @Composable 的纯函数，所以只返回
+  「资源 id + 角色列表」，由调用方在 UI 边缘用 context.getString 带参渲染。英文集在
+  values-en/strings_app_generation_image_input_availability.xml，名字与条数一一对应。
+
+  角色名与 feature:chat 的 chat_image_input_role_field_* 是同一批词，但资源表在打包时合并，
+  同名会互相覆盖，所以这里按 app 模块的「文件名_细节」命名习惯另起一套，语义保持一致。
+-->
+<resources>
+
+    <!-- 生图输入角色（写进整句提示的字段名） -->
+    <string name="generation_image_input_availability_role_input">输入图片</string>
+    <string name="generation_image_input_availability_role_mask">蒙版</string>
+    <string name="generation_image_input_availability_role_control">控制图片</string>
+
+    <!-- 多个角色拼进一句提示时用的连接符。 -->
+    <string name="generation_image_input_availability_separator">、</string>
+
+    <!-- %1$s 是缺失角色的名字列表，用上面的连接符拼接。 -->
+    <string name="generation_image_input_availability_missing">原任务的%1$s已丢失或无法读取；请重新选择图片后重新生成。</string>
+
+</resources>

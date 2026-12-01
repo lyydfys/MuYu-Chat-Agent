@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Logs, privacy/data and experiments surfaces of the settings hub (English).
+
+  Mirrors values/strings_sett_settings_logs_privacy_screens.xml name for name, in the same order and
+  with the same placeholder set. Nothing in the build complains when a name is missing here, so any
+  key added to the Chinese file must be added here in the same edit.
+
+  Product names (MCA, llama.cpp, MNN, GGUF, mmproj, MCP, API Key, token, Markdown, JSON, RSS, PSS,
+  runner, token/s) stay untranslated by design.
+
+  `settings_logs_privacy_screens_privacy_prefix_cache_miss_reasons_separator` uses a `\u0020` escape
+  for the space after the comma: a literal trailing space would be trimmed when the resource is
+  flattened, while an escaped one survives.
+-->
+<resources>
+
+    <!-- Logs / diagnostics page -->
+    <string name="settings_logs_privacy_screens_logs_api_title">Logs and diagnostics</string>
+    <string name="settings_logs_privacy_screens_logs_api_refresh">Refresh</string>
+    <string name="settings_logs_privacy_screens_logs_api_generate_diagnostics">Generate diagnostics</string>
+    <string name="settings_logs_privacy_screens_logs_api_copy">Copy</string>
+    <string name="settings_logs_privacy_screens_logs_api_export">Export</string>
+    <string name="settings_logs_privacy_screens_logs_api_copy_clip_label">MCA diagnostics report</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_title">Diagnostics report</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_primary">Generated, ready to copy or export</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_secondary">The report covers engine, model, memory, parameters and recent errors, and is not displayed inline by default.</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_records_heading">Runtime records (%1$d shown / %2$d total)</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_records_heading">Tuning records (%1$d shown / %2$d total)</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_record_title">Automatic tuning</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_record_secondary">The full record stays on this device only and can be exported on demand.</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_fallback_title">Runtime record</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_speed">Speed %1$s token/s · first token %2$d ms</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_output">Output %1$d · RSS %2$s · PSS %3$s</string>
+    <string name="settings_logs_privacy_screens_logs_empty_title">No runtime logs yet</string>
+    <string name="settings_logs_privacy_screens_logs_empty_secondary">Tap refresh to read runtime records from this device; generating diagnostics gathers engine and device information to help with troubleshooting.</string>
+
+    <!-- Backup / restore card on the logs page -->
+    <string name="settings_logs_privacy_screens_backup_title">Backup and restore</string>
+    <string name="settings_logs_privacy_screens_backup_export_scope">Export package: format version, export time, app version, row data from five database tables (credential columns are stripped and recorded) and non-sensitive settings.</string>
+    <string name="settings_logs_privacy_screens_backup_exclusions">World books and assistant cards are file-based storage and are outside this backup; the package never contains an API Key or token.</string>
+    <string name="settings_logs_privacy_screens_backup_export_button">Export backup (JSON)</string>
+    <string name="settings_logs_privacy_screens_backup_restore_button">Restore (overwrites current data)</string>
+    <string name="settings_logs_privacy_screens_backup_restore_scope">Restore overwrites the database rows for conversations, messages, assistants, knowledge bases and knowledge-base documents; on failure the whole batch rolls back and the original data is untouched.</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_title">Restoring a backup overwrites current data</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_replace">Row data from the backup will replace the conversations, messages, assistants, knowledge bases and knowledge-base documents in the current database.</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_rollback">Current data is exported to an app cache backup first; a failed restore rolls back the whole batch and leaves existing data unchanged.</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_exclusions">World books and assistant cards are file-based storage and are not changed by this restore.</string>
+    <string name="settings_logs_privacy_screens_backup_restore_confirm">Overwrite and restore</string>
+    <string name="settings_logs_privacy_screens_backup_restore_cancel">Cancel</string>
+
+    <!-- Privacy and data page -->
+    <string name="settings_logs_privacy_screens_privacy_title">Privacy and data</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_title">Memory management</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_primary">Memory entry point reserved on the assistant side</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_secondary">This version provides the memory switch on the assistant side first; viewing, editing and deleting on-device memories will be gathered here later.</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_open_editor">Manage memory in the assistant editor</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_title">Local data</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_usage">Images occupy %1$s · file index %2$s. When cloud models are used, the messages, images and enabled context you send are transferred under the API rules of the selected provider.</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_counts">Chats %1$d · images %2$d · files %3$d</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_title">File library index</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_indexed">%1$d files indexed</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_empty">No file index yet</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_secondary">Uploaded text, Markdown, JSON and code files are saved as an on-device text index so they can be added back to the current chat from the input box.</string>
+
+    <!-- Persistent prefix cache card -->
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_title">Persistent prefix cache</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_switch_content_description">Persistent prefix cache</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_subtitle">Keeps the llama.cpp prefix KV cache on this device to avoid repeated prefill.</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_usage">%1$d cache entries · %2$s used</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_none">No cache reuse to report yet; a few local conversations will make the hit rate visible.</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_attempts">%1$d cache attempts recorded.</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_stats">Hit rate %1$d%% · %2$d hits out of %3$d attempts · %4$s tokens reused</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_miss_reasons">Main miss reasons: %1$s</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_miss_reasons_separator">,\u0020</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_policy">Only the fixed system prompt and role-setting prefixes are cached, and only on this device; messages, attachments and other per-request content are never written to the cache.</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_clear">Clear prefix cache</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_clear_confirm">Confirm clearing the prefix cache</string>
+
+    <!-- Cleanup card -->
+    <string name="settings_logs_privacy_screens_privacy_cleanup_title">Cleanup</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_subtitle">Cleanup only affects MCA data on this device; model files and cloud API settings are never deleted.</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_chats">Clear chats</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_chats_confirm">Confirm clearing chats</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_images">Clear images</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_images_confirm">Confirm clearing images</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_files">Clear file library</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_files_confirm">Confirm clearing the file library</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_note">Image cleanup removes the local image copies that MCA manages; file library cleanup removes only the text indexes MCA saved and never deletes the original external files.</string>
+
+    <!-- Experiments page -->
+    <string name="settings_logs_privacy_screens_experiments_title">Experimental features</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_title">On-device image generation</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_badge">Experimental</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_secondary">On-device image generation speed depends on the device, model package and resolution; generation tasks should show status, elapsed time, cancel and retry on failure on the image page.</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_title">On-device multimodal</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_ready">Vision runner ready</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_missing">Needs an MNN multimodal package or GGUF+mmproj</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_secondary">Not every text model can read images; MNN needs the complete multimodal package and GGUF needs a matching vision projector.</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_title">Web search</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_configured">Configured: %1$s</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_not_configured">The service must be configured on the web search page</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_secondary">Can be triggered by the assistant default switch or the per-turn switch in the input box. MCA shows source cards and injects only the search summaries into the current turn.</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_open">Open web search settings</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_title">Tools / MCP</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_primary">Planned extension</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_secondary">The current priority is keeping the MCA local models, API service and assistant role cards on the main line stable.</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_title">Chat local tools</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_switch_content_description">Chat local tools</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_primary">The character can read the current device time, do arithmetic and roll dice instead of guessing when answering.</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_secondary">Time, arithmetic and dice all run locally on the device: no network, no file reads or writes, no chat history changes, and only the result is fed back into the current reply.</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_note">Works with local and cloud models alike. When a model does not support it, nothing is called and the reply proceeds as usual.</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_title">Rich block display</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_switch_content_description">Rich block display</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_primary">Recognizes blocks like &lt;details>/&lt;status>/&lt;StatusBlock> and renders them as structure instead of a screen full of raw tags.</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_secondary">Scripts and styles never run: script/style blocks are dropped entirely, and event attributes and unsafe links never reach the UI.</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_note">Display only; every message can still switch back to the raw Markdown.</string>
+
+</resources>

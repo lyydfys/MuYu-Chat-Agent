@@ -1,4 +1,4 @@
-package com.muyuchat.mca.agent.platform
+﻿package com.muyuchat.mca.agent.platform
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -146,124 +146,21 @@ sealed interface AgentNotificationResult {
     data class Unavailable(val error: AgentError) : AgentNotificationResult
 }
 
-/**
- * Builds/updates/cancels the single Agent run notification. It is separate from the foreground
- * service notification: the FGS lease comes from [AgentForegroundLease], while this notification is
- * an optional user-facing status/stop surface. A notification failure never aborts a run.
- */
-class AgentRunNotificationController(
-    context: Context
-) {
-    private val appContext: Context = context.applicationContext
-    private val lock = Any()
-    private var activeRun: AgentStopAction? = null
-
-    fun update(
-        action: AgentStopAction,
-        state: AgentRunState
-    ): AgentNotificationResult {
-        synchronized(lock) { activeRun = action }
-        val content = AgentRunNotificationText.forState(state)
-        val stopIntent = stopPendingIntent(action)
-        return try {
-            ensureChannel()
-            val builder = NotificationCompat.Builder(appContext, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_mca_api)
-                .setContentTitle(content.title)
-                .setContentText(content.text)
-                .setOngoing(content.ongoing)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setAutoCancel(false)
-            if (stopIntent != null) {
-                builder.addAction(0, "停止", stopIntent)
-            }
-            NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, builder.build())
-            AgentNotificationResult.Updated(state = state, stopActionAvailable = stopIntent != null)
-        } catch (failure: Throwable) {
-            AgentNotificationResult.Unavailable(notificationUnavailableError(action.runId, failure))
-        }
-    }
-
-    fun cancel(action: AgentStopAction): AgentNotificationResult {
-        val current = synchronized(lock) { activeRun }
-        when (val routed = AgentRunStopRouter.route(
-            AgentStopActionDecodeResult.Decoded(action),
-            current
-        )) {
-            is AgentStopRouteResult.Rejected -> return AgentNotificationResult.Rejected(routed.reason)
-            is AgentStopRouteResult.Accepted -> Unit
-        }
-        return try {
-            NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
-            synchronized(lock) { activeRun = null }
-            AgentNotificationResult.Cancelled
-        } catch (failure: Throwable) {
-            AgentNotificationResult.Unavailable(notificationUnavailableError(action.runId, failure))
-        }
-    }
-
-    /** Clears the notification regardless of run identity; used when the process owner is torn down. */
-    fun clear(): Boolean = try {
-        NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
-        synchronized(lock) { activeRun = null }
-        true
-    } catch (_: Throwable) {
-        false
-    }
-
-    private fun stopPendingIntent(action: AgentStopAction): PendingIntent? = try {
-        val intent = Intent(appContext, McaGenerationForegroundService::class.java)
-            .setAction(AgentRunNotificationProtocol.ACTION_STOP_RUN)
-            .putExtra(AgentRunNotificationProtocol.EXTRA_RUN_ID, action.runId)
-            .putExtra(AgentRunNotificationProtocol.EXTRA_RUN_EPOCH, action.epoch)
-        PendingIntent.getService(
-            appContext,
-            REQUEST_CODE_BASE + (action.runId.hashCode() and 0x0FFF),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-    } catch (_: Throwable) {
-        null
-    }
-
-    private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "Agent 任务",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Agent 任务的后台运行状态"
-                setShowBadge(false)
-            }
-        )
-    }
-
-    private fun notificationUnavailableError(runId: String, failure: Throwable): AgentError =
-        platformError(
-            code = AgentPlatformErrorCodes.NOTIFICATION_UNAVAILABLE,
-            correlationId = runId,
-            causeRef = "agent_notification_failed:${failure.javaClass.simpleName}",
-            safeMessage = "Agent 任务通知不可用，任务继续在应用内运行。"
-        )
-
-    companion object {
-        const val CHANNEL_ID = "mca_agent_runs"
-        const val NOTIFICATION_ID = 11439
-        private const val REQUEST_CODE_BASE = 41000
-    }
-}
 
 /**
  * Android wire constants and Intent decoder used by the existing generation service after the
  * reported minimal service hunk. The pure codec above is what unit tests exercise.
  */
 object AgentRunNotificationProtocol {
+    /**
+     * 「需要你」与运行状态卡共用的通知渠道。
+     *
+     * 放在协议对象上而不是某个控制器内部：渠道标识是跨进程、跨组件共享的 ABI，谁都可以新建
+     * 一条同 id 渠道（Android 只认第一个），所以它必须有一个中立、稳定、不随实现类存亡而移动的家。
+     * 共用渠道的级别固定为 LOW —— 提升共用渠道等于替用户改他已调过的偏好。
+     */
+    const val CHANNEL_ID = "mca_agent_runs"
+
     const val ACTION_STOP_RUN = "com.muyuchat.mca.agent.action.STOP_RUN"
     const val EXTRA_RUN_ID = "com.muyuchat.mca.agent.extra.RUN_ID"
     const val EXTRA_RUN_EPOCH = "com.muyuchat.mca.agent.extra.RUN_EPOCH"

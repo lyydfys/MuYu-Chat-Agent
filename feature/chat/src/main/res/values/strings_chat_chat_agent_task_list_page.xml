@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatAgentTaskListPage.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 Agent 任务列表页的头部（标题、导入入口、归档筛选开关）、宿主缺少文档选择器时的兜底提示、
+  加载与空态，以及每行的归档标记和溢出菜单动作。英文集在
+  values-en/strings_chat_chat_agent_task_list_page.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：溢出菜单触发符 "⋯" 是排版符号，两种语言写法相同，不做资源化；行内的
+  task.goal 与 task.statusLabel 来自数据层，不是本页文案；KDoc 与行内注释里的中文保持原样。
+-->
+<resources>
+
+    <!-- 页面头部：标题、导入入口、归档筛选开关 -->
+    <string name="chat_agent_task_list_page_title">Agent 任务</string>
+    <string name="chat_agent_task_list_page_import">导入</string>
+    <string name="chat_agent_task_list_page_show_archived">显示已归档</string>
+    <string name="chat_agent_task_list_page_hide_archived">隐藏已归档</string>
+
+    <!-- 宿主没有文档选择器时的兜底提示 -->
+    <string name="chat_agent_task_list_page_import_unavailable">这个构建没有接入文件选择器，无法导入任务包。</string>
+
+    <!-- 加载态与空态 -->
+    <string name="chat_agent_task_list_page_loading">正在读取任务…</string>
+    <string name="chat_agent_task_list_page_loading_more">正在读取更多…</string>
+    <string name="chat_agent_task_list_page_empty_no_tasks">还没有 Agent 任务。</string>
+    <string name="chat_agent_task_list_page_empty_no_active_tasks">还没有进行中的 Agent 任务。</string>
+
+    <!-- 行内状态与溢出菜单动作 -->
+    <string name="chat_agent_task_list_page_archived_badge">已归档</string>
+    <string name="chat_agent_task_list_page_export_task">导出任务包</string>
+    <string name="chat_agent_task_list_page_delete_task">删除任务</string>
+
+</resources>

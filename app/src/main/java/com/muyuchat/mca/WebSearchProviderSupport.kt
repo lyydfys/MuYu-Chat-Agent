@@ -1,6 +1,9 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.ChatSourceReference
+import com.muyuchat.feature.settings.WebSearchCheckKind
+import com.muyuchat.feature.settings.WebSearchClosedLoopCheck
+import com.muyuchat.feature.settings.WebSearchIssueKind
 import java.net.ConnectException
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -36,33 +39,77 @@ internal fun Throwable.friendlyWebSearchFailureMessage(): String {
 internal fun WebSearchResult.toClosedLoopChecks(
     promptContext: String,
     sourceReferences: List<ChatSourceReference>
-): List<String> =
+): List<WebSearchClosedLoopCheck> =
     buildList {
-        add("已生成检索计划：${searchedQueries.size.coerceAtLeast(directUrls.size)} 个检索目标")
+        fun check(text: String) {
+            add(WebSearchClosedLoopCheck(WebSearchCheckKind.CLOSED_LOOP, text))
+        }
+        check("已生成检索计划：${searchedQueries.size.coerceAtLeast(directUrls.size)} 个检索目标")
         if (searchedQueries.isNotEmpty()) {
-            add("已执行搜索 Provider：$providerLabel")
+            check("已执行搜索 Provider：$providerLabel")
         }
         if (directUrls.isNotEmpty()) {
-            add("已处理网页直读：${directUrls.size} 个 URL")
+            check("已处理网页直读：${directUrls.size} 个 URL")
         }
-        add(if (documents.isNotEmpty()) "已获得可用来源：${documents.size} 个" else "未获得可用来源")
-        add(if (promptContext.isNotBlank()) "已生成模型联网上下文" else "未生成模型联网上下文")
-        add(if (sourceReferences.isNotEmpty()) "已生成来源卡片数据：${sourceReferences.size} 张" else "未生成来源卡片数据")
-        healthReport.let { health -> add("检索健康：${health.label}（${health.score}/100）") }
-        qualityReport.let { quality -> add("资料质量：${quality.label}（${quality.score}/100）") }
+        check(if (documents.isNotEmpty()) "已获得可用来源：${documents.size} 个" else "未获得可用来源")
+        check(if (promptContext.isNotBlank()) "已生成模型联网上下文" else "未生成模型联网上下文")
+        check(if (sourceReferences.isNotEmpty()) "已生成来源卡片数据：${sourceReferences.size} 张" else "未生成来源卡片数据")
+        healthReport.let { health -> check("检索健康：${health.label}（${health.score}/100）") }
+        qualityReport.let { quality -> check("资料质量：${quality.label}（${quality.score}/100）") }
         if (searchedQueries.size >= 4) {
             researchReport.let { research ->
-                add("研究综合：${research.confidenceLabel}（${research.confidenceScore}/100）")
+                check("研究综合：${research.confidenceLabel}（${research.confidenceScore}/100）")
                 if (research.evidenceGroups.isNotEmpty()) {
-                    add("研究证据：${research.evidenceGroups.take(3).joinToString("；")}")
+                    check("研究证据：${research.evidenceGroups.take(3).joinToString("；")}")
                 }
                 if (research.conflictWarnings.isNotEmpty()) {
-                    add("研究不确定性：${research.conflictWarnings.take(2).joinToString("；")}")
+                    check("研究不确定性：${research.conflictWarnings.take(2).joinToString("；")}")
                 }
             }
         }
-        cacheStatus.takeIf { it.isNotBlank() }?.let { add("缓存状态：$it") }
+        cacheStatus.takeIf { it.isNotBlank() }?.let { check("缓存状态：$it") }
     }
+
+/**
+ * An HTTP failure that keeps the status code, so callers can classify the failure from the code
+ * instead of matching the localised error text. The message stays the existing user-facing text.
+ */
+internal class WebSearchHttpException(
+    val statusCode: Int,
+    message: String
+) : IllegalStateException(message)
+
+/**
+ * Aggregate "every provider attempt failed" error that carries the machine-readable issue classes of
+ * the individual attempts, so a failed search still classifies without re-reading its message.
+ */
+internal class WebSearchProviderFailureException(
+    message: String,
+    val issueKinds: Set<WebSearchIssueKind>
+) : IllegalStateException(message)
+
+internal fun Int.toWebSearchHttpIssueKind(): WebSearchIssueKind? = when {
+    this == 400 -> WebSearchIssueKind.BAD_REQUEST
+    this == 401 || this == 403 -> WebSearchIssueKind.AUTH
+    this == 404 -> WebSearchIssueKind.ENDPOINT_PATH
+    this == 429 -> WebSearchIssueKind.RATE_LIMIT
+    this in 500..599 -> WebSearchIssueKind.SERVER_ERROR
+    else -> null
+}
+
+internal fun Throwable.toWebSearchIssueKinds(): Set<WebSearchIssueKind> = when (this) {
+    is WebSearchHttpException -> setOfNotNull(statusCode.toWebSearchHttpIssueKind())
+    is UnknownHostException -> setOf(WebSearchIssueKind.NETWORK_DNS)
+    is SocketTimeoutException -> setOf(WebSearchIssueKind.TIMEOUT)
+    is ConnectException -> setOf(WebSearchIssueKind.CONNECTION_FAILED)
+    is SSLException -> setOf(WebSearchIssueKind.TLS_FAILURE)
+    is BlockedWebSearchUrlException -> setOf(WebSearchIssueKind.SECURITY_BLOCKED)
+    is WebSearchProviderFailureException -> issueKinds
+    else -> emptySet()
+}
+
+/** Provider label the URL-safety policy uses for refused page reads (a stable wire marker). */
+internal const val WEB_SEARCH_BLOCKED_PROVIDER_LABEL = "安全拦截"
 
 // P7/S10: shared with WebSearchProvider.kt.
 internal fun WebSearchPlan.providerQueryLimit(): Int =
@@ -325,7 +372,7 @@ internal fun okhttp3.Call.executeBodyOrThrow(): String {
         val body = it.body?.string().orEmpty()
         if (!it.isSuccessful) {
             val message = body.extractErrorMessage().ifBlank { "HTTP ${it.code}" }
-            error(friendlySearchError(it.code, message))
+            throw WebSearchHttpException(it.code, friendlySearchError(it.code, message))
         }
         return body
     }

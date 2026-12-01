@@ -4,11 +4,15 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,8 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,9 +46,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -52,6 +60,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaHairline
@@ -59,13 +68,20 @@ import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.McaSwitch
+import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.core.video.contract.VideoNode
 import com.muyuchat.core.video.contract.VideoNodeTypeId
 import com.muyuchat.core.video.contract.VideoNodeValue
 import com.muyuchat.core.video.contract.VideoSubmitResult
 import com.muyuchat.core.video.contract.VideoWorkflowIssue
 import com.muyuchat.feature.video.workspace.ImportUiState
+import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
 import com.muyuchat.feature.video.workspace.readComfyApiJson
 import kotlinx.coroutines.CancellationException
@@ -101,20 +117,31 @@ internal fun VideoWorkspaceScreen(
     onUsePrompt: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val mode by viewModel.mode.collectAsState()
-    val viewMode by viewModel.viewMode.collectAsState()
-    val selectedNodeId by viewModel.selectedNodeId.collectAsState()
-    val connectRejection by viewModel.lastConnectRejection.collectAsState()
-    val importState by viewModel.importState.collectAsState()
-    val remoteState by viewModel.remoteState.collectAsState()
-    val externalEngineEnabled by viewModel.externalEngineEnabled.collectAsState()
-    val fullVaeDecode by viewModel.fullVaeDecode.collectAsState()
+    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    val viewMode by viewModel.viewMode.collectAsStateWithLifecycle()
+    val selectedNodeId by viewModel.selectedNodeId.collectAsStateWithLifecycle()
+    val connectRejection by viewModel.lastConnectRejection.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val remoteState by viewModel.remoteState.collectAsStateWithLifecycle()
+    val externalEngineEnabled by viewModel.externalEngineEnabled.collectAsStateWithLifecycle()
+    val fullVaeDecode by viewModel.fullVaeDecode.collectAsStateWithLifecycle()
     var submitNotice by remember { mutableStateOf<String?>(null) }
     var promptNotice by remember { mutableStateOf<String?>(null) }
     var showLibrary by rememberSaveable { mutableStateOf(false) }
     val document = viewModel.document()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    // Text that the non-composable scopes below cannot read themselves (launcher callbacks, the
+    // submit callbacks and the semantics blocks); composable scopes read their resources in place.
+    val promptFilledNotice = stringResource(R.string.video_workspace_screen_prompt_filled)
+    val promptNoTextNodeNotice = stringResource(R.string.video_workspace_screen_prompt_no_text_node)
+    val promptFilledEditableNotice =
+        stringResource(R.string.video_workspace_screen_prompt_filled_editable)
+    val importCannotOpenError = stringResource(R.string.video_workspace_screen_import_cannot_open)
+    val submitAdmittedNotice = stringResource(R.string.video_workspace_screen_submit_admitted)
+    val remoteSubmitAdmittedNotice =
+        stringResource(R.string.video_workspace_screen_remote_submit_admitted)
 
     /**
      * Example prompts target the draft's text node instead of a fixed node id, so an imported or
@@ -125,20 +152,20 @@ internal fun VideoWorkspaceScreen(
         val override = onUsePrompt
         if (override != null) {
             override(prompt)
-            promptNotice = "已填入提示词"
+            promptNotice = promptFilledNotice
         } else {
             val inputNode = viewModel.document().nodes.firstOrNull {
                 it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId
             }
             if (inputNode == null) {
-                promptNotice = "当前草稿没有「文字输入」节点，未填入提示词"
+                promptNotice = promptNoTextNodeNotice
             } else {
                 viewModel.setParam(
                     inputNode.nodeId,
                     "prompt",
                     VideoNodeValue.TextValue(prompt),
                 )
-                promptNotice = "已填入提示词，可在「文字输入」中修改"
+                promptNotice = promptFilledEditableNotice
             }
         }
     }
@@ -151,7 +178,7 @@ internal fun VideoWorkspaceScreen(
                 withContext(Dispatchers.IO) {
                     fileName = queryDocumentDisplayName(context.contentResolver, uri)
                     val input = context.contentResolver.openInputStream(uri)
-                        ?: error("无法打开所选文件")
+                        ?: error(importCannotOpenError)
                     input.use { stream -> readComfyApiJson(stream) }
                 }
             }
@@ -161,7 +188,10 @@ internal fun VideoWorkspaceScreen(
                 if (failure is CancellationException) throw failure
                 viewModel.failImportedFile(
                     fileName,
-                    "读取导入文件失败：${failure.message ?: failure.javaClass.simpleName}",
+                    context.getString(
+                        R.string.video_workspace_screen_import_read_failed,
+                        failure.message ?: failure.javaClass.simpleName,
+                    ),
                 )
             }
         }
@@ -174,209 +204,273 @@ internal fun VideoWorkspaceScreen(
         }
         viewModel.setInputImage(uri.toString())
     }
-    val inputImageUri by viewModel.inputImageUri.collectAsState()
+    val inputImageUri by viewModel.inputImageUri.collectAsStateWithLifecycle()
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("视频", style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    McaIconButton(
-                        contentDescription = "返回聊天",
-                        onClick = onExit,
-                        glyphSize = McaIconSize.M,
-                    ) {
-                        Icon(McaIcons.Back, contentDescription = null)
-                    }
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val scrollState = rememberScrollState()
+
+    McaSoftGlassPageScope {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .mcaSoftGlassPageCanvas(),
+        ) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    TopAppBar(
+                        expandedHeight = 52.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        title = {
+                            Text(
+                                stringResource(R.string.video_workspace_screen_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        },
+                        navigationIcon = {
+                            McaIconButton(
+                                contentDescription = stringResource(R.string.video_workspace_screen_back_to_chat),
+                                onClick = onExit,
+                                glyphSize = McaIconSize.M,
+                            ) {
+                                Icon(McaIcons.Back, contentDescription = null)
+                            }
+                        },
+                        actions = {
+                            McaIconButton(
+                                contentDescription = stringResource(R.string.video_workspace_screen_library),
+                                onClick = { showLibrary = true },
+                                glyphSize = McaIconSize.M,
+                                modifier = Modifier.testTag("video.library_open"),
+                                onClickLabel = stringResource(
+                                    R.string.video_workspace_screen_library_open,
+                                ),
+                            ) {
+                                Icon(McaIcons.PlayArrow, contentDescription = null)
+                            }
+                            val simplifiedView = viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED
+                            val toggleView: () -> Unit = {
+                                viewModel.setViewMode(
+                                    if (simplifiedView) {
+                                        VideoWorkspaceViewModel.ViewMode.ADVANCED
+                                    } else {
+                                        VideoWorkspaceViewModel.ViewMode.SIMPLIFIED
+                                    },
+                                )
+                            }
+                            val advancedViewLabel = stringResource(R.string.video_workspace_screen_view_advanced)
+                            val simplifiedViewLabel =
+                                stringResource(R.string.video_workspace_screen_view_simplified)
+                            A11yLabeledControl(
+                                contentDescription = stringResource(
+                                    if (simplifiedView) R.string.video_workspace_screen_switch_to_advanced
+                                    else R.string.video_workspace_screen_switch_to_simplified,
+                                ),
+                                stateDescription = stringResource(
+                                    if (simplifiedView) R.string.video_workspace_screen_state_simplified
+                                    else R.string.video_workspace_screen_state_advanced,
+                                ),
+                                onClick = toggleView,
+                            ) {
+                                McaButton(
+                                    onClick = toggleView,
+                                    style = McaButtonStyle.Text,
+                                    shape = ButtonDefaults.textShape,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(if (simplifiedView) advancedViewLabel else simplifiedViewLabel)
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    )
                 },
-                actions = {
-                    McaIconButton(
-                        contentDescription = "作品库",
-                        onClick = { showLibrary = true },
-                        glyphSize = McaIconSize.M,
-                        modifier = Modifier.testTag("video.library_open"),
-                        onClickLabel = "打开已发布的视频列表",
+                bottomBar = {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (softGlass) {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.background
+                                },
+                            )
+                            .imePadding(),
                     ) {
-                        Icon(McaIcons.PlayArrow, contentDescription = null)
-                    }
-                    val simplifiedView = viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED
-                    val toggleView: () -> Unit = {
-                        viewModel.setViewMode(
-                            if (simplifiedView) {
-                                VideoWorkspaceViewModel.ViewMode.ADVANCED
-                            } else {
-                                VideoWorkspaceViewModel.ViewMode.SIMPLIFIED
-                            },
+                        HorizontalDivider(
+                            thickness = McaHairline.Width,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(
+                                alpha = if (softGlass) 0.28f else 0.48f,
+                            ),
                         )
-                    }
-                    A11yLabeledControl(
-                        contentDescription = if (simplifiedView) "切换到高级视图" else "切换到简化视图",
-                        stateDescription = if (simplifiedView) "当前为简化视图" else "当前为高级视图",
-                        onClick = toggleView,
-                    ) {
-                        McaButton(
-                            onClick = toggleView,
-                            style = McaButtonStyle.Text,
-                            shape = ButtonDefaults.textShape,
-                            modifier = Modifier.heightIn(min = 48.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(if (simplifiedView) "高级" else "简化")
-                        }
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            )
-        },
-        bottomBar = {
-            Column(Modifier.imePadding()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (viewMode == VideoWorkspaceViewModel.ViewMode.ADVANCED) {
-                        McaIconButton(
-                            contentDescription = "撤销",
-                            onClick = viewModel::undo,
-                            glyphSize = McaIconSize.M,
-                        ) {
-                            Icon(McaIcons.Undo, contentDescription = null)
-                        }
-                        McaIconButton(
-                            contentDescription = "重做",
-                            onClick = viewModel::redo,
-                            glyphSize = McaIconSize.M,
-                        ) {
-                            Icon(McaIcons.Redo, contentDescription = null)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    val generate: () -> Unit = {
-                        viewModel.submit { result ->
-                            submitNotice = when (result) {
-                                is VideoSubmitResult.Admitted -> "已提交任务"
-                                is VideoSubmitResult.Rejected ->
-                                    "无法提交：${result.code.name} — ${result.detail}"
+                            if (viewMode == VideoWorkspaceViewModel.ViewMode.ADVANCED) {
+                                McaIconButton(
+                                    contentDescription = stringResource(R.string.video_workspace_screen_undo),
+                                    onClick = viewModel::undo,
+                                    glyphSize = McaIconSize.M,
+                                ) {
+                                    Icon(McaIcons.Undo, contentDescription = null)
+                                }
+                                McaIconButton(
+                                    contentDescription = stringResource(R.string.video_workspace_screen_redo),
+                                    onClick = viewModel::redo,
+                                    glyphSize = McaIconSize.M,
+                                ) {
+                                    Icon(McaIcons.Redo, contentDescription = null)
+                                }
+                            }
+                            Spacer(Modifier.weight(1f))
+                            val generate: () -> Unit = {
+                                viewModel.submit { result ->
+                                    submitNotice = when (result) {
+                                        is VideoSubmitResult.Admitted -> submitAdmittedNotice
+                                        is VideoSubmitResult.Rejected -> context.getString(
+                                            R.string.video_workspace_screen_submit_rejected,
+                                            result.code.name,
+                                            result.detail,
+                                        )
+                                    }
+                                }
+                            }
+                            val generateLabel = stringResource(
+                                if (viewModel.executionWired) R.string.video_workspace_screen_generate
+                                else R.string.video_workspace_screen_generate_unwired,
+                            )
+                            A11yLabeledControl(
+                                contentDescription = stringResource(
+                                    if (viewModel.executionWired) R.string.video_workspace_screen_generate_video
+                                    else R.string.video_workspace_screen_generate_video_unwired,
+                                ),
+                                stateDescription = if (viewModel.executionWired) {
+                                    null
+                                } else {
+                                    stringResource(R.string.video_workspace_screen_execution_unwired_state)
+                                },
+                                onClick = generate,
+                            ) {
+                                McaButton(
+                                    onClick = generate,
+                                    style = McaButtonStyle.Primary,
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(generateLabel)
+                                }
                             }
                         }
                     }
-                    A11yLabeledControl(
-                        contentDescription =
-                            if (viewModel.executionWired) "生成视频" else "生成视频（执行尚未接入）",
-                        stateDescription =
-                            if (viewModel.executionWired) null else "执行尚未接入，提交会被明确拒绝",
-                        onClick = generate,
-                    ) {
-                        McaButton(
-                            onClick = generate,
-                            style = McaButtonStyle.Primary,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(if (viewModel.executionWired) "生成" else "生成（未接入）")
-                        }
+                },
+            ) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .mcaTopScrollEdgeFade(scrolled = scrollState.value > 0, fadeHeight = 16.dp)
+                        .verticalScroll(scrollState)
+                        .testTag("video.workspace")
+                        .padding(horizontal = 16.dp),
+                ) {
+                    TemplateModeRow(mode, viewModel)
+                    EngineDecodeSettingsCard(
+                        externalEngineEnabled = externalEngineEnabled,
+                        onExternalEngineChange = viewModel::setExternalEngineEnabled,
+                        fullVaeEnabled = fullVaeDecode,
+                        onFullVaeChange = viewModel::setFullVaeDecode,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    VideoModelAssetsSection(viewModel)
+                    VideoUsageGuideCard(modifier = Modifier.padding(top = 10.dp))
+                    VideoPromptExamplesCard(
+                        onUsePrompt = fillPrompt,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    promptNotice?.let { notice ->
+                        Text(
+                            notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .testTag("video.prompt_fill_notice"),
+                        )
                     }
+                    VideoRecentRunsSection(viewModel)
+                    if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) {
+                        InputImageRow(
+                            uri = inputImageUri,
+                            onPick = { inputImagePicker.launch(arrayOf("image/*")) },
+                            onClear = { viewModel.setInputImage(null) },
+                        )
+                    }
+                    ComfyImportRow(
+                        importWired = viewModel.importWired,
+                        onImport = { importPicker.launch(arrayOf("application/json", "text/json")) },
+                    )
+                    submitNotice?.let { notice ->
+                        Text(
+                            notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    connectRejection?.let { rejection ->
+                        Text(
+                            stringResource(R.string.video_workspace_screen_connect_rejected, rejection),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                        Text(
+                            stringResource(R.string.video_workspace_screen_chain_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .padding(top = 12.dp)
+                                .testTag("video.chain_title"),
+                        )
+                        SimplifiedChainSection(viewModel)
+                    } else {
+                        AdvancedSection(viewModel)
+                    }
+
+                    VideoRunStatusSection(viewModel)
+                    RemoteComfySection(
+                        wired = viewModel.remoteWired,
+                        state = remoteState,
+                        onProbe = viewModel::probeRemote,
+                        onSubmit = { baseUrl, apiKey, targetedCancel ->
+                            viewModel.submitRemote(baseUrl, apiKey, targetedCancel) { result ->
+                                submitNotice = when (result) {
+                                    is VideoSubmitResult.Admitted -> remoteSubmitAdmittedNotice
+                                    is VideoSubmitResult.Rejected -> context.getString(
+                                        R.string.video_workspace_screen_remote_submit_rejected,
+                                        result.code.name,
+                                        result.detail,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(20.dp))
                 }
             }
-        },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .testTag("video.workspace")
-                .padding(horizontal = 16.dp),
-        ) {
-            TemplateModeRow(mode, viewModel)
-            EngineDecodeSettingsCard(
-                externalEngineEnabled = externalEngineEnabled,
-                onExternalEngineChange = viewModel::setExternalEngineEnabled,
-                fullVaeEnabled = fullVaeDecode,
-                onFullVaeChange = viewModel::setFullVaeDecode,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            VideoModelAssetsSection(viewModel)
-            VideoUsageGuideCard(modifier = Modifier.padding(top = 12.dp))
-            VideoPromptExamplesCard(
-                onUsePrompt = fillPrompt,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            promptNotice?.let { notice ->
-                Text(
-                    notice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .testTag("video.prompt_fill_notice"),
-                )
-            }
-            VideoRecentRunsSection(viewModel)
-            if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) {
-                InputImageRow(
-                    uri = inputImageUri,
-                    onPick = { inputImagePicker.launch(arrayOf("image/*")) },
-                    onClear = { viewModel.setInputImage(null) },
-                )
-            }
-            ComfyImportRow(
-                importWired = viewModel.importWired,
-                onImport = { importPicker.launch(arrayOf("application/json", "text/json")) },
-            )
-            submitNotice?.let { notice ->
-                Text(
-                    notice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-            connectRejection?.let { rejection ->
-                Text(
-                    "连线被拒绝：$rejection",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
-                Text(
-                    "生成流程",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .padding(top = 12.dp)
-                        .testTag("video.chain_title"),
-                )
-                SimplifiedChainSection(viewModel)
-            } else {
-                AdvancedSection(viewModel)
-            }
-
-            VideoRunStatusSection(viewModel)
-            RemoteComfySection(
-                wired = viewModel.remoteWired,
-                state = remoteState,
-                onProbe = viewModel::probeRemote,
-                onSubmit = { baseUrl, apiKey, targetedCancel ->
-                    viewModel.submitRemote(baseUrl, apiKey, targetedCancel) { result ->
-                        submitNotice = when (result) {
-                            is VideoSubmitResult.Admitted -> "已提交远端任务"
-                            is VideoSubmitResult.Rejected -> "无法提交远端：${result.code.name} ${result.detail}"
-                        }
-                    }
-                },
-            )
-            Spacer(Modifier.height(20.dp))
         }
     }
 
@@ -407,10 +501,14 @@ internal fun VideoWorkspaceScreen(
 
 @Composable
 private fun ComfyImportRow(importWired: Boolean, onImport: () -> Unit) {
+    val importLabel = stringResource(R.string.video_workspace_screen_comfy_import)
+    val importUnwiredState =
+        stringResource(R.string.video_workspace_screen_comfy_import_unwired_state)
+    val importUnwiredHint = stringResource(R.string.video_workspace_screen_comfy_import_unwired_hint)
     Column(Modifier.fillMaxWidth()) {
         A11yLabeledControl(
-            contentDescription = "导入 ComfyUI（API 格式）",
-            stateDescription = if (!importWired) "导入端口尚未接入" else null,
+            contentDescription = importLabel,
+            stateDescription = if (!importWired) importUnwiredState else null,
             enabled = importWired,
             onClick = onImport,
             modifier = Modifier.fillMaxWidth(),
@@ -431,12 +529,12 @@ private fun ComfyImportRow(importWired: Boolean, onImport: () -> Unit) {
                     )
                 },
             ) {
-                Text("导入 ComfyUI（API 格式）")
+                Text(importLabel)
             }
         }
         if (!importWired) {
             Text(
-                "ComfyUI 导入尚未接入：预览与保存需要注入导入端口。",
+                importUnwiredHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -450,22 +548,41 @@ private fun TemplateModeRow(
     mode: VideoWorkspaceViewModel.TemplateMode,
     viewModel: VideoWorkspaceViewModel,
 ) {
-    Row(
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val textToVideoLabel = stringResource(R.string.video_workspace_screen_mode_text_to_video)
+    val imageToVideoLabel = stringResource(R.string.video_workspace_screen_mode_image_to_video)
+    val trackShape = RoundedCornerShape(14.dp)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (softGlass) 0.40f else 0.56f),
+        shape = trackShape,
+        border = BorderStroke(
+            McaHairline.Width,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.45f),
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = 2.dp, bottom = 2.dp),
     ) {
-        ModeChip(
-            label = "文生视频",
-            selected = mode == VideoWorkspaceViewModel.TemplateMode.TEXT_TO_VIDEO,
-            onClick = { viewModel.switchTemplate(VideoWorkspaceViewModel.TemplateMode.TEXT_TO_VIDEO) },
-        )
-        ModeChip(
-            label = "图生视频",
-            selected = mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO,
-            onClick = { viewModel.switchTemplate(VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) },
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ModeChip(
+                label = textToVideoLabel,
+                selected = mode == VideoWorkspaceViewModel.TemplateMode.TEXT_TO_VIDEO,
+                onClick = { viewModel.switchTemplate(VideoWorkspaceViewModel.TemplateMode.TEXT_TO_VIDEO) },
+                modifier = Modifier.weight(1f),
+            )
+            ModeChip(
+                label = imageToVideoLabel,
+                selected = mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO,
+                onClick = { viewModel.switchTemplate(VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -475,6 +592,12 @@ private fun InputImageRow(
     onPick: () -> Unit,
     onClear: () -> Unit,
 ) {
+    val pickImageLabel = stringResource(R.string.video_workspace_screen_pick_input_image)
+    val changeImageLabel = stringResource(R.string.video_workspace_screen_change_input_image)
+    val removeImageDescription = stringResource(R.string.video_workspace_screen_remove_input_image)
+    val removeLabel = stringResource(R.string.video_workspace_screen_remove)
+    val requiredHint = stringResource(R.string.video_workspace_screen_input_image_required_hint)
+    val selectedHint = stringResource(R.string.video_workspace_screen_input_image_selected_hint)
     Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -482,7 +605,7 @@ private fun InputImageRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             A11yLabeledControl(
-                contentDescription = if (uri == null) "选择输入图片" else "更换输入图片",
+                contentDescription = if (uri == null) pickImageLabel else changeImageLabel,
                 onClick = onPick,
                 modifier = Modifier.weight(1f),
             ) {
@@ -494,12 +617,12 @@ private fun InputImageRow(
                         .heightIn(min = 48.dp)
                         .testTag("video.input_image_pick"),
                 ) {
-                    Text(if (uri == null) "选择输入图片" else "更换输入图片")
+                    Text(if (uri == null) pickImageLabel else changeImageLabel)
                 }
             }
             if (uri != null) {
                 A11yLabeledControl(
-                    contentDescription = "移除已选输入图片",
+                    contentDescription = removeImageDescription,
                     onClick = onClear,
                 ) {
                     McaButton(
@@ -507,17 +630,13 @@ private fun InputImageRow(
                         style = McaButtonStyle.Text,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("video.input_image_clear"),
                     ) {
-                        Text("移除")
+                        Text(removeLabel)
                     }
                 }
             }
         }
         Text(
-            if (uri == null) {
-                "图生视频需要一张本地图片；未选择时提交会被明确拒绝。"
-            } else {
-                "已选择输入图片（图片会在提交时复制到本任务私有暂存区）。"
-            },
+            if (uri == null) requiredHint else selectedHint,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -526,31 +645,84 @@ private fun InputImageRow(
 }
 
 @Composable
-internal fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = Modifier.testTag("video.mode_chip"),
+internal fun ModeChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val interaction = remember { MutableInteractionSource() }
+    val selectedLabel = stringResource(R.string.video_workspace_screen_mode_chip_selected, label)
+    val pillShape = RoundedCornerShape(11.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .mcaPressScale(interaction)
+            .clip(pillShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = true),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .testTag("video.mode_chip")
+            .semantics {
+                contentDescription = if (selected) selectedLabel else label
+                role = Role.Button
+                this.selected = selected
+            }
+            .padding(vertical = 4.dp),
     ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = Color.Unspecified,
+        Surface(
+            color = when {
+                !selected -> Color.Transparent
+                softGlass -> MaterialTheme.colorScheme.surfaceBright
+                else -> MaterialTheme.colorScheme.surface
+            },
+            contentColor = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            shape = pillShape,
+            shadowElevation = if (selected && !softGlass) 1.dp else 0.dp,
+            border = if (selected) {
+                BorderStroke(
+                    McaHairline.Width,
+                    MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (softGlass) 0.34f else 0.42f,
+                    ),
+                )
+            } else {
+                null
+            },
             modifier = Modifier
-                .clickable(onClick = onClick)
-                .semantics {
-                    contentDescription = if (selected) "$label（已选）" else label
-                    role = Role.Button
-                    this.selected = selected
-                }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-        )
+                .fillMaxWidth()
+                .heightIn(min = 38.dp)
+                .then(
+                    if (selected) {
+                        Modifier.mcaSoftGlass(pillShape, McaSoftGlassTier.Pill, sampleBackdrop = false)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = Color.Unspecified,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -567,12 +739,16 @@ private fun EngineDecodeSettingsCard(
     onFullVaeChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val sectionTitle = stringResource(R.string.video_workspace_screen_engine_section_title)
+    val changeScope = stringResource(R.string.video_workspace_screen_engine_change_scope)
+    val defaultNotice = stringResource(R.string.video_workspace_screen_engine_default_notice)
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = McaShape.CardAction,
         border = BorderStroke(McaHairline.Width, McaHairline.default()),
         modifier = modifier
             .fillMaxWidth()
+            .mcaSoftGlass(McaShape.CardAction, McaSoftGlassTier.Regular, sampleBackdrop = false)
             .testTag("video.engine_settings"),
     ) {
         Column(Modifier.padding(vertical = 2.dp)) {
@@ -583,13 +759,13 @@ private fun EngineDecodeSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "引擎与解码",
+                    sectionTitle,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    "改动只影响之后的提交",
+                    changeScope,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -608,7 +784,7 @@ private fun EngineDecodeSettingsCard(
                 onCheckedChange = onFullVaeChange,
             )
             Text(
-                "默认走高性能引擎（sdcpp_external）；内置 MCA 回退实测 64×64×9×1 约 4–6 分钟，480×832 超过 20 分钟。",
+                defaultNotice,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -625,6 +801,12 @@ private fun EngineDecodeSettingsCard(
  */
 @Composable
 private fun FullVaeRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val titleLabel = stringResource(R.string.video_workspace_screen_full_vae_title)
+    val descriptionLabel = stringResource(R.string.video_workspace_screen_full_vae_description)
+    val onHint = stringResource(R.string.video_workspace_screen_full_vae_on_hint)
+    val offHint = stringResource(R.string.video_workspace_screen_full_vae_off_hint)
+    val onState = stringResource(R.string.video_workspace_screen_switch_on_default)
+    val offState = stringResource(R.string.video_workspace_screen_switch_off)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -632,23 +814,19 @@ private fun FullVaeRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("video.full_vae_toggle")
             .semantics {
-                contentDescription = "完整 Wan VAE 解码（空间分块）"
-                stateDescription = if (enabled) "已启用（默认）" else "已关闭"
+                contentDescription = descriptionLabel
+                stateDescription = if (enabled) onState else offState
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "完整 Wan VAE 解码",
+                titleLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                if (enabled) {
-                    "画质优先 · 480p 约 30–40 分钟"
-                } else {
-                    "TAE 解码 · 约 6 分钟"
-                },
+                if (enabled) onHint else offHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -666,6 +844,12 @@ private fun FullVaeRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
 
 @Composable
 private fun ExternalEngineRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val titleLabel = stringResource(R.string.video_workspace_screen_external_engine_title)
+    val descriptionLabel = stringResource(R.string.video_workspace_screen_external_engine_description)
+    val onHint = stringResource(R.string.video_workspace_screen_external_engine_on_hint)
+    val offHint = stringResource(R.string.video_workspace_screen_external_engine_off_hint)
+    val onState = stringResource(R.string.video_workspace_screen_switch_on_default)
+    val offState = stringResource(R.string.video_workspace_screen_switch_off)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -673,23 +857,19 @@ private fun ExternalEngineRow(enabled: Boolean, onCheckedChange: (Boolean) -> Un
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("video.external_engine_toggle")
             .semantics {
-                contentDescription = "高性能视频引擎（sdcpp_external）"
-                stateDescription = if (enabled) "已启用（默认）" else "已关闭"
+                contentDescription = descriptionLabel
+                stateDescription = if (enabled) onState else offState
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "高性能视频引擎",
+                titleLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                if (enabled) {
-                    "sdcpp_external（stable-diffusion.cpp）"
-                } else {
-                    "使用内置 MCA 引擎（回退）"
-                },
+                if (enabled) onHint else offHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -730,6 +910,15 @@ private fun NodeChainRow(
     onClick: () -> Unit,
 ) {
     val hasIssues = issues.isNotEmpty()
+    val nodeLabel = VideoNodePresentations.labelOf(node.typeId)
+    val nodeSummary = VideoNodePresentations.summaryOf(node)
+    // Both parts are composed here: `Modifier.semantics` is not a composable scope.
+    val rowDescription = stringResource(
+        R.string.video_workspace_screen_chain_row_description,
+        nodeLabel,
+        nodeSummary,
+    )
+    val rowIssues = stringResource(R.string.video_workspace_screen_chain_row_issues, issues.size)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -737,19 +926,14 @@ private fun NodeChainRow(
             .padding(vertical = 12.dp)
             .testTag("video.chain_row")
             .semantics {
-                contentDescription = buildString {
-                    append(VideoNodePresentations.labelOf(node.typeId))
-                    append("，")
-                    append(VideoNodePresentations.summaryOf(node))
-                    if (hasIssues) append("，有 ${issues.size} 个问题")
-                }
+                contentDescription = if (hasIssues) rowDescription + rowIssues else rowDescription
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    VideoNodePresentations.labelOf(node.typeId),
+                    nodeLabel,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                 )
@@ -763,7 +947,7 @@ private fun NodeChainRow(
                 }
             }
             Text(
-                VideoNodePresentations.summaryOf(node),
+                nodeSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

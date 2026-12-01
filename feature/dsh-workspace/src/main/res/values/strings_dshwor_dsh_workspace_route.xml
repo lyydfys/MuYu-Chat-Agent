@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWorkspaceRoute.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖路由层自己发出的四条通知：账号登录浏览器缺失、外部链接打不开、登录窗口等待超时、
+  弹窗链接被阻止。它们都由 DshWorkspaceRoute 组装成 DshWorkspaceViewModel.postNotice，
+  再由工作区外壳的 snackbar 显示。
+
+  英文资源集在 values-en/strings_dshwor_dsh_workspace_route.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。本文件四条文案都不含运行时变量。
+
+  未抽走的文案：
+  - DshBlockReason.messageFor()（DshWebHostCallbacks.kt）与
+    DshPopupHandoffPolicy.outcomeFor()（DshPopupHandoffPolicy.kt）仍以中文字面量返回人类可读
+    文本；它们是其它文件里的纯函数，路由层只负责转发，本文件不重复。
+-->
+<resources>
+
+    <!-- 账号登录浏览器缺失：externalBrowserPort 未接入时的 ACCOUNT_AUTH 弹窗 -->
+    <string name="dsh_workspace_route_notice_account_browser_missing">未接入账号登录浏览器，已阻止该登录窗口。</string>
+
+    <!-- 外部链接打不开：直接调用失败、弹窗回退失败、WebView 上报外部链接三条路径共用 -->
+    <string name="dsh_workspace_route_notice_open_external_failed">无法打开外部链接。</string>
+
+    <!-- 账号登录弹窗等待 authorize URL 超时 -->
+    <string name="dsh_workspace_route_notice_popup_wait_timeout">登录窗口等待超时，请重新发起登录。</string>
+
+    <!-- 弹窗链接被账号策略拒绝 -->
+    <string name="dsh_workspace_route_notice_popup_link_blocked">已阻止该弹窗链接。</string>
+
+</resources>

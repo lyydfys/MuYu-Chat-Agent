@@ -59,15 +59,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
-/** Run scheduling, settlement and the single terminal write; serialized by [AgentRunOwner]. */
-internal suspend fun AgentRunOwner.schedule(run: AgentRun) {
-        if (active == null) {
-            promote(run)
-        } else {
-            waiting.addLast(run.runId)
-        }
-    }
-
 /**
  * Queues the exact resume of a run that already committed `RUNNING` after a park (S2).
  *
@@ -99,7 +90,7 @@ internal suspend fun AgentRunOwner.promote(run: AgentRun) {
             promotePendingResume(run, pending)
             return
         }
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         val running = run.copy(
             state = AgentRunState.RUNNING,
             revision = run.revision + 1,
@@ -119,9 +110,14 @@ internal suspend fun AgentRunOwner.promote(run: AgentRun) {
             return
         }
         activeRunIdValue = running.runId
-        launchExecution(running.runId, running.epoch, suspended.remove(running.runId)?.let { transcript ->
-            AgentLoopResume(transcript = transcript)
-        })
+        launchExecution(
+            running.runId,
+            running.epoch,
+            suspended.remove(running.runId)?.let { transcript ->
+                AgentLoopResume(transcript = transcript)
+            },
+            modelKey = modelResources.resolve(running.modelBinding)
+        )
     }
 
 /**
@@ -137,7 +133,12 @@ private suspend fun AgentRunOwner.promotePendingResume(run: AgentRun, pending: P
             run.state == AgentRunState.RUNNING
         ) {
             activeRunIdValue = run.runId
-            launchExecution(run.runId, run.epoch, pending.resume)
+            launchExecution(
+            run.runId,
+            run.epoch,
+            pending.resume,
+            modelKey = modelResources.resolve(run.modelBinding)
+        )
             return
         }
         failClosedPendingResume(run, pending)
@@ -163,7 +164,7 @@ private suspend fun AgentRunOwner.failClosedPendingResume(run: AgentRun, pending
                         status = ToolInvocationStatus.NOT_EXECUTED,
                         possibleSideEffects = false,
                         resultRef = null,
-                        atMillis = clock.nowMillis()
+                        atMillis = wallClockMillis()
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -175,7 +176,7 @@ private suspend fun AgentRunOwner.failClosedPendingResume(run: AgentRun, pending
                 state = AgentRunState.PAUSED,
                 reason = pending.failClosedReason,
                 revision = run.revision + 1,
-                updatedAtMillis = clock.nowMillis()
+                updatedAtMillis = wallClockMillis()
             )
             try {
                 journal.commit(
@@ -188,34 +189,56 @@ private suspend fun AgentRunOwner.failClosedPendingResume(run: AgentRun, pending
     }
 
 internal fun AgentRunOwner.promoteNextWaiting() {
-        val nextId = waiting.removeFirstOrNull() ?: return
+        // 单槽时这一句就等价于旧实现；放开并发后它把剩余容量填满。
+        if (activeCount >= maxConcurrentRuns) return
+        val first = waiting.removeFirstOrNull() ?: return
         scope.launch {
             processor.submit(AgentCommandPriority.CONTROL) {
-                if (active != null) {
-                    // Another run won the slot first; keep this queued run for the next release.
-                    waiting.addFirst(nextId)
-                } else {
-                    val snapshot = journal.readRun(nextId)
+                var nextId: String? = first
+                // 因为模型争用而让位的 run：这一轮不放行，保持相对顺序放回队首。
+                val deferred = ArrayDeque<String>()
+                while (nextId != null) {
+                    if (activeCount >= maxConcurrentRuns) {
+                        // Another run won the slot first; keep this queued run for the next release.
+                        waiting.addFirst(nextId)
+                        break
+                    }
+                    val current = nextId
+                    val snapshot = journal.readRun(current)
                     when {
                         snapshot == null -> {
                             // The run row disappeared; drop the stale in-memory material.
-                            pendingResumes.remove(nextId)
-                            suspended.remove(nextId)
+                            pendingResumes.remove(current)
+                            suspended.remove(current)
                         }
-                        snapshot.run.state == AgentRunState.QUEUED -> promote(snapshot.run)
-                        // A parked run whose answer/approval resume committed RUNNING while queued.
-                        pendingResumes.containsKey(nextId) -> promote(snapshot.run)
+                        snapshot.run.state == AgentRunState.QUEUED ||
+                            pendingResumes.containsKey(current) -> {
+                            // 本地模型是有争用的资源：与在跑的 run 用同一份权重时让位，等它结束再上。
+                            if (modelResourceConflictsWithActive(snapshot.run)) {
+                                deferred.addLast(current)
+                            } else {
+                                promote(snapshot.run)
+                            }
+                        }
                         // The run settled elsewhere while queued (cancel/pause/terminal): never start.
                         else -> Unit
                     }
+                    nextId = if (activeCount < maxConcurrentRuns) waiting.removeFirstOrNull() else null
                 }
-                AgentCommandResult.Accepted(0L, nextId)
+                deferred.reversed().forEach { waiting.addFirst(it) }
+                AgentCommandResult.Accepted(0L, first)
             }
         }
     }
 
-internal fun AgentRunOwner.launchExecution(runId: String, epoch: Long, resume: AgentLoopResume?) {
-        active = ActiveExecution(runId, epoch, null)
+internal fun AgentRunOwner.launchExecution(
+    runId: String,
+    epoch: Long,
+    resume: AgentLoopResume?,
+    /** 这次执行争用的本地模型键；云端为 null。留给后续准入判断用。 */
+    modelKey: AgentDeviceResourceLock.ResourceKey? = null
+) {
+        admitExecution(ActiveExecution(runId, epoch, null, modelKey))
         val job = scope.launch {
             // Every early exit below has to give the slot back.
             //
@@ -263,7 +286,7 @@ internal fun AgentRunOwner.launchExecution(runId: String, epoch: Long, resume: A
                 if (!handedBack) runCatching { releaseSlotAndPromote(runId) }
             }
         }
-        active = active?.copy(job = job)
+        attachJob(runId, job)
     }
 
     /**
@@ -273,14 +296,13 @@ internal fun AgentRunOwner.launchExecution(runId: String, epoch: Long, resume: A
      * execution cannot steal the slot from the run that legitimately holds it now.
      */
     internal suspend fun AgentRunOwner.releaseSlotAndPromote(runId: String) {
-        if (activeRunIdValue != runId && active?.runId != runId) return
+        if (activeExecution(runId) == null) return
         // A run that is stopping keeps the slot on purpose: its native/foreground settlement is the
         // only thing allowed to release it (`AgentRunStopSettlementTest` pins this contract). The
         // slot exists to stop a second execution starting beside one that is still winding down.
         val state = runCatching { journal.readRun(runId)?.run?.state }.getOrNull()
         if (state == AgentRunState.STOPPING || state == AgentRunState.PAUSING) return
-        active = null
-        activeRunIdValue = null
+        releaseExecution(runId)
         promoteNextWaiting()
     }
 
@@ -288,7 +310,7 @@ internal suspend fun AgentRunOwner.settlePause(runId: String) {
         val snapshot = journal.readRun(runId) ?: return
         val run = snapshot.run
         if (run.state != AgentRunState.PAUSING) return
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         // Carry the typed request reason through the PAUSING window; legacy/unknown values fall
         // back to USER_REQUESTED rather than persisting an internal recovery reason.
         val pauseReason = when (run.reason) {
@@ -320,7 +342,7 @@ internal suspend fun AgentRunOwner.settleCancel(runId: String) {
         val snapshot = journal.readRun(runId) ?: return
         val run = snapshot.run
         if (run.state != AgentRunState.STOPPING) return
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         val cancelled = run.copy(
             state = AgentRunState.CANCELLED,
             reason = AgentPauseReason.NONE,
@@ -373,7 +395,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.PAUSED,
                     reason = result.reason,
                     revision = current.revision + 1,
-                    updatedAtMillis = clock.nowMillis(),
+                    updatedAtMillis = wallClockMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, paused, AgentDisplayStatus.PAUSED)
@@ -387,7 +409,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.NEEDS_REVIEW,
                     reason = AgentPauseReason.UNKNOWN,
                     revision = current.revision + 1,
-                    updatedAtMillis = clock.nowMillis(),
+                    updatedAtMillis = wallClockMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, review, AgentDisplayStatus.NEEDS_REVIEW)
@@ -400,7 +422,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                     state = AgentRunState.FAILED,
                     reason = AgentPauseReason.NONE,
                     revision = current.revision + 1,
-                    updatedAtMillis = clock.nowMillis(),
+                    updatedAtMillis = wallClockMillis(),
                     spentBudget = result.run.spentBudget
                 )
                 commitOrRelease(runId, failed, AgentDisplayStatus.FAILED)
@@ -413,7 +435,7 @@ internal suspend fun AgentRunOwner.applyLoopResult(runId: String, result: AgentL
                         state = AgentRunState.INTERRUPTED,
                         reason = AgentPauseReason.INTERRUPTED,
                         revision = current.revision + 1,
-                        updatedAtMillis = clock.nowMillis(),
+                        updatedAtMillis = wallClockMillis(),
                         spentBudget = result.run.spentBudget
                     )
                     commitOrRelease(runId, interrupted, AgentDisplayStatus.INTERRUPTED)
@@ -435,7 +457,7 @@ internal suspend fun AgentRunOwner.completeRun(
             state = AgentRunState.SUCCEEDED,
             reason = AgentPauseReason.NONE,
             revision = current.revision + 1,
-            updatedAtMillis = clock.nowMillis(),
+            updatedAtMillis = wallClockMillis(),
             spentBudget = result.run.spentBudget
         )
         commitOrRelease(
@@ -455,7 +477,9 @@ internal suspend fun AgentRunOwner.waitForUser(
             releaseActive(runId)
             return
         }
-        val now = clock.nowMillis()
+        // 落库时间戳一律墙钟：askedAtMillis 会被 journal 抄进 task.updatedAtMillis，
+        // 与 createdAt 混用两套时钟会直接撞上 task 的不变量。
+        val now = wallClockMillis()
         val question = AgentQuestion(
             questionId = ids.nextId("question"),
             runId = runId,
@@ -548,7 +572,7 @@ internal suspend fun AgentRunOwner.waitForApproval(
             return
         }
         val revision = committed.runRevision ?: current.revision
-        val now = clock.nowMillis()
+        val now = wallClockMillis()
         val next = current.copy(
             state = AgentRunState.WAITING_APPROVAL,
             reason = AgentPauseReason.NONE,
@@ -598,7 +622,7 @@ private suspend fun AgentRunOwner.failApprovalWait(
         state = AgentRunState.FAILED,
         reason = AgentPauseReason.NONE,
         revision = current.revision + 1,
-        updatedAtMillis = clock.nowMillis()
+        updatedAtMillis = wallClockMillis()
     )
     try {
         journal.commit(
@@ -661,7 +685,7 @@ internal suspend fun AgentRunOwner.appendTerminalEventIfNeeded(
             runId = updated.runId,
             sequence = snapshot.run.lastSequence + 1,
             type = AgentEventTypes.RUN_TERMINAL,
-            createdAtMillis = clock.nowMillis(),
+            createdAtMillis = wallClockMillis(),
             summary = if (display == AgentDisplayStatus.SUCCEEDED) {
                 boundedTerminalSummary(terminalSummary) ?: display.name
             } else {
@@ -705,7 +729,7 @@ internal suspend fun AgentRunOwner.applyLoopFailure(runId: String, failure: Thro
             state = AgentRunState.FAILED,
             reason = AgentPauseReason.NONE,
             revision = current.revision + 1,
-            updatedAtMillis = clock.nowMillis()
+            updatedAtMillis = wallClockMillis()
         )
         try {
             journal.commit(
@@ -727,14 +751,13 @@ internal suspend fun AgentRunOwner.applyLoopFailure(runId: String, failure: Thro
  * in-memory slot is freed, then the next queued run is promoted.
  */
 internal fun AgentRunOwner.releaseSlotForPark(runId: String) {
-    if (active?.runId != runId) return
-    active = null
-    activeRunIdValue = null
+    if (activeExecution(runId) == null) return
+    releaseExecution(runId)
     promoteNextWaiting()
 }
 
 internal fun AgentRunOwner.releaseActive(runId: String) {
-    val current = active
+    val current = activeExecution(runId)
     suspended.remove(runId)
     pendingApprovals.remove(runId)
     pendingResumes.remove(runId)
@@ -743,11 +766,8 @@ internal fun AgentRunOwner.releaseActive(runId: String) {
     // from growing per run and stops stale text from reaching a later run.
     AgentInterjectionQueues.global.clear(runId)
     scope.launch { clearParkToken(runId) }
-    if (current?.runId == runId) {
-        active = null
-        activeRunIdValue = null
-        promoteNextWaiting()
-    } else if (current == null) {
+    if (current != null) {
+        releaseExecution(runId)
         promoteNextWaiting()
     }
 }

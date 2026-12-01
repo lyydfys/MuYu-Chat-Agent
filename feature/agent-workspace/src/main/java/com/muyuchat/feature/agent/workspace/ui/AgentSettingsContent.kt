@@ -22,6 +22,8 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceSurface
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * Settings-only surface of the Agent page: MCP, skills, tool packages, memory, workflows.
@@ -133,12 +135,14 @@ private fun AgentSettingsSurfaceTabs(
     actions: AgentWorkspaceActions,
     state: AgentWorkspaceUiState
 ) {
+    // 分组标签走资源（这是界面上的导航名，必须跟随语言）。
     val entries = listOf(
-        AgentWorkspaceSurface.MCP to "MCP",
-        AgentWorkspaceSurface.SKILLS to "技能",
-        AgentWorkspaceSurface.TOOL_PACKAGES to "工具包",
-        AgentWorkspaceSurface.MEMORY to "记忆",
-        AgentWorkspaceSurface.WORKFLOWS to "工作流"
+        AgentWorkspaceSurface.MCP to stringResource(R.string.agent_settings_tab_mcp),
+        AgentWorkspaceSurface.SKILLS to stringResource(R.string.agent_settings_tab_skills),
+        AgentWorkspaceSurface.TOOL_PACKAGES to
+            stringResource(R.string.agent_settings_tab_tool_packages),
+        AgentWorkspaceSurface.MEMORY to stringResource(R.string.agent_settings_tab_memory),
+        AgentWorkspaceSurface.WORKFLOWS to stringResource(R.string.agent_settings_tab_workflows)
     )
     Row(
         modifier = Modifier

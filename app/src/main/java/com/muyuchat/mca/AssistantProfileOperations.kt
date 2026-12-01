@@ -12,6 +12,8 @@ import com.muyuchat.core.engine.ReasoningMode
 import com.muyuchat.core.engine.Role
 import com.muyuchat.feature.agent.AgentPendingProfile
 import com.muyuchat.feature.agent.AgentTuningJobState
+import com.muyuchat.feature.chat.AssistantImportOutcome
+import com.muyuchat.feature.chat.AssistantImportStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -306,6 +308,23 @@ internal fun deleteAssistantFor(
     scope.launch { chatAppearanceMutex.withLock { cleanupUnusedChatBackgrounds() } }
 }
 
+/**
+ * Publishes a role-card import status and its machine-readable outcome in one CAS write.
+ *
+ * The import page branches on [AssistantImportStatus.outcome]; the sentence is display copy only,
+ * so the same import state renders the same way in every locale.
+ */
+internal fun UiStateWriter<AssistantProfileFields>.publishAssistantImportStatus(
+    status: AssistantImportStatus
+) {
+    update {
+        it.copy(
+            statusMessage = status.message,
+            assistantImportStatus = status
+        )
+    }
+}
+
 internal suspend fun finishCharacterCardImportFor(
     store: UiStateWriter<AssistantProfileFields>,
     assistantStore: AssistantStore,
@@ -344,9 +363,12 @@ internal suspend fun finishCharacterCardImportFor(
                 "请重新选择文件并允许文件读取权限。"
             else -> "请换用标准 PNG/JSON 角色卡后重试。"
         }
-        store.update {
-            it.copy(statusMessage = "角色卡导入失败：${failure.error.message} 下一步：$nextStep")
-        }
+        store.publishAssistantImportStatus(
+            AssistantImportStatus(
+                outcome = AssistantImportOutcome.FAILED,
+                message = "角色卡导入失败：${failure.error.message} 下一步：$nextStep"
+            )
+        )
         return false
     }
     if (commitId == null) {
@@ -371,9 +393,12 @@ internal suspend fun finishCharacterCardImportFor(
         withContext(Dispatchers.IO) { assistantStore.saveAssistants(updatedAssistants) }
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
-        store.update {
-            it.copy(statusMessage = "角色卡导入失败：${error.message ?: "无法保存角色"}")
-        }
+        store.publishAssistantImportStatus(
+            AssistantImportStatus(
+                outcome = AssistantImportOutcome.FAILED,
+                message = "角色卡导入失败：${error.message ?: "无法保存角色"}"
+            )
+        )
         return false
     }
     var updatedWorldBooks = state.worldBooks
@@ -392,36 +417,58 @@ internal suspend fun finishCharacterCardImportFor(
         !currentState.isGenerating && !conversationMutationBarrierIsActive() &&
         !hasActiveAssistantImageExecution(currentState.activeChatSessionId)
     val updatedSessions = currentState.chatSessions
+    val importMessage = buildString {
+        append("已导入")
+        append(if (success.source == CharacterCardSource.JSON) " JSON " else " PNG ")
+        append("角色卡：")
+        append(assistant.name)
+        if (!selectImportedAssistant) {
+            append("；当前对话未切换角色")
+        }
+        append(embeddedCharacterBookStatusSuffix(embeddedWorldBookImport, embeddedWorldBookSaveError))
+    }
+    // A failed embedded-world-book step is "card imported, follow-up needs attention": that is an
+    // outcome value now, not a word the UI has to find inside the sentence.
+    val embeddedWorldBookNeedsAttention = embeddedWorldBookImport.error != null ||
+        (embeddedWorldBookImport.present && embeddedWorldBookImport.book == null) ||
+        embeddedWorldBookSaveError != null
+    val importStatus = AssistantImportStatus(
+        outcome = if (embeddedWorldBookNeedsAttention) {
+            AssistantImportOutcome.SUCCEEDED_WITH_WARNINGS
+        } else {
+            AssistantImportOutcome.SUCCEEDED
+        },
+        message = importMessage
+    )
     store.update {
         it.copy(
             assistants = it.assistants.filterNot { record -> record.id == assistant.id } + assistant,
             chatSessions = updatedSessions,
             worldBooks = updatedWorldBooks,
-            statusMessage = buildString {
-                append("已导入")
-                append(if (success.source == CharacterCardSource.JSON) " JSON " else " PNG ")
-                append("角色卡：")
-                append(assistant.name)
-                if (!selectImportedAssistant) {
-                    append("；当前对话未切换角色")
-                }
-                append(embeddedCharacterBookStatusSuffix(embeddedWorldBookImport, embeddedWorldBookSaveError))
-            }
+            statusMessage = importStatus.message,
+            assistantImportStatus = importStatus
         )
     }
     if (selectImportedAssistant) {
-        val importStatus = store.state.value.statusMessage
         try {
             selectAssistant(assistant.id)
             if (store.state.value.selectedAssistantId == assistant.id &&
                 store.state.value.activeChatSessionId != currentState.activeChatSessionId) {
-                store.update { it.copy(statusMessage = importStatus) }
+                store.update {
+                    it.copy(
+                        statusMessage = importStatus.message,
+                        assistantImportStatus = importStatus
+                    )
+                }
             }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            store.update {
-                it.copy(statusMessage = "$importStatus；角色卡已保存，自动切换会话失败：${error.message ?: "请手动选择角色卡"}")
-            }
+            store.publishAssistantImportStatus(
+                AssistantImportStatus(
+                    outcome = AssistantImportOutcome.SUCCEEDED_WITH_WARNINGS,
+                    message = "${importStatus.message}；角色卡已保存，自动切换会话失败：${error.message ?: "请手动选择角色卡"}"
+                )
+            )
         }
     }
     val createdSessionId = store.state.value.activeChatSessionId?.takeIf { activeId ->
@@ -443,9 +490,12 @@ internal suspend fun finishCharacterCardImportFor(
             }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            store.update {
-                it.copy(statusMessage = "${it.statusMessage.orEmpty()}；角色卡已保存，但新会话保存失败：${error.message ?: "存储错误"}")
-            }
+            store.publishAssistantImportStatus(
+                AssistantImportStatus(
+                    outcome = AssistantImportOutcome.SUCCEEDED_WITH_WARNINGS,
+                    message = "${store.state.value.statusMessage.orEmpty()}；角色卡已保存，但新会话保存失败：${error.message ?: "存储错误"}"
+                )
+            )
         }
     }
     // Import success depends on the role and its book, not on optional chat navigation.

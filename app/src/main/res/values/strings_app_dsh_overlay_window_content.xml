@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中文默认文案：DSH 悬浮窗内容（命令确认卡片、气泡、悬浮球的无障碍说明）。 -->
+<resources>
+    <!-- 命令确认卡片：标题、一次性提示与两个按钮。 -->
+    <string name="dsh_overlay_window_content_approval_title">DSH 想执行一条命令</string>
+    <string name="dsh_overlay_window_content_approval_one_shot_hint">只允许一次，执行后需要再次确认</string>
+    <string name="dsh_overlay_window_content_approval_deny">拒绝</string>
+    <string name="dsh_overlay_window_content_approval_allow_once">允许一次</string>
+
+    <!-- 悬浮球的无障碍说明：点按、长按与拖动的用法。 -->
+    <string name="dsh_overlay_window_content_ball_description">DSH 悬浮球。点击打开操作，长按打开设置，可拖动。</string>
+</resources>

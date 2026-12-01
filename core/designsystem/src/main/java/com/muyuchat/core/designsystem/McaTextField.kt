@@ -61,12 +61,23 @@ public fun McaTextField(
     textStyle: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
     shape: androidx.compose.ui.graphics.Shape = OutlinedTextFieldDefaults.shape,
-    colors: androidx.compose.material3.TextFieldColors = OutlinedTextFieldDefaults.colors(),
+    colors: androidx.compose.material3.TextFieldColors = mcaDefaultTextFieldColors(),
     /** Overrides the clear glyph size; the default follows the icon controls (20.dp). */
     clearGlyphSize: Dp = McaIconSize.M,
     /** False keeps a caller-owned affordance; true always shows the clear button when non-empty. */
     showClearButton: Boolean = true,
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val fieldModifier = if (softGlass && label == null && supportingText == null) {
+        modifier.mcaSoftGlass(
+            shape = shape,
+            tier = McaSoftGlassTier.Regular,
+            sampleBackdrop = false,
+            enabled = enabled
+        )
+    } else {
+        modifier
+    }
     val showClear = showClearButton && value.isNotEmpty() && enabled && !readOnly
     val resolvedTrailing: @Composable (() -> Unit)? = when {
         trailingIcon != null -> trailingIcon
@@ -87,7 +98,7 @@ public fun McaTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier,
+        modifier = fieldModifier,
         enabled = enabled,
         readOnly = readOnly,
         label = label,
@@ -158,3 +169,20 @@ public fun McaFieldCaption(text: String, modifier: Modifier = Modifier, isError:
 /** Colour role used by fields that must not look like the surrounding inputs. */
 @Composable
 public fun McaFieldDisabledTint(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+
+@Composable
+private fun mcaDefaultTextFieldColors(): androidx.compose.material3.TextFieldColors {
+    if (!LocalMcaSoftGlassTheme.current) {
+        return OutlinedTextFieldDefaults.colors()
+    }
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalMcaDarkTheme.current
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = scheme.surface.copy(alpha = if (dark) 0.78f else 0.82f),
+        unfocusedContainerColor = scheme.surface.copy(alpha = if (dark) 0.58f else 0.62f),
+        disabledContainerColor = scheme.surface.copy(alpha = if (dark) 0.34f else 0.38f),
+        errorContainerColor = scheme.surface.copy(alpha = if (dark) 0.68f else 0.72f),
+        unfocusedBorderColor = scheme.outlineVariant.copy(alpha = if (dark) 0.32f else 0.28f),
+        disabledBorderColor = scheme.outlineVariant.copy(alpha = 0.16f),
+    )
+}

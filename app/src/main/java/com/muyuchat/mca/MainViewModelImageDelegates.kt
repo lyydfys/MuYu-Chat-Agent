@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import com.muyuchat.mca.composition.hubInputWriter
+import com.muyuchat.mca.composition.chatLoraSelectionWriter
 
 import android.net.Uri
 import com.muyuchat.core.engine.ChatGeneratedImageRequest
@@ -100,3 +101,21 @@ fun MainViewModel.buildChatImageRetrySnapshot(
     chatSessionId: String
 ): ImageGenerationJobSpec? =
     chatImageWorkflowCoordinator.buildChatImageRetrySnapshot(request, chatSessionId)
+
+/**
+ * Reports a chat LoRA selection that no longer resolves on this device. Moved out of the ViewModel
+ * body to keep it under the hard LOC ceiling; the write and the status text are unchanged.
+ */
+internal fun MainViewModel.reportMissingLocalImageLoraSelection() {
+    val state = uiStateStore.current
+    val currentSelections = state.chatImageLoraSelections
+    if (!currentSelections.isNullOrEmpty()) {
+        val valid = runCatching {
+            resolveCurrentLocalImageLorasFor(currentSelections, state.localImageLoras)
+        }.isSuccess
+        if (!valid) {
+            uiStateStore.chatLoraSelectionWriter().update { it.copy(chatImageLoraSelections = null) }
+            showStatus("所选 LoRA 已删除，请重新选择。")
+        }
+    }
+}

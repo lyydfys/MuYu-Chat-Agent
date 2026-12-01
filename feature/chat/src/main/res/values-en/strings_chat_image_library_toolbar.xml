@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image library toolbar (values-en).
+
+  Names and count match values/strings_chat_image_library_toolbar.xml one to one.
+  Placeholders (%1$d / %2$d) keep the same meaning and order as the Chinese default,
+  so call sites pass the same arguments for both languages.
+
+  "UltraFix", "Scheduler" and "Runtime" are product or technical names that do not
+  need translating; they stay in Kotlin instead of being duplicated here.
+-->
+<resources>
+
+    <!-- Search field -->
+    <string name="image_library_toolbar_search_hint">Search images, prompts, or models</string>
+    <string name="image_library_toolbar_clear_search">Clear search</string>
+
+    <!-- Filter chip fallbacks shown while no value is selected -->
+    <string name="image_library_toolbar_favorites">Favorites</string>
+    <string name="image_library_toolbar_model_fallback">Model</string>
+    <string name="image_library_toolbar_mode_fallback">Mode</string>
+    <string name="image_library_toolbar_operation_fallback">Operation</string>
+    <string name="image_library_toolbar_date_fallback">Date</string>
+    <string name="image_library_toolbar_dimensions_fallback">Size</string>
+    <string name="image_library_toolbar_device_fallback">Device</string>
+
+    <!-- "All …" reset items of the filter menus -->
+    <string name="image_library_toolbar_all_models">All models</string>
+    <string name="image_library_toolbar_all_modes">All modes</string>
+    <string name="image_library_toolbar_all_operations">All operations</string>
+    <string name="image_library_toolbar_all_dimensions">All sizes</string>
+    <string name="image_library_toolbar_all_schedulers">All schedulers</string>
+    <string name="image_library_toolbar_all_runtimes">All runtimes</string>
+    <string name="image_library_toolbar_all_devices">All devices</string>
+
+    <!-- Sorting -->
+    <string name="image_library_toolbar_newest_first">Newest first</string>
+    <string name="image_library_toolbar_oldest_first">Oldest first</string>
+
+    <!-- Clear filters. %1$d is the number of active filter conditions. -->
+    <string name="image_library_toolbar_clear_filters">Clear filters (%1$d)</string>
+
+    <!-- Batch selection -->
+    <string name="image_library_toolbar_finish_selection">Finish selecting</string>
+    <string name="image_library_toolbar_enter_selection">Select</string>
+    <!-- %1$d is the number of selected images. -->
+    <string name="image_library_toolbar_deselect_all">Deselect all</string>
+    <string name="image_library_toolbar_select_all_results">Select all results</string>
+    <string name="image_library_toolbar_saving">Saving…</string>
+    <string name="image_library_toolbar_save">Save</string>
+    <string name="image_library_toolbar_delete">Delete</string>
+
+    <!-- Result counts. %1$d is the total; the two-number variant is used when filters apply. -->
+    <string name="image_library_toolbar_filtered_image_count">%1$d / %2$d images</string>
+
+    <!-- Entry on the right -->
+    <string name="image_library_toolbar_backup_and_restore">Backup and restore</string>
+
+    <plurals name="image_library_toolbar_selected_count_p">
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="image_library_toolbar_total_image_count_p">
+        <item quantity="one">%1$d image</item>
+        <item quantity="other">%1$d images</item>
+    </plurals>
+</resources>

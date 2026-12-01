@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LocalModelsSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖本地推理引擎分组卡片、本地模型卡片与删除确认弹窗、本地图像生成引擎卡片与移除弹窗。
+  英文集在 values-en/strings_modelh_local_models_section.xml，名字一一对应，两边必须同时增删。
+  带变量的句子统一用位置占位符（%1$s / %1$d），英文可以整体调整语序。
+
+  删除按钮的无障碍名称也在本文件：动作短语（local_models_section_delete_model_action /
+  local_models_section_delete_image_action）是资源，目标名与空名时的「未命名模型」兜底由 composable
+  边缘拼装；localModelDeleteActionLabel / localImageModelDeleteActionLabel 保持非 @Composable 纯函数，
+  只返回未本地化的目标名（稳定信号），所以英文界面不会退化成中文判据。
+
+  仍留在代码里的判断（不是文案）：localImageExecutionLabel 的分支依据是 runtime 标识符
+  （qnn / npu / htp / mnn / onnx），属于技术判断。
+
+  未进入本文件的同模块文案：localVisionStatusText、sourceLabel、shortName 定义在
+  ModelHubSharedComponents.kt，归那个文件自己的抽取范围。
+
+  「 · 」是排版分隔符，由代码拼接，不进资源；「MNN」「GGUF」「LiteRT-LM」「llama.cpp」、「CPU / GPU」
+  这类引擎名保持原样。
+-->
+<resources>
+
+    <!-- 顶部筛选 chip -->
+    <string name="local_models_section_tab_chat">聊天 (%1$d)</string>
+    <string name="local_models_section_tab_image">生图 (%1$d)</string>
+
+    <!-- 本地推理引擎分组卡片 -->
+    <string name="local_models_section_engine_title">本地推理引擎</string>
+    <string name="local_models_section_engine_description">高速引擎优先使用 MNN；兼容引擎继续支持 GGUF / llama.cpp 生态。</string>
+    <string name="local_models_section_import_short">+ 导入本地模型</string>
+    <string name="local_models_section_import_long">+ 导入 GGUF / LiteRT-LM / MNN 本地模型</string>
+    <string name="local_models_section_engine_empty">还没有本地推理引擎，可从推荐页下载或导入完整模型。</string>
+
+    <!-- 本地图像生成引擎分组卡片 -->
+    <string name="local_models_section_image_engine_title">图像生成引擎</string>
+    <string name="local_models_section_image_engine_description">本地文生图模型独立管理，图片页会使用选中的引擎</string>
+    <string name="local_models_section_image_engine_empty">还没有本地图像生成引擎，可下载推荐包或导入完整引擎包。</string>
+    <string name="local_models_section_import_image_engine">+ 导入本地生图引擎包</string>
+
+    <!-- 本地模型卡片：状态与元信息 -->
+    <string name="local_models_section_loaded_badge">已加载</string>
+    <string name="local_models_section_unknown_architecture">未知架构</string>
+    <string name="local_models_section_unknown_quantization">未知量化</string>
+    <string name="local_models_section_saved_to_directory">已保存到 MCA 的本地模型目录</string>
+    <string name="local_models_section_runtime_litert_description">LiteRT-LM · CPU / GPU / Qualcomm NPU，需对应后端的模型文件</string>
+    <string name="local_models_section_mnn_unavailable_hint">当前 APK 未启用 MNN-LLM executor。请先使用 GGUF 兼容模型，或打包官方 MNN runtime 后再加载 MNN 模型。</string>
+    <string name="local_models_section_mnn_preferred_hint">推荐模型优先走 MNN 高速引擎；GGUF / llama.cpp 继续作为兼容生态补充。</string>
+
+    <!-- 本地模型卡片：进行中的动作 -->
+    <string name="local_models_section_unloading">正在卸载 %1$s…</string>
+    <string name="local_models_section_unloading_and_deleting">正在卸载并删除 %1$s…</string>
+    <string name="local_models_section_deleting">正在删除 %1$s…</string>
+
+    <!-- 本地模型卡片：操作按钮 -->
+    <string name="local_models_section_action_unload">卸载</string>
+    <string name="local_models_section_action_load">加载</string>
+    <string name="local_models_section_engine_disabled">引擎未启用</string>
+    <string name="local_models_section_verify">校验</string>
+    <string name="local_models_section_reverify">重新诊断</string>
+    <string name="local_models_section_replace">更换</string>
+    <string name="local_models_section_bind">绑定</string>
+
+    <!-- 本地模型删除确认弹窗 -->
+    <string name="local_models_section_unload_or_delete_title">卸载或删除模型</string>
+    <string name="local_models_section_delete_model_title">删除本地模型</string>
+    <string name="local_models_section_delete_confirm_running">「%1$s」正在运行。可以只释放当前运行时，也可以在安全卸载后一并删除本地模型文件。</string>
+    <string name="local_models_section_delete_confirm_idle">确定删除「%1$s」吗？这会移除 MCA 中的模型记录和本地模型文件，且无法撤销。</string>
+    <string name="local_models_section_unload_only">仅卸载</string>
+    <string name="local_models_section_unload_and_delete">卸载并删除</string>
+    <string name="local_models_section_delete">删除</string>
+    <string name="local_models_section_cancel">取消</string>
+
+    <!-- 本地图像生成模型卡片与移除弹窗 -->
+    <string name="local_models_section_selected_badge">当前</string>
+    <string name="local_models_section_set_as_image">设为生图</string>
+    <string name="local_models_section_unavailable">不可用</string>
+    <string name="local_models_section_image_component_count">%1$d 个组件</string>
+    <string name="local_models_section_image_missing_components">缺少本地生图组件包。</string>
+    <string name="local_models_section_remove_image_model_title">移除本地图像模型</string>
+    <string name="local_models_section_remove_record_only">仅移除记录</string>
+    <string name="local_models_section_delete_files">删除文件</string>
+
+    <!-- 操作失败与生图执行位置 -->
+    <string name="local_models_section_action_failed">操作失败：%1$s</string>
+    <string name="local_models_section_image_exec_npu">骁龙 NPU 生图</string>
+    <string name="local_models_section_image_exec_mnn">MNN 生图</string>
+    <string name="local_models_section_image_exec_onnx">ONNX 生图</string>
+    <string name="local_models_section_image_exec_cpu">CPU 生图</string>
+
+    <!-- 删除按钮的无障碍名称：动作短语在资源，目标名是运行时数据 -->
+    <string name="local_models_section_delete_model_action">删除本地模型：%1$s</string>
+    <string name="local_models_section_delete_image_action">删除本地图像生成引擎：%1$s</string>
+    <string name="local_models_section_unnamed_model">未命名模型</string>
+
+</resources>

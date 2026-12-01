@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> conversation attachment card and artifact info dialog (Simplified Chinese,
+  the default resource set).
+
+  Covers the whole surface owned by AgentArtifactsSection.kt: the artifact row click label, the
+  not-committed chip, the dialog title, the five metadata line labels and the foot note plus the
+  dismissal action.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a hash line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the "SHA-256" line label, the middle-dot separators of the media type / size / status line, every
+  test tag, and every path, media type, size, status and timestamp value that the repository
+  supplies. Those values are data, not UI copy.
+-->
+<resources>
+
+    <!-- Row accessibility click label, applied only for a committed artifact. -->
+    <string name="agent_artifacts_section_open_click_label">查看产物信息</string>
+
+    <!-- Trailing chip on a row whose artifact was never committed and therefore cannot be opened. -->
+    <string name="agent_artifacts_section_not_openable">不可打开</string>
+
+    <!-- Info dialog title; the artifact path is rendered below it as data. -->
+    <string name="agent_artifacts_section_info_title">产物信息</string>
+
+    <!-- Info dialog metadata line labels; the values on the right are data. -->
+    <string name="agent_artifacts_section_info_label_type">类型</string>
+    <string name="agent_artifacts_section_info_label_size">大小</string>
+    <string name="agent_artifacts_section_info_label_status">状态</string>
+    <string name="agent_artifacts_section_info_label_created">创建时间</string>
+
+    <!-- Standing note under the metadata card: the dialog only ever shows registered metadata. -->
+    <string name="agent_artifacts_section_info_foot_note">这里只展示已经登记的产物元数据。</string>
+
+    <!-- Dismissal action of the info dialog. -->
+    <string name="agent_artifacts_section_close">关闭</string>
+
+</resources>

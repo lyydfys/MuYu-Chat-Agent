@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片输入参数字段区的文案（简体中文，默认资源集）。
+
+  覆盖参数导入确认对话框（标题、来源行、目标提示、隐藏字段提示、空态、按钮）
+  与角色（参考图）输入行的选择 / 更换 / 裁剪 / 清除 / 占位文案。
+  英文集在 values-en 里，名字和条数一一对应，占位符集合一致。
+
+  带变量的句子一律用位置占位符（%1$s / %1$d），英文语序可能不同：
+  「仅填入 X 的 Y 面板」在英文里把两个占位符调换了语序。
+
+  来源行由 Kotlin 侧 buildString 逐段拼接，「 · 」分隔符留在代码里，
+  因此「来源：」「模型 %1$s」「模式 %1$s」分别成条。
+
+  纯动态数据不属文案，未抽取：来源枚举的显示名（MCA / Local Dream 是产品名）、
+  currentModelName、currentTaskMode.label、字段 chip 的 field.label。
+-->
+<resources>
+
+    <!-- 参数导入对话框 -->
+    <string name="image_input_parameter_fields_import_title">选择要导入的参数</string>
+    <string name="image_input_parameter_fields_source_prefix">来源：%1$s</string>
+    <string name="image_input_parameter_fields_source_model">模型 %1$s</string>
+    <string name="image_input_parameter_fields_source_mode">模式 %1$s</string>
+    <string name="image_input_parameter_fields_import_target_hint">仅填入%1$s的%2$s面板，不会切换模型或模式，也不会立即生成。</string>
+    <string name="image_input_parameter_fields_current_model">当前模型</string>
+    <string name="image_input_parameter_fields_hidden_fields_notice">不兼容的 %1$d 项字段已隐藏。</string>
+    <string name="image_input_parameter_fields_no_compatible_fields">没有可用于当前模型与模式的字段。</string>
+    <string name="image_input_parameter_fields_apply">应用</string>
+    <string name="image_input_parameter_fields_cancel">取消</string>
+
+    <!-- 角色（参考图）输入行 -->
+    <string name="image_input_parameter_fields_select_role">选择%1$s</string>
+    <string name="image_input_parameter_fields_change_role">更换%1$s</string>
+    <string name="image_input_parameter_fields_crop_role">裁剪%1$s</string>
+    <string name="image_input_parameter_fields_clear_role">清除%1$s</string>
+    <string name="image_input_parameter_fields_not_selected">未选择</string>
+    <string name="image_input_parameter_fields_selected_image">已选择图片</string>
+
+</resources>

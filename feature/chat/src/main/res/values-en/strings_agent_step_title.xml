@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent step titles (English).
+
+  Same names as values/strings_agent_step_title.xml, one entry for one entry and in the same order,
+  so both files must be changed together. A name missing here falls back to Chinese silently.
+
+  Used by feature/chat/.../AgentLiveRunCard.kt (agentStepTitleText and its three lookup tables).
+  The tokens come from the app data layer's AgentStepTitle, which deliberately carries no copy.
+
+  Translation notes:
+  - Titles name the ACTION, never the outcome: the status line already carries completion, so
+    "Opened QQ" here would read as "Done Opened QQ".
+  - Family fallbacks stay generic on purpose ("Operating the phone") because the specific tool is
+    unknown; guessing a verb would be inventing information.
+  - "raw:<key>" is intentionally surfaced as the bare key: it means even the family is unknown, and
+    a diagnostics-friendly raw key beats a fabricated label.
+-->
+<resources>
+
+    <!-- Concrete tools -->
+    <string name="agent_step_title_screen">Reading or tapping the screen</string>
+    <string name="agent_step_title_launch_app">Opening an app</string>
+    <string name="agent_step_title_device_info">Checking device info</string>
+    <string name="agent_step_title_device_status">Checking device status</string>
+    <string name="agent_step_title_notify">Sending a notification</string>
+    <string name="agent_step_title_clipboard_write">Writing to the clipboard</string>
+    <string name="agent_step_title_open_url">Opening a link</string>
+    <string name="agent_step_title_open_notification_settings">Opening notification settings</string>
+    <string name="agent_step_title_read_text">Reading a file</string>
+    <string name="agent_step_title_write_text">Writing a file</string>
+    <string name="agent_step_title_edit_text">Editing a file</string>
+    <string name="agent_step_title_list_dir">Listing a folder</string>
+    <string name="agent_step_title_search_text">Searching file contents</string>
+    <string name="agent_step_title_write_artifact">Producing a file</string>
+    <string name="agent_step_title_exec_command">Running a command</string>
+
+    <!-- Tool-family fallbacks -->
+    <string name="agent_step_title_family_device">Operating the phone</string>
+    <string name="agent_step_title_family_workspace">Working with files</string>
+    <string name="agent_step_title_family_artifact">Producing files</string>
+    <string name="agent_step_title_family_terminal">Running commands</string>
+    <string name="agent_step_title_family_browser">Browsing the web</string>
+    <string name="agent_step_title_family_memory">Tidying memory</string>
+    <string name="agent_step_title_family_pkg">Calling an extension tool</string>
+
+    <!-- Kind fallbacks when there is no tool key -->
+    <string name="agent_step_title_kind_model">Thinking</string>
+    <string name="agent_step_title_kind_user_question">Waiting for your answer</string>
+    <string name="agent_step_title_kind_approval">Waiting for your approval</string>
+    <string name="agent_step_title_kind_other">Working</string>
+
+    <!-- Kind fallbacks: the event stream also has tool/run/artifact steps with no tool key -->
+    <string name="agent_step_title_kind_tool">Tool step</string>
+    <string name="agent_step_title_kind_run">Run step</string>
+    <string name="agent_step_title_kind_artifact">Artifact step</string>
+</resources>
+

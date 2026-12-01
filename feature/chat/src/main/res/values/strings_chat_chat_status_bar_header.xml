@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatStatusBarHeader.kt 的界面文案（简体中文，默认资源集）。
+
+  只覆盖 ChatStatusBar 头图上的可访问性文案与空态兜底：历史按钮、模型胶囊的点击说明、
+  模型名兜底、新建聊天按钮、应用菜单按钮。
+  英文集在 values-en/strings_chat_chat_status_bar_header.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：模型副标题来自 ChatUiState.modelHeaderSubtitle()，缓存证据行来自
+  cacheEvidenceLabel()，两者都是 ChatReasoningPerformanceScreens.kt 里的非 @Composable 纯函数，
+  不在本分片的可写集内，因此中文仍留在原处；模型名本身来自模型数据。
+  "API" 是技术缩写，中英写法一致，按缩写处理，不做资源化。
+  本文件没有把中文当分支判据的写法，无需 i18n-exempt。KDoc 与行内注释里的中文保持原样。
+-->
+<resources>
+
+    <!-- 头图按钮与模型胶囊的点击说明 -->
+    <string name="chat_status_bar_header_open_history">打开历史</string>
+    <string name="chat_status_bar_header_switch_model">切换模型</string>
+    <string name="chat_status_bar_header_select_model">选择模型</string>
+    <string name="chat_status_bar_header_new_chat">新建聊天</string>
+    <string name="chat_status_bar_header_open_app_menu">打开应用菜单</string>
+
+</resources>

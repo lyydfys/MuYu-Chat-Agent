@@ -290,7 +290,7 @@ internal class AssistantProfileCoordinator(
     ) = importWorldBookFileFor(
         scope = this.scope,
         isGenerating = { store.current.isGenerating },
-        showStatus = showStatus,
+        publishLibraryStatus = { message, status -> knowledgeStore.publishContextLibraryStatus(message, status) },
         captureContentImportOwner = captureContentImportOwner,
         importWorldBookOwned = { rawJson, bookScope, owner, fallbackName ->
             importWorldBookOwned(rawJson, bookScope, owner, null, fallbackName)
@@ -310,7 +310,7 @@ internal class AssistantProfileCoordinator(
     ) = importWorldBookFilesFor(
         scope = this.scope,
         isGenerating = { store.current.isGenerating },
-        showStatus = showStatus,
+        publishLibraryStatus = { message, status -> knowledgeStore.publishContextLibraryStatus(message, status) },
         captureContentImportOwner = captureContentImportOwner,
         // The batch commits each file directly (a content-addressed id), so the preview flow is
         // never staged once per file — that staging is what made the import look like it jumped.
@@ -351,10 +351,26 @@ internal class AssistantProfileCoordinator(
     )
 
     fun importAssistantCard(rawJson: String) =
-        importAssistantCardFor(store, scope, showStatus, captureContentImportOwner, ::finishCharacterCardImport, rawJson)
+        importAssistantCardFor(
+            store,
+            scope,
+            { status -> store.publishAssistantImportStatus(status) },
+            captureContentImportOwner,
+            ::finishCharacterCardImport,
+            rawJson
+        )
 
     fun importAssistantCardFile(uriString: String, importOwner: ContentImportOwner? = null) =
-        importAssistantCardFileFor(store, scope, application, showStatus, captureContentImportOwner, ::finishCharacterCardImport, uriString, importOwner)
+        importAssistantCardFileFor(
+            store,
+            scope,
+            application,
+            { status -> store.publishAssistantImportStatus(status) },
+            captureContentImportOwner,
+            ::finishCharacterCardImport,
+            uriString,
+            importOwner
+        )
 
     fun deleteWorldBook(worldBookId: String) =
         deleteWorldBookFor(knowledgeLibraryPort, knowledgeStore, scope, { store.current.knowledgeLibrarySnapshot() }, worldBookId)

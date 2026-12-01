@@ -4,6 +4,7 @@ package com.muyuchat.feature.modelhub
 
 import com.muyuchat.core.designsystem.*
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.download.DownloadStatus
@@ -61,12 +63,14 @@ import com.muyuchat.core.designsystem.rememberEnterVisibility
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.designsystem.McaIconSize
 
-private enum class ModelHubSection(val title: String) {
-    LOCAL("本地"),
-    CLOUD("云端"),
-    RECOMMENDED("推荐"),
-    MARKET("广场"),
-    FILES("文件")
+// 分页标识只保存字符串资源 id：枚举构造是普通 Kotlin 代码，不能调用 stringResource，
+// 标签文案在 ModelHubTab 这个可组合作用域里解析。
+private enum class ModelHubSection(@StringRes val titleRes: Int) {
+    LOCAL(R.string.model_hub_screen_tab_local),
+    CLOUD(R.string.model_hub_screen_tab_cloud),
+    RECOMMENDED(R.string.model_hub_screen_tab_recommended),
+    MARKET(R.string.model_hub_screen_tab_market),
+    FILES(R.string.model_hub_screen_tab_files)
 }
 
 internal data class ModelHubHeaderPresentation(
@@ -77,30 +81,53 @@ internal data class ModelHubHeaderPresentation(
     val statusIsError: Boolean
 )
 
+/**
+ * Severity of the hub status line, published by the flow that produced the sentence.
+ *
+ * Status copy is localized, so severity is never inferred from the words: the same failure reads
+ * "下载失败…" in Chinese and "Download failed…" in English. Producers publish this value together
+ * with the sentence they wrote and consumers switch on it.
+ */
+internal enum class ModelHubStatusKind { NEUTRAL, SUCCESS, ERROR }
+
+/**
+ * One published status line: [message] is the sentence the producing flow wrote, [kind] is the
+ * severity of the event behind it.
+ *
+ * [kind] applies only while [message] is still the sentence on screen. Comparing the two is not a
+ * text heuristic: the sentence is treated as an opaque identity token, so a later unrelated status
+ * can never inherit the severity of an older one.
+ */
+internal data class ModelHubStatus(val kind: ModelHubStatusKind, val message: String)
+
 /** Status copy plus its severity, derived once per status value instead of per recomposition. */
 internal data class ModelHubStatusPresentation(
     val message: String?,
-    val isError: Boolean
+    val kind: ModelHubStatusKind
 )
 
-private val MODEL_HUB_ERROR_STATUS_MARKERS = listOf(
-    "失败",
-    "错误",
-    "异常",
-    "无法",
-    "不可用",
-    "不兼容",
-    "未通过",
-    "缺失",
-    "缺少",
-    "损坏",
-    "超时",
-    "拒绝",
-    "未找到",
-    "重试",
-    "failed",
-    "error"
-)
+/**
+ * The severity the producing flow published for [ModelHubUiState.statusMessage], or null when that
+ * flow published nothing.
+ *
+ * The cloud configuration flow publishes [CloudApiUiState.editorStatus] atomically with the sentence
+ * it writes, and the hub header renders that same sentence, so the header reuses the published kind
+ * instead of guessing from the copy. Flows that still write a bare sentence (download, import and
+ * model-load failures) have to publish the same pair; until they do, their line renders as
+ * [ModelHubStatusKind.NEUTRAL] instead of being classified by words that change with the UI
+ * language.
+ */
+internal fun publishedModelHubStatus(state: ModelHubUiState): ModelHubStatus? =
+    state.cloudApi.editorStatus?.let { status ->
+        ModelHubStatus(
+            kind = when (status.kind) {
+                CloudEditorStatusKind.NEUTRAL -> ModelHubStatusKind.NEUTRAL
+                CloudEditorStatusKind.SUCCESS -> ModelHubStatusKind.SUCCESS
+                CloudEditorStatusKind.ERROR -> ModelHubStatusKind.ERROR
+            },
+            message = status.message
+        )
+    }
 
 /**
  * Derives the model-hub header presentation without changing the authoritative download state.
@@ -115,8 +142,11 @@ internal fun modelHubHeaderPresentation(
     state: ModelHubUiState,
     dismissedCompletedDownloadKey: String? = null,
     // W9: callers that recompose on every download tick pass a cached status presentation so the
-    // trim/lowercase/marker scan below runs once per status value instead of per frame.
-    statusPresentation: ModelHubStatusPresentation = modelHubStatusPresentation(state.statusMessage)
+    // trim/publication match below runs once per status value instead of per frame.
+    statusPresentation: ModelHubStatusPresentation = modelHubStatusPresentation(
+        message = state.statusMessage,
+        publishedStatus = publishedModelHubStatus(state)
+    )
 ): ModelHubHeaderPresentation {
     val downloadKey = state.downloadTaskId ?: state.downloadFileName
     val downloadCompleted = state.downloadStatus == DownloadStatus.DONE
@@ -134,20 +164,42 @@ internal fun modelHubHeaderPresentation(
         downloadSummaryKey = downloadKey,
         canDismissDownloadSummary = showDownloadSummary && downloadCompleted && downloadKey != null,
         statusMessage = statusPresentation.message,
-        statusIsError = statusPresentation.isError
+        statusIsError = statusPresentation.kind == ModelHubStatusKind.ERROR
     )
 }
 
-internal fun modelHubStatusPresentation(message: String?): ModelHubStatusPresentation =
-    ModelHubStatusPresentation(
-        message = message?.trim()?.takeIf { it.isNotEmpty() },
-        isError = message?.let(::modelHubStatusMessageIsError) == true
+/**
+ * Projects a status sentence plus the severity the producing flow published for it.
+ *
+ * [publishedStatus] is the producer's structured signal, and it is applied only while it still
+ * describes [message]; a missing or stale publication renders as [ModelHubStatusKind.NEUTRAL].
+ * Nothing here inspects the sentence itself — its words are localized copy, so matching them would
+ * work in exactly one UI language.
+ */
+internal fun modelHubStatusPresentation(
+    message: String?,
+    publishedStatus: ModelHubStatus? = null
+): ModelHubStatusPresentation {
+    val visibleMessage = message?.trim()?.takeIf { it.isNotEmpty() }
+    val publishedKind = publishedStatus
+        ?.takeIf { visibleMessage != null && it.message.trim() == visibleMessage }
+        ?.kind
+    return ModelHubStatusPresentation(
+        message = visibleMessage,
+        kind = publishedKind ?: ModelHubStatusKind.NEUTRAL
     )
-
-internal fun modelHubStatusMessageIsError(message: String): Boolean {
-    val normalized = message.trim().lowercase()
-    return normalized.isNotEmpty() && MODEL_HUB_ERROR_STATUS_MARKERS.any(normalized::contains)
 }
+
+/**
+ * Language-independent code the cloud editor compares against when it maps a failed model listing
+ * to its localized "not wired" copy (`CloudModelEditorPage` in CloudModelsSection.kt).
+ *
+ * The two default callbacks below only serve preview/test hosts, but the failure still travels to
+ * the editor through `Result.failure(Throwable.message)`. That boundary carries a wire code, never a
+ * translated sentence: a Chinese reason would no longer match the editor's code and every UI
+ * language would show the wrong copy.
+ */
+private const val MODEL_HUB_CLOUD_FETCH_NOT_WIRED_CODE = "cloud-model-fetch-not-wired"
 
 @Composable
 fun ModelHubScreen(
@@ -198,8 +250,13 @@ fun ModelHubScreen(
     onSaveCloudChatModel: () -> Unit,
     onSaveCloudImageModel: () -> Unit,
     onTestCloudApi: () -> Unit,
-    onFetchCloudModels: suspend () -> Result<List<String>> = { Result.failure(UnsupportedOperationException("获取模型列表未接入")) },
-    onFetchCloudImageModels: suspend () -> Result<List<String>> = { Result.failure(UnsupportedOperationException("获取图像模型列表未接入")) },
+    // 未接入时抛稳定 wire code（默认参数值不是 composable 作用域，不能在这里取资源）。
+    onFetchCloudModels: suspend () -> Result<List<String>> = {
+        Result.failure(UnsupportedOperationException(MODEL_HUB_CLOUD_FETCH_NOT_WIRED_CODE))
+    },
+    onFetchCloudImageModels: suspend () -> Result<List<String>> = {
+        Result.failure(UnsupportedOperationException(MODEL_HUB_CLOUD_FETCH_NOT_WIRED_CODE))
+    },
     onSelectCloudChat: (String) -> Unit,
     onSelectCloudImage: (String) -> Unit,
     onDeleteCloudModel: (String) -> Unit,
@@ -217,155 +274,163 @@ fun ModelHubScreen(
     }
     var cloudEditorKind by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(
-            modifier = Modifier
+    McaSoftGlassPageScope {
+        Box(
+            modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .mcaSoftGlassPageCanvas()
         ) {
-            ModelHubHeader(
-                state = state,
-                selected = section,
-                onSection = {
-                    if (section != it) haptics.tick()
-                    section = it
-                },
-                onBack = onBack,
-                onRefreshLocal = onRefreshLocal,
-                onPauseDownloads = onPauseDownloads,
-                onResumeDownloads = onResumeDownloads
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ModelHubHeader(
+                    state = state,
+                    selected = section,
+                    onSection = {
+                        if (section != it) haptics.tick()
+                        section = it
+                    },
+                    onBack = onBack,
+                    onRefreshLocal = onRefreshLocal,
+                    onPauseDownloads = onPauseDownloads,
+                    onResumeDownloads = onResumeDownloads
+                )
 
-            if (startInRecommended && section == ModelHubSection.RECOMMENDED) {
-                Text("下载完成后自动加入本地模型；是否可加载以完整性、兼容性和首次真实执行状态为准。", style = MaterialTheme.typography.bodySmall)
-            }
-            AnimatedContent(
-                targetState = section,
-                transitionSpec = {
-                    fadeIn(McaMotion.fade(150)) togetherWith fadeOut(McaMotion.fade(100))
-                },
-                label = "modelHubSectionContent",
-                modifier = Modifier.weight(1f)
-            ) { targetSection ->
-                when (targetSection) {
-                    ModelHubSection.LOCAL -> LocalModelsSection(
-                        state = state,
-                        onImportClick = onImportClick,
-                        onPauseImport = onPauseImport,
-                        onResumeImport = onResumeImport,
-                        onLoad = onLoad,
-                        onUnload = onUnload,
-                        onVerify = onVerify,
-                        onDelete = onDelete,
-                        onAttachVisionProjector = onAttachVisionProjector,
-                        onImportLocalImageModel = onImportLocalImageModel,
-                        onSelectLocalImageModel = onSelectLocalImageModel,
-                        onVerifyLocalImageModel = onVerifyLocalImageModel,
-                        onDeleteLocalImageModel = onDeleteLocalImageModel,
-                        onRemoveLocalImageModelRecord = onRemoveLocalImageModelRecord,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    ModelHubSection.CLOUD -> CloudModelsSection(
-                        state = state,
-                        onBeginAddCloudModel = { kind ->
-                            onBeginAddCloudModel(kind)
-                            cloudEditorKind = kind
-                        },
-                        onEditCloudModel = { modelId ->
-                            onEditCloudModel(modelId)
-                            cloudEditorKind = state.cloudApi.connectedModels.firstOrNull { it.id == modelId }?.kind ?: "CHAT"
-                        },
-                        onSelectCloudChat = onSelectCloudChat,
-                        onSelectCloudImage = onSelectCloudImage,
-                        onDeleteCloudModel = onDeleteCloudModel,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    ModelHubSection.RECOMMENDED -> RecommendedModelsSection(
-                        state = state,
-                        onShowFiles = { model ->
-                            section = ModelHubSection.FILES
-                            onShowRecommendedFiles(model)
-                        },
-                        onDownload = onDownloadRecommended,
-                        onDownloadVariant = onDownloadRecommendedVariant,
-                        onOpenPage = onOpenModelPage,
-                        onOpenLocalModel = { modelId ->
-                            section = ModelHubSection.LOCAL
-                            onOpenLocalModel(modelId)
-                        },
-                        onVerifyLocalModel = onVerifyLocalModel,
-                        onImportLocalImageModel = onImportLocalImageModel,
-                        onLoadLocalChatModel = { model ->
-                            section = ModelHubSection.LOCAL
-                            onLoad(model)
-                        },
-                        onVerifyLocalChatModel = onVerify,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    ModelHubSection.MARKET -> MarketSection(
-                        state = state,
-                        onHubQueryChange = onHubQueryChange,
-                        onSearchHubModels = onSearchHubModels,
-                        onShowFiles = { model ->
-                            section = ModelHubSection.FILES
-                            onFetchHubModelFiles(model)
-                        },
-                        onOpenPage = onOpenModelPage,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    ModelHubSection.FILES -> RemoteFilesSection(
-                        state = state,
-                        onImportClick = onImportClick,
-                        onPauseImport = onPauseImport,
-                        onResumeImport = onResumeImport,
-                        onRepoInputChange = onRepoInputChange,
-                        onFetchRemoteFiles = onFetchRemoteFiles,
-                        onDownload = onDownload,
-                        modifier = Modifier.fillMaxSize()
+                if (startInRecommended && section == ModelHubSection.RECOMMENDED) {
+                    Text(
+                        stringResource(R.string.model_hub_screen_recommended_notice),
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
+                AnimatedContent(
+                    targetState = section,
+                    transitionSpec = {
+                        fadeIn(McaMotion.fade(150)) togetherWith fadeOut(McaMotion.fade(100))
+                    },
+                    label = "modelHubSectionContent",
+                    modifier = Modifier.weight(1f)
+                ) { targetSection ->
+                    when (targetSection) {
+                        ModelHubSection.LOCAL -> LocalModelsSection(
+                            state = state,
+                            onImportClick = onImportClick,
+                            onPauseImport = onPauseImport,
+                            onResumeImport = onResumeImport,
+                            onLoad = onLoad,
+                            onUnload = onUnload,
+                            onVerify = onVerify,
+                            onDelete = onDelete,
+                            onAttachVisionProjector = onAttachVisionProjector,
+                            onImportLocalImageModel = onImportLocalImageModel,
+                            onSelectLocalImageModel = onSelectLocalImageModel,
+                            onVerifyLocalImageModel = onVerifyLocalImageModel,
+                            onDeleteLocalImageModel = onDeleteLocalImageModel,
+                            onRemoveLocalImageModelRecord = onRemoveLocalImageModelRecord,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        ModelHubSection.CLOUD -> CloudModelsSection(
+                            state = state,
+                            onBeginAddCloudModel = { kind ->
+                                onBeginAddCloudModel(kind)
+                                cloudEditorKind = kind
+                            },
+                            onEditCloudModel = { modelId ->
+                                onEditCloudModel(modelId)
+                                cloudEditorKind = state.cloudApi.connectedModels.firstOrNull { it.id == modelId }?.kind ?: "CHAT"
+                            },
+                            onSelectCloudChat = onSelectCloudChat,
+                            onSelectCloudImage = onSelectCloudImage,
+                            onDeleteCloudModel = onDeleteCloudModel,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        ModelHubSection.RECOMMENDED -> RecommendedModelsSection(
+                            state = state,
+                            onShowFiles = { model ->
+                                section = ModelHubSection.FILES
+                                onShowRecommendedFiles(model)
+                            },
+                            onDownload = onDownloadRecommended,
+                            onDownloadVariant = onDownloadRecommendedVariant,
+                            onOpenPage = onOpenModelPage,
+                            onOpenLocalModel = { modelId ->
+                                section = ModelHubSection.LOCAL
+                                onOpenLocalModel(modelId)
+                            },
+                            onVerifyLocalModel = onVerifyLocalModel,
+                            onImportLocalImageModel = onImportLocalImageModel,
+                            onLoadLocalChatModel = { model ->
+                                section = ModelHubSection.LOCAL
+                                onLoad(model)
+                            },
+                            onVerifyLocalChatModel = onVerify,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        ModelHubSection.MARKET -> MarketSection(
+                            state = state,
+                            onHubQueryChange = onHubQueryChange,
+                            onSearchHubModels = onSearchHubModels,
+                            onShowFiles = { model ->
+                                section = ModelHubSection.FILES
+                                onFetchHubModelFiles(model)
+                            },
+                            onOpenPage = onOpenModelPage,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        ModelHubSection.FILES -> RemoteFilesSection(
+                            state = state,
+                            onImportClick = onImportClick,
+                            onPauseImport = onPauseImport,
+                            onResumeImport = onResumeImport,
+                            onRepoInputChange = onRepoInputChange,
+                            onFetchRemoteFiles = onFetchRemoteFiles,
+                            onDownload = onDownload,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
-        }
 
-        SmoothRightToLeftPage(
-            visible = cloudEditorKind != null,
-            onDismiss = { cloudEditorKind = null }
-        ) { pageModifier, closePage ->
-            CloudModelEditorPage(
-                kind = cloudEditorKind ?: "CHAT",
-                cloud = state.cloudApi,
-                enabled = !state.isBusy,
-                statusMessage = state.statusMessage,
-                onBack = closePage,
-                onEnabledChange = onCloudEnabledChange,
-                onFormatChange = onCloudFormatChange,
-                onImageFormatChange = onCloudImageFormatChange,
-                onBaseUrlChange = onCloudBaseUrlChange,
-                onApiKeyChange = onCloudApiKeyChange,
-                onChatModelChange = onCloudChatModelChange,
-                onSupportsVisionChange = onCloudSupportsVisionChange,
-                onSupportsToolsChange = onCloudSupportsToolsChange,
-                onResponsesReasoningChange = onCloudResponsesReasoningChange,
-                onStreamingChange = onCloudStreamingChange,
-                onImageModelChange = onCloudImageModelChange,
-                onImageSizeChange = onCloudImageSizeChange,
-                onImageEndpointPathChange = onCloudImageEndpointPathChange,
-                onDisplayNameChange = onCloudDisplayNameChange,
-                onSaveChat = {
-                    onSaveCloudChatModel()
-                    closePage()
-                },
-                onSaveImage = {
-                    onSaveCloudImageModel()
-                    closePage()
-                },
-                onTest = onTestCloudApi,
-                onFetchModels = onFetchCloudModels,
-                onFetchImageModels = onFetchCloudImageModels,
-                modifier = pageModifier
-            )
+            SmoothRightToLeftPage(
+                visible = cloudEditorKind != null,
+                onDismiss = { cloudEditorKind = null }
+            ) { pageModifier, closePage ->
+                CloudModelEditorPage(
+                    kind = cloudEditorKind ?: "CHAT",
+                    cloud = state.cloudApi,
+                    enabled = !state.isBusy,
+                    statusMessage = state.statusMessage,
+                    onBack = closePage,
+                    onEnabledChange = onCloudEnabledChange,
+                    onFormatChange = onCloudFormatChange,
+                    onImageFormatChange = onCloudImageFormatChange,
+                    onBaseUrlChange = onCloudBaseUrlChange,
+                    onApiKeyChange = onCloudApiKeyChange,
+                    onChatModelChange = onCloudChatModelChange,
+                    onSupportsVisionChange = onCloudSupportsVisionChange,
+                    onSupportsToolsChange = onCloudSupportsToolsChange,
+                    onResponsesReasoningChange = onCloudResponsesReasoningChange,
+                    onStreamingChange = onCloudStreamingChange,
+                    onImageModelChange = onCloudImageModelChange,
+                    onImageSizeChange = onCloudImageSizeChange,
+                    onImageEndpointPathChange = onCloudImageEndpointPathChange,
+                    onDisplayNameChange = onCloudDisplayNameChange,
+                    onSaveChat = {
+                        onSaveCloudChatModel()
+                        closePage()
+                    },
+                    onSaveImage = {
+                        onSaveCloudImageModel()
+                        closePage()
+                    },
+                    onTest = onTestCloudApi,
+                    onFetchModels = onFetchCloudModels,
+                    onFetchImageModels = onFetchCloudImageModels,
+                    modifier = pageModifier
+                )
+            }
         }
     }
 }
@@ -393,16 +458,20 @@ private fun ModelHubHeader(
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 McaIconButton(
                     onClick = onBack,
-                    contentDescription = "返回聊天",
+                    contentDescription = stringResource(R.string.model_hub_screen_back_to_chat),
                     glyphSize = McaIconSize.L,
                     tint = LocalContentColor.current
                 ) {
                     Icon(McaIcons.Close, contentDescription = null, modifier = Modifier.size(McaIconSize.L))
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("模型管理", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "本地 / 云端 / 推荐 / 广场 / 文件 / 预设",
+                        stringResource(R.string.model_hub_screen_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        stringResource(R.string.model_hub_screen_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -414,7 +483,7 @@ private fun ModelHubHeader(
                 McaIconButton(
                     onClick = onRefreshLocal,
                     enabled = !state.isBusy,
-                    contentDescription = "刷新本地模型",
+                    contentDescription = stringResource(R.string.model_hub_screen_refresh_local),
                     glyphSize = McaIconSize.L,
                     tint = LocalContentColor.current
                 ) {
@@ -437,8 +506,13 @@ private fun ModelHubHeader(
         }
 
         var dismissedCompletedDownloadKey by rememberSaveable { mutableStateOf<String?>(null) }
-        val statusPresentation = remember(state.statusMessage) {
-            modelHubStatusPresentation(state.statusMessage)
+        // The severity rides on the published status, so the cache key covers the sentence and the
+        // publication together; a newer publication for the same sentence must still re-derive.
+        val statusPresentation = remember(state.statusMessage, state.cloudApi.editorStatus) {
+            modelHubStatusPresentation(
+                message = state.statusMessage,
+                publishedStatus = publishedModelHubStatus(state)
+            )
         }
         val presentation = modelHubHeaderPresentation(
             state = state,
@@ -474,7 +548,10 @@ private fun ModelHubHeader(
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text("收起已完成摘要", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            stringResource(R.string.model_hub_screen_collapse_download_summary),
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }
@@ -506,11 +583,15 @@ private fun ModelHubSegmentedTabs(
     selected: ModelHubSection,
     onSection: (ModelHubSection) -> Unit
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
     val compactForLargeText = LocalDensity.current.fontScale >= 1.5f
+    val trackShape = RoundedCornerShape(14.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(trackShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        color = if (softGlass) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f) else MaterialTheme.colorScheme.surface,
+        shape = trackShape,
         border = McaHairline.stroke()
     ) {
         if (compactForLargeText) {
@@ -551,14 +632,24 @@ private fun ModelHubTab(
     onSection: (ModelHubSection) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
     val interactionSource = remember { MutableInteractionSource() }
+    val tabShape = RoundedCornerShape(12.dp)
     val tabContainerColor by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surface,
+        targetValue = when {
+            active && softGlass -> MaterialTheme.colorScheme.surfaceBright
+            active -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+            else -> androidx.compose.ui.graphics.Color.Transparent
+        },
         animationSpec = McaColorMotion.state,
         label = "modelHubTabContainerColor"
     )
     val tabContentColor by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        targetValue = when {
+            active && softGlass -> MaterialTheme.colorScheme.primary
+            active -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onSurface
+        },
         animationSpec = McaColorMotion.state,
         label = "modelHubTabContentColor"
     )
@@ -566,18 +657,25 @@ private fun ModelHubTab(
         onClick = { onSection(item) },
         modifier = modifier
             .heightIn(min = 46.dp)
-            .mcaPressScale(interactionSource),
+            .mcaPressScale(interactionSource)
+            .then(
+                if (active) {
+                    Modifier.mcaSoftGlass(tabShape, McaSoftGlassTier.Pill, sampleBackdrop = false)
+                } else {
+                    Modifier
+                }
+            ),
         interactionSource = interactionSource,
         color = tabContainerColor,
         border = if (active) BorderStroke(McaHairline.Width, McaHairline.selected(MaterialTheme.colorScheme.primary)) else null,
-        shape = RoundedCornerShape(12.dp)
+        shape = tabShape
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Text(
-                item.title,
+                stringResource(item.titleRes),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,

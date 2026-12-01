@@ -75,7 +75,7 @@ public class McaHaptics internal constructor(
 
     /** Action refused (blocked, invalid input). Shares the firm pulse of [stop]. */
     public fun reject() {
-        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val constant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             HapticFeedbackConstants.REJECT
         } else {
             HapticFeedbackConstants.LONG_PRESS

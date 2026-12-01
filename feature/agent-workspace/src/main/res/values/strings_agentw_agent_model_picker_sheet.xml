@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> model picker sheet (Simplified Chinese, the default resource set).
+
+  Covers the sheet-owned copy of AgentModelPickerSheet.kt: the sheet title, the network toggle
+  block, the two standing scope notes, the empty/loading message pair and the two accessibility
+  labels of a model row.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a hash line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  every test tag, the "NONE" protocol token, the Agent product name and every value supplied by the
+  host (model display names, selection reasons, error messages, protocol/offline/runtime labels).
+  Section titles, load badges and the load actions are owned by AgentWorkspaceFormatting.kt and are
+  not part of this file's surface.
+-->
+<resources>
+
+    <!-- Sheet title above the network toggle block. -->
+    <string name="agent_model_picker_sheet_title">选择模型</string>
+
+    <!-- Network toggle: visible label, hint under it and the switch accessibility label. -->
+    <string name="agent_model_picker_sheet_network_toggle_label">允许联网</string>
+    <string name="agent_model_picker_sheet_network_toggle_hint">关闭时只能使用离线模型。</string>
+
+    <!-- Standing note above the list: which cloud rows are listed and why NONE rows are disabled. -->
+    <string name="agent_model_picker_sheet_cloud_scope_note">云端模型只列出已配置项；协议为 NONE 的模型不支持 Agent，已禁用选择。</string>
+
+    <!-- Additional note shown only when at least one installed local model is still unloaded. -->
+    <string name="agent_model_picker_sheet_local_unloaded_note">已安装但未加载的本地模型可以查看，但不能开始任务；请先去聊天页加载。</string>
+
+    <!-- Empty list state: one message once the catalog is loaded, one while it is still loading. -->
+    <string name="agent_model_picker_sheet_empty_configured">尚未配置可用模型。请先在模型管理中下载或导入模型。</string>
+    <string name="agent_model_picker_sheet_empty_loading">正在载入模型目录…</string>
+
+    <!-- Accessibility labels of a model row: the click action and the checkmark state. -->
+    <string name="agent_model_picker_sheet_a11y_select_model">选择此模型</string>
+    <string name="agent_model_picker_sheet_a11y_selected">当前选择</string>
+
+</resources>

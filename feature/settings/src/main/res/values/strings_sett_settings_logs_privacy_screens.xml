@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Logs, privacy/data and experiments surfaces of the settings hub (Simplified Chinese, the default
+  resource set).
+
+  Every visible string of `SettingsLogsPrivacyScreens.kt` lives here so the screen can render in
+  another language without editing Kotlin. The English set lives in
+  values-en/strings_sett_settings_logs_privacy_screens.xml with the same names, so a single missing
+  name degrades to Chinese instead of crashing.
+
+  Placeholders are positional (%1$s, %1$d, ...) because several sentences swap the number and text
+  arguments between languages. `%%` is the literal percent sign of the prefix-cache hit rate.
+
+  Deliberately NOT here: the backup status prefixes matched in `backupStatusLine`. Those are a
+  Chinese match predicate, not copy; see the i18n-exempt note in the Kotlin file.
+-->
+<resources>
+
+    <!-- Logs / diagnostics page -->
+    <string name="settings_logs_privacy_screens_logs_api_title">日志/诊断</string>
+    <string name="settings_logs_privacy_screens_logs_api_refresh">刷新</string>
+    <string name="settings_logs_privacy_screens_logs_api_generate_diagnostics">生成诊断</string>
+    <string name="settings_logs_privacy_screens_logs_api_copy">复制</string>
+    <string name="settings_logs_privacy_screens_logs_api_export">导出</string>
+    <string name="settings_logs_privacy_screens_logs_api_copy_clip_label">MCA 诊断报告</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_title">诊断报告</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_primary">已生成，可复制或导出</string>
+    <string name="settings_logs_privacy_screens_logs_api_diagnostic_report_secondary">报告包含引擎、模型、内存、参数和最近错误，默认不直接展示。</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_records_heading">运行记录（最近 %1$d 条 / 共 %2$d 条）</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_records_heading">调参记录（最近 %1$d 条 / 共 %2$d 条）</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_record_title">智能调参</string>
+    <string name="settings_logs_privacy_screens_logs_api_agent_record_secondary">完整记录只保存在本机，可按需导出。</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_fallback_title">运行记录</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_speed">速度 %1$s token/s · 首 token %2$d ms</string>
+    <string name="settings_logs_privacy_screens_logs_api_runtime_row_output">输出 %1$d · RSS %2$s · PSS %3$s</string>
+    <string name="settings_logs_privacy_screens_logs_empty_title">暂无运行日志</string>
+    <string name="settings_logs_privacy_screens_logs_empty_secondary">点击刷新读取本机运行记录；生成诊断可收集引擎与设备信息，便于排查问题。</string>
+
+    <!-- Backup / restore card on the logs page -->
+    <string name="settings_logs_privacy_screens_backup_title">备份与恢复</string>
+    <string name="settings_logs_privacy_screens_backup_export_scope">导出备份包：包含格式版本、导出时间、应用版本、五张数据库表的行数据（凭据列会被剔除并记录）与非敏感设置。</string>
+    <string name="settings_logs_privacy_screens_backup_exclusions">世界书与助手卡是文件存储，不在本备份范围；备份里也不会有任何 API Key 或 token。</string>
+    <string name="settings_logs_privacy_screens_backup_export_button">导出备份包（JSON）</string>
+    <string name="settings_logs_privacy_screens_backup_restore_button">恢复（覆盖当前数据）</string>
+    <string name="settings_logs_privacy_screens_backup_restore_scope">恢复会覆盖当前对话、消息、助手、知识库与知识库文档的数据库记录；失败时整批回滚，原数据不变。</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_title">恢复备份会覆盖当前数据</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_replace">将用备份里的行数据替换当前数据库中的对话、消息、助手、知识库与知识库文档。</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_rollback">恢复前会先把当前数据导出到应用缓存备份；恢复失败会整批回滚，现有数据保持不变。</string>
+    <string name="settings_logs_privacy_screens_backup_restore_dialog_exclusions">世界书与助手卡是文件存储，不会被这次恢复改动。</string>
+    <string name="settings_logs_privacy_screens_backup_restore_confirm">覆盖并恢复</string>
+    <string name="settings_logs_privacy_screens_backup_restore_cancel">取消</string>
+
+    <!-- Privacy and data page -->
+    <string name="settings_logs_privacy_screens_privacy_title">隐私与数据</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_title">记忆管理</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_primary">已预留助手记忆入口</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_secondary">当前版本先提供助手侧的记忆开关；后续会在这里集中查看、编辑和删除本机记忆。</string>
+    <string name="settings_logs_privacy_screens_privacy_memory_open_editor">前往助手编辑器管理记忆</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_title">本地数据</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_usage">图片占用 %1$s · 文件索引 %2$s。使用云端模型时，发送的消息、图片和启用的上下文会按所选服务商接口规则传输。</string>
+    <string name="settings_logs_privacy_screens_privacy_local_data_counts">聊天 %1$d 条 · 图片 %2$d 张 · 文件 %3$d 个</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_title">文件库索引</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_indexed">已索引 %1$d 个文件</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_empty">暂无文件索引</string>
+    <string name="settings_logs_privacy_screens_privacy_file_index_secondary">上传的文本、Markdown、JSON、代码文件会保存为本机文本索引，便于从输入框重新添加到当前聊天。</string>
+
+    <!-- Persistent prefix cache card -->
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_title">持久化前缀缓存</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_switch_content_description">持久化前缀缓存</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_subtitle">在本机保存 llama.cpp 的前缀 KV 缓存，用于减少重复预填充。</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_usage">缓存项 %1$d 个 · 占用 %2$s</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_none">还没有可统计的缓存复用记录；先进行几次本地对话即可看到命中率。</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_attempts">已记录 %1$d 次缓存尝试。</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_reuse_stats">命中率 %1$d%% · 命中 %2$d / 尝试 %3$d 次 · 复用 %4$s tokens</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_miss_reasons">未命中主要因：%1$s</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_miss_reasons_separator">、</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_policy">仅缓存固定的系统提示词和角色设定前缀，且只保存在本机；每次请求中的消息、附件和其他请求范围内容不会写入缓存。</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_clear">清空前缀缓存</string>
+    <string name="settings_logs_privacy_screens_privacy_prefix_cache_clear_confirm">确认清空前缀缓存</string>
+
+    <!-- Cleanup card -->
+    <string name="settings_logs_privacy_screens_privacy_cleanup_title">清理能力</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_subtitle">清理只影响 MCA 本机数据；模型文件和云端 API 配置不会被删除。</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_chats">清空聊天</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_chats_confirm">确认清空聊天</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_images">清空图片</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_images_confirm">确认清空图片</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_files">清空文件库</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_files_confirm">确认清空文件库</string>
+    <string name="settings_logs_privacy_screens_privacy_cleanup_note">图片清理会移除 MCA 管理的本地图片副本；文件库清理只移除 MCA 保存的文本索引，不会删除外部原文件。</string>
+
+    <!-- Experiments page -->
+    <string name="settings_logs_privacy_screens_experiments_title">实验功能</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_title">本地生图</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_badge">实验功能</string>
+    <string name="settings_logs_privacy_screens_experiments_image_gen_secondary">本地生图速度取决于设备、模型包和分辨率；生成任务应在图片页显示状态、耗时、取消和失败重试。</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_title">本地多模态</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_ready">视觉 runner 已就绪</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_missing">需要 MNN 多模态包或 GGUF+mmproj</string>
+    <string name="settings_logs_privacy_screens_experiments_multimodal_secondary">不是所有文本模型都能识图；MNN 需要完整多模态包，GGUF 需要匹配的视觉投影器。</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_title">联网检索</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_configured">已配置：%1$s</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_not_configured">需要在联网检索页配置服务</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_secondary">可由助手默认开关或输入框本轮开关触发。MCA 会显示来源卡片，并只把搜索摘要注入当前轮。</string>
+    <string name="settings_logs_privacy_screens_experiments_web_search_open">前往联网检索设置</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_title">工具 / MCP</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_primary">后续扩展</string>
+    <string name="settings_logs_privacy_screens_experiments_tools_mcp_secondary">当前优先保持 MCA 本地模型、API 服务和助手角色卡主线稳定。</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_title">聊天本地工具</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_switch_content_description">聊天本地工具</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_primary">角色可以读取设备当前时间、做算术计算、掷骰，回答时不再靠猜。</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_secondary">时间、算式和骰子全部在设备本地执行，不联网、不读写文件、不改动聊天记录；只把结果回填给当轮回复。</string>
+    <string name="settings_logs_privacy_screens_experiments_local_tools_note">本地模型和云端模型都可用。模型不支持时不会调用，会像平常一样回复。</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_title">富文本块显示</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_switch_content_description">富文本块显示</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_primary">识别 &lt;details>/&lt;status>/&lt;StatusBlock> 这类块并结构化显示，不再是满屏原始标签。</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_secondary">脚本与样式永不执行：script/style 整段丢弃，事件属性与危险链接不会进入界面。</string>
+    <string name="settings_logs_privacy_screens_experiments_rich_blocks_note">只影响显示；每条消息仍可点「查看原文」回到 Markdown。</string>
+
+</resources>

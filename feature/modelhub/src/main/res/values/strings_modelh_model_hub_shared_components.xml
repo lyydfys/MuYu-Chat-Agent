@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelHubSharedComponents.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 ModelHubSharedComponents.kt 里全部面向用户的文案：导入进度卡片、保存位置卡片、
+  云端模型输入框占位符、本地识图状态说明、来源标签。英文集在
+  values-en/strings_modelh_model_hub_shared_components.xml，名字一一对应，
+  两边必须同时增删。只有两条带占位符（local_vision_projector_loaded 与
+  local_vision_projector_not_loaded），都用 %1$s 表示 mmproj 文件名，
+  两文件的占位符集合因此一致。
+
+  原先是纯函数、现在已补齐的条目（这些函数已标成 @Composable，调用点写法未变，
+  调用方分别是 CloudModelsSection.kt 与 LocalModelsSection.kt）：
+  - chatBaseUrlPlaceholder、chatModelPlaceholder、imageBaseUrlPlaceholder、
+    imageEndpointPlaceholder、imageModelPlaceholder、imageSizePlaceholder：
+    输入框占位符文案，每个 when 分支各一条资源。
+  - localVisionStatusText：本地识图状态说明；带 mmproj 文件名的两句用 %1$s。
+  - sourceLabel：来源标签（魔塔 / 本地 / 本机）。
+
+  仍留在 Kotlin 里、刻意不进资源的内容：
+  - 协议常量与技术路径：ANTHROPIC、OPENAI_RESPONSES、DASHSCOPE_IMAGE、CUSTOM_PATH
+    只作分支判据；api/v1/services/aigc/multimodal-generation/generation 与
+    images/generations 是接口路径，各语言一致。
+  - 产品名与格式单位：MNN、visual.mnn、mmproj、Hugging Face，以及 formatBytes 的 GB / MB。
+  这些都不是可翻译文案，留在代码里不会产生中文残留。
+  代码里用 if / else 二选一的短句（暂停导入 / 继续重试导入、查看与收起保存位置）
+  拆成了两个独立资源，避免把整句中文塞进 %1$s。
+-->
+<resources>
+
+    <!-- 导入进度卡片 -->
+    <string name="model_hub_shared_components_pause_import">暂停导入</string>
+    <string name="model_hub_shared_components_resume_or_retry_import">继续 / 重试导入</string>
+    <string name="model_hub_shared_components_import_resume_hint">已完成组件经校验后可复用；未完成或源信息不明的组件重新复制。若源文件权限失效，请重新选择。</string>
+
+    <!-- 保存位置卡片 -->
+    <string name="model_hub_shared_components_show_storage_path">查看保存位置</string>
+    <string name="model_hub_shared_components_collapse_storage_path">收起保存位置</string>
+
+    <!-- 云端模型输入框占位符：聊天协议（CloudModelsSection.kt） -->
+    <string name="model_hub_shared_components_chat_base_url_placeholder_anthropic">例如 https://api.anthropic.com/v1</string>
+    <string name="model_hub_shared_components_chat_base_url_placeholder_openai_responses">例如 https://api.example.com/v1 或完整 /responses 地址</string>
+    <string name="model_hub_shared_components_chat_base_url_placeholder_default">例如 https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_chat_model_placeholder_anthropic">输入模型名，例如 your-anthropic-model</string>
+    <string name="model_hub_shared_components_chat_model_placeholder_default">输入模型名，例如 your-chat-model</string>
+
+    <!-- 云端模型输入框占位符：生图协议（CloudModelsSection.kt） -->
+    <string name="model_hub_shared_components_image_base_url_placeholder_dashscope">例如 https://dashscope.aliyuncs.com</string>
+    <string name="model_hub_shared_components_image_base_url_placeholder_custom_path">例如 https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_image_base_url_placeholder_default">例如 https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_image_endpoint_placeholder_custom_path">例如 images/generations 或自建 image 路径</string>
+    <string name="model_hub_shared_components_image_model_placeholder_dashscope">输入生图模型名，例如 your-image-model</string>
+    <string name="model_hub_shared_components_image_model_placeholder_default">输入生图模型名，例如 your-image-model</string>
+    <string name="model_hub_shared_components_image_size_placeholder_dashscope">例如 1024*1024 或 1024x1024</string>
+    <string name="model_hub_shared_components_image_size_placeholder_default">例如 1024x1024</string>
+
+    <!-- 本地模型卡片：本地识图状态说明（LocalModelsSection.kt，%1$s 为 mmproj 文件名） -->
+    <string name="model_hub_shared_components_local_vision_mnn_loaded">本地识图：MNN 多模态包已加载；如包内含 visual.mnn，可直接发送图片。</string>
+    <string name="model_hub_shared_components_local_vision_mnn_not_loaded">本地识图：MNN 多模态包加载后可启用 visual.mnn；纯文本 MNN 仍只支持聊天。</string>
+    <string name="model_hub_shared_components_local_vision_projector_loaded">本地识图：已绑定 %1$s，如聊天页仍提示未就绪，请重新加载模型。</string>
+    <string name="model_hub_shared_components_local_vision_projector_not_loaded">本地识图：已绑定 %1$s，加载该模型后可发送图片。</string>
+    <string name="model_hub_shared_components_local_vision_text_only">本地识图：纯文本模型不能直接识图；请使用 MNN 多模态包或绑定匹配 mmproj。</string>
+
+    <!-- 本地模型卡片：来源标签（LocalModelsSection.kt） -->
+    <string name="model_hub_shared_components_source_label_modelscope">魔塔</string>
+    <string name="model_hub_shared_components_source_label_local">本地</string>
+    <string name="model_hub_shared_components_source_label_device">本机</string>
+
+</resources>

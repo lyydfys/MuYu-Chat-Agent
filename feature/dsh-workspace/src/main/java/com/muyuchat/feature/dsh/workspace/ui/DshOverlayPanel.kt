@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
@@ -36,6 +37,7 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSwitch
 import com.muyuchat.core.dsh.contract.DshOverlayAppearance
+import com.muyuchat.feature.dsh.workspace.R
 
 /**
  * The app-outside display settings surface.
@@ -48,6 +50,11 @@ import com.muyuchat.core.dsh.contract.DshOverlayAppearance
  * Every control writes through [DshOverlayUiPort]; the panel keeps no durable state of its own, so a
  * refused change (missing overlay permission) is reported back and re-read from the port. The same
  * switches are also reachable from the window itself (long press on the ball).
+ *
+ * All user-visible copy lives in `res/values/strings_dshwor_dsh_overlay_panel.xml` and its `values-en`
+ * counterpart. Only the two step glyphs stay in source, because they are typographic symbols rather
+ * than words; the refusal messages returned by [DshOverlayUiPort] are app-owned and are not produced
+ * here.
  */
 @Composable
 fun DshOverlayPanel(
@@ -59,6 +66,45 @@ fun DshOverlayPanel(
     val context = LocalContext.current
     var snapshot by remember { mutableStateOf(port.snapshot()) }
     var appearance by remember { mutableStateOf(snapshot.appearance) }
+
+    // Copy is resolved in the composable scope because the event lambdas below (onCheckedChange,
+    // onClick, onDismiss) and openOverlaySettings() cannot call stringResource themselves.
+    val titleLabel = stringResource(R.string.dsh_overlay_panel_title)
+    val doneLabel = stringResource(R.string.dsh_overlay_panel_done)
+    val enableTitle = stringResource(R.string.dsh_overlay_panel_toggle_enable_title)
+    val enableDescription = stringResource(R.string.dsh_overlay_panel_toggle_enable_description)
+    val backgroundRunningLabel = stringResource(R.string.dsh_overlay_panel_background_running)
+    val stopBackgroundLabel = stringResource(R.string.dsh_overlay_panel_stop_background)
+    val replyBubbleTitle = stringResource(R.string.dsh_overlay_panel_reply_bubble_title)
+    val replyBubbleDescription = stringResource(R.string.dsh_overlay_panel_reply_bubble_description)
+    val bubbleLinesTitle = stringResource(R.string.dsh_overlay_panel_bubble_lines_title)
+    val bubbleLinesOffLabel = stringResource(R.string.dsh_overlay_panel_bubble_lines_off)
+    val streamingTitle = stringResource(R.string.dsh_overlay_panel_streaming_title)
+    val streamingDescription = stringResource(R.string.dsh_overlay_panel_streaming_description)
+    val stripTitle = stringResource(R.string.dsh_overlay_panel_strip_title)
+    val stripDescription = stringResource(R.string.dsh_overlay_panel_strip_description)
+    val stripLinesTitle = stringResource(R.string.dsh_overlay_panel_strip_lines_title)
+    val stripOpacityTitle = stringResource(R.string.dsh_overlay_panel_strip_opacity_title)
+    val stripSafeAreaTitle = stringResource(R.string.dsh_overlay_panel_strip_safe_area_title)
+    val stripSafeAreaDescription = stringResource(R.string.dsh_overlay_panel_strip_safe_area_description)
+    val draggableTitle = stringResource(R.string.dsh_overlay_panel_draggable_title)
+    val draggableDescription = stringResource(R.string.dsh_overlay_panel_draggable_description)
+    val commandApprovalTitle = stringResource(R.string.dsh_overlay_panel_command_approval_title)
+    val commandApprovalDescription =
+        stringResource(R.string.dsh_overlay_panel_command_approval_description)
+    val gatewayHint = stringResource(R.string.dsh_overlay_panel_gateway_hint)
+    val openSettingsFailedMessage = stringResource(R.string.dsh_overlay_panel_open_settings_failed)
+
+    // Numbers mixed into copy: the rows read "N lines" and "N%", and zero bubble lines mean "off".
+    val bubbleLinesValue = if (appearance.bubbleLines == 0) {
+        bubbleLinesOffLabel
+    } else {
+        stringResource(R.string.dsh_overlay_panel_lines_count, appearance.bubbleLines)
+    }
+    val stripLinesValue = stringResource(
+        R.string.dsh_overlay_panel_lines_count,
+        snapshot.strip.lines
+    )
 
     fun refresh() {
         snapshot = port.snapshot()
@@ -97,12 +143,12 @@ fun DshOverlayPanel(
             Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "App 外显示",
+                        text = titleLabel,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text("完成") }
+                    McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text(doneLabel) }
                 }
                 Column(
                     modifier = Modifier
@@ -111,8 +157,8 @@ fun DshOverlayPanel(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ToggleRow(
-                        title = "在其他应用上层显示 DSH",
-                        description = "开启后 DSH 在后台持续运行，回到 DSH 不会重启。",
+                        title = enableTitle,
+                        description = enableDescription,
                         checked = snapshot.enabled,
                         onCheckedChange = { enabled ->
                             port.setEnabled(enabled)?.let(onNotice)
@@ -120,12 +166,16 @@ fun DshOverlayPanel(
                         }
                     )
                     if (!snapshot.permissionGranted) {
-                        PermissionCard(onOpenSettings = { openOverlaySettings(context, onNotice) })
+                        PermissionCard(
+                            onOpenSettings = {
+                                openOverlaySettings(context, openSettingsFailedMessage, onNotice)
+                            }
+                        )
                     }
                     if (snapshot.backgroundRunning) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "后台保持运行中",
+                                text = backgroundRunningLabel,
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -134,24 +184,20 @@ fun DshOverlayPanel(
                                 port.stopBackground()?.let(onNotice)
                                 refresh()
                             }) {
-                                Text("停止后台运行")
+                                Text(stopBackgroundLabel)
                             }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ToggleRow(
-                        title = "回复时弹出气泡",
-                        description = "DSH 一轮回答结束后，在悬浮球旁显示开头几句；关闭后只用动效表示正在生成。",
+                        title = replyBubbleTitle,
+                        description = replyBubbleDescription,
                         checked = appearance.notifyReplies,
                         onCheckedChange = { commit(appearance.copy(notifyReplies = it)) }
                     )
                     StepRow(
-                        title = "回复气泡行数",
-                        value = if (appearance.bubbleLines == 0) {
-                            "关闭"
-                        } else {
-                            "${appearance.bubbleLines} 行"
-                        },
+                        title = bubbleLinesTitle,
+                        value = bubbleLinesValue,
                         canDecrease = appearance.bubbleLines > 0,
                         canIncrease = appearance.bubbleLines < DshOverlayAppearance.MAX_BUBBLE_LINES,
                         onDecrease = {
@@ -162,9 +208,8 @@ fun DshOverlayPanel(
                         }
                     )
                     ToggleRow(
-                        title = "流式上屏",
-                        description = "DSH 生成时把正在写的内容实时显示在悬浮球旁（最多三行）；" +
-                            "关闭后只在回答结束时弹一次气泡。",
+                        title = streamingTitle,
+                        description = streamingDescription,
                         checked = snapshot.streamingEnabled,
                         onCheckedChange = { enabled ->
                             port.setStreamingEnabled(enabled)?.let(onNotice)
@@ -173,9 +218,8 @@ fun DshOverlayPanel(
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ToggleRow(
-                        title = "顶部流式悬浮条",
-                        description = "在屏幕顶部贴边显示一条歌词式横条（默认关闭）：生成中显示正在写的内容尾部，" +
-                            "工具调用显示「▸ 运行命令…」，结束后 6.5 秒淡出；点击返回 DSH，长按打开同一设置面板。",
+                        title = stripTitle,
+                        description = stripDescription,
                         checked = snapshot.strip.enabled,
                         onCheckedChange = { enabled ->
                             port.setStripEnabled(enabled)?.let(onNotice)
@@ -184,8 +228,8 @@ fun DshOverlayPanel(
                     )
                     if (snapshot.strip.enabled) {
                         StepRow(
-                            title = "条内行数",
-                            value = "${snapshot.strip.lines} 行",
+                            title = stripLinesTitle,
+                            value = stripLinesValue,
                             canDecrease = snapshot.strip.lines > DshOverlayStripUi.MIN_LINES,
                             canIncrease = snapshot.strip.lines < DshOverlayStripUi.MAX_LINES,
                             onDecrease = {
@@ -196,7 +240,8 @@ fun DshOverlayPanel(
                             }
                         )
                         StepRow(
-                            title = "不透明度",
+                            title = stripOpacityTitle,
+                            // A bare number and the percent sign carry no prose, so they stay in code.
                             value = "${snapshot.strip.opacityPercent}%",
                             canDecrease = snapshot.strip.opacityPercent >
                                 DshOverlayStripUi.MIN_OPACITY_PERCENT,
@@ -222,8 +267,8 @@ fun DshOverlayPanel(
                             onSelect = { surface -> commitStrip(snapshot.strip.copy(surface = surface)) }
                         )
                         ToggleRow(
-                            title = "避开状态栏",
-                            description = "开启后横条贴在状态栏下方；关闭则贴屏幕最顶部，适合全屏/刘海屏。",
+                            title = stripSafeAreaTitle,
+                            description = stripSafeAreaDescription,
                             checked = snapshot.strip.safeArea,
                             onCheckedChange = { safeArea ->
                                 commitStrip(snapshot.strip.copy(safeArea = safeArea))
@@ -231,15 +276,14 @@ fun DshOverlayPanel(
                         )
                     }
                     ToggleRow(
-                        title = "允许拖动",
-                        description = "关闭后悬浮球固定在当前位置，避免误触移动。",
+                        title = draggableTitle,
+                        description = draggableDescription,
                         checked = appearance.draggable,
                         onCheckedChange = { commit(appearance.copy(draggable = it)) }
                     )
                     ToggleRow(
-                        title = "命令需要确认",
-                        description = "危险命令会先在悬浮球上弹出确认卡，点「允许一次」才执行（30 秒不选即拒绝）。" +
-                            "关闭后这些命令直接拒绝，不会放行。",
+                        title = commandApprovalTitle,
+                        description = commandApprovalDescription,
                         checked = snapshot.commandApprovalEnabled,
                         onCheckedChange = { enabled ->
                             port.setCommandApprovalEnabled(enabled)?.let(onNotice)
@@ -247,8 +291,7 @@ fun DshOverlayPanel(
                         }
                     )
                     Text(
-                        text = "提示：官方 DeepSeek 账号直连的对话不经过 MCA 网关，因此不会弹出回复气泡；" +
-                            "本机模型与云模型网关的对话会弹出。",
+                        text = gatewayHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -317,9 +360,13 @@ private fun StripSurfaceRow(
     value: DshOverlayStripSurfaceUi,
     onSelect: (DshOverlayStripSurfaceUi) -> Unit
 ) {
+    val surfaceLabel = stringResource(R.string.dsh_overlay_panel_strip_surface_label)
+    val lightLabel = stringResource(R.string.dsh_overlay_panel_strip_surface_light)
+    val darkLabel = stringResource(R.string.dsh_overlay_panel_strip_surface_dark)
+    val translucentLabel = stringResource(R.string.dsh_overlay_panel_strip_surface_translucent)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "底色",
+            text = surfaceLabel,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
@@ -328,9 +375,9 @@ private fun StripSurfaceRow(
             val selected = surface == value
             Text(
                 text = when (surface) {
-                    DshOverlayStripSurfaceUi.LIGHT -> "浅色"
-                    DshOverlayStripSurfaceUi.DARK -> "深色"
-                    DshOverlayStripSurfaceUi.TRANSLUCENT -> "半透明"
+                    DshOverlayStripSurfaceUi.LIGHT -> lightLabel
+                    DshOverlayStripSurfaceUi.DARK -> darkLabel
+                    DshOverlayStripSurfaceUi.TRANSLUCENT -> translucentLabel
                 },
                 modifier = Modifier
                     .clickable { onSelect(surface) }
@@ -364,6 +411,10 @@ private fun StepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun PermissionCard(onOpenSettings: () -> Unit) {
+    val permissionTitle = stringResource(R.string.dsh_overlay_panel_permission_missing_title)
+    val permissionDescription =
+        stringResource(R.string.dsh_overlay_panel_permission_missing_description)
+    val grantLabel = stringResource(R.string.dsh_overlay_panel_grant_permission)
     Surface(
         shape = McaShape.Card,
         color = MaterialTheme.colorScheme.errorContainer,
@@ -371,17 +422,17 @@ private fun PermissionCard(onOpenSettings: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "缺少「显示在其他应用上层」权限",
+                text = permissionTitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Text(
-                text = "没有这个权限，系统会拒绝悬浮窗。请在设置里为 MCA 打开该项后返回。",
+                text = permissionDescription,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.padding(top = 2.dp)
             )
-            McaButton(style = McaButtonStyle.Text, onClick = onOpenSettings) { Text("去授权") }
+            McaButton(style = McaButtonStyle.Text, onClick = onOpenSettings) { Text(grantLabel) }
         }
     }
 }
@@ -390,8 +441,15 @@ private fun PermissionCard(onOpenSettings: () -> Unit) {
  * Opens the system "display over other apps" screen for this package. Both the per-app deep link and the
  * list fallback are attempted; a device without either leaves the panel's explanation in place rather
  * than pretending the grant was requested.
+ *
+ * [failureMessage] is passed in by the caller because this function is not composable and cannot read
+ * string resources itself.
  */
-internal fun openOverlaySettings(context: Context, onFailure: (String) -> Unit = {}) {
+internal fun openOverlaySettings(
+    context: Context,
+    failureMessage: String,
+    onFailure: (String) -> Unit = {}
+) {
     val appIntent = Intent(
         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
         Uri.parse("package:${context.packageName}")
@@ -400,5 +458,5 @@ internal fun openOverlaySettings(context: Context, onFailure: (String) -> Unit =
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val started = runCatching { context.startActivity(appIntent) }.isSuccess ||
         runCatching { context.startActivity(fallback) }.isSuccess
-    if (!started) onFailure("无法打开系统悬浮窗权限设置，请手动前往系统设置授权")
+    if (!started) onFailure(failureMessage)
 }

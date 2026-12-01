@@ -1,6 +1,7 @@
 package com.muyuchat.mca.agent.inference
 
 import com.muyuchat.core.agent.contract.AgentErrorCategory
+import android.util.Log
 import com.muyuchat.core.agent.contract.AgentErrorCodes
 import com.muyuchat.core.agent.contract.AgentModelAttemptRef
 import com.muyuchat.core.agent.contract.AgentModelPort
@@ -145,13 +146,19 @@ internal class AgentCloudModelAdapter(
         if (authority.currentState(attempt) != AgentAttemptAuthorityState.CURRENT) {
             return AgentModelResult.Cancelled(AgentInferenceErrors.staleAttempt(attempt))
         }
-        val config = resolveConfig(request) ?: return AgentInferenceErrors.failure(
-            code = AgentErrorCodes.MODEL_NOT_LOADED,
-            category = AgentErrorCategory.MODEL,
-            safeMessage = "云端 Responses 模型未配置完整。",
-            attempt = attempt,
-            retryability = AgentRetryability.AFTER_USER_ACTION
-        )
+        val resolved = resolveConfig(request)
+        if (resolved == null) {
+            // 诊断：配置未解析是"看起来像模型不行、实际是配置问题"的典型静默失败。
+            Log.w("MCA-CLOUD", "resolveConfig returned null for record model=" + request.binding.modelId)
+            return AgentInferenceErrors.failure(
+                code = AgentErrorCodes.MODEL_NOT_LOADED,
+                category = AgentErrorCategory.MODEL,
+                safeMessage = "云端 Responses 模型未配置完整。",
+                attempt = attempt,
+                retryability = AgentRetryability.AFTER_USER_ACTION
+            )
+        }
+        val config = resolved
         val activeTransport = when {
             config.apiFormat == CloudApiFormat.OPENAI_RESPONSES -> transport
             config.apiFormat == CloudApiFormat.OPENAI_COMPATIBLE ->
@@ -190,14 +197,18 @@ internal class AgentCloudModelAdapter(
                 attempt = attempt
             )
         }
+        // `response_format: {"type":"json_object"}` 只是**加固**，不是协议的前提：
+        // PROMPTED_V1 的约束主要靠系统提示词（"EXACTLY ONE complete JSON object"），
+        // 本地 prompted 路径本来也不设置它。
+        //
+        // 而很多 OpenAI 兼容网关会直接拒绝这个字段（HTTP 400）。2026-11-13 实测
+        // 一个自建网关 `https://mac-api.xyz`：`tools` 可用、`response_format` 返回 400，
+        // 于是三次 attempt 全部 `terminal=FAILED`——看起来像"模型不会产出信封"，
+        // 实际上是**请求被网关拒了**。所以这里不再强制，交给提示词与解码器把关。
         val chatRequest = mapAgentRequestToChatRequest(
             request = request,
             sampling = sampling,
-            responseFormatJson = if (request.binding.protocolMode == AgentProtocolMode.PROMPTED_V1) {
-                "{\"type\":\"json_object\"}"
-            } else {
-                null
-            }
+            responseFormatJson = null
         )
         if (request.tools.isNotEmpty()) {
             AgentResponsesToolDeclarations.validate(request.tools)?.let { message ->
@@ -322,21 +333,28 @@ internal class AgentCloudModelAdapter(
             )
         }
 
-        is AgentCloudStreamTerminal.EofBeforeTerminal -> AgentInferenceErrors.failure(
-            code = AgentErrorCodes.MODEL_TERMINAL_UNVERIFIED,
-            category = AgentErrorCategory.MODEL,
-            safeMessage = "云端响应在合法终态前结束，EOF 不被当作成功。",
-            attempt = attempt,
-            retryability = AgentRetryability.SAFE_RETRY
-        )
+        is AgentCloudStreamTerminal.EofBeforeTerminal -> {
+            // 诊断：SSE 在终态前断流。网关不支持 stream_options 或提前关闭时就是这一支。
+            Log.w("MCA-CLOUD", "stream ended before terminal (EofBeforeTerminal)")
+            AgentInferenceErrors.failure(
+                code = AgentErrorCodes.MODEL_TERMINAL_UNVERIFIED,
+                category = AgentErrorCategory.MODEL,
+                safeMessage = "云端响应在合法终态前结束，EOF 不被当作成功。",
+                attempt = attempt,
+                retryability = AgentRetryability.SAFE_RETRY
+            )
+        }
 
-        is AgentCloudStreamTerminal.Failed -> AgentInferenceErrors.failure(
-            code = terminal.code,
-            category = AgentErrorCategory.MODEL,
-            safeMessage = terminal.safeMessage.take(200),
-            attempt = attempt,
-            retryability = terminal.retryability
-        )
+        is AgentCloudStreamTerminal.Failed -> {
+            Log.w("MCA-CLOUD", "stream failed: code=" + terminal.code + " msg=" + terminal.safeMessage.take(120))
+            AgentInferenceErrors.failure(
+                code = terminal.code,
+                category = AgentErrorCategory.MODEL,
+                safeMessage = terminal.safeMessage.take(200),
+                attempt = attempt,
+                retryability = terminal.retryability
+            )
+        }
 
         AgentCloudStreamTerminal.Cancelled -> AgentModelResult.Cancelled(null)
     }
@@ -535,8 +553,25 @@ internal class OpenAiResponsesBoundedTransport(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: java.io.IOException) {
-            if (call.isCanceled()) AgentCloudStreamTerminal.Cancelled
-            else AgentCloudStreamTerminal.EofBeforeTerminal("")
+            if (call.isCanceled()) {
+                AgentCloudStreamTerminal.Cancelled
+            } else {
+                // 这里原本静默返回 `EofBeforeTerminal("")`，于是"**网络 IO 异常**"被伪装成
+                // "流在终态前结束"，两者的排查方向完全不同：
+                //   - EofBeforeTerminal：怀疑服务端不守 SSE 约定；
+                //   - IOException      ：怀疑连接被中途掐断（TLS/代理/超时/网关限流）。
+                // 2026-11-13 在一个自建网关上看到的就是这一类，但日志里只显示前者。
+                android.util.Log.w(
+                    "MCA-CLOUD",
+                    "stream IOException: " + (failure.javaClass.simpleName) +
+                        " msg=" + (failure.message ?: "null").take(160)
+                )
+                AgentCloudStreamTerminal.Failed(
+                    AgentErrorCodes.MODEL_TERMINAL_UNVERIFIED,
+                    "云端事件流在读取过程中中断（" + failure.javaClass.simpleName + "）。",
+                    AgentRetryability.SAFE_RETRY
+                )
+            }
         } finally {
             // The handler is only meaningful while this attempt is on the wire; leaving it attached
             // to a completed job would keep a reference to the OkHttp call for every finished turn.

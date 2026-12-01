@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Context assembly trace dialog copy (English).
+
+   Same names as values/strings_chat_chat_context_trace_screens.xml, one entry for one entry,
+   same placeholder set (%1$s, %1$d, %2$s, %3$d, %4$d), so both files must be changed together.
+
+   Translation notes:
+   - "Context sources for this round" is the dialog title of the per turn trace panel; "round"
+     keeps the turn scoped meaning instead of "request".
+   - "World books" and "Knowledge bases" are the two source libraries. Each library has a
+     "Selected" and a "Skipped" section, and the source count is appended in parentheses.
+   - "Retrieval method" is followed by the backend value; the lexical case is replaced by the
+     translated label that still carries the backend word in parentheses.
+   - The reason line keeps the backend reason key in parentheses after the translated label,
+     because that key is the stable identifier operators search the logs for.
+   - SHA-256 digests are interpolated verbatim, never shortened or recased.
+   - "Dynamic context budget" reports the token budget, not the token count actually used.
+   - "None" is the placeholder shown for an empty source section.
+
+   The chat_context_trace_ entries at the end of this file cover the owner title and detail lines
+   produced by the pure functions contextTraceOwnerLabel, contextTraceScopeLabel and shortTraceId.
+   Those functions now return resource ids, enums and shortened ids, so every user facing word,
+   including the "Unknown" and "Unnamed" fallbacks, is translated here.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="chat_context_trace_screens_dialog_title">Context sources for this round</string>
+
+    <!-- Close button -->
+    <string name="chat_context_trace_screens_close">Close</string>
+
+    <!-- Retrieval method: %1$s is the backend value, replaced by the label below for lexical -->
+    <string name="chat_context_trace_screens_retrieval_label">Retrieval method: %1$s</string>
+    <string name="chat_context_trace_screens_retrieval_lexical">Lexical match (lexical)</string>
+
+    <!-- Dynamic context budget: %1$d is the token budget for this round -->
+    <string name="chat_context_trace_screens_budget">Dynamic context budget: %1$d tokens</string>
+
+    <!-- Sources whose details were not saved: %1$d is the count -->
+
+    <!-- Two digest lines: %1$s is a hexadecimal digest, kept verbatim -->
+    <string name="chat_context_trace_screens_role_prompt_hash">Role prompt SHA-256: %1$s</string>
+    <string name="chat_context_trace_screens_assembled_hash">Assembled context SHA-256: %1$s</string>
+
+    <!-- Four section headers: %1$d is the number of sources in that section -->
+    <string name="chat_context_trace_screens_section_selected_world_books">World books · Selected (%1$d)</string>
+    <string name="chat_context_trace_screens_section_skipped_world_books">World books · Skipped (%1$d)</string>
+    <string name="chat_context_trace_screens_section_selected_knowledge">Knowledge bases · Selected (%1$d)</string>
+    <string name="chat_context_trace_screens_section_skipped_knowledge">Knowledge bases · Skipped (%1$d)</string>
+
+    <!-- Placeholder for an empty section -->
+    <string name="chat_context_trace_screens_empty">None</string>
+
+    <!-- Reason line: %1$s is the translated reason label, %2$s the backend key, %3$d the estimated tokens -->
+    <string name="chat_context_trace_screens_source_reason">Reason: %1$s (%2$s) · about %3$d tokens</string>
+
+    <!-- Same line with a lexical score: %4$d is that score -->
+    <string name="chat_context_trace_screens_source_reason_lexical">Reason: %1$s (%2$s) · about %3$d tokens · lexical score %4$d</string>
+
+    <!-- Truncation note: %1$s is the digest of the full excerpt -->
+    <string name="chat_context_trace_screens_excerpt_truncated">Excerpt truncated · full content SHA-256: %1$s</string>
+
+    <!-- Reason key to label map: constant, keyword, budget, lexical_match, budget_or_limit -->
+    <string name="chat_context_trace_screens_reason_constant">Always-on entry</string>
+    <string name="chat_context_trace_screens_reason_keyword">Keyword match</string>
+    <string name="chat_context_trace_screens_reason_budget">Insufficient budget</string>
+    <string name="chat_context_trace_screens_reason_lexical_match">Lexical match</string>
+    <string name="chat_context_trace_screens_reason_budget_or_limit">Budget or entry limit</string>
+    <string name="chat_context_trace_screens_reason_default">Source selection</string>
+
+    <!-- ===== Owner title and detail line of one source: the pure functions only return ids ===== -->
+
+    <!-- Scope markers: upstream scope keys global / assistant / chat; the last two are fallbacks -->
+    <string name="chat_context_trace_scope_global">Global</string>
+    <string name="chat_context_trace_scope_assistant">Assistant</string>
+    <string name="chat_context_trace_scope_chat">Chat</string>
+    <string name="chat_context_trace_scope_unknown">Unknown scope</string>
+    <string name="chat_context_trace_scope_other">Other scope</string>
+
+    <!-- Title: %1$s is the source name recorded in the trace, suffixed when it left the library -->
+    <string name="chat_context_trace_owner_gone">%1$s (no longer in the current library)</string>
+
+    <!-- Title fallback: neither the trace nor the library has a name -->
+    <string name="chat_context_trace_owner_unnamed_world_book">Unnamed world book</string>
+    <string name="chat_context_trace_owner_unnamed_knowledge_base">Unnamed knowledge base</string>
+
+    <!-- Title fallback: a library was supplied, but the trace recorded no name -->
+    <string name="chat_context_trace_owner_unnamed_world_book_no_recorded_name">Unnamed world book (no name recorded)</string>
+    <string name="chat_context_trace_owner_unnamed_knowledge_base_no_recorded_name">Unnamed knowledge base (no name recorded)</string>
+
+    <!-- Detail line: %1$s is the scope marker (world book) or the document title/short id (knowledge), %2$s the entry or chunk short id -->
+    <string name="chat_context_trace_detail_world_book">World book · Scope: %1$s · Entry %2$s</string>
+    <string name="chat_context_trace_detail_knowledge">Knowledge base · Document %1$s · Chunk %2$s</string>
+
+    <!-- Fallback when a short id is missing; never hardcode this word in the pure functions -->
+    <string name="chat_context_trace_id_unknown">Unknown</string>
+
+    <plurals name="chat_context_trace_screens_omitted_p">
+        <item quantity="one">%1$d more source has no saved details</item>
+        <item quantity="other">%1$d more sources have no saved details</item>
+    </plurals>
+</resources>

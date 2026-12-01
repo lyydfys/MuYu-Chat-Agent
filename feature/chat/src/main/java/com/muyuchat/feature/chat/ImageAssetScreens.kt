@@ -9,7 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.muyuchat.core.designsystem.mcaPressScale
 import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.feature.chat.R
 
 // P9/S23：从 ImageWorkspaceScreens.kt 等值移出的图库资产簇（瓦片 + 预览浮层）。
 // 原样逐字迁移，未做行为改动；2 个跨区入口按协议提升 internal。
@@ -60,7 +62,7 @@ internal fun ImageAssetTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     var retryKey by remember(image.id) { mutableStateOf(0) }
     val loadState = rememberChatImageLoadState(
         context = context,
@@ -113,7 +115,9 @@ internal fun ImageAssetTile(
                     tint = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF9AA0A6),
                     modifier = Modifier.size(26.dp)
                 )
-                McaButton(style = McaButtonStyle.Text,onClick = { retryKey += 1 }) { Text("重试") }
+                McaButton(style = McaButtonStyle.Text,onClick = { retryKey += 1 }) {
+                    Text(stringResource(R.string.image_asset_screens_retry))
+                }
             }
         }
         if (image.favorite && !selectionMode) {
@@ -135,7 +139,7 @@ internal fun ImageAssetTile(
                     shape = CircleShape
                 ) {}
                 McaIconButton(
-                    contentDescription = "取消收藏",
+                    contentDescription = stringResource(R.string.image_asset_screens_unfavorite),
                     onClick = onToggleFavorite,
                     modifier = Modifier.fillMaxSize(),
                     interactionSource = favoriteInteraction,
@@ -167,7 +171,13 @@ internal fun ImageAssetTile(
             ) {
                 Icon(
                     if (selected) McaIcons.Check else McaIcons.Add,
-                    contentDescription = if (selected) "已选择" else "选择图片",
+                    contentDescription = stringResource(
+                        if (selected) {
+                            R.string.image_asset_screens_selected
+                        } else {
+                            R.string.image_asset_screens_select_image
+                        }
+                    ),
                     modifier = Modifier.padding(6.dp).size(McaIconSize.Xs),
                     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )

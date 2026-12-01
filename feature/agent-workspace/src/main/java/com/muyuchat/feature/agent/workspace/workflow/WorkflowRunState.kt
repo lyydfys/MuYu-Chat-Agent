@@ -17,6 +17,8 @@ data class WorkflowRunHistoryRowUi(
     val status: WorkflowRunStatus,
     val statusLabel: String,
     val triggerLabel: String,
+    /** 触发源枚举，供渲染层翻译（`triggerLabel` 是中文兜底）。 */
+    val trigger: WorkflowRunTrigger,
     val timeLabel: String,
     val detailLabel: String,
     val errorCode: String? = null

@@ -60,7 +60,17 @@ internal suspend fun MainViewModel.submitAgentTurn(
             },
             offlineForced = !binding.isCloud
         ),
-        budget = AgentBudget(),
+        // 视觉 run 申请更大的工具结果预算：截图是几十 KB 量级的图片，16 KiB 顶不住，
+        // 图片会被整段丢弃、模型只能读文字层（真机实测过）。非视觉 run 维持默认 16 KiB。
+        budget = if (binding.isCloud && cloudModelAcceptsImages()) {
+            AgentBudget(
+                toolResultToModelBytes =
+                    com.muyuchat.core.agent.contract.AgentContract
+                        .MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES
+            )
+        } else {
+            AgentBudget()
+        },
         chatSessionId = sessionId
     )
     // The history travels beside the goal, not inside it: the goal is capped at 8 KiB and the runtime
@@ -72,7 +82,11 @@ internal suspend fun MainViewModel.submitAgentTurn(
         seedFileName = seedFileName
     )
     if (created is AgentCommandResult.Rejected) {
-        return AgentTurnSubmission(failure = created.error.safeMessage)
+        // 不直接把 `safeMessage` 抛给用户：那是内部措辞（英文 + 命令 id），
+        // 真机上曾把 "command chat-agent-… was already applied with different content" 原样念给用户。
+        return AgentTurnSubmission(
+            failure = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(created.error)
+        )
     }
     created as AgentCommandResult.Accepted
 
@@ -99,7 +113,9 @@ internal suspend fun MainViewModel.submitAgentTurn(
             runId = started.runId
         )
 
-        is AgentCommandResult.Rejected -> AgentTurnSubmission(failure = started.error.safeMessage)
+        is AgentCommandResult.Rejected -> AgentTurnSubmission(
+            failure = com.muyuchat.mca.agent.projection.AgentCommandFailureText.of(started.error)
+        )
     }
 }
 
@@ -141,3 +157,13 @@ internal const val NO_AGENT_MODEL_HINT = "已加载的本地模型或已配置�
  */
 internal val AgentModelBinding.isCloud: Boolean
     get() = providerId.startsWith("cloud:")
+
+/**
+ * 当前云端模型是否接受图片。
+ *
+ * 与 `AndroidAgentScreenPort.modelAcceptsImages` 读的是**同一份**配置
+ * （`CloudApiStore.supportsVision`），保证"给预算"和"产图"两个判断不会互相矛盾 ——
+ * 那种矛盾的表现是：预算给了但没图，或者有图但预算装不下。
+ */
+internal fun MainViewModel.cloudModelAcceptsImages(): Boolean =
+    runCatching { cloudApiStore.load().supportsVision }.getOrDefault(false)

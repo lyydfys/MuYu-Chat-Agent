@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat main surface copy (English).
+
+  Same names as values/strings_chat_main.xml, one entry for one entry.
+
+  Translation notes:
+  - 助手 / 我 = "Assistant" / "Me": these are message-bubble role labels, kept short on purpose
+    because they sit inline with the timestamp.
+  - 取消检索 = "Stop searching": the action cancels an in-flight web-source retrieval, not a
+    download.
+  - 回到底部 = "Back to latest": it scrolls to the newest message, which may not be at the bottom
+    of a long conversation. "Bottom" would describe the scroll position, "latest" describes what
+    the user actually gets.
+-->
+<resources>
+
+    <!-- Conversation header -->
+    <string name="chat_not_installed">Not installed</string>
+    <string name="chat_session_read_only">This conversation is read-only. Create a character branch from the history menu.</string>
+
+    <!-- Message list -->
+    <string name="chat_role_assistant">Assistant</string>
+    <string name="chat_role_me">Me</string>
+    <string name="chat_retrieval_cancel">Stop searching</string>
+    <string name="chat_retrieval_running">Searching sources</string>
+    <string name="chat_retrieval_pick_source">Pick a source to open it in the browser</string>
+    <string name="chat_back_to_bottom">Back to latest</string>
+
+    <!-- Composer status row -->
+    <string name="chat_status_dismiss">Dismiss message</string>
+
+</resources>

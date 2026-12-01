@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import com.muyuchat.feature.settings.WebSearchIssueKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -57,7 +58,8 @@ internal suspend fun runProviderDocumentCollection(
         } catch (error: Throwable) {
             WebSearchProviderCollection(
                 warnings = listOf("${providerConfig.providerLabel}: ${error.friendlyWebSearchFailureMessage()}"),
-                providerLabels = listOf(providerConfig.providerLabel)
+                providerLabels = listOf(providerConfig.providerLabel),
+                issueKinds = error.toWebSearchIssueKinds()
             )
         }
         val fallbackWarning = if (index > 0) {
@@ -70,12 +72,16 @@ internal suspend fun runProviderDocumentCollection(
                 .distinctBy { it.url.normalizedUrlKey() },
             warnings = (merged.warnings + fallbackWarning + collection.warnings).distinct(),
             searchedQueries = (merged.searchedQueries + collection.searchedQueries).distinct(),
-            providerLabels = (merged.providerLabels + collection.providerLabels + providerConfig.providerLabel).distinct()
+            providerLabels = (merged.providerLabels + collection.providerLabels + providerConfig.providerLabel).distinct(),
+            issueKinds = merged.issueKinds + collection.issueKinds
         )
         if (stopAfterFirstWithDocuments && merged.documents.isNotEmpty()) return merged
     }
     if (merged.documents.isEmpty() && merged.warnings.isNotEmpty() && !hasDirectDocuments) {
-        error("搜索服务全部失败：${merged.warnings.joinToString("；").limitForPrompt(280)}")
+        throw WebSearchProviderFailureException(
+            "搜索服务全部失败：${merged.warnings.joinToString("；").limitForPrompt(280)}",
+            merged.issueKinds
+        )
     }
     return merged
 }
@@ -98,11 +104,15 @@ internal suspend fun collectSingleProviderDocuments(
     val results = initialResults + fallbackResults
     val documents = results.flatMap { it.documents }
     val failures = results.mapNotNull { it.failure }
+    val failureIssueKinds = results.flatMap { it.issueKinds }.toSet()
     val emptyQueries = results
         .filter { it.documents.isEmpty() && it.failure == null }
         .map { it.query }
     if (documents.isEmpty() && failures.isNotEmpty() && !hasDirectDocuments) {
-        error("搜索服务全部失败：${failures.joinToString("；").limitForPrompt(280)}")
+        throw WebSearchProviderFailureException(
+            "搜索服务全部失败：${failures.joinToString("；").limitForPrompt(280)}",
+            failureIssueKinds
+        )
     }
     val warnings = buildList {
         addAll(failures.take(5))
@@ -121,6 +131,11 @@ internal suspend fun collectSingleProviderDocuments(
             listOf(config.providerLabel)
         } else {
             emptyList()
+        },
+        issueKinds = if (documents.isEmpty()) {
+            failureIssueKinds + WebSearchIssueKind.EMPTY_RESULTS
+        } else {
+            failureIssueKinds
         }
     )
 }
@@ -141,7 +156,8 @@ internal suspend fun runProviderQueries(
                         onFailure = { error ->
                             WebSearchQueryAttempt(
                                 query = plannedQuery,
-                                failure = "${plannedQuery.take(36)}：${error.friendlyWebSearchFailureMessage()}"
+                                failure = "${plannedQuery.take(36)}：${error.friendlyWebSearchFailureMessage()}",
+                                issueKinds = error.toWebSearchIssueKinds()
                             )
                         }
                     )

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ComfyUI import dialog (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by VideoImportDialog.kt: the per-state dialog title, the file row,
+  the previewing / preview / rejected / saving / saved bodies, the confirm and dismiss actions with
+  their spoken names, and the diagnostic list (severity labels, node/path anchors, the summary
+  counts and the empty-diagnostics line).
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime value (file name, error code, revision id, node id, path, diagnostic
+  message) can never be half-translated.
+
+  Which label is used is decided by the contract enums and fields (VideoImportSeverity, the
+  presence of nodeId/path, the diagnostic count); the localized message of the port itself is
+  rendered verbatim and never parsed back into a branch decision.
+-->
+<resources>
+
+    <!-- Dialog title per import state. The rejected state picks a code-specific title. -->
+    <string name="video_import_dialog_title_previewing">正在读取 ComfyUI 工作流</string>
+    <string name="video_import_dialog_title_preview">ComfyUI 导入预览</string>
+    <string name="video_import_dialog_title_rejected">导入被拒绝</string>
+    <string name="video_import_dialog_title_failed">导入失败</string>
+    <string name="video_import_dialog_title_saved">导入已保存</string>
+
+    <!-- File row: the file name is a runtime value. -->
+    <string name="video_import_dialog_file_name">文件：%1$s</string>
+
+    <!-- Dismiss action: visible label and the spoken name of the clickable container. -->
+    <string name="video_import_dialog_cancel">取消</string>
+    <string name="video_import_dialog_cancel_a11y">取消导入</string>
+
+    <!-- Confirm action: the button label, the spoken name, and the saving title reuse. -->
+    <string name="video_import_dialog_save_action">保存导入修订</string>
+    <string name="video_import_dialog_save">保存修订</string>
+
+    <!-- Saving state: visible line, its spoken name and the spoken state description. -->
+    <string name="video_import_dialog_saving">正在保存修订…</string>
+    <string name="video_import_dialog_saving_a11y">正在保存修订</string>
+
+    <!-- Saving a non-runnable document is allowed but explicitly not executable. -->
+    <string name="video_import_dialog_saved_not_runnable_note">该修订不可运行，保存后不会执行。</string>
+
+    <!-- Close action: visible label and the spoken name of the clickable container. -->
+    <string name="video_import_dialog_close">关闭</string>
+    <string name="video_import_dialog_close_a11y">关闭导入预览</string>
+
+    <!-- Previewing state body. -->
+    <string name="video_import_dialog_previewing_body">正在解析 API 格式并校验可执行性…</string>
+
+    <!-- Preview state: runnable status, its spoken name and the honest explanation. -->
+    <string name="video_import_dialog_runnable">可运行</string>
+    <string name="video_import_dialog_not_runnable">不可运行，可保存，但不会执行</string>
+    <string name="video_import_dialog_runnable_a11y">此工作流可运行</string>
+    <string name="video_import_dialog_not_runnable_a11y">此工作流不可运行，可保存但不会执行</string>
+    <string name="video_import_dialog_runnable_detail">端口判定可运行：可执行节点已映射到固定基线。保存后可提交，实际执行仍取决于本机模型与资源。</string>
+    <string name="video_import_dialog_not_runnable_detail">端口判定不可运行。保存后仅作为修订记录，提交时仍会被拒绝。</string>
+
+    <!-- Rejected state: the port's rejection code is a runtime value; detail text stays verbatim. -->
+    <string name="video_import_dialog_error_code">错误码：%1$s</string>
+    <string name="video_import_dialog_read_failed">文件读取/解析失败</string>
+
+    <!-- Saved state: the revision id is a runtime value; the id is also the spoken name. -->
+    <string name="video_import_dialog_saved_revision">已保存为修订 %1$s</string>
+    <string name="video_import_dialog_saved_detail">工作流已载入编辑器；在提交生成之前不会执行任何节点。</string>
+    <string name="video_import_dialog_saved_not_runnable_detail">此修订不可运行，仅作为记录保存；提交时会被拒绝。</string>
+
+    <!-- Empty diagnostics line. -->
+    <string name="video_import_dialog_no_diagnostics">没有需要处理的诊断。</string>
+
+    <!-- Severity label of one diagnostic line; chosen from the VideoImportSeverity enum. -->
+    <string name="video_import_dialog_severity_error">错误</string>
+    <string name="video_import_dialog_severity_warning">警告</string>
+    <string name="video_import_dialog_severity_info">提示</string>
+
+    <!-- Node/path anchors: the values are the contract fields, never the localized message.
+         The double quotes around the separator only preserve its edge spaces; aapt strips them
+         and the rendered text is a plain " · ". -->
+    <string name="video_import_dialog_anchor_node">节点 %1$s</string>
+    <string name="video_import_dialog_anchor_path">路径 %1$s</string>
+    <string name="video_import_dialog_anchor_separator">" · "</string>
+    <string name="video_import_dialog_line_bare">[%1$s] %2$s</string>
+    <string name="video_import_dialog_line_anchored">[%1$s] %2$s：%3$s</string>
+
+    <!-- Summary line: total plus one part per severity that is actually present. -->
+    <string name="video_import_dialog_summary_none">无诊断</string>
+    <string name="video_import_dialog_summary_total">%1$d 条诊断：%2$s</string>
+    <string name="video_import_dialog_summary_separator">、</string>
+    <string name="video_import_dialog_summary_error_one">%1$d 个错误</string>
+    <string name="video_import_dialog_summary_error_many">%1$d 个错误</string>
+    <string name="video_import_dialog_summary_warning_one">%1$d 个警告</string>
+    <string name="video_import_dialog_summary_warning_many">%1$d 个警告</string>
+    <string name="video_import_dialog_summary_info_one">%1$d 个提示</string>
+    <string name="video_import_dialog_summary_info_many">%1$d 个提示</string>
+
+</resources>

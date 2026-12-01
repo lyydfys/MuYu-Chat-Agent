@@ -35,6 +35,8 @@ internal fun ChatAssistantRoleSubpage(
             worldBooks = state.worldBooks,
             knowledgeBases = state.knowledgeBases,
             statusMessage = state.statusMessage,
+            contextLibraryStatus = state.contextLibraryStatus,
+            importStatus = state.assistantImportStatus,
             selectedAssistantId = state.selectedAssistantId,
             hasActiveConversation = state.activeConversationId != null,
             selectedModelName = state.selectedModelName,
@@ -118,39 +120,6 @@ internal fun ChatFileLibrarySubpage(
 }
 
 @Composable
-internal fun ChatBackgroundSettingsSubpage(
-    visible: Boolean,
-    onDismiss: () -> Unit,
-    chatBackground: ChatBackgroundState,
-    globalChatBackground: ChatBackgroundState,
-    assistantChatBackground: ChatBackgroundState?,
-    sessionChatBackground: ChatBackgroundState?,
-    hasActiveChatSession: Boolean,
-    chatBackgroundImporting: Boolean,
-    onChooseImage: (ChatBackgroundScope) -> Unit,
-    onChatBackgroundChange: (ChatBackgroundScope, ChatBackgroundState?) -> Unit
-) {
-    SmoothRightToLeftPage(
-        visible = visible,
-        onDismiss = onDismiss
-    ) { pageModifier, closePage ->
-        ChatBackgroundSettingsPage(
-            modifier = pageModifier,
-            effectiveState = chatBackground,
-            globalState = globalChatBackground,
-            assistantState = assistantChatBackground,
-            sessionState = sessionChatBackground,
-            hasActiveSession = hasActiveChatSession,
-            importing = chatBackgroundImporting,
-            onDismiss = closePage,
-            onChooseImage = onChooseImage,
-            onChange = onChatBackgroundChange,
-            onReset = { scope -> onChatBackgroundChange(scope, null) }
-        )
-    }
-}
-
-@Composable
 internal fun ChatPredictiveAppMenuSubpage(
     visible: Boolean,
     onDismiss: () -> Unit,
@@ -162,9 +131,10 @@ internal fun ChatPredictiveAppMenuSubpage(
     onOpenApi: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenImages: () -> Unit,
-    onOpenBackgroundSettings: () -> Unit,
     onOpenAssistants: () -> Unit,
     onOpenAgentSettings: () -> Unit,
+    /** 应用菜单里的「最近任务」：任务历史不是侧栏入口，是菜单里的一个动作。 */
+    onOpenAgentTasks: () -> Unit,
     onClearHistory: () -> Unit,
     onRequestContextCompression: () -> Unit,
     onUndoContextSummary: () -> Unit,
@@ -183,6 +153,7 @@ internal fun ChatPredictiveAppMenuSubpage(
             onOpenModels = onOpenModels,
             onOpenPresets = onOpenPresets,
             onOpenAgentSettings = onOpenAgentSettings,
+            onOpenAgentTasks = onOpenAgentTasks,
             onOpenAgent = onOpenAgent,
             onOpenApi = onOpenApi,
             onOpenSettings = onOpenSettings,
@@ -195,7 +166,6 @@ internal fun ChatPredictiveAppMenuSubpage(
                 closeMenu()
                 onOpenImages()
             },
-            onOpenBackgroundSettings = onOpenBackgroundSettings,
             onOpenAssistants = {
                 closeMenu()
                 onOpenAssistants()

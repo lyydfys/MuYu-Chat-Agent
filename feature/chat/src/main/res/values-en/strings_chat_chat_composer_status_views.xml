@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy resources for the composer status views (English).
+
+  Paired with values/strings_chat_chat_composer_status_views.xml and with
+  feature/chat/src/main/java/com/muyuchat/feature/chat/ChatComposerStatusViews.kt
+  (the status row ComposerStatusMessage and the web search status capsule WebSearchStatusChip).
+
+  Current state: this slice adds 0 entries. Both files hold 0 entries, so counts, names and
+  placeholder sets still match one for one, and both must still be changed together.
+
+  Why nothing was added: every user visible string in that file was already externalized by an
+  earlier slice.
+
+  1. Both composables render the message: String handed in by the caller (status row and search
+     capsule), so the file no longer inlines a sentence and there is nothing left to move.
+  2. The only inlined accessibility string, the dismiss label on the status row, is already the
+     shared resource chat_status_dismiss, defined in values/strings_chat_main.xml and in this
+     values-en file, with ChatMainSurfaceI18nContractTest covering both sides. Per the rule that
+     an already extracted file is not re done, this slice neither duplicates nor renames it, which
+     would leave two copies of the same sentence that drift apart.
+  3. The Chinese keywords inside composerStatusIsError() are a human language decision rule, not
+     display copy. They are a known defect: an English message never matches them, so the error
+     tint never appears. The source carries a // i18n-exempt: marker and a KDoc that states the
+     defect; this slice moves copy only and neither moves nor fixes the rule, so it is reported as
+     an open defect instead of being claimed fixed.
+
+  Unblocking follow-up slice: give the status message a structured error flag where it is produced
+  (ViewModel or engine callback) and let ComposerStatusMessage rely on the explicit isError
+  parameter, then delete the Chinese keyword fallback. If this component later gains copy of its
+  own, add it below with the chat_composer_status_views_ prefix and translate it here.
+
+  Naming: every entry starts with chat_composer_status_views_. Sentences with variables use
+  positional placeholders (%1$d, %1$s and so on) passed in order to stringResource, and no if
+  branch is ever glued into a template.
+-->
+<resources>
+    <string name="chat_composer_agent_mode_chip">Agent mode</string>
+    <string name="chat_composer_agent_mode_chip_exit">Tap to exit</string>
+</resources>

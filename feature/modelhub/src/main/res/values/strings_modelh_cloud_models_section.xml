@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  CloudModelsSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖两块：模型中心的云端推理引擎 / 图像生成引擎分组卡片，以及云端模型编辑页
+  （CloudModelEditorPage）与云端模型行（CloudModelRow）与删除确认弹窗。
+  英文集在 values-en/strings_modelh_cloud_models_section.xml，名字一一对应，
+  两边必须同时增删。
+
+  文案全部来自资源；原先三处用中文当信号的地方已改为稳定信号：
+  - onFetchModels / onFetchImageModels 的默认 lambda 只抛稳定错误码
+    cloud-model-fetch-not-wired，由 composable 层映射成本地化文案；
+  - cloudModelDeleteActionLabel 只返回目标名，动作文案与未命名兜底在 composable 层用
+    stringResource 渲染；
+  - 云端编辑页状态卡消费生产端随文案一起发布的结构化状态 CloudEditorStatus，
+    不再按中文子串判断来源与 error 语义。
+
+  「Base URL」「API Key」两种语言写法相同，按仓库约定不做资源化；「 · 」是排版分隔符，
+  由代码拼接，不进资源。
+-->
+<resources>
+
+    <!-- CloudModelsSection：云端推理引擎分组卡片 -->
+    <string name="cloud_models_section_chat_engine_title">云端推理引擎</string>
+    <string name="cloud_models_section_chat_engine_subtitle">已接入 %1$d 个云端推理引擎</string>
+    <string name="cloud_models_section_chat_engine_empty_title">还没有云端推理引擎</string>
+    <string name="cloud_models_section_chat_engine_empty_body">点击下方按钮选择 OpenAI 或 Anthropic 协议，再填写自定义 Base URL、模型名和 API Key。</string>
+    <string name="cloud_models_section_chat_engine_load">加载</string>
+    <string name="cloud_models_section_chat_engine_add">+ 接入更多推理引擎</string>
+
+    <!-- CloudModelsSection：图像生成引擎分组卡片 -->
+    <string name="cloud_models_section_image_engine_title">图像生成引擎</string>
+    <string name="cloud_models_section_image_engine_subtitle">图片页会使用选中的图像生成引擎</string>
+    <string name="cloud_models_section_image_engine_empty_title">还没有图像生成引擎</string>
+    <string name="cloud_models_section_image_engine_empty_body">图像生成引擎和云端推理引擎分开保存，支持 OpenAI Images、DashScope Image 和后续自定义路径。</string>
+    <string name="cloud_models_section_image_engine_set_current">设为当前</string>
+    <string name="cloud_models_section_image_engine_add">+ 接入更多图像生成引擎</string>
+
+    <!-- CloudModelEditorPage：标题与副标题 -->
+    <string name="cloud_models_section_editor_title_image">接入图像生成引擎</string>
+    <string name="cloud_models_section_editor_title_chat">接入云端推理引擎</string>
+    <string name="cloud_models_section_editor_subtitle_image">图像生成引擎独立保存，用于图片页。</string>
+    <string name="cloud_models_section_editor_subtitle_chat">云端推理引擎用于普通聊天页。</string>
+    <string name="cloud_models_section_request_failed">请求失败</string>
+    <string name="cloud_models_section_back_to_cloud_models">返回云端模型</string>
+
+    <!-- CloudModelEditorPage：基本信息卡片 -->
+    <string name="cloud_models_section_basic_info_title">基本信息</string>
+    <string name="cloud_models_section_basic_info_image_hint">填写图像模型名和可选显示名。</string>
+    <string name="cloud_models_section_basic_info_chat_hint">填写聊天模型名和可选显示名。</string>
+    <string name="cloud_models_section_enable_cloud_model">启用云端模型</string>
+    <string name="cloud_models_section_display_name_label">显示名称</string>
+    <string name="cloud_models_section_display_name_placeholder">可选，不填则使用模型名</string>
+    <string name="cloud_models_section_image_model_label">图像模型名</string>
+    <string name="cloud_models_section_chat_model_label">推理模型名</string>
+
+    <!-- CloudModelEditorPage：拉取模型列表 -->
+    <string name="cloud_models_section_fetching">获取中</string>
+    <string name="cloud_models_section_fetch_models">获取模型列表</string>
+    <string name="cloud_models_section_fetch_models_hint">用当前 Base URL 和 API Key 拉取可用模型。</string>
+    <string name="cloud_models_section_fetch_models_failed">获取模型列表失败：%1$s</string>
+    <string name="cloud_models_section_fetch_image_models">获取图像模型列表</string>
+    <string name="cloud_models_section_fetch_image_models_hint">用当前 Base URL 和 API Key 拉取可用图像模型。</string>
+    <string name="cloud_models_section_fetch_image_models_failed">获取图像模型列表失败：%1$s</string>
+    <string name="cloud_models_section_fetch_models_not_wired">模型列表获取未接入</string>
+
+    <!-- CloudModelEditorPage：能力开关 -->
+    <string name="cloud_models_section_supports_tools">支持工具调用</string>
+    <string name="cloud_models_section_supports_tools_hint">仅在此模型和服务端实际支持 Responses 工具调用时开启。开启后角色可请求生图；每次调用前仍会向你确认。</string>
+    <string name="cloud_models_section_reasoning_model">推理模型</string>
+    <string name="cloud_models_section_reasoning_model_hint">仅对支持 reasoning 的模型开启。开启后请求推理摘要，并停用温度与 Top P 参数。</string>
+    <string name="cloud_models_section_streaming">流式输出</string>
+    <string name="cloud_models_section_streaming_hint">关闭后每次请求只返回一整段结果，用于 SSE 流不会正常结束的网关；普通网关请保持开启。</string>
+    <string name="cloud_models_section_supports_vision">支持图片输入</string>
+    <string name="cloud_models_section_supports_vision_hint">仅在当前云端模型确实支持多模态识图时开启。</string>
+
+    <!-- CloudModelEditorPage：协议选择 -->
+    <string name="cloud_models_section_protocol_title">协议</string>
+    <string name="cloud_models_section_protocol_hint_image">选择图像生成接口协议。</string>
+    <string name="cloud_models_section_protocol_hint_chat">选择聊天推理接口协议。</string>
+
+    <!-- CloudModelEditorPage：接口信息卡片 -->
+    <string name="cloud_models_section_endpoint_title">接口信息</string>
+    <string name="cloud_models_section_endpoint_hint">Base URL、API Key 和路径信息会保存在本机。</string>
+    <string name="cloud_models_section_image_path_label">图像路径</string>
+    <string name="cloud_models_section_image_path_hint">可以留空，MCA 会按当前协议补齐默认路径。</string>
+    <string name="cloud_models_section_image_size_label">图片尺寸</string>
+    <string name="cloud_models_section_image_size_hint">可以留空，默认使用 1024x1024。</string>
+    <string name="cloud_models_section_api_key_placeholder">不需要密钥的本地转发服务可以留空</string>
+
+    <!-- CloudModelEditorPage：状态反馈与底部操作栏 -->
+    <string name="cloud_models_section_status_title">状态反馈</string>
+    <string name="cloud_models_section_status_hint_image">保存后可在图片页用短提示词验证真实生图。图像生成会产生实际请求和费用，当前不做静默测试。</string>
+    <string name="cloud_models_section_status_hint_chat">保存前建议先测试连接。测试结果会显示在这里，不再被弹窗遮挡。</string>
+    <string name="cloud_models_section_cancel">取消</string>
+    <string name="cloud_models_section_save_image">保存并设为当前</string>
+    <string name="cloud_models_section_test">测试</string>
+    <string name="cloud_models_section_save_chat">保存并加载</string>
+
+    <!-- CloudModelEditorPage：拉取结果选择弹窗 -->
+    <string name="cloud_models_section_pick_image_model">选择图像模型</string>
+    <string name="cloud_models_section_pick_chat_model">选择推理模型</string>
+
+    <!-- CloudModelRow：模型行与删除确认 -->
+    <string name="cloud_models_section_edit">编辑</string>
+    <string name="cloud_models_section_current">当前</string>
+    <string name="cloud_models_section_model_label">模型：%1$s</string>
+    <string name="cloud_models_section_meta_protocol">协议：%1$s</string>
+    <string name="cloud_models_section_meta_size">尺寸：%1$s</string>
+    <string name="cloud_models_section_meta_vision">图片输入</string>
+    <string name="cloud_models_section_meta_tools">工具调用</string>
+    <string name="cloud_models_section_delete_dialog_title">删除云端模型</string>
+    <string name="cloud_models_section_delete_dialog_body">确定删除「%1$s」吗？这只会移除 MCA 中保存的接入配置，不会影响云端服务商账号。</string>
+    <string name="cloud_models_section_delete">删除</string>
+    <string name="cloud_models_section_delete_action">删除云端模型：%1$s</string>
+    <string name="cloud_models_section_unnamed_model">未命名模型</string>
+
+</resources>

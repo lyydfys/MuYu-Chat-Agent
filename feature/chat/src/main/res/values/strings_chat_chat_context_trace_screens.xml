@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    上下文装配追踪弹窗的文案（简体中文，默认资源集）。
+
+    覆盖 ChatContextTraceScreens.kt 的两个出口：
+
+    1. ContextAssemblyTraceDialog：弹窗标题、关闭按钮、检索方式、动态上下文预算、
+       未保存详情的来源数、两条 SHA-256 摘要，以及四个分区标题的来源条数。
+    2. contextTraceSection：空分区占位、单条来源的原因行、节选截断提示，
+       以及原因判定键到中文标签的映射（映射表本体在 contextTraceReasonLabelRes）。
+
+    英文集在 values-en/strings_chat_chat_context_trace_screens.xml，名字一一对应，
+    条数相同，占位符集合一致，两边必须同时增删。
+
+    占位符约定：一律用位置占位符（%1$s、%1$d、%2$s、%3$d、%4$d），
+    由 stringResource(id, arg...) 按序传入，不把 if 分支或数值拼进句子模板。
+
+    文件后半段的 chat_context_trace_ 条目覆盖 contextTraceOwnerLabel、
+    contextTraceScopeLabel、shortTraceId 三个纯函数的产出：这三个函数只返回资源 id、枚举和短 id，
+    中文只存在于本文件与 values-en 的同名条目，渲染时才由 stringResource 解析；
+    「未知」「未命名」这类兜底同样是资源条目，不允许写回纯函数。
+-->
+<resources>
+
+    <!-- 弹窗标题 -->
+    <string name="chat_context_trace_screens_dialog_title">本轮上下文来源</string>
+
+    <!-- 关闭按钮 -->
+    <string name="chat_context_trace_screens_close">关闭</string>
+
+    <!-- 检索方式：%1$s 是后端给出的检索方式标识，lexical 时换成下面那条中文标签 -->
+    <string name="chat_context_trace_screens_retrieval_label">检索方式：%1$s</string>
+    <string name="chat_context_trace_screens_retrieval_lexical">词法匹配 (lexical)</string>
+
+    <!-- 动态上下文预算：%1$d 是本轮的 token 预算 -->
+    <string name="chat_context_trace_screens_budget">动态上下文预算：%1$d tokens</string>
+
+    <!-- 未保存详情的来源数：%1$d 是条数 -->
+
+    <!-- 两条摘要哈希：%1$s 是十六进制摘要，保持原样，不截断也不改大小写 -->
+    <string name="chat_context_trace_screens_role_prompt_hash">角色提示词 SHA-256：%1$s</string>
+    <string name="chat_context_trace_screens_assembled_hash">组装上下文 SHA-256：%1$s</string>
+
+    <!-- 四个分区标题：%1$d 是该分区里的来源条数 -->
+    <string name="chat_context_trace_screens_section_selected_world_books">世界书 · 已选 (%1$d)</string>
+    <string name="chat_context_trace_screens_section_skipped_world_books">世界书 · 已跳过 (%1$d)</string>
+    <string name="chat_context_trace_screens_section_selected_knowledge">知识库 · 已选 (%1$d)</string>
+    <string name="chat_context_trace_screens_section_skipped_knowledge">知识库 · 已跳过 (%1$d)</string>
+
+    <!-- 分区为空时的占位 -->
+    <string name="chat_context_trace_screens_empty">无</string>
+
+    <!-- 单条来源的原因行：%1$s 是原因中文标签，%2$s 是后端原因键，%3$d 是估算 token 数 -->
+    <string name="chat_context_trace_screens_source_reason">原因：%1$s (%2$s) · 估算 %3$d tokens</string>
+
+    <!-- 同上，但带词法分数：%4$d 是词法匹配分 -->
+    <string name="chat_context_trace_screens_source_reason_lexical">原因：%1$s (%2$s) · 估算 %3$d tokens · 词法分数 %4$d</string>
+
+    <!-- 节选截断提示：%1$s 是完整内容的 SHA-256 -->
+    <string name="chat_context_trace_screens_excerpt_truncated">节选已截断 · 完整内容 SHA-256：%1$s</string>
+
+    <!-- 原因判定键到中文标签的映射：constant、keyword、budget、lexical_match、budget_or_limit -->
+    <string name="chat_context_trace_screens_reason_constant">常驻条目</string>
+    <string name="chat_context_trace_screens_reason_keyword">关键词命中</string>
+    <string name="chat_context_trace_screens_reason_budget">预算不足</string>
+    <string name="chat_context_trace_screens_reason_lexical_match">词法匹配</string>
+    <string name="chat_context_trace_screens_reason_budget_or_limit">预算或条数限制</string>
+    <string name="chat_context_trace_screens_reason_default">来源判定</string>
+
+    <!-- ===== 单条来源的标题与详情行：纯函数只给资源 id 与短 id，渲染时才取字 ===== -->
+
+    <!-- 范围标记：上游 scope 键 global / assistant / chat；后两条是兜底 -->
+    <string name="chat_context_trace_scope_global">全局</string>
+    <string name="chat_context_trace_scope_assistant">角色</string>
+    <string name="chat_context_trace_scope_chat">对话</string>
+    <string name="chat_context_trace_scope_unknown">未知范围</string>
+    <string name="chat_context_trace_scope_other">其他范围</string>
+
+    <!-- 标题：%1$s 是溯源记录里的来源名（世界书名 / 知识库名），已不在当前资料库时加后缀 -->
+    <string name="chat_context_trace_owner_gone">%1$s（已不在当前资料库）</string>
+
+    <!-- 标题兜底：记录和资料库都没有名字 -->
+    <string name="chat_context_trace_owner_unnamed_world_book">未命名世界书</string>
+    <string name="chat_context_trace_owner_unnamed_knowledge_base">未命名知识库</string>
+
+    <!-- 标题兜底：本次带了资料库，但溯源记录里没写名字 -->
+    <string name="chat_context_trace_owner_unnamed_world_book_no_recorded_name">未命名世界书（记录中无名称）</string>
+    <string name="chat_context_trace_owner_unnamed_knowledge_base_no_recorded_name">未命名知识库（记录中无名称）</string>
+
+    <!-- 详情行：%1$s 是范围标记（世界书）或文档标题/文档短 id（知识库），%2$s 是条目或知识块的短 id -->
+    <string name="chat_context_trace_detail_world_book">世界书 · 范围：%1$s · 条目 %2$s</string>
+    <string name="chat_context_trace_detail_knowledge">知识库 · 文档 %1$s · 知识块 %2$s</string>
+
+    <!-- 短 id 缺失时的兜底；不允许在纯函数里写死这个词 -->
+    <string name="chat_context_trace_id_unknown">未知</string>
+
+    <plurals name="chat_context_trace_screens_omitted_p">
+        <item quantity="other">%1$d 个来源没有保存明细</item>
+    </plurals>
+</resources>

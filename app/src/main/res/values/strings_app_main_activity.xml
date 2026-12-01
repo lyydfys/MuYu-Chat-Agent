@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  中文默认文案：应用外壳 MainActivity.kt。
+
+  只覆盖这个文件自己的文案：DSH 画中画入口的失败说明、Agent 决策历史每行的标题与明细、
+  模型页本地图片的就绪提示。聊天、设置、工作区等页面的文案由各自模块的资源文件负责。
+
+  带变量的句子使用位置占位符：
+  · main_activity_pip_launch_failed：%1$s 是异常类名；
+  · main_activity_agent_decision_detail：%1$s 是模型名，%2$s 是风险等级。
+  画中画三条由 MainActivity 的画中画端口读取：那里不是组合作用域，用 Activity 自己的
+  getString 而不是 stringResource。
+  英文见 values-en/strings_app_main_activity.xml，名字与占位符一一对应。
+-->
+<resources>
+
+    <!-- 画中画入口的三种失败说明：系统不支持、系统拒绝、调用抛异常。 -->
+    <string name="main_activity_pip_unsupported">当前系统不支持画中画</string>
+    <string name="main_activity_pip_refused">系统拒绝了画中画请求</string>
+    <string name="main_activity_pip_launch_failed">画中画启动失败：%1$s</string>
+
+    <!-- Agent 决策历史每行的标题，以及「模型 · 风险等级」明细。 -->
+    <string name="main_activity_agent_decision_applied">已应用参数</string>
+    <string name="main_activity_agent_decision_auto">自动建议</string>
+    <string name="main_activity_agent_decision_no_model">无推荐模型</string>
+    <string name="main_activity_agent_decision_detail">%1$s · 风险 %2$s</string>
+
+    <!-- 模型页本地图片：配置仍在后台读取时的说明，以及未就绪条目的状态标签。 -->
+    <string name="main_activity_local_image_readiness_reading">正在后台读取模型配置…</string>
+    <string name="main_activity_local_image_readiness_checking">正在检查</string>
+
+</resources>

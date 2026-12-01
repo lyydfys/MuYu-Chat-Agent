@@ -50,7 +50,18 @@ class AgentChatCompletionsWireTest {
         val body = JSONObject(buffer.readUtf8())
         assertTrue(body.getBoolean("stream"))
         assertTrue(body.getJSONObject("stream_options").getBoolean("include_usage"))
-        assertEquals("json_object", body.getJSONObject("response_format").getString("type"))
+        // `response_format` 不再发送。它只是**加固**，不是 PROMPTED_V1 的前提：
+        // 信封的约束由系统提示词（"EXACTLY ONE complete JSON object"）与 `PromptedV1Decoder`
+        // 的严格校验共同保证；本地 prompted 路径本来也不设置它。
+        //
+        // 2026-11-13 实测：一个自建 OpenAI 兼容网关对该字段直接返回 **HTTP 400**，
+        // 于是每个 attempt 都 `terminal=FAILED`——看起来像"模型不会写信封"，实际是请求被拒。
+        // 同一网关上 `stream` / `stream_options` / `tools` / `system+user` 全部正常，
+        // **只有这一个字段导致 400**。
+        assertFalse(
+            "response_format must not be sent: many OpenAI-compatible gateways reject it with 400",
+            body.has("response_format")
+        )
         assertEquals("model-x", body.getString("model"))
         assertFalse("this wire must never declare provider tools", body.has("tools"))
         assertEquals("system", body.getJSONArray("messages").getJSONObject(0).getString("role"))

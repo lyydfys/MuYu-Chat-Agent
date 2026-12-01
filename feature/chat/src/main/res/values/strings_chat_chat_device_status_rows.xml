@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   设备状态面板每一行（CPU / GPU / NPU / 内存 / 温度）的文案，简体中文默认资源集。
+
+   这些句子由 ChatUiState.deviceStatusItems()（ChatDeviceStatusRows.kt）按「资源 id + 参数」选择，
+   再由 ChatDeviceStatusScreens.kt 在 Compose 边界用 stringResource 解析，所以纯投影里不再出现
+   任何一种语言的成品句子。温度分档的档位来自 TemperatureBand 枚举（chatTemperatureBand），
+   标签就是下面的 chat_device_status_temperature_band_* 三条。
+
+   英文集在 values-en/strings_chat_chat_device_status_rows.xml，名字一一对应、条数相同、
+   占位符集合一致，两边必须同时增删。
+
+   占位符约定：位置占位符（%1$s、%2$s），由 stringResource(id, arg...) 按序传入。参数既可以是
+   读数、后端 id 这类不需要翻译的数据，也可以是另一条资源（例如温度分档标签），由界面先递归
+   解析再填进来。
+-->
+<resources>
+
+    <!-- 加速器行的读数（右侧那列） -->
+    <string name="chat_device_status_value_online">在线</string>
+    <string name="chat_device_status_value_running">运行中</string>
+    <string name="chat_device_status_value_selected">已选择</string>
+    <string name="chat_device_status_value_available">可用</string>
+    <string name="chat_device_status_value_unavailable">不可用</string>
+    <string name="chat_device_status_value_pending">待检测</string>
+    <string name="chat_device_status_value_idle">未使用</string>
+
+    <!-- 证据行第一段之后的能力探测结论 -->
+    <string name="chat_device_status_support_available">支持：可用</string>
+    <string name="chat_device_status_support_unavailable">支持：不可用</string>
+    <string name="chat_device_status_support_unknown">支持：未探测</string>
+
+    <!-- 已选后端：云端、具体后端名（%1$s 是后端 id）、未指定 -->
+    <string name="chat_device_status_selected_cloud">已选：云端</string>
+    <string name="chat_device_status_selected_backend">已选：%1$s</string>
+    <string name="chat_device_status_selected_unspecified">已选：未指定</string>
+
+    <!-- 实际执行：未使用本机、原生证据（%1$s 是后端 id）、未确认执行、未确认 -->
+    <string name="chat_device_status_actual_cloud">实际：未使用本机</string>
+    <string name="chat_device_status_actual_native_proof">实际：%1$s（原生证据）</string>
+    <string name="chat_device_status_actual_unconfirmed_execution">实际：%1$s（未确认执行）</string>
+    <string name="chat_device_status_actual_unconfirmed">实际：未确认</string>
+    <string name="chat_device_status_actual_cpu_native_proof">实际：本机 CPU 执行（原生证据）</string>
+
+    <!-- GPU 原生验证的补充证据：%1$s 是实际卸载层数 -->
+    <string name="chat_device_status_gpu_layers_verified">%1$s 层已验证</string>
+    <string name="chat_device_status_gpu_execution_verified">已完成原生执行验证</string>
+
+    <!-- 行标题 -->
+    <string name="chat_device_status_label_memory">内存</string>
+    <string name="chat_device_status_label_temperature">温度</string>
+
+    <!-- 内存行证据：%1$s 是可用内存读数，例如「5.0 GB」 -->
+    <string name="chat_device_status_memory_available">可用 %1$s</string>
+    <string name="chat_device_status_memory_not_reported">系统内存数据尚未返回</string>
+
+    <!-- 温度行证据：%1$s 是传感器名，%2$s 是分档标签（见下面三条） -->
+    <string name="chat_device_status_temperature_detail">传感器：%1$s · %2$s</string>
+    <string name="chat_device_status_temperature_no_sensor">未检测到可读的系统温度传感器</string>
+
+    <!-- 温度分档标签，与 TemperatureBand 的 NORMAL / WARM / HOT 一一对应 -->
+    <string name="chat_device_status_temperature_band_normal">正常</string>
+    <string name="chat_device_status_temperature_band_warm">偏热</string>
+    <string name="chat_device_status_temperature_band_hot">偏热，可能接近降频</string>
+
+</resources>

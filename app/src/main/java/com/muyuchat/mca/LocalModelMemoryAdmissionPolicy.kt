@@ -31,9 +31,33 @@ internal data class LocalModelMemoryAdmission(
  * native/runtime pressure guards remain authoritative after admission.
  */
 internal object LocalModelMemoryAdmissionPolicy {
+    /**
+     * QAIRT allocates the whole labelled graph as one contiguous DMA-BUF region before it can
+     * create the LLM. The measured ratio for a w4a16 ~3 GB bundle is about 2.25x (6.65 GiB of
+     * DMA-BUF for the Qwen3-4B package), which is why a 12 GB phone must start a QAIRT load
+     * immediately after a reboot instead of with a full set of background apps resident.
+     *
+     * The estimate is advisory only: universal device admission still lets the native load decide,
+     * because a failing graph create is reported by the runtime itself.
+     */
+    internal fun estimateQairtDmaBufBytes(bundleBytes: Long): Long =
+        maxOf(QAIRT_MIN_DMA_BUF_BYTES, (bundleBytes * 9L) / 4L)
+
     fun evaluate(model: ModelManifest, device: DeviceProfile): LocalModelMemoryAdmission {
         if (model.runtime == ChatModelRuntime.GENIEX_QAIRT) {
-            return LocalModelMemoryAdmission(LocalModelMemoryAdmissionMode.ALLOW)
+            val estimatedDmaBuf = estimateQairtDmaBufBytes(model.sizeBytes)
+            val advisory = if (device.availableRamBytes in 1 until estimatedDmaBuf) {
+                "QAIRT NPU 需要约 ${formatBytes(estimatedDmaBuf)} 连续 DMA-BUF，" +
+                    "当前可用内存约 ${formatBytes(device.availableRamBytes)}；" +
+                    "加载可能被系统回收，建议重启设备后立即加载。"
+            } else {
+                null
+            }
+            return LocalModelMemoryAdmission(
+                mode = LocalModelMemoryAdmissionMode.ALLOW,
+                advisory = advisory,
+                estimatedDenseNeedBytes = estimatedDmaBuf
+            )
         }
 
         val sparseMoe = model.sparseMoeInfo()
@@ -105,5 +129,6 @@ internal object LocalModelMemoryAdmissionPolicy {
     }
 
     private const val MIB = 1024L * 1024L
+    private const val QAIRT_MIN_DMA_BUF_BYTES = 1536L * MIB
     private const val GIB = 1024L * 1024L * 1024L
 }

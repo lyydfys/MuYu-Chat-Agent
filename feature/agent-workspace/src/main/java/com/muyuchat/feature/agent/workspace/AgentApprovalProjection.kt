@@ -95,6 +95,19 @@ internal fun projectApprovalUi(
     }
     val source = resolveToolSource(summary.source, toolLabel)
     val pending = approval.status == AgentApprovalStatus.PENDING
+    // 一个 PENDING 但已过期的审批，界面上必须显示"已过期"——所以码先判过期，再回落到枚举。
+    val statusCode = if (pending && expired) {
+        "expired"
+    } else {
+        when (approval.status) {
+            AgentApprovalStatus.PENDING -> "pending"
+            AgentApprovalStatus.APPROVED -> "approved"
+            AgentApprovalStatus.DENIED -> "denied"
+            AgentApprovalStatus.EXPIRED -> "expired"
+            AgentApprovalStatus.CONSUMED -> "consumed"
+            AgentApprovalStatus.INVALIDATED -> "invalidated"
+        }
+    }
     val statusLabel = if (pending && expired) {
         "已过期"
     } else {
@@ -106,6 +119,7 @@ internal fun projectApprovalUi(
         approvalId = approval.approvalId,
         invocationId = approval.invocationId,
         statusLabel = statusLabel,
+        statusCode = statusCode,
         toolAction = toolAction,
         readTargets = readTargets,
         writeTargets = writeTargets,

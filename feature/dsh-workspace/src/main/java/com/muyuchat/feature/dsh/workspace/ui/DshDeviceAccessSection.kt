@@ -433,10 +433,11 @@ private fun DshAdbPairingControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Switch(
+            com.muyuchat.core.designsystem.McaSwitch(
                 checked = state.pairingEnabled,
                 onCheckedChange = onSetPairingEnabled,
-                enabled = state.busy == null && !state.pairingBusy
+                enabled = state.busy == null && !state.pairingBusy,
+                contentDescription = allowPairingLabel
             )
             Text(
                 text = allowPairingLabel,

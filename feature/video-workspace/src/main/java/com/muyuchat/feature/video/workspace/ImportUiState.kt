@@ -1,5 +1,6 @@
 package com.muyuchat.feature.video.workspace
 
+import androidx.compose.runtime.Immutable
 import com.muyuchat.core.video.contract.VideoErrorCode
 import com.muyuchat.core.video.contract.VideoImportDiagnostic
 import com.muyuchat.core.video.contract.VideoRevisionId
@@ -12,6 +13,7 @@ import com.muyuchat.core.video.contract.VideoWorkflowDocument
  * by a real [com.muyuchat.core.video.contract.VideoImportPort] answer, and [Rejected.detail]
  * keeps local file/decoding failures visible with their original message.
  */
+@Immutable
 sealed interface ImportUiState {
 
     /** No import session is open. */

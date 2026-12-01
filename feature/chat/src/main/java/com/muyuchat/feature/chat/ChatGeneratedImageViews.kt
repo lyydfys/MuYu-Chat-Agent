@@ -20,7 +20,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,7 +104,7 @@ internal fun ChatGeneratedImageContent(
     var selectedImageId by remember(request.id) { mutableStateOf(images.firstOrNull()?.id) }
     var previewImageId by remember(request.id) { mutableStateOf<String?>(null) }
     val selectedImage = images.firstOrNull { it.id == selectedImageId } ?: images.firstOrNull()
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
 
     when (visualState) {
         ChatGeneratedImageUiState.AWAITING_APPROVAL -> {
@@ -117,7 +118,7 @@ internal fun ChatGeneratedImageContent(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        "角色请求生成图片",
+                        stringResource(R.string.chat_generated_image_views_approval_title),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -130,27 +131,36 @@ internal fun ChatGeneratedImageContent(
                     )
                     chatGeneratedImageModelLabel(request)?.let { modelLabel ->
                         Text(
-                            "将使用：$modelLabel",
+                            stringResource(
+                                R.string.chat_generated_image_views_using_model,
+                                modelLabel
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (request.backendId.equals("CLOUD", ignoreCase = true)) {
                         Text(
-                            "确认后会将这段提示词发送给所选云端生图服务。",
+                            stringResource(R.string.chat_generated_image_views_cloud_prompt_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        request.message.ifBlank { "是否允许使用当前图像模型生成这张图片？" },
+                        request.message.ifBlank {
+                            stringResource(R.string.chat_generated_image_views_approval_request_message)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!readOnly) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            McaButton(style = McaButtonStyle.Text,onClick = onApprove) { Text("同意生成") }
-                            McaButton(style = McaButtonStyle.Text,onClick = onReject) { Text("拒绝") }
+                            McaButton(style = McaButtonStyle.Text,onClick = onApprove) {
+                                Text(stringResource(R.string.chat_generated_image_views_approve))
+                            }
+                            McaButton(style = McaButtonStyle.Text,onClick = onReject) {
+                                Text(stringResource(R.string.chat_generated_image_views_reject))
+                            }
                         }
                     }
                 }
@@ -176,7 +186,9 @@ internal fun ChatGeneratedImageContent(
                     Text(request.message, style = MaterialTheme.typography.bodySmall)
                 } else if (job != null) {
                     ImageCreatingPlaceholder(
-                        statusText = job.statusLabel.ifBlank { "生成中" },
+                        statusText = job.statusLabel.ifBlank {
+                            stringResource(R.string.chat_generated_image_views_status_generating)
+                        },
                         statusMessage = job.message.ifBlank { request.message },
                         startedAtElapsedMs = job.startedAtElapsedMs
                             ?: remember(job.id) { SystemClock.elapsedRealtime() },
@@ -199,12 +211,16 @@ internal fun ChatGeneratedImageContent(
                     ) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         Text(
-                            request.message.ifBlank { "正在准备图片生成。" },
+                            request.message.ifBlank {
+                                stringResource(R.string.chat_generated_image_views_preparing_generation)
+                            },
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        McaButton(style = McaButtonStyle.Text,onClick = onCancel) { Text("取消") }
+                        McaButton(style = McaButtonStyle.Text,onClick = onCancel) {
+                            Text(stringResource(R.string.chat_generated_image_views_cancel))
+                        }
                     }
                 }
             }
@@ -231,9 +247,12 @@ internal fun ChatGeneratedImageContent(
                     }
                     if (request.origin == ChatGeneratedImageOrigin.ASSISTANT_TOOL) {
                         val continuationMessage = when (request.toolContinuationStatus) {
-                            ChatImageToolContinuationStatus.RUNNING -> "正在继续角色回复…"
-                            ChatImageToolContinuationStatus.FAILED -> "图片已完成，角色后续回复未完成。可以重试继续。"
-                            ChatImageToolContinuationStatus.NOT_STARTED -> "图片已完成，正在准备角色回复。"
+                            ChatImageToolContinuationStatus.RUNNING ->
+                                stringResource(R.string.chat_generated_image_views_continuation_running)
+                            ChatImageToolContinuationStatus.FAILED ->
+                                stringResource(R.string.chat_generated_image_views_continuation_failed)
+                            ChatImageToolContinuationStatus.NOT_STARTED ->
+                                stringResource(R.string.chat_generated_image_views_continuation_preparing)
                             ChatImageToolContinuationStatus.COMPLETED -> null
                         }
                         continuationMessage?.let { message ->
@@ -246,7 +265,10 @@ internal fun ChatGeneratedImageContent(
                     }
                     if (images.size > 1) {
                         Text(
-                            "共 ${images.size} 张 · 点击图片查看大图",
+                            stringResource(
+                                R.string.chat_generated_image_views_multiple_images_hint,
+                                images.size
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -290,7 +312,11 @@ internal fun ChatGeneratedImageContent(
                             when (val state = imageState) {
                                 is ChatImageLoadState.Ready -> Image(
                                     bitmap = state.bitmap.asImageBitmap(),
-                                    contentDescription = "生成图片 ${selectedImage.width}×${selectedImage.height}，点击查看大图",
+                                    contentDescription = stringResource(
+                                        R.string.chat_generated_image_views_generated_image_content_description,
+                                        selectedImage.width,
+                                        selectedImage.height
+                                    ),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -299,11 +325,11 @@ internal fun ChatGeneratedImageContent(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        "图片文件暂时无法读取",
+                                        stringResource(R.string.chat_generated_image_views_image_unreadable),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    McaButton(style = McaButtonStyle.Text,onClick = { imageRetryEpoch++ }) { Text("重试") }
+                                    McaButton(style = McaButtonStyle.Text,onClick = { imageRetryEpoch++ }) { Text(stringResource(R.string.chat_generated_image_views_retry)) }
                                 }
                                 ChatImageLoadState.Loading -> CircularProgressIndicator(
                                     modifier = Modifier.size(McaIconSize.Optical.Action),
@@ -315,7 +341,10 @@ internal fun ChatGeneratedImageContent(
                     if (images.size > 1) {
                         val selectedIndex = images.indexOfFirst { it.id == selectedImage.id } + 1
                         Text(
-                            "当前选择：第 ${selectedIndex.coerceAtLeast(1)} 张",
+                            stringResource(
+                                R.string.chat_generated_image_views_selected_image_index,
+                                selectedIndex.coerceAtLeast(1)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -325,11 +354,11 @@ internal fun ChatGeneratedImageContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        McaButton(style = McaButtonStyle.Text,onClick = { previewImageId = selectedImage.id }) { Text("查看") }
+                        McaButton(style = McaButtonStyle.Text,onClick = { previewImageId = selectedImage.id }) { Text(stringResource(R.string.chat_generated_image_views_view)) }
                         if (!readOnly) {
-                            McaButton(style = McaButtonStyle.Text,onClick = { onUseImageAsset(selectedImage.id) }) { Text("编辑") }
-                            McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text("再生成") }
-                            McaButton(style = McaButtonStyle.Text,onClick = { onDeleteImageAsset(selectedImage.id) }) { Text("删除") }
+                            McaButton(style = McaButtonStyle.Text,onClick = { onUseImageAsset(selectedImage.id) }) { Text(stringResource(R.string.chat_generated_image_views_edit)) }
+                            McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text(stringResource(R.string.chat_generated_image_views_regenerate)) }
+                            McaButton(style = McaButtonStyle.Text,onClick = { onDeleteImageAsset(selectedImage.id) }) { Text(stringResource(R.string.chat_generated_image_views_delete)) }
                         }
                         if (!readOnly && request.origin == ChatGeneratedImageOrigin.ASSISTANT_TOOL &&
                             request.toolContinuationStatus in setOf(
@@ -337,7 +366,7 @@ internal fun ChatGeneratedImageContent(
                                 ChatImageToolContinuationStatus.FAILED
                             )
                         ) {
-                            McaButton(style = McaButtonStyle.Text,onClick = onContinueAssistantImageTurn) { Text("继续角色回复") }
+                            McaButton(style = McaButtonStyle.Text,onClick = onContinueAssistantImageTurn) { Text(stringResource(R.string.chat_generated_image_views_continue_character_reply)) }
                         }
                     }
                 }
@@ -348,11 +377,11 @@ internal fun ChatGeneratedImageContent(
         ChatGeneratedImageUiState.INTERRUPTED,
         ChatGeneratedImageUiState.MISSING_RESULT -> {
             val headline = when (visualState) {
-                ChatGeneratedImageUiState.FAILED -> "图片生成失败"
-                ChatGeneratedImageUiState.CANCELLED -> "图片生成已取消"
-                ChatGeneratedImageUiState.INTERRUPTED -> "图片生成中断"
-                ChatGeneratedImageUiState.MISSING_RESULT -> "图片文件不可用"
-                else -> "图片生成未完成"
+                ChatGeneratedImageUiState.FAILED -> stringResource(R.string.chat_generated_image_views_failed_title)
+                ChatGeneratedImageUiState.CANCELLED -> stringResource(R.string.chat_generated_image_views_cancelled_title)
+                ChatGeneratedImageUiState.INTERRUPTED -> stringResource(R.string.chat_generated_image_views_interrupted_title)
+                ChatGeneratedImageUiState.MISSING_RESULT -> stringResource(R.string.chat_generated_image_views_missing_result_title)
+                else -> stringResource(R.string.chat_generated_image_views_unfinished_title)
             }
             Surface(
                 color = if (visualState == ChatGeneratedImageUiState.FAILED) {
@@ -384,22 +413,24 @@ internal fun ChatGeneratedImageContent(
                     }
                     Text(
                         job?.message?.takeIf(String::isNotBlank)
-                            ?: request.message.ifBlank { "图片没有保存到本地图库。" },
+                            ?: request.message.ifBlank {
+                                stringResource(R.string.chat_generated_image_views_not_saved_to_gallery)
+                            },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text("重试") }
-                        McaButton(style = McaButtonStyle.Text,onClick = onOpenImageModels) { Text("生图模型") }
+                        McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text(stringResource(R.string.chat_generated_image_views_retry)) }
+                        McaButton(style = McaButtonStyle.Text,onClick = onOpenImageModels) { Text(stringResource(R.string.chat_generated_image_views_open_image_models)) }
                         if (request.origin == ChatGeneratedImageOrigin.ASSISTANT_TOOL &&
                             request.toolContinuationStatus in setOf(
                                 ChatImageToolContinuationStatus.NOT_STARTED,
                                 ChatImageToolContinuationStatus.FAILED
                             )
                         ) {
-                            McaButton(style = McaButtonStyle.Text,onClick = onContinueAssistantImageTurn) { Text("继续角色回复") }
+                            McaButton(style = McaButtonStyle.Text,onClick = onContinueAssistantImageTurn) { Text(stringResource(R.string.chat_generated_image_views_continue_character_reply)) }
                         }
                     }
                 }
@@ -440,7 +471,7 @@ internal fun ChatGeneratedImageContent(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        McaButton(style = McaButtonStyle.Text,onClick = { previewImageId = null }) { Text("关闭") }
+                        McaButton(style = McaButtonStyle.Text,onClick = { previewImageId = null }) { Text(stringResource(R.string.chat_generated_image_views_close)) }
                     }
                     when (previewState) {
                         is ChatImageLoadState.Ready -> Image(
@@ -466,8 +497,8 @@ internal fun ChatGeneratedImageContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text("图片文件暂时无法读取。")
-                            McaButton(style = McaButtonStyle.Text,onClick = { previewRetry += 1 }) { Text("重试") }
+                            Text(stringResource(R.string.chat_generated_image_views_preview_unreadable))
+                            McaButton(style = McaButtonStyle.Text,onClick = { previewRetry += 1 }) { Text(stringResource(R.string.chat_generated_image_views_retry)) }
                         }
                     }
                 }

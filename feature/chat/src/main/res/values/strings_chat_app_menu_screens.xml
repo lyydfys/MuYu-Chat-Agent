@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用菜单页（McaAppMenuPage）的文案（简体中文，默认资源集）。
+
+  这一页是全屏应用菜单：页头、入口卡片、本机状态卡、对话卡（压缩与摘要）、历史卡，
+  以及三个对话框（压缩阈值、摘要模型、摘要历史）。英文集在 values-en 里，
+  名字一一对应，每条的占位符集合一致。
+
+  句子里的变量用位置占位符（%1$s / %1$d），因为英文语序可能不同。标题与副标题
+  分开成条，因为 AppMenuRow 的 title / subtitle 是两个不同字重的槽位。
+
+  带 %% 的条目：阈值百分比在界面上就是「数字 + 百分号」，%% 是格式化转义，
+  stringResource(..., percent) 之后显示成「70%」。
+-->
+<resources>
+
+    <!-- 页头与通用动作 -->
+    <string name="app_menu_screens_close">关闭</string>
+
+    <!-- 入口卡片 -->
+    <string name="app_menu_screens_assistants_title">助手与角色</string>
+    <!-- %1$s = 当前选中的助手名 -->
+    <string name="app_menu_screens_assistants_subtitle_selected">%1$s · 角色卡与能力</string>
+    <string name="app_menu_screens_assistants_subtitle_default">当前助手、角色卡、提示词与能力</string>
+    <string name="app_menu_screens_models_title">模型管理</string>
+    <string name="app_menu_screens_models_subtitle">本地高速/兼容引擎与魔塔下载</string>
+    <string name="app_menu_screens_presets_title">预设管理</string>
+    <string name="app_menu_screens_presets_subtitle">酒馆预设导入与本地/云端对话模型绑定</string>
+    <string name="app_menu_screens_agent_config_title">Agent 配置</string>
+    <string name="app_menu_screens_agent_config_subtitle">MCP 服务器、技能、工具包、记忆空间与工作流</string>
+    <string name="app_menu_screens_agent_tuning_title">智能调参</string>
+    <string name="app_menu_screens_agent_tuning_subtitle">测速、推荐与高级参数</string>
+    <string name="app_menu_screens_local_api_title">本地 API</string>
+    <string name="app_menu_screens_local_api_subtitle_enabled">接口地址、Key、API 使用文档 · 已启用</string>
+    <string name="app_menu_screens_local_api_subtitle_disabled">接口地址、Key、API 使用文档 · 未启用</string>
+    <string name="app_menu_screens_settings_title">系统设置</string>
+    <string name="app_menu_screens_settings_subtitle">运行、日志、诊断与高级设置</string>
+    <string name="app_menu_screens_quick_start_title">快速开始</string>
+    <string name="app_menu_screens_quick_start_subtitle">聊天、生图与常见问题</string>
+
+    <!-- 本机状态卡片 -->
+    <string name="app_menu_screens_device_status_section">本机状态</string>
+    <string name="app_menu_screens_model_not_loaded">未加载模型</string>
+    <!-- %1$s = 解码速度（如 12.3）；%2$s = 后端名 -->
+    <string name="app_menu_screens_performance_subtitle">%1$s token/s · %2$s 后端</string>
+    <string name="app_menu_screens_image_tasks_title">图像任务</string>
+    <string name="app_menu_screens_default_assistant">默认助手</string>
+    <!-- 开关状态词，单独成条，供下面带占位符的句子拼装 -->
+    <string name="app_menu_screens_toggle_on">开</string>
+    <string name="app_menu_screens_toggle_off">关</string>
+    <!-- %1$s = 记忆开关（开/关）；%2$s = 检索开关（开/关） -->
+    <string name="app_menu_screens_assistant_capabilities">记忆%1$s · 检索%2$s</string>
+    <string name="app_menu_screens_assistant_capabilities_unknown">助手能力状态</string>
+
+    <!-- 对话卡片 -->
+    <string name="app_menu_screens_conversation_section">对话</string>
+    <string name="app_menu_screens_compress_scheduled_title">已安排压缩</string>
+    <string name="app_menu_screens_compress_next_send_title">下次发送时压缩</string>
+    <string name="app_menu_screens_compress_scheduled_subtitle">下一次发送时执行，保留角色设定和最近消息</string>
+    <string name="app_menu_screens_compress_next_send_subtitle">压缩较早对话，减少长上下文占用</string>
+    <!-- %1$d = 阈值百分比数字，不带百分号 -->
+    <string name="app_menu_screens_compress_threshold_title">自动压缩阈值 · %1$d%%</string>
+    <string name="app_menu_screens_compress_threshold_subtitle">达到模型上下文窗口的该比例后自动压缩</string>
+    <string name="app_menu_screens_summary_history_title">摘要历史</string>
+    <string name="app_menu_screens_summary_history_empty">当前对话尚无摘要</string>
+    <!-- %1$d = 摘要版本数 -->
+    <string name="app_menu_screens_summary_history_versions_active">%1$d 个版本 · 有生效摘要</string>
+    <string name="app_menu_screens_summary_history_versions_undone">%1$d 个版本 · 已撤销</string>
+    <string name="app_menu_screens_summary_model_title">摘要模型</string>
+    <string name="app_menu_screens_summary_model_unavailable">所选模型当前不可用</string>
+
+    <!-- 历史卡片 -->
+    <string name="app_menu_screens_history_section">历史</string>
+    <string name="app_menu_screens_clear_history_title">清空聊天记录</string>
+    <string name="app_menu_screens_clear_history_subtitle">同 设置 › 隐私与数据</string>
+
+    <!-- 压缩阈值对话框 -->
+    <string name="app_menu_screens_compress_threshold_dialog_title">自动压缩阈值</string>
+    <string name="app_menu_screens_compress_threshold_dialog_hint">阈值越低越早整理上下文；系统消息、角色设定和最近消息会保留。</string>
+    <!-- %1$d = 选项百分比数字，不带百分号 -->
+    <string name="app_menu_screens_compress_threshold_option">%1$d%%</string>
+    <string name="app_menu_screens_compress_threshold_option_current">%1$d%%（当前）</string>
+    <string name="app_menu_screens_cancel">取消</string>
+
+    <!-- 摘要历史对话框 -->
+    <string name="app_menu_screens_summary_source_search_label">查找摘要事实或来源</string>
+    <string name="app_menu_screens_summary_source_no_match">当前有效摘要没有匹配的来源。</string>
+    <!-- %1$s = 命中类型；%2$s = 来源消息 ID；%3$d = 消息内字符偏移 -->
+    <string name="app_menu_screens_summary_source_row">%1$s · 来源 %2$s · 位置 %3$d</string>
+    <string name="app_menu_screens_summary_history_empty_period">当前对话尚无摘要。</string>
+    <!-- %1$d = 版本号；%2$s = 时间戳 -->
+    <string name="app_menu_screens_summary_version_active">版本 %1$d · 生效中 · %2$s</string>
+    <string name="app_menu_screens_summary_version_undone">版本 %1$d · 已撤销 · %2$s</string>
+    <!-- %1$s = 来源类型标签；%2$d = 原始消息条数 -->
+    <string name="app_menu_screens_summary_origin">来源：%1$s · 原始消息 %2$d 条</string>
+    <string name="app_menu_screens_summary_source_deterministic">规则整理</string>
+    <string name="app_menu_screens_summary_source_local_model">本地模型</string>
+    <string name="app_menu_screens_summary_source_cloud_model">云端模型</string>
+    <!-- %1$s = 模型标识 -->
+    <string name="app_menu_screens_summary_model_identity">模型：%1$s</string>
+    <!-- %1$s = 诊断文本 -->
+    <string name="app_menu_screens_summary_diagnostic">诊断：%1$s</string>
+    <!-- %1$d = 保留的摘录数；%2$d = 未纳入的片段数；%3$d = 超出扫描上限的字符数 -->
+    <string name="app_menu_screens_summary_coverage_limited">覆盖有限：保留 %1$d 条来源摘录，未纳入 %2$d 条片段；另有 %3$d 字符超出扫描上限。</string>
+    <!-- %1$s = 来源消息 ID 列表 -->
+    <string name="app_menu_screens_summary_source_ids">来源消息 ID：%1$s</string>
+    <string name="app_menu_screens_summary_undo">撤销</string>
+    <string name="app_menu_screens_summary_rebuild_next_send">下次发送时重建</string>
+
+</resources>

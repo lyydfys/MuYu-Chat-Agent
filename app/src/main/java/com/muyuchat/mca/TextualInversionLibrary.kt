@@ -16,7 +16,12 @@ import kotlinx.coroutines.CancellationException
 
 internal data class InitialTextualInversionLibraryState(
     val records: List<TextualInversionArtifact>,
-    val message: String
+    val message: String,
+    /**
+     * Whether the read failed. [message] is user-facing copy and must never be parsed to recover
+     * this: the adapter panel picks the error colour from the structured kind this flag produces.
+     */
+    val failed: Boolean = false
 )
 
 internal suspend fun loadInitialTextualInversionLibraryState(
@@ -30,7 +35,8 @@ internal suspend fun loadInitialTextualInversionLibraryState(
         .ifBlank { "清单损坏或文件不可读" }
     InitialTextualInversionLibraryState(
         records = emptyList(),
-        message = "Textual Inversion 库读取失败：$detail。原文件已保留，请修复后重试。"
+        message = "Textual Inversion 库读取失败：$detail。原文件已保留，请修复后重试。",
+        failed = true
     )
 }
 

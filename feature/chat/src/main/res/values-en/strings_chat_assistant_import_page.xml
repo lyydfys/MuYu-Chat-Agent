@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant role-card import page copy (English).
+
+  Same names and same count as values/strings_chat_assistant_import_page.xml.
+  None of these entries carry a placeholder, on either side.
+
+  Translation notes:
+  - 返回助手列表 = "Back to assistants": the accessible name of the header icon button. It
+    returns to the assistant list, not out of the chat, so "back to" rather than "close".
+  - 导入角色卡 = "Import role card": the page title. "Role card" is the term already used by
+    the assistant role-card surfaces, so it stays consistent instead of "character card".
+  - 粘贴 MCA 角色卡 JSON = "Paste MCA role card JSON": subtitle naming the accepted input.
+  - 角色卡 JSON = "Role card JSON": text field label, kept short to match the field width.
+  - 选择 PNG / JSON 文件 = "Choose PNG / JSON file": the file picker action; the extensions and
+    the slash stay literal because they name the accepted formats.
+  - 取消 = "Cancel" and 导入 = "Import": the bottom cancel and confirm pair.
+-->
+<resources>
+
+    <!-- Top bar -->
+    <string name="assistant_import_page_back_content_description">Back to assistants</string>
+    <string name="assistant_import_page_title">Import role card</string>
+    <string name="assistant_import_page_subtitle">Paste MCA role card JSON</string>
+
+    <!-- JSON input field -->
+    <string name="assistant_import_page_field_label">Role card JSON</string>
+
+    <!-- File picker -->
+    <string name="assistant_import_page_pick_file">Choose PNG / JSON file</string>
+
+    <!-- Bottom actions -->
+    <string name="assistant_import_page_cancel">Cancel</string>
+    <string name="assistant_import_page_import">Import</string>
+
+</resources>

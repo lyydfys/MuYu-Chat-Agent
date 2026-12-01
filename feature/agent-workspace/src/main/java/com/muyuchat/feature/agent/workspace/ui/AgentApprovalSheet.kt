@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaIcons
@@ -37,6 +38,7 @@ import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentApprovalUi
 import com.muyuchat.feature.agent.workspace.AgentOverwriteUi
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.core.designsystem.McaIconSize
 
 /**
@@ -54,6 +56,15 @@ internal fun AgentApprovalSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val expiredWarning = stringResource(R.string.agent_approval_sheet_expired)
+    val scopeResourcesLabel = stringResource(R.string.agent_approval_sheet_scope_resources)
+    val readTargetsLabel = stringResource(R.string.agent_approval_sheet_targets_read)
+    val writeTargetsLabel = stringResource(R.string.agent_approval_sheet_targets_write)
+    val networkTargetsLabel = stringResource(R.string.agent_approval_sheet_targets_network)
+    val noStructuredDetailsNote = stringResource(R.string.agent_approval_sheet_no_structured_details)
+    val denyLabel = stringResource(R.string.agent_approval_sheet_action_deny)
+    val allowOnceLabel = stringResource(R.string.agent_approval_sheet_action_allow_once)
+    val laterLabel = stringResource(R.string.agent_approval_sheet_action_later)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -76,16 +87,16 @@ internal fun AgentApprovalSheet(
                     .verticalScroll(rememberScrollState())
             ) {
                 if (approval.expired) {
-                    ApprovalWarningCard("授权已过期，允许操作不会生效。")
+                    ApprovalWarningCard(expiredWarning)
                     Spacer(Modifier.height(10.dp))
                 }
                 approval.scopeSummary?.let { scope ->
-                    ApprovalGroupCard("资源范围", listOf(scope))
+                    ApprovalGroupCard(scopeResourcesLabel, listOf(scope))
                     Spacer(Modifier.height(10.dp))
                 }
-                ApprovalGroupCard("读取目标", approval.readTargets)
-                ApprovalGroupCard("写入目标", approval.writeTargets)
-                ApprovalGroupCard("网络目标", approval.networkTargets)
+                ApprovalGroupCard(readTargetsLabel, approval.readTargets)
+                ApprovalGroupCard(writeTargetsLabel, approval.writeTargets)
+                ApprovalGroupCard(networkTargetsLabel, approval.networkTargets)
                 approval.overwrite?.let { overwrite ->
                     Spacer(Modifier.height(10.dp))
                     OverwriteCard(overwrite)
@@ -100,7 +111,7 @@ internal fun AgentApprovalSheet(
                 if (!approval.hasStructuredDetails) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "运行器未提供结构化目标摘要；以下冻结哈希是本次授权的精确绑定。",
+                        text = noStructuredDetailsNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -129,7 +140,7 @@ internal fun AgentApprovalSheet(
                         .testTag("agent.approval.deny"),
                     enabled = !inFlight && approval.actionable
                 ) {
-                    Text("拒绝")
+                    Text(denyLabel)
                 }
                 McaButton(
                     style = McaButtonStyle.Primary,
@@ -141,7 +152,7 @@ internal fun AgentApprovalSheet(
                         .testTag("agent.approval.allowOnce"),
                     enabled = !inFlight && approval.actionable
                 ) {
-                    Text("允许一次")
+                    Text(allowOnceLabel)
                 }
             }
             McaButton(
@@ -153,7 +164,7 @@ internal fun AgentApprovalSheet(
                     .heightIn(min = 48.dp)
                     .padding(bottom = 8.dp)
             ) {
-                Text("稍后处理")
+                Text(laterLabel)
             }
         }
     }
@@ -161,6 +172,11 @@ internal fun AgentApprovalSheet(
 
 @Composable
 private fun ApprovalHeader(approval: AgentApprovalUi) {
+    val requestTitle = stringResource(R.string.agent_approval_sheet_request_title)
+    val sourceLine = stringResource(
+        R.string.agent_approval_sheet_source,
+        agentToolSourceLabel(approval.source)
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -179,7 +195,7 @@ private fun ApprovalHeader(approval: AgentApprovalUi) {
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "工具授权请求",
+                text = requestTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -196,13 +212,13 @@ private fun ApprovalHeader(approval: AgentApprovalUi) {
                 )
             }
             Text(
-                text = "来源：${approval.source.label}",
+                text = sourceLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("agent.approval.source")
             )
             Text(
-                text = "${approval.statusLabel} · ${approval.expiresText}",
+                text = "${agentApprovalStatusLabel(approval.statusCode, approval.statusLabel)} · ${approval.expiresText}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -243,6 +259,17 @@ private fun ApprovalGroupCard(label: String, targets: List<String>) {
 
 @Composable
 private fun OverwriteCard(overwrite: AgentOverwriteUi) {
+    val overwriteTitle = stringResource(R.string.agent_approval_sheet_overwrite_title)
+    val notProvided = stringResource(R.string.agent_approval_sheet_value_not_provided)
+    val newFileLabel = stringResource(R.string.agent_approval_sheet_overwrite_new_file)
+    val beforeLabel = stringResource(R.string.agent_approval_sheet_overwrite_before)
+    val afterLabel = stringResource(R.string.agent_approval_sheet_overwrite_after)
+    val boundPath = overwrite.path
+    val pathLine = if (boundPath == null) {
+        null
+    } else {
+        stringResource(R.string.agent_approval_sheet_overwrite_path, boundPath)
+    }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -253,21 +280,21 @@ private fun OverwriteCard(overwrite: AgentOverwriteUi) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Text(
-                text = "覆盖变更",
+                text = overwriteTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            overwrite.path?.let { path ->
+            if (pathLine != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "路径：$path",
+                    text = pathLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(Modifier.height(6.dp))
-            OverwriteHashLine("覆盖前", overwrite.beforeHash ?: "新建文件")
-            OverwriteHashLine("覆盖后", overwrite.afterHash ?: "未提供")
+            OverwriteHashLine(beforeLabel, overwrite.beforeHash ?: newFileLabel)
+            OverwriteHashLine(afterLabel, overwrite.afterHash ?: notProvided)
         }
     }
 }
@@ -292,6 +319,8 @@ private fun OverwriteHashLine(label: String, value: String) {
 
 @Composable
 private fun ApprovalArgumentsCard(arguments: String, truncated: Boolean) {
+    val argumentsTitle = stringResource(R.string.agent_approval_sheet_arguments_title)
+    val truncatedNote = stringResource(R.string.agent_approval_sheet_arguments_truncated)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -302,7 +331,7 @@ private fun ApprovalArgumentsCard(arguments: String, truncated: Boolean) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Text(
-                text = "参数摘要",
+                text = argumentsTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -317,7 +346,7 @@ private fun ApprovalArgumentsCard(arguments: String, truncated: Boolean) {
             }
             if (truncated) {
                 Text(
-                    text = "参数摘要已截断，执行只使用冻结后的完整参数。",
+                    text = truncatedNote,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -329,6 +358,19 @@ private fun ApprovalArgumentsCard(arguments: String, truncated: Boolean) {
 
 @Composable
 private fun ApprovalBoundIdentityCard(approval: AgentApprovalUi) {
+    val identityTitle = stringResource(R.string.agent_approval_sheet_identity_title)
+    val notProvided = stringResource(R.string.agent_approval_sheet_value_not_provided)
+    val identityLine = stringResource(
+        R.string.agent_approval_sheet_identity_line,
+        approval.principal ?: notProvided,
+        approval.approvalIdShort
+    )
+    val invocationLine = stringResource(
+        R.string.agent_approval_sheet_invocation_line,
+        approval.invocationIdShort,
+        approval.runEpoch,
+        approval.policyVersion
+    )
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -340,19 +382,18 @@ private fun ApprovalBoundIdentityCard(approval: AgentApprovalUi) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Text(
-                text = "绑定身份",
+                text = identityTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "身份 ${approval.principal ?: "未提供"} · 授权 ${approval.approvalIdShort}",
+                text = identityLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "调用 ${approval.invocationIdShort} · 运行 epoch ${approval.runEpoch}" +
-                    " · 策略 v${approval.policyVersion}",
+                text = invocationLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -362,6 +403,18 @@ private fun ApprovalBoundIdentityCard(approval: AgentApprovalUi) {
 
 @Composable
 private fun ApprovalFrozenBindingCard(approval: AgentApprovalUi) {
+    val frozenTitle = stringResource(R.string.agent_approval_sheet_frozen_title)
+    val argsSchemaLine = stringResource(
+        R.string.agent_approval_sheet_frozen_args_schema_line,
+        approval.argsHashShort,
+        approval.schemaHashShort
+    )
+    val resourceLine = stringResource(
+        R.string.agent_approval_sheet_frozen_resource_line,
+        approval.resourceFingerprintShort,
+        approval.policyVersion,
+        approval.runEpoch
+    )
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -372,19 +425,18 @@ private fun ApprovalFrozenBindingCard(approval: AgentApprovalUi) {
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Text(
-                text = "冻结绑定",
+                text = frozenTitle,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "参数 ${approval.argsHashShort} · Schema ${approval.schemaHashShort}",
+                text = argsSchemaLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "资源 ${approval.resourceFingerprintShort} · 策略 v${approval.policyVersion}" +
-                    " · 运行 epoch ${approval.runEpoch}",
+                text = resourceLine,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

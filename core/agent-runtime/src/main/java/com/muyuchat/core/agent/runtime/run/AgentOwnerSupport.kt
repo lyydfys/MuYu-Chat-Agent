@@ -35,9 +35,11 @@ import com.muyuchat.core.agent.contract.ContinueAgentTask
 import com.muyuchat.core.agent.contract.CreateAgentTask
 import com.muyuchat.core.agent.contract.CreateRunTransition
 import com.muyuchat.core.agent.contract.CreateTaskTransition
+import com.muyuchat.core.agent.contract.EditUserInterjection
 import com.muyuchat.core.agent.contract.FrozenToolCommand
 import com.muyuchat.core.agent.contract.PauseAgentRun
 import com.muyuchat.core.agent.contract.ResolveAgentApproval
+import com.muyuchat.core.agent.contract.RetractUserInterjection
 import com.muyuchat.core.agent.contract.StartAgentRun
 import com.muyuchat.core.agent.contract.UpdateRunTransition
 import com.muyuchat.core.agent.contract.UpsertApprovalTransition
@@ -98,7 +100,7 @@ internal suspend fun AgentRunOwner.commitAndRecord(
     }
 
 internal fun AgentRunOwner.capacityRejection(): AgentCommandResult.Rejected? {
-        if (active != null && waiting.size >= AgentContract.MAX_QUEUED_RUNS) {
+        if (activeCount > 0 && waiting.size >= AgentContract.MAX_QUEUED_RUNS) {
             return rejected(
                 AgentErrorCodes.RESOURCE_BUSY,
                 "The agent run queue is full (${AgentContract.MAX_QUEUED_RUNS} waiting runs).",
@@ -169,6 +171,32 @@ internal fun AgentRunOwner.fingerprintCancel(command: CancelAgentRun): String = 
         "type" to AgentJsonValue.Str("cancel_run"),
         "runId" to AgentJsonValue.Str(command.runId),
         "expectedRunRevision" to AgentJsonValue.Num(command.expectedRunRevision.toString())
+    )
+
+/**
+ * Retraction identity is (run, run revision, interjection id, and the text being edited).
+ *
+ * The revision is part of the fingerprint on purpose: replaying the same commandId with a newer
+ * expected revision means the caller believes the run moved on, which is a different command even
+ * when the id string is reused.
+ */
+internal fun AgentRunOwner.fingerprintRetractInterjection(
+        command: RetractUserInterjection
+    ): String = fingerprint(
+        "type" to AgentJsonValue.Str("retract_interjection"),
+        "runId" to AgentJsonValue.Str(command.runId),
+        "expectedRunRevision" to AgentJsonValue.Num(command.expectedRunRevision.toString()),
+        "interjectionId" to AgentJsonValue.Str(command.interjectionId)
+    )
+
+internal fun AgentRunOwner.fingerprintEditInterjection(
+        command: EditUserInterjection
+    ): String = fingerprint(
+        "type" to AgentJsonValue.Str("edit_interjection"),
+        "runId" to AgentJsonValue.Str(command.runId),
+        "expectedRunRevision" to AgentJsonValue.Num(command.expectedRunRevision.toString()),
+        "interjectionId" to AgentJsonValue.Str(command.interjectionId),
+        "text" to AgentJsonValue.Str(command.text)
     )
 
 internal fun AgentRunOwner.fingerprintContinue(command: ContinueAgentTask): String = fingerprint(

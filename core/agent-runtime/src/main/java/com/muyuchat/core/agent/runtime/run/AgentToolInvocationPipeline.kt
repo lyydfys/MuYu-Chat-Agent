@@ -65,7 +65,9 @@ class AgentToolInvocationPipeline(
     private val clock: AgentMonotonicClock,
     /** JSON codec used to canonicalise arguments for the repeated-failure guard. */
     private val codec: com.muyuchat.core.agent.runtime.StrictJsonCodec =
-        com.muyuchat.core.agent.runtime.protocol.StrictAgentJsonCodec()
+        com.muyuchat.core.agent.runtime.protocol.StrictAgentJsonCodec(),
+    /** 落库时间戳用的墙钟；`clock` 是单调钟，只用于超时。默认取 [clock] 保持测试取值不变。 */
+    private val wallClockMillis: () -> Long = { clock.nowMillis() }
 ) {
     sealed interface Preparation {
         /**
@@ -152,7 +154,7 @@ class AgentToolInvocationPipeline(
             toolVersion = descriptor.version,
             schemaHash = descriptor.schemaHash,
             argumentsHash = validation.argumentsHash,
-            proposedAtMillis = clock.nowMillis()
+            proposedAtMillis = wallClockMillis()
         )
         val recorded = try {
             toolLedger.recordProposed(proposal)
@@ -264,7 +266,7 @@ class AgentToolInvocationPipeline(
                     frozenRow.status == ToolInvocationStatus.VALIDATED &&
                     matchesFrozenCommand(frozenRow, command)
                 val waiting = if (bound) {
-                    toolLedger.markWaitingApproval(invocation.invocationId, clock.nowMillis())
+                    toolLedger.markWaitingApproval(invocation.invocationId, wallClockMillis())
                 } else {
                     null
                 }

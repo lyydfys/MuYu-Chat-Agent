@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Workflow run screen copy (English).
+
+  Same names as values/strings_agentw_workflow_run_screen.xml, one entry for one entry.
+
+  Translation notes:
+  - The definition/history counts keep a single form ("3 total"): the app has no plural resources
+    on purpose, and a bare total next to the section header stays correct for every number.
+  - "，运行编号 " / ", run ID " and the other comma-prefixed receipt fragments are screen-reader
+    suffixes appended after the status, so the leading comma is part of the value in both files.
+  - "该定义版本标签「%1$s」…" / "The version label %1$s …": the corner brackets are Chinese
+    punctuation only, so the English value drops them instead of translating them.
+  - " · " between history fields is a typographic separator, not copy, so it stays in the Kotlin
+    template and has no resource here.
+  - Names, version labels, goal previews, time labels and status/trigger labels come from the data
+    layer, not from this screen.
+-->
+<resources>
+
+    <!-- Page shell -->
+    <string name="workflow_run_screen_title">Workflow run</string>
+    <string name="workflow_run_screen_back_description">Back to workflows</string>
+
+    <!-- Definitions section -->
+    <string name="workflow_run_screen_definitions_header">Workflow definitions</string>
+    <string name="workflow_run_screen_definitions_trailing">%1$d total</string>
+    <string name="workflow_run_screen_definitions_loading">Loading workflow definitions…</string>
+    <string name="workflow_run_screen_definitions_empty_title">No workflow definitions yet</string>
+    <string name="workflow_run_screen_definitions_empty_body">Create a task recipe on the Workflows page first, then come back here to run it manually.</string>
+
+    <!-- Definition row -->
+    <string name="workflow_run_screen_definition_a11y">Workflow %1$s, version %2$s</string>
+    <string name="workflow_run_screen_definition_unresolved_a11y">Workflow %1$s, version %2$s, version cannot be resolved</string>
+    <string name="workflow_run_screen_version_tag">Version %1$s</string>
+    <string name="workflow_run_screen_updated">Updated %1$s</string>
+
+    <!-- Run button and unparsed version hint -->
+    <string name="workflow_run_screen_run_action">Run selected workflow</string>
+    <string name="workflow_run_screen_run_busy">Running…</string>
+    <string name="workflow_run_screen_run_busy_a11y">The workflow is running, so the run button is unavailable for now</string>
+    <string name="workflow_run_screen_version_hint">The version label %1$s of this definition does not resolve to a concrete version, so it cannot run.</string>
+
+    <!-- Run result receipt -->
+    <string name="workflow_run_screen_receipt_a11y_status">Run result: %1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_run_id">, run ID %1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_error">, error %1$s</string>
+    <string name="workflow_run_screen_receipt_a11y_replay">, the previous result was reused</string>
+    <string name="workflow_run_screen_receipt_run_id">Run ID %1$s</string>
+
+    <!-- Run history section -->
+    <string name="workflow_run_screen_history_header">Run history</string>
+    <string name="workflow_run_screen_history_trailing">%1$d total</string>
+    <string name="workflow_run_screen_history_loading">Loading run history…</string>
+    <string name="workflow_run_screen_history_empty_title">No runs yet</string>
+    <string name="workflow_run_screen_history_empty_body">After you run a workflow once, its run ID, status, trigger and time appear here.</string>
+    <string name="workflow_run_screen_history_a11y">Run %1$s, %2$s, %3$s, %4$s</string>
+
+    <!-- Footer note and refresh time -->
+    <string name="workflow_run_screen_note">This surface only starts manual runs and reads the existing run history; scheduled triggers belong to the background scheduler. Repeated clicks on the same action reuse the previous receipt instead of creating a second run.</string>
+    <string name="workflow_run_screen_last_refreshed">Last refreshed %1$s</string>
+
+</resources>

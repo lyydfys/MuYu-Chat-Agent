@@ -3,6 +3,7 @@ package com.muyuchat.mca
 import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.Role
+import com.muyuchat.core.engine.localContextWindowBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,7 +137,7 @@ class ChatContextComposerSourcesTest {
     // ── Budget arithmetic (the part source-text assertions could only spell out) ────────
 
     @Test
-    fun `lore takes three fifths of the dynamic budget and retrieval the remainder`() {
+    fun `lore takes twenty five percent and retrieval ten percent of the prompt budget`() {
         val sources = FakeSources()
         val plan = ChatContextComposer(sources).compose(
             messages = listOf(userMessage("trigger")),
@@ -147,20 +148,15 @@ class ChatContextComposerSourcesTest {
         )
 
         assertTrue("retrieval must be attempted", sources.retrieveCount == 1)
-        // The dynamic budget is what the plan reports; lore is offered three fifths of it and
-        // retrieval the remaining two fifths, so the retrieval budget is derivable from both.
+        val promptBudget = localContextWindowBudget(GenerationParams().nCtx).promptBudgetTokens
         val retrievalBudget = requireNotNull(sources.lastTokenBudget)
+        assertEquals("retrieval gets ten percent of the prompt budget", promptBudget * 10 / 100, retrievalBudget)
         assertEquals(
-            "retrieval gets the dynamic budget minus the three fifths offered to lore",
-            plan.tokenBudget - (plan.tokenBudget * 3 / 5),
-            retrievalBudget
+            "lore plus retrieval is the plan budget",
+            promptBudget * 25 / 100 + promptBudget * 10 / 100,
+            plan.tokenBudget
         )
-        // Guard the ceiling too: the two shares must not exceed the dynamic budget.
-        val offeredToLore = plan.tokenBudget * 3 / 5
-        assertTrue(
-            "shares must not exceed the dynamic budget",
-            offeredToLore + retrievalBudget <= plan.tokenBudget
-        )
+        assertTrue("the two shares must not exceed the prompt budget", plan.tokenBudget <= promptBudget)
     }
 
     @Test

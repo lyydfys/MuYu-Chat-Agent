@@ -9,7 +9,7 @@ import com.muyuchat.feature.chat.tavern.TavernRegexPostProcessor
  *
  * Gate: the current chat model must be bound to a preset whose `paramsJson` contains
  * `tavern_regex_scripts`. A preset without that key, or a model with no bound preset, returns the
- * input unchanged — the old behavior is therefore byte-identical for existing installs.
+ * input unchanged �?the old behavior is therefore byte-identical for existing installs.
  *
  * User input: `regex_scripts(placement=1)` then macro expansion, because Tavern edits the typed text
  * before it reaches the prompt. Assistant output: macro expansion then `regex_scripts(placement=2)`,
@@ -22,7 +22,7 @@ import com.muyuchat.feature.chat.tavern.TavernRegexPostProcessor
  * Fail-open on a destroyed message: an imported preset can carry a `placement=1` script whose
  * pattern matches ordinary typed text and whose replacement is empty (`/^\d+$/ -> ""` is a common
  * "strip bare numbers" rule). Applying it literally deletes what the user just typed, and the old
- * send guard then refused the turn with "消息为空" — the user cannot send and cannot tell why. When
+ * send guard then refused the turn with "消息为空" �?the user cannot send and cannot tell why. When
  * the *regex* stage alone empties a non-empty input, the original text is kept and the turn still
  * sends, with [TavernUserInputTransform.clearedByPreset] so the UI can say what happened. A blank
  * result that survives the regex stage (a pure `{{setvar::…}}` command) is left blank: that one is
@@ -35,8 +35,8 @@ internal object TavernPromptPipeline {
         transformUserInputFor(state, text).text
 
     /**
-     * Same transform as [transformUserInput], plus whether a preset script — not the user's
-     * macros — is what emptied the text.
+     * Same transform as [transformUserInput], plus whether a preset script �?not the user's
+     * macros �?is what emptied the text.
      */
     fun transformUserInputFor(state: MainUiState, text: String): TavernUserInputTransform {
         if (text.isEmpty()) return TavernUserInputTransform(text, clearedByPreset = false)
@@ -58,6 +58,40 @@ internal object TavernPromptPipeline {
 
     fun transformAssistantOutput(state: MainUiState, text: String): String =
         transform(state, text, userInput = false)
+
+    /**
+     * The active preset's structured prompt bundle, macro-expanded for this request, or null when
+     * the current model has no bound preset (or the preset carried no prompt material).
+     *
+     * A preset imported before `tavern_prompt_bundle` existed still has `prompt_appendix`; that text
+     * becomes one renderable block, so existing imports start working without re-importing.
+     */
+    internal fun activePresetPromptPlan(state: MainUiState): TavernPresetPromptPlan? {
+        val preset = activePreset(state) ?: return null
+        val bundle = TavernPresetPromptBundleCodec.parseParamsJson(preset.paramsJson)
+            ?: appendixFromParams(preset.paramsJson)
+                ?.let(TavernPresetPromptBundleCodec::fromAppendix)
+            ?: return null
+        if (bundle.isEmpty) return null
+        val context = macroContext(state)
+        return TavernPresetPromptPlan(
+            presetName = preset.name,
+            systemPrompt = bundle.systemPrompt?.let { macroEngine.expand(it, context) },
+            jailbreakPrompt = bundle.jailbreakPrompt?.let { macroEngine.expand(it, context) },
+            entries = bundle.entries.map { entry ->
+                entry.copy(content = macroEngine.expand(entry.content, context))
+            },
+            assistantPrefill = bundle.assistantPrefill?.let { macroEngine.expand(it, context) },
+            wrapInQuotes = bundle.wrapInQuotes,
+            useSysprompt = bundle.useSysprompt,
+            continuePrefill = bundle.continuePrefill
+        )
+    }
+
+    private fun appendixFromParams(paramsJson: String): String? =
+        runCatching { org.json.JSONObject(paramsJson).optString(PROMPT_APPENDIX_KEY) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
 
     /** The preset whose model binding matches the current chat model, if any. */
     internal fun activePreset(state: MainUiState): GenerationPresetRecord? {

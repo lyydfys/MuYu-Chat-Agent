@@ -2,12 +2,29 @@ package com.muyuchat.feature.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 
 @Composable
 internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindings) {
+    // i18n: 下面这些提示都在 LaunchedEffect 里写进 imageLoraRestoreWarning /
+    // imageInputRestoreWarning，而 LaunchedEffect 的作用域不是 composable，不能直接调
+    // stringResource；所以固定文案在这里解析一次，带变量的两条只保留位置占位符，在效果里经
+    // bindings.context 带参取文案，资源文件始终是唯一文案来源。
+    val loraUnsupportedModelWarning = stringResource(
+        R.string.chat_images_workspace_effects_lora_unsupported_model
+    )
+    val inputImageRoleLabel = stringResource(R.string.chat_images_workspace_effects_role_input)
+    val maskImageRoleLabel = stringResource(R.string.chat_images_workspace_effects_role_mask)
+    val controlImageRoleLabel = stringResource(
+        R.string.chat_images_workspace_effects_role_control
+    )
+    val imageRolesSeparator = stringResource(
+        R.string.chat_images_workspace_effects_roles_separator
+    )
+    val loraDeletedWarning = stringResource(R.string.chat_images_workspace_effects_lora_deleted)
     with(bindings) {
     LaunchedEffect(
         state.selectedImageModelId,
@@ -188,9 +205,11 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         val missingLoraCount = snapshot?.loras.orEmpty().size - restoredLoras.size
         imageLoraRestoreWarning = when {
             !model.supportsImageLora && snapshot?.loras?.isNotEmpty() == true ->
-                "当前模型不支持 LoRA，已停用之前保存的选择。"
-            missingLoraCount > 0 ->
-                "之前选择的 $missingLoraCount 个 LoRA 已删除，请重新导入后选择。"
+                loraUnsupportedModelWarning
+            missingLoraCount > 0 -> context.getString(
+                R.string.chat_images_workspace_effects_lora_missing_count,
+                missingLoraCount
+            )
             else -> null
         }
         val restoredInputUri = persistedGenerationImageUriOrNull(context, snapshot?.inputImageUri)
@@ -200,12 +219,21 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         imageMaskUri = restoredMaskUri
         imageControlUri = restoredControlUri
         val invalidatedRoles = buildList {
-            if (!snapshot?.inputImageUri.isNullOrBlank() && restoredInputUri == null) add("原图")
-            if (!snapshot?.maskImageUri.isNullOrBlank() && restoredMaskUri == null) add("蒙版")
-            if (!snapshot?.controlImageUri.isNullOrBlank() && restoredControlUri == null) add("控制图")
+            if (!snapshot?.inputImageUri.isNullOrBlank() && restoredInputUri == null) {
+                add(inputImageRoleLabel)
+            }
+            if (!snapshot?.maskImageUri.isNullOrBlank() && restoredMaskUri == null) {
+                add(maskImageRoleLabel)
+            }
+            if (!snapshot?.controlImageUri.isNullOrBlank() && restoredControlUri == null) {
+                add(controlImageRoleLabel)
+            }
         }
         imageInputRestoreWarning = invalidatedRoles.takeIf { it.isNotEmpty() }?.let { roles ->
-            "之前选择的${roles.joinToString("、")}已被删除或读取权限已失效，请重新选择。"
+            context.getString(
+                R.string.chat_images_workspace_effects_restore_invalid_roles,
+                roles.joinToString(imageRolesSeparator)
+            )
         }
         restoredImageParameterModelId = modelId
     }
@@ -453,7 +481,7 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         if (retainedLoras != currentLoras) {
             imageLoraDraftJson = imageLoraDraftsToJson(retainedLoras)
             if (supportsImageLora && currentLoras.isNotEmpty()) {
-                imageLoraRestoreWarning = "所选 LoRA 已删除，请重新导入后选择。"
+                imageLoraRestoreWarning = loraDeletedWarning
             }
         }
         imageBatchCount = imageBatchCount.coerceIn(1, maxImageBatchCount)
@@ -529,7 +557,10 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
             }
             if (staleRoles.isNotEmpty()) {
                 clearFailedGenerationInputRoles(bindings, staleRoles)
+                // 提示由结构化结果（资源 id + 角色列表）在这里渲染：纯函数只给出信号，文案始终
+                // 来自 res/values 与 res/values-en，英文界面下就是英文。
                 imageInputRestoreWarning = staleGenerationInputWarning(staleRoles)
+                    ?.localizedText(context)
             }
         }
         pendingImagePromptJob = null

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace model-assets section (Simplified Chinese, the default resource set).
+
+  Covers every user-visible string owned by VideoModelAssetsSection.kt: the card title, the spoken
+  summary attached to the card container, the eight phase labels, the unwired and reading notices,
+  the transfer progress description, the per-component verified state, the error-code line, and the
+  download, pause and refresh controls.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime byte figure or error code can never be half-translated.
+
+  Byte figures, hashes, file paths and the product name Wan2.2 TI2V-5B are runtime values or product
+  names and stay out of the resources.
+-->
+<resources>
+
+    <!-- Card header and the spoken summary that names the whole section. -->
+    <string name="video_model_assets_section_title">本地模型组件</string>
+    <string name="video_model_assets_section_a11y_summary">本地模型组件，%1$s，已下载 %2$s / %3$s</string>
+
+    <!-- Phase labels: spoken state of the acquisition pipeline. -->
+    <string name="video_model_assets_section_phase_unknown">未检查</string>
+    <string name="video_model_assets_section_phase_checking">正在校验本地组件…</string>
+    <string name="video_model_assets_section_phase_missing">组件缺失或校验未通过</string>
+    <string name="video_model_assets_section_phase_downloading">正在下载</string>
+    <string name="video_model_assets_section_phase_verifying">正在复核 SHA-256…</string>
+    <string name="video_model_assets_section_phase_ready">模型组件已就绪</string>
+    <string name="video_model_assets_section_phase_failed">组件获取失败</string>
+    <string name="video_model_assets_section_phase_cancelled">下载已暂停</string>
+
+    <!-- Honest notices: the port is unwired, or the state has not arrived yet. -->
+    <string name="video_model_assets_section_unwired">组件下载端口未接入：当前版本无法在此获取模型组件。</string>
+    <string name="video_model_assets_section_loading">正在读取组件状态…</string>
+
+    <!-- Transfer progress: the progress-bar state description and the byte readout below it. -->
+    <string name="video_model_assets_section_progress_state">已下载 %1$s，共 %2$s</string>
+    <string name="video_model_assets_section_bytes_progress">%1$s / %2$s</string>
+
+    <!-- Failure detail line. -->
+    <string name="video_model_assets_section_error_code">错误码：%1$s</string>
+
+    <!-- Primary action: full spoken name and the visible button text. -->
+    <string name="video_model_assets_section_download_missing">下载缺失组件</string>
+    <string name="video_model_assets_section_resume_missing">继续下载缺失组件</string>
+    <string name="video_model_assets_section_resume_download">继续下载</string>
+
+    <!-- Cancel action: verification and transfer read differently. -->
+    <string name="video_model_assets_section_cancel_verification">取消校验</string>
+    <string name="video_model_assets_section_pause_download">暂停下载</string>
+
+    <!-- Re-check action: spoken name and visible button text. -->
+    <string name="video_model_assets_section_refresh_description">重新检查本地模型组件</string>
+    <string name="video_model_assets_section_refresh">重新检查</string>
+
+    <!-- Fallback state text for one component row when the state carries no detail line. -->
+    <string name="video_model_assets_section_component_verified">已校验</string>
+    <string name="video_model_assets_section_component_not_ready">未就绪</string>
+
+</resources>

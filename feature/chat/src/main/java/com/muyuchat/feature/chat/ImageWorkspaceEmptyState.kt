@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -26,14 +27,19 @@ internal fun ImageWorkspaceEmptyState(
     onCancelOfflineTranslationDownload: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val noModelTitle = stringResource(R.string.image_workspace_empty_state_no_model_title)
+    val chooseRecommendedModelLabel =
+        stringResource(R.string.image_workspace_empty_state_choose_recommended_model)
+    val importExistingModelLabel =
+        stringResource(R.string.image_workspace_empty_state_import_existing_model)
     Column(
         modifier = modifier.fillMaxWidth().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ImageGalleryTitleBar(onBack = onBack)
-        Text("还没有可用的生图模型", style = MaterialTheme.typography.titleMedium)
-        McaButton(style = McaButtonStyle.Primary,onClick = onOpenModels) { Text("选择推荐模型") }
-        McaButton(style = McaButtonStyle.Outlined,onClick = onImportModel) { Text("导入已有模型") }
+        Text(noModelTitle, style = MaterialTheme.typography.titleMedium)
+        McaButton(style = McaButtonStyle.Primary,onClick = onOpenModels) { Text(chooseRecommendedModelLabel) }
+        McaButton(style = McaButtonStyle.Outlined,onClick = onImportModel) { Text(importExistingModelLabel) }
         ImageTranslationDownloadRow(
             status = offlineTranslationStatus,
             installed = offlineTranslationInstalled,

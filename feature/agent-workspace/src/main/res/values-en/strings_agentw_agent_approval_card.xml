@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> inline approval entry in the conversation (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_approval_card.xml, one entry for one entry. Translation notes:
+
+  - "Tool approval request" is the eyebrow line of the inline card: it names the gate the user is
+    asked to open, not a decision the card could take on its own.
+  - The source line keeps "Source:" as the label, because the value the runner supplies is the
+    origin of the request rather than a free-form description of it.
+  - The three target lines are the bounded groups the card prints: read, write and network. Each
+    one shows a single target, so the label stays a short prefix and the target follows unchanged.
+  - "Binding" pairs the short approval id with the principal that owns the grant; "Identity not
+    provided" is the fallback the card shows when the runner sends no principal.
+  - The standing note appears only when no structured detail was supplied; "runner" is the
+    executing host component and stays as the source names it.
+  - "View approval" is imperative, matching the other action labels of this surface.
+-->
+<resources>
+
+    <!-- Eyebrow title of the inline card and the action that opens the one-shot sheet. -->
+    <string name="agent_approval_card_request_title">Tool approval request</string>
+    <string name="agent_approval_card_action_view_approval">View approval</string>
+
+    <!-- Source line: the runner-declared origin of the request. -->
+    <string name="agent_approval_card_source">Source: %1$s</string>
+
+    <!-- Bounded target lines, one per non-empty group; only the first target of each is shown. -->
+    <string name="agent_approval_card_read_target">Read: %1$s</string>
+    <string name="agent_approval_card_write_target">Write: %1$s</string>
+    <string name="agent_approval_card_network_target">Network: %1$s</string>
+
+    <!-- Bound identity line: the short approval id and the principal, with its fallback. -->
+    <string name="agent_approval_card_binding">Binding %1$s · %2$s</string>
+    <string name="agent_approval_card_principal_missing">Identity not provided</string>
+
+    <!-- Standing note shown when the runner sent no structured tool/target detail. -->
+    <string name="agent_approval_card_no_structured_details">The runner supplied no tool or target details.</string>
+
+</resources>

@@ -42,6 +42,7 @@ data class CloudModelConfigFields(
     val busy: Boolean = snapshot.busy,
     val pendingChatImageTranslationDraft: com.muyuchat.feature.chat.ChatImageTranslationDraftUi? = snapshot.pendingChatImageTranslationDraft,
     val statusMessage: String? = snapshot.statusMessage,
+    val cloudEditorStatus: com.muyuchat.feature.modelhub.CloudEditorStatus? = snapshot.cloudEditorStatus,
 ) : UiStateFields
 
 fun MainUiState.toCloudModelConfigFields(): CloudModelConfigFields = CloudModelConfigFields(this)
@@ -59,4 +60,5 @@ fun CloudModelConfigFields.mergeInto(current: MainUiState): MainUiState = curren
     busy = busy,
     pendingChatImageTranslationDraft = pendingChatImageTranslationDraft,
     statusMessage = statusMessage,
+    cloudEditorStatus = cloudEditorStatus,
 )

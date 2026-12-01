@@ -54,12 +54,28 @@ class AssistantDraftSaveContractTest {
 
         assertTrue(failureBranch >= 0)
         assertTrue(successClose > failureBranch)
-        assertTrue(submit.contains("saveError = ASSISTANT_SAVE_DRAFT_PRESERVED_MESSAGE"))
+        assertTrue(submit.contains("saveError = saveDraftPreservedMessage"))
         assertTrue(submit.substring(failureBranch, successClose).contains("return"))
         assertTrue(source.contains("var saveError by rememberSaveable(assistant?.id) { mutableStateOf<String?>(null) }"))
         assertTrue(source.contains("saveError?.let { message ->"))
         assertTrue(source.contains("color = MaterialTheme.colorScheme.error"))
-        assertTrue(source.contains("草稿已保留，请结束后重试"))
+        // 文案已从页面源码抽到资源：页面顶层解析后由非 composable 的 submitDraft 捕获，
+        // 源码里不得再有中文字面量，两种语言都必须带着这条文案。
+        assertTrue(
+            source.contains(
+                "val saveDraftPreservedMessage = " +
+                    "stringResource(R.string.assistant_editor_page_save_draft_preserved)"
+            )
+        )
+        val zhResources = resourceFile("values/strings_chat_assistant_editor_page.xml")
+        val enResources = resourceFile("values-en/strings_chat_assistant_editor_page.xml")
+        assertTrue(zhResources.contains("assistant_editor_page_save_draft_preserved"))
+        assertTrue(zhResources.contains("草稿已保留，请结束后重试"))
+        assertTrue(enResources.contains("assistant_editor_page_save_draft_preserved"))
+        assertFalse(
+            "页面源码不得再硬编码这条文案",
+            source.contains("草稿已保留，请结束后重试")
+        )
 
         listOf(
             "name =",
@@ -118,4 +134,10 @@ class AssistantDraftSaveContractTest {
         File("feature/chat/src/main/java/com/muyuchat/feature/chat/$name")
     ).firstOrNull(File::isFile)?.readText(Charsets.UTF_8)
         ?: error("Unable to locate $name")
+
+    private fun resourceFile(name: String): String = sequenceOf(
+        File("src/main/res/$name"),
+        File("feature/chat/src/main/res/$name")
+    ).firstOrNull(File::isFile)?.readText(Charsets.UTF_8)
+        ?: error("Unable to locate res/$name")
 }

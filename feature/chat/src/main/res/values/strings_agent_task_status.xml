@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 任务状态文案（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/ChatAgentTaskListPage.kt
+  的 agentTaskStatusText()：把 app 数据层搬来的 wire token 翻译成界面文案。
+
+  为什么放在这里而不是数据层：token 由 RoomAgentTaskLoader 产出（suspend 纯查询层，没有 Context），
+  翻译属于渲染层。这条边界同时满足两件事：数据层不含用户可见文案，未知 token 仍原样显示以便诊断。
+
+  英文集在 values-en/strings_agent_task_status.xml：名字一一对应、条数相同，两边必须同时增删。
+
+  口径说明：这里的措辞与运行卡的状态行（strings_chat_agent_cost.xml 同一批文件里的
+  statusLabel 由 loader 产出）刻意不完全相同——任务列表说的是"这个任务现在怎样"，
+  运行卡说的是"这一轮现在怎样"，前者更短、更适合列表行高。
+-->
+<resources>
+
+    <string name="agent_task_status_idle">空闲</string>
+    <string name="agent_task_status_queued">排队中</string>
+    <string name="agent_task_status_running">进行中</string>
+    <string name="agent_task_status_waiting_resource">等待资源</string>
+    <string name="agent_task_status_waiting_approval">等待你授权</string>
+    <string name="agent_task_status_waiting_user">等待你答复</string>
+    <string name="agent_task_status_pausing">正在暂停</string>
+    <string name="agent_task_status_stopping">正在停止</string>
+    <string name="agent_task_status_paused">已暂停</string>
+    <string name="agent_task_status_needs_review">待确认</string>
+    <string name="agent_task_status_succeeded">已完成</string>
+    <string name="agent_task_status_failed">失败</string>
+    <string name="agent_task_status_cancelled">已取消</string>
+    <string name="agent_task_status_interrupted">已中断</string>
+
+</resources>

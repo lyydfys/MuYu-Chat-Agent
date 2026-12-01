@@ -1,5 +1,12 @@
 package com.muyuchat.feature.chat
 
+import com.muyuchat.core.chat.agent.surface.openableTaskId
+import com.muyuchat.core.chat.agent.surface.ChatAgentApprovalUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentInteractionUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentQuestionUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentTraceLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentTraceUi
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
@@ -23,8 +30,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaHairline
@@ -63,7 +73,22 @@ internal fun AgentTraceBubble(
     onAnswerQuestion: (runId: String, revision: Long, questionId: String, answer: String) -> Unit =
         { _, _, _, _ -> },
     onResolveApproval: (runId: String, revision: Long, approvalId: String, allow: Boolean) -> Unit =
-        { _, _, _, _ -> }
+        { _, _, _, _ -> },
+    /**
+     * Opens this run's task detail in place.
+     *
+     * Offered only when the loader resolved the run's task: a trace with no known task shows no
+     * affordance, because a button that cannot open anything is worse than no button.
+     */
+    onOpenTask: (taskId: String) -> Unit = {},
+    /**
+     * Opens the in-chat task list; `null` when this host has none, which hides that entry.
+     *
+     * Nullable rather than a defaulted no-op on purpose: the difference between "no list on this
+     * build" and "a list that does nothing when tapped" has to be visible in the type, since only
+     * the caller knows whether a task loader exists.
+     */
+    onOpenTaskList: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var expanded by remember(trace.turnId) { mutableStateOf(false) }
@@ -73,17 +98,99 @@ internal fun AgentTraceBubble(
     var loading by remember(trace.turnId) { mutableStateOf(false) }
     val canExpand = traceLoader !== ChatAgentTraceLoader.Unavailable
 
-    if (expanded && loaded == null && !loading) {
-        loading = true
-        LaunchedEffect(trace.turnId) {
-            loaded = traceLoader.load(trace.turnId)
-            loading = false
+    // 展开轨迹后，返回键应当**收起轨迹**，而不是退出聊天/整页。
+    //
+    // 2026-11-13 真机：展开轨迹再按返回，`ChatScreen` 那个 `BackHandler` 只接管抽屉，
+    // 于是 back 落到 Activity 上；回到前台后界面是一片空白（进程还活着、无 FATAL，
+    // 但 `uiautomator` 连续三次拿不到任何 text 节点），只能 force-stop 重启才恢复。
+    //
+    // `enabled = expanded` 是关键：不展开时不注册，绝不会抢走"返回退出/回列表"的正常手势。
+    androidx.activity.compose.BackHandler(enabled = expanded) {
+        expanded = false
+    }
+
+    // Read once in the composable scope: the toggle label depends on `expanded`, and the empty-body
+    // fallback feeds an `ifBlank` lambda, which is not a place to call `stringResource`.
+    val expandToggleLabel = stringResource(
+        if (expanded) {
+            R.string.agent_trace_bubble_collapse_trace
+        } else {
+            R.string.agent_trace_bubble_expand_trace
         }
+    )
+    // 朗读这张总结卡的回答。
+    //
+    // 2026-11-13 真机观察：Agent 模式打开时，**所有回复都渲染成「Agent 总结」卡片**，
+    // 走的是这个 composable，而不是普通助手气泡。所以把「朗读」只加在 `AssistantActionRow`
+    // 上，在主路径上根本点不到 —— 这里才是真正需要它的地方。
+    // 宿主没提供朗读实现时（`LocalChatSpeech == null`）整个入口不出现。
+    val chatSpeech = LocalChatSpeech.current
+    val readAloudLabel = stringResource(R.string.chat_assistant_action_views_read_aloud)
+    val stopReadAloudLabel = stringResource(R.string.chat_assistant_action_views_stop_read_aloud)
+    val canReadAloud = chatSpeech != null && content.isNotBlank()
+    // 朗读进行中：同一行切换成「停止朗读」，点击立刻停掉三级中正在念的那一级。
+    // 播完后宿主的 speaking 状态落回 false，这里自动变回「朗读回答」。
+    val isReadingAloud = chatSpeech?.speaking?.value == true
+
+
+    // 沉淀为技能：把这次运行**真实执行过**的工具序列提炼成一个可复用技能。
+    //
+    // 只在「总结」卡片上出现 —— 中间步骤与审批行没有完整的工具序列，提炼出来是残缺的。
+    // 宿主没提供实现时（`LocalChatSkillDistillation == null`）整个入口不出现。
+    val skillDistillation = LocalChatSkillDistillation.current
+    val canDistill = skillDistillation != null && trace.kind == AgentTurnTrace.SUMMARY
+    val distillLabel = stringResource(R.string.chat_assistant_action_views_distill_skill)
+    val distilledLabel = stringResource(R.string.chat_assistant_action_views_distilled)
+    val distilledDisabledLabel =
+        stringResource(R.string.chat_assistant_action_views_distilled_disabled)
+    val distillNotApplicableLabel =
+        stringResource(R.string.chat_assistant_action_views_distill_not_applicable)
+    val distillFailedLabel = stringResource(R.string.chat_assistant_action_views_distill_failed)
+    var distillResult by remember(trace.turnId) { mutableStateOf<ChatSkillDistillResult?>(null) }
+    var distilling by remember(trace.turnId) { mutableStateOf(false) }
+    val distillScope = androidx.compose.runtime.rememberCoroutineScope()
+    val emptySummaryLabel = stringResource(R.string.agent_trace_bubble_summary_empty)
+
+    // 加载由 `expanded` 驱动，而不是在组合里"先写 loading 再声明 LaunchedEffect"。
+    //
+    // 2026-11-12 真机：展开后界面**永久停在"正在读取轨迹…"**。原因是旧写法在 if 块内部
+    // 直接写 `loading = true` 并同时声明 `LaunchedEffect`：那次写状态会让本轮组合失效，
+    // 而 effect 恰好挂在同一个条件分支里，于是它被取消/重启，`load` 永远跑不完。
+    // 把 effect 放在组合的稳定位置、以 `expanded`/`trace.turnId` 为 key，加载才会真正落地。
+    LaunchedEffect(expanded, trace.turnId, traceLoader) {
+        if (!expanded) {
+            loading = false
+            return@LaunchedEffect
+        }
+        if (loaded != null) return@LaunchedEffect
+        loading = true
+        // 即便 loader 自己挂住，这里也保证 loading 一定会结束：宁可显示"没有可显示的步骤"，
+        // 也不要把展开动作变成死界面。
+        //
+        // **取消不是失败**：`runCatching` 会把 `CancellationException` 一并吞掉，
+        // 那会让卡片在作用域已取消的情况下继续写 `loaded`/`loading`。项目其余协程
+        // 调用点都显式区分了取消（见 `AssistantMemoryManagerDialog`），这里同样处理。
+        loaded = try {
+            kotlinx.coroutines.withTimeout(TRACE_LOAD_TIMEOUT_MILLIS) {
+                traceLoader.load(trace.turnId)
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // 作用域被取消：不要写任何状态，让它随组合一起结束。
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+        loading = false
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            // 展开会让这张卡长高（新增轨迹行、成本行），而宿主是 `LazyColumn`：
+            // item 的高度由上一次测量决定。`animateContentSize` 让每次内容变化都安排一次
+            // 重新测量与动画，避免新增的行被旧高度裁掉——2026-11-12 真机上成本行明明生成了
+            // （日志可与文案都对），却没出现在语义树里，而同层步骤行在，症状正是这种裁切。
+            .animateContentSize()
             .padding(vertical = 6.dp)
             .background(
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
@@ -114,15 +221,64 @@ internal fun AgentTraceBubble(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (canExpand) {
+            if (canExpand || canReadAloud || canDistill) {
                 androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            }
+            if (canExpand) {
                 Text(
-                    text = if (expanded) "收起轨迹" else "查看轨迹",
+                    text = expandToggleLabel,
                     modifier = Modifier
                         .clickable { expanded = !expanded }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = accent
+                )
+            }
+            if (canReadAloud) {
+                Text(
+                    text = if (isReadingAloud) stopReadAloudLabel else readAloudLabel,
+                    modifier = Modifier
+                        .clickable {
+                            if (isReadingAloud) chatSpeech?.stop() else chatSpeech?.speak(content)
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
+            }
+            if (canDistill) {
+                // 成功后不再可点（重复沉淀没有意义，只会堆出同名技能）；
+                // 失败与"无工具调用"允许再点一次，但要能看出上一步的结局。
+                val installed = distillResult is ChatSkillDistillResult.Installed
+                Text(
+                    text = when {
+                        installed -> if ((distillResult as ChatSkillDistillResult.Installed).enabled) {
+                            distilledLabel
+                        } else {
+                            distilledDisabledLabel
+                        }
+                        distillResult is ChatSkillDistillResult.NotApplicable -> distillNotApplicableLabel
+                        distillResult is ChatSkillDistillResult.Failed -> distillFailedLabel
+                        else -> distillLabel
+                    },
+                    modifier = Modifier
+                        .clickable(enabled = !distilling && !installed) {
+                            distilling = true
+                            distillScope.launch {
+                                val result = runCatching {
+                                    skillDistillation?.distill(trace.turnId)
+                                }.getOrNull()
+                                distillResult = result ?: ChatSkillDistillResult.Failed
+                                distilling = false
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (installed) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        accent
+                    }
                 )
             }
         }
@@ -131,12 +287,20 @@ internal fun AgentTraceBubble(
         // user must be able to read without opening the task.
         val body = content.ifBlank { trace.finalSummary }
         Text(
-            text = body.ifBlank { "Agent 本轮没有产出可读的结论。" },
+            text = body.ifBlank { emptySummaryLabel },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         if (expanded) {
             AgentTurnTimeline(loaded = loaded, loading = loading)
+            // The entries live in the expanded area, next to the evidence they act on: the summary
+            // line stays a summary, and nothing is added to the collapsed bubble the user reads as
+            // the answer. Both affordances are conditional on a real destination.
+            AgentTaskEntryFooter(
+                openableTaskId = loaded?.openableTaskId(),
+                onOpenTask = onOpenTask,
+                onOpenTaskList = onOpenTaskList
+            )
         }
         // The run is waiting on the user: this is the one thing that must not be hidden behind an
         // expand, because nothing else in the conversation can make progress until it is answered.
@@ -167,14 +331,17 @@ internal fun AgentTraceBubble(
  * enumerated the acceptable answers.
  */
 @Composable
-private fun AgentQuestionPrompt(
+internal fun AgentQuestionPrompt(
     question: ChatAgentQuestionUi,
     onAnswer: (String) -> Unit
 ) {
     var draft by remember(question.questionId) { mutableStateOf("") }
+    val questionTitleLabel = stringResource(R.string.agent_trace_bubble_question_title)
+    val questionPlaceholderLabel = stringResource(R.string.agent_trace_bubble_question_placeholder)
+    val questionSendLabel = stringResource(R.string.agent_trace_bubble_question_send)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Agent 需要你的答复",
+            text = questionTitleLabel,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary
@@ -205,7 +372,7 @@ private fun AgentQuestionPrompt(
             decorationBox = { inner ->
                 if (draft.isEmpty()) {
                     Text(
-                        text = "输入答复…",
+                        text = questionPlaceholderLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -214,7 +381,7 @@ private fun AgentQuestionPrompt(
             }
         )
         Text(
-            text = "发送答复",
+            text = questionSendLabel,
             modifier = Modifier
                 .clickable(enabled = draft.isNotBlank()) { onAnswer(draft.trim()) }
                 .padding(vertical = 6.dp),
@@ -237,13 +404,23 @@ private fun AgentQuestionPrompt(
  * configuration step.
  */
 @Composable
-private fun AgentApprovalPrompt(
+internal fun AgentApprovalPrompt(
     approval: ChatAgentApprovalUi,
     onDecide: (Boolean) -> Unit
 ) {
+    val approvalActionLabel = approval.actionLabel
+    val approvalTitleLabel = if (approvalActionLabel == null) {
+        stringResource(R.string.agent_trace_bubble_approval_title)
+    } else {
+        stringResource(R.string.agent_trace_bubble_approval_title_with_action, approvalActionLabel)
+    }
+    val allowOnceLabel = stringResource(R.string.agent_trace_bubble_approval_allow_once)
+    val denyLabel = stringResource(R.string.agent_trace_bubble_approval_deny)
+    val overwritesLabel = stringResource(R.string.agent_trace_bubble_approval_overwrites)
+    val expiredLabel = stringResource(R.string.agent_trace_bubble_approval_expired)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Agent 请求授权" + (approval.actionLabel?.let { "：$it" } ?: ""),
+            text = approvalTitleLabel,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary
@@ -257,21 +434,21 @@ private fun AgentApprovalPrompt(
         }
         approval.targets.forEach { target ->
             Text(
-                text = "· $target",
+                text = stringResource(R.string.agent_trace_bubble_bullet_item, target),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
         if (approval.overwrites) {
             Text(
-                text = "这会覆盖已有内容。",
+                text = overwritesLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                text = "允许一次",
+                text = allowOnceLabel,
                 modifier = Modifier
                     .clickable(enabled = approval.actionable) { onDecide(true) }
                     .padding(vertical = 6.dp),
@@ -284,7 +461,7 @@ private fun AgentApprovalPrompt(
                 }
             )
             Text(
-                text = "拒绝",
+                text = denyLabel,
                 modifier = Modifier
                     .clickable(enabled = approval.actionable) { onDecide(false) }
                     .padding(vertical = 6.dp),
@@ -294,7 +471,49 @@ private fun AgentApprovalPrompt(
         }
         if (!approval.actionable) {
             Text(
-                text = "这个授权已经失效。",
+                text = expiredLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * The expanded area's two ways out of a turn: this run's task detail, and the whole task list.
+ *
+ * Renders nothing when there is no destination, which is what keeps "unknown task" from becoming a
+ * dead tap. The row is one line of label-sized actions, the same treatment the approval prompt uses
+ * for its decision row, so it reads as part of the existing bubble rather than a new card.
+ */
+@Composable
+private fun AgentTaskEntryFooter(
+    openableTaskId: String?,
+    onOpenTask: (taskId: String) -> Unit,
+    onOpenTaskList: (() -> Unit)?
+) {
+    if (openableTaskId == null && onOpenTaskList == null) return
+    val openDetailLabel = stringResource(R.string.chat_agent_task_entry_open_detail)
+    val openListLabel = stringResource(R.string.chat_agent_task_entry_open_list)
+    HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (openableTaskId != null) {
+            Text(
+                text = openDetailLabel,
+                modifier = Modifier
+                    .clickable { onOpenTask(openableTaskId) }
+                    .padding(vertical = 6.dp),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        if (onOpenTaskList != null) {
+            Text(
+                text = openListLabel,
+                modifier = Modifier
+                    .clickable(onClick = onOpenTaskList)
+                    .padding(vertical = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -305,59 +524,103 @@ private fun AgentApprovalPrompt(
 /** The expanded step timeline. Display-only state; see the KDoc on [AgentTraceBubble]. */
 @Composable
 private fun AgentTurnTimeline(loaded: ChatAgentTraceUi?, loading: Boolean) {
+    val loadingLabel = stringResource(R.string.agent_trace_bubble_trace_loading)
+    val emptyLabel = stringResource(R.string.agent_trace_bubble_trace_empty)
+    val artifactsLabel = stringResource(R.string.agent_trace_bubble_trace_artifacts)
+    val truncatedLabel = stringResource(R.string.agent_trace_bubble_trace_truncated)
     HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
     when {
         loading -> Text(
-            text = "正在读取轨迹…",
+            text = loadingLabel,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         loaded == null || loaded.steps.isEmpty() -> Text(
-            text = "这一轮没有可显示的步骤。",
+            text = emptyLabel,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+
             // Artifacts first: they are the turn's deliverable, while the steps are how it got there.
             if (loaded.artifacts.isNotEmpty()) {
                 Text(
-                    text = "产物",
+                    text = artifactsLabel,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 loaded.artifacts.forEach { artifact ->
                     Text(
-                        text = "· " + artifact.displayName,
+                        text = stringResource(
+                            R.string.agent_trace_bubble_bullet_item,
+                            artifact.displayName
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
             }
-            loaded.steps.forEach { step ->
+            loaded.steps.withIndex().forEach { (index, step) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = step.type,
+                        // 左列优先说人话（"读取文件"）；拿不到工具键时回退 wire type，
+                        // 而不是编一个动作——与运行卡同一套 token 翻译。
+                        text = agentStepTitleText(step.title, step.type),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.width(120.dp)
                     )
                     Text(
-                        text = step.summary,
+                        // 与 `agentStepLineText` 同一套分流：`run.terminal` / `protocol.error` 的
+                        // summary 是 wire 值或模型输出残片（真机出现过 `terminal=SUCCEEDED`、
+                        // `PROTOCOL_INVALID_JSON`、`\u0060\u0060\u0060jsonjson"`），
+                        // 不能原样显示。这里此前直接写 `text = step.summary`，绕过了类型分流。
+                        text = agentStepBodyText(step),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
+                    // 这一步花了多久：只在 >=1 秒时显示（短步骤全是 "0.2s" 只是噪音），
+                    // 但长耗时恰恰是"工具卡了 30 秒"这类问题的唯一可见证据。
+                    agentStepGapMillis(loaded.steps, index)?.let { gap ->
+                        agentCostElapsedOf(gap)?.let { elapsed ->
+                            if (gap >= MIN_STEP_GAP_FOR_LABEL_MILLIS) {
+                                Text(
+                                    text = agentCostElapsedText(elapsed),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (loaded.truncated) {
                 Text(
-                    text = "仅显示最近的步骤。",
+                    text = truncatedLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            // 成本行：这一轮花了多少。
+            //
+            // ## 为什么放在**末尾**而不是开头
+            //
+            // 2026-11-12 真机 + 像素级验证：这段内容放在 `Column` 首行时**既不在语义树、也没被绘制**
+            // （探针用 `colorScheme.error` 涂成红色，整屏红色像素数为 0；而同层后面的步骤行正常）。
+            // 换位置是唯一确定有效的验证手段，所以先把它挪到末尾——位置本身也是产品决定：
+            // 成本是"事后总结"，读在步骤之后比压在最上面更自然。
+            val costLine = completedCostLine(loaded)
+            if (costLine.isNotBlank()) {
+                Text(
+                    text = costLine,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -366,13 +629,21 @@ private fun AgentTurnTimeline(loaded: ChatAgentTraceUi?, loading: Boolean) {
     }
 }
 
-/** Human label for the transcript kind; unknown kinds fall back to a neutral word. */
+/**
+ * Human label for the transcript kind; unknown kinds fall back to a neutral word.
+ *
+ * The known kinds are resources, so this reads them in composition; its only caller is
+ * [AgentTraceBubble], which renders the label in the collapsed header. The fallback is the product's
+ * own name and reads the same in both locales, so it stays a literal instead of an identical-valued
+ * resource pair.
+ */
+@Composable
 internal fun agentTraceLabel(kind: String): String = when (kind) {
-    "step" -> "Agent 步骤"
-    "approval" -> "Agent 待审批"
-    "question" -> "Agent 提问"
-    "artifact" -> "Agent 产物"
-    "summary" -> "Agent 总结"
+    "step" -> stringResource(R.string.agent_trace_bubble_label_step)
+    "approval" -> stringResource(R.string.agent_trace_bubble_label_approval)
+    "question" -> stringResource(R.string.agent_trace_bubble_label_question)
+    "artifact" -> stringResource(R.string.agent_trace_bubble_label_artifact)
+    "summary" -> stringResource(R.string.agent_trace_bubble_label_summary)
     else -> "Agent"
 }
 
@@ -386,3 +657,11 @@ internal fun agentTraceLabel(kind: String): String = when (kind) {
 private fun Spacer0() {
     androidx.compose.foundation.layout.Spacer(Modifier.width(2.dp))
 }
+
+/**
+ * 轨迹加载的上限。
+ *
+ * 与工具超时、事件提交、轨迹快照同一条教训：**结构化并发路径上的等待必须有界**。
+ * 8 秒远大于一次本地 Room 查询（真机上是毫秒级），又远小于用户会以为"卡死"的时长。
+ */
+private const val TRACE_LOAD_TIMEOUT_MILLIS: Long = 8_000L

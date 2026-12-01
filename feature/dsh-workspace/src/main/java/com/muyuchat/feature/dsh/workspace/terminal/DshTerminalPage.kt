@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.core.dsh.contract.console.DshTerminalOpenResult
 import com.muyuchat.core.dsh.contract.console.DshTerminalRead
 import com.muyuchat.core.dsh.contract.console.DshTerminalUiPort
+import com.muyuchat.feature.dsh.workspace.R
 import kotlinx.coroutines.delay
 
 /**
@@ -61,6 +63,13 @@ fun DshTerminalPage(
     var input by remember { mutableStateOf("") }
     var fontSize by remember { mutableStateOf(DshTerminalZoom.DEFAULT_SP) }
     var notice by remember { mutableStateOf<String?>(null) }
+
+    // Copy that the local send() function and the tab event lambdas below need is resolved once here,
+    // at the composable top level: those scopes are not composable and cannot call stringResource.
+    val writeFailedLabel = stringResource(R.string.dsh_terminal_page_write_failed)
+    // One hoisted string is enough: the bound is the same DEFAULT_MAX_TABS the strip starts from,
+    // not a per-tab value.
+    val maxTabsNotice = stringResource(R.string.dsh_terminal_page_max_tabs, DshTerminalTabs.DEFAULT_MAX_TABS)
 
     fun screenFor(tabId: String): DshTerminalScreen =
         screens[tabId] ?: DshTerminalScreen().also { screens = screens + (tabId to it) }
@@ -106,7 +115,7 @@ fun DshTerminalPage(
         if (payload.isEmpty() && !submit) return
         val folded = DshTerminalKeys.applyModifiers(payload, modifiers)
         val written = port.write(sessionId, folded, submit)
-        if (!written.ok) notice = written.detail ?: "写入失败" 
+        if (!written.ok) notice = written.detail ?: writeFailedLabel
         modifiers = modifiers.cleared()
     }
 
@@ -116,7 +125,7 @@ fun DshTerminalPage(
             onSelect = { tabs = tabs.select(it) },
             onOpen = {
                 if (!tabs.canOpen) {
-                    notice = "最多 ${DshTerminalTabs.DEFAULT_MAX_TABS} 个标签"
+                    notice = maxTabsNotice
                     return@DshTerminalTabStrip
                 }
                 val opened = tabs.open()
@@ -152,13 +161,16 @@ fun DshTerminalPage(
         ) {
             when {
                 currentTab == null -> Text(
-                    "没有打开的终端。点「新建」。",
+                    stringResource(R.string.dsh_terminal_page_no_tab),
                     modifier = Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 currentTab.state == DshTerminalTab.State.FAILED ->
                     Text(
-                        "终端启动失败：" + (currentTab.detail ?: "原因未知"),
+                        text = stringResource(
+                            R.string.dsh_terminal_page_start_failed,
+                            currentTab.detail ?: stringResource(R.string.dsh_terminal_page_reason_unknown)
+                        ),
                         modifier = Modifier.align(Alignment.Center),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
@@ -186,7 +198,7 @@ fun DshTerminalPage(
                 onValueChange = { input = it },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
-                label = { Text("输入（回车执行）") }
+                label = { Text(stringResource(R.string.dsh_terminal_page_input_hint)) }
             )
             McaButton(
                 style = McaButtonStyle.Primary,
@@ -195,7 +207,7 @@ fun DshTerminalPage(
                     send(input, submit = true)
                     input = ""
                 }
-            ) { Text("发送") }
+            ) { Text(stringResource(R.string.dsh_terminal_page_send)) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             McaButton(style = McaButtonStyle.Text, onClick = {
@@ -206,7 +218,7 @@ fun DshTerminalPage(
             }) { Text("A+") }
             McaButton(style = McaButtonStyle.Text, onClick = {
                 tabs.selected?.let { screenFor(it.id).clear() }
-            }) { Text("清屏") }
+            }) { Text(stringResource(R.string.dsh_terminal_page_clear)) }
         }
     }
 }
@@ -231,7 +243,9 @@ private fun DshTerminalTabStrip(
             ) { Text(if (tab.state == DshTerminalTab.State.OPENING) tab.title + "…" else tab.title) }
             McaButton(style = McaButtonStyle.Text, onClick = { onClose(tab.id) }) { Text("×") }
         }
-        McaButton(style = McaButtonStyle.Text, enabled = tabs.canOpen, onClick = onOpen) { Text("新建") }
+        McaButton(style = McaButtonStyle.Text, enabled = tabs.canOpen, onClick = onOpen) {
+            Text(stringResource(R.string.dsh_terminal_page_tab_new))
+        }
     }
 }
 
@@ -242,7 +256,8 @@ private fun DshTerminalOutput(lines: List<String>, fontSize: Float) {
         if (lines.isNotEmpty()) state.scrollToItem(lines.lastIndex)
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-        items(lines) { line ->
+        items(count = lines.size, key = { it }, contentType = { "terminal_line" }) { index ->
+            val line = lines[index]
             Text(
                 text = line.ifEmpty { " " },
                 fontFamily = FontFamily.Monospace,

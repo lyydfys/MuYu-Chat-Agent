@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for RecommendedModelsSection.kt (English).
+
+  Same names as values/strings_modelh_recommended_models_section.xml, one entry for one entry,
+  and both files must change together.
+
+  Translation notes:
+  - "图文聊天" is the app's wording for chat that also accepts images; it is translated as
+    "text and image chat" in section titles and never abbreviated, because the same section
+    title must stay readable at 1.5x font scale.
+  - "生图" is the app's short word for image generation; sections use "image generation".
+  - The device line keeps the " · " separator that the code joins, and the ram entry keeps the
+    count immediately before "GB" exactly like the Chinese copy.
+  - Product and runtime names are left untouched: LiteRT-LM, SD1.5 QNN, SDXL QNN, CPU, GPU,
+    Qualcomm NPU, Snapdragon, MediaTek Dimensity, DiT, OpenCL, VAE, E2B, E4B, 12B, MCA.
+  - The remaining recommendation copy that still lives in Kotlin (the NPU image section
+    description, the sorted flat-list summary and the route labels) is owned by other files;
+    see the Chinese file header.
+-->
+<resources>
+
+    <!-- Top device summary -->
+    <string name="recommended_models_section_device_line">Current device: %1$s. Pick a model that fits your use case and memory; you can manage it on the local page after downloading.</string>
+    <string name="recommended_models_section_device_line_with_ram">Current device: %1$s · %2$dGB. Pick a model that fits your use case and memory; you can manage it on the local page after downloading.</string>
+    <string name="recommended_models_section_device_generic_cpu">Generic CPU</string>
+
+    <!-- Empty recommendation catalog -->
+    <string name="recommended_models_section_empty_title">No recommended models</string>
+    <string name="recommended_models_section_empty_body">Refresh the recommendations later, or search for public models in the Market.</string>
+
+    <!-- CPU text and image chat group -->
+    <string name="recommended_models_section_cpu_chat_title">CPU text and image chat</string>
+    <string name="recommended_models_section_cpu_chat_body">The general-purpose on-device route, tiered by memory. Each tier shows its top pick by default.</string>
+    <string name="recommended_models_section_cpu_chat_group_light">Light · 4–8GB</string>
+    <string name="recommended_models_section_cpu_chat_group_main">Mainstream · 8–16GB</string>
+    <string name="recommended_models_section_cpu_chat_group_quality">High quality · 12–24GB</string>
+
+    <!-- NPU text and image chat group -->
+    <string name="recommended_models_section_npu_chat_title">NPU text and image chat</string>
+    <string name="recommended_models_section_npu_chat_body">Chat models run on the Qualcomm NPU. The top pick is shown by default; expand a group to see more models.</string>
+
+    <!-- LiteRT-LM group description (the LiteRT-LM title itself is a product name and stays in code) -->
+    <string name="recommended_models_section_litert_body">The LiteRT-LM family. The groups below are CPU, GPU and Qualcomm NPU, and every group contains E2B, E4B and 12B.</string>
+
+    <!-- CPU image generation group -->
+    <string name="recommended_models_section_cpu_image_title">CPU image generation</string>
+    <string name="recommended_models_section_cpu_image_body">Generate or edit images on the phone. The top pick is shown by default; expand to see more models.</string>
+    <string name="recommended_models_section_cpu_image_empty">No CPU image generation model to show yet.</string>
+
+    <!-- GPU image generation group -->
+    <string name="recommended_models_section_gpu_image_title">GPU image generation</string>
+    <string name="recommended_models_section_gpu_image_body">DiT runs on the OpenCL GPU; the text encoder and the VAE can run on the CPU.</string>
+
+    <!-- NPU image generation group -->
+    <string name="recommended_models_section_npu_image_title">NPU image generation</string>
+    <string name="recommended_models_section_npu_image_group_gen5">Snapdragon 8 Elite Gen 5 official models</string>
+    <string name="recommended_models_section_npu_image_group_mediatek">MediaTek Dimensity NPU</string>
+
+    <!-- No matching models card -->
+    <string name="recommended_models_section_no_match_title">No matching models</string>
+    <string name="recommended_models_section_no_match_body">The current filters (%1$d) match no model in the recommendation catalog. Adjust them, or clear the filters to return to the full catalog.</string>
+    <string name="recommended_models_section_clear_filters">Clear filters</string>
+
+    <!-- Group expand and collapse -->
+    <string name="recommended_models_section_expand_more">Show %1$d more</string>
+    <string name="recommended_models_section_collapse">Collapse</string>
+    <string name="recommended_models_section_expand_remaining">Show the other %1$d models</string>
+    <string name="recommended_models_section_collapse_remaining">Collapse the other models</string>
+    <string name="recommended_models_section_expand_more_models">Show %1$d more models</string>
+    <string name="recommended_models_section_collapse_models">Collapse models</string>
+
+</resources>

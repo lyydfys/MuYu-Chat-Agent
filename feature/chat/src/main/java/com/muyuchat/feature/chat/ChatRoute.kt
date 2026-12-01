@@ -3,6 +3,7 @@ package com.muyuchat.feature.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundState
 
 /**
  * Everything the chat page needs besides its state and its actions.
@@ -11,6 +12,11 @@ import androidx.compose.ui.Modifier
  * longest piece of wiring in `MainActivity` (238 lines, 95 action lambdas) and made "constructing
  * the page" a 16-argument proposition. They travel together — every one of them is derived from the
  * same appearance/session snapshot — so they are one value now.
+ *
+ * A2 trimmed the background inputs to the one the canvas actually renders ([chatBackground], the
+ * already-resolved effective state). The global/assistant/session values and the importer flag used
+ * to travel here only for the settings page, which now lives under Settings → Appearance and is
+ * wired by the app next to the appearance panel.
  *
  * This is the app-side mapping's output type, not a feature state owner: it holds no behaviour and
  * no life cycle. It is handed to [ChatViewModel], which holds it for the page, and the app remains
@@ -24,12 +30,7 @@ data class ChatRouteInputs(
     val offlineTranslationDownloadProgress: Float? = null,
     val assistantMemories: List<AssistantMemoryUiItem> = emptyList(),
     val appMenuOpen: Boolean = false,
-    val chatBackground: ChatBackgroundState = ChatBackgroundState(),
-    val globalChatBackground: ChatBackgroundState = ChatBackgroundState(),
-    val assistantChatBackground: ChatBackgroundState? = null,
-    val sessionChatBackground: ChatBackgroundState? = null,
-    val hasActiveChatSession: Boolean = false,
-    val chatBackgroundImporting: Boolean = false
+    val chatBackground: McaChatBackgroundState = McaChatBackgroundState()
 )
 
 /**
@@ -43,8 +44,8 @@ data class ChatRouteInputs(
  * and mounts the screen against it.
  *
  * No decision lives here: no business rule, no defaulting, no re-derivation, no new state. The
- * thirteen inputs are forwarded from the holder rather than from the parameters so that the page
- * has exactly one source for what it renders.
+ * inputs are forwarded from the holder rather than from the parameters so that the page has exactly
+ * one source for what it renders.
  *
  * ## Why the state is rendered from the parameter
  *
@@ -78,11 +79,6 @@ fun ChatRoute(
         assistantMemories = pageInputs.assistantMemories,
         appMenuOpen = pageInputs.appMenuOpen,
         chatBackground = pageInputs.chatBackground,
-        globalChatBackground = pageInputs.globalChatBackground,
-        assistantChatBackground = pageInputs.assistantChatBackground,
-        sessionChatBackground = pageInputs.sessionChatBackground,
-        hasActiveChatSession = pageInputs.hasActiveChatSession,
-        chatBackgroundImporting = pageInputs.chatBackgroundImporting,
         modifier = modifier,
         actions = viewModel.screenActions
     )

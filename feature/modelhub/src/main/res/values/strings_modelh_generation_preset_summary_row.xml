@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  GenerationPresetSummaryRow.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖预设卡片上由本文件产出的三类文本：
+  1. 参数摘要小标签：温度、输出、重复惩罚由本资源集提供展示名；top_p / top_k / min_p 在中英文
+     都写作原名，属于采样器协议名，仍是代码里的字面量。
+  2. 卡片右上角的新鲜度标签：刚刚、N 分钟前、N 小时前、N 天前。超过一周改为日历日期，
+     日期格式是数据不是文案。
+  3. 卡片副标题「已绑定模型」那一行：未绑定时的整句、已绑定时的模板，以及列举模型名的分隔符。
+
+  英文集在 values-en/strings_modelh_generation_preset_summary_row.xml，名字一一对应，两边必须
+  同时增删。带变量的条目使用 %1$d / %1$s 位置占位符，两边的占位符必须完全一致。
+
+  说明：Kotlin 里 presetParameterKindOf() 匹配的「温度」「输出」「重复惩罚」是历史版本与导入
+  预设已经写入摘要字符串的关键字（与 max_tokens、n_predict 同类的已存数据），不是界面文案，
+  也不会被渲染；这三种参数在界面上的标题一律取自本文件，因此英文界面下同样显示
+  "Temperature" / "Output" / "Repeat penalty"。
+-->
+<resources>
+
+    <!-- 参数摘要小标签 -->
+    <string name="generation_preset_summary_row_label_temperature">温度</string>
+    <string name="generation_preset_summary_row_label_output">输出</string>
+    <string name="generation_preset_summary_row_label_repeat_penalty">重复惩罚</string>
+
+    <!-- 更新时间标签：时长按分钟 / 小时 / 天分档 -->
+    <string name="generation_preset_summary_row_updated_just_now">刚刚</string>
+    <string name="generation_preset_summary_row_updated_minutes_ago">%1$d 分钟前</string>
+    <string name="generation_preset_summary_row_updated_hours_ago">%1$d 小时前</string>
+    <string name="generation_preset_summary_row_updated_days_ago">%1$d 天前</string>
+
+    <!-- 已绑定模型：未绑定整句、已绑定模板、列举模型名的顿号分隔符 -->
+    <string name="generation_preset_summary_row_models_unbound">尚未绑定模型</string>
+    <string name="generation_preset_summary_row_models_bound">已绑定：%1$s</string>
+    <string name="generation_preset_summary_row_models_separator">"、"</string>
+
+</resources>

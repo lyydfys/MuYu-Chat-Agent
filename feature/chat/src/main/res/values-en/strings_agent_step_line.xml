@@ -1,0 +1,29 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Live-run card step status line copy (English).
+
+  Same names as values/strings_agent_step_line.xml, one entry for one entry and in the same order.
+
+  Used by feature/chat/.../AgentLiveRunCard.kt (agentStepLineText). The state token comes straight
+  from AgentStep.status via the data layer, which carries no copy.
+
+  Translation notes:
+  - %1$d is the 1-based step number.
+  - The "plain" form is the fallback for a state this table does not know; it still names the step
+    instead of leaving the row blank.
+-->
+<resources>
+
+    <string name="agent_step_line_succeeded">Step %1$d done</string>
+    <string name="agent_step_line_running">Step %1$d running</string>
+    <string name="agent_step_line_failed">Step %1$d failed</string>
+    <string name="agent_step_line_cancelled">Step %1$d cancelled</string>
+    <string name="agent_step_line_plain">Step %1$d</string>
+
+    <!-- Event-typed body copy that REPLACES the raw event.summary (see the zh comment). -->
+    <string name="agent_step_line_run_terminal">Run finished</string>
+    <string name="agent_step_line_protocol_error">Reply did not match the protocol; recorded</string>
+    <!-- Wire-valued summaries for the two model-attempt events (see the zh comment). -->
+    <string name="agent_step_line_model_started">Model started replying</string>
+    <string name="agent_step_line_model_settled">Model reply settled</string>
+</resources>

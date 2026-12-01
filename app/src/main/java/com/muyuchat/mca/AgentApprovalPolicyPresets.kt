@@ -58,6 +58,18 @@ internal object AgentApprovalPolicyPresets {
      * A `FORBID` default is not offered by any preset, so the label set stays to the three the card
      * shows; this exists so a future per-tool editor can reuse the wording.
      */
+    /**
+     * 审批模式的显示名。
+     *
+     * **已知缺口**：这里返回中文，而它会被 `showStatus` 拼进一句状态提示给用户看。
+     * 严格按项目的 i18n 口径，用户可见文案应走资源；但这条链路的消息在 ViewModel 层生成
+     * （没有 `Context`），改成资源 id + 参数需要同时改 `showStatus` 的签名与渲染侧，
+     * 属于跨三层的改动。
+     *
+     * 2026-11-13 Round 133 的决定：**保留中文并在此注明**，而不是为一个低频状态提示
+     * 引入一条新的资源注入链路。若将来要统一，正确做法是让 `showStatus` 接受
+     * `(resId, args)` 而不是 `String`。
+     */
     fun modeLabel(mode: ToolApprovalMode): String = when (mode) {
         ToolApprovalMode.ALLOW -> "直接执行"
         ToolApprovalMode.ASK -> "每次确认"

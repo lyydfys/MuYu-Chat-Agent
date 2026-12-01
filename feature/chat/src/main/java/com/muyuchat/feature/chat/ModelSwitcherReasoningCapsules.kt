@@ -6,7 +6,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,7 +43,7 @@ internal fun ThinkingModeMark(
     selected: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val selectedColor = if (darkTheme) MaterialTheme.colorScheme.primary else Color(0xFF1A73E8)
     Surface(
         modifier = modifier,
@@ -79,7 +80,7 @@ internal fun ReasoningModeInlineCapsule(
     onSelect: (ReasoningMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     Surface(
         modifier = modifier,
         color = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White,
@@ -92,7 +93,7 @@ internal fun ReasoningModeInlineCapsule(
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Text(
-                text = "思考模式",
+                text = stringResource(R.string.model_switcher_reasoning_capsules_thinking_mode),
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                 color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF80868B),
@@ -154,7 +155,7 @@ internal fun ReasoningModePill(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val selectedColor = if (darkTheme) MaterialTheme.colorScheme.primary else Color(0xFF1A73E8)
     val interactionSource = remember { MutableInteractionSource() }
     val haptics = rememberMcaHaptics()
@@ -204,8 +205,10 @@ internal fun ReasoningModePill(
 }
 
 // P9/S14: private→internal（跨文件被 ChatChromeScreens 复合区引用）
+// i18n：三个模式名改取资源；加 @Composable 以便在组合作用域内取串（三个调用点都在组合作用域内）。
+@Composable
 internal fun ReasoningMode.shortLabel(): String = when (this) {
-    ReasoningMode.OFF -> "关闭"
-    ReasoningMode.STANDARD -> "标准"
-    ReasoningMode.ADVANCED -> "进阶"
+    ReasoningMode.OFF -> stringResource(R.string.model_switcher_reasoning_capsules_mode_off)
+    ReasoningMode.STANDARD -> stringResource(R.string.model_switcher_reasoning_capsules_mode_standard)
+    ReasoningMode.ADVANCED -> stringResource(R.string.model_switcher_reasoning_capsules_mode_advanced)
 }

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings hub section titles and summaries (Simplified Chinese, the default resource set).
+
+  These are the eight cards on the settings dashboard - the first thing a user sees after opening
+  settings. The English set lives in values-en with the same names; `SettingsSectionI18nContractTest`
+  fails if the two drift, so a card can never render a half-translated header.
+
+  The `summary` line is the honest one-line answer to "what is in there", so it is part of the
+  translation surface: changing it in one language only would make the two builds describe different
+  features.
+-->
+<resources>
+
+    <string name="settings_section_runtime_title">模型与运行</string>
+    <string name="settings_section_runtime_summary">当前模型、性能、内存与实时负载，以及离线翻译包。</string>
+
+    <string name="settings_section_logs_title">日志与排错</string>
+    <string name="settings_section_logs_summary">运行日志、诊断导出与备份恢复。</string>
+
+    <string name="settings_section_privacy_title">隐私与数据</string>
+    <string name="settings_section_privacy_summary">本机数据清理与缓存边界。</string>
+
+    <string name="settings_section_device_title">设备与外设</string>
+    <string name="settings_section_device_summary">传感器、定位、手电筒与短信只读的逐项授权。</string>
+
+    <string name="settings_section_search_title">联网与检索</string>
+    <string name="settings_section_search_summary">搜索服务、触发策略与来源质量。</string>
+
+    <string name="settings_section_appearance_title">外观</string>
+    <string name="settings_section_appearance_summary">跟随系统，或固定浅色与深色。</string>
+
+    <string name="settings_section_experiments_title">对话与生成</string>
+    <string name="settings_section_experiments_summary">聊天本地工具、富文本显示与能力说明。</string>
+
+    <string name="settings_section_about_title">更新与关于</string>
+    <string name="settings_section_about_summary">版本更新、开源许可与项目信息。</string>
+
+    <!-- Interpolated labels that embed a section title. Positional tokens because word order
+         differs between languages: English must be able to put the title after "Open". -->
+    <string name="settings_section_open">打开「%1$s」</string>
+    <string name="settings_section_breadcrumb">设置中心 / %1$s</string>
+
+    <!-- Reveal banner: names the row the search jumped to. -->
+    <string name="settings_reveal_located">已定位到「%1$s」</string>
+
+</resources>

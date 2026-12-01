@@ -202,7 +202,8 @@ internal fun McaAppContainer.createImagePromptTranslationPreviewPortImpl(
             offlineTranslationStore = offlineTranslationStore,
             admission = runtimeAdmission,
             downloader = offlineTranslationDownloader,
-            serviceProvider = serviceProvider
+            serviceProvider = serviceProvider,
+            context = application
         )
 
 internal fun McaAppContainer.createAssistantImageToolTurnPortImpl(

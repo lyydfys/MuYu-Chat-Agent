@@ -127,6 +127,7 @@ internal fun MainUiState.settingsUiState(): SettingsUiState = SettingsUiState(
                 directUrls = record.directUrls,
                 healthScore = record.healthScore,
                 healthLabel = record.healthLabel,
+                healthBand = record.healthBand,
                 healthReasons = record.healthReasons,
                 qualityScore = record.qualityScore,
                 qualityLabel = record.qualityLabel,
@@ -141,6 +142,9 @@ internal fun MainUiState.settingsUiState(): SettingsUiState = SettingsUiState(
                 warnings = record.warnings,
                 cacheStatus = record.cacheStatus,
                 closedLoopChecks = record.closedLoopChecks,
+                checkKinds = record.closedLoopCheckKinds,
+                issueKinds = record.issueKinds,
+                citationAuditWarning = record.citationAuditWarning,
                 topSources = record.topSources.map { source ->
                     val trustClass = source.webSearchSourceTrustClass()
                     WebSearchDiagnosticSourceUiItem(

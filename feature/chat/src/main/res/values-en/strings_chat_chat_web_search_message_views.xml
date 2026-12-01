@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the Web search trace card in ChatWebSearchMessageViews.kt (English).
+
+   Same names as values/strings_chat_chat_web_search_message_views.xml, one entry for one entry,
+   same placeholder set (none of these entries take arguments), so both files must be changed
+   together.
+
+   Translation notes, keyed by resource name:
+   - stage_running: "Searching…". Fallback title while the trace is still running, used only when
+     the backend supplied stage label is blank, so it describes the activity, not the panel.
+   - trace_title: "Search trace". Static title once the trace has finished.
+   - expand_trace / collapse_trace: "Expand search trace" / "Collapse search trace". Action labels
+     on the chevron, also read by accessibility services, so they stay verbs.
+   - open_in_browser: "View search in the built-in browser". Opens the query in the in-app browser;
+     "built-in" keeps it distinct from an external browser hand-off.
+   - section_targets: "Search targets". The queries and URLs the backend actually searched.
+   - section_triggers: "Trigger reasons". Why the search was considered necessary.
+   - section_evidence: "Evidence groups". The grouped evidence the backend collected.
+   - section_uncertainty: "Uncertainty". Conflicts and warnings, rendered with the error color.
+   - section_checks: "Closed-loop checks". The self-checks the backend ran on its own answer.
+
+   Not translated on purpose (known defect, reported, not fixed): the Chinese trust labels owned by
+   ChatWebSearchTraceScreens.kt, which double as branch keys. They are outside this file.
+-->
+<resources>
+
+    <!-- Collapsed header title: fallback used when the backend stage label is blank while running -->
+    <string name="chat_web_search_message_views_stage_running">Searching…</string>
+
+    <!-- Collapsed header title: fixed title once the search has finished -->
+    <string name="chat_web_search_message_views_trace_title">Search trace</string>
+
+    <!-- Chevron of the collapsed header, also used as the accessibility description -->
+    <string name="chat_web_search_message_views_expand_trace">Expand search trace</string>
+    <string name="chat_web_search_message_views_collapse_trace">Collapse search trace</string>
+
+    <!-- Action button that opens the query in the in-app browser -->
+    <string name="chat_web_search_message_views_open_in_browser">View search in the built-in browser</string>
+
+    <!-- The four section headings shown after expanding -->
+    <string name="chat_web_search_message_views_section_targets">Search targets</string>
+    <string name="chat_web_search_message_views_section_triggers">Trigger reasons</string>
+    <string name="chat_web_search_message_views_section_evidence">Evidence groups</string>
+    <string name="chat_web_search_message_views_section_uncertainty">Uncertainty</string>
+    <string name="chat_web_search_message_views_section_checks">Closed-loop checks</string>
+
+</resources>

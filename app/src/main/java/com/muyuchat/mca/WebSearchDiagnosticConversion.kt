@@ -1,6 +1,9 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.ChatWebSearchTrace
+import com.muyuchat.feature.settings.WebSearchClosedLoopCheck
+import com.muyuchat.feature.settings.WebSearchHealthBand
+import com.muyuchat.feature.settings.WebSearchIssueKind
 
 /**
  * Web-search diagnostic conversion (P7/S2), moved verbatim from WebSearchProvider.kt: the pure
@@ -9,6 +12,10 @@ import com.muyuchat.core.engine.ChatWebSearchTrace
  * (WEB_SEARCH_DIRECT_READ_LABEL, shouldRunSearchProvider, toWebSearchSourceTrustSummary,
  * toWebSearchHealthSignal); nothing else was touched, so every caller and behavioral test call is
  * unchanged.
+ *
+ * i18n: every control-flow input of the settings diagnostics card is produced here as a structured
+ * value ([WebSearchIssueKind], [WebSearchHealthBand], check kinds); the localised texts stay display
+ * copy.
  */
 
 internal fun WebSearchResult.toDiagnosticRecord(
@@ -16,7 +23,7 @@ internal fun WebSearchResult.toDiagnosticRecord(
     success: Boolean,
     message: String,
     triggerReasons: List<String> = emptyList(),
-    closedLoopChecks: List<String> = emptyList()
+    closedLoopChecks: List<WebSearchClosedLoopCheck> = emptyList()
 ): WebSearchDiagnosticRecord =
     qualityReport.let { quality ->
         val health = healthReport
@@ -34,6 +41,7 @@ internal fun WebSearchResult.toDiagnosticRecord(
             topSources = sourceReferences.take(3),
             healthScore = health.score,
             healthLabel = health.label,
+            healthBand = health.band,
             healthReasons = health.reasons,
             qualityScore = quality.score,
             qualityLabel = quality.label,
@@ -48,8 +56,24 @@ internal fun WebSearchResult.toDiagnosticRecord(
             warnings = warnings,
             cacheStatus = cacheStatus
                 .ifBlank { if (searchedQueries.isNotEmpty()) "实时检索" else "" },
-            closedLoopChecks = closedLoopChecks
+            closedLoopChecks = closedLoopChecks.map { it.text },
+            closedLoopCheckKinds = closedLoopChecks.map { it.kind },
+            issueKinds = toDiagnosticIssueKinds(config)
         )
+    }
+
+/**
+ * Machine-readable issue classes of this result. Derived from structured data only: the provider
+ * configuration, the collected issue kinds and the returned documents.
+ */
+internal fun WebSearchResult.toDiagnosticIssueKinds(config: WebSearchConfig): Set<WebSearchIssueKind> =
+    buildSet {
+        if (config.isPublicCheckSource) add(WebSearchIssueKind.PUBLIC_CHECK_SOURCE)
+        if (documents.isEmpty()) add(WebSearchIssueKind.EMPTY_RESULTS)
+        if (documents.any { it.provider == WEB_SEARCH_BLOCKED_PROVIDER_LABEL }) {
+            add(WebSearchIssueKind.SECURITY_BLOCKED)
+        }
+        addAll(issueKinds)
     }
 
 internal fun WebSearchDiagnosticRecord.toChatWebSearchTrace(): ChatWebSearchTrace =
@@ -124,7 +148,8 @@ internal fun WebSearchPlan.toFailedDiagnosticRecord(
     config: WebSearchConfig,
     elapsedMs: Long,
     message: String,
-    closedLoopChecks: List<String> = emptyList()
+    closedLoopChecks: List<WebSearchClosedLoopCheck> = emptyList(),
+    failureKinds: Set<WebSearchIssueKind> = emptySet()
 ): WebSearchDiagnosticRecord =
     WebSearchDiagnosticRecord(
         providerLabel = config.providerLabel,
@@ -137,9 +162,16 @@ internal fun WebSearchPlan.toFailedDiagnosticRecord(
         message = message,
         healthScore = 0,
         healthLabel = "失败",
+        healthBand = WebSearchHealthBand.FAILED,
         healthReasons = message.toWebSearchFailureHealthReasons(),
         triggerReasons = triggerReasons,
-        closedLoopChecks = closedLoopChecks
+        closedLoopChecks = closedLoopChecks.map { it.text },
+        closedLoopCheckKinds = closedLoopChecks.map { it.kind },
+        issueKinds = failureKinds + if (config.isPublicCheckSource) {
+            setOf(WebSearchIssueKind.PUBLIC_CHECK_SOURCE)
+        } else {
+            emptySet()
+        }
     )
 
 private fun String.toWebSearchFailureHealthReasons(): List<String> =

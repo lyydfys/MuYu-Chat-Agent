@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,13 +37,7 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaSwitch
 import com.muyuchat.feature.agent.workspace.AgentModelOption
 import com.muyuchat.feature.agent.workspace.AgentModelPickerUiState
-import com.muyuchat.feature.agent.workspace.CLOUD_MODEL_SECTION_TITLE
-import com.muyuchat.feature.agent.workspace.CLOUD_PROTOCOL_UNSUPPORTED_REASON
-import com.muyuchat.feature.agent.workspace.LOCAL_MODEL_SECTION_TITLE
-import com.muyuchat.feature.agent.workspace.MODEL_DIRECT_LOAD_ACTION
-import com.muyuchat.feature.agent.workspace.MODEL_UNLOADED_ACTION
-import com.muyuchat.feature.agent.workspace.modelLoadBadge
-import com.muyuchat.feature.agent.workspace.modelUnloadedPickerHint
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * Model picker grouped by the only honest source split: 本地模型 (on-device engine) and 云端模型
@@ -63,6 +58,13 @@ internal fun AgentModelPickerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val titleText = stringResource(R.string.agent_model_picker_sheet_title)
+    val networkToggleLabel = stringResource(R.string.agent_model_picker_sheet_network_toggle_label)
+    val networkToggleHint = stringResource(R.string.agent_model_picker_sheet_network_toggle_hint)
+    val cloudScopeNote = stringResource(R.string.agent_model_picker_sheet_cloud_scope_note)
+    val localUnloadedNote = stringResource(R.string.agent_model_picker_sheet_local_unloaded_note)
+    val emptyConfiguredMessage = stringResource(R.string.agent_model_picker_sheet_empty_configured)
+    val emptyLoadingMessage = stringResource(R.string.agent_model_picker_sheet_empty_loading)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -76,7 +78,7 @@ internal fun AgentModelPickerSheet(
                 .testTag("agent.model.sheet")
         ) {
             Text(
-                text = "选择模型",
+                text = titleText,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -87,12 +89,12 @@ internal fun AgentModelPickerSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "允许联网",
+                        text = networkToggleLabel,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "关闭时只能使用离线模型。",
+                        text = networkToggleHint,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -100,18 +102,18 @@ internal fun AgentModelPickerSheet(
                 McaSwitch(
                     checked = models.networkEnabled,
                     onCheckedChange = onNetworkEnabledChange,
-                    contentDescription = "允许联网"
+                    contentDescription = networkToggleLabel
                 )
             }
             Text(
-                text = "云端模型只列出已配置项；协议为 NONE 的模型不支持 Agent，已禁用选择。",
+                text = cloudScopeNote,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 8.dp)
             )
             if (models.localOptions.any { it.loadState == AgentModelLoadState.UNLOADED }) {
                 Text(
-                    text = "已安装但未加载的本地模型可以查看，但不能开始任务；请先去聊天页加载。",
+                    text = localUnloadedNote,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -120,7 +122,12 @@ internal fun AgentModelPickerSheet(
             models.errorMessage?.let { message ->
                 AgentInlineBanner(message = message, isError = true)
             }
-            models.selectionReason?.let { reason ->
+            // 优先用原因码翻译；码缺失时退回投影层的中文串。
+            val selectionReasonText = agentSelectionReasonRes(models.selectionReasonCode)
+                .takeIf { it != 0 }
+                ?.let { stringResource(it) }
+                ?: models.selectionReason
+            selectionReasonText?.let { reason ->
                 Text(
                     text = reason,
                     modifier = Modifier
@@ -137,9 +144,9 @@ internal fun AgentModelPickerSheet(
             if (models.options.isEmpty()) {
                 AgentStaticLoading(
                     message = if (models.loaded) {
-                        "尚未配置可用模型。请先在模型管理中下载或导入模型。"
+                        emptyConfiguredMessage
                     } else {
-                        "正在载入模型目录…"
+                        emptyLoadingMessage
                     }
                 )
             } else {
@@ -147,7 +154,7 @@ internal fun AgentModelPickerSheet(
                     if (models.localOptions.isNotEmpty()) {
                         item("agent.model.section.local") {
                             AgentSectionHeader(
-                                title = LOCAL_MODEL_SECTION_TITLE,
+                                title = stringResource(R.string.agent_model_local_section),
                                 trailing = models.localOptions.size.toString(),
                                 modifier = Modifier.testTag("agent.model.section.local")
                             )
@@ -166,7 +173,7 @@ internal fun AgentModelPickerSheet(
                     if (models.cloudOptions.isNotEmpty()) {
                         item("agent.model.section.cloud") {
                             AgentSectionHeader(
-                                title = CLOUD_MODEL_SECTION_TITLE,
+                                title = stringResource(R.string.agent_model_cloud_section),
                                 trailing = models.cloudOptions.size.toString(),
                                 modifier = Modifier.testTag("agent.model.section.cloud")
                             )
@@ -196,13 +203,15 @@ private fun ModelOptionRow(
     onLoad: () -> Unit,
     onOpenChatToLoad: () -> Unit
 ) {
+    val selectModelA11y = stringResource(R.string.agent_model_picker_sheet_a11y_select_model)
+    val selectedA11y = stringResource(R.string.agent_model_picker_sheet_a11y_selected)
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(
                     enabled = option.selectable,
-                    onClickLabel = if (option.selectable) "选择此模型" else null,
+                    onClickLabel = if (option.selectable) selectModelA11y else null,
                     onClick = onClick
                 )
                 .heightIn(min = 56.dp)
@@ -223,22 +232,22 @@ private fun ModelOptionRow(
                     if (option.isLocal) {
                         LocalLoadBadge(option.loadState)
                     }
-                    AgentTag(option.protocolLabel)
-                    AgentTag(option.offlineLabel)
+                    AgentTag(agentProtocolLabel(option.protocolMode))
+                    AgentTag(agentOfflineLabel(option.offlineAvailable, option.offlineConflict))
                     AgentTag(option.runtimeLabel)
                 }
             }
             if (selected) {
                 Icon(
                     imageVector = McaIcons.Check,
-                    contentDescription = "当前选择",
+                    contentDescription = selectedA11y,
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
         if (!option.isLocal && option.protocolMode == AgentProtocolMode.NONE) {
             Text(
-                text = CLOUD_PROTOCOL_UNSUPPORTED_REASON,
+                text = stringResource(R.string.agent_model_reason_protocol_unsupported),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
@@ -256,7 +265,7 @@ private fun ModelOptionRow(
                     .padding(bottom = 8.dp)
             ) {
                 Text(
-                    text = modelUnloadedPickerHint(option.displayName),
+                    text = stringResource(R.string.agent_model_hint_unloaded_picker, option.displayName),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -274,7 +283,7 @@ private fun ModelOptionRow(
                             .testTag("agent.model.load.${option.modelId}")
                     ) {
                         Text(
-                            text = MODEL_UNLOADED_ACTION,
+                            text = stringResource(R.string.agent_model_action_go_chat),
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -287,7 +296,7 @@ private fun ModelOptionRow(
                             .testTag("agent.model.load.direct.${option.modelId}")
                     ) {
                         Text(
-                            text = MODEL_DIRECT_LOAD_ACTION,
+                            text = stringResource(R.string.agent_model_action_load_directly),
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -314,7 +323,7 @@ private fun LocalLoadBadge(loadState: AgentModelLoadState) {
             )
         }
         AgentTag(
-            text = modelLoadBadge(loadState),
+            text = stringResource(agentModelLoadBadgeRes(loadState)),
             color = if (loaded) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {

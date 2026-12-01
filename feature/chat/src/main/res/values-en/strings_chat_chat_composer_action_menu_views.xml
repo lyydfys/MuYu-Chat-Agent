@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy resources for the composer action menu views (English).
+
+  Paired with values/strings_chat_chat_composer_action_menu_views.xml and with
+  feature/chat/src/main/java/com/muyuchat/feature/chat/ChatComposerActionMenuViews.kt
+  (the action sheet CompactInputActionMenu and one row CompactInputActionRow).
+
+  Contents: menu dismissal, the image-generation entry, character image authorisation,
+  attachment sources, the web-search label and the research-mode label.
+
+  This slice closes out an earlier round of extraction on the same Kotlin file: the copy was
+  already moved out, no translatable Chinese sentence is left in the source, and the only change
+  here is normalising the resource naming to the repository convention
+  (strings_chat_<source file name>.xml with the <source file name>_ prefix). Entries and English
+  wording are carried over one for one; no translation was rewritten.
+
+  Two hard rules:
+
+  1. Every interpolation uses a positional placeholder (%1$s and so on), because English word order
+     differs from Chinese: the Chinese label reads "web search: decided automatically", while
+     English needs "Web search: decide automatically". A multi-level ${if (..) "A" else "B"} in the
+     source is split into separate entries instead of being glued into one template.
+  2. Non-composable scopes (remember {}, event callbacks, Modifier.semantics {},
+     Modifier.clickable(onClickLabel=), default parameter values) cannot call stringResource, so
+     those labels are resolved with a val at the top of CompactInputActionMenu
+     (menuCloseLabel / menuCloseAction) and read from there.
+
+  Translation notes:
+  - The web-search label is the umbrella term for keyword search and for direct link reading, and
+    it matches the term the settings page already uses.
+  - "Direct link reading" is the mode that fetches a URL's content directly, with no keyword search.
+  - "Protocol self-check source" is the built-in provider used to verify the fetch protocol when no
+    search backend is configured.
+  - "Research mode" is per-turn here and not a saved default, hence "Applies to the next message
+    only" for the one-shot wording and "Follow the web-search default" for the inherited wording.
+
+  Known defect carried over (not fixed by this slice): the web-search label branches on the
+  provider display name, matching the Chinese literals for the protocol self-check source, the
+  automatic provider and the always-on provider. That is a decision rule, not display copy, so it
+  is not moved into resources; the four sites in the source carry a // i18n-exempt: marker. In an
+  English UI the provider label is English, so those branches never match and the label falls
+  through to the default branch.
+  chat_composer_action_menu_views_search_protocol_source keeps the canonical translation of that
+  provider name for the follow-up fix; nothing references it today.
+
+  Naming: every entry starts with chat_composer_action_menu_views_; values and values-en hold the
+  same number of entries, with matching names and matching placeholder sets, and must always be
+  changed together.
+-->
+<resources>
+
+    <!-- Menu dismissal -->
+    <string name="chat_composer_action_menu_views_menu_close_label">Close menu</string>
+    <string name="chat_composer_action_menu_views_menu_close_action">Close</string>
+
+    <!-- Image generation entry -->
+    <string name="chat_composer_action_menu_views_image_exit_mode">Leave in-chat image generation</string>
+    <string name="chat_composer_action_menu_views_image_enter_mode">Generate images in chat</string>
+
+    <!-- Character image authorisation -->
+    <string name="chat_composer_action_menu_views_role_image_auto">Character images: auto-approved for this conversation</string>
+    <string name="chat_composer_action_menu_views_role_image_ask">Character images: ask every time</string>
+    <string name="chat_composer_action_menu_views_role_image_need_chat">Send a message to create a conversation first</string>
+    <string name="chat_composer_action_menu_views_role_image_auto_hint">Responses character requests generate immediately; you can turn this off any time</string>
+    <string name="chat_composer_action_menu_views_role_image_ask_hint">Responses character requests show a confirmation card first</string>
+
+    <!-- Attachment sources -->
+    <string name="chat_composer_action_menu_views_attach_camera">Camera</string>
+    <string name="chat_composer_action_menu_views_attach_photo">Photos</string>
+    <string name="chat_composer_action_menu_views_attach_file">Files</string>
+    <string name="chat_composer_action_menu_views_attach_from_library">Add from file library</string>
+
+    <!-- Web-search label. %1$s is the current provider or mode label. -->
+    <string name="chat_composer_action_menu_views_search_enable_now">Web search: turn it on</string>
+    <string name="chat_composer_action_menu_views_search_self_check">Web search: protocol self-check</string>
+    <string name="chat_composer_action_menu_views_search_direct_read">Web search: direct link reading</string>
+    <string name="chat_composer_action_menu_views_search_named_mode">Web search: %1$s</string>
+    <string name="chat_composer_action_menu_views_search_auto">Web search: decide automatically</string>
+    <string name="chat_composer_action_menu_views_search_always">Web search: always on</string>
+    <string name="chat_composer_action_menu_views_search_turn">Web search: on for this message</string>
+    <string name="chat_composer_action_menu_views_search_manual">Web search: turn on manually</string>
+
+    <!-- Web-search notes inside the menu -->
+    <string name="chat_composer_action_menu_views_search_turn_enable">Enable in settings</string>
+    <string name="chat_composer_action_menu_views_search_direct_read_hint">Reads links directly · keyword search not connected</string>
+    <string name="chat_composer_action_menu_views_search_link_hint">Reads links · search not configured</string>
+
+    <!-- Research mode. %1$s is the mode label, defaulted to "Automatic" when blank. -->
+    <string name="chat_composer_action_menu_views_research_mode">Research mode: %1$s</string>
+    <string name="chat_composer_action_menu_views_research_auto">Automatic</string>
+    <string name="chat_composer_action_menu_views_research_need_search">Turn on web search first</string>
+    <string name="chat_composer_action_menu_views_research_next_turn_only">Applies to the next message only</string>
+    <string name="chat_composer_action_menu_views_research_default">Follow the web-search default</string>
+
+</resources>

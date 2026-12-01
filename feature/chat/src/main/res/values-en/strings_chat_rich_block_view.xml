@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RichBlockView.kt copy (English).
+
+  Same names as values/strings_chat_rich_block_view.xml, one entry for one entry.
+
+  Translation notes:
+  - 内容过长，已截断显示 / Content is too long and has been truncated: neutral statement, not an
+    error; the full message above is intact and this line only marks the tail that was dropped.
+  - 收起/展开%1$s: accessibility click labels ("Collapse <title>" / "Expand <title>").
+    The verb goes first because the placeholder is a user-visible section title.
+  - 收起/展开原始文本: the unknown-block raw-text toggle, no placeholder, so the label is fixed.
+  - 未识别块 · %1$s: keeps the interpunct separator used by other block headers in this module.
+  - （空） / (empty): fallback for an expanded unknown block with a blank raw body.
+-->
+<resources>
+
+    <!-- Truncation notice: small trailing line when content was cut -->
+    <string name="rich_block_view_truncated">Content is too long and has been truncated</string>
+
+    <!-- Section header: accessibility click label, %1$s = section title -->
+    <string name="rich_block_view_collapse_section">Collapse %1$s</string>
+    <string name="rich_block_view_expand_section">Expand %1$s</string>
+
+    <!-- Unknown block: accessibility click labels (no block name; it is in the body line) -->
+    <string name="rich_block_view_collapse_raw">Collapse raw text</string>
+    <string name="rich_block_view_expand_raw">Expand raw text</string>
+
+    <!-- Unknown block title, %1$s = raw tag name -->
+    <string name="rich_block_view_unknown_block">Unrecognized block · %1$s</string>
+
+    <!-- Placeholder when an expanded unknown block has an empty raw body -->
+    <string name="rich_block_view_empty_placeholder">(empty)</string>
+
+</resources>

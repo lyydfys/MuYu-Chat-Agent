@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentArtifactUi
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.core.designsystem.McaIconSize
 
 /**
@@ -42,8 +44,9 @@ internal fun AgentArtifactRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val openArtifactClickLabel = stringResource(R.string.agent_artifacts_section_open_click_label)
     val clickModifier = if (artifact.committed) {
-        Modifier.clickable(onClickLabel = "查看产物信息", onClick = onClick)
+        Modifier.clickable(onClickLabel = openArtifactClickLabel, onClick = onClick)
     } else {
         Modifier
     }
@@ -89,7 +92,7 @@ internal fun AgentArtifactRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${artifact.mediaType} · ${artifact.sizeText} · ${artifact.statusText}",
+                    text = "${artifact.mediaType} · ${artifact.sizeText} · ${agentArtifactCommitLabel(artifact.commitState, artifact.statusText)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -104,7 +107,7 @@ internal fun AgentArtifactRow(
                 )
             } else {
                 Text(
-                    text = "不可打开",
+                    text = stringResource(R.string.agent_artifacts_section_not_openable),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -139,7 +142,10 @@ internal fun AgentArtifactInfoDialog(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("产物信息", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = stringResource(R.string.agent_artifacts_section_info_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
                     Text(
                         text = artifact.relativePath,
                         style = MaterialTheme.typography.labelSmall,
@@ -161,16 +167,28 @@ internal fun AgentArtifactInfoDialog(
                     )
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        ArtifactInfoLine("类型", artifact.mediaType)
-                        ArtifactInfoLine("大小", artifact.sizeText)
+                        ArtifactInfoLine(
+                            stringResource(R.string.agent_artifacts_section_info_label_type),
+                            artifact.mediaType
+                        )
+                        ArtifactInfoLine(
+                            stringResource(R.string.agent_artifacts_section_info_label_size),
+                            artifact.sizeText
+                        )
                         ArtifactInfoLine("SHA-256", artifact.sha256Short)
-                        ArtifactInfoLine("状态", artifact.statusText)
-                        ArtifactInfoLine("创建时间", artifact.createdText)
+                        ArtifactInfoLine(
+                            stringResource(R.string.agent_artifacts_section_info_label_status),
+                            agentArtifactCommitLabel(artifact.commitState, artifact.statusText)
+                        )
+                        ArtifactInfoLine(
+                            stringResource(R.string.agent_artifacts_section_info_label_created),
+                            artifact.createdText
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "这里只展示已经登记的产物元数据。",
+                    text = stringResource(R.string.agent_artifacts_section_info_foot_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -181,7 +199,7 @@ internal fun AgentArtifactInfoDialog(
                 style = McaButtonStyle.Text,
                 shape = ButtonDefaults.textShape,
                 onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("关闭")
+                Text(stringResource(R.string.agent_artifacts_section_close))
             }
         }
     )

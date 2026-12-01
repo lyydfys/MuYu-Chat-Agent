@@ -29,8 +29,25 @@ internal object CloudPromptBudget {
     /** Window assumed when the caller cannot supply one (unknown compatible gateway / model name). */
     const val DEFAULT_WINDOW_TOKENS: Int = 128_000
 
-    /** Hard output ceiling, independent of the model: the cloud transports already cap at 32 768. */
-    const val MAX_OUTPUT_TOKENS: Int = 65_536
+    /**
+     * Sanity ceiling only, **not** a model limit.
+     *
+     * Long-output cloud models (DeepSeek-class endpoints advertise hundreds of thousands of output
+     * tokens) must be able to ask for what they support, so this is a "nobody types a bigger number
+     * than this" guard rather than a product cap. The real limits are the model window below and the
+     * provider's own `max_tokens` ceiling, which the provider reports as an error rather than us
+     * silently cutting the answer.
+     */
+    const val MAX_OUTPUT_TOKENS: Int = 1_000_000
+
+    /**
+     * Prompt head-room kept when the caller asks for a very large output.
+     *
+     * The old rule was "output ≤ half the window", which silently halved every long-context model:
+     * a 128 k window could never produce more than 64 k tokens even with a 200-token prompt. The rule
+     * is now "prompt + output + reserve ≤ window", so a large window really is usable for output.
+     */
+    const val MIN_PROMPT_TOKENS: Int = 1_024
 
     /** Never ask for fewer output tokens than this, unless the window itself is smaller. */
     const val MIN_OUTPUT_TOKENS: Int = 256
@@ -54,15 +71,31 @@ internal object CloudPromptBudget {
      * Output budget for [requested] tokens inside [windowTokens]: at most half the window, at most
      * [outputCap], at least [MIN_OUTPUT_TOKENS] (or half the window when it is smaller).
      */
+    /**
+     * @param honourRequestBeyondWindow 为 true 时，用户显式要的输出**不受窗口限制**（只受 [outputCap]
+     *   约束）；`fit()` 会相应放大窗口来容纳它。默认 false 保持"问窗口最多能输出多少"的语义。
+     */
     fun outputTokens(
         windowTokens: Int,
         requested: Int,
-        outputCap: Int = MAX_OUTPUT_TOKENS
+        outputCap: Int = MAX_OUTPUT_TOKENS,
+        honourRequestBeyondWindow: Boolean = false
     ): Int {
-        val half = (CloudPromptBudget.windowTokens(windowTokens) / 2).coerceAtLeast(1)
+        val window = CloudPromptBudget.windowTokens(windowTokens)
+        // Leave room for a real prompt and the tokenizer reserve instead of taking half the window.
+        // 极小窗口时仍要保住文档承诺的下限：窗口本身比下限还小时才允许更少。
+        val floorWhenTiny = minOf(MIN_OUTPUT_TOKENS, (window / 2).coerceAtLeast(1))
+        val available = (window - MIN_PROMPT_TOKENS - SYSTEM_RESERVE_TOKENS)
+            .coerceAtLeast(floorWhenTiny)
         val cap = outputCap.coerceAtLeast(1)
-        val floor = minOf(MIN_OUTPUT_TOKENS, half).coerceAtLeast(1)
-        return minOf(requested.coerceAtLeast(1), half, cap).coerceAtLeast(floor)
+        val floor = minOf(MIN_OUTPUT_TOKENS, available).coerceAtLeast(1)
+        val wanted = requested.coerceAtLeast(1)
+        val bounded = if (honourRequestBeyondWindow) {
+            minOf(wanted, cap)
+        } else {
+            minOf(wanted, available, cap)
+        }
+        return bounded.coerceAtLeast(floor)
     }
 
     /** `chars / 4`, rounded up, so an empty string is 0 tokens and one character is 1. */
@@ -89,9 +122,18 @@ internal object CloudPromptBudget {
         outputCap: Int = MAX_OUTPUT_TOKENS
     ): CloudPromptFit {
         val window = CloudPromptBudget.windowTokens(windowTokens)
-        val output = outputTokens(window, requestedOutputTokens, outputCap)
+        val output = outputTokens(
+            windowTokens = window,
+            requested = requestedOutputTokens,
+            outputCap = outputCap,
+            honourRequestBeyondWindow = true
+        )
         val reserve = minOf(SYSTEM_RESERVE_TOKENS, window / 10).coerceAtLeast(1)
-        val promptBudget = (window - output - reserve).coerceAtLeast(1)
+        // 用户显式要的输出比窗口允许的还大时，**放大窗口**而不是把输出砍回去：模型宣称能输出 384 k，
+        // App 就必须真的发 384 k 的 max_tokens，让 provider 自己去拒绝或接受。此时只压缩提示预算，
+        // 绝不悄悄截断回答——"永远不截断输出"正是这条规则存在的理由。
+        val effectiveWindow = maxOf(window, output + MIN_PROMPT_TOKENS + reserve)
+        val promptBudget = (effectiveWindow - output - reserve).coerceAtLeast(1)
 
         val merged = request.messagesWithSystemPrompt()
         val systemMessages = merged.filter { it.role == Role.SYSTEM }
@@ -156,7 +198,7 @@ internal object CloudPromptBudget {
         )
         return CloudPromptFit(
             request = fittedRequest,
-            windowTokens = window,
+            windowTokens = effectiveWindow,
             outputTokens = output,
             promptTokens = finalEstimate,
             droppedMessages = dropped,

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentDebugAndHardwareCards.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖五张卡片：硬件概览（HardwareOverview）、本次调试摘要（DebugSummaryCard）、
+  调试详情（DebugDetailsCard）、历史测速（BenchmarkHistoryCard）与调参记录
+  （AgentDecisionHistoryCard）。候选行只显示调用方传入的文本，本文件不为它提供
+  条目。英文集在 values-en/strings_agent_agent_debug_and_hardware_cards.xml，
+  名字一一对应，两边必须同时增删。
+
+  带变量的句子一律用位置占位符，调用处用 stringResource(id, ...) 传参：
+  - 型号行一个 %1$s；
+  - 内存行三个 %1$s（标称/总内存、运行预算、温度）；
+  - 测速历史两个 %1$d（显示条数、总数）；
+  - 调参记录一个 %1$d（记录条数）。
+  “ · ”只是分隔符，保留在资源条目里，因为它属于中文标点排版的一部分。
+
+  芯片品牌 “Exynos”“Tensor” 中英文写法完全相同，Kotlin 侧保留字面量、不建条目；
+  骁龙/天玑/麒麟有对应英文名，因此各有一条资源。
+-->
+<resources>
+
+    <!-- 硬件概览卡：移动平台指标 -->
+    <string name="agent_debug_and_hardware_cards_platform_title">移动平台</string>
+    <string name="agent_debug_and_hardware_cards_model_detail">型号：%1$s</string>
+
+    <!-- 硬件概览卡：核心数指标 -->
+    <string name="agent_debug_and_hardware_cards_cores_title">核心</string>
+    <string name="agent_debug_and_hardware_cards_cores_detail">大核 / 总核心</string>
+
+    <!-- 硬件概览卡：可用内存与三合一明细行 -->
+    <string name="agent_debug_and_hardware_cards_memory_title">系统可用内存</string>
+    <string name="agent_debug_and_hardware_cards_memory_detail">标称/总内存 %1$s · 运行预算 %2$s · 温度 %3$s</string>
+
+    <!-- 本次调试摘要卡标题 -->
+    <string name="agent_debug_and_hardware_cards_this_run_title">本次调试</string>
+
+    <!-- 调试详情卡：标题、展开/收起动作、三处小节标题 -->
+    <string name="agent_debug_and_hardware_cards_details_title">调试详情</string>
+    <string name="agent_debug_and_hardware_cards_action_collapse">收起</string>
+    <string name="agent_debug_and_hardware_cards_action_view">查看</string>
+    <string name="agent_debug_and_hardware_cards_thread_sweep_title">线程扫描</string>
+    <string name="agent_debug_and_hardware_cards_short_benchmark_title">短基准</string>
+    <string name="agent_debug_and_hardware_cards_explanation_title">调参解释</string>
+
+    <!-- 历史测速卡：标题与“显示条数 / 总条数”说明 -->
+    <string name="agent_debug_and_hardware_cards_history_title">历史测速</string>
+    <string name="agent_debug_and_hardware_cards_history_summary">仅显示最近 %1$d 条 / 共 %2$d 条，完整记录可在日志中导出。</string>
+
+    <!-- 调参记录卡：标题与记录条数说明 -->
+    <string name="agent_debug_and_hardware_cards_decisions_title">调参记录</string>
+    <string name="agent_debug_and_hardware_cards_decisions_summary">最近 %1$d 条决策记录。</string>
+
+    <!-- SoC 家族名称；未知时回退到“未知平台” -->
+    <string name="agent_debug_and_hardware_cards_soc_snapdragon">骁龙</string>
+    <string name="agent_debug_and_hardware_cards_soc_dimensity">天玑</string>
+    <string name="agent_debug_and_hardware_cards_soc_kirin">麒麟</string>
+    <string name="agent_debug_and_hardware_cards_soc_unknown">未知平台</string>
+
+    <!-- 电池热状态分级 -->
+    <string name="agent_debug_and_hardware_cards_thermal_normal">正常</string>
+    <string name="agent_debug_and_hardware_cards_thermal_light">轻微发热</string>
+    <string name="agent_debug_and_hardware_cards_thermal_moderate">偏热</string>
+    <string name="agent_debug_and_hardware_cards_thermal_severe">较热</string>
+    <string name="agent_debug_and_hardware_cards_thermal_critical">过热</string>
+
+    <!-- 缺值占位：热状态未知、温度未知共用 -->
+    <string name="agent_debug_and_hardware_cards_unknown">未知</string>
+
+</resources>

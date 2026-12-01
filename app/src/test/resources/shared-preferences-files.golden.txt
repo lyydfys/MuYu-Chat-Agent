@@ -1,6 +1,3 @@
-# SharedPreferences file names referenced from main sources, sorted.
-# Generated from the source; reviewed before committing.
-# A line disappearing means user data stored under that file would be orphaned.
 chat_device_status_overlay
 content_import_preview_v1
 dsh_overlay_display
@@ -14,15 +11,18 @@ image_upscalers_v1
 mca.dsh.account.attempt
 mca_about_ui
 mca_agent_device_access
+mca_agent_mode
 mca_agent_network
 mca_agent_tool_approval
 mca_api
 mca_app_updates_v1
 mca_appearance
+mca_approval_widget
 mca_assistants
 mca_chat_appearance
 mca_chat_image_tool_authorization
 mca_cloud_api
+mca_cloud_speech
 mca_context_compression_v1
 mca_download_receipts
 mca_download_requests
@@ -36,6 +36,7 @@ mca_local_image_models
 mca_mcp_credentials
 mca_model_generation_profiles_v1
 mca_onboarding
+mca_speech
 mca_video_settings
 mca_web_search
 mca_web_search_diagnostics

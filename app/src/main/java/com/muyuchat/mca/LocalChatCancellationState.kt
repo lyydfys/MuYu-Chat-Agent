@@ -84,6 +84,25 @@ internal class LocalChatCancellationState {
         stop = null
     }
 
+    /**
+     * Clears a stale stop ticket only when no native operation and no generation are active.
+     *
+     * A completed/cancelled generation can leave a stop ticket behind when its terminal callback
+     * was lost; without this, a later load/unload would be refused with "cancellation is still in
+     * progress" even though the runner is idle. An active operation or running generation keeps
+     * the ticket so a real in-flight cancel is never raced.
+     */
+    @Synchronized
+    fun clearIfIdle(): Boolean {
+        if (operation != null || generating) return false
+        if (stop != null) {
+            epoch += 1L
+            stop = null
+            cancelReturned = false
+        }
+        return true
+    }
+
     private fun settle() {
         if (cancelReturned && !generating && operation == null) stop = null
     }

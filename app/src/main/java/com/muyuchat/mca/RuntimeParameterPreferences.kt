@@ -38,6 +38,7 @@ internal fun runtimeParameterDocument(params: GenerationParams): JSONObject {
     return JSONObject()
         .put("schema", "mca.runtime.parameters.v1")
         .put("n_ctx", params.nCtx)
+        .put("history_limit", params.historyLimit)
         .put("n_threads", params.nThreads)
         .put("chat_template_mode", params.chatTemplateMode)
         .apply {

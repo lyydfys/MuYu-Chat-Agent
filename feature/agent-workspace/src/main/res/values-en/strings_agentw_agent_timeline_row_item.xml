@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> one compact tool-summary timeline row (English).
+
+  Same names and same order as values/strings_agentw_agent_timeline_row_item.xml, one entry for
+  one entry. Translation notes:
+  - "Activity details" is what the expanded area holds: the runner's per-step detail lines. The
+    click labels spell out the target instead of a bare "Expand", because the row's title is a
+    tool name and a bare verb would be ambiguous out of context.
+  - "Expanded" / "Collapsed" are state descriptions announced together with the row title, so they
+    stay short and verb-free; adding "is" would read as a sentence and duplicate the announced
+    title.
+  - The status glyph descriptions name the terminal state the glyph encodes. "Running" is the
+    spinner, "Completed" the check mark, "Failed" the error mark and "Needs attention" the warning
+    mark; they are read as the trailing content description of the row.
+  - Language-neutral literals (the "×" repeat-count prefix, the " · " separator, test tags and all
+    runner-supplied title/time/source/state/summary/detail text) stay in the Kotlin source because
+    they are data, not UI copy.
+-->
+<resources>
+
+    <!-- Click labels announced for the expandable row's toggle action. -->
+    <string name="agent_timeline_row_item_action_expand">Expand activity details</string>
+    <string name="agent_timeline_row_item_action_collapse">Collapse activity details</string>
+
+    <!-- Expansion state description; only an expandable row announces it. -->
+    <string name="agent_timeline_row_item_state_expanded">Expanded</string>
+    <string name="agent_timeline_row_item_state_collapsed">Collapsed</string>
+
+    <!-- Trailing status glyph descriptions; NEUTRAL draws no glyph. -->
+    <string name="agent_timeline_row_item_status_running">Running</string>
+    <string name="agent_timeline_row_item_status_completed">Completed</string>
+    <string name="agent_timeline_row_item_status_failed">Failed</string>
+    <string name="agent_timeline_row_item_status_needs_attention">Needs attention</string>
+
+</resources>

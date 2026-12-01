@@ -203,11 +203,8 @@ class ChatViewModel(
     ): Deferred<Boolean> =
         capabilities.content.onUpsertAssistantMemory(assistantId, memoryId, scope, content)
 
-    fun changeChatBackground(scope: ChatBackgroundScope, background: ChatBackgroundState?) =
-        capabilities.content.onChatBackgroundChange(scope, background)
-
-    fun selectChatBackgroundImage(scope: ChatBackgroundScope, reference: String) =
-        capabilities.content.onChatBackgroundImageSelected(scope, reference)
+    // A2: the chat-background intents moved to the settings surface. This holder no longer relays
+    // them, because the page that fired them left the chat module.
 
     // -- image generation and library ---------------------------------------------------------
 
@@ -395,6 +392,11 @@ class ChatViewModel(
             agentInteractionLoader = capabilities.conversation.agentInteractionLoader,
             onAnswerAgentQuestion = capabilities.conversation.onAnswerAgentQuestion,
             onResolveAgentApproval = capabilities.conversation.onResolveAgentApproval,
+            // 这个 bundle 是重建的：漏掉任何一个 Agent 字段都会静默退回默认空实现。
+            onStopAgentRun = capabilities.conversation.onStopAgentRun,
+            // 接管：暂停把手机交回用户、继续用交接摘要续跑。同样是重建 bundle，必须显式转发。
+            onPauseAgentRun = capabilities.conversation.onPauseAgentRun,
+            onContinueAgentRun = capabilities.conversation.onContinueAgentRun,
             agentLiveRunLoader = capabilities.conversation.agentLiveRunLoader,
             agentTaskDetail = capabilities.conversation.agentTaskDetail,
         ),
@@ -427,8 +429,6 @@ class ChatViewModel(
             onSetKnowledgeBaseSelected = ::setKnowledgeBaseSelected,
             onDeleteAssistantMemory = ::deleteAssistantMemory,
             onUpsertAssistantMemory = ::upsertAssistantMemory,
-            onChatBackgroundChange = ::changeChatBackground,
-            onChatBackgroundImageSelected = ::selectChatBackgroundImage,
         ),
         image = ChatImageActions(
             onApproveChatImageRequest = ::approveChatImageRequest,
@@ -491,6 +491,17 @@ class ChatViewModel(
             // forwarded from the injected capabilities, not handled here: the app owns Agent mode
             // because its send path reads the flag after the session is saved.
             onChangeAgentMode = capabilities.shell.onChangeAgentMode,
+            // Hold-to-talk microphone capability, forwarded for the same reason as every other
+            // injected capability here: a field left out silently falls back to `Unavailable`, and
+            // the composer would simply never show the entry while looking correctly wired.
+            voiceInput = capabilities.shell.voiceInput,
+            // The chat's agent task list: its loader, its row actions and the host's import
+            // capability are forwarded here for the same reason as every other capability in this
+            // block. They were read by ChatScreen and left to their defaults, so export/import/
+            // delete silently became no-ops while the list itself still looked wired.
+            agentTaskListLoader = capabilities.shell.agentTaskListLoader,
+            agentTaskActions = capabilities.shell.agentTaskActions,
+            onImportAgentTaskPackage = capabilities.shell.onImportAgentTaskPackage,
             onClearWebSearchResearchMode = capabilities.shell.onClearWebSearchResearchMode,
             onToggleWebSearchForTurn = ::toggleWebSearchForTurn,
             onDeleteFileAsset = ::deleteFileAsset,

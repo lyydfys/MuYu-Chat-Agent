@@ -34,10 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.mcaEnterReveal
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.DshFailureProjection
 import com.muyuchat.feature.dsh.workspace.DshPageError
 import com.muyuchat.feature.dsh.workspace.DshPageUiState
@@ -74,73 +79,86 @@ fun DshWorkspaceScreen(
     onOpenMaintenanceConsole: (() -> Unit)? = null,
     webContent: @Composable (DshWorkspaceUiState.Web) -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        AnimatedContent(
-            targetState = state,
-            contentKey = { it::class },
-            transitionSpec = {
-                fadeIn(animationSpec = McaMotion.fade(millis = 160)) togetherWith
-                    fadeOut(animationSpec = McaMotion.fade(millis = 110))
-            },
-            label = "dshWorkspaceStateTransition",
-            modifier = Modifier.fillMaxSize()
-        ) { targetState ->
-            when (targetState) {
-                DshWorkspaceUiState.Starting -> DshStartingShell(onExit = actions.onExit)
-                is DshWorkspaceUiState.Failure -> DshFailureShell(
-                    projection = targetState.projection,
-                    onRetry = actions.onRetry,
-                    onExit = actions.onExit,
-                    onOpenConsole = onOpenMaintenanceConsole?.takeIf {
-                        targetState.projection.code == DshFailureCode.STARTUP_RECOVERY_REQUIRED
+    McaSoftGlassPageScope {
+        val softGlass = LocalMcaSoftGlassTheme.current
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .then(
+                    if (softGlass) {
+                        Modifier.mcaSoftGlassPageCanvas()
+                    } else {
+                        Modifier.background(MaterialTheme.colorScheme.background)
                     }
                 )
-                is DshWorkspaceUiState.Web -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        // Same convention as the chat composer: adjustResize alone is not reliable on
-                        // every OEM/edge-to-edge combination, so keep the page above the IME too.
-                        .imePadding()
-                ) {
-                    webContent(targetState)
-                    if (page.loading) {
-                        LinearProgressIndicator(
-                            progress = { page.progress.coerceIn(0, 100) / 100f },
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .fillMaxWidth()
-                                .height(2.dp)
-                        )
-                    }
-                    page.error?.let { error ->
-                        DshPageErrorBanner(
-                            error = error,
-                            onReload = actions.onReloadPage,
-                            onDismiss = actions.onDismissPageError,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(16.dp)
-                        )
+        ) {
+            AnimatedContent(
+                targetState = state,
+                contentKey = { it::class },
+                transitionSpec = {
+                    fadeIn(animationSpec = McaMotion.fade(millis = 160)) togetherWith
+                        fadeOut(animationSpec = McaMotion.fade(millis = 110))
+                },
+                label = "dshWorkspaceStateTransition",
+                modifier = Modifier.fillMaxSize()
+            ) { targetState ->
+                when (targetState) {
+                    DshWorkspaceUiState.Starting -> DshStartingShell(onExit = actions.onExit)
+                    is DshWorkspaceUiState.Failure -> DshFailureShell(
+                        projection = targetState.projection,
+                        onRetry = actions.onRetry,
+                        onExit = actions.onExit,
+                        onOpenConsole = onOpenMaintenanceConsole?.takeIf {
+                            targetState.projection.code == DshFailureCode.STARTUP_RECOVERY_REQUIRED
+                        }
+                    )
+                    is DshWorkspaceUiState.Web -> Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // Same convention as the chat composer: adjustResize alone is not reliable on
+                            // every OEM/edge-to-edge combination, so keep the page above the IME too.
+                            .imePadding()
+                    ) {
+                        webContent(targetState)
+                        if (page.loading) {
+                            LinearProgressIndicator(
+                                progress = { page.progress.coerceIn(0, 100) / 100f },
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                            )
+                        }
+                        page.error?.let { error ->
+                            DshPageErrorBanner(
+                                error = error,
+                                onReload = actions.onReloadPage,
+                                onDismiss = actions.onDismissPageError,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(16.dp)
+                            )
+                        }
                     }
                 }
             }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+            )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp)
-        )
     }
 }
 
 @Composable
 private fun DshStartingShell(onExit: () -> Unit) {
     val exitInteraction = remember { MutableInteractionSource() }
+    // Resolved at the composable top level so the button content stays a plain reference.
+    val startingTitle = stringResource(R.string.dsh_workspace_screen_starting_title)
+    val startingHint = stringResource(R.string.dsh_workspace_screen_starting_hint)
+    val backLabel = stringResource(R.string.dsh_workspace_screen_back)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -151,13 +169,13 @@ private fun DshStartingShell(onExit: () -> Unit) {
     ) {
         CircularProgressIndicator(modifier = Modifier.size(40.dp), strokeWidth = 3.dp)
         Text(
-            text = "正在启动 DSH",
+            text = startingTitle,
             modifier = Modifier.padding(top = 20.dp),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            text = "首次启动会准备官方 DSH 运行时，可能需要几秒。",
+            text = startingHint,
             modifier = Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -169,7 +187,7 @@ private fun DshStartingShell(onExit: () -> Unit) {
             interactionSource = exitInteraction,
             modifier = Modifier.padding(top = 12.dp)
         ) {
-            Text("返回")
+            Text(backLabel)
         }
     }
 }
@@ -183,6 +201,11 @@ private fun DshFailureShell(
 ) {
     val retryInteraction = remember { MutableInteractionSource() }
     val exitInteraction = remember { MutableInteractionSource() }
+    // The failure code is a runtime value, so it is passed as a positional placeholder.
+    val failureCodeLabel =
+        stringResource(R.string.dsh_workspace_screen_failure_code, projection.code.name)
+    val openConsoleLabel = stringResource(R.string.dsh_workspace_screen_open_maintenance_console)
+    val backLabel = stringResource(R.string.dsh_workspace_screen_back)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -212,7 +235,7 @@ private fun DshFailureShell(
             textAlign = TextAlign.Center
         )
         Text(
-            text = "错误代码：${projection.code.name}",
+            text = failureCodeLabel,
             modifier = Modifier.padding(top = 12.dp),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -236,7 +259,7 @@ private fun DshFailureShell(
                     style = McaButtonStyle.Text,
                     onClick = onOpenConsole,
                 ) {
-                    Text("维护控制台")
+                    Text(openConsoleLabel)
                 }
             }
             McaButton(
@@ -244,7 +267,7 @@ private fun DshFailureShell(
                 onClick = onExit,
                 interactionSource = exitInteraction,
             ) {
-                Text("返回")
+                Text(backLabel)
             }
         }
     }
@@ -259,6 +282,17 @@ private fun DshPageErrorBanner(
 ) {
     val dismissInteraction = remember { MutableInteractionSource() }
     val reloadInteraction = remember { MutableInteractionSource() }
+    val dismissLabel = stringResource(R.string.dsh_workspace_screen_page_error_dismiss)
+    val reloadLabel = stringResource(R.string.dsh_workspace_screen_page_error_reload)
+    // The HTTP branch carries a runtime status code, so it comes from a positional-placeholder
+    // resource; the previous pure-extension helper could not call stringResource itself.
+    val errorMessage = when (error) {
+        is DshPageError.Network -> DshWebErrorClassifier.messageFor(error.kind)
+        is DshPageError.Http -> stringResource(
+            R.string.dsh_workspace_screen_page_http_error,
+            error.statusCode
+        )
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -271,7 +305,7 @@ private fun DshPageErrorBanner(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = error.messageFor(),
+                text = errorMessage,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -281,21 +315,16 @@ private fun DshPageErrorBanner(
                     onClick = onDismiss,
                     interactionSource = dismissInteraction,
                 ) {
-                    Text("关闭")
+                    Text(dismissLabel)
                 }
                 McaButton(
                     style = McaButtonStyle.Primary,
                     onClick = onReload,
                     interactionSource = reloadInteraction,
                 ) {
-                    Text("重新加载")
+                    Text(reloadLabel)
                 }
             }
         }
     }
-}
-
-private fun DshPageError.messageFor(): String = when (this) {
-    is DshPageError.Network -> DshWebErrorClassifier.messageFor(kind)
-    is DshPageError.Http -> "官方页面返回 HTTP $statusCode。"
 }

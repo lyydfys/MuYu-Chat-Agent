@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image asset I/O helper cluster (values-en).
+  Covers the failure messages of the two failing paths in
+  ImageAssetIoSupport.kt (saving a copy into the system gallery, and reading
+  an image back) plus the image source labels rendered by displayLabel().
+  Names and count match values/strings_chat_image_asset_io_support.xml one to
+  one, and no entry here is a verbatim copy of its Chinese default.
+
+  The first four live in resources because they are thrown by
+  copyImageAssetToGallery / openImageAssetInputStream and end up displayed in
+  the preview overlay notice bar through error.message, so users see them.
+  Both functions already own a Context, so context.getString resolves them
+  without needing a composable scope.
+
+  The source_* labels live in resources because ImageSourceDisplay only
+  normalises the persisted wire value (`uploaded` / `generated:<runtime>` /
+  `upscaled:<scaler>`) into a structured type; the copy itself is rendered by
+  ImageSourceDisplay.displayLabel() through stringResource inside the
+  composable scope of ImageAssetPreviewOverlay.kt, so it follows the current
+  locale and updates on language change. No pure function hardcodes Chinese
+  copy any more.
+
+  Neither group has variable sentences, so no positional placeholders appear.
+
+  Deliberately left in source code:
+  - File name fragments ("MCA-", "png / jpg / jpeg / webp"), the directory name
+    "Pictures/MCA" and MIME types such as "image/png" are protocol and on-disk
+    identifiers, not translatable copy.
+  - formatElapsed only produces the "%02d:%02d" clock pattern and contains no
+    literal text.
+-->
+<resources>
+
+    <!-- Saving into the system gallery: why it failed -->
+    <string name="image_asset_io_support_gallery_create_failed">Unable to create the image file in the system gallery</string>
+    <string name="image_asset_io_support_gallery_write_failed">Unable to write to the system photo library</string>
+
+    <!-- Reading an image: why it failed -->
+    <string name="image_asset_io_support_image_path_invalid">Invalid image path</string>
+    <string name="image_asset_io_support_image_open_failed">Unable to read the image file</string>
+
+    <!-- Image source labels (ImageSourceDisplay.displayLabel) -->
+    <string name="image_asset_io_support_source_upscaled">HD upscale</string>
+    <string name="image_asset_io_support_source_generated">Generated image</string>
+    <string name="image_asset_io_support_source_uploaded">Uploaded image</string>
+    <string name="image_asset_io_support_source_image">Image</string>
+
+</resources>

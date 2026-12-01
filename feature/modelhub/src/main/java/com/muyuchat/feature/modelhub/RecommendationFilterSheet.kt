@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
@@ -72,6 +73,26 @@ internal fun RecommendationToolbar(
     onToggleViewMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val showAllLabel = stringResource(R.string.recommendation_filter_sheet_show_all)
+    val showAllDescription = stringResource(R.string.recommendation_filter_sheet_show_all_description)
+    val filterLabel = stringResource(R.string.recommendation_filter_sheet_filter)
+    val filterDescription = if (query.hasFilters) {
+        stringResource(
+            R.string.recommendation_filter_sheet_filter_active_description,
+            query.filterCount
+        )
+    } else {
+        filterLabel
+    }
+    val sortLabel = stringResource(R.string.recommendation_filter_sheet_sort)
+    val sortDescription = stringResource(
+        R.string.recommendation_filter_sheet_sort_current_description,
+        query.sort.label
+    )
+    val viewModeDescription = when (viewMode) {
+        RecommendationViewMode.DETAIL -> stringResource(R.string.recommendation_filter_sheet_view_detail_description)
+        RecommendationViewMode.COMPACT -> stringResource(R.string.recommendation_filter_sheet_view_compact_description)
+    }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val compact = maxWidth < 360.dp || LocalDensity.current.fontScale >= 1.3f
         Row(
@@ -84,29 +105,25 @@ internal fun RecommendationToolbar(
                 size = McaButtonSize.CardAction,
                 onClick = onShowAll,
                 modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = "全部：清除筛选、恢复推荐顺序和详细视图"
+                    contentDescription = showAllDescription
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             ) {
-                Text("全部", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                Text(showAllLabel, maxLines = 1, style = MaterialTheme.typography.labelLarge)
             }
             McaButton(
                 style = if (query.hasFilters) McaButtonStyle.Tonal else McaButtonStyle.Text,
                 size = McaButtonSize.CardAction,
                 onClick = onOpenFilter,
                 modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = if (query.hasFilters) {
-                        "筛选，已应用 ${query.filterCount} 个条件"
-                    } else {
-                        "筛选"
-                    }
+                    contentDescription = filterDescription
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 leadingIcon = {
                     Icon(McaIcons.FilterList, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                 }
             ) {
-                Text("筛选", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                Text(filterLabel, maxLines = 1, style = MaterialTheme.typography.labelLarge)
                 if (query.filterCount > 0) {
                     Text("· ${query.filterCount}", style = MaterialTheme.typography.labelSmall)
                 }
@@ -114,7 +131,7 @@ internal fun RecommendationToolbar(
             Spacer(Modifier.weight(1f))
             if (compact) {
                 McaIconButton(
-                    contentDescription = "排序，当前为${query.sort.label}",
+                    contentDescription = sortDescription,
                     onClick = onOpenSort,
                     selected = query.sort != RecommendationSort.CATALOG,
                     glyphSize = McaIconSize.M
@@ -122,10 +139,7 @@ internal fun RecommendationToolbar(
                     Icon(McaIcons.Tune, contentDescription = null)
                 }
                 McaIconButton(
-                    contentDescription = when (viewMode) {
-                        RecommendationViewMode.DETAIL -> "详细视图，点击切换为紧凑视图"
-                        RecommendationViewMode.COMPACT -> "紧凑视图，点击切换为详细视图"
-                    },
+                    contentDescription = viewModeDescription,
                     onClick = onToggleViewMode,
                     selected = viewMode == RecommendationViewMode.COMPACT,
                     glyphSize = McaIconSize.M
@@ -138,7 +152,7 @@ internal fun RecommendationToolbar(
                     size = McaButtonSize.CardAction,
                     onClick = onOpenSort,
                     modifier = Modifier.heightIn(min = 48.dp).semantics {
-                        contentDescription = "排序，当前为${query.sort.label}"
+                        contentDescription = sortDescription
                     },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     leadingIcon = {
@@ -146,7 +160,7 @@ internal fun RecommendationToolbar(
                     }
                 ) {
                     Text(
-                        if (query.sort == RecommendationSort.CATALOG) "排序" else query.sort.label,
+                        if (query.sort == RecommendationSort.CATALOG) sortLabel else query.sort.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge
@@ -157,10 +171,7 @@ internal fun RecommendationToolbar(
                     size = McaButtonSize.CardAction,
                     onClick = onToggleViewMode,
                     modifier = Modifier.heightIn(min = 48.dp).semantics {
-                        contentDescription = when (viewMode) {
-                            RecommendationViewMode.DETAIL -> "详细视图，点击切换为紧凑视图"
-                            RecommendationViewMode.COMPACT -> "紧凑视图，点击切换为详细视图"
-                        }
+                        contentDescription = viewModeDescription
                     },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 ) {
@@ -192,6 +203,17 @@ internal fun RecommendationFilterSheet(
         label = "recommendationFilterScrim"
     )
 
+    val panelTitle = stringResource(R.string.recommendation_filter_sheet_panel_title)
+    val closePanelLabel = stringResource(R.string.recommendation_filter_sheet_close_panel)
+    val filterTabLabel = stringResource(R.string.recommendation_filter_sheet_filter)
+    val sortTabLabel = stringResource(R.string.recommendation_filter_sheet_sort)
+    val facetAnyLabel = stringResource(R.string.recommendation_filter_sheet_facet_any)
+    val taskFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_task)
+    val backendFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_backend)
+    val ramFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_ram)
+    val ramHint = stringResource(R.string.recommendation_filter_sheet_ram_hint)
+    val resetLabel = stringResource(R.string.recommendation_filter_sheet_reset)
+
     if (visibilityState.currentState || visibilityState.targetState) {
         Dialog(
             onDismissRequest = onDismiss,
@@ -216,10 +238,10 @@ internal fun RecommendationFilterSheet(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Button,
-                            onClickLabel = "关闭筛选与排序",
+                            onClickLabel = closePanelLabel,
                             onClick = onDismiss
                         )
-                        .semantics { contentDescription = "关闭筛选与排序" }
+                        .semantics { contentDescription = closePanelLabel }
                 )
 
                 AnimatedVisibility(
@@ -240,7 +262,7 @@ internal fun RecommendationFilterSheet(
                             .width(panelWidth)
                             .fillMaxHeight()
                             .testTag("modelhub.recommendation.filter.panel")
-                            .semantics { paneTitle = "筛选与排序" },
+                            .semantics { paneTitle = panelTitle },
                         shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
@@ -256,13 +278,13 @@ internal fun RecommendationFilterSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "筛选与排序",
+                                    panelTitle,
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                                 McaIconButton(
-                                    contentDescription = "关闭筛选与排序",
+                                    contentDescription = closePanelLabel,
                                     onClick = onDismiss,
                                     glyphSize = McaIconSize.L
                                 ) {
@@ -274,12 +296,12 @@ internal fun RecommendationFilterSheet(
                                 Tab(
                                     selected = focus == RecommendationPanelFocus.FILTER,
                                     onClick = { onFocusChange(RecommendationPanelFocus.FILTER) },
-                                    text = { Text("筛选") }
+                                    text = { Text(filterTabLabel) }
                                 )
                                 Tab(
                                     selected = focus == RecommendationPanelFocus.SORT,
                                     onClick = { onFocusChange(RecommendationPanelFocus.SORT) },
-                                    text = { Text("排序") }
+                                    text = { Text(sortTabLabel) }
                                 )
                             }
 
@@ -294,8 +316,8 @@ internal fun RecommendationFilterSheet(
                                 when (focus) {
                                     RecommendationPanelFocus.FILTER -> {
                                         FacetSection(
-                                            title = "任务",
-                                            anyLabel = "不限",
+                                            title = taskFacetTitle,
+                                            anyLabel = facetAnyLabel,
                                             options = RecommendationTask.entries,
                                             optionLabel = { it.label },
                                             selected = draft.tasks,
@@ -309,8 +331,8 @@ internal fun RecommendationFilterSheet(
                                             onClear = { onDraftChange(draft.copy(tasks = emptySet())) }
                                         )
                                         FacetSection(
-                                            title = "运行路线",
-                                            anyLabel = "不限",
+                                            title = backendFacetTitle,
+                                            anyLabel = facetAnyLabel,
                                             options = RecommendationBackend.entries,
                                             optionLabel = { it.label },
                                             selected = draft.backends,
@@ -328,8 +350,8 @@ internal fun RecommendationFilterSheet(
                                             onClear = { onDraftChange(draft.copy(backends = emptySet())) }
                                         )
                                         FacetSection(
-                                            title = "资源档",
-                                            anyLabel = "不限",
+                                            title = ramFacetTitle,
+                                            anyLabel = facetAnyLabel,
                                             options = ramTiers,
                                             optionLabel = { recommendationRamTierLabel(it) },
                                             selected = draft.ramTiers,
@@ -341,7 +363,7 @@ internal fun RecommendationFilterSheet(
                                                 )
                                             },
                                             onClear = { onDraftChange(draft.copy(ramTiers = emptySet())) },
-                                            hint = "“未标注”表示目录未提供建议内存。"
+                                            hint = ramHint
                                         )
                                     }
 
@@ -360,7 +382,7 @@ internal fun RecommendationFilterSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 McaButton(style = McaButtonStyle.Text, onClick = onReset) {
-                                    Text("重置")
+                                    Text(resetLabel)
                                 }
                                 McaButton(
                                     style = McaButtonStyle.Primary,
@@ -427,8 +449,9 @@ private fun SortSection(
     selected: RecommendationSort,
     onSelect: (RecommendationSort) -> Unit
 ) {
+    val sortTitle = stringResource(R.string.recommendation_filter_sheet_sort)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("排序", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(sortTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         RecommendationSort.entries.forEach { sort ->
             Row(
                 modifier = Modifier
@@ -456,8 +479,12 @@ private fun SortSection(
     }
 }
 
+/** 排序项说明改为读取资源；签名仍只接受排序枚举，唯一调用点在 SortSection 的组合作用域内。 */
+@Composable
 private fun recommendationSortHint(sort: RecommendationSort): String = when (sort) {
-    RecommendationSort.CATALOG -> "沿用目录分组与组内推荐顺序"
-    RecommendationSort.DOWNLOAD_SIZE_ASC -> "按默认下载计划总体积，未知体积排在末尾"
-    RecommendationSort.MINIMUM_RAM_ASC -> "按目录声明的建议内存，未标注排在末尾"
+    RecommendationSort.CATALOG -> stringResource(R.string.recommendation_filter_sheet_sort_hint_catalog)
+    RecommendationSort.DOWNLOAD_SIZE_ASC ->
+        stringResource(R.string.recommendation_filter_sheet_sort_hint_download_size_asc)
+    RecommendationSort.MINIMUM_RAM_ASC ->
+        stringResource(R.string.recommendation_filter_sheet_sort_hint_minimum_ram_asc)
 }

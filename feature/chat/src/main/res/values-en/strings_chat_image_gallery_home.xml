@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image gallery home (values-en).
+
+  Names and count match values/strings_chat_image_gallery_home.xml one to one.
+  Covers the two section titles ("Generate Images", "My Images") and the two
+  empty-state hints shown when the library has no images at all or no image
+  matching the active filters.
+
+  No entry here takes a placeholder yet. Any future entry that does must use
+  positional placeholders (%1$d / %2$d) in the same order as the Chinese default.
+
+  Code comments, KDoc and testTags in ImageGalleryHome.kt are not user-visible
+  copy and are intentionally not extracted.
+-->
+<resources>
+
+    <!-- Gallery home section titles -->
+    <string name="image_gallery_home_generate_images_title">Generate Images</string>
+    <string name="image_gallery_home_my_images_title">My Images</string>
+
+    <!-- Library empty-state hints -->
+    <string name="image_gallery_home_empty_generated_hint">Generated images are saved here automatically</string>
+    <string name="image_gallery_home_empty_filtered_hint">No images match the current filters</string>
+
+</resources>

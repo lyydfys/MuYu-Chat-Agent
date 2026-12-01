@@ -45,6 +45,10 @@ class ChatProjectionReuseTest {
         assertSame("imageUpscalers", first.imageUpscalers, second.imageUpscalers)
         assertSame("contextSummaryModels", first.contextSummaryModels, second.contextSummaryModels)
         assertSame("contextSummaryHistory", first.contextSummaryHistory, second.contextSummaryHistory)
+        assertSame("history", first.history, second.history)
+        assertSame("imageModels", first.imageModels, second.imageModels)
+        assertSame("generationHistoryInputUris", first.generationHistoryInputUris, second.generationHistoryInputUris)
+        assertSame("existingImageModelIds", first.existingImageModelIds, second.existingImageModelIds)
         assertEquals("canUndoContextSummary", first.canUndoContextSummary, second.canUndoContextSummary)
     }
 

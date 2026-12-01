@@ -17,6 +17,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -62,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 
 /** Tab-overlay crossfade length. Inside the V9 motion window (180-220 ms), shared by every tab. */
-private const val TAB_SWITCH_FADE_MILLIS = 200
+internal const val TAB_SWITCH_FADE_MILLIS = 200
 
 /** Splash -> app handoff crossfade. Same window; the app takes over while the splash fades out. */
 private const val STARTUP_HANDOFF_FADE_MILLIS = 220
@@ -127,31 +129,13 @@ class MainActivity : ComponentActivity() {
             // One TTFD observation point; renders nothing and never changes the startup flow.
             TtfdProbeHost()
             val startupState by startup.state.collectAsStateWithLifecycle()
-            // Model-download facts for the first-run page, reduced to plain values so the guide never
-            // sees MainUiState; no ready model or no recommendation degrades it to 「稍后下载模型」.
-            val guideModel = startupState.model
-            val guideState = if (guideModel != null) {
-                guideModel.uiState.collectAsStateWithLifecycle().value
-            } else {
-                null
-            }
-            val guideRecommended = guideState?.recommendedRemoteModels?.firstOrNull()
-            val guideModelStep = onboardingModelStep(
-                modelLabel = guideRecommended?.title,
-                downloadedBytes = guideState?.downloadedBytes ?: 0L,
-                totalBytes = guideState?.downloadTotalBytes ?: 0L,
-                running = guideState?.downloadStatus == DownloadStatus.RUNNING ||
-                    guideState?.downloadStatus == DownloadStatus.QUEUED,
-                failed = guideState?.downloadStatus == DownloadStatus.FAILED,
-                failureReason = guideState?.downloadIntegrityMessage ?: guideState?.downloadExecutionMessage,
-                blockReason = guideRecommended?.let(::recommendedDownloadBlockReason)
-            )
-            // The colour mode, the first-run gate and the app-wide consent dialog all live in
-            // FirstRunContent; the shell only supplies the app body, which is composed once the guide is
-            // done and is skipped entirely while it runs.
+            // FirstRunContent owns colour mode, first-run gate and consent dialog; onboarding state
+            // is observed lazily inside resolveModelStep so completed sessions never collect twice.
             FirstRunContent(
-                modelStep = guideModelStep,
-                onDownloadModel = { guideRecommended?.let { viewModel.downloadRecommended(it) } }
+                resolveModelStep = resolveOnboardingGuideModelStep(
+                    startupModel = startupState.model,
+                    onDownloadRecommended = { viewModel.downloadRecommended(it) }
+                )
             ) { appearanceChoice, onAppearanceChange, onReplay ->
                 // V03: splash -> app handoff inside the one McaTheme node FirstRunContent provides, so the
                 // startup surface crossfades out and the app crossfades in without a second theme owner.
@@ -373,11 +357,18 @@ private fun McaApp(
     val imageGenerationHistoryById = remember(state.images) {
         state.images.associate { it.id to ImageGenerationHistoryMetadata.fromJsonOrNull(it.generationMetadataJson) }
     }
-    val activeChatSession = state.chatSessions.firstOrNull { it.id == state.activeChatSessionId }
-    val selectedAssistant = state.assistants.firstOrNull { it.id == state.selectedAssistantId }
-    val assistantAppearance = selectedAssistant?.appearance?.takeUnless { it.isDefault }
-    val sessionAppearance = activeChatSession?.appearanceOverride
-    val effectiveChatAppearance = resolveChatAppearance(sessionAppearance, assistantAppearance, state.globalChatAppearance)
+    val chatBackgroundUiState = remember(
+        state.assistants, state.selectedAssistantId,
+        state.chatSessions, state.activeChatSessionId, state.globalChatAppearance
+    ) {
+        val assistantAppearance = state.assistants.firstOrNull { it.id == state.selectedAssistantId }
+            ?.appearance?.takeUnless { it.isDefault }
+        val sessionAppearance = state.chatSessions.firstOrNull { it.id == state.activeChatSessionId }?.appearanceOverride
+        resolveChatAppearance(sessionAppearance, assistantAppearance, state.globalChatAppearance).toUiState()
+    }
+    val assistantMemoryUiItems = remember(state.assistantMemories) {
+        state.assistantMemories.map { AssistantMemoryUiItem(it.id, it.assistantId, it.scope, it.content, it.source, it.createdAt) }
+    }
     val agentTuningTrials = remember(state.benchmark) {
         state.benchmark?.toTuningTrialItems().orEmpty()
     }
@@ -423,7 +414,16 @@ private fun McaApp(
     val tabStateHolder = rememberSaveableStateHolder()
 
     Scaffold { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                // Root Scaffold already applies the system status-bar inset to top. Mark only the
+                // top inset consumed so nested TopAppBar / statusBarsPadding() tabs (Video, Agent
+                // settings, Skills, MCP) never add a second status-bar blank gap, while preserving
+                // existing bottom navigationBarsPadding() geometry for chat composer metrics.
+                .consumeWindowInsets(PaddingValues(top = padding.calculateTopPadding()))
+                .fillMaxSize()
+        ) {
             val assistantImageToolPermission = remember(
                 state.activeChatSessionId, state.selectedChatBackend, state.selectedCloudChatModelId,
                 state.selectedImageBackend, state.selectedLocalImageModelId, state.selectedCloudImageModelId,
@@ -454,10 +454,8 @@ private fun McaApp(
                     )
                 ),
                 inputs = ChatRouteInputs(
-                    chatBackground = effectiveChatAppearance.toUiState(), globalChatBackground = state.globalChatAppearance.toUiState(),
-                    assistantChatBackground = assistantAppearance?.toUiState(), sessionChatBackground = sessionAppearance?.toUiState(),
-                    hasActiveChatSession = activeChatSession != null, chatBackgroundImporting = state.chatBackgroundImporting,
-                    assistantMemories = state.assistantMemories.map { m -> AssistantMemoryUiItem(m.id, m.assistantId, m.scope, m.content, m.source, m.createdAt) },
+                    chatBackground = chatBackgroundUiState,
+                    assistantMemories = assistantMemoryUiItems,
                     offlineTranslationStatus = state.offlineTranslationStatus, offlineTranslationInstalled = state.offlineTranslationInstalled,
                     offlineTranslationInstalling = state.offlineTranslationInstalling, offlineTranslationDownloading = state.offlineTranslationDownloading,
                     offlineTranslationDownloadProgress = state.offlineTranslationDownloadProgress, appMenuOpen = appMenuOpen,
@@ -717,6 +715,7 @@ private fun McaApp(
                 onDismissStart = { if (appMenuOpen) appMenuOpen = true },
                 onDismiss = { onTab(AppTab.CHAT) }
             ) { pageModifier, closePage ->
+                val currentChatModelId = state.currentChatModelId()
                 PresetManagerScreen(
                     presets = generationPresetUiItems(state.generationPresets),
                     localModels = state.models,
@@ -726,7 +725,11 @@ private fun McaApp(
                     onDeletePreset = viewModel::deleteGenerationPreset,
                     onSaveBindings = viewModel::saveGenerationPresetBindings,
                     onBack = closePage,
-                    modifier = pageModifier
+                    modifier = pageModifier,
+                    currentLocalModelId = currentChatModelId
+                        .takeIf { state.selectedChatBackend == ChatBackend.LOCAL },
+                    currentCloudModelId = currentChatModelId
+                        .takeIf { state.selectedChatBackend == ChatBackend.CLOUD }
                 )
             }
 
@@ -792,46 +795,4 @@ private fun McaApp(
     }
 
     ConsumeImeBackHandler()
-}
-
-/**
- * One top-level tab overlay with the shared tab crossfade.
- *
- * Layout/visibility contract: the overlay still fills the same Box slot it always did and still
- * hosts the same [SwipeBackPage] + screen call; only the appearance transition changed from "outgoing
- * page disappears, incoming page slides in" to a [Crossfade] driven by [McaMotion.fade]. The chat page
- * is intentionally **not** wrapped: it is the always-composed base layer below these overlays, so its
- * `ChatViewModel`, draft, scroll and focus state never leave composition on a tab switch.
- *
- * `SaveableStateHolder` keeps each overlay tab's `rememberSaveable` state across the disposal that
- * ends the fade. Keeping hidden tabs permanently composed would preserve plain `remember` too, but
- * would run their background effects and polling on every other tab -- not acceptable here.
- */
-@Composable
-internal fun CrossfadeTabPage(
-    visible: Boolean,
-    stateHolder: SaveableStateHolder,
-    tabKey: String,
-    label: String,
-    onDismissStart: () -> Unit,
-    onDismiss: () -> Unit,
-    content: @Composable (Modifier, () -> Unit) -> Unit,
-) {
-    Crossfade(
-        targetState = visible,
-        animationSpec = McaMotion.fade(TAB_SWITCH_FADE_MILLIS),
-        modifier = Modifier.fillMaxSize(),
-        label = label,
-    ) { shown ->
-        if (shown) {
-            stateHolder.SaveableStateProvider(tabKey) {
-                SwipeBackPage(
-                    visible = true,
-                    onDismissStart = onDismissStart,
-                    onDismiss = onDismiss,
-                    content = content,
-                )
-            }
-        }
-    }
 }

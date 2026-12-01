@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Thumbnail surface and delete confirmation of the published-video library (English).
+
+  Same names and positional placeholders as values/strings_videow_video_library_components.xml.
+  MCA is a product name and stays as-is.
+-->
+<resources>
+
+    <!-- Thumbnail surface: the spoken name of the decoded frame. -->
+    <string name="video_library_components_thumbnail_a11y">Video thumbnail</string>
+
+    <!-- Retry row of a failed thumbnail decode: the spoken name of the reload action. -->
+    <string name="video_library_components_thumbnail_retry_a11y">Reload the thumbnail</string>
+
+    <!-- Delete confirmation: title and the body that names the private copy. -->
+    <string name="video_library_components_delete_title">Delete this video?</string>
+    <string name="video_library_components_delete_body">This deletes the MCA private copy; exported copies and the original input are unaffected. This action cannot be undone.</string>
+
+    <!-- Spoken name of the failure line; the failure detail is a runtime value. -->
+    <string name="video_library_components_delete_error_a11y">Delete failed: %1$s</string>
+
+    <!-- Confirm action: the two spoken names, the busy spoken state, and the two visible labels. -->
+    <string name="video_library_components_delete_confirm_a11y">Delete this work</string>
+    <string name="video_library_components_deleting_a11y">Deleting</string>
+    <string name="video_library_components_deleting_state">Deleting, please wait</string>
+    <string name="video_library_components_delete">Delete</string>
+    <string name="video_library_components_deleting">Deleting…</string>
+
+    <!-- Cancel action: the spoken name and the visible label. -->
+    <string name="video_library_components_cancel_delete_a11y">Cancel deleting</string>
+    <string name="video_library_components_cancel">Cancel</string>
+
+</resources>

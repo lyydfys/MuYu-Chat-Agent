@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -168,13 +169,31 @@ fun DshWorkspaceRoute(
         mutableStateOf(overlayPort?.snapshot()?.enabled == true)
     }
 
+    // Only a composable scope may call stringResource, while the popup handler below, the remembered
+    // DshWebHostCallbacks object and their event lambdas are not composable. The four constant
+    // notices are therefore resolved once here and captured by both. A locale change recreates the
+    // composition (the host manifest does not claim `locale`), so a captured string cannot outlive
+    // the configuration that produced it.
+    val noticeAccountBrowserMissing = stringResource(
+        R.string.dsh_workspace_route_notice_account_browser_missing
+    )
+    val noticeOpenExternalFailed = stringResource(
+        R.string.dsh_workspace_route_notice_open_external_failed
+    )
+    val noticePopupWaitTimeout = stringResource(
+        R.string.dsh_workspace_route_notice_popup_wait_timeout
+    )
+    val noticePopupLinkBlocked = stringResource(
+        R.string.dsh_workspace_route_notice_popup_link_blocked
+    )
+
     fun handlePopupRequest(request: DshPopupRequest) {
         val browserPort = latestExternalBrowserPort.value
         if (browserPort == null) {
             if (request.kind == com.muyuchat.core.dsh.contract.console.DshPopupKind.ACCOUNT_AUTH) {
-                viewModel.postNotice("未接入账号登录浏览器，已阻止该登录窗口。")
+                viewModel.postNotice(noticeAccountBrowserMissing)
             } else if (!openExternalLink(context, request.url, latestOnOpenExternal.value)) {
-                viewModel.postNotice("无法打开外部链接。")
+                viewModel.postNotice(noticeOpenExternalFailed)
             }
             return
         }
@@ -185,7 +204,7 @@ fun DshWorkspaceRoute(
                 is DshPopupOutcome.Notify -> viewModel.postNotice(mapped.text)
                 is DshPopupOutcome.FallbackExternal -> {
                     if (!openExternalLink(context, mapped.url, latestOnOpenExternal.value)) {
-                        viewModel.postNotice("无法打开外部链接。")
+                        viewModel.postNotice(noticeOpenExternalFailed)
                     }
                 }
 
@@ -198,7 +217,7 @@ fun DshWorkspaceRoute(
         object : DshWebHostCallbacks {
             override fun onExternalLink(url: String) {
                 if (!openExternalLink(context, url, latestOnOpenExternal.value)) {
-                    viewModel.postNotice("无法打开外部链接。")
+                    viewModel.postNotice(noticeOpenExternalFailed)
                 }
             }
 
@@ -241,10 +260,10 @@ fun DshWorkspaceRoute(
                 latestAccountLogin.value?.onPopupAbandoned()
                 when (reason) {
                     DshPopupAbandonReason.TIMEOUT ->
-                        viewModel.postNotice("登录窗口等待超时，请重新发起登录。")
+                        viewModel.postNotice(noticePopupWaitTimeout)
 
                     DshPopupAbandonReason.REJECTED ->
-                        viewModel.postNotice("已阻止该弹窗链接。")
+                        viewModel.postNotice(noticePopupLinkBlocked)
 
                     DshPopupAbandonReason.PAGE_CLOSED -> Unit
                 }

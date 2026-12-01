@@ -68,11 +68,25 @@ data class FileAssetUiItem(
     val truncated: Boolean
 )
 
+/**
+ * 生图任务的机器可读生命周期状态（与给人看的 [ImageGenerationUiJob.statusLabel] 解耦）。
+ *
+ * `statusLabel` 由 app 层按当前语言投影出来，只是展示文案；拿它做分支判据在英文界面下恒不成立。
+ * 终态卡的「已取消」分支、停止与重试判断只读本枚举。[ImageGenerationUiJob.failed] /
+ * [ImageGenerationUiJob.terminal] 仍是既有消费者的布尔投影，保持原样以维持行为。
+ */
+enum class ImageGenerationUiStatus { QUEUED, GENERATING, CANCEL_REQUESTED, DONE, CANCELLED, FAILED }
+
 @Immutable
 data class ImageGenerationUiJob(
     val id: String,
     val prompt: String,
     val statusLabel: String,
+    /**
+     * 与语言无关的生命周期状态；生产端（app 的 buildImageGenerationUiJobs）从
+     * ImageGenerationStatusRecord 直接映射。null 表示生产端未提供信号，不要退回文本判据。
+     */
+    val status: ImageGenerationUiStatus? = null,
     val modelId: String? = null,
     val modelName: String = "",
     val modelIsCloud: Boolean = false,

@@ -94,6 +94,51 @@ internal data class ExifOrientationTransform(
 }
 
 /**
+ * 图片编辑失败的稳定分类。
+ *
+ * 解码、裁剪、蒙版与落盘路径只选择这个枚举；界面按
+ * `ImageEditingFailure.messageRes()` 取资源文案。判断"该显示哪条文案"的信号是枚举本身，
+ * 不是异常消息用哪种语言写，因此英文界面与中文界面的分类结果完全一致。新增分类必须同时补齐
+ * values 与 values-en 的条目，否则界面侧 `messageRes()` 的 `when` 不会通过编译。
+ */
+internal enum class ImageEditingFailure {
+    /** 读不到源图字节：URI 无效、ContentProvider 打不开、编辑临时目录不可用。 */
+    SOURCE_UNREADABLE,
+
+    /** 源图字节数不在 1 B..32 MiB 的编辑合同内。 */
+    SOURCE_TOO_LARGE,
+
+    /** 源图无法解码，或解码后超过编辑器的边长 / 总像素上限。 */
+    SOURCE_DIMENSIONS_UNSUPPORTED,
+
+    /** 裁剪框小到算不出精确目标比例的像素矩形。 */
+    CROP_TOO_SMALL,
+
+    /** 蒙版尺寸非法，或蒙版与原图尺寸不一致。 */
+    MASK_INVALID,
+
+    /** 输出图片写盘失败：目录、PNG 编码、体积或尺寸不满足存储合同。 */
+    OUTPUT_SAVE_FAILED,
+}
+
+/**
+ * 携带稳定分类的图片编辑异常。
+ *
+ * [detail] 只用于日志与排查（英文短语 + 数字），**不是**界面文案；界面文案在界面层按
+ * [failure] 取资源渲染。继承 [IllegalArgumentException] 是为了保持既有契约不变：例如
+ * `copyGenerationImageSnapshot` 超限的调用方一直按 IllegalArgumentException 捕获。
+ */
+internal class ImageEditingException(
+    val failure: ImageEditingFailure,
+    detail: String? = null,
+    cause: Throwable? = null,
+) : IllegalArgumentException(detail, cause)
+
+/** 在编辑路径的失败点抛出带分类的异常；返回 [Nothing]，可直接用在条件分支或 elvis 右侧。 */
+private fun failImageEditing(failure: ImageEditingFailure, detail: String): Nothing =
+    throw ImageEditingException(failure, detail)
+
+/**
  * Android Bitmap/Canvas adapter for the immutable editing core. Inputs are normalized to an
  * orientation=1, bounded ARGB bitmap before editing so a hostile or very large document cannot
  * make the editor retain an unbounded full-resolution allocation.
@@ -108,7 +153,12 @@ internal object ImageGenerationBitmapEditing {
         val appContext = context.applicationContext
         val snapshotDirectory = File(appContext.cacheDir, "image_generation_editor")
         snapshotDirectory.mkdirs()
-        check(snapshotDirectory.isDirectory) { "无法创建图片编辑临时目录。" }
+        if (!snapshotDirectory.isDirectory) {
+            failImageEditing(
+                ImageEditingFailure.SOURCE_UNREADABLE,
+                "image editor snapshot directory is unavailable"
+            )
+        }
         val snapshot = File.createTempFile("probe-", ".image", snapshotDirectory)
         try {
             checkCancelled()
@@ -123,15 +173,26 @@ internal object ImageGenerationBitmapEditing {
                     output.fd.sync()
                     copied
                 }
-            } ?: error("无法读取图片。")
-            require(isGenerationImageEncodedFileSizeAllowed(copiedBytes)) {
-                "图片文件必须为 1 字节到 32 MiB。"
+            } ?: failImageEditing(
+                ImageEditingFailure.SOURCE_UNREADABLE,
+                "content provider returned no stream"
+            )
+            if (!isGenerationImageEncodedFileSizeAllowed(copiedBytes)) {
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_TOO_LARGE,
+                    "encoded image is $copiedBytes bytes"
+                )
             }
 
             checkCancelled()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(snapshot.absolutePath, bounds)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "无法识别图片尺寸。" }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_DIMENSIONS_UNSUPPORTED,
+                    "undecodable bounds ${bounds.outWidth}x${bounds.outHeight}"
+                )
+            }
             val orientation = try {
                 ExifInterface(snapshot.absolutePath).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -160,7 +221,12 @@ internal object ImageGenerationBitmapEditing {
         val appContext = context.applicationContext
         val snapshotDirectory = File(appContext.cacheDir, "image_generation_editor")
         snapshotDirectory.mkdirs()
-        check(snapshotDirectory.isDirectory) { "无法创建图片编辑临时目录。" }
+        if (!snapshotDirectory.isDirectory) {
+            failImageEditing(
+                ImageEditingFailure.SOURCE_UNREADABLE,
+                "image editor snapshot directory is unavailable"
+            )
+        }
         val snapshot = File.createTempFile("source-", ".image", snapshotDirectory)
         var ownedBitmap: Bitmap? = null
         try {
@@ -176,15 +242,26 @@ internal object ImageGenerationBitmapEditing {
                     output.fd.sync()
                     copied
                 }
-            } ?: error("无法读取图片。")
-            require(isGenerationImageEncodedFileSizeAllowed(copiedBytes)) {
-                "图片文件必须为 1 字节到 32 MiB。"
+            } ?: failImageEditing(
+                ImageEditingFailure.SOURCE_UNREADABLE,
+                "content provider returned no stream"
+            )
+            if (!isGenerationImageEncodedFileSizeAllowed(copiedBytes)) {
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_TOO_LARGE,
+                    "encoded image is $copiedBytes bytes"
+                )
             }
 
             checkCancelled()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(snapshot.absolutePath, bounds)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "无法识别图片尺寸。" }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_DIMENSIONS_UNSUPPORTED,
+                    "undecodable bounds ${bounds.outWidth}x${bounds.outHeight}"
+                )
+            }
             val sampleSize = boundedSampleSize(bounds.outWidth, bounds.outHeight)
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
@@ -193,7 +270,10 @@ internal object ImageGenerationBitmapEditing {
             }
             checkCancelled()
             val decoded = BitmapFactory.decodeFile(snapshot.absolutePath, options)
-                ?: error("无法解码图片。")
+                ?: failImageEditing(
+                    ImageEditingFailure.SOURCE_DIMENSIONS_UNSUPPORTED,
+                    "BitmapFactory returned no bitmap"
+                )
             ownedBitmap = decoded
             checkCancelled()
             val orientation = try {
@@ -207,11 +287,15 @@ internal object ImageGenerationBitmapEditing {
             val oriented = orient(decoded, orientation)
             ownedBitmap = oriented
             checkCancelled()
-            check(
-                oriented.width <= MAX_EDITABLE_IMAGE_EDGE &&
-                    oriented.height <= MAX_EDITABLE_IMAGE_EDGE &&
-                    oriented.width.toLong() * oriented.height.toLong() <= MAX_EDITABLE_IMAGE_PIXELS
-            ) { "图片超过编辑器内存上限。" }
+            if (oriented.width > MAX_EDITABLE_IMAGE_EDGE ||
+                oriented.height > MAX_EDITABLE_IMAGE_EDGE ||
+                oriented.width.toLong() * oriented.height.toLong() > MAX_EDITABLE_IMAGE_PIXELS
+            ) {
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_DIMENSIONS_UNSUPPORTED,
+                    "decoded ${oriented.width}x${oriented.height} exceeds the editor limit"
+                )
+            }
             return DecodedGenerationImage(
                 bitmap = oriented,
                 sourceWidth = bounds.outWidth,
@@ -236,7 +320,10 @@ internal object ImageGenerationBitmapEditing {
             targetWidth = targetWidth,
             targetHeight = targetHeight
         )
-            ?: error("裁剪区域太小。")
+            ?: failImageEditing(
+                ImageEditingFailure.CROP_TOO_SMALL,
+                "crop rect is smaller than the target aspect allows"
+            )
         return Bitmap.createBitmap(
             bitmap,
             pixels.left,
@@ -251,12 +338,21 @@ internal object ImageGenerationBitmapEditing {
         imageHeight: Int,
         state: ImageMaskEditingState
     ): Bitmap {
-        require(imageWidth > 0 && imageHeight > 0) { "蒙版尺寸必须为正数。" }
-        require(
-            imageWidth <= MAX_EDITABLE_IMAGE_EDGE &&
-                imageHeight <= MAX_EDITABLE_IMAGE_EDGE &&
-                imageWidth.toLong() * imageHeight.toLong() <= MAX_EDITABLE_IMAGE_PIXELS
-        ) { "蒙版超过编辑器内存上限。" }
+        if (imageWidth <= 0 || imageHeight <= 0) {
+            failImageEditing(
+                ImageEditingFailure.MASK_INVALID,
+                "mask is ${imageWidth}x${imageHeight}"
+            )
+        }
+        if (imageWidth > MAX_EDITABLE_IMAGE_EDGE ||
+            imageHeight > MAX_EDITABLE_IMAGE_EDGE ||
+            imageWidth.toLong() * imageHeight.toLong() > MAX_EDITABLE_IMAGE_PIXELS
+        ) {
+            failImageEditing(
+                ImageEditingFailure.MASK_INVALID,
+                "mask ${imageWidth}x${imageHeight} exceeds the editor limit"
+            )
+        }
         val mask = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(mask)
         canvas.drawColor(grayscaleColor(state.baseGrayscaleValue))
@@ -322,22 +418,38 @@ internal class GenerationImageOwnedInputStore(context: Context) {
     private val root = File(appContext.filesDir, GENERATION_IMAGE_INPUT_DIRECTORY)
 
     fun writeBitmap(bitmap: Bitmap): String {
-        require(bitmap.width > 0 && bitmap.height > 0) { "图片尺寸必须为正数。" }
+        if (bitmap.width <= 0 || bitmap.height <= 0) {
+            failImageEditing(
+                ImageEditingFailure.OUTPUT_SAVE_FAILED,
+                "output image is ${bitmap.width}x${bitmap.height}"
+            )
+        }
         root.mkdirs()
-        check(root.isDirectory) { "无法创建图片编辑目录。" }
+        if (!root.isDirectory) {
+            failImageEditing(
+                ImageEditingFailure.OUTPUT_SAVE_FAILED,
+                "generation input directory is unavailable"
+            )
+        }
         val finalFile = File(root, UUID.randomUUID().toString() + ".png")
         val temporaryFile = File(root, finalFile.name + ".tmp")
         var completed = false
         try {
             FileOutputStream(temporaryFile).use { output ->
-                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                    "无法编码 PNG 图片。"
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                    failImageEditing(
+                        ImageEditingFailure.OUTPUT_SAVE_FAILED,
+                        "PNG encoding failed"
+                    )
                 }
                 output.flush()
                 output.fd.sync()
             }
-            require(isGenerationImageEncodedFileSizeAllowed(temporaryFile.length())) {
-                "PNG 图片必须为 1 字节到 32 MiB。"
+            if (!isGenerationImageEncodedFileSizeAllowed(temporaryFile.length())) {
+                failImageEditing(
+                    ImageEditingFailure.OUTPUT_SAVE_FAILED,
+                    "encoded PNG is ${temporaryFile.length()} bytes"
+                )
             }
             try {
                 Files.move(
@@ -365,8 +477,12 @@ internal class GenerationImageOwnedInputStore(context: Context) {
     }
 
     fun writeInpaintPair(input: Bitmap, mask: Bitmap): GenerationInpaintOwnedUris {
-        require(input.width == mask.width && input.height == mask.height) {
-            "蒙版必须与原图尺寸一致。"
+        if (input.width != mask.width || input.height != mask.height) {
+            failImageEditing(
+                ImageEditingFailure.MASK_INVALID,
+                "mask ${mask.width}x${mask.height} does not match " +
+                    "input ${input.width}x${input.height}"
+            )
         }
         val inputUri = writeBitmap(input)
         var completed = false
@@ -477,14 +593,20 @@ internal fun copyGenerationImageSnapshot(
             checkCancelled()
             if (singleByte < 0) return copied
             if (copied == maxBytes) {
-                throw IllegalArgumentException("图片文件超过 32 MiB 编辑上限。")
+                failImageEditing(
+                    ImageEditingFailure.SOURCE_TOO_LARGE,
+                    "snapshot copy exceeded $maxBytes bytes"
+                )
             }
             output.write(singleByte)
             copied += 1L
             continue
         }
         if (copied == maxBytes || read.toLong() > maxBytes - copied) {
-            throw IllegalArgumentException("图片文件超过 32 MiB 编辑上限。")
+            failImageEditing(
+                ImageEditingFailure.SOURCE_TOO_LARGE,
+                "snapshot copy exceeded $maxBytes bytes"
+            )
         }
         output.write(buffer, 0, read)
         copied += read
@@ -560,8 +682,13 @@ private fun requireContentUri(raw: String): Uri {
         Uri.parse(raw.trim())
     } catch (_: Exception) {
         null
-    } ?: throw IllegalArgumentException("图片 URI 无效。")
-    require(uri.scheme.equals("content", ignoreCase = true)) { "图片必须使用 content URI。" }
+    } ?: failImageEditing(ImageEditingFailure.SOURCE_UNREADABLE, "invalid image URI")
+    if (!uri.scheme.equals("content", ignoreCase = true)) {
+        failImageEditing(
+            ImageEditingFailure.SOURCE_UNREADABLE,
+            "image URI is not a content URI"
+        )
+    }
     return uri
 }
 

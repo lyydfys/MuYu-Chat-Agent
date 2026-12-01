@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image workspace dialogs (values-en).
+
+  Names and count match values/strings_chat_image_workspace_dialogs.xml one to one.
+  Covers ImageWorkspaceDeleteDialog, the delete confirmation dialog, in its
+  single-item and multi-item wording. The batch body carries the selected count
+  as the positional placeholder %1$d, matching the default resource set.
+
+  ImageWorkspaceBackupDialogHost has no literals of its own; its body is
+  rendered by ImageLibraryBackupDialog and is out of scope for this file.
+-->
+<resources>
+
+    <!-- Delete confirmation dialog: title -->
+    <string name="image_workspace_dialogs_delete_single_title">Delete image</string>
+    <string name="image_workspace_dialogs_delete_batch_title">Delete images</string>
+
+    <!-- Delete confirmation dialog: body -->
+    <string name="image_workspace_dialogs_delete_single_message">Delete this image? This action cannot be undone.</string>
+    <string name="image_workspace_dialogs_delete_batch_message">Delete the %1$d selected images? This action cannot be undone.</string>
+
+    <!-- Delete confirmation dialog: buttons -->
+    <string name="image_workspace_dialogs_delete_confirm">Delete</string>
+    <string name="image_workspace_dialogs_cancel">Cancel</string>
+
+</resources>

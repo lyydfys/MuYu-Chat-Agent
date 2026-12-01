@@ -1,5 +1,7 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
+
 /**
  * 历史消息图片引用的降级与清理规则（纯函数，UI 与 app 会话加载共用）。
  *
@@ -70,9 +72,13 @@ fun shouldOfferImageRecovery(
 
 /**
  * 缺失图片的浅色提示；消息还有正文或其它图片时不显示（避免在正文下方重复一行脚注）。
+ *
+ * 返回**资源 id 而不是文案**：这是非 @Composable 纯函数，取不到 `stringResource`。
+ * 由调用方在 composable 层解析，这样英文界面下显示的就是英文。
  */
-fun imageAbsenceHint(hasOtherContent: Boolean): String? =
-    if (hasOtherContent) null else "图片已丢失"
+@StringRes
+fun imageAbsenceHint(hasOtherContent: Boolean): Int? =
+    if (hasOtherContent) null else R.string.chat_message_bubble_screens_image_absent
 
 /** 消息是否声明过图片输入；为 false 时调用方不得进入任何图片加载/校验路径。 */
 fun declaresImageInput(references: List<ChatImageReference>): Boolean = references.isNotEmpty()

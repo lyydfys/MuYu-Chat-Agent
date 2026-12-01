@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import android.content.Context
 import com.muyuchat.core.engine.GenerationParams
+import com.muyuchat.core.engine.defaultOutputBudget
 import com.muyuchat.mca.secure.AndroidApiKeyVault
 import com.muyuchat.mca.secure.ApiKeyVaultState
 import com.muyuchat.mca.secure.ApiKeyVaultStatus
@@ -144,8 +145,35 @@ internal const val RICH_BLOCKS_ENABLED_KEY = "chat_rich_blocks_enabled"
         defaults: GenerationParams
     ): GenerationParams {
         val key = modelGenerationProfileKey(backend, modelId) ?: return defaults
-        return profileStore.loadOrCreate(key, defaults)
+        return profileStore.loadOrCreate(key, cloudAwareDefaults(backend, defaults))
     }
+
+    /**
+     * Defaults a **new** model profile is created with.
+     *
+     * [GenerationParams.nPredict] defaults to half the context window, which is the right rule for a
+     * phone-sized local window and the wrong one for a cloud model: a fresh cloud profile inherited
+     * 4 096 output tokens and every long answer was cut there even though the provider could emit
+     * hundreds of thousands.
+     *
+     * Only the *untouched* default is raised. A user who deliberately typed a smaller value keeps it —
+     * the check is "is this still the value the default rule produces", not "is this small".
+     */
+    private fun cloudAwareDefaults(backend: ChatBackend, defaults: GenerationParams): GenerationParams {
+        if (backend != ChatBackend.CLOUD) return defaults
+        val untouched = defaults.nPredict == defaultOutputBudget(defaults.nCtx)
+        if (!untouched || defaults.nPredict >= CLOUD_DEFAULT_OUTPUT_TOKENS) return defaults
+        return defaults.copy(nPredict = CLOUD_DEFAULT_OUTPUT_TOKENS)
+    }
+
+    /**
+     * Output budget a fresh **cloud** model profile starts with.
+     *
+     * Deliberately generous: the cloud path no longer caps output by transport (see
+     * `CloudPromptBudget.MAX_OUTPUT_TOKENS`), so the only real limit is the model window the user
+     * configured. A model that advertises more can simply have its 最大输出 raised in 生成参数.
+     */
+    const val CLOUD_DEFAULT_OUTPUT_TOKENS: Int = 32_768
 
     /** Saves a model's semantic profile; a model with no key is left untouched. */
     fun persistModelGenerationParams(

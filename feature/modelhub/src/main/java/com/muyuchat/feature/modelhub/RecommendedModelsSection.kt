@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaMotion
@@ -93,6 +94,14 @@ internal fun RecommendedModelsSection(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
+    // 分组标题要进 remember{} 里构造的列表，而 remember{} 不是 composable 作用域，
+    // 所以在 composable 顶层先解析成字符串，并作为 remember 的 key 参与缓存。
+    val cpuChatLightTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_light)
+    val cpuChatMainTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_main)
+    val cpuChatQualityTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_quality)
+    val npuImageGen5Title = stringResource(R.string.recommended_models_section_npu_image_group_gen5)
+    val npuImageMediaTekTitle = stringResource(R.string.recommended_models_section_npu_image_group_mediatek)
+
     val visibleCatalog = remember(catalog, appliedQuery) {
         filterRecommendationCatalog(catalog, appliedQuery)
     }
@@ -143,19 +152,24 @@ internal fun RecommendedModelsSection(
         }
     }
 
-    val cpuChatGroups = remember(visibleCatalog) {
+    val cpuChatGroups = remember(
+        visibleCatalog,
+        cpuChatLightTitle,
+        cpuChatMainTitle,
+        cpuChatQualityTitle
+    ) {
         listOf(
-            Triple("cpu-chat-light", "轻量档 · 4–8GB", visibleCatalog.lightChat),
-            Triple("cpu-chat-main", "主力档 · 8–16GB", visibleCatalog.mainChat),
-            Triple("cpu-chat-quality", "高质量档 · 12–24GB", visibleCatalog.qualityChat)
+            Triple("cpu-chat-light", cpuChatLightTitle, visibleCatalog.lightChat),
+            Triple("cpu-chat-main", cpuChatMainTitle, visibleCatalog.mainChat),
+            Triple("cpu-chat-quality", cpuChatQualityTitle, visibleCatalog.qualityChat)
         )
     }
-    val npuImageGroups = remember(visibleCatalog) {
+    val npuImageGroups = remember(visibleCatalog, npuImageGen5Title, npuImageMediaTekTitle) {
         listOf(
             Triple("npu-image-sd15", "SD1.5 QNN", visibleCatalog.npuImageSd15),
             Triple("npu-image-sdxl", "SDXL QNN", visibleCatalog.npuImageSdxl),
-            Triple("npu-image-gen5", "骁龙 8 Elite Gen 5 官方模型", visibleCatalog.npuImageGen5),
-            Triple("npu-image-mediatek", "天玑 NPU", visibleCatalog.npuImageMediaTek)
+            Triple("npu-image-gen5", npuImageGen5Title, visibleCatalog.npuImageGen5),
+            Triple("npu-image-mediatek", npuImageMediaTekTitle, visibleCatalog.npuImageMediaTek)
         )
     }
     val litertGroups = remember(visibleCatalog) {
@@ -191,20 +205,33 @@ internal fun RecommendedModelsSection(
         scope.launch { listState.scrollToItem(0) }
     }
 
+    val canScrollBackward = remember(listState) {
+        androidx.compose.runtime.derivedStateOf { listState.canScrollBackward }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .mcaTopScrollEdgeFade(scrolled = canScrollBackward.value, fadeHeight = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
         item(key = "recommendation-device") {
             val ramGb = totalRamGb(state.deviceTotalRamBytes)
-            val deviceLabel = recommendationDeviceLabel(state.deviceChipsetCode)
+            val deviceLabel = recommendationDeviceLabel(
+                chipsetCode = state.deviceChipsetCode,
+                genericCpuLabel = stringResource(R.string.recommended_models_section_device_generic_cpu)
+            )
             Text(
-                buildString {
-                    append("当前设备：").append(deviceLabel)
-                    if (ramGb > 0.0) append(" · ").append(ramGb.roundToInt()).append("GB")
-                    append("。请选择适合用途与内存的模型，下载后可在本地页管理。")
+                if (ramGb > 0.0) {
+                    stringResource(
+                        R.string.recommended_models_section_device_line_with_ram,
+                        deviceLabel,
+                        ramGb.roundToInt()
+                    )
+                } else {
+                    stringResource(R.string.recommended_models_section_device_line, deviceLabel)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -238,7 +265,10 @@ internal fun RecommendedModelsSection(
             !hasRecommendations -> {
                 if (!state.isBusy) {
                     item(key = "recommendations-empty") {
-                        EmptyCard("暂无推荐模型", "稍后刷新推荐列表，或到广场搜索公开模型。")
+                        EmptyCard(
+                            stringResource(R.string.recommended_models_section_empty_title),
+                            stringResource(R.string.recommended_models_section_empty_body)
+                        )
                     }
                 }
             }
@@ -265,8 +295,8 @@ internal fun RecommendedModelsSection(
                 if (cpuChatGroups.any { it.third.isNotEmpty() }) {
                     item(key = "cpu-chat-header") {
                         RecommendationSectionHeader(
-                            title = "CPU 图文聊天",
-                            body = "本机通用路线，按内存分档；每档默认展示首选模型。"
+                            title = stringResource(R.string.recommended_models_section_cpu_chat_title),
+                            body = stringResource(R.string.recommended_models_section_cpu_chat_body)
                         )
                     }
                     cpuChatGroups.forEach { (key, title, models) ->
@@ -285,7 +315,13 @@ internal fun RecommendedModelsSection(
                                 item(key = "$key-more") {
                                     RecommendationExpandButton(
                                         expanded = expanded,
-                                        hiddenCount = models.size - 1,
+                                        collapsedLabel = stringResource(
+                                            R.string.recommended_models_section_expand_more,
+                                            models.size - 1
+                                        ),
+                                        expandedLabel = stringResource(
+                                            R.string.recommended_models_section_collapse
+                                        ),
                                         onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
                                     )
                                 }
@@ -297,8 +333,8 @@ internal fun RecommendedModelsSection(
                 if (visibleCatalog.npuChat.isNotEmpty()) {
                     item(key = "npu-chat-header") {
                         RecommendationSectionHeader(
-                            title = "NPU 图文聊天",
-                            body = "使用 Qualcomm NPU 运行聊天模型，默认展示首选，可展开更多模型。"
+                            title = stringResource(R.string.recommended_models_section_npu_chat_title),
+                            body = stringResource(R.string.recommended_models_section_npu_chat_body)
                         )
                     }
                     val key = "npu-chat"
@@ -313,7 +349,13 @@ internal fun RecommendedModelsSection(
                         item(key = "$key-more") {
                             RecommendationExpandButton(
                                 expanded = expanded,
-                                hiddenCount = visibleCatalog.npuChat.size - 1,
+                                collapsedLabel = stringResource(
+                                    R.string.recommended_models_section_expand_more,
+                                    visibleCatalog.npuChat.size - 1
+                                ),
+                                expandedLabel = stringResource(
+                                    R.string.recommended_models_section_collapse
+                                ),
                                 onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
                             )
                         }
@@ -324,7 +366,7 @@ internal fun RecommendedModelsSection(
                     item(key = "litert-lm-header") {
                         RecommendationSectionHeader(
                             title = "LiteRT-LM",
-                            body = "LiteRT-LM 大类；下面按 CPU、GPU、Qualcomm NPU 分组，每组包含 E2B、E4B、12B。"
+                            body = stringResource(R.string.recommended_models_section_litert_body)
                         )
                     }
                     litertGroups.forEach { (key, title, models) ->
@@ -344,9 +386,13 @@ internal fun RecommendedModelsSection(
                                 item(key = "$key-more") {
                                     RecommendationExpandButton(
                                         expanded = expanded,
-                                        hiddenCount = models.size - 1,
-                                        collapsedLabel = "查看其余模型（${models.size - 1}）",
-                                        expandedLabel = "收起其余模型",
+                                        collapsedLabel = stringResource(
+                                            R.string.recommended_models_section_expand_remaining,
+                                            models.size - 1
+                                        ),
+                                        expandedLabel = stringResource(
+                                            R.string.recommended_models_section_collapse_remaining
+                                        ),
                                         onClick = {
                                             expandedGroups = expandedGroups.toggle(collapseKey, expanded)
                                         }
@@ -360,14 +406,14 @@ internal fun RecommendedModelsSection(
                 if (!appliedQuery.hasFilters || visibleCatalog.cpuImage.isNotEmpty()) {
                     item(key = "cpu-image-header") {
                         RecommendationSectionHeader(
-                            title = "CPU 生图",
-                            body = "在手机上生成或编辑图片，默认展示首选，可展开更多模型。"
+                            title = stringResource(R.string.recommended_models_section_cpu_image_title),
+                            body = stringResource(R.string.recommended_models_section_cpu_image_body)
                         )
                     }
                     if (visibleCatalog.cpuImage.isEmpty()) {
                         item(key = "cpu-image-empty") {
                             Text(
-                                "暂无可展示的 CPU 生图模型。",
+                                stringResource(R.string.recommended_models_section_cpu_image_empty),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -385,9 +431,13 @@ internal fun RecommendedModelsSection(
                             item(key = "$key-more") {
                                 RecommendationExpandButton(
                                     expanded = expanded,
-                                    hiddenCount = visibleCatalog.cpuImage.size - 1,
-                                    collapsedLabel = "查看更多模型（${visibleCatalog.cpuImage.size - 1}）",
-                                    expandedLabel = "收起模型",
+                                    collapsedLabel = stringResource(
+                                        R.string.recommended_models_section_expand_more_models,
+                                        visibleCatalog.cpuImage.size - 1
+                                    ),
+                                    expandedLabel = stringResource(
+                                        R.string.recommended_models_section_collapse_models
+                                    ),
                                     onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
                                 )
                             }
@@ -398,8 +448,8 @@ internal fun RecommendedModelsSection(
                 if (visibleCatalog.gpuImage.isNotEmpty()) {
                     item(key = "gpu-image-header") {
                         RecommendationSectionHeader(
-                            title = "GPU 生图",
-                            body = "DiT 使用 OpenCL GPU；文本编码器和 VAE 可由 CPU 执行。"
+                            title = stringResource(R.string.recommended_models_section_gpu_image_title),
+                            body = stringResource(R.string.recommended_models_section_gpu_image_body)
                         )
                     }
                     val key = "gpu-image"
@@ -414,9 +464,13 @@ internal fun RecommendedModelsSection(
                         item(key = "$key-more") {
                             RecommendationExpandButton(
                                 expanded = expanded,
-                                hiddenCount = visibleCatalog.gpuImage.size - 1,
-                                collapsedLabel = "查看更多模型（${visibleCatalog.gpuImage.size - 1}）",
-                                expandedLabel = "收起模型",
+                                collapsedLabel = stringResource(
+                                    R.string.recommended_models_section_expand_more_models,
+                                    visibleCatalog.gpuImage.size - 1
+                                ),
+                                expandedLabel = stringResource(
+                                    R.string.recommended_models_section_collapse_models
+                                ),
                                 onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
                             )
                         }
@@ -426,7 +480,7 @@ internal fun RecommendedModelsSection(
                 if (visibleCatalog.npuImage.isNotEmpty()) {
                     item(key = "npu-image-header") {
                         RecommendationSectionHeader(
-                            title = "NPU 生图",
+                            title = stringResource(R.string.recommended_models_section_npu_image_title),
                             body = recommendationNpuImageSectionDescription()
                         )
                     }
@@ -446,7 +500,13 @@ internal fun RecommendedModelsSection(
                                 item(key = "$key-more") {
                                     RecommendationExpandButton(
                                         expanded = expanded,
-                                        hiddenCount = models.size - 1,
+                                        collapsedLabel = stringResource(
+                                            R.string.recommended_models_section_expand_more,
+                                            models.size - 1
+                                        ),
+                                        expandedLabel = stringResource(
+                                            R.string.recommended_models_section_collapse
+                                        ),
                                         onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
                                     )
                                 }
@@ -532,9 +592,13 @@ private fun LazyListScope.recommendationFlatList(
 @Composable
 private fun RecommendationNoMatchCard(filterCount: Int, onClearFilters: () -> Unit) {
     CardBox {
-        Text("没有匹配模型", fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
         Text(
-            "当前筛选条件（$filterCount 个）没有命中推荐目录里的模型。可以调整条件，或清除筛选回到完整目录。",
+            stringResource(R.string.recommended_models_section_no_match_title),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            stringResource(R.string.recommended_models_section_no_match_body, filterCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -544,7 +608,7 @@ private fun RecommendationNoMatchCard(filterCount: Int, onClearFilters: () -> Un
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(999.dp)
         ) {
-            Text("清除筛选")
+            Text(stringResource(R.string.recommended_models_section_clear_filters))
         }
     }
 }
@@ -557,13 +621,18 @@ private fun RecommendationSectionHeader(title: String, body: String) {
     }
 }
 
+/**
+ * 推荐分组的展开/收起按钮。
+ *
+ * 两个文案都由调用方传入：默认参数值不是 composable 作用域，不能在那里调 stringResource，
+ * 而「展开其他 N 个」这类句子要把数量插进已翻译的模板里。
+ */
 @Composable
 private fun RecommendationExpandButton(
     expanded: Boolean,
-    hiddenCount: Int,
-    onClick: () -> Unit,
-    collapsedLabel: String = "展开其他 $hiddenCount 个",
-    expandedLabel: String = "收起"
+    collapsedLabel: String,
+    expandedLabel: String,
+    onClick: () -> Unit
 ) {
     McaButton(style = McaButtonStyle.Outlined,
         onClick = onClick,
@@ -577,8 +646,13 @@ private fun RecommendationExpandButton(
 private fun List<String>.toggle(key: String, remove: Boolean): List<String> =
     if (remove) this - key else this + key
 
-internal fun recommendationDeviceLabel(chipsetCode: String): String =
-    if (chipsetCode.isBlank()) "通用 CPU"
+/**
+ * 芯片代号 → 用户可读的机型名。
+ *
+ * 空代号不再由本函数决定文案：调用方传入已本地化的通用 CPU 文案（纯函数里不能调 stringResource）。
+ */
+internal fun recommendationDeviceLabel(chipsetCode: String, genericCpuLabel: String = ""): String =
+    if (chipsetCode.isBlank()) genericCpuLabel
     else DeviceAccelerationAnalyzer.publicChipsetDisplayName(chipsetCode)
 
 /** 推荐卡的主操作。**刻意不含 Verify** —— 验证状态不得替换加载/打开。 */

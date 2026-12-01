@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import android.content.Context
 import android.provider.DocumentsContract
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
@@ -63,14 +64,30 @@ class DshContainerHost internal constructor(
         )
 
     /**
+     * Read-only progress for callers outside this module.
+     *
+     * The mutable flow stays internal: a caller may render progress but never fabricate it, which is
+     * the whole point of moving the first-run page onto this seam.
+     */
+    val installProgress: kotlinx.coroutines.flow.StateFlow<DshContainerInstallUi> =
+        installState.asStateFlow()
+
+    /** The running install job, so [cancelInstall] can stop the work itself and not only the label. */
+    private var installJob: kotlinx.coroutines.Job? = null
+
+    /**
      * Runs the six-step install on the host's own scope and publishes progress to
      * [installState].
      *
      * One entry point for the console UI and for the iteration broadcast, so both exercise the same
      * ownership model (progress and cancellation belong to the process-level host, never to a
      * composition).
+     *
+     * A call while a run is already in flight is ignored: two concurrent pipelines writing one rootfs
+     * would corrupt it, and the caller already has a state stream to render instead.
      */
     fun startInstall(assets: DshContainerAssetSource, layout: DshContainerLayout) {
+        if (installState.value.running) return
         val runner = DshContainerProcessRunner(
             extraLibraryDirectory = layout.libraryDir,
             prootLoaderPath = layout.nativeLibraryDir
@@ -78,7 +95,7 @@ class DshContainerHost internal constructor(
                 ?.let { "$it/${DshContainerLayout.PACKAGED_PROOT_LOADER_NAME}" },
             prootTmpDirectory = "${layout.containerDir}/tmp"
         )
-        installScope.launch {
+        installJob = installScope.launch {
             installState.value = DshContainerInstallUi.installing()
             val result = DshContainerInstaller.install(assets, layout, runner::run) { event ->
                 installState.value = installState.value.reduce(event)
@@ -86,6 +103,31 @@ class DshContainerHost internal constructor(
             installState.value = installState.value.finished(result)
             android.util.Log.i("MCA-CONTAINER", "install finished: $result")
         }
+    }
+
+    /**
+     * Stops the running install and lands on an explicit cancelled state.
+     *
+     * Cancelling the job is what actually stops the extraction; writing [DshContainerInstallUi.cancelled]
+     * is what keeps the UI honest afterwards, because a cancelled coroutine returns no result and the
+     * state would otherwise stay `running = true` forever.
+     *
+     * The console launches its pipeline directly on [installScope] rather than through [startInstall], so
+     * a registered job alone is not enough: when [installJob] is absent the scope's own children are
+     * cancelled. Without that, a caller that shows a cancel button next to this state would render a
+     * button that does nothing whenever the install was started from the console.
+     */
+    fun cancelInstall() {
+        val job = installJob
+        if (job != null && job.isActive) {
+            job.cancel()
+            installJob = null
+        } else {
+            val children = installScope.coroutineContext[kotlinx.coroutines.Job]?.children.orEmpty()
+            if (children.none { it.isActive }) return
+            children.forEach { child -> child.cancel() }
+        }
+        installState.value = installState.value.cancelled()
     }
 
     /** Current verdict + the spec to use when it is [DshContainerProbeState.SUPPORTED]. */

@@ -67,60 +67,70 @@ fun DshConsoleScreen(
     val titleLabel = stringResource(R.string.dsh_console_screen_title)
     val refreshLabel = stringResource(R.string.dsh_console_screen_refresh)
     val backLabel = stringResource(R.string.dsh_console_screen_back)
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // A 56dp bar and a titleLarge heading: the page title has to outrank the summary's phase label, which
-                    // was titleMedium and read as a peer of the title rather than as something inside the page.
-                    .heightIn(min = 56.dp)
-                    .padding(start = DshConsoleMetrics.pageGutter, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = titleLabel,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                McaIconButton(
-                    contentDescription = refreshLabel,
-                    onClick = { onIntent(DshConsoleIntent.Refresh) },
-                    glyphSize = McaIconSize.L,
+    McaSoftGlassPageScope {
+        val softGlass = LocalMcaSoftGlassTheme.current
+        Surface(
+            modifier = modifier
+                .fillMaxSize()
+                .then(if (softGlass) Modifier.mcaSoftGlassPageCanvas() else Modifier),
+            color = if (softGlass) Color.Transparent else MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // A 56dp bar and a titleLarge heading: the page title has to outrank the summary's phase label, which
+                        // was titleMedium and read as a peer of the title rather than as something inside the page.
+                        .heightIn(min = 56.dp)
+                        .padding(start = DshConsoleMetrics.pageGutter, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = McaIcons.Refresh,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(
+                        text = titleLabel,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                }
-                McaButton(style = McaButtonStyle.Text, onClick = onBack) { Text(backLabel) }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            when (val current = state) {
-                DshConsoleUiState.Loading -> DshConsoleLoading()
-                is DshConsoleUiState.Failure -> {
-                    DshConsoleFailure(current, onIntent)
-                    // Sections that do not depend on a live host stay reachable while the host
-                    // snapshot is unavailable: installing the container *needs* a stopped runtime,
-                    // the plugin block refuses on its own, and the web-kernel choice is local.
-                    // Hiding them behind a host failure made the container unreachable exactly
-                    // when it was usable.
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp)
+                    McaIconButton(
+                        contentDescription = refreshLabel,
+                        onClick = { onIntent(DshConsoleIntent.Refresh) },
+                        glyphSize = McaIconSize.L,
                     ) {
-                        maintenanceContent()
+                        Icon(
+                            imageVector = McaIcons.Refresh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    McaButton(style = McaButtonStyle.Text, onClick = onBack) { Text(backLabel) }
                 }
-                is DshConsoleUiState.Ready -> DshConsoleContent(current, onIntent, maintenanceContent)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                when (val current = state) {
+                    DshConsoleUiState.Loading -> DshConsoleLoading()
+                    is DshConsoleUiState.Failure -> {
+                        DshConsoleFailure(current, onIntent)
+                        // Sections that do not depend on a live host stay reachable while the host
+                        // snapshot is unavailable: installing the container *needs* a stopped runtime,
+                        // the plugin block refuses on its own, and the web-kernel choice is local.
+                        // Hiding them behind a host failure made the container unreachable exactly
+                        // when it was usable.
+                        val failureScrollState = rememberScrollState()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .mcaTopScrollEdgeFade(
+                                    scrolled = failureScrollState.value > 0,
+                                    fadeHeight = 16.dp
+                                )
+                                .verticalScroll(failureScrollState)
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            maintenanceContent()
+                        }
+                    }
+                    is DshConsoleUiState.Ready -> DshConsoleContent(current, onIntent, maintenanceContent)
+                }
             }
         }
     }
@@ -150,6 +160,7 @@ private fun DshConsoleSummary(runtime: DshConsoleRuntimeProjection) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = DshConsoleMetrics.groupHorizontal)
+            .mcaSoftGlass(MaterialTheme.shapes.medium)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surface)
             .border(
@@ -317,10 +328,12 @@ private fun DshConsoleContent(
     val actionsHint = stringResource(R.string.dsh_console_screen_actions_hint)
     val projectionRevisionLabel =
         stringResource(R.string.dsh_console_screen_projection_revision, state.model.revision)
+    val scrollState = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .mcaTopScrollEdgeFade(scrolled = scrollState.value > 0, fadeHeight = 16.dp)
+            .verticalScroll(scrollState)
             // No horizontal gutter here: DshConsoleGroup owns the side margin (groupHorizontal), and applying the
             // page gutter as well put every section card 16dp further in than the summary strip above it.
             .padding(

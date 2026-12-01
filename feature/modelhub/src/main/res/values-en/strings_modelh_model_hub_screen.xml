@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for ModelHubScreen.kt (English).
+
+  Covers the model management page shell: the segmented tab labels, the header title and subtitle,
+  the accessibility labels of the back and refresh icon buttons, the recommendation entry notice,
+  and the button that collapses a completed download summary.
+
+  Same names as values/strings_modelh_model_hub_screen.xml, one entry for one entry, and both files
+  must change together. This file has no sentences with variables, so it defines no placeholders.
+
+  Translation notes:
+  - The Market tab is the app's public model-hub page; other English resources already call it
+    "the Market", so the tab keeps that name and stays short enough for a fifth of the tab row.
+  - The subtitle lists the content of this screen; it keeps the " / " separators from the default
+    copy because the code renders it as a single ellipsised line, not as tabs.
+  - The recommendation notice explains why a downloaded model still has to prove itself: it becomes
+    a local model entry, but loading depends on integrity, compatibility, and the first real run.
+  - The collapse label hides the finished-download summary card for the current task only; it does
+    not cancel or remove anything, so it says "Hide" rather than "Clear" or "Dismiss".
+-->
+<resources>
+
+    <!-- Segmented tab labels -->
+    <string name="model_hub_screen_tab_local">Local</string>
+    <string name="model_hub_screen_tab_cloud">Cloud</string>
+    <string name="model_hub_screen_tab_recommended">Recommended</string>
+    <string name="model_hub_screen_tab_market">Market</string>
+    <string name="model_hub_screen_tab_files">Files</string>
+
+    <!-- Header -->
+    <string name="model_hub_screen_title">Model management</string>
+    <string name="model_hub_screen_subtitle">Local / Cloud / Recommended / Market / Files / Presets</string>
+    <string name="model_hub_screen_back_to_chat">Back to chat</string>
+    <string name="model_hub_screen_refresh_local">Refresh local models</string>
+
+    <!-- Recommendation entry notice -->
+    <string name="model_hub_screen_recommended_notice">Completed downloads are added to local models automatically; whether a model can load depends on its integrity, its compatibility, and the first real run.</string>
+
+    <!-- Completed download summary -->
+    <string name="model_hub_screen_collapse_download_summary">Hide completed summary</string>
+
+</resources>

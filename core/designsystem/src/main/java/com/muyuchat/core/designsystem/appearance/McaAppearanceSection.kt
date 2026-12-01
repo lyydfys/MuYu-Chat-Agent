@@ -18,20 +18,26 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIconPlate
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaPlateSize
 import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.designsystem.rememberMcaHaptics
 
 /** Vertical gap between the rows of one section. */
 private val SectionRowGap = 10.dp
@@ -43,8 +49,8 @@ private val SectionRowHorizontalPadding = 14.dp
 private val SectionRowGlyphGap = 12.dp
 
 /**
- * The appearance section of the settings surface: one title, one explanation and a three-way choice
- * between following the system colour mode and pinning light or dark.
+ * The appearance section of the settings surface: one title, one explanation and a four-way choice
+ * between following the system colour mode, pinning light or dark, and optional Soft-Light Glass.
  *
  * Stateless on purpose. The caller owns the selection and the write; this composable only renders it, so
  * a future golden screenshot can drive every state without an Activity or a preference store.
@@ -57,7 +63,17 @@ private val SectionRowGlyphGap = 12.dp
 public fun McaAppearanceSection(
     selected: McaAppearanceThemeChoice,
     onSelect: (McaAppearanceThemeChoice) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * Optional per-row modifier, keyed by the choice the row renders. The default returns
+     * [Modifier], which draws every row exactly as before; the settings surface uses it to attach a
+     * row-level reveal marker so a search hit can scroll to and highlight one colour mode.
+     *
+     * `@Composable` because the caller's marker is itself composable (it reads the reveal state and
+     * animates the highlight). The section itself stays stateless and unaware of search: it only
+     * supplies the seam.
+     */
+    rowModifier: @Composable (McaAppearanceThemeChoice) -> Modifier = { Modifier }
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -70,7 +86,7 @@ public fun McaAppearanceSection(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "跟随系统会随手机的深色模式自动切换；固定浅色或深色后不再跟随。",
+                text = "跟随系统与柔光玻璃会随手机深浅色自动切换；固定浅色或深色后不再跟随，也可随时切回原有外观。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -85,7 +101,8 @@ public fun McaAppearanceSection(
                 McaAppearanceThemeRow(
                     choice = choice,
                     selected = choice == selected,
-                    onClick = { onSelect(choice) }
+                    onClick = { onSelect(choice) },
+                    modifier = rowModifier(choice)
                 )
             }
         }
@@ -96,31 +113,45 @@ public fun McaAppearanceSection(
 private fun McaAppearanceThemeRow(
     choice: McaAppearanceThemeChoice,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
+    val softGlass = LocalMcaSoftGlassTheme.current
     val container = if (selected) scheme.secondaryContainer else scheme.surface
     val content = if (selected) scheme.onSecondaryContainer else scheme.onSurface
     val border = if (selected) {
         BorderStroke(1.dp, scheme.primary)
     } else {
-        BorderStroke(McaHairline.Width, McaHairline.subtle())
+        BorderStroke(
+            McaHairline.Width,
+            if (softGlass) McaHairline.subtle().copy(alpha = 0.16f) else McaHairline.subtle()
+        )
     }
+    val glassTier = if (selected) McaSoftGlassTier.SelectedRow else McaSoftGlassTier.Regular
     val interactionSource = remember { MutableInteractionSource() }
+    val haptics = rememberMcaHaptics()
 
     Row(
-        modifier = Modifier
+        // The caller's row modifier comes first so a reveal marker wraps the whole row (including its
+        // padding) instead of the label alone. With the default `{ Modifier }` the chain is unchanged.
+        modifier = modifier
             .fillMaxWidth()
             .mcaPressScale(interactionSource)
+            .mcaSoftGlass(shape = McaShape.CardAction, tier = glassTier)
+            .clip(McaShape.CardAction)
+            .background(container, McaShape.CardAction)
+            .border(border, McaShape.CardAction)
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(bounded = true),
                 role = Role.RadioButton,
-                onClick = onClick
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                }
             )
-            .background(container, McaShape.CardAction)
-            .border(border, McaShape.CardAction)
             .padding(horizontal = SectionRowHorizontalPadding)
             // 48dp is the accessibility floor for a touch target; the plate inside stays smaller than
             // the row so the hit area is generous without the visual weight growing with it.
@@ -133,7 +164,8 @@ private fun McaAppearanceThemeRow(
     ) {
         McaIconPlate(
             size = McaPlateSize.Medium,
-            accent = content
+            accent = content,
+            animateColors = false
         ) {
             Icon(
                 imageVector = choice.glyph(),
@@ -164,7 +196,8 @@ private fun McaAppearanceThemeRow(
 }
 
 private fun McaAppearanceThemeChoice.glyph() = when (this) {
-    McaAppearanceThemeChoice.SYSTEM -> McaIcons.Tune
-    McaAppearanceThemeChoice.LIGHT -> McaIcons.CheckCircle
-    McaAppearanceThemeChoice.DARK -> McaIcons.Science
+    McaAppearanceThemeChoice.SYSTEM -> McaIcons.Contrast
+    McaAppearanceThemeChoice.LIGHT -> McaIcons.LightMode
+    McaAppearanceThemeChoice.DARK -> McaIcons.DarkMode
+    McaAppearanceThemeChoice.SOFT_GLASS -> McaIcons.AutoAwesome
 }

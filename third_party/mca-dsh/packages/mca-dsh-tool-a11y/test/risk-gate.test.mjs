@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Guards the risk gate in the accessibility package at source level.
  *
  * A runtime test would need `@deepseek-ai/dsh-tools`, which only exists inside the installed npm closure or the payload, so an

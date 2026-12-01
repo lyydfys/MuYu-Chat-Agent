@@ -19,11 +19,27 @@ data class WorkflowScheduleRecord(
      * after process death cannot fall back to the chat page's current selection. Null means the
      * schedule has no authorized model: an `AGENT_TASK` node stays typed NOT_SUPPORTED.
      */
-    val agentTask: WorkflowAgentTaskPlan? = null
+    val agentTask: WorkflowAgentTaskPlan? = null,
+    /**
+     * 条件门控配置；null 表示沿用旧的"到点即执行"语义。
+     *
+     * 兼容性：这是纯追加字段。旧文件没有该键 → 解码为 null → 行为与升级前完全一致；
+     * 旧版本应用读到含该键的新文件时会忽略未知键（解码只取已知键），因此不会 fail-closed，
+     * 只是退化为"无门控"，这正是唯一安全的降级方向（宁可多触发一次，也不会丢失计划）。
+     */
+    val gate: WorkflowScheduleGate? = null,
+    /**
+     * 上次真正触发时记录下来的观测值，作为下一次变化量比较的基准。
+     * null 表示还没有基准：门控判定的首次触发会建立基准（见 WorkflowScheduleGateEvaluator）。
+     */
+    val lastGateObserved: Double? = null
 ) {
     init {
         require(definitionId.isNotBlank()) { "schedule definitionId must not be blank" }
         require(version >= 1L) { "schedule version must be positive" }
+        require(lastGateObserved == null || lastGateObserved.isFinite()) {
+            "schedule lastGateObserved must be a finite number"
+        }
     }
 }
 
@@ -69,3 +85,12 @@ internal object WorkflowScheduleZone {
 
     fun time(hour: Int, minute: Int): LocalTime = LocalTime.of(hour, minute)
 }
+
+/**
+ * 播种占位键：`lastSlotKey` 等于它表示"只做过首次种子，从未真正交付"。
+ *
+ * 为什么必须由门控识别它：播种会把 `lastDeliveredMillis` 填成当前时刻，
+ * 若把它当成"上次真正触发"，"每天最多一次"会把播种当天判成"当天已触发"，
+ * 导致新计划在创建当天永远不执行；阈值门控也会把不存在的一次触发当作比较基准。
+ */
+internal const val SEED_SLOT_KEY = "seed"

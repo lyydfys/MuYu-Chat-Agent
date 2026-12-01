@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image input and generation parameter panels (values-en).
+
+  Covers the same three panels as the default set: task mode selection
+  (ImageInputTaskModePanel), generation parameters
+  (ImageInputGenerationParametersPanel) and the UltraFix panel
+  (ImageInputUltraFixPanel). Names and count match
+  values/strings_chat_image_input_generation_panels.xml one to one, and every
+  placeholder keeps the same meaning and order as the Chinese default.
+
+  Pure dynamic data and language-neutral technical tokens are not localised:
+  the supported width/height range built from numbers, the step ranges
+  "1-20" and "0-0.5", "128-2048 / 8", the denoising range line that embeds a
+  strength value, the terms CFG, Seed, UltraFix, CLIP skip, LoRA and VAE
+  themselves, and sampler names or model ids.
+-->
+<resources>
+
+    <!-- Task mode heading and the LoRA restore prompt -->
+    <string name="image_input_generation_panels_task_mode_title">Generation mode</string>
+    <string name="image_input_generation_panels_continue_with_current_selection">Continue with the current selection</string>
+    <string name="image_input_generation_panels_continue_without_lora">Continue without LoRA</string>
+
+    <!-- Shown when the cloud connector only declares basic text-to-image -->
+    <string name="image_input_generation_panels_cloud_connector_limitation_notice">This cloud connector only declares basic text-to-image; choose a local engine before using these inputs or advanced controls.</string>
+
+    <!-- Role row headings for img2img, edit, inpaint and control -->
+    <string name="image_input_generation_panels_input_image_role_label">Source image</string>
+    <string name="image_input_generation_panels_mask_role_label">Mask</string>
+    <string name="image_input_generation_panels_control_image_role_label">Control image</string>
+    <string name="image_input_generation_panels_redraw_strength_label">Redraw strength [0-1]</string>
+    <string name="image_input_generation_panels_control_strength_label">Control strength [0-2]</string>
+    <string name="image_input_generation_panels_draw_mask_action">Draw mask</string>
+
+    <!-- Qwen-Image-2.1 preset size explanation -->
+    <string name="image_input_generation_panels_qwen_image_21_preset_sizes_hint">The Qwen-Image-2.1 runtime offers 21 preset size combinations: Standard (7 aspect ratios) 512×512, 576×448, 448×576, 640×416, 416×640, 672×384, 384×672; Fast 384×384, 448×320, 320×448, 480×320, 320×480, 512×288, 288×512; Tiny 320×320, 384×288, 288×384, 384×256, 256×384, 416×256, 256×416. An arbitrary 32-aligned size does not mean it will run.</string>
+
+    <!-- Width and height inputs -->
+    <string name="image_input_generation_panels_width_label">Width</string>
+    <string name="image_input_generation_panels_height_label">Height</string>
+    <string name="image_input_generation_panels_runtime_size_combination_hint">Choose one of the width and height combinations provided by the current runtime</string>
+    <string name="image_input_generation_panels_model_fixed_size_hint">Fixed size for this model</string>
+
+    <!-- Steps, CFG, seed and sampler -->
+    <string name="image_input_generation_panels_steps_label">Steps</string>
+    <string name="image_input_generation_panels_seed_random_placeholder">Random</string>
+    <string name="image_input_generation_panels_sampler_label">Sampler</string>
+
+    <!-- Viggle LoRA schedule hints; exactly one is shown for the current steps and CFG -->
+    <string name="image_input_generation_panels_viggle_lora_not_enabled_hint">Viggle LoRA is not enabled: the base native step count and schedule are used.</string>
+    <string name="image_input_generation_panels_viggle_lora_needs_single_selection_hint">Viggle LoRA is enabled; its distilled schedule only applies when it is selected alone with a multiplier of 1, so the native schedule is in use.</string>
+    <string name="image_input_generation_panels_viggle_lora_requires_cfg_one_hint">Viggle LoRA is enabled; the distilled schedule requires CFG 1, so the native schedule is in use.</string>
+    <string name="image_input_generation_panels_viggle_lora_four_step_hint">The Viggle v0.2.1 four-step schedule is selected; four steps can reduce detail and variety, so compare with six steps first.</string>
+    <string name="image_input_generation_panels_viggle_lora_distilled_schedule_hint">The Viggle v0.2.1 distilled schedule is selected; six steps is the official recommendation, and you can adjust it between four and eight.</string>
+    <string name="image_input_generation_panels_viggle_lora_native_scheduler_hint">Viggle LoRA is enabled; the current step count uses the base native schedule. The distilled schedule only applies to four to eight steps.</string>
+
+    <!-- CLIP skip and VAE tiling -->
+    <string name="image_input_generation_panels_model_default_placeholder">Model default</string>
+    <string name="image_input_generation_panels_vae_tiling_label">VAE tiling</string>
+
+    <!-- Why UltraFix cannot be turned on yet -->
+    <string name="image_input_generation_panels_ultra_fix_need_source_image_hint">Pick a source image to enable UltraFix</string>
+    <string name="image_input_generation_panels_ultra_fix_waiting_for_size_hint">UltraFix becomes available once the source image size has been checked</string>
+    <string name="image_input_generation_panels_ultra_fix_source_out_of_range_hint">The source image is outside the UltraFix target range for this model; crop it first</string>
+
+    <!-- UltraFix fields; %1$d is the tile size the model pins -->
+    <string name="image_input_generation_panels_total_refinement_steps_label">Total refinement steps</string>
+    <string name="image_input_generation_panels_actual_denoising_steps_label">Actual denoising steps</string>
+    <string name="image_input_generation_panels_tile_size_label">Tile size</string>
+    <string name="image_input_generation_panels_tile_size_fixed_by_model">Fixed by the model: %1$d</string>
+    <string name="image_input_generation_panels_overlap_ratio_label">Overlap ratio</string>
+    <string name="image_input_generation_panels_restore_defaults_action">Restore defaults</string>
+
+</resources>

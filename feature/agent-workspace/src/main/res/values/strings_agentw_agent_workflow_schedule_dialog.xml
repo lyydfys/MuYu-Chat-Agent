@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowScheduleDialog.kt 的界面文案（简体中文，默认资源集）。
+  覆盖定时计划弹窗：标题、上次触发、版本固定说明、载入/不可用/重试状态、触发方式与
+  间隔、时间、星期字段、启停状态、时区说明、保存/删除/关闭按钮。
+  英文集在 values-en/strings_agentw_agent_workflow_schedule_dialog.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：
+  - 当前计划摘要来自 scheduleSummaryLabel，星期简称来自 weekdayLabel；
+    两者都是 AgentWorkflowScheduleContracts.kt 里的非 composable 纯函数，无法调用 stringResource，
+    且不在本文件的可写范围内，留给该文件的抽取分片；
+  - 表单校验消息（validationMessage）、宿主错误 message 与 notice 是状态投影或宿主数据，不是本对话框文案。
+-->
+<resources>
+
+    <!-- 弹窗标题 -->
+    <string name="agent_workflow_schedule_dialog_title">定时计划</string>
+    <string name="agent_workflow_schedule_dialog_title_with_recipe">定时计划 · %1$s</string>
+    <string name="agent_workflow_schedule_dialog_last_triggered">上次触发：%1$s</string>
+    <string name="agent_workflow_schedule_dialog_pinned_version">固定使用 v%1$d；编辑配方不会自动升级此计划。</string>
+
+    <!-- 载入与失败态 -->
+    <string name="agent_workflow_schedule_dialog_loading">正在载入定时计划…</string>
+    <string name="agent_workflow_schedule_dialog_unavailable">定时计划暂时不可用。</string>
+    <string name="agent_workflow_schedule_dialog_retry">重试</string>
+
+    <!-- 底部按钮 -->
+    <string name="agent_workflow_schedule_dialog_save">保存</string>
+    <string name="agent_workflow_schedule_dialog_saving">正在保存…</string>
+    <string name="agent_workflow_schedule_dialog_delete">删除计划</string>
+    <string name="agent_workflow_schedule_dialog_close">关闭</string>
+
+    <!-- 草稿表单 -->
+    <string name="agent_workflow_schedule_dialog_trigger_section">触发方式</string>
+    <string name="agent_workflow_schedule_dialog_kind_interval">间隔</string>
+    <string name="agent_workflow_schedule_dialog_kind_daily">每天</string>
+    <string name="agent_workflow_schedule_dialog_kind_weekly">每周</string>
+    <string name="agent_workflow_schedule_dialog_interval_minutes_label">间隔（分钟）</string>
+    <string name="agent_workflow_schedule_dialog_time_label">时间（HH:mm）</string>
+    <string name="agent_workflow_schedule_dialog_weekdays_section">星期</string>
+    <string name="agent_workflow_schedule_dialog_status_enabled">状态：已启用（点按停用）</string>
+    <string name="agent_workflow_schedule_dialog_status_disabled">状态：已停用（点按启用）</string>
+    <string name="agent_workflow_schedule_dialog_zone_note">时区 %1$s · 由系统唤醒执行，可能延迟；同一时段最多执行一次。</string>
+
+</resources>

@@ -64,6 +64,27 @@ class WorldBookStoreTest {
     }
 
     @Test
+    fun bookLevelScanDepthSurvivesSaveAndLoad() {
+        val root = Files.createTempDirectory("world-book-store-scan-depth").toFile()
+        try {
+            val target = File(root, "world_books.json")
+            val store = WorldBookStore(target, testing = true)
+            val expected = WorldBookRecord(
+                id = "scan-depth",
+                name = "Scan depth",
+                entries = listOf(WorldBookEntry(id = "entry", content = "context", constant = true)),
+                scanDepth = 3
+            )
+
+            store.save(listOf(expected))
+
+            assertEquals(3, store.load().single().scanDepth)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun parsesObjectEntriesFromNestedCharacterBook() {
         val root = JSONObject(
             """
@@ -330,6 +351,23 @@ class WorldBookStoreTest {
     }
 
     @Test
+    fun tavernBookLevelScanDepthIsImported() {
+        val result = WorldBookCodec.parse(
+            rawJson = """
+                {
+                  "name":"scan depth book",
+                  "scan_depth":2,
+                  "entries":[{"uid":"dragon","key":["dragon"],"content":"龙的设定"}]
+                }
+            """.trimIndent(),
+            scope = WorldBookScope.GLOBAL
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(2, requireNotNull(result.book).scanDepth)
+    }
+
+    @Test
     fun tavernImportKeepsRegexEntriesAndReportsUnsupportedPatterns() {
         val result = WorldBookCodec.parse(
             rawJson = """
@@ -555,14 +593,72 @@ class WorldBookStoreTest {
         val source = listOf("ChatScreen.kt", "ChatChromeScreens.kt", "ChatReasoningPerformanceScreens.kt").joinToString("\n") { name ->
             File(directory, name).takeIf(File::isFile)?.readText(Charsets.UTF_8).orEmpty()
         }
-        val persistLabel = Regex("""GenerationPhase\.PERSIST\s*->\s*\"([^\"]+)\"""")
-            .find(source)
+        // 资源化后值常常换行写在分支下面：
+        //     GenerationPhase.PERSIST ->
+        //         stringResource(R.string.xxx)
+        // 所以先定位分支行，再向下取若干行作为「右侧表达式」。
+        val persistIndex = source.indexOf("GenerationPhase.PERSIST")
+        check(persistIndex >= 0) { "Missing PERSIST label" }
+        val persistBranch = source.substring(
+            persistIndex,
+            minOf(source.length, persistIndex + 240)
+        )
+        val persistLabel = Regex("""\"([^\"]+)\"""")
+            .find(persistBranch)
             ?.groupValues
             ?.get(1)
+            ?: Regex("""R\.string\.([A-Za-z0-9_]+)""")
+                .find(persistBranch)
+                ?.groupValues
+                ?.get(1)
+                ?.let { resourceText(it) }
             ?: error("Missing PERSIST label")
 
-        assertFalse(persistLabel.contains("\\u4fdd\\u5b58\\u5bf9\\u8bdd"))
-        assertTrue(persistLabel.contains("\\u63a8\\u7406\\u6536\\u5c3e"))
+        // 老写法把文案存成 `\uXXXX` 转义序列；资源化后是真实中文。统一解码后再比较，
+        // 判据不变：不得写「保存对话」，必须说明是「推理收尾」。
+        val decoded = decodeUnicodeEscapes(persistLabel)
+        assertFalse(
+            "PERSIST 阶段标签不得写成「保存对话」，它描述的是运行时收尾",
+            decoded.contains("保存对话")
+        )
+        assertTrue(
+            "PERSIST 阶段标签必须说明这是推理收尾",
+            decoded.contains("推理收尾")
+        )
+    }
+
+
+    /** 把 `\uXXXX` 转义序列还原成真实字符；不含转义时原样返回。 */
+    private fun decodeUnicodeEscapes(value: String): String {
+        val pattern = Regex("\\\\u([0-9a-fA-F]{4})")
+        if (!pattern.containsMatchIn(value)) return value
+        return pattern.replace(value) { match ->
+            match.groupValues[1].toInt(16).toChar().toString()
+        }
+    }
+
+    /**
+     * 从 feature/chat 的中文资源里取某个资源名的文本。
+     *
+     * 阶段标签已资源化，源码里只剩下资源 id，所以断言必须能回到 XML 取真实文案 ——
+     * 否则「标签不得写保存对话」这条契约会静默失效。
+     */
+    private fun resourceText(name: String): String {
+        var dir: java.io.File? = java.io.File("").absoluteFile
+        while (dir != null) {
+            val candidate = java.io.File(dir, "feature/chat/src/main/res/values")
+            if (candidate.isDirectory) {
+                candidate.listFiles { f -> f.isFile && f.name.endsWith(".xml") }?.forEach { file ->
+                    val match = Regex(
+                        "<string name=" + '"' + Regex.escape(name) + '"' + ">([^<]*)</string>"
+                    ).find(file.readText(Charsets.UTF_8))
+                    if (match != null) return match.groupValues[1]
+                }
+                break
+            }
+            dir = dir.parentFile
+        }
+        error("resource $name not found in feature/chat values")
     }
 
     private fun entry(

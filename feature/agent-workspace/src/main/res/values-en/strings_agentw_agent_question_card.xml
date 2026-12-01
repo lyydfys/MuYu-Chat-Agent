@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> question card and DSH composer (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_question_card.xml, one entry for one entry. Translation notes:
+
+  - The question block heading says what the block is for: the model asked, and the answer is typed
+    below. "The model needs your answer" keeps the subject, so it is not a generic "Question" label.
+  - "Select this answer" is an accessibility click label announced by a screen reader when a choice
+    becomes the current answer draft; it is not visible text and is therefore imperative.
+  - The answer placeholder is the bare action ("Type an answer…"), while the create-task
+    placeholder names the three affordances of that composer: plain text, "/" for commands and
+    "@" for files or conversations.
+  - "Agent" is the fixed product word and stays capitalized. It is the subject of the running and
+    start lines, so English spells it "The Agent" there instead of dropping the article.
+  - "Archived · read-only" keeps the " · " separator inside the sentence, matching the source
+    string; the separator is only left in Kotlin where it is a standalone literal, which it is not
+    here.
+  - "Network policy" is the toolbar control that decides whether a new task may reach the network;
+    its two accessibility descriptions state the current setting, and its two menu items are the
+    two choices. "Local only" is the short menu form of "local runs only".
+  - "Approval" is the permission gate the Agent waits on; "View approval" opens that gate's panel.
+  - There is no plural and no formatted string in this set: every entry is a fixed label or hint, so
+    the two files stay one-to-one.
+-->
+<resources>
+
+    <!-- Inline question block: heading, free-text hint and the option row click label. -->
+    <string name="agent_question_card_title">The model needs your answer</string>
+    <string name="agent_question_card_hint">Type your answer below and send it.</string>
+    <string name="agent_question_card_option_click_label">Select this answer</string>
+
+    <!-- Answer composer and the create-task composer: the two text-field placeholders. -->
+    <string name="agent_question_card_placeholder_answer">Type an answer…</string>
+    <string name="agent_question_card_placeholder_composer">Send a message or create a task; / for commands, @ for files or conversations</string>
+
+    <!-- Prompt lines shown instead of the text field, one pair for each composer mode. -->
+    <string name="agent_question_card_start_title">Send to start this task</string>
+    <string name="agent_question_card_start_secondary">The Agent runs the goal locally and writes its artifacts.</string>
+    <string name="agent_question_card_running_title">The Agent is running</string>
+    <string name="agent_question_card_approval_title">Waiting for your approval</string>
+    <string name="agent_question_card_approval_secondary">Resolve the approval to continue running.</string>
+    <string name="agent_question_card_archived_title">Archived · read-only</string>
+    <string name="agent_question_card_archived_secondary">Imported tasks will not continue running; you can still export or delete them.</string>
+    <string name="agent_question_card_loading_title">Loading task…</string>
+
+    <!-- Toolbar: new-task button, network policy control, its menu and the model-picker fallback. -->
+    <string name="agent_question_card_action_new_task">New task</string>
+    <string name="agent_question_card_network_policy_click_label">Network policy</string>
+    <string name="agent_question_card_network_policy_on_desc">Network policy: network access is allowed for new tasks</string>
+    <string name="agent_question_card_network_policy_off_desc">Network policy: local runs only</string>
+    <string name="agent_question_card_network_menu_local">Local only</string>
+    <string name="agent_question_card_network_menu_allow">Allow network access (for new tasks)</string>
+    <string name="agent_question_card_model_picker_fallback">Select model</string>
+
+    <!-- Trailing round button: one description per composer mode that shows it. -->
+    <string name="agent_question_card_action_stop">Stop task</string>
+    <string name="agent_question_card_action_view_approval">View approval</string>
+    <string name="agent_question_card_action_submit_answer">Submit answer</string>
+    <string name="agent_question_card_action_continue">Continue task</string>
+    <string name="agent_question_card_action_start">Start task</string>
+
+</resources>

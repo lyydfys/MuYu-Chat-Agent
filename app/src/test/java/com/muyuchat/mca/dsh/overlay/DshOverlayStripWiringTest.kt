@@ -11,6 +11,14 @@ import org.junit.Test
  * Layout and timing rules are covered by [DshOverlayStripLogicTest]; these cases pin that the optional
  * window is actually created/removed by the existing overlay service, that the strip owns a pending
  * approval before the ball, and that the strip persistence uses its own `dsh_overlay_strip` document.
+ *
+ * User-visible Chinese copy is pinned through the resource set instead of through source literals:
+ * after the i18n pass the panel renders with `stringResource(R.string.…)`, so every expected sentence
+ * is reverse-looked-up among the module's default `res/values` XML files (`text == expected`) and the
+ * source must reference that `<string>` by id. That is stricter than the previous "the literal appears
+ * in the source" anchor — the copy must exist as a resource *and* be consumed through it — while still
+ * accepting any resource name that carries the same sentence, because one sentence may be defined once
+ * per surface.
  */
 class DshOverlayStripWiringTest {
 
@@ -52,10 +60,10 @@ class DshOverlayStripWiringTest {
         val panel = source(
             "feature/dsh-workspace/src/main/java/com/muyuchat/feature/dsh/workspace/ui/DshOverlayPanel.kt"
         )
-        assertTrue(panel.contains("顶部流式悬浮条"))
+        assertUsesResourceText(panel, DSH_WORKSPACE, "顶部流式悬浮条")
         assertTrue(panel.contains("DshOverlayStripSurfaceUi"))
-        assertTrue(panel.contains("不透明度"))
-        assertTrue(panel.contains("避开状态栏"))
+        assertUsesResourceText(panel, DSH_WORKSPACE, "不透明度")
+        assertUsesResourceText(panel, DSH_WORKSPACE, "避开状态栏")
 
         val port = source(
             "feature/dsh-workspace/src/main/java/com/muyuchat/feature/dsh/workspace/ui/DshOverlayUiPort.kt"
@@ -69,6 +77,57 @@ class DshOverlayStripWiringTest {
         assertTrue(window.contains("StripProgressBar"))
     }
 
+    /**
+     * Asserts that [source] renders [text] through a string resource of [module]'s default
+     * (`values/`) resource set.
+     *
+     * All `<string>` entries whose text equals [text] are collected first, then the source must
+     * reference at least one of them as `R.string.<name>`. Keeping the sentence as a literal in the
+     * composable fails just like deleting the copy, so this is strictly stronger than the previous
+     * literal anchor.
+     */
+    private fun assertUsesResourceText(source: String, module: String, text: String) {
+        val names = stringResourceNames(module, text)
+        assertTrue(
+            "no string resource under $module/src/main/res/values carries the text \"$text\"",
+            names.isNotEmpty(),
+        )
+        assertTrue(
+            "$module source must reference one of $names as R.string.<name> for \"$text\", " +
+                "but references none",
+            names.any { source.contains("R.string.$it") },
+        )
+    }
+
+    /** Names of the `<string>` entries in [module]'s default `values` XML whose text equals [text]. */
+    private fun stringResourceNames(module: String, text: String): List<String> {
+        val dir = valuesDir(module)
+        val xmlFiles = dir.listFiles { file -> file.isFile && file.extension.equals("xml", true) }
+            ?.sortedBy { it.name }
+        assertTrue("no string resource XML under ${dir.path}", !xmlFiles.isNullOrEmpty())
+        return xmlFiles.orEmpty().flatMap { file ->
+            val body = file.readText().replace(XML_COMMENT, "")
+            STRING_ENTRY.findAll(body).mapNotNull { entry ->
+                val name = NAME_ATTRIBUTE.find(entry.groupValues[1])?.groupValues?.get(1)
+                if (name != null && entry.groupValues[2].trim() == text) name else null
+            }.toList()
+        }
+    }
+
+    /**
+     * First `module/src/main/res/values` found while walking up from the test working directory.
+     * Same lookup shape as [source], so both helpers read the same checkout.
+     */
+    private fun valuesDir(module: String): File {
+        var root: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (root != null) {
+            val candidate = File(root, "$module/src/main/res/values")
+            if (candidate.isDirectory) return candidate
+            root = root.parentFile
+        }
+        error("module values dir not found: $module from ${System.getProperty("user.dir")}")
+    }
+
     private fun source(relative: String): String {
         var root: File? = File(System.getProperty("user.dir")).absoluteFile
         while (root != null) {
@@ -77,5 +136,21 @@ class DshOverlayStripWiringTest {
             root = root.parentFile
         }
         error("source not found: $relative from ${System.getProperty("user.dir")}")
+    }
+
+    private companion object {
+        const val DSH_WORKSPACE = "feature/dsh-workspace"
+
+        /** `<string …>text</string>`: group 1 = attributes, group 2 = raw text. */
+        val STRING_ENTRY = Regex(
+            "<string\\b([^>]*)>(.*?)</string>",
+            setOf(RegexOption.DOT_MATCHES_ALL),
+        )
+
+        /** `name="…"` inside a string tag, so attribute order (`translatable`, `formatted`) is free. */
+        val NAME_ATTRIBUTE = Regex("\\bname\\s*=\\s*\"([A-Za-z0-9_.]+)\"")
+
+        /** Commented-out entries are not resources and must not satisfy the lookup. */
+        val XML_COMMENT = Regex("<!--.*?-->", setOf(RegexOption.DOT_MATCHES_ALL))
     }
 }

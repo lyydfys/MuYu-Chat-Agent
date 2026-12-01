@@ -142,8 +142,12 @@ private val CONTEXT_MEMORY_LABEL_PATTERN = Regex(
 /**
  * Detect durable context without requiring a separate schema on every message. Labels are
  * anchored at the beginning so a normal message that merely mentions "memory" is compressible.
+ *
+ * Public because the chat layer's user-configurable history window must preserve exactly the
+ * same durable-memory messages the compression/admission policy protects; a second copy of the
+ * pattern would drift.
  */
-internal fun isContextMemoryMessage(message: ChatMessage): Boolean =
+fun isContextMemoryMessage(message: ChatMessage): Boolean =
     message.content.trimStart().let(CONTEXT_MEMORY_LABEL_PATTERN::containsMatchIn)
 
 /** Default bounded summariser used when no local summary model is available. */

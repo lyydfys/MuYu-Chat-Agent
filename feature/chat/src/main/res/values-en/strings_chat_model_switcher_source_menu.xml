@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelSwitcherSourceMenu.kt copy (English).
+
+  Same names as values/strings_chat_model_switcher_source_menu.xml, one entry for one entry.
+
+  Translation notes:
+  - 本地推理 / On-device inference: the local row of the source switcher. "On-device" is the wording
+    the model choice pill already uses for work that runs on the phone itself.
+  - 云端推理 / Cloud inference: the counterpart row; "cloud" stays parallel to it.
+  - 设备端模型 / On-device model: the subtitle under the local row, a noun phrase only.
+  - API 推理引擎 / API inference engine: the subtitle under the cloud row; "API" is not translated.
+  - 暂无本地模型 / No local models yet: empty-list fallback under the local row. "yet" keeps it from
+    reading like a permanent error, matching the tone of the Chinese line.
+  - 暂无云端模型 / No cloud models yet: same tone for the cloud row.
+  - 模型管理 / Manage models: the entry that opens the models screen. The app menu titles that
+    screen "Model management"; this one is an action label under an empty list, so it keeps the verb.
+-->
+<resources>
+
+    <!-- Source titles and subtitles -->
+    <string name="model_switcher_source_menu_local_title">On-device inference</string>
+    <string name="model_switcher_source_menu_local_subtitle">On-device model</string>
+    <string name="model_switcher_source_menu_cloud_title">Cloud inference</string>
+    <string name="model_switcher_source_menu_cloud_subtitle">API inference engine</string>
+
+    <!-- Empty-list fallbacks -->
+    <string name="model_switcher_source_menu_empty_local">No local models yet</string>
+    <string name="model_switcher_source_menu_empty_cloud">No cloud models yet</string>
+
+    <!-- Entry to the models screen shown under the empty list -->
+    <string name="model_switcher_source_menu_manage_models">Manage models</string>
+
+</resources>

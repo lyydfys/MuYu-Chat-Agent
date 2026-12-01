@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DSH workspace screen copy (English).
+
+  Same names as values/strings_dshwor_dsh_workspace_screen.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Scope: the three host states of the DSH workspace shell (starting, start/run failure, and the
+  WebView page-error banner). The official DSH settings, history, approvals, model picker and
+  plugin pages are rendered unchanged by the WebView, so they are not duplicated here.
+
+  Not extracted elsewhere:
+  - projection.title / projection.message / projection.primaryActionLabel are produced by the
+    DshFailureProjection layer.
+  - DshWebErrorClassifier.messageFor(kind) is produced by the web host layer.
+
+  Translation notes:
+  - "DSH" keeps the product name untranslated, matching the workspace shell.
+  - dsh_workspace_screen_failure_code keeps %1$s (the failure code) and
+    dsh_workspace_screen_page_http_error keeps %1$d (the HTTP status code) in the same positions
+    as the Chinese file; both values are supplied by the caller at runtime.
+-->
+<resources>
+
+    <!-- Starting -->
+    <string name="dsh_workspace_screen_starting_title">Starting DSH</string>
+    <string name="dsh_workspace_screen_starting_hint">The first start prepares the official DSH runtime; this may take a few seconds.</string>
+
+    <!-- Back button (shared by the starting and failure states) -->
+    <string name="dsh_workspace_screen_back">Back</string>
+
+    <!-- Failure state -->
+    <!-- %1$s is the failure code -->
+    <string name="dsh_workspace_screen_failure_code">Error code: %1$s</string>
+    <string name="dsh_workspace_screen_open_maintenance_console">Maintenance console</string>
+
+    <!-- Page error banner -->
+    <!-- %1$d is the HTTP status code -->
+    <string name="dsh_workspace_screen_page_http_error">The official page returned HTTP %1$d.</string>
+    <string name="dsh_workspace_screen_page_error_dismiss">Dismiss</string>
+    <string name="dsh_workspace_screen_page_error_reload">Reload</string>
+
+</resources>

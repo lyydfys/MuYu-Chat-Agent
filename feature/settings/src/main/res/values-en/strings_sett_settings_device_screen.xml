@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Device and peripherals (English).
+
+  Same names and positional placeholders as values/strings_sett_settings_device_screen.xml.
+  The sensor ids, permission strings and SharedPreferences keys stay untouched in the Kotlin source;
+  only the user-facing text is translated here.
+-->
+<resources>
+
+    <!-- Page title. -->
+    <string name="settings_device_screen_title">Device and peripherals</string>
+
+    <!-- Sensor and peripheral rows, in the order listed by DEVICE_SENSOR_SETTINGS. -->
+    <string name="settings_device_screen_sensor_light">Ambient light</string>
+    <string name="settings_device_screen_sensor_light_note">Reads the ambient light level once (lux)</string>
+    <string name="settings_device_screen_sensor_accelerometer">Accelerometer</string>
+    <string name="settings_device_screen_sensor_accelerometer_note">Reads the combined three-axis acceleration vector once (m/s²)</string>
+    <string name="settings_device_screen_sensor_gyroscope">Gyroscope</string>
+    <string name="settings_device_screen_sensor_gyroscope_note">Reads the combined three-axis angular velocity vector once (rad/s)</string>
+    <string name="settings_device_screen_sensor_magnetometer">Magnetometer</string>
+    <string name="settings_device_screen_sensor_magnetometer_note">Reads the combined three-axis magnetic field vector once (µT)</string>
+    <string name="settings_device_screen_sensor_barometer">Barometer</string>
+    <string name="settings_device_screen_sensor_barometer_note">Reads the atmospheric pressure once (hPa)</string>
+    <string name="settings_device_screen_sensor_step_counter">Step count</string>
+    <string name="settings_device_screen_sensor_step_counter_note">Reads today’s cumulative step count; requires the “Physical activity” permission</string>
+    <string name="settings_device_screen_sensor_location">Location</string>
+    <string name="settings_device_screen_sensor_location_note">Uses only the most recent known position and never starts a new location fix; requires the “Location” permission</string>
+    <string name="settings_device_screen_sensor_torch">Flashlight</string>
+    <string name="settings_device_screen_sensor_torch_note">Lets DSH switch the rear flash on and off (nothing is read)</string>
+
+    <!-- Permission labels quoted inside the missing-permission error line. -->
+    <string name="settings_device_screen_permission_activity_recognition">Physical activity</string>
+    <string name="settings_device_screen_permission_fine_location">Precise location</string>
+
+    <!-- Sensor card header and body. -->
+    <string name="settings_device_screen_sensors_title">Device sensors and location (DSH capabilities)</string>
+    <string name="settings_device_screen_sensors_description">Everything is off by default and you enable each item yourself. Every request reads the data once and never keeps collecting, and location uses only the most recent known position instead of starting a new fix, so it does not drain the battery.</string>
+    <string name="settings_device_screen_missing_permission">The “%1$s” permission is missing, so DSH reads will come back unauthorized.</string>
+    <string name="settings_device_screen_grant_permission">Grant permission</string>
+    <string name="settings_device_screen_open_system_settings">Open system settings</string>
+
+    <!-- Read-only SMS card. -->
+    <string name="settings_device_screen_sms_title">Read-only SMS lookup (DSH capability)</string>
+    <string name="settings_device_screen_sms_description">Reads the most recent SMS messages on a read-only basis (up to 20) and returns the last 4 digits of the number, the receive time and a 120-character preview; nothing is sent, changed, logged or included in backups. Requires the system “SMS” permission, and every lookup still asks for confirmation.</string>
+    <string name="settings_device_screen_sms_allow">Allow DSH to read SMS</string>
+    <string name="settings_device_screen_sms_granted">System permission granted</string>
+    <string name="settings_device_screen_sms_not_granted">The system “SMS” permission has not been granted yet</string>
+    <string name="settings_device_screen_sms_denied">SMS permission was denied or never granted by the system: DSH lookups will come back unauthorized. You can grant it again or enable it in system settings.</string>
+    <string name="settings_device_screen_sms_regrant">Grant again</string>
+    <string name="settings_device_screen_sms_skip_title">Do not ask again for SMS confirmation in this run</string>
+    <string name="settings_device_screen_sms_skip_description">When off, every lookup shows one confirmation; asking resumes after the app restarts.</string>
+    <string name="settings_device_screen_footnote">These capabilities only serve the official DSH device and SMS tools; MCA itself never reads them in the background and never uploads them to any server.</string>
+
+</resources>

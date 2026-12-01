@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import com.muyuchat.feature.settings.WebSearchIssueKind
 import java.net.InetAddress
 import java.util.Locale
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -22,31 +23,42 @@ internal fun buildWebSearchPreflightReport(
     environmentChecks: List<String> = emptyList()
 ): WebSearchPreflightReport {
     val checks = mutableListOf<String>()
+    val issues = mutableSetOf<WebSearchIssueKind>()
     var ok = true
 
-    fun addCheck(message: String) {
+    fun addCheck(message: String, issue: WebSearchIssueKind? = null) {
         if (message.isBlank()) return
         checks += message
         if (message.startsWith("需检查")) {
             ok = false
         }
+        if (issue != null) {
+            issues += issue
+        }
     }
 
-    fun pass(message: String) {
-        addCheck("通过：$message")
+    fun pass(message: String, issue: WebSearchIssueKind? = null) {
+        addCheck("通过：$message", issue)
     }
 
-    fun warn(message: String) {
-        addCheck("需检查：$message")
+    fun warn(message: String, issue: WebSearchIssueKind) {
+        addCheck("需检查：$message", issue)
     }
 
     if (!config.enabled) {
-        warn("联网检索未启用，聊天页不会自动读取网页或搜索关键词。")
+        warn("联网检索未启用，聊天页不会自动读取网页或搜索关键词。", WebSearchIssueKind.DISABLED)
     } else {
         pass("联网检索已启用。")
     }
 
-    environmentChecks.forEach(::addCheck)
+    // Every environment check line comes from the Android network checker, so a "需检查" line is a
+    // network-layer problem the settings page can offer its network shortcuts for.
+    environmentChecks.forEach { check ->
+        addCheck(
+            check,
+            WebSearchIssueKind.NETWORK_UNAVAILABLE.takeIf { check.startsWith("需检查") }
+        )
+    }
 
     runCatching { dnsResolver(WEB_SEARCH_PREFLIGHT_PUBLIC_HOST) }
         .fold(
@@ -54,7 +66,10 @@ internal fun buildWebSearchPreflightReport(
                 pass("公网 DNS 可解析 $WEB_SEARCH_PREFLIGHT_PUBLIC_HOST${addresses.firstOrNull()?.let { " -> $it" }.orEmpty()}。")
             },
             onFailure = { error ->
-                warn("设备无法解析公网域名 $WEB_SEARCH_PREFLIGHT_PUBLIC_HOST，请检查手机网络、DNS、VPN 或代理设置。${error.message.orEmpty()}")
+                warn(
+                    "设备无法解析公网域名 $WEB_SEARCH_PREFLIGHT_PUBLIC_HOST，请检查手机网络、DNS、VPN 或代理设置。${error.message.orEmpty()}",
+                    WebSearchIssueKind.NETWORK_DNS
+                )
             }
         )
 
@@ -62,16 +77,22 @@ internal fun buildWebSearchPreflightReport(
     val endpoint = config.endpointForRequest()
     val endpointUrl = endpoint.takeIf { it.isNotBlank() }?.toHttpUrlOrNull()
     if (endpoint.isBlank()) {
-        warn("${config.providerLabel} 搜索接口地址为空；直接 URL 读取仍可用，但关键词搜索不可用。")
+        warn(
+            "${config.providerLabel} 搜索接口地址为空；直接 URL 读取仍可用，但关键词搜索不可用。",
+            WebSearchIssueKind.ENDPOINT_INVALID
+        )
     } else if (endpointUrl == null || endpointUrl.scheme !in listOf("http", "https")) {
-        warn("${config.providerLabel} 搜索接口地址不是有效 HTTP/HTTPS URL：$endpoint")
+        warn(
+            "${config.providerLabel} 搜索接口地址不是有效 HTTP/HTTPS URL：$endpoint",
+            WebSearchIssueKind.ENDPOINT_INVALID
+        )
     } else {
         pass("${config.providerLabel} 搜索接口格式有效：${endpointUrl.scheme}://${endpointUrl.host}")
         if (rawEndpoint.isNotBlank() && rawEndpoint != endpoint) {
             pass("${config.providerLabel} 已自动补全接口路径：$endpoint")
         }
         config.providerEndpointPreflightChecks(endpointUrl).forEach { check ->
-            if (check.ok) pass(check.message) else warn(check.message)
+            if (check.ok) pass(check.message) else warn(check.message, WebSearchIssueKind.ENDPOINT_PATH)
         }
         runCatching { dnsResolver(endpointUrl.host) }
             .fold(
@@ -79,14 +100,17 @@ internal fun buildWebSearchPreflightReport(
                     pass("${config.providerLabel} 域名可解析${addresses.firstOrNull()?.let { " -> $it" }.orEmpty()}。")
                 },
                 onFailure = { error ->
-                    warn("${config.providerLabel} 域名无法解析，请检查 Base URL、网络、DNS、VPN 或代理设置。${error.message.orEmpty()}")
+                    warn(
+                        "${config.providerLabel} 域名无法解析，请检查 Base URL、网络、DNS、VPN 或代理设置。${error.message.orEmpty()}",
+                        WebSearchIssueKind.NETWORK_DNS
+                    )
                 }
             )
     }
 
     if (config.provider.requiresApiKey) {
         if (config.apiKey.isBlank()) {
-            warn("${config.providerLabel} 需要 API Key，当前未填写。")
+            warn("${config.providerLabel} 需要 API Key，当前未填写。", WebSearchIssueKind.API_KEY_MISSING)
         } else {
             pass("${config.providerLabel} API Key 已填写。")
         }
@@ -99,23 +123,36 @@ internal fun buildWebSearchPreflightReport(
         val backupEndpoint = backup.endpointForRequest()
         val backupUrl = backupEndpoint.takeIf { it.isNotBlank() }?.toHttpUrlOrNull()
         when {
-            backupUrl == null -> warn("备用 ${index + 1} ${backup.providerLabel} 地址无效或为空。")
+            backupUrl == null -> warn(
+                "备用 ${index + 1} ${backup.providerLabel} 地址无效或为空。",
+                WebSearchIssueKind.ENDPOINT_INVALID
+            )
             else -> {
                 pass("备用 ${index + 1} ${backup.providerLabel} 地址格式有效：${backupUrl.scheme}://${backupUrl.host}")
                 if (backupRawEndpoint.isNotBlank() && backupRawEndpoint != backupEndpoint) {
                     pass("备用 ${index + 1} ${backup.providerLabel} 已自动补全接口路径：$backupEndpoint")
                 }
                 backup.toPrimaryConfig(config).providerEndpointPreflightChecks(backupUrl).forEach { check ->
-                    if (check.ok) pass("备用 ${index + 1} ${check.message}") else warn("备用 ${index + 1} ${check.message}")
+                    if (check.ok) {
+                        pass("备用 ${index + 1} ${check.message}")
+                    } else {
+                        warn("备用 ${index + 1} ${check.message}", WebSearchIssueKind.ENDPOINT_PATH)
+                    }
                 }
                 runCatching { dnsResolver(backupUrl.host) }
                     .onFailure { error ->
-                        warn("备用 ${index + 1} ${backup.providerLabel} 域名无法解析。${error.message.orEmpty()}")
+                        warn(
+                            "备用 ${index + 1} ${backup.providerLabel} 域名无法解析。${error.message.orEmpty()}",
+                            WebSearchIssueKind.NETWORK_DNS
+                        )
                     }
             }
         }
         if (backup.provider.requiresApiKey && backup.apiKey.isBlank()) {
-            warn("备用 ${index + 1} ${backup.providerLabel} 需要 API Key，当前未填写。")
+            warn(
+                "备用 ${index + 1} ${backup.providerLabel} 需要 API Key，当前未填写。",
+                WebSearchIssueKind.API_KEY_MISSING
+            )
         }
     }
 
@@ -127,7 +164,12 @@ internal fun buildWebSearchPreflightReport(
             .map { it.removePrefix("需检查：") }
         "网络预检需检查：${failedChecks.take(2).joinToString("；")}"
     }
-    return WebSearchPreflightReport(ok = ok, checks = checks.distinct(), message = message)
+    return WebSearchPreflightReport(
+        ok = ok,
+        checks = checks.distinct(),
+        message = message,
+        issues = if (ok) issues else issues + WebSearchIssueKind.PREFLIGHT_ATTENTION
+    )
 }
 
 private data class WebSearchPreflightCheck(

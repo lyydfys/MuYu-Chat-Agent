@@ -7,10 +7,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * Micro-craft tokens shared by icons, buttons, plates, chips and surfaces.
@@ -83,18 +91,26 @@ public object McaHairline {
     @Composable
     @ReadOnlyComposable
     public fun subtle(): Color =
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark()) 0.45f else 0.32f)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark()) 0.52f else 0.38f)
 
-    /** Default edge for plates and pills; the disabled edge is roughly half as visible. */
+    /** Default edge for plates and pills; dark mode compensates for `#3C4043` so disabled outlines stay legible. */
     @Composable
     @ReadOnlyComposable
     public fun default(enabled: Boolean = true): Color =
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 0.45f else 0.22f)
+        MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = when {
+                enabled && isDark() -> 0.62f
+                enabled -> 0.50f
+                isDark() -> 0.52f
+                else -> 0.46f
+            }
+        )
 
-    /** Edge for cards and surfaces. */
+    /** Edge for cards, dialogs, and enabled outlined buttons. */
     @Composable
     @ReadOnlyComposable
-    public fun strong(): Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    public fun strong(): Color =
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark()) 0.78f else 0.64f)
 
     /** Edge of a selected / active control, tinted from [accent]. */
     public fun selected(accent: Color): Color = accent.copy(alpha = 0.38f)
@@ -102,6 +118,17 @@ public object McaHairline {
     @Composable
     @ReadOnlyComposable
     public fun stroke(enabled: Boolean = true): BorderStroke = BorderStroke(Width, default(enabled))
+
+    /**
+     * 指定透明度的那条边。
+     *
+     * 悬在画布上的圆形按钮需要比卡片更淡的边界（0.55 与 [strong] 同档），但直接抄一个数值会在
+     * 明暗主题里各走一遍偏差；这里仍然从主题色出发，只让调用方决定稀释比例。
+     */
+    @Composable
+    @ReadOnlyComposable
+    public fun stroke(alpha: Float): BorderStroke =
+        BorderStroke(Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha))
 }
 
 public object McaTonal {
@@ -127,4 +154,31 @@ public object McaTonal {
  */
 public object McaColorMotion {
     public val state: FiniteAnimationSpec<Color> = tween(durationMillis = 160)
+}
+
+/**
+ * Pixel-snapped hairline border: rounds `0.5dp` to the nearest exact physical pixel (>= 1px) and
+ * insets the stroke by `strokePx / 2f` so rounded pill/circle borders render razor-sharp on
+ * 420–480dpi screens without blurry sub-pixel anti-aliasing.
+ */
+public fun Modifier.mcaCrispHairline(
+    color: Color,
+    shape: Shape,
+    width: Dp = McaHairline.Width,
+): Modifier {
+    if (color.alpha <= 0f) return this
+    return this.drawWithCache {
+        val strokePx = maxOf(1f, width.toPx().roundToInt().toFloat())
+        val half = strokePx / 2f
+        val insetW = (size.width - strokePx).coerceAtLeast(0f)
+        val insetH = (size.height - strokePx).coerceAtLeast(0f)
+        val outline = shape.createOutline(Size(insetW, insetH), layoutDirection, this)
+        val stroke = Stroke(width = strokePx)
+        onDrawWithContent {
+            drawContent()
+            translate(left = half, top = half) {
+                drawOutline(outline = outline, color = color, style = stroke)
+            }
+        }
+    }
 }

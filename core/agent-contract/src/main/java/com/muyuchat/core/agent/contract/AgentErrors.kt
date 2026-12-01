@@ -109,6 +109,20 @@ object AgentErrorCodes {
     const val COMMAND_NOT_FOUND = "COMMAND_NOT_FOUND"
     const val COMMAND_BUSY = "COMMAND_BUSY"
 
+    // INTERJECTION_* (retracting user text the model has not taken yet) ---------------------
+    //
+    // These are new values on a new command surface, so no stored or in-flight error string ever
+    // changes meaning. They exist so the UI can tell "too late" from "no such message" instead of
+    // showing one generic failure for both.
+    /** A step boundary already drained this interjection; it is part of the transcript now. */
+    const val INTERJECTION_ALREADY_DELIVERED = "INTERJECTION_ALREADY_DELIVERED"
+    /** The same id was already withdrawn, so there is nothing left to edit. */
+    const val INTERJECTION_ALREADY_WITHDRAWN = "INTERJECTION_ALREADY_WITHDRAWN"
+    /** The replacement text was blank; a blank interjection is never delivered to the model. */
+    const val INTERJECTION_TEXT_INVALID = "INTERJECTION_TEXT_INVALID"
+    /** The replacement text exceeded the existing user-input limit and was not truncated. */
+    const val INTERJECTION_TEXT_TOO_LONG = "INTERJECTION_TEXT_TOO_LONG"
+
     /** The command ledger knows the command but no durable task anchor can be proven (N01). */
     const val TASK_ANCHOR_UNAVAILABLE = "TASK_ANCHOR_UNAVAILABLE"
 

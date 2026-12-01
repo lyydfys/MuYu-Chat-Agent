@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图库支撑屏的文案（简体中文，默认资源集）。
+
+  覆盖 ImageLibrarySupportScreens.kt 里的「图片库备份与恢复」对话框：标题、说明、库摘要、
+  导出范围 chip、进度行、导出/恢复按钮和取消/关闭。
+
+  英文集在 values-en/strings_chat_image_library_support_screens.xml，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d / %2$d / %3$d / %4$s）；同一句在两种语言里的参数
+  顺序保持相同，这样 stringResource 的实参顺序不需要分语言处理。
+-->
+<resources>
+
+    <!-- 对话框标题 -->
+    <string name="image_library_support_screens_backup_title">图片库备份与恢复</string>
+
+    <!-- 标题下方的说明 -->
+    <string name="image_library_support_screens_backup_description">导出会保存图片、生成参数和收藏状态；恢复会与当前图片库合并，不会覆盖未知设备或未安装模型的历史。</string>
+
+    <!--
+      库摘要，两行合并在同一条资源里。
+      %1$d 是图片总数，%2$s 是它对应的体积文案（由 formatImageLibraryBytes 拼好）；
+      %3$d 是收藏数，%4$s 是收藏对应的体积文案。\n 是两条统计之间的换行。
+    -->
+    <string name="image_library_support_screens_backup_summary">全部：%1$d 张 · %2$s\n收藏：%3$d 张 · %4$s</string>
+
+    <!-- 导出范围 chip -->
+    <string name="image_library_support_screens_backup_export_all">导出全部</string>
+    <string name="image_library_support_screens_backup_favorites_only">仅导出收藏</string>
+
+    <!-- 运行中的进度行。%1$d 是已完成数，%2$d 是总数。 -->
+    <string name="image_library_support_screens_progress_importing">正在恢复 %1$d/%2$d</string>
+    <string name="image_library_support_screens_progress_exporting">正在导出 %1$d/%2$d</string>
+
+    <!-- 底部按钮 -->
+    <string name="image_library_support_screens_export_zip">导出 ZIP</string>
+    <string name="image_library_support_screens_merge_restore">合并恢复</string>
+
+    <!-- 确认按钮：运行中显示「取消」，空闲时显示「关闭」 -->
+    <string name="image_library_support_screens_cancel">取消</string>
+    <string name="image_library_support_screens_close">关闭</string>
+
+</resources>

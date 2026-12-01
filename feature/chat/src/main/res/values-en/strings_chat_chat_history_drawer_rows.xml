@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for a single history drawer row (ChatHistoryDrawerRows.kt), English.
+
+  Same names as values/strings_chat_chat_history_drawer_rows.xml, one entry for one entry, and
+  every entry carries the same placeholder set as its Chinese counterpart.
+
+  Translation notes:
+  - pinned_badge is a state label on the row ("Pinned") while pin_menu is the action in the row
+    menu ("Pin"); the same Chinese word is used for both, but English needs the difference, so
+    they are two entries on purpose. unpin_menu is the action shown once the row is pinned.
+  - mixed_badge marks a conversation that merges the history of several assistants, so "Mixed"
+    describes the record rather than a mix of languages or models.
+  - summary_wrapped keeps the parentheses in the resource because they are part of the row
+    layout; the conversation summary fills the placeholder.
+  - updated_and_message_count keeps the same middle dot separator and the same order as the
+    Chinese sentence: relative update time first, message count second.
+  - more_actions is an accessibility name announced for the menu button, not visible text.
+  - create_character_branch creates a branch that runs as a chosen character, so "character"
+    is named explicitly instead of the bare "branch".
+  - No apostrophes are used, so no escaping is needed.
+
+  Known limitation: Chinese has no singular/plural, so the English message count always reads
+  "messages" and a row with a single message will say "1 messages". Fixing that needs a
+  plurals resource and pluralStringResource, which this slice does not introduce.
+-->
+<resources>
+
+    <!-- Row state badge: pinned -->
+    <string name="chat_history_drawer_rows_pinned_badge">Pinned</string>
+
+    <!-- Row state badge: this conversation merges several assistant histories -->
+    <string name="chat_history_drawer_rows_mixed_badge">Mixed</string>
+
+    <!-- Conversation summary under the title; the parentheses come from the resource -->
+    <!-- %1$s = conversation summary -->
+    <string name="chat_history_drawer_rows_summary_wrapped">(%1$s)</string>
+
+    <!-- Row metadata: update time and message count, separated by a middle dot -->
+    <!-- %1$s = relative update time; %2$d = message count -->
+    <string name="chat_history_drawer_rows_updated_and_message_count">%1$s · %2$d messages</string>
+
+    <!-- Accessibility name of the more menu button -->
+    <string name="chat_history_drawer_rows_more_actions">More actions</string>
+
+    <!-- Row menu actions -->
+    <string name="chat_history_drawer_rows_rename">Rename</string>
+    <!-- Action shown while the conversation is not pinned yet -->
+    <string name="chat_history_drawer_rows_pin_menu">Pin</string>
+    <!-- Action shown once the conversation is pinned -->
+    <string name="chat_history_drawer_rows_unpin_menu">Unpin</string>
+    <string name="chat_history_drawer_rows_create_character_branch">Create character branch</string>
+    <string name="chat_history_drawer_rows_delete">Delete</string>
+
+</resources>

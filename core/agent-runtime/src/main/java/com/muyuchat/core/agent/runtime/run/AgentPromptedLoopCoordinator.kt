@@ -1,4 +1,4 @@
-package com.muyuchat.core.agent.runtime.run
+﻿package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentBudget
 import com.muyuchat.core.agent.contract.AgentError
@@ -59,7 +59,7 @@ class AgentPromptedLoopCoordinator(
     private val decoderFactory: (Set<String>) -> AgentTurnDecoder,
     private val serializer: AgentTranscriptSerializer,
     private val systemPromptBuilder: AgentSystemPromptBuilder,
-    private val catalogProvider: AgentRunToolCatalogProvider,
+    internal val catalogProvider: AgentRunToolCatalogProvider,
     internal val schemaValidator: AgentToolSchemaValidator,
     internal val journal: AgentJournal,
     internal val toolLedger: AgentToolInvocationLedger,
@@ -70,6 +70,9 @@ class AgentPromptedLoopCoordinator(
     private val artifactVerifier: AgentArtifactVerifier,
     internal val ids: AgentIdGenerator,
     internal val clock: AgentMonotonicClock,
+    /** 落库时间戳用的墙钟（默认取 [clock]；见 DEFECT_AGENT_DUAL_CLOCK）。 */
+    internal val wallClockMillis: () -> Long = { clock.nowMillis() },
+    internal val deviceResourceKeys: AgentDeviceResourceKeyResolver = AgentDeviceResourceKeyResolver.DEFAULT, // 参与设备资源互斥的工具键；默认空集合即不锁，由组合根显式启用
     private val attemptRegistry: AgentActiveAttemptRegistry = AgentActiveAttemptRegistry(),
     /** Bounded read-only batch dispatcher (N06); null keeps the caller's context. */
     internal val parallelDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
@@ -88,7 +91,7 @@ class AgentPromptedLoopCoordinator(
     internal val codec: StrictJsonCodec = StrictAgentJsonCodec()
 
     /** One audit-event writer shared with the workflow graph strategy. */
-    internal val eventWriter: AgentRunEventSink = AgentRunEventWriter(journal, clock, ids)
+    internal val eventWriter: AgentRunEventSink = AgentRunEventWriter(journal, clock, ids, wallClockMillis)
 
     /** Canonical transcript v2 records for native calls/results (N05d). */
     internal val transcriptV2 =
@@ -129,52 +132,7 @@ class AgentPromptedLoopCoordinator(
         catalogOverride = PromptOnlyFrameCatalog
     )
 
-    /**
-     * S3b same-root frame: only a strictly [AgentToolSideEffect.READ_ONLY] catalog may run.
-     *
-     * A write/network/external tool could suspend for approval and this frame has no nested-approval
-     * checkpoint, so such a catalog fails typed before the first model request, with no side effects.
-     */
-    suspend fun executeSameRootFrame(
-        run: AgentRun,
-        task: AgentTask,
-        resume: AgentLoopResume?,
-        progress: AgentModelProgressSink
-    ): AgentLoopResult {
-        val catalog = try {
-            catalogProvider.catalogFor(run, task)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            return catalogUnavailableResult(run, failure)
-        }
-        val unsafe = catalog.snapshot().firstOrNull {
-            it.sideEffect != AgentToolSideEffect.READ_ONLY
-        }
-        if (unsafe != null) {
-            return AgentLoopResult.Failed(
-                run = run,
-                transcript = AgentLoopTranscript(emptyList(), 0, 0),
-                error = AgentError(
-                    code = "WF_FRAME_WRITE_TOOL_UNSUPPORTED",
-                    category = AgentErrorCategory.POLICY,
-                    retryability = AgentRetryability.AFTER_USER_ACTION,
-                    safeMessage = "The same-root frame cannot use '${unsafe.toolKey}': write, " +
-                        "network and external tools need nested approval checkpointing.",
-                    correlationId = run.runId
-                )
-            )
-        }
-        return executeInternal(
-            run = run,
-            task = task,
-            resume = resume,
-            progress = progress,
-            catalogOverride = catalog
-        )
-    }
-
-    private suspend fun executeInternal(
+    internal suspend fun executeInternal(
         run: AgentRun,
         task: AgentTask,
         resume: AgentLoopResume?,
@@ -277,7 +235,8 @@ class AgentPromptedLoopCoordinator(
                             toolLedger = toolLedger,
                             clock = clock,
                             codec = codec,
-                            catalog = catalog
+                            catalog = catalog,
+                            deviceResourceKeys = deviceResourceKeys
                         ).execute(
                             authorization = decision.authorization,
                             run = currentRun,

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片提示词标签联想面板的文案（简体中文，默认资源集）。
+
+  覆盖加载中、已停用、缺词典、查找中、无匹配这五类状态提示，
+  以及标签工具行六个按钮的无障碍描述。英文集在 values-en 里，
+  名字和条数一一对应。
+
+  本组没有带变量的句子，因此不出现位置占位符。「0.1」是代码里固定的
+  调权步长（与 adjustImagePromptActiveTagWeight 的 ±0.1 一致），按原文
+  写进资源；英文同样保留 0.1。
+
+  未抽取：候选行的技术标识「embedding」（中英同形，无翻译意义，留在代码里）、
+  匹配类型文案与热度计数（来自 ImagePromptTagPreferencesAndLabels.kt，
+  不属于本文件范围）；用 Han 字符集判定「中文搜索」的分支是判据不是文案，
+  已在源码里就地标注 i18n-exempt。
+-->
+<resources>
+
+    <!-- 状态提示 -->
+    <string name="image_prompt_tag_assist_panel_loading_tag_dictionary">正在加载标签词典…</string>
+    <string name="image_prompt_tag_assist_panel_autocomplete_disabled_title">标签联想已停用</string>
+    <string name="image_prompt_tag_assist_panel_settings">设置</string>
+    <string name="image_prompt_tag_assist_panel_han_search_needs_both_dictionaries_title">中文搜索需要同时导入主标签词典和翻译词典</string>
+    <string name="image_prompt_tag_assist_panel_manage_dictionaries">管理词典</string>
+    <string name="image_prompt_tag_assist_panel_han_search_needs_translation_dictionary_title">中文搜索需要翻译词典，点此导入</string>
+    <string name="image_prompt_tag_assist_panel_import_translation_dictionary">导入翻译词典</string>
+    <string name="image_prompt_tag_assist_panel_import_dictionary_title">导入标签词典后显示联想</string>
+    <string name="image_prompt_tag_assist_panel_import_dictionary">导入词典</string>
+    <string name="image_prompt_tag_assist_panel_searching_tags">正在查找标签…</string>
+    <string name="image_prompt_tag_assist_panel_no_matching_tags">没有匹配的标签</string>
+
+    <!-- 候选行的 embedding 状态 -->
+    <string name="image_prompt_tag_assist_panel_embedding_selected">已选 embedding</string>
+
+    <!-- 标签工具行按钮的无障碍描述 -->
+    <string name="image_prompt_tag_assist_panel_increase_weight">标签权重增加 0.1</string>
+    <string name="image_prompt_tag_assist_panel_decrease_weight">标签权重减少 0.1</string>
+    <string name="image_prompt_tag_assist_panel_clear_current_tag">清除当前标签</string>
+    <string name="image_prompt_tag_assist_panel_undo_edit">撤销提示词编辑</string>
+    <string name="image_prompt_tag_assist_panel_redo_edit">重做提示词编辑</string>
+    <string name="image_prompt_tag_assist_panel_dismiss_suggestion">关闭本次标签建议</string>
+
+</resources>

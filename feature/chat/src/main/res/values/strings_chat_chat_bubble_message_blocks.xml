@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatBubbleMessageBlocks.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖 AssistantMessageBlock 一个组件：富文本块与 HTML 预览两条分支里共用的
+   「返回预览 / 查看原文」切换按钮、HTML 内容不可显示时的空态文案、上下文来源入口，
+   以及未显示操作行时出现的三个图标按钮（固定/取消固定上下文、引用回复）的无障碍描述。
+
+   英文集在 values-en/strings_chat_chat_bubble_message_blocks.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   本文件全部是无参文案，没有占位符；带变量的句子若将来出现，一律用位置占位符
+   （%1$s、%2$d）配合 stringResource(id, arg...)，不把分支或数值拼进句子模板。
+   「返回预览 / 查看原文」在本文件里各只保留一条资源，两处分支共用同一对名字，
+   不因为出现两次就重复定义。
+
+   所有取值都在 composable 顶层用 val + stringResource 取好，再传给
+   McaButton 内容 lambda 与 McaIconButton 的 contentDescription 参数，
+   不在事件回调 lambda 内部调用 stringResource。
+
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 富文本块/HTML 预览的切换按钮：当前显示原文时，点它回到渲染后的预览 -->
+    <string name="chat_bubble_message_blocks_back_to_preview">返回预览</string>
+
+    <!-- 富文本块/HTML 预览的切换按钮：当前显示预览时，点它看原始文本 -->
+    <string name="chat_bubble_message_blocks_view_source">查看原文</string>
+
+    <!-- 富文本块解析成功但没有任何可显示块时的空态文案 -->
+    <string name="chat_bubble_message_blocks_html_only_undisplayable">该消息只包含不可显示的 HTML 内容</string>
+
+    <!-- 上下文组装轨迹的入口按钮文字，点开 ContextAssemblyTraceDialog -->
+    <string name="chat_bubble_message_blocks_context_sources">上下文来源</string>
+
+    <!-- 已固定状态下图标按钮的无障碍描述，动作是取消固定 -->
+    <string name="chat_bubble_message_blocks_unpin_context">取消固定上下文</string>
+
+    <!-- 未固定状态下图标按钮的无障碍描述，动作是固定到上下文 -->
+    <string name="chat_bubble_message_blocks_pin_context">固定到上下文</string>
+
+    <!-- 引用回复图标按钮的无障碍描述 -->
+    <string name="chat_bubble_message_blocks_quote_reply">引用回复</string>
+
+</resources>

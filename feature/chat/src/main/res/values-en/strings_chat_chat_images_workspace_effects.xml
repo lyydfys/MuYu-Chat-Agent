@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatImagesWorkspaceEffects.kt (English, values-en).
+
+  Names and counts match values/strings_chat_chat_images_workspace_effects.xml one to one.
+
+  Translation notes:
+  - Every entry is a restoration warning that ends up in imageLoraRestoreWarning or
+    imageInputRestoreWarning, so each one names what was lost and what to do next.
+  - "LoRA" is a product name spelled the same in both languages and keeps its own entry.
+  - "%1$d" is the number of deleted LoRAs and "%1$s" is the list of stale image roles; both keep
+    the Chinese position, so the call site passes the same argument for either locale.
+  - The role labels stay lower case and the separator is a comma plus a space, because they are
+    spliced into one sentence; the Chinese set uses "、" for the same job.
+  - The separator entry is wrapped in double quotes on purpose: that is Android's way to keep the
+    trailing space of the value, and the quotes are not part of the copy.
+  - Trailing periods stay in both sets: these are persistent warnings in the input panel, not
+    one-shot snackbars.
+-->
+<resources>
+
+    <!-- LoRA selection restoration -->
+    <string name="chat_images_workspace_effects_lora_unsupported_model">The current model does not support LoRA, the previously saved selection has been turned off.</string>
+    <!-- %1$d is the number of deleted LoRAs that invalidated the saved selection. -->
+    <string name="chat_images_workspace_effects_lora_missing_count">%1$d LoRA(s) you selected earlier were deleted, import them again and reselect.</string>
+    <string name="chat_images_workspace_effects_lora_deleted">The selected LoRA has been deleted, import it again and reselect.</string>
+
+    <!-- Input image roles and the stale-role warning -->
+    <string name="chat_images_workspace_effects_role_input">original image</string>
+    <string name="chat_images_workspace_effects_role_mask">mask image</string>
+    <string name="chat_images_workspace_effects_role_control">control image</string>
+    <!-- Separator for joining several roles into one sentence. -->
+    <string name="chat_images_workspace_effects_roles_separator">", "</string>
+    <!-- %1$s is the list of stale role names joined with the separator above. -->
+    <string name="chat_images_workspace_effects_restore_invalid_roles">The %1$s you selected earlier was deleted or can no longer be read, select again.</string>
+
+</resources>

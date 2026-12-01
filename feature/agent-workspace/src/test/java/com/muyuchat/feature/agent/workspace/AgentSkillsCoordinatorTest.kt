@@ -307,7 +307,7 @@ class AgentSkillsCoordinatorTest {
         harness.coordinator.requestImportZip()
         harness.launcher.pickZip(reference)
 
-        assertEquals("SKILL_ADMIN_FAILED", harness.coordinator.state.value.error?.code)
+        assertEquals("SKILL_IMPORT_FAILED", harness.coordinator.state.value.error?.code)
         assertEquals(
             "Skill 未能导入，请检查包内容后重试。",
             harness.coordinator.state.value.error?.message

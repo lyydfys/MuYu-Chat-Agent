@@ -146,4 +146,54 @@ class LocalModelMemoryAdmissionPolicyTest {
     private companion object {
         const val GIB = 1024L * 1024L * 1024L
     }
+
+    @Test
+    fun qairtAdmitsWithAdvisoryWhenAvailableMemoryIsBelowTheGraphRequirement() {
+        val result = LocalModelMemoryAdmissionPolicy.evaluate(
+            model = model(
+                name = "Qwen3-4B-genie",
+                architecture = null,
+                sizeBytes = 3_185_847_822L,
+                runtime = ChatModelRuntime.GENIEX_QAIRT
+            ),
+            device = device(totalGiB = 12, availableGiB = 4)
+        )
+
+        assertTrue(result.allowed)
+        assertEquals(LocalModelMemoryAdmissionMode.ALLOW, result.mode)
+        assertNull(result.blocker)
+        assertTrue(result.advisory.orEmpty().contains("DMA-BUF"))
+        assertTrue(result.advisory.orEmpty().contains("重启设备"))
+        assertTrue(result.estimatedDenseNeedBytes > 6L * 1024 * 1024 * 1024)
+    }
+
+    @Test
+    fun qairtHasNoAdvisoryImmediatelyAfterACleanBoot() {
+        val result = LocalModelMemoryAdmissionPolicy.evaluate(
+            model = model(
+                name = "Qwen3-4B-genie",
+                architecture = null,
+                sizeBytes = 3_185_847_822L,
+                runtime = ChatModelRuntime.GENIEX_QAIRT
+            ),
+            device = device(totalGiB = 12, availableGiB = 8)
+        )
+
+        assertTrue(result.allowed)
+        assertNull(result.advisory)
+    }
+
+    @Test
+    fun qairtEstimateScalesWithTheBundleAndHasAFloor() {
+        // A 2.96 GB bundle needs about 6.66 GB of DMA-BUF on the device (measured 6.65 GiB).
+        assertEquals(
+            2_960_000_000L * 9L / 4L,
+            LocalModelMemoryAdmissionPolicy.estimateQairtDmaBufBytes(2_960_000_000L)
+        )
+        // Small bundles are still floored: the graph, not the file, dominates the allocation.
+        assertEquals(
+            1536L * 1024 * 1024,
+            LocalModelMemoryAdmissionPolicy.estimateQairtDmaBufBytes(100L * 1024 * 1024)
+        )
+    }
 }

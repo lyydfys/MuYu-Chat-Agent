@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  生成图片编辑器（裁剪页）的文案（简体中文，默认资源集）。
+
+  覆盖 GenerationImageEditorScreen 的载入与失败回退、CropEditor 的标题、副标题、
+  确认按钮、裁剪框尺寸与移动控件的无障碍描述、比例校验提示，以及裁剪画布的
+  contentDescription 与 stateDescription。英文集在 values-en 里，名字和条数
+  一一对应；本文件 25 条。
+
+  带变量的句子一律用位置占位符：副标题把裁剪比例和缩放说明拼成一句
+  （%1$d:%2$d 构图 · %3$s），英文语序可以不同；缩放说明自己带四个尺寸占位符。
+  其余条目没有占位符。
+
+  判据与文案已分开：
+  - boundedImageSubtitle 拆成纯函数 boundedImageSummary（只产出 BoundedImageSummaryKind
+    与尺寸数字）和 Compose 层的 boundedImageSummaryText（按枚举取这里的文案），
+    所以英文界面不再显示中文的「已安全缩放为 …… 编辑」。
+  - userFacingEditingMessage 只按异常类型与 ImageEditingFailure 枚举选资源，
+    不再用「异常消息是否含汉字」当判据。
+  ImageEditorScaffold、ImageEditorLoadFailure、DiscardImageEditsDialog 自己的
+  文案属于别的文件，不在本文件里。
+-->
+<resources>
+
+    <!-- 编辑器外壳：载入与失败回退 -->
+    <string name="image_generation_editor_open_image_failed">无法打开图片。</string>
+    <string name="image_generation_editor_loading_description">正在载入图片编辑器</string>
+
+    <!-- 裁剪页头部 -->
+    <string name="image_generation_editor_crop_title">裁剪图片</string>
+    <string name="image_generation_editor_crop_subtitle">固定 %1$d:%2$d 构图 · %3$s</string>
+    <string name="image_generation_editor_crop_confirm">使用裁剪</string>
+    <string name="image_generation_editor_crop_save_failed">无法保存裁剪图片。</string>
+
+    <!-- 裁剪框尺寸步进 -->
+    <string name="image_generation_editor_crop_size_label">裁剪框大小</string>
+    <string name="image_generation_editor_reset">重置</string>
+    <string name="image_generation_editor_crop_shrink_description">缩小裁剪框，放大保留内容</string>
+    <string name="image_generation_editor_crop_grow_description">放大裁剪框，缩小保留内容</string>
+
+    <!-- 裁剪框移动 -->
+    <string name="image_generation_editor_move_label">移动裁剪框</string>
+    <string name="image_generation_editor_move_left_description">向左移动裁剪框</string>
+    <string name="image_generation_editor_move_up_description">向上移动裁剪框</string>
+    <string name="image_generation_editor_move_down_description">向下移动裁剪框</string>
+    <string name="image_generation_editor_move_right_description">向右移动裁剪框</string>
+
+    <!-- 比例校验与裁剪画布语义 -->
+    <string name="image_generation_editor_crop_too_small">裁剪区域短边至少需要 32 像素。</string>
+    <string name="image_generation_editor_crop_canvas_description">裁剪画布。拖动手指选择要保留的图片区域。</string>
+    <string name="image_generation_editor_crop_canvas_state_adjusted">已调整固定比例裁剪区域</string>
+    <string name="image_generation_editor_crop_canvas_state_default">当前为默认固定比例裁剪区域</string>
+
+    <!-- 缩放摘要（BoundedImageSummaryKind）与图片编辑失败原因（ImageEditingFailure） -->
+    <string name="image_generation_editor_bounded_dimensions">%1$d×%2$d 已安全缩放为 %3$d×%4$d 编辑</string>
+    <string name="image_generation_editor_failure_source_unreadable">无法读取这张图片，请重新选择。</string>
+    <string name="image_generation_editor_failure_source_too_large">图片文件必须为 1 字节到 32 MiB。</string>
+    <string name="image_generation_editor_failure_dimensions_unsupported">无法解码这张图片，或分辨率超过编辑器上限。</string>
+    <string name="image_generation_editor_failure_mask_invalid">蒙版尺寸无效或与原图不一致。</string>
+    <string name="image_generation_editor_failure_output_save_failed">无法保存编辑后的图片。</string>
+
+</resources>

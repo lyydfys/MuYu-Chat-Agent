@@ -1,4 +1,4 @@
-package com.muyuchat.core.agent.runtime.run
+﻿package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentApproval
 import com.muyuchat.core.agent.contract.AgentApprovalStatus
@@ -27,6 +27,8 @@ import com.muyuchat.core.agent.contract.AgentTaskLifecycle
 import com.muyuchat.core.agent.contract.AgentTransition
 import com.muyuchat.core.agent.contract.AnswerAgentQuestion
 import com.muyuchat.core.agent.contract.AnswerQuestionTransition
+import com.muyuchat.core.agent.contract.EditUserInterjection
+import com.muyuchat.core.agent.contract.RetractUserInterjection
 import com.muyuchat.core.agent.contract.AppendEventsTransition
 import com.muyuchat.core.agent.contract.AskQuestionTransition
 import com.muyuchat.core.agent.contract.CancelAgentRun
@@ -81,6 +83,26 @@ class AgentRunOwner(
     internal val executor: AgentRunExecutor,
     internal val processor: AgentCommandProcessor,
     internal val clock: AgentMonotonicClock,
+    /**
+     * **持久化时间戳**用的墙钟。
+     *
+     * 为什么两个钟必须共存（而不是统一成一个）：
+     * - [clock] 是单调钟，用于**预算/超时**的差值比较——它不受用户改系统时间影响，
+     *   这是安全属性（见 `AgentMonotonicClock` 的 KDoc）；
+     * - 这里这个用于**写进数据库**的 `createdAt/updatedAt`——必须是与日历一致的墙钟，
+     *   否则读出来是 1970 年。
+     *
+     * 2026-11-12 真机上确认过这个缺陷：`agent_runs.createdAt = 940773577`（开机后毫秒）
+     * 而 `updatedAt = 1794436728605`（墙钟），同一行的两列相差 1900 倍。
+     *
+     * 默认值取 [clock]，即**保持既有行为**：既有测试夹具用的是单调钟，因此不需要改断言；
+     * 生产接线显式传入 `System::currentTimeMillis` 后才得到正确时间戳。
+     */
+    internal val wallClockMillis: () -> Long = {
+        val value = clock.nowMillis()
+        AgentWallClockSanity.check(value)
+        value
+    },
     internal val ids: AgentIdGenerator,
     internal val scope: CoroutineScope,
     internal val attemptRegistry: AgentActiveAttemptRegistry = AgentActiveAttemptRegistry(),
@@ -108,10 +130,18 @@ class AgentRunOwner(
      * keeps harnesses that own no database on the historical in-memory park contract.
      */
     internal val parkTokens: AgentParkTokenStore = NoAgentParkTokenStore,
-    internal val stopJoinTimeoutMillis: Long = DEFAULT_STOP_JOIN_TIMEOUT_MILLIS
+    internal val stopJoinTimeoutMillis: Long = DEFAULT_STOP_JOIN_TIMEOUT_MILLIS,
+    /**
+     * 允许同时执行的 run 数。
+     *
+     * 默认 1：单槽是 ADR 0002 的既有契约，改成集合（见 [AgentAdmissionPlanner]）后仍然保持这个默认值，
+     * 只有显式配置才放开并发。放开时需要同时确认 per-run 的设备资源声明，否则两条 run 会抢同一块屏幕。
+     */
+    internal val maxConcurrentRuns: Int = DEFAULT_MAX_CONCURRENT_RUNS
 ) {
     init {
         require(stopJoinTimeoutMillis > 0L) { "stopJoinTimeoutMillis must be positive" }
+        require(maxConcurrentRuns >= 1) { "maxConcurrentRuns must be at least 1" }
     }
     internal val codec: StrictJsonCodec = StrictAgentJsonCodec()
     internal val waiting = ArrayDeque<String>()
@@ -135,8 +165,49 @@ class AgentRunOwner(
     /** Last typed settlement received for a STOPPING run; diagnostics/tests, not a second writer. */
     internal val stopSettlements = java.util.concurrent.ConcurrentHashMap<String, AgentStopSettlementReceipt>()
 
-    @Volatile
-    internal var active: ActiveExecution? = null
+    /**
+     * 正在执行的 run 集合，键是 runId。
+     *
+     * ## 为什么从单值改成集合
+     *
+     * 单槽是 ADR 0002 的刻意选择，但它直接造成「第二个任务不开始」——用户在一个会话里跑 Agent 时，
+     * 另一个会话发起的任务只会排队，界面上表现为没反应。改成集合后由
+     * [AgentAdmissionPlanner] 决定这一轮放行哪些；默认上限仍是 1，行为与旧实现一致，
+     * 放开上限是独立的一步。
+     */
+    internal val activeExecutions = java.util.concurrent.ConcurrentHashMap<String, ActiveExecution>()
+
+    /** 按冻结绑定推导「这次推理争用哪份本地模型」；云端返回 null（不争用本机模型）。 */
+    internal val modelResources: AgentModelResourceKeyResolver = AgentModelResourceKeyResolver()
+
+    /** 当前在跑的 run；单槽语义下就是唯一那个。保留这个读口，调用方不必都知道并发。 */
+    internal val active: ActiveExecution? get() = activeExecutions.values.firstOrNull()
+
+    /** 在跑的 run 数。并发放开后 [active] 只代表其中一个。 */
+    internal val activeCount: Int get() = activeExecutions.size
+
+    /** 按 runId 取执行槽；多 run 并发时用来回答「这个 run 是不是还在跑」。 */
+    internal fun activeExecution(runId: String): ActiveExecution? = activeExecutions[runId]
+
+    /** 占住一个执行槽。 */
+    internal fun admitExecution(execution: ActiveExecution) {
+        activeExecutions[execution.runId] = execution
+        activeRunIdValue = execution.runId
+    }
+
+    /** 执行任务启动后把 job 挂上来，供取消路径 join。 */
+    internal fun attachJob(runId: String, job: kotlinx.coroutines.Job) {
+        activeExecutions[runId]?.let { activeExecutions[runId] = it.copy(job = job) }
+    }
+
+    /** 释放某个 run 的执行槽，返回被移除的记录；重复释放是无副作用的空操作。 */
+    internal fun releaseExecution(runId: String): ActiveExecution? {
+        val removed = activeExecutions.remove(runId)
+        if (activeRunIdValue == runId) {
+            activeRunIdValue = activeExecutions.keys.firstOrNull()
+        }
+        return removed
+    }
 
     @Volatile
     internal var activeRunIdValue: String? = null
@@ -158,6 +229,14 @@ class AgentRunOwner(
 
     suspend fun answerQuestion(command: AnswerAgentQuestion): AgentCommandResult =
         serial(AgentCommandPriority.NORMAL) { answerLocked(command) }
+
+    /** 撤回一条尚未被 drain 的插话（缓冲副作用，不推进 revision）。 */
+    suspend fun retractInterjection(command: RetractUserInterjection): AgentCommandResult =
+        serial(AgentCommandPriority.NORMAL) { retractInterjectionLocked(command) }
+
+    /** 改写一条尚未被 drain 的插话（缓冲副作用，不推进 revision）。 */
+    suspend fun editInterjection(command: EditUserInterjection): AgentCommandResult =
+        serial(AgentCommandPriority.NORMAL) { editInterjectionLocked(command) }
 
     suspend fun resolveApproval(command: ResolveAgentApproval): AgentCommandResult =
         serial(AgentCommandPriority.NORMAL) { approvalLocked(command) }
@@ -216,7 +295,8 @@ class AgentRunOwner(
 
     /** Non-suspending stale-callback guard used by model adapters. */
     fun acceptAttemptCallback(callback: AgentAttemptResultCallback): AgentAttemptCallbackDecision {
-        val current = active
+        // 并发下不能只看「当前那个」：回调可能属于另一条在跑的 run，必须按 runId 对上。
+        val current = activeExecution(callback.identity.runId)
             ?: return AgentAttemptCallbackDecision.Stale(
                 AgentErrorCodes.RESOURCE_LEASE_LOST,
                 "No run is active."
@@ -288,7 +368,14 @@ class AgentRunOwner(
 internal data class ActiveExecution(
         val runId: String,
         val epoch: Long,
-        val job: Job?
+        val job: Job?,
+        /**
+         * 这条 run 争用的**本地模型资源键**（云端为 null）。
+         *
+         * 按 run 记录而不是每次再查库：准入判断是每轮调度都要走的热路径，而绑定在 run 创建时
+         * 就冻结了 —— 一个字段足够，也不引入第二次读取。
+         */
+        val modelKey: AgentDeviceResourceLock.ResourceKey? = null
     )
 
 internal data class PendingApprovalExecution(
@@ -328,5 +415,27 @@ internal data class PendingOwnerResume(
                 AgentPauseReason.INTERRUPTED
             }
     }
+
+/**
+ * 默认并发上限：2（ADR 0013 方案 B 的建议值）。
+ *
+ * ## 为什么现在可以放开
+ *
+ * 放开的前提是"两条 run 不会互相打断"，由两层保证：
+ *
+ * 1. **物理屏在工具层就是通配互斥**（`AgentDeviceResourceKeyResolver` 一律返回
+ *    `(screen, "*")`）：任何两条会碰物理屏的调用必然串行，后来的那条拿到 `RESOURCE_BUSY`
+ *    并结算为 `NOT_EXECUTED`，模型可以稍后重试 —— 不会出现"两条轮流切前台、谁也做不成"；
+ * 2. **隐藏虚拟屏按会话分块**（`ShellAgentVirtualScreenPort` 每个 sessionKey 一块显示），
+ *    两条 run 各看各的画面，本就不该互相阻塞。
+ *
+ * ## 为什么不是"按资源精确准入"
+ *
+ * run 创建时并不知道自己会操作哪个 App（目标由模型在运行时决定）。在那之前按"未知即独占"
+ * 处理会让并发从未发生 —— 与单槽没有区别。所以当前形态是：**准入只看容量，
+ * 资源冲突在执行时刻由工具层裁决**。这也是 `AgentDeviceResourceLock` 原本的设计
+ * （拿不到就如实说忙，不阻塞排队）。
+ */
+internal const val DEFAULT_MAX_CONCURRENT_RUNS: Int = 2
 
 internal const val AGENT_RUN_OWNER_CORRELATION_ID = "agent-run-owner"

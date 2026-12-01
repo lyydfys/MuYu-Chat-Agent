@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for image input roles and stale-input warnings (English, values-en).
+
+  Names and counts match values/strings_chat_image_input_roles.xml one to one.
+
+  Translation notes:
+  - role_label_* is the short role name shown on a role row; role_field_* is the field name spliced
+    into a full sentence. Chinese needs two different words for the same role, English collapses
+    them, but both entries stay so the call sites keep one argument shape per locale.
+  - "%1$s" is the joined list of stale roles (separator below) or a single role field name; the
+    placeholder keeps the Chinese position so the same call site works for either locale.
+  - The separator is a comma plus a space because English splices several roles into one sentence;
+    the Chinese set uses the ideographic comma for the same job. The value is wrapped in double
+    quotes on purpose: that is Android's way to keep the trailing space, the quotes are not copy.
+  - "JPG", "PNG", "WebP" and "MiB" are format/unit names and stay unchanged.
+-->
+<resources>
+
+    <!-- Short role names -->
+    <string name="chat_image_input_role_label_input">original image</string>
+    <string name="chat_image_input_role_label_mask">mask image</string>
+    <string name="chat_image_input_role_label_control">control image</string>
+
+    <!-- Field names spliced into a full sentence -->
+    <string name="chat_image_input_role_field_input">input image</string>
+    <string name="chat_image_input_role_field_mask">mask image</string>
+    <string name="chat_image_input_role_field_control">control image</string>
+
+    <!-- Separator for joining several roles into one sentence. -->
+    <string name="chat_image_input_role_separator">", "</string>
+
+    <!-- %1$s is the list of stale role names joined with the separator above. -->
+    <string name="chat_image_input_role_stale_cleared">Cleared the stale %1$s, select it again before generating.</string>
+
+    <!-- Pre-submit preflight results; %1$s is always the role field name. -->
+    <string name="chat_image_input_role_preflight_missing">The %1$s is missing, select the image again.</string>
+    <string name="chat_image_input_role_preflight_not_readable">The %1$s cannot be read, select the image again.</string>
+    <string name="chat_image_input_role_preflight_empty">The %1$s is an empty file, select another image.</string>
+    <string name="chat_image_input_role_preflight_too_large">The %1$s is larger than 32 MiB, choose a smaller image.</string>
+    <string name="chat_image_input_role_preflight_unsupported_format">The %1$s format is not supported, choose a JPG, PNG or WebP image.</string>
+    <string name="chat_image_input_role_preflight_invalid_dimensions">The %1$s has invalid or unsupported dimensions, select the image again.</string>
+
+</resources>

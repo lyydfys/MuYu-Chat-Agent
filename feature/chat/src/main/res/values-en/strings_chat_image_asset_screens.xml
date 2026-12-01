@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat image asset tile (ImageAssetTile) accessibility and action copy
+  (English resource set).
+
+  Covers: the retry button in the load-failure state, the icon description on
+  the favorite badge, and the checked/unchecked icon descriptions used in
+  selection mode. The Simplified Chinese set lives in values/ with matching
+  names and the same number of entries.
+
+  Not extracted: the tile size badge is assembled by the imageAssetBadgeText()
+  pure function from data fragments (dimensions, scale), so it is not
+  translatable copy here.
+-->
+<resources>
+
+    <!-- Retry button in the load-failure state -->
+    <string name="image_asset_screens_retry">Retry</string>
+
+    <!-- Icon description on the favorite badge -->
+    <string name="image_asset_screens_unfavorite">Remove from favorites</string>
+
+    <!-- Checked state icon description in selection mode -->
+    <string name="image_asset_screens_selected">Selected</string>
+    <string name="image_asset_screens_select_image">Select image</string>
+
+</resources>

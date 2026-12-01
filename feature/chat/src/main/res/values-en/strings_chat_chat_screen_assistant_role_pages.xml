@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant role page shell copy (English).
+
+  Same names and same count as values/strings_chat_chat_screen_assistant_role_pages.xml.
+  No placeholders: every entry is a fixed label or sentence.
+
+  Translation notes:
+  - 助手与角色 = "Assistants &amp; Roles": the screen title. Plural "Assistants" because the page
+    lists every assistant, and title case to match the neighbouring settings entry.
+  - 当前助手、角色卡、提示词与能力 = "Current assistant, role cards, prompts and capabilities":
+    the subtitle listing what the page manages, kept comma-separated like the Chinese.
+  - 新建 = "New": the header action that opens the blank assistant editor, not "Create" the
+    memory dialog action; one word keeps the header from wrapping.
+  - 世界书与知识库 = "World books &amp; knowledge bases": same wording as strings_chat_context_library_page.xml
+    so the entry and the page it opens read as one feature.
+  - 助手列表 = "Assistant list": section label above the list.
+  - 暂无助手，可从下方导入角色卡或新建 = "No assistants yet. Import a role card below, or create a new one.":
+    empty state. Kept sentence-like and free of apostrophes because it is unquoted XML.
+  - 导入角色卡 = "Import role card": opens the import page, so no "s".
+  - 已复制角色卡 JSON = "Role card JSON copied": toast after the card JSON lands on the clipboard;
+    "JSON" stays uppercase as in the Chinese.
+  - 导出当前助手 = "Export current assistant": exports the assistant that is currently selected.
+  - 已复制当前助手角色卡 = "Current assistant role card copied": the second copy toast, told apart
+    from the JSON one by naming the current assistant's card.
+-->
+<resources>
+
+    <!-- Header -->
+    <string name="chat_screen_assistant_role_pages_close">Close</string>
+    <string name="chat_screen_assistant_role_pages_title">Assistants &amp; Roles</string>
+    <string name="chat_screen_assistant_role_pages_subtitle">Current assistant, role cards, prompts and capabilities</string>
+    <string name="chat_screen_assistant_role_pages_action_new">New</string>
+
+    <!-- World book and knowledge base entry -->
+    <string name="chat_screen_assistant_role_pages_context_library_entry">World books &amp; knowledge bases</string>
+
+    <!-- Assistant list -->
+    <string name="chat_screen_assistant_role_pages_assistant_list">Assistant list</string>
+    <string name="chat_screen_assistant_role_pages_assistant_list_empty">No assistants yet. Import a role card below, or create a new one.</string>
+
+    <!-- Import / export below the list, and the copy toasts -->
+    <string name="chat_screen_assistant_role_pages_action_import_card">Import role card</string>
+    <string name="chat_screen_assistant_role_pages_copied_role_card_json">Role card JSON copied</string>
+    <string name="chat_screen_assistant_role_pages_action_export_current">Export current assistant</string>
+    <string name="chat_screen_assistant_role_pages_copied_current_role_card">Current assistant role card copied</string>
+
+</resources>

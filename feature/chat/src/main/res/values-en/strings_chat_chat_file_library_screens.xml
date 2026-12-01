@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chat file library page copy (English).
+
+  Same names and placeholder sets as values/strings_chat_chat_file_library_screens.xml,
+  one entry for one entry.
+
+  Translation notes:
+  - "%1$d local files indexed" counts the files already stored on this device, not chat
+    attachments; it is the summary line under the page title.
+  - The four filter chips name the file kinds the page can show: plain text, source code
+    and structured data such as JSON/XML/CSV.
+  - Empty state and no-match state are two separate sentences, chosen at runtime; they are
+    not concatenated, so each one stands on its own.
+  - "Truncated" marks a preview that was cut to the stored preview length; the sentence the
+    user reads is "size · created · truncated".
+-->
+<resources>
+
+    <!-- Top bar -->
+    <string name="chat_file_library_screens_title">File library</string>
+    <string name="chat_file_library_screens_close_content_description">Close file library</string>
+
+    <!-- Search and filters -->
+    <string name="chat_file_library_screens_search_placeholder">Search file names or previews</string>
+    <string name="chat_file_library_screens_filter_all">All</string>
+    <string name="chat_file_library_screens_filter_text">Text</string>
+    <string name="chat_file_library_screens_filter_code">Code</string>
+    <string name="chat_file_library_screens_filter_data">Data</string>
+
+    <!-- Empty state and no-match state -->
+    <string name="chat_file_library_screens_empty_title">File library is empty</string>
+    <string name="chat_file_library_screens_empty_hint">After you upload text, Markdown, JSON or code files from the composer, they appear here automatically.</string>
+    <string name="chat_file_library_screens_no_match_title">No matching files</string>
+    <string name="chat_file_library_screens_no_match_hint">Try another keyword or switch the filter type.</string>
+
+    <!-- List row -->
+    <string name="chat_file_library_screens_truncated">Truncated</string>
+    <string name="chat_file_library_screens_delete">Delete</string>
+    <string name="chat_file_library_screens_insert_into_chat">Insert into current chat</string>
+
+    <plurals name="chat_file_library_screens_indexed_count_p">
+        <item quantity="one">%1$d local file indexed</item>
+        <item quantity="other">%1$d local files indexed</item>
+    </plurals>
+</resources>

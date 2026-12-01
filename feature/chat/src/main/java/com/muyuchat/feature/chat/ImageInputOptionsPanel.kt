@@ -25,7 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,11 +38,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.muyuchat.core.designsystem.rememberMcaNotify
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.feature.chat.R
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 // P9/S27: private→internal（跨文件被 ImageGalleryHome 引用）
@@ -65,10 +68,12 @@ internal fun ImageInputOptionsPanel(
     onAcceptLoraRestore: () -> Unit,
     loraImporting: Boolean,
     loraMessage: String,
+    loraMessageKind: ImageAdapterNoticeKind,
     textualInversions: List<ImageTextualInversionUiItem>,
     selectedTextualInversionIds: List<String>,
     textualInversionImporting: Boolean,
     textualInversionMessage: String,
+    textualInversionMessageKind: ImageAdapterNoticeKind,
     batchCount: Int,
     maxBatchCount: Int,
     inputImageUri: String?,
@@ -140,11 +145,37 @@ internal fun ImageInputOptionsPanel(
 ) {
     val context = LocalContext.current
     val notify = rememberMcaNotify()
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val selectedLoraById = selectedLoras.associateBy(ImageGenerationUiLoraDraft::id)
     val loraSelectionLimitReached = selectedLoras.size >= 8
     val selectedTextualInversionIdSet = selectedTextualInversionIds.toSet()
     val textualInversionSelectionLimitReached = selectedTextualInversionIds.size >= 8
+    // i18n: 下面这些文案会落到局部函数、buildString、Modifier.semantics 与 onClickLabel 里，
+    // 那些位置都不是 composable 作用域，取不到 stringResource，因此在本 composable 顶层先取值
+    // 再引用；带变量的句子用位置占位符，语序由英文翻译决定。
+    val clipboardUnrecognizedError = stringResource(
+        R.string.image_input_options_panel_clipboard_unrecognized_error
+    )
+    val ultraFixSourceChangedError = stringResource(
+        R.string.image_input_options_panel_ultrafix_source_changed_error
+    )
+    val parameterSummaryModelFixedSize = stringResource(
+        R.string.image_input_options_panel_parameter_summary_model_fixed_size
+    )
+    val parameterSummaryEmbeddingCount = pluralStringResource(R.plurals.image_input_options_panel_parameter_summary_embedding_count_p, selectedTextualInversionIds.size, selectedTextualInversionIds.size)
+    val parameterSummaryBatchCount = pluralStringResource(R.plurals.image_input_options_panel_parameter_summary_batch_count_p, batchCount, batchCount)
+    val parametersExpandedStateDescription = stringResource(
+        R.string.image_input_options_panel_state_expanded
+    )
+    val parametersCollapsedStateDescription = stringResource(
+        R.string.image_input_options_panel_state_collapsed
+    )
+    val collapseParametersActionLabel = stringResource(
+        R.string.image_input_options_panel_action_collapse_parameters
+    )
+    val expandParametersActionLabel = stringResource(
+        R.string.image_input_options_panel_action_expand_parameters
+    )
     val ultraFixTargetForInput = if (inputImageUri != null) {
         executionModel?.ultraFixTargetSizeForSourceOrNull(inputImageWidth, inputImageHeight)
     } else {
@@ -200,7 +231,7 @@ internal fun ImageInputOptionsPanel(
                 )
             }
             .onFailure { error ->
-                notify(error.message?.takeIf(String::isNotBlank) ?: "无法识别剪贴板图片参数。")
+                notify(error.message?.takeIf(String::isNotBlank) ?: clipboardUnrecognizedError)
             }
     }
     fun applyParameterImport(application: ImageGenerationParameterImportApplication) {
@@ -225,7 +256,7 @@ internal fun ImageInputOptionsPanel(
                     (structured.targetWidth < ultraFixSourceTarget.first ||
                         structured.targetHeight < ultraFixSourceTarget.second))
             ) {
-                notify("源图或目标尺寸已变化，无法安全应用 UltraFix 参数")
+                notify(ultraFixSourceChangedError)
                 return
             }
             // Cross the mode switch before mutating any imported field. A rejected switch leaves
@@ -330,7 +361,13 @@ internal fun ImageInputOptionsPanel(
             ImageGenerationParameterImportSource.MCA -> "MCA"
             ImageGenerationParameterImportSource.LOCAL_DREAM -> "Local Dream"
         }
-        notify("已从 $sourceLabel 应用 ${fields.size} 项参数。")
+        notify(
+            context.getString(
+                R.string.image_input_options_panel_parameter_import_applied,
+                sourceLabel,
+                fields.size
+            )
+        )
     }
     LaunchedEffect(pendingLoraDeleteId, loras) {
         val pendingId = pendingLoraDeleteId ?: return@LaunchedEffect
@@ -394,29 +431,33 @@ internal fun ImageInputOptionsPanel(
                     append(heightText)
                     if (executionModel.imageMinWidth == executionModel.imageMaxWidth &&
                         executionModel.imageMinHeight == executionModel.imageMaxHeight && !ultraFixEnabled) {
-                        append(" · 模型固定尺寸")
+                        append(" · $parameterSummaryModelFixedSize")
                     }
                     if (selectedLoras.isNotEmpty()) append(" · LoRA ${selectedLoras.size}")
-                    if (selectedTextualInversionIds.isNotEmpty()) append(" · 嵌入 ${selectedTextualInversionIds.size}")
+                    if (selectedTextualInversionIds.isNotEmpty()) append(" · $parameterSummaryEmbeddingCount")
                     if (ultraFixEnabled) append(" · UltraFix")
-                    if (batchCount > 1) append(" · ${batchCount} 张")
+                    if (batchCount > 1) append(" · $parameterSummaryBatchCount")
                 }
             } else {
-                "负面提示词、批量与高级控制"
+                stringResource(R.string.image_input_options_panel_parameter_summary_cloud)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .semantics(mergeDescendants = true) {
-                        stateDescription = if (advancedParametersExpanded) "已展开" else "已收起"
+                        stateDescription = if (advancedParametersExpanded) {
+                            parametersExpandedStateDescription
+                        } else {
+                            parametersCollapsedStateDescription
+                        }
                     }
                     .clickable(
                         role = SemanticsRole.Button,
                         onClickLabel = if (advancedParametersExpanded) {
-                            "收起生成参数"
+                            collapseParametersActionLabel
                         } else {
-                            "展开生成参数"
+                            expandParametersActionLabel
                         }
                     ) {
                         advancedParametersExpanded = !advancedParametersExpanded
@@ -427,7 +468,7 @@ internal fun ImageInputOptionsPanel(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "更多参数",
+                        stringResource(R.string.image_input_options_panel_more_parameters),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -456,11 +497,11 @@ internal fun ImageInputOptionsPanel(
                 McaButton(style = McaButtonStyle.Text,onClick = ::importParametersFromClipboard) {
                     Icon(McaIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("从剪贴板导入")
+                    Text(stringResource(R.string.image_input_options_panel_import_from_clipboard))
                 }
             }
             Text(
-                "支持 MCA JSON / MCAPARAMS 与 Local Dream LDPARAMS；仅应用当前模型兼容字段。",
+                stringResource(R.string.image_input_options_panel_import_from_clipboard_hint),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -493,10 +534,12 @@ internal fun ImageInputOptionsPanel(
                 loras = loras,
                 loraImporting = loraImporting,
                 loraMessage = loraMessage,
+                loraMessageKind = loraMessageKind,
                 textualInversions = textualInversions,
                 selectedTextualInversionIds = selectedTextualInversionIds,
                 textualInversionImporting = textualInversionImporting,
                 textualInversionMessage = textualInversionMessage,
+                textualInversionMessageKind = textualInversionMessageKind,
                 negativePrompt = negativePrompt,
                 disableModelNegativePrompt = disableModelNegativePrompt,
                 modelId = modelId,

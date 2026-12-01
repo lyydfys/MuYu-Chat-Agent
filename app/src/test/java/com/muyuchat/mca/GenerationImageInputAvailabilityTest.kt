@@ -42,11 +42,24 @@ class GenerationImageInputAvailabilityTest {
     @Test
     fun `message names every stale role and the next action`() {
         assertNull(generationImageInputMissingMessage(emptyList()))
+        // 提示是「资源 id + 角色列表」的结构化结果：判据钉在资源 id 与角色枚举上，不再依赖
+        // 某一种语言的句子，英文界面下同样成立。
         val message = generationImageInputMissingMessage(
             listOf(GenerationInputAssetRole.INPUT, GenerationInputAssetRole.MASK),
         )!!
-        assertTrue(message.contains("输入图片"))
-        assertTrue(message.contains("蒙版"))
-        assertTrue(message.contains("重新选择"))
+        assertEquals(R.string.generation_image_input_availability_missing, message.messageRes)
+        assertEquals(
+            listOf(GenerationInputAssetRole.INPUT, GenerationInputAssetRole.MASK),
+            message.roles,
+        )
+        // 三个角色各有独立文案：共用一条会让提示分不清是哪张输入图失效。
+        assertEquals(
+            listOf(
+                R.string.generation_image_input_availability_role_input,
+                R.string.generation_image_input_availability_role_mask,
+                R.string.generation_image_input_availability_role_control,
+            ),
+            GenerationInputAssetRole.values().map { it.fieldLabelRes },
+        )
     }
 }

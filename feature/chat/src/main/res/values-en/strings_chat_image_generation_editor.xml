@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the image generation editor (crop page), English resources.
+
+  Covers the GenerationImageEditorScreen loading state and failure fallback, the CropEditor
+  title, subtitle, confirm action, the accessibility descriptions of the crop box size and
+  move controls, the aspect validation hint, the crop canvas contentDescription and
+  stateDescription, plus the scaling summary and the image-editing failure reasons.
+  Names and entry count match values exactly: 25 entries.
+
+  Sentences with variables use positional placeholders: the subtitle joins the crop ratio and
+  the scaling note into one line (%1$d:%2$d framing · %3$s) so each locale can order the
+  fragment freely; the scaling note itself carries four size placeholders. No other entry has
+  a placeholder. No apostrophe appears in the text, so no XML escape is needed.
+
+  Criteria and copy are separate concerns now:
+  - boundedImageSubtitle became the pure boundedImageSummary (kind + sizes only) plus the
+    composable boundedImageSummaryText, which reads this file by BoundedImageSummaryKind, so
+    the English build no longer prints the Chinese "safely scaled to ..." tail.
+  - userFacingEditingMessage picks a resource from the exception type and the
+    ImageEditingFailure enum instead of testing whether the message contains Han characters.
+-->
+<resources>
+
+    <!-- Editor shell: loading and failure fallback -->
+    <string name="image_generation_editor_open_image_failed">Cannot open the image.</string>
+    <string name="image_generation_editor_loading_description">Loading the image editor</string>
+
+    <!-- Crop page header -->
+    <string name="image_generation_editor_crop_title">Crop image</string>
+    <string name="image_generation_editor_crop_subtitle">Fixed %1$d:%2$d framing · %3$s</string>
+    <string name="image_generation_editor_crop_confirm">Use crop</string>
+    <string name="image_generation_editor_crop_save_failed">Cannot save the cropped image.</string>
+
+    <!-- Crop box size stepping -->
+    <string name="image_generation_editor_crop_size_label">Crop box size</string>
+    <string name="image_generation_editor_reset">Reset</string>
+    <string name="image_generation_editor_crop_shrink_description">Shrink crop box, keep more content</string>
+    <string name="image_generation_editor_crop_grow_description">Enlarge crop box, keep less content</string>
+
+    <!-- Crop box movement -->
+    <string name="image_generation_editor_move_label">Move crop box</string>
+    <string name="image_generation_editor_move_left_description">Move crop box left</string>
+    <string name="image_generation_editor_move_up_description">Move crop box up</string>
+    <string name="image_generation_editor_move_down_description">Move crop box down</string>
+    <string name="image_generation_editor_move_right_description">Move crop box right</string>
+
+    <!-- Aspect validation and crop canvas semantics -->
+    <string name="image_generation_editor_crop_too_small">The crop area needs at least 32 pixels on its shorter side.</string>
+    <string name="image_generation_editor_crop_canvas_description">Crop canvas. Drag your finger to choose the part of the image to keep.</string>
+    <string name="image_generation_editor_crop_canvas_state_adjusted">Fixed-aspect crop area adjusted</string>
+    <string name="image_generation_editor_crop_canvas_state_default">Fixed-aspect crop area is at its default</string>
+
+    <!-- Scaling summary (BoundedImageSummaryKind) and editing failure reasons (ImageEditingFailure) -->
+    <string name="image_generation_editor_bounded_dimensions">%1$d×%2$d safely scaled to %3$d×%4$d for editing</string>
+    <string name="image_generation_editor_failure_source_unreadable">Cannot read this image. Choose it again.</string>
+    <string name="image_generation_editor_failure_source_too_large">The image file must be between 1 byte and 32 MiB.</string>
+    <string name="image_generation_editor_failure_dimensions_unsupported">This image cannot be decoded, or its resolution is above the editor limit.</string>
+    <string name="image_generation_editor_failure_mask_invalid">The mask size is invalid or does not match the original image.</string>
+    <string name="image_generation_editor_failure_output_save_failed">Cannot save the edited image.</string>
+
+</resources>

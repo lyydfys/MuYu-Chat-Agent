@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image editor "positioned drawing" mask dialog (values-en).
+
+  Names and count match values/strings_chat_image_editor_mask_overlays.xml one to one.
+  Covers the dialog title, the cursor coordinate readout, the stroke mode and size
+  line, the step size options, the four direction button descriptions and the
+  apply and close buttons.
+
+  Placeholders keep the same meaning and order as the Chinese default:
+  %1$d and %2$d in the coordinate readout are the X and Y percentages; in the
+  stroke status line %1$s is the mode name and %2$d%% the size along the short
+  edge; the step option uses %1$d%%. The percent sign is doubled so it is
+  rendered literally.
+
+  The mode names are separate entries (brush / eraser), chosen by currentMode and
+  then composed into the status line.
+
+  Not localised here: the error field in the dialog shows dynamic upstream error
+  text and has no fixed literal.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="image_editor_mask_overlays_dialog_title">Positioned drawing</string>
+
+    <!-- Cursor coordinate readout. %1$d is the X percentage, %2$d the Y percentage. -->
+    <string name="image_editor_mask_overlays_cursor_position">Position X %1$d%% · Y %2$d%%</string>
+
+    <!-- Stroke mode names. Exactly one of the two applies, chosen by currentMode. -->
+    <string name="image_editor_mask_overlays_mode_brush">Brush (repaints in white)</string>
+    <string name="image_editor_mask_overlays_mode_eraser">Eraser (keeps in black)</string>
+
+    <!-- Mode and size status line. %1$s is the mode name, %2$d the size percentage along the short edge. -->
+    <string name="image_editor_mask_overlays_stroke_status">%1$s · Size %2$d%% of the short edge</string>
+
+    <!-- Step size option. %1$d is the percentage value. -->
+    <string name="image_editor_mask_overlays_step_label">Step %1$d%%</string>
+
+    <!-- Descriptions for the four direction buttons -->
+    <string name="image_editor_mask_overlays_move_up">Move cursor up</string>
+    <string name="image_editor_mask_overlays_move_left">Move cursor left</string>
+    <string name="image_editor_mask_overlays_move_right">Move cursor right</string>
+    <string name="image_editor_mask_overlays_move_down">Move cursor down</string>
+
+    <!-- Bottom buttons -->
+    <string name="image_editor_mask_overlays_apply_at_cursor">Apply at current position</string>
+    <string name="image_editor_mask_overlays_close">Close</string>
+
+</resources>

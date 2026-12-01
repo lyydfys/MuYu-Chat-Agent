@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the chat composer input bar (ChatComposerScreens.kt), English resource set.
+
+  Same names as values/strings_chat_chat_composer_screens.xml, one entry for one entry,
+  with the same placeholder set.
+
+  Translation notes:
+  - "In-chat image generation": images are generated from the chat composer instead of the
+    image studio.
+  - "Not selected yet": placeholder shown when no image model has been chosen.
+  - "Cloud" / "Local": where the selected image model runs.
+  - "Ask every time": the per-request approval mode of the role image tool.
+-->
+<resources>
+
+    <!-- Role image auto-approval confirmation dialog -->
+    <string name="chat_composer_screens_auto_image_approval_title">Allow auto image generation in this chat?</string>
+    <string name="chat_composer_screens_auto_image_approval_body">Image requests from the role will then run directly, without asking each time. You can switch back to \"Ask every time\" at any time.</string>
+    <!-- %1$s: the selected image model name, or the "Not selected yet" entry below -->
+    <string name="chat_composer_screens_auto_image_current_model">Current image model: %1$s</string>
+    <string name="chat_composer_screens_auto_image_model_not_selected">Not selected yet</string>
+    <string name="chat_composer_screens_auto_image_cloud_billing">The prompt will be sent to a cloud image service; the provider may bill you under its own rules.</string>
+    <string name="chat_composer_screens_auto_image_confirm">Allow auto-generation in this chat</string>
+    <string name="chat_composer_screens_cancel">Cancel</string>
+
+    <!-- In-chat image generation mode status row -->
+    <string name="chat_composer_screens_image_mode_title">In-chat image generation</string>
+    <!-- %1$s: model name of the running task -->
+    <string name="chat_composer_screens_image_mode_busy">Image task in progress; you can continue when it finishes · %1$s</string>
+    <string name="chat_composer_screens_image_mode_no_model">No image model selected yet, tap to view models</string>
+    <!-- %1$s: Cloud/Local; %2$s: model name -->
+    <string name="chat_composer_screens_image_mode_current">Current: %1$s · %2$s</string>
+    <string name="chat_composer_screens_image_mode_cloud">Cloud</string>
+    <string name="chat_composer_screens_image_mode_local">Local</string>
+    <string name="chat_composer_screens_image_mode_exit_action">Exit in-chat image generation</string>
+
+    <!-- Composer accessibility descriptions and primary action labels -->
+    <string name="chat_composer_screens_more_actions">More actions</string>
+    <string name="chat_composer_screens_message_input_description">Message input</string>
+    <string name="chat_composer_screens_attachment_checking_description">Checking attachments</string>
+    <string name="chat_composer_screens_generate_image_action">Generate image</string>
+
+</resources>

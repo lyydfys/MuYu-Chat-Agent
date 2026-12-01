@@ -1,5 +1,7 @@
 package com.muyuchat.mca
 
+import androidx.annotation.StringRes
+import com.muyuchat.feature.settings.OfflineTranslationStatusKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -7,10 +9,10 @@ import kotlinx.coroutines.withContext
 /**
  * What translating an image prompt offline needs from its owner.
  *
- * Four members: the published state and its two routes, the translation service, and the verified
- * bundle lookup that the service is fed. The three user-visible strings this uses
- * (`LOCAL_IMAGE_PROMPT_TRANSLATION_*`) are top-level declarations in this package, so they stay
- * direct references and no port member is needed for them.
+ * Five members: the published state and its two routes, the translation service, the verified
+ * bundle lookup that the service is fed, and the resource lookup that renders this file's copy.
+ * The `LOCAL_IMAGE_PROMPT_TRANSLATION_*` declarations stay direct references: they are owned by
+ * `LocalImageFailureMessages.kt` and shared with the prompt-preparation path.
  */
 internal interface ImagePromptTranslationPreviewPort {
 
@@ -23,47 +25,83 @@ internal interface ImagePromptTranslationPreviewPort {
 
     /** Resolves (and verifies) the installed offline translation bundle, or null when unusable. */
     suspend fun verifiedOfflineTranslationBundle(): VerifiedOfflinePromptTranslationBundle?
+
+    /**
+     * Resolves one localized string in the current app locale.
+     *
+     * The status fields this file publishes are plain `String`s, so the copy has to be resolved
+     * before it is written into state; a `@StringRes` id on its own would reach the UI unrendered.
+     */
+    fun localizedString(@StringRes id: Int, vararg args: Any): String
 }
 
 /** Positive-prompt preview. Same wording, same worker, same status messages as before the move. */
 internal suspend fun translateImagePromptPreview(
     port: ImagePromptTranslationPreviewPort,
     prompt: String
-): String = translateImagePromptTextPreview(port, prompt, "正向提示词")
+): String = translateImagePromptTextPreview(
+    port = port,
+    prompt = prompt,
+    fieldLabelRes = R.string.image_prompt_translation_preview_field_positive
+)
 
 /** Negative-prompt preview. */
 internal suspend fun translateImageNegativePromptPreview(
     port: ImagePromptTranslationPreviewPort,
     prompt: String
-): String = translateImagePromptTextPreview(port, prompt, "负面提示词")
+): String = translateImagePromptTextPreview(
+    port = port,
+    prompt = prompt,
+    fieldLabelRes = R.string.image_prompt_translation_preview_field_negative
+)
 
 /**
  * Translates one prompt field through the offline Hy-MT2 bundle and publishes the draft.
  *
  * Moved out of `MainViewModel` whole (59 lines). The body is the original, line for line: the same
- * `withContext(Dispatchers.IO)` hop, the same three `require` guards and their exact wording, the
- * same cleanup/cancellation handling (including rethrowing `CancellationException`), the same
- * translated/fallback branches and the same five status publications. Only the owner interactions
- * became [port] calls.
+ * `withContext(Dispatchers.IO)` hop, the same three `require` guards, the same cleanup/cancellation
+ * handling (including rethrowing `CancellationException`), the same translated/fallback branches and
+ * the same five status publications. Only the owner interactions became [port] calls.
+ *
+ * [fieldLabelRes] is the prompt field this call translates. It is a resource id rather than a
+ * rendered label so the sentence around it comes from `res/values` / `res/values-en`; the localized
+ * text is resolved through [ImagePromptTranslationPreviewPort.localizedString] before it is written
+ * into the `String` status fields.
  */
 internal suspend fun translateImagePromptTextPreview(
     port: ImagePromptTranslationPreviewPort,
     prompt: String,
-    fieldLabel: String
+    @StringRes fieldLabelRes: Int
 ): String = withContext(Dispatchers.IO) {
         val source = prompt.trim()
-        require(source.isNotBlank()) { "请先输入图片提示词。" }
-        require(source.containsHanScript()) { "当前提示词没有中文内容。" }
+        require(source.isNotBlank()) {
+            port.localizedString(R.string.image_prompt_translation_preview_require_blank_prompt)
+        }
+        require(source.containsHanScript()) {
+            port.localizedString(R.string.image_prompt_translation_preview_require_no_chinese)
+        }
         require(source.length <= OfflinePromptTranslationContract.MAX_SOURCE_TEXT_CHARS) {
-            "提示词超过离线翻译长度限制，请精简后重试。"
+            port.localizedString(R.string.image_prompt_translation_preview_require_too_long)
         }
         val request = try {
             offlineImagePromptTranslationRequest(prompt = source, finalNegativePrompt = "")
         } catch (error: IllegalArgumentException) {
-            throw IllegalArgumentException("提示词格式不受支持，请检查内容后重试。", error)
+            throw IllegalArgumentException(
+                port.localizedString(
+                    R.string.image_prompt_translation_preview_require_unsupported_format
+                ),
+                error
+            )
         }
+        val fieldLabel = port.localizedString(fieldLabelRes)
         port.updateUiState {
-            it.copy(offlineTranslationStatus = "Hy-MT2 正在翻译$fieldLabel")
+            it.copy(
+                offlineTranslationStatus = port.localizedString(
+                    R.string.image_prompt_translation_preview_translating,
+                    fieldLabel
+                ),
+                offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL
+            )
         }
         val translationResolution = try {
             port.offlinePromptTranslationService.translate(
@@ -74,6 +112,7 @@ internal suspend fun translateImagePromptTextPreview(
             port.updateUiState {
                 it.copy(
                     offlineTranslationStatus = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_STATUS,
+                    offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL,
                     statusMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_MESSAGE
                 )
             }
@@ -82,6 +121,7 @@ internal suspend fun translateImagePromptTextPreview(
             port.updateUiState {
                 it.copy(
                     offlineTranslationStatus = LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS,
+                    offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL,
                     statusMessage = LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS
                 )
             }
@@ -93,17 +133,30 @@ internal suspend fun translateImagePromptTextPreview(
                 val preview = translated.replace('\n', ' ').replace('\r', ' ').trim().take(96)
                 port.updateUiState {
                     it.copy(
-                        offlineTranslationStatus = "$fieldLabel 英文译文：$preview${if (translated.length > 96) "..." else ""}",
-                        statusMessage = "Hy-MT2 已完成$fieldLabel 离线翻译；英文草稿已生成，可编辑并确认使用。"
+                        offlineTranslationStatus = port.localizedString(
+                            R.string.image_prompt_translation_preview_translated,
+                            fieldLabel,
+                            preview,
+                            if (translated.length > 96) "..." else ""
+                        ),
+                        offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL,
+                        statusMessage = port.localizedString(
+                            R.string.image_prompt_translation_preview_completed,
+                            fieldLabel
+                        )
                     )
                 }
                 translated
             }
             is OfflinePromptTranslationResolution.Fallback -> {
-                val failureMessage = "Hy-MT2 翻译失败：${resolution.message}；原始提示词已保留。"
+                val failureMessage = port.localizedString(
+                    R.string.image_prompt_translation_preview_failed,
+                    resolution.message
+                )
                 port.updateUiState {
                     it.copy(
                         offlineTranslationStatus = failureMessage,
+                        offlineTranslationStatusKind = OfflineTranslationStatusKind.FAILED,
                         statusMessage = failureMessage
                     )
                 }

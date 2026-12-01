@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace usage section (Simplified Chinese, the default resource set).
+
+  Covers every user-visible string owned by VideoUsageSection.kt: the two collapsible onboarding
+  card headers, their spoken container summaries, the spoken expand/collapse action labels, the
+  shared expanded/collapsed state descriptions, the hint lines under each header, and the trailing
+  fill label plus the full spoken fill action of one example row.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime step or example count can never be half-translated.
+
+  The guide steps, the example prompts and the template hint line are data owned by
+  VideoUsageCopy.kt, so they stay out of the resources.
+-->
+<resources>
+
+    <!-- Guide card: visible title and the spoken summary that names the step count. -->
+    <string name="video_usage_section_guide_title">使用教程</string>
+    <string name="video_usage_section_guide_a11y_summary">使用教程，%1$d 步</string>
+
+    <!-- Guide card toggle: spoken action labels and the two hint lines under the title. -->
+    <string name="video_usage_section_guide_expand_action">展开使用教程</string>
+    <string name="video_usage_section_guide_collapse_action">收起使用教程</string>
+    <string name="video_usage_section_guide_expanded_hint">按顺序完成一次生成，随时可以收起</string>
+    <string name="video_usage_section_guide_collapsed_hint">%1$d 步完成第一个视频</string>
+
+    <!-- Example card: visible title and the spoken summary that names the example count. -->
+    <string name="video_usage_section_examples_title">示范提示词</string>
+    <string name="video_usage_section_examples_a11y_summary">示范提示词，%1$d 条示例</string>
+
+    <!-- Example card toggle: spoken action labels and the two hint lines under the title. -->
+    <string name="video_usage_section_examples_expand_action">展开示范提示词</string>
+    <string name="video_usage_section_examples_collapse_action">收起示范提示词</string>
+    <string name="video_usage_section_examples_expanded_hint">点任意一条就填入提示词</string>
+    <string name="video_usage_section_examples_collapsed_hint">%1$d 条可直接填入的示例</string>
+
+    <!-- Shared spoken expanded/collapsed state of both toggles. -->
+    <string name="video_usage_section_state_expanded">已展开</string>
+    <string name="video_usage_section_state_collapsed">已折叠</string>
+
+    <!-- One example row: the trailing visible label and the full spoken fill action. -->
+    <string name="video_usage_section_fill">填入</string>
+    <string name="video_usage_section_fill_a11y">填入提示词 %1$s</string>
+
+</resources>

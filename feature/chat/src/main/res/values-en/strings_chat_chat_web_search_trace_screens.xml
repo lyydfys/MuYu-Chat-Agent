@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Web search trace card and source card copy (English).
+
+   Same names as values/strings_chat_chat_web_search_trace_screens.xml, one entry for one
+   entry, same placeholder set (%1$s, %2$d), so both files must be changed together.
+
+   Translation notes, keyed by resource name:
+   - close_detail: "Collapse source details". The label closes the expanded source card and is
+     also read by accessibility services, so it is an action, not a state.
+   - clipboard_label: "MCA source link". The ClipData label Android shows in clipboard paste
+     hints; MCA stays untranslated as the product name.
+   - link_copied: "Source link copied". The transient toast after copying.
+   - copy_link / open_in_app: "Copy link" / "Open in app". The two card actions.
+   - planned_targets / targets: "Planned %1$d targets" / "%1$d targets". The trace is still
+     running versus finished, so only the running sentence keeps the "Planned" prefix.
+   - sources: "%1$d sources". The counter counts distinct web sources, so the plural noun is
+     left to read naturally at any count.
+   - quality / confidence: "Quality" / "Confidence". %1$s is the backend supplied label (for
+     example "High"), %2$d is the 0-100 score, both kept in the backend order.
+   - sources_label / sources_summary: "Web sources" / "Web sources with a counter". Shorter
+     than "Web search sources" because it is the heading of a compact source strip; the counted
+     variant repeats it as a heading plus counter.
+   - trust_label_* / trust_reason_*: the source trust pill and its one-line explanation. These
+     are rendered from the WebSearchSourceTrustKind enum, never used as branch keys, so they
+     translate with the rest of the screen. Labels stay short enough for a one-line pill.
+     blocked: "Blocked", because the source was not read at all (restricted address).
+     official: "Official / primary" keeps the slash of the Chinese label, meaning first-party
+     material rather than a mirror.
+     media: "Media coverage" groups news / review articles under one pill.
+-->
+<resources>
+
+    <!-- Close button of the source card, also used as the accessibility description -->
+    <string name="chat_web_search_trace_screens_close_detail">Collapse source details</string>
+
+    <!-- ClipData label used when copying to the clipboard -->
+    <string name="chat_web_search_trace_screens_clipboard_label">MCA source link</string>
+
+    <!-- Toast shown after a successful copy -->
+    <string name="chat_web_search_trace_screens_link_copied">Source link copied</string>
+
+    <!-- The two action buttons of the source card -->
+    <string name="chat_web_search_trace_screens_copy_link">Copy link</string>
+    <string name="chat_web_search_trace_screens_open_in_app">Open in app</string>
+
+    <!-- Trace summary: "Planned %1$d targets" while running, "%1$d targets" once finished -->
+    <string name="chat_web_search_trace_screens_planned_targets">Planned %1$d targets</string>
+
+    <!-- Trace summary: %1$s is the quality / confidence label from the backend, %2$d is the 0-100 score -->
+    <string name="chat_web_search_trace_screens_quality">Quality %1$s %2$d/100</string>
+    <string name="chat_web_search_trace_screens_confidence">Confidence %1$s %2$d/100</string>
+
+    <!-- Trace summary: fallback sentence when no field has anything to show -->
+    <string name="chat_web_search_trace_screens_recorded">Web search recorded for this round</string>
+
+    <!-- Source strip heading: sources_label when empty, sources_summary with a count otherwise -->
+    <string name="chat_web_search_trace_screens_sources_label">Web sources</string>
+    <string name="chat_web_search_trace_screens_sources_summary">Web sources · %1$d</string>
+
+    <!-- Source trust pills, rendered from the WebSearchSourceTrustKind enum -->
+    <string name="chat_web_search_trace_screens_trust_label_blocked">Blocked</string>
+    <string name="chat_web_search_trace_screens_trust_label_unknown_source">Unknown source</string>
+    <string name="chat_web_search_trace_screens_trust_label_repository">Code repository</string>
+    <string name="chat_web_search_trace_screens_trust_label_model_hub">Model hub</string>
+    <string name="chat_web_search_trace_screens_trust_label_academic">Research paper</string>
+    <string name="chat_web_search_trace_screens_trust_label_official">Official / primary</string>
+    <string name="chat_web_search_trace_screens_trust_label_developer_docs">Developer docs</string>
+    <string name="chat_web_search_trace_screens_trust_label_community">Community</string>
+    <string name="chat_web_search_trace_screens_trust_label_media">Media coverage</string>
+    <string name="chat_web_search_trace_screens_trust_label_general">General web</string>
+
+    <!-- One-line explanation next to each trust pill, one entry per label above -->
+    <string name="chat_web_search_trace_screens_trust_reason_blocked">Restricted address was not read</string>
+    <string name="chat_web_search_trace_screens_trust_reason_unknown_source">Site could not be recognized</string>
+    <string name="chat_web_search_trace_screens_trust_reason_repository">GitHub or a developer repository</string>
+    <string name="chat_web_search_trace_screens_trust_reason_model_hub">Model hosting and download site</string>
+    <string name="chat_web_search_trace_screens_trust_reason_academic">Paper or preprint source</string>
+    <string name="chat_web_search_trace_screens_trust_reason_official">Brand, platform or official site</string>
+    <string name="chat_web_search_trace_screens_trust_reason_developer_docs">Documentation, guide or developer material</string>
+    <string name="chat_web_search_trace_screens_trust_reason_community">Forum, Q&amp;A or social discussion</string>
+    <string name="chat_web_search_trace_screens_trust_reason_media">News, review or media article</string>
+    <string name="chat_web_search_trace_screens_trust_reason_general">No official, developer or community match</string>
+
+    <plurals name="chat_web_search_trace_screens_targets_p">
+        <item quantity="one">%1$d target</item>
+        <item quantity="other">%1$d targets</item>
+    </plurals>
+    <plurals name="chat_web_search_trace_screens_sources_p">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+</resources>

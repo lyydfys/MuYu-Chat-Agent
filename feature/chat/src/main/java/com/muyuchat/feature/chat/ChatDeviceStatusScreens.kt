@@ -4,7 +4,6 @@ import com.muyuchat.core.designsystem.McaIcons
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -78,8 +79,11 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.designsystem.McaIconSize
 
@@ -101,9 +105,14 @@ internal fun ChatDeviceStatusOverlay(
             preferences.getFloat("x_fraction", DEFAULT_FLOATING_X_FRACTION)
                 .takeIf { it.isFinite() }
                 ?.let { stored ->
-                    // Older builds parked the ball at the right edge, where it covered the copy
-                    // action. Migrate that stored default left of the action column.
-                    if (stored >= 0.97f) DEFAULT_FLOATING_X_FRACTION else stored.coerceIn(0f, 1f)
+                    // 历史默认值有两个：0.97（贴右边缘）和 0.82（"修过一次"但仍落在操作列里）。
+                    // 两者都会压住右侧操作按钮，统一迁到操作列左侧；用户手动拖到别处的值保留。
+                    // 0.5 也一并迁移：那是上一版默认值，落在屏幕中间压正文。
+                    if (stored >= 0.5f) {
+                        DEFAULT_FLOATING_X_FRACTION
+                    } else {
+                        stored.coerceIn(0f, 1f)
+                    }
                 }
                 ?: DEFAULT_FLOATING_X_FRACTION
         )
@@ -148,27 +157,41 @@ internal fun ChatDeviceStatusOverlay(
         }
     }
     val items = state.deviceStatusItems(memorySample, temperatureSample)
+    // 每一行的文案是「资源 id + 参数」，不是拼好的句子：在本函数顶层一次性解析成字符串。
+    // 后面要用它的地方（semantics { } 的 lambda、pointerInput 回调）都不是 composable 作用域，
+    // 进不到 stringResource，所以解析只能发生在这里。
+    val rowTexts = items.map { item ->
+        ChatDeviceStatusRowText(
+            label = chatDeviceStatusText(item.label),
+            value = chatDeviceStatusText(item.value),
+            detail = item.detail
+                .map { fragment -> chatDeviceStatusText(fragment) }
+                .joinToString(CHAT_DEVICE_STATUS_DETAIL_SEPARATOR)
+        )
+    }
     val memoryItem = items.first { it.key == "memory" }
+    // 内存行在面板里有单独的区块，行列表只渲染其余四行；配对保留每行解析后的文案。
+    val visibleRows = items.zip(rowTexts).filter { (item, _) -> item.key != "memory" }
     val memoryTotalKb = memorySample?.totalKb?.takeIf { it > 0L } ?: state.stats.totalMemKb
     val memoryAvailableKb = (memorySample?.availableKb ?: state.stats.availMemKb)
         .coerceIn(0L, memoryTotalKb.coerceAtLeast(0L))
     val usedFraction = memoryUsedFraction(memoryTotalKb, memoryAvailableKb)
-    val animatedUsedFraction by animateFloatAsState(
+    val animatedUsedFraction = animateFloatAsState(
         targetValue = usedFraction ?: 0f,
         animationSpec = McaMotion.sizeChange,
         label = "deviceMemoryUsedFraction"
     )
-    val panelScale by animateFloatAsState(
+    val panelScale = animateFloatAsState(
         targetValue = if (expanded) 1f else 0.92f,
         animationSpec = McaMotion.sizeChange,
         label = "deviceStatusPanelScale"
     )
-    val panelAlpha by animateFloatAsState(
+    val panelAlpha = animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = McaMotion.fade(150),
         label = "deviceStatusPanelAlpha"
     )
-    val ballIdleAlpha by animateFloatAsState(
+    val ballIdleAlpha = animateFloatAsState(
         targetValue = if (expanded) 0.62f else 1f,
         animationSpec = McaMotion.fade(150),
         label = "deviceStatusBallAlpha"
@@ -179,10 +202,12 @@ internal fun ChatDeviceStatusOverlay(
     val ringTrackColor = MaterialTheme.colorScheme.surfaceVariant
     // The ring and the bar plot *used* memory, so they stay blue in normal conditions and
     // only take a warning tone when the reading is actually remarkable.
+    val chatAccent = mcaChatAccent()
+    val chatOnAccent = mcaChatOnAccent()
     val memoryAccent = when (memoryItem.tone) {
         ChatDeviceStatusTone.WARN -> McaStatusAmber
         ChatDeviceStatusTone.CRITICAL -> MaterialTheme.colorScheme.error
-        else -> McaPrimaryBlue
+        else -> chatAccent
     }
     val memoryHeadlineColor = when (memoryItem.tone) {
         ChatDeviceStatusTone.WARN, ChatDeviceStatusTone.CRITICAL -> chatDeviceStatusToneColor(memoryItem.tone)
@@ -194,12 +219,66 @@ internal fun ChatDeviceStatusOverlay(
         items.any { it.tone == ChatDeviceStatusTone.ACTIVE } -> ChatDeviceStatusTone.ACTIVE
         else -> ChatDeviceStatusTone.NEUTRAL
     }
+    // 下面这批文案在这里一次性解析成字符串：面板、悬浮球和 Modifier.semantics { } 都要用，
+    // 而 semantics 的 lambda、事件回调都不是 composable 作用域，进不到 stringResource，
+    // 所以只能在本函数顶层取好，再到非 composable 的位置引用。
+    val panelTitleLabel = stringResource(R.string.chat_device_status_screens_panel_title)
+    val collapsePanelLabel = stringResource(R.string.chat_device_status_screens_collapse_panel)
     val freshnessLabel = if (lastSampleAtMs <= 0L || clockMs <= lastSampleAtMs) {
-        "刚刚更新"
+        stringResource(R.string.chat_device_status_screens_freshness_just_now)
     } else {
-        "更新于 ${(clockMs - lastSampleAtMs) / 1000L}s 前"
+        stringResource(
+            R.string.chat_device_status_screens_freshness_updated_seconds_ago,
+            (clockMs - lastSampleAtMs) / 1000L
+        )
     }
-    val statusSummary = items.joinToString("，") { "${it.label}${it.value}" }
+    val statusSummarySeparator = stringResource(R.string.chat_device_status_screens_summary_separator)
+    // 标签与读数之间的空隙也是可翻译的：中文紧排，英文需要一个空格，所以拼一行的模板是资源。
+    val statusSummary = items.indices.map { index ->
+        stringResource(
+            R.string.chat_device_status_screens_summary_row,
+            rowTexts[index].label,
+            rowTexts[index].value
+        )
+    }.joinToString(statusSummarySeparator)
+    val memoryRowLabel = stringResource(R.string.chat_device_status_screens_memory)
+    val memoryHeadlineLabel = if (memoryTotalKb > 0L) {
+        stringResource(R.string.chat_device_status_screens_memory_available_value, ballMemoryLabel)
+    } else {
+        stringResource(R.string.chat_device_status_screens_memory_pending)
+    }
+    val memoryUsageLabel = if (memoryTotalKb > 0L) {
+        stringResource(
+            R.string.chat_device_status_screens_memory_used_of_total,
+            formatMemoryMb((memoryTotalKb - memoryAvailableKb).coerceAtLeast(0L)),
+            formatMemoryMb(memoryTotalKb)
+        )
+    } else {
+        stringResource(R.string.chat_device_status_screens_memory_not_reported)
+    }
+    val ballSizeTitleLabel = stringResource(R.string.chat_device_status_screens_ball_size_title)
+    val ballMemoryCaption = if (memoryTotalKb > 0L) {
+        stringResource(R.string.chat_device_status_screens_ball_available)
+    } else {
+        memoryRowLabel
+    }
+    val ballExpandLabel = stringResource(R.string.chat_device_status_screens_action_expand)
+    val ballCollapseLabel = stringResource(R.string.chat_device_status_screens_action_collapse)
+    val ballContentDescription = stringResource(
+        R.string.chat_device_status_screens_ball_content_description,
+        ballMemoryLabel,
+        if (expanded) ballCollapseLabel else ballExpandLabel,
+        statusSummary
+    )
+    val ballStateLabel = if (expanded) {
+        stringResource(R.string.chat_device_status_screens_state_expanded)
+    } else {
+        stringResource(R.string.chat_device_status_screens_state_collapsed)
+    }
+    val ballMoveLeftLabel = stringResource(R.string.chat_device_status_screens_move_left)
+    val ballMoveRightLabel = stringResource(R.string.chat_device_status_screens_move_right)
+    val ballMoveUpLabel = stringResource(R.string.chat_device_status_screens_move_up)
+    val ballMoveDownLabel = stringResource(R.string.chat_device_status_screens_move_down)
 
     BoxWithConstraints(modifier = modifier) {
         val shortSide = minOf(maxWidth, maxHeight)
@@ -254,21 +333,27 @@ internal fun ChatDeviceStatusOverlay(
                 (ballY - panelHeight - 10.dp).coerceAtLeast(edge)
             }
 
+            val softGlass = LocalMcaSoftGlassTheme.current
             Surface(
                 modifier = Modifier
                     .offset(x = panelX, y = panelY)
                     .width(panelWidth)
                     .heightIn(max = panelHeight)
                     .graphicsLayer {
-                        scaleX = panelScale
-                        scaleY = panelScale
-                        alpha = panelAlpha
+                        val s = panelScale.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = panelAlpha.value
                     }
+                    .mcaSoftGlass(RoundedCornerShape(18.dp), McaSoftGlassTier.Elevated)
                     .testTag("chat-device-status-panel"),
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.97f),
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)),
-                shadowElevation = 6.dp
+                color = if (softGlass) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.97f),
+                border = BorderStroke(
+                    0.5.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.30f else 0.72f)
+                ),
+                shadowElevation = if (softGlass) 0.dp else 6.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -289,7 +374,7 @@ internal fun ChatDeviceStatusOverlay(
                             verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
-                                "MCA 设备状态",
+                                panelTitleLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -300,7 +385,7 @@ internal fun ChatDeviceStatusOverlay(
                             )
                         }
                         McaIconButton(
-                            contentDescription = "收起设备状态",
+                            contentDescription = collapsePanelLabel,
                             onClick = {
                                 haptics.tick()
                                 expanded = false
@@ -320,11 +405,11 @@ internal fun ChatDeviceStatusOverlay(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text("内存", style = MaterialTheme.typography.labelSmall,
+                            Text(memoryRowLabel, style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.weight(1f))
                             Text(
-                                if (memoryTotalKb > 0L) "可用 $ballMemoryLabel" else "内存待检测",
+                                memoryHeadlineLabel,
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold,
                                 color = memoryHeadlineColor
@@ -332,7 +417,7 @@ internal fun ChatDeviceStatusOverlay(
                         }
                         usedFraction?.let {
                             LinearProgressIndicator(
-                                progress = { animatedUsedFraction },
+                                progress = { animatedUsedFraction.value },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
@@ -345,11 +430,7 @@ internal fun ChatDeviceStatusOverlay(
                         // Labelling the row "可用" directly above a 68%-filled bar made the
                         // two read as opposites.
                         Text(
-                            if (memoryTotalKb > 0L) {
-                                "已用 ${formatMemoryMb((memoryTotalKb - memoryAvailableKb).coerceAtLeast(0L))} / 共 ${formatMemoryMb(memoryTotalKb)}"
-                            } else {
-                                "系统内存数据尚未返回"
-                            },
+                            memoryUsageLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -358,7 +439,7 @@ internal fun ChatDeviceStatusOverlay(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                     )
-                    items.filter { it.key != "memory" }.forEach { item ->
+                    visibleRows.forEach { (item, text) ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -372,14 +453,14 @@ internal fun ChatDeviceStatusOverlay(
                                 )
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    item.label,
+                                    text.label,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                                 Spacer(Modifier.weight(1f))
                                 Text(
-                                    item.value,
+                                    text.value,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = chatDeviceStatusToneColor(item.tone),
@@ -391,7 +472,7 @@ internal fun ChatDeviceStatusOverlay(
                             // the ~135dp a two-column cell allowed, so 支持/已选/实际 is no
                             // longer guaranteed to collapse into an ellipsis.
                             Text(
-                                item.detail,
+                                text.detail,
                                 modifier = Modifier.padding(start = 13.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -412,7 +493,7 @@ internal fun ChatDeviceStatusOverlay(
                         verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("悬浮球大小", style = MaterialTheme.typography.labelSmall,
+                            Text(ballSizeTitleLabel, style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.weight(1f))
                             Text("${ballSize.value.toInt()} dp", style = MaterialTheme.typography.labelSmall,
@@ -426,6 +507,16 @@ internal fun ChatDeviceStatusOverlay(
                             FloatingDeviceStatusSize.entries.forEach { preset ->
                                 val selected = preset == FloatingDeviceStatusSize.nearest(sizeDp)
                                 val presetInteraction = remember(preset) { MutableInteractionSource() }
+                                // 预设名不在枚举里：按枚举常量映射到资源，文案在
+                                // strings_chat_chat_device_status_screens.xml 与对应的 values-en 文件。
+                                val presetLabel = stringResource(
+                                    when (preset) {
+                                        FloatingDeviceStatusSize.SMALL -> R.string.chat_device_status_screens_size_small
+                                        FloatingDeviceStatusSize.MEDIUM -> R.string.chat_device_status_screens_size_medium
+                                        FloatingDeviceStatusSize.LARGE -> R.string.chat_device_status_screens_size_large
+                                        FloatingDeviceStatusSize.EXTRA_LARGE -> R.string.chat_device_status_screens_size_extra_large
+                                    }
+                                )
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
@@ -441,18 +532,18 @@ internal fun ChatDeviceStatusOverlay(
                                             saveSize()
                                         },
                                     shape = RoundedCornerShape(11.dp),
-                                    color = if (selected) McaPrimaryBlue else MaterialTheme.colorScheme.surface,
+                                    color = if (selected) chatAccent else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(
                                         0.5.dp,
-                                        if (selected) McaPrimaryBlue else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                        if (selected) chatAccent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                     )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            "${preset.label} ${preset.dp.toInt()}",
+                                            "$presetLabel ${preset.dp.toInt()}",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (selected) chatOnAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -463,6 +554,7 @@ internal fun ChatDeviceStatusOverlay(
             }
         }
 
+        val ballSoftGlass = LocalMcaSoftGlassTheme.current
         Surface(
             modifier = Modifier
                 // Read drag position during placement so pointer updates do not recompose the overlay.
@@ -475,17 +567,18 @@ internal fun ChatDeviceStatusOverlay(
                 .size(ballSize)
                 // The open panel already shows these numbers, so the ball steps back
                 // instead of competing with it, while staying usable as the drag anchor.
-                .graphicsLayer { alpha = ballIdleAlpha }
+                .graphicsLayer { alpha = ballIdleAlpha.value }
+                .mcaSoftGlass(CircleShape, McaSoftGlassTier.Elevated)
                 .testTag("chat-device-status-ball")
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "MCA 设备状态，可用内存 $ballMemoryLabel。点击${if (expanded) "收起" else "展开"}；可拖动位置。$statusSummary"
+                    contentDescription = ballContentDescription
                     role = SemanticsRole.Button
-                    stateDescription = if (expanded) "已展开" else "已收起"
+                    stateDescription = ballStateLabel
                     customActions = listOf(
-                        CustomAccessibilityAction("向左移动悬浮球") { moveBy(-0.15f, 0f) },
-                        CustomAccessibilityAction("向右移动悬浮球") { moveBy(0.15f, 0f) },
-                        CustomAccessibilityAction("向上移动悬浮球") { moveBy(0f, -0.15f) },
-                        CustomAccessibilityAction("向下移动悬浮球") { moveBy(0f, 0.15f) }
+                        CustomAccessibilityAction(ballMoveLeftLabel) { moveBy(-0.15f, 0f) },
+                        CustomAccessibilityAction(ballMoveRightLabel) { moveBy(0.15f, 0f) },
+                        CustomAccessibilityAction(ballMoveUpLabel) { moveBy(0f, -0.15f) },
+                        CustomAccessibilityAction(ballMoveDownLabel) { moveBy(0f, 0.15f) }
                     )
                 }
                 .pointerInput(horizontalTravelPx, verticalTravelPx, ballSize) {
@@ -541,34 +634,46 @@ internal fun ChatDeviceStatusOverlay(
                 },
             color = MaterialTheme.colorScheme.surface,
             shape = CircleShape,
-            shadowElevation = 5.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+            shadowElevation = if (ballSoftGlass) 0.dp else 5.dp,
+            border = BorderStroke(
+                0.5.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (ballSoftGlass) 0.30f else 0.72f)
+            )
         ) {
             Box(contentAlignment = Alignment.Center) {
                 val ringStroke = floatingDeviceStatusRingStrokeDp(ballSize.value).dp
                 usedFraction?.let {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val inset = ringStroke.toPx() / 2f + 1.dp.toPx()
-                        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                        drawArc(
-                            color = ringTrackColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = arcSize,
-                            style = Stroke(width = ringStroke.toPx(), cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = memoryAccent,
-                            startAngle = -90f,
-                            sweepAngle = animatedUsedFraction * 360f,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = arcSize,
-                            style = Stroke(width = ringStroke.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val strokePx = ringStroke.toPx()
+                                val ringStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                val inset = strokePx / 2f + 1.dp.toPx()
+                                val topLeft = Offset(inset, inset)
+                                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                                onDrawBehind {
+                                    drawArc(
+                                        color = ringTrackColor,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = ringStyle
+                                    )
+                                    drawArc(
+                                        color = memoryAccent,
+                                        startAngle = -90f,
+                                        sweepAngle = animatedUsedFraction.value * 360f,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = ringStyle
+                                    )
+                                }
+                            }
+                    )
                 }
                 // Designed per preset instead of one hard `ballSize >= 32.dp` branch, so
                 // resizing adds detail progressively rather than reflowing mid-range.
@@ -576,7 +681,7 @@ internal fun ChatDeviceStatusOverlay(
                     when (ballTier) {
                         FloatingDeviceStatusBallTier.FULL -> {
                             McaLogoMark(size = (ballSize * 0.30f).coerceIn(14.dp, 22.dp), cornerRadius = 6.dp)
-                            Text(if (memoryTotalKb > 0L) "可用" else "内存",
+                            Text(ballMemoryCaption,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ballMemoryLabel,
@@ -587,7 +692,7 @@ internal fun ChatDeviceStatusOverlay(
                         FloatingDeviceStatusBallTier.STANDARD -> {
                             McaLogoMark(size = (ballSize * 0.28f).coerceIn(12.dp, 18.dp), cornerRadius = 5.dp)
                             Text(ballCompactMemoryLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp, fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 color = MaterialTheme.colorScheme.onSurface)
                         }
@@ -608,10 +713,41 @@ internal fun ChatDeviceStatusOverlay(
                             .padding(top = 7.dp, end = 7.dp)
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(McaPrimaryBlue)
+                            .background(chatAccent)
                     )
                 }
             }
         }
+    }
+}
+
+/** One row after resource resolution: the machine-readable item plus the copy it renders. */
+private data class ChatDeviceStatusRowText(
+    val label: String,
+    val value: String,
+    val detail: String
+)
+
+/**
+ * Evidence fragments are separated by a middot in both languages, so the separator is a constant
+ * instead of a resource. The row summary separator *is* a resource: Chinese packs the heading and
+ * the reading together, English needs a space between them.
+ */
+private const val CHAT_DEVICE_STATUS_DETAIL_SEPARATOR = " · "
+
+/**
+ * Resolves one projected fragment into the current interface language.
+ *
+ * [ChatDeviceStatusText.Data] is already final text (a reading, a backend id, a native evidence
+ * string). A [ChatDeviceStatusText.Res] fragment is looked up with `stringResource`, and its
+ * arguments are resolved first, so a temperature band label can sit inside the sensor sentence
+ * without either side knowing the locale.
+ */
+@Composable
+private fun chatDeviceStatusText(text: ChatDeviceStatusText): String = when (text) {
+    is ChatDeviceStatusText.Data -> text.value
+    is ChatDeviceStatusText.Res -> {
+        val args = text.args.map { argument -> chatDeviceStatusText(argument) }
+        stringResource(text.resId, *args.toTypedArray())
     }
 }

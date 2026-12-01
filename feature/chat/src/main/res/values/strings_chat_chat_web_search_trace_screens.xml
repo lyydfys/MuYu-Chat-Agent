@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   联网检索追踪卡片 / 来源卡片的文案（简体中文，默认资源集）。
+
+   覆盖 ChatWebSearchTraceScreens.kt 的三个出口：
+
+   1. WebSearchSourceDetailCard 收起按钮、复制链接动作、剪贴板标签和打开动作（无参文案）。
+   2. summaryLine() 的单行摘要（带 %1$d / %2$d 位置占位符）。
+   3. webSearchSourceSummaryLabel() 的来源区标题行（带 %1$d 位置占位符）。
+
+   英文集在 values-en/strings_chat_chat_web_search_trace_screens.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   占位符约定：一律用位置占位符（%1$s、%2$d），由 stringResource(id, arg...) 按序传入，
+   不把 if 分支或数值拼进句子模板。
+
+   4. 来源信任标签与说明（trust_label_* / trust_reason_*）。判据已改成语义枚举
+   WebSearchSourceTrustKind，这些文案只是它在 Compose 边缘的渲染结果，所以可以和界面
+   一起翻译。集外标签没有对应资源，由调用方透传上游 wire 值，不在这里补猜。
+-->
+<resources>
+
+    <!-- 来源卡片右上角的收起按钮，同时作为无障碍朗读描述 -->
+    <string name="chat_web_search_trace_screens_close_detail">收起来源详情</string>
+
+    <!-- 复制到剪贴板时的 ClipData 标签 -->
+    <string name="chat_web_search_trace_screens_clipboard_label">MCA 来源链接</string>
+
+    <!-- 复制成功后的提示 -->
+    <string name="chat_web_search_trace_screens_link_copied">已复制来源链接</string>
+
+    <!-- 来源卡片的两个动作按钮 -->
+    <string name="chat_web_search_trace_screens_copy_link">复制链接</string>
+    <string name="chat_web_search_trace_screens_open_in_app">应用内打开</string>
+
+    <!-- 追踪摘要：检索进行中时用「计划 %1$d 个目标」，结束后用「%1$d 个目标」 -->
+    <string name="chat_web_search_trace_screens_planned_targets">计划 %1$d 个目标</string>
+
+    <!-- 追踪摘要：%1$s 是后端给出的质量 / 置信度标签，%2$d 是 0-100 的分数 -->
+    <string name="chat_web_search_trace_screens_quality">质量 %1$s %2$d/100</string>
+    <string name="chat_web_search_trace_screens_confidence">置信度 %1$s %2$d/100</string>
+
+    <!-- 追踪摘要：没有任何字段可显示时的兜底句 -->
+    <string name="chat_web_search_trace_screens_recorded">已记录本轮联网检索</string>
+
+    <!-- 来源区标题行：无来源时单独用 sources_label，有来源时用带数量的 sources_summary -->
+    <string name="chat_web_search_trace_screens_sources_label">联网来源</string>
+    <string name="chat_web_search_trace_screens_sources_summary">联网来源 · %1$d 个</string>
+
+    <!--
+        来源信任标签：按 WebSearchSourceTrustKind 枚举渲染，配色与说明同样按枚举分支，
+        不再拿这些字符串当判据。
+    -->
+    <string name="chat_web_search_trace_screens_trust_label_blocked">安全拦截</string>
+    <string name="chat_web_search_trace_screens_trust_label_unknown_source">未知来源</string>
+    <string name="chat_web_search_trace_screens_trust_label_repository">代码仓库</string>
+    <string name="chat_web_search_trace_screens_trust_label_model_hub">模型社区</string>
+    <string name="chat_web_search_trace_screens_trust_label_academic">学术论文</string>
+    <string name="chat_web_search_trace_screens_trust_label_official">官方/一手</string>
+    <string name="chat_web_search_trace_screens_trust_label_developer_docs">开发者文档</string>
+    <string name="chat_web_search_trace_screens_trust_label_community">社区讨论</string>
+    <string name="chat_web_search_trace_screens_trust_label_media">媒体报道</string>
+    <string name="chat_web_search_trace_screens_trust_label_general">普通网页</string>
+
+    <!-- 信任标签旁的说明文案，与上面的标签一一对应 -->
+    <string name="chat_web_search_trace_screens_trust_reason_blocked">受限地址未读取</string>
+    <string name="chat_web_search_trace_screens_trust_reason_unknown_source">无法识别站点</string>
+    <string name="chat_web_search_trace_screens_trust_reason_repository">GitHub 或开发者仓库</string>
+    <string name="chat_web_search_trace_screens_trust_reason_model_hub">模型托管与下载站点</string>
+    <string name="chat_web_search_trace_screens_trust_reason_academic">论文或预印本来源</string>
+    <string name="chat_web_search_trace_screens_trust_reason_official">品牌、平台或官方站点</string>
+    <string name="chat_web_search_trace_screens_trust_reason_developer_docs">文档、指南或开发者资料</string>
+    <string name="chat_web_search_trace_screens_trust_reason_community">论坛、问答或社交讨论</string>
+    <string name="chat_web_search_trace_screens_trust_reason_media">新闻、评测或媒体文章</string>
+    <string name="chat_web_search_trace_screens_trust_reason_general">未命中官方、开发者或社区分类</string>
+
+    <plurals name="chat_web_search_trace_screens_targets_p">
+        <item quantity="other">%1$d 个目标</item>
+    </plurals>
+    <plurals name="chat_web_search_trace_screens_sources_p">
+        <item quantity="other">%1$d 个来源</item>
+    </plurals>
+</resources>

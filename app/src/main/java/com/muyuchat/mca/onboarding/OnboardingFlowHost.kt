@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
@@ -24,6 +25,7 @@ import com.muyuchat.core.designsystem.onboarding.McaOnboardingPathChoice
 import com.muyuchat.core.designsystem.onboarding.McaOnboardingPathPage
 import com.muyuchat.core.designsystem.onboarding.McaOnboardingStep
 import com.muyuchat.core.designsystem.onboarding.McaOnboardingWelcomePage
+import com.muyuchat.mca.R
 
 /**
  * The first-run flow's only host: maps the persisted projection onto the four design-system pages.
@@ -143,15 +145,27 @@ internal fun OnboardingFlowHost(
     }
 }
 
-/** The single line for a refused tap or a failed write, or `null` when the last tap was fine. */
+/**
+ * The single line for a refused tap or a failed write, or `null` when the last tap was fine.
+ *
+ * Composable only because the copy comes from resources; it still decides nothing. A failed write
+ * still let the flow move, so its copy must not read like a blocker: it only tells the user the
+ * choice may not be remembered if the app is closed and reopened.
+ * [OnboardingWriteFailure.reason] is diagnostic text and is deliberately not rendered.
+ */
+@Composable
 private fun OnboardingFlowUiState.notice(): String? {
     val refusal = rejection
     if (refusal != null) return refusal.hint(completed)
-    return if (writeFailure != null) WRITE_FAILURE_HINT else null
+    return if (writeFailure != null) {
+        stringResource(R.string.onboarding_flow_host_notice_write_failure)
+    } else {
+        null
+    }
 }
 
 /**
- * Chinese, plain and actionable: it names what to do, not which rule fired.
+ * Plain and actionable in the user's language: it names what to do, not which rule fired.
  *
  * [completed] disambiguates [OnboardingRefusal.FLOW_COMPLETED], which the controller reports for the
  * done page whether or not the flow was completed: the last page refuses `back` while `completed` is
@@ -159,23 +173,20 @@ private fun OnboardingFlowUiState.notice(): String? {
  * 完成，可以在设置里重新查看" there would be both false and unactionable — settings is not reachable
  * from inside the guide.
  */
+@Composable
 private fun OnboardingRefusal.hint(completed: Boolean): String = when (this) {
-    OnboardingRefusal.PATH_NOT_SELECTED -> "先选择一种运行方式，再继续。"
-    OnboardingRefusal.AT_FIRST_STEP -> "已经是第一步了。"
-    OnboardingRefusal.NOT_ON_MODEL_STEP -> "回到模型这一步才能这样操作。"
+    OnboardingRefusal.PATH_NOT_SELECTED ->
+        stringResource(R.string.onboarding_flow_host_notice_path_not_selected)
+    OnboardingRefusal.AT_FIRST_STEP ->
+        stringResource(R.string.onboarding_flow_host_notice_at_first_step)
+    OnboardingRefusal.NOT_ON_MODEL_STEP ->
+        stringResource(R.string.onboarding_flow_host_notice_not_on_model_step)
     OnboardingRefusal.FLOW_COMPLETED -> if (completed) {
-        "引导已经完成，可以在设置里重新查看。"
+        stringResource(R.string.onboarding_flow_host_notice_flow_completed)
     } else {
-        "这是最后一步，点下面的「进入应用」继续。"
+        stringResource(R.string.onboarding_flow_host_notice_last_step)
     }
 }
-
-/**
- * A failed write still let the flow move, so this must not read like a blocker; it only tells the user
- * the choice may not be remembered if the app is closed and reopened. [OnboardingWriteFailure.reason]
- * is diagnostic text and is deliberately not rendered.
- */
-private const val WRITE_FAILURE_HINT = "这一步没能保存；如果现在关闭应用，可能会回到上一步。"
 
 /**
  * The real container-install state, shown above the path page.
@@ -197,12 +208,20 @@ private fun McaOnboardingInstallStrip(
     val scheme = MaterialTheme.colorScheme
     val headline = when (state.phase) {
         DshContainerInstallSnapshot.Phase.RUNNING ->
-            state.progressPercent?.let { "正在安装运行环境 $it%" } ?: "正在安装运行环境…"
-        DshContainerInstallSnapshot.Phase.SUCCEEDED -> "运行环境已就绪。"
-        DshContainerInstallSnapshot.Phase.CANCELLED -> "已取消安装。已解压的内容会保留，重试时不会重复下载。"
-        DshContainerInstallSnapshot.Phase.FAILED -> "安装没有完成。"
-        DshContainerInstallSnapshot.Phase.IDLE ->
-            if (started) "准备安装运行环境…" else "选择上面的「本机运行」会开始安装运行环境。"
+            state.progressPercent?.let { percent ->
+                stringResource(R.string.onboarding_flow_host_install_running_percent, percent)
+            } ?: stringResource(R.string.onboarding_flow_host_install_running)
+        DshContainerInstallSnapshot.Phase.SUCCEEDED ->
+            stringResource(R.string.onboarding_flow_host_install_succeeded)
+        DshContainerInstallSnapshot.Phase.CANCELLED ->
+            stringResource(R.string.onboarding_flow_host_install_cancelled)
+        DshContainerInstallSnapshot.Phase.FAILED ->
+            stringResource(R.string.onboarding_flow_host_install_failed)
+        DshContainerInstallSnapshot.Phase.IDLE -> if (started) {
+            stringResource(R.string.onboarding_flow_host_install_preparing)
+        } else {
+            stringResource(R.string.onboarding_flow_host_install_idle_hint)
+        }
     }
     val detail = when (state.phase) {
         DshContainerInstallSnapshot.Phase.RUNNING,
@@ -235,13 +254,13 @@ private fun McaOnboardingInstallStrip(
             DshContainerInstallSnapshot.Phase.RUNNING -> McaButton(
                 onClick = onCancel,
                 style = McaButtonStyle.Text
-            ) { Text("取消安装") }
+            ) { Text(stringResource(R.string.onboarding_flow_host_install_cancel_action)) }
 
             DshContainerInstallSnapshot.Phase.FAILED,
             DshContainerInstallSnapshot.Phase.CANCELLED -> McaButton(
                 onClick = onRetry,
                 style = McaButtonStyle.Outlined
-            ) { Text("重试安装") }
+            ) { Text(stringResource(R.string.onboarding_flow_host_install_retry_action)) }
 
             else -> Unit
         }

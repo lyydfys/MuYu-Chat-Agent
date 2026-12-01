@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the pre-admission image input availability warning (English, values-en).
+
+  Names and counts match values/strings_app_generation_image_input_availability.xml one to one.
+
+  Translation notes:
+  - "%1$s" is the joined list of missing input roles; the separator entry below does the joining so
+    the same call site works for either locale.
+  - The separator is a comma plus a space, wrapped in double quotes on purpose: that is Android's
+    way to keep the trailing space, the quotes are not part of the copy.
+  - The sentence ends with a period because it is a persistent status line, not a one-shot snackbar.
+-->
+<resources>
+
+    <!-- Image input roles (field names spliced into a full sentence) -->
+    <string name="generation_image_input_availability_role_input">input image</string>
+    <string name="generation_image_input_availability_role_mask">mask</string>
+    <string name="generation_image_input_availability_role_control">control image</string>
+
+    <!-- Separator for joining several roles into one sentence. -->
+    <string name="generation_image_input_availability_separator">", "</string>
+
+    <!-- %1$s is the list of missing role names joined with the separator above. -->
+    <string name="generation_image_input_availability_missing">The %1$s of the original task is missing or unreadable; select the image again and regenerate.</string>
+
+</resources>

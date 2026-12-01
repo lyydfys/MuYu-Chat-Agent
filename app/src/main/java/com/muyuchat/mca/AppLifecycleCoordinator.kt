@@ -140,7 +140,7 @@ internal class AppLifecycleCoordinator(
                     val status = when {
                         apiResult.failure != null -> state.statusMessage
                         workerSessionLost && state.loadedModelId != null ->
-                            "本地推理进程已被系统回收，将在下一次发送时自动恢复模型。"
+                            "本地推理进程已退出（可能被系统或取消看门狗回收），将在下一次发送时自动恢复模型。"
                         else -> state.statusMessage
                     }
                     state.copy(

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendedModelCard.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖推荐卡片的待开发徽标、正文前缀（后端 / 功能）、已安装与校验状态行、完整介绍与
+  收起介绍按钮，以及卡片底部操作行（打开本地模型、导入本地包、文件、打开页面、本机诊断）。
+  英文集在 values-en/strings_modelh_recommended_model_card.xml，名字一一对应，两边必须
+  同时增删。带变量的句子统一用位置占位符（%1$s），中文与英文两边的占位符集合一致。
+
+  「 · 」这个排版分隔符写进了资源本身（local_status_* 三项），因为它是整句的一部分；
+  前缀里的「：」同样写在资源内。
+
+  技术名与产品名保持原样、不进资源：QNN、LiteRT-LM、GenieX、HTP0、HYBRID、MNN、OpenCL、
+  CPU、GPU、Anima、MCA。
+
+  未搬走的文案（都不在本文件写集内，仍保留中文，已作为缺陷上报）：
+  - deviceFitLabel()：RecommendedModelCard.kt 的 private 纯函数，产出「按设备内存选择 /
+    达到建议内存 / 当前空闲内存较少 / 低于建议内存」。这些值同时流入
+    recommendationHardwareLine()（RecommendationCatalog.kt）和紧凑卡片的颜色判定
+    （RecommendedModelCompactCard.kt），要改必须连带改那两个文件。
+  - recommendedRouteLabel()：RecommendedModelCard.kt 的 internal 纯函数，产出「天玑 NPU」
+    等路线标签，也用于 RecommendationQuery.kt 的筛选项标题。
+  - recommendationSpecificationLine()、recommendationCapabilityLine()、
+    recommendationDownloadSizeLine()、recommendationRuntimeCompatibilityLine()、
+    recommendationDownloadBlockLine()、recommendationDownloadCtaLabel()：都在
+    RecommendationPresentation.kt，属于纯函数文案。
+-->
+<resources>
+
+    <!-- 待开发徽标（IN_DEVELOPMENT 状态） -->
+    <string name="recommended_model_card_status_in_development">待开发</string>
+
+    <!-- 卡片正文前缀 -->
+    <string name="recommended_model_card_backend_line">后端：%1$s</string>
+    <string name="recommended_model_card_capability_line">功能：%1$s</string>
+
+    <!-- 已安装 / 校验状态行 -->
+    <string name="recommended_model_card_local_status_installed">已安装 · %1$s</string>
+    <string name="recommended_model_card_local_status_verify_failed">校验失败 · %1$s</string>
+    <string name="recommended_model_card_local_status_reverify_hint">请重新校验</string>
+    <string name="recommended_model_card_local_status_qnn_pending">已安装 · 待本机 QNN 诊断 · %1$s</string>
+
+    <!-- 完整介绍 / 收起介绍 -->
+    <string name="recommended_model_card_expand_details">完整介绍</string>
+    <string name="recommended_model_card_collapse_details">收起介绍</string>
+
+    <!-- 操作行 -->
+    <string name="recommended_model_card_open_local_model">打开本地模型</string>
+    <string name="recommended_model_card_import_local_package">导入本地包</string>
+    <string name="recommended_model_card_files">文件</string>
+    <string name="recommended_model_card_open_page">打开页面</string>
+    <string name="recommended_model_card_verify_local">本机诊断</string>
+    <string name="recommended_model_card_verify_again">重新诊断</string>
+
+</resources>

@@ -1,5 +1,6 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +11,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun chatDeviceStatusToneColor(tone: ChatDeviceStatusTone): Color = when (tone) {
-    ChatDeviceStatusTone.ACTIVE -> McaPrimaryBlue
+    ChatDeviceStatusTone.ACTIVE -> mcaChatAccent()
     ChatDeviceStatusTone.WARN -> McaStatusAmber
     ChatDeviceStatusTone.CRITICAL -> MaterialTheme.colorScheme.error
     ChatDeviceStatusTone.UNKNOWN -> MaterialTheme.colorScheme.outline
@@ -75,17 +76,42 @@ internal fun floatingDeviceStatusRingStrokeDp(ballDp: Float): Float =
 internal fun compactMemoryLabel(label: String): String =
     label.replace(" ", "").replace("GB", "G").replace("MB", "M")
 
-internal fun chatTemperatureTone(celsius: Float): ChatDeviceStatusTone = when {
-    celsius >= 65f -> ChatDeviceStatusTone.CRITICAL
-    celsius >= 45f -> ChatDeviceStatusTone.WARN
-    else -> ChatDeviceStatusTone.NEUTRAL
+/**
+ * Which temperature band a reading falls into.
+ *
+ * The band is the machine-readable signal; [labelRes] is only its key into `values` /
+ * `values-en`, and the panel resolves the words with `stringResource`. The classification is
+ * therefore locale-independent: no function below returns or compares rendered copy.
+ */
+internal enum class TemperatureBand(@StringRes val labelRes: Int) {
+    /** Below the first warning threshold. */
+    NORMAL(R.string.chat_device_status_temperature_band_normal),
+
+    /** Hot enough to warn, not yet at the throttling boundary. */
+    WARM(R.string.chat_device_status_temperature_band_warm),
+
+    /** At or above the threshold where throttling becomes plausible. */
+    HOT(R.string.chat_device_status_temperature_band_hot)
 }
 
-internal fun chatTemperatureBandLabel(celsius: Float): String = when {
-    celsius >= 65f -> "偏热，可能接近降频"
-    celsius >= 45f -> "偏热"
-    else -> "正常"
+/**
+ * Classifies a reading into its [TemperatureBand].
+ *
+ * The thresholds are the single source of truth: [chatTemperatureTone] derives its tone from this
+ * classification, so the panel can never pair a "normal" band with a warning colour.
+ */
+internal fun chatTemperatureBand(celsius: Float): TemperatureBand = when {
+    celsius >= 65f -> TemperatureBand.HOT
+    celsius >= 45f -> TemperatureBand.WARM
+    else -> TemperatureBand.NORMAL
 }
+
+internal fun chatTemperatureTone(celsius: Float): ChatDeviceStatusTone =
+    when (chatTemperatureBand(celsius)) {
+        TemperatureBand.HOT -> ChatDeviceStatusTone.CRITICAL
+        TemperatureBand.WARM -> ChatDeviceStatusTone.WARN
+        TemperatureBand.NORMAL -> ChatDeviceStatusTone.NEUTRAL
+    }
 
 internal fun memoryUsedFraction(totalKb: Long, availableKb: Long): Float? =
     if (totalKb > 0L) {

@@ -5,5 +5,8 @@
     <string name="dsh_capability_consent_allow">允许</string>
     <string name="dsh_capability_consent_deny">拒绝</string>
     <string name="dsh_capability_consent_default_detail">DSH 请求执行受管理的手机能力，请确认来源和操作。</string>
+    <!-- 本地朗读：所有 TTS 引擎都不可用时的提示 -->
+    <string name="chat_speech_unavailable">本机没有可用的语音引擎，暂时无法朗读</string>
+
 </resources>
 

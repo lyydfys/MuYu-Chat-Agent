@@ -2,9 +2,6 @@ package com.muyuchat.mca
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.core.engine.ChatRequest
 import com.muyuchat.core.engine.deduplicateVisionAttachments
@@ -15,14 +12,9 @@ import com.muyuchat.core.engine.Role
 import com.muyuchat.core.engine.RuntimeMonotonicClock
 import com.muyuchat.core.engine.RuntimeStats
 import com.muyuchat.core.engine.SystemRuntimeMonotonicClock
-import java.security.KeyStore
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.io.IOException
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -506,40 +498,17 @@ class CloudApiStore internal constructor(private val prefs: SharedPreferences) {
             CredentialWrite.Unavailable -> CredentialSaveResult.EncryptionUnavailable
         }
 
-    private fun encryptApiKey(apiKey: String): Pair<String, String>? {
-        if (apiKey.isBlank()) return null
-        val cipher = Cipher.getInstance(AES_MODE)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val cipherText = cipher.doFinal(apiKey.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(cipherText, Base64.NO_WRAP) to Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-    }
+    /**
+     * The AES/GCM half is shared with every other credential store
+     * ([KeystoreCredentialCrypto]); this store keeps its own Keystore alias so rotating the speech
+     * credential can never invalidate the chat one. The wrapper keeps the call sites (and the
+     * credential-policy source pins) on the same private function names as before.
+     */
+    private fun encryptApiKey(apiKey: String): Pair<String, String>? =
+        KeystoreCredentialCrypto.encrypt(apiKey, KEYSTORE_ALIAS)
 
-    private fun decryptApiKeyPayload(cipherText: String, iv: String): String {
-        val cipher = Cipher.getInstance(AES_MODE)
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            secretKey(),
-            GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
-        )
-        return cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)).toString(Charsets.UTF_8)
-    }
-
-    private fun secretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                KEYSTORE_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        )
-        return generator.generateKey()
-    }
+    private fun decryptApiKeyPayload(cipherText: String, iv: String): String =
+        KeystoreCredentialCrypto.decrypt(cipherText, iv, KEYSTORE_ALIAS)
 
     companion object {
         private const val KEY_ENABLED = "cloud_enabled"
@@ -563,9 +532,7 @@ class CloudApiStore internal constructor(private val prefs: SharedPreferences) {
         private const val KEY_API_KEY_CIPHER = "cloud_api_key_cipher"
         private const val KEY_API_KEY_IV = "cloud_api_key_iv"
         private const val KEY_API_KEY_LEGACY = "cloud_api_key"
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "mca_cloud_api_key"
-        private const val AES_MODE = "AES/GCM/NoPadding"
         private const val DEFAULT_IMAGE_SIZE = "1024x1024"
     }
 }

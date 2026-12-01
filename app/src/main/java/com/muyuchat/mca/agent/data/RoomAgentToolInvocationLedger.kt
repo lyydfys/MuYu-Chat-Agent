@@ -409,7 +409,17 @@ class RoomAgentToolInvocationLedger(
                     status == com.muyuchat.core.agent.contract.AgentStepStatus.NOT_EXECUTED ||
                     status == com.muyuchat.core.agent.contract.AgentStepStatus.UNKNOWN
                 ) {
-                    atMillis
+                    // 用**本对象自己的墙钟**，而不是调用方传进来的 `atMillis`。
+                    //
+                    // 2026-11-12 真机直读发现：`agent_steps` **226/226** 行 `endedAt < startedAt`。
+                    // 原因是 `startedAt` 由这里的 `clock.nowMillis()`（墙钟）写入，而终态调用方
+                    // （运行时）传的 `atMillis` 来自 `AgentMonotonicClock`（单调钟）——两个时钟落进
+                    // 同一行，差值恒为 −1.79e12 毫秒。
+                    //
+                    // 单调钟落库本身就是错的：进程重启后它归零，历史行立刻失去可比性。所以时间戳
+                    // 一律以墙钟落库，`atMillis` 只继续用于 invocation 行的 updatedAt（那是运行时的
+                    // 观察值，语义不变）。
+                    clock.nowMillis()
                 } else {
                     step.endedAt
                 }

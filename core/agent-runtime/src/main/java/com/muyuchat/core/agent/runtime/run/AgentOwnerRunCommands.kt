@@ -68,8 +68,8 @@ internal suspend fun AgentRunOwner.createTaskLocked(command: CreateAgentTask): A
             workspaceId = ids.nextId("ws"),
             goal = command.goal,
             lifecycle = AgentTaskLifecycle.ACTIVE,
-            createdAtMillis = now,
-            updatedAtMillis = now,
+            createdAtMillis = wallClockMillis(),
+            updatedAtMillis = wallClockMillis(),
             displayStatus = AgentDisplayStatus.IDLE,
             lastRunId = null,
             revision = 0L
@@ -110,8 +110,8 @@ internal suspend fun AgentRunOwner.startRunLocked(command: StartAgentRun): Agent
             spentBudget = AgentSpentBudget(),
             lastSequence = 0L,
             revision = 1L,
-            createdAtMillis = now,
-            updatedAtMillis = now
+            createdAtMillis = wallClockMillis(),
+            updatedAtMillis = wallClockMillis()
         )
         val result = try {
             journal.commit(
@@ -160,7 +160,7 @@ internal suspend fun AgentRunOwner.pauseLocked(command: PauseAgentRun): AgentCom
             state = AgentRunState.PAUSING,
             reason = command.reason,
             revision = run.revision + 1,
-            updatedAtMillis = now
+            updatedAtMillis = wallClockMillis()
         )
         try {
             journal.commit(
@@ -177,7 +177,7 @@ internal suspend fun AgentRunOwner.pauseLocked(command: PauseAgentRun): AgentCom
         ledger.recordCommand(
             AgentCommandRecord(command.commandId, fingerprint, pausing.revision, runId = run.runId)
         )
-        val job = active?.takeIf { it.runId == run.runId }?.job
+        val job = activeExecution(run.runId)?.job
         if (job == null) {
             settlePause(run.runId)
         } else {
@@ -225,7 +225,7 @@ internal suspend fun AgentRunOwner.cancelLocked(command: CancelAgentRun): AgentC
                 state = AgentRunState.CANCELLED,
                 reason = AgentPauseReason.NONE,
                 revision = run.revision + 1,
-                updatedAtMillis = now
+                updatedAtMillis = wallClockMillis()
             )
             try {
                 journal.commit(
@@ -249,7 +249,7 @@ internal suspend fun AgentRunOwner.cancelLocked(command: CancelAgentRun): AgentC
             state = AgentRunState.STOPPING,
             reason = AgentPauseReason.NONE,
             revision = run.revision + 1,
-            updatedAtMillis = now
+            updatedAtMillis = wallClockMillis()
         )
         try {
             journal.commit(
@@ -268,7 +268,7 @@ internal suspend fun AgentRunOwner.cancelLocked(command: CancelAgentRun): AgentC
         )
         // STOPPING is not CANCELLED. The active slot and the resource fence stay with this run
         // until the real settlement source (or a late report) proves quiescence.
-        val job = active?.takeIf { it.runId == run.runId }?.job
+        val job = activeExecution(run.runId)?.job
         startStopSettlement(
             runId = run.runId,
             runEpoch = run.epoch,

@@ -2,10 +2,12 @@ package com.muyuchat.feature.agent.workspace.ui
 
 import com.muyuchat.core.designsystem.McaIcons
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -24,9 +27,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,13 +44,17 @@ import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.McaSwitch
 import com.muyuchat.core.designsystem.McaTextField
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.feature.agent.workspace.AgentMcpAddDraftUi
 import com.muyuchat.feature.agent.workspace.AgentMcpOperationKind
 import com.muyuchat.feature.agent.workspace.AgentMcpUiItem
 import com.muyuchat.feature.agent.workspace.AgentMcpUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * MCP registry surface: one quiet LazyColumn, static progress text, 48dp targets, McaTheme roles.
@@ -59,56 +71,85 @@ internal fun AgentMcpScreen(
     actions: AgentWorkspaceActions,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("MCP 服务器", style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    McaIconButton(
-                        contentDescription = "返回任务列表",
-                        onClick = actions.onCloseMcp
-                    ) {
-                        Icon(McaIcons.Back, contentDescription = null)
-                    }
-                },
-                actions = {
-                    McaButton(
-                        style = McaButtonStyle.Text,
-                        shape = ButtonDefaults.textShape,
-                        onClick = actions.onRefreshMcp,
-                        enabled = state.busy == null && !state.loading,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("刷新")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .testTag("agent.mcp"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
-        ) {
+    val titleText = stringResource(R.string.agent_mcp_screen_title)
+    val backDescription = stringResource(R.string.agent_mcp_screen_action_back)
+    val refreshLabel = stringResource(R.string.agent_mcp_screen_action_refresh)
+    val registeredTitle = stringResource(R.string.agent_mcp_screen_section_registered)
+    val registeredTrailing = stringResource(
+        R.string.agent_mcp_screen_section_registered_trailing,
+        state.servers.size,
+        state.enabledCount
+    )
+    val loadingLabel = stringResource(R.string.agent_mcp_screen_loading_servers)
+    val emptyTitle = stringResource(R.string.agent_mcp_screen_empty_title)
+    val emptyBody = stringResource(R.string.agent_mcp_screen_empty_body)
+    val addServerLabel = stringResource(R.string.agent_mcp_screen_action_add_server)
+    val scopeNote = stringResource(R.string.agent_mcp_screen_note_scope)
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+
+    McaSoftGlassPageScope {
+        Box(modifier = modifier.fillMaxSize().mcaSoftGlassPageCanvas()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    TopAppBar(
+                        expandedHeight = 52.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        title = { Text(titleText, style = MaterialTheme.typography.titleMedium) },
+                        navigationIcon = {
+                            McaIconButton(
+                                contentDescription = backDescription,
+                                onClick = actions.onCloseMcp
+                            ) {
+                                Icon(McaIcons.Back, contentDescription = null)
+                            }
+                        },
+                        actions = {
+                            McaButton(
+                                style = McaButtonStyle.Text,
+                                shape = ButtonDefaults.textShape,
+                                onClick = actions.onRefreshMcp,
+                                enabled = state.busy == null && !state.loading,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(refreshLabel)
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+            ) { innerPadding ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp)
+                        .testTag("agent.mcp"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                ) {
             val notice = state.notice
             if (notice != null) {
                 item("mcp.notice") {
-                    AgentInlineBanner(notice, onDismiss = actions.onDismissMcpStatus)
+                    // 有通知码时按码翻译（名称走占位符）；否则显示原文。
+                    AgentInlineBanner(
+                        agentAdminNoticeText(state.noticeCode, state.noticeArg, notice),
+                        onDismiss = actions.onDismissMcpStatus
+                    )
                 }
             }
             val error = state.error
             if (error != null) {
                 item("mcp.error") {
                     AgentInlineBanner(
-                        message = error.message,
+                        // 按错误码翻译；码未登记时才显示原始 message。
+                        message = agentAdminErrorText(error.code, error.message),
                         isError = true,
                         onDismiss = actions.onDismissMcpStatus
                     )
@@ -121,26 +162,26 @@ internal fun AgentMcpScreen(
 
             item("mcp.header") {
                 AgentSectionHeader(
-                    title = "已注册服务器",
-                    trailing = "${state.servers.size} 个 · ${state.enabledCount} 已启用"
+                    title = registeredTitle,
+                    trailing = registeredTrailing
                 )
             }
 
             when {
                 state.loading && state.servers.isEmpty() -> item("mcp.loading") {
-                    AgentStaticLoading("正在载入 MCP 服务器…")
+                    AgentStaticLoading(loadingLabel)
                 }
 
                 state.empty -> item("mcp.empty") {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         Text(
-                            text = "尚未添加 MCP 服务器",
+                            text = emptyTitle,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "这里只保存服务器地址和启用偏好；不会测试连通性，也不会发起连接。",
+                            text = emptyBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -164,18 +205,18 @@ internal fun AgentMcpScreen(
                         .heightIn(min = 48.dp)
                         .testTag("mcp.add")
                 ) {
-                    Text("添加 MCP 服务器")
+                    Text(addServerLabel)
                 }
             }
             item("mcp.note") {
                 Text(
-                    text = "Bearer token 只写入 Android Keystore；servers.json 只保存 opaque 引用。" +
-                "启用只表示注册表偏好；" +
-                        "运行时仍需当次任务的出站授权，管理页不会验证服务器是否在线。",
+                    text = scopeNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
                 )
+            }
+                }
             }
         }
     }
@@ -209,6 +250,21 @@ private fun McpServerRow(
     state: AgentMcpUiState,
     actions: AgentWorkspaceActions
 ) {
+    val localBadge = stringResource(R.string.agent_mcp_screen_badge_local)
+    val allowNetworkLabel = stringResource(R.string.agent_mcp_screen_label_allow_network)
+    val allowNetworkHint = stringResource(R.string.agent_mcp_screen_hint_allow_network)
+    val removeLabel = stringResource(R.string.agent_mcp_screen_action_remove)
+    val toggleDescription = if (server.enabled) {
+        stringResource(R.string.agent_mcp_screen_toggle_disable, server.displayName)
+    } else {
+        stringResource(R.string.agent_mcp_screen_toggle_enable, server.displayName)
+    }
+    val networkDescription = if (server.allowAgentNetwork) {
+        stringResource(R.string.agent_mcp_screen_network_desc_off, server.displayName)
+    } else {
+        stringResource(R.string.agent_mcp_screen_network_desc_on, server.displayName)
+    }
+
     Column(modifier = Modifier.testTag("mcp.item.${server.serverId}")) {
         Row(
             modifier = Modifier
@@ -230,7 +286,7 @@ private fun McpServerRow(
                     if (server.allowLocal) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "本地",
+                            text = localBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -259,7 +315,7 @@ private fun McpServerRow(
                     .heightIn(min = 48.dp)
                     .testTag("mcp.toggle.${server.serverId}")
                     .semantics {
-                        contentDescription = "${if (server.enabled) "停用" else "启用"} ${server.displayName}"
+                        contentDescription = toggleDescription
                     }
             )
         }
@@ -272,12 +328,12 @@ private fun McpServerRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "允许 Agent 联网任务访问该服务器",
+                    text = allowNetworkLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "仅在该任务网络策略开启并取得出站授权时生效，不是长期 token。",
+                    text = allowNetworkHint,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -292,8 +348,7 @@ private fun McpServerRow(
                     .heightIn(min = 48.dp)
                     .testTag("mcp.network.${server.serverId}")
                     .semantics {
-                        contentDescription =
-                            "${if (server.allowAgentNetwork) "关闭" else "允许"} ${server.displayName} 的 Agent 网络访问"
+                        contentDescription = networkDescription
                     }
             )
         }
@@ -313,7 +368,7 @@ private fun McpServerRow(
                     contentColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("移除")
+                Text(removeLabel)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -323,11 +378,11 @@ private fun McpServerRow(
 @Composable
 private fun McpProgress(kind: AgentMcpOperationKind) {
     val text = when (kind) {
-        AgentMcpOperationKind.LISTING -> "正在载入 MCP 服务器…"
-        AgentMcpOperationKind.ADD -> "正在保存 MCP 服务器配置…"
-        AgentMcpOperationKind.TOGGLE -> "正在更新 MCP 服务器状态…"
-        AgentMcpOperationKind.NETWORK -> "正在更新 MCP 网络许可…"
-        AgentMcpOperationKind.REMOVE -> "正在移除 MCP 服务器…"
+        AgentMcpOperationKind.LISTING -> stringResource(R.string.agent_mcp_screen_loading_servers)
+        AgentMcpOperationKind.ADD -> stringResource(R.string.agent_mcp_screen_progress_saving_config)
+        AgentMcpOperationKind.TOGGLE -> stringResource(R.string.agent_mcp_screen_progress_toggle)
+        AgentMcpOperationKind.NETWORK -> stringResource(R.string.agent_mcp_screen_progress_network)
+        AgentMcpOperationKind.REMOVE -> stringResource(R.string.agent_mcp_screen_progress_remove)
     }
     AgentInlineBanner(message = text)
 }
@@ -347,15 +402,27 @@ private fun McpAddDialog(
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val dialogTitle = stringResource(R.string.agent_mcp_screen_add_dialog_title)
+    val nameLabel = stringResource(R.string.agent_mcp_screen_label_name)
+    val endpointLabel = stringResource(R.string.agent_mcp_screen_label_endpoint)
+    val tokenLabel = stringResource(R.string.agent_mcp_screen_label_bearer_token)
+    val tokenPlaceholder = stringResource(R.string.agent_mcp_screen_placeholder_token)
+    val localServerLabel = stringResource(R.string.agent_mcp_screen_label_local_server)
+    val localServerHint = stringResource(R.string.agent_mcp_screen_hint_local_server)
+    val addNote = stringResource(R.string.agent_mcp_screen_add_note)
+    val savingLabel = stringResource(R.string.agent_mcp_screen_busy_saving)
+    val cancelLabel = stringResource(R.string.agent_mcp_screen_action_cancel)
+    val confirmAddLabel = stringResource(R.string.agent_mcp_screen_action_add)
+
     McaDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("添加 MCP 服务器") },
+        title = { Text(dialogTitle) },
         text = {
             Column {
                 McaTextField(
                     value = draft.displayName,
                     onValueChange = onNameChange,
-                    label = { Text("名称") },
+                    label = { Text(nameLabel) },
                     singleLine = true,
                     enabled = !busy,
                     isError = draft.validationMessage != null,
@@ -367,7 +434,7 @@ private fun McpAddDialog(
                 McaTextField(
                     value = draft.endpoint,
                     onValueChange = onEndpointChange,
-                    label = { Text("HTTPS 端点") },
+                    label = { Text(endpointLabel) },
                     placeholder = { Text("https://example.com/mcp") },
                     singleLine = true,
                     enabled = !busy,
@@ -380,8 +447,8 @@ private fun McpAddDialog(
                 McaTextField(
                     value = draft.bearerToken,
                     onValueChange = onTokenChange,
-                    label = { Text("Bearer token（可选）") },
-                    placeholder = { Text("只写入 Android Keystore") },
+                    label = { Text(tokenLabel) },
+                    placeholder = { Text(tokenPlaceholder) },
                     singleLine = true,
                     enabled = !busy,
                     isError = draft.validationMessage != null,
@@ -396,12 +463,12 @@ private fun McpAddDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "本地服务器",
+                            text = localServerLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "仅在明确允许时接受 loopback 或私网地址。",
+                            text = localServerHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -410,7 +477,7 @@ private fun McpAddDialog(
                         checked = draft.allowLocal,
                         onCheckedChange = onAllowLocalChange,
                         enabled = !busy,
-                        contentDescription = "本地服务器",
+                        contentDescription = localServerLabel,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("mcp.add.local")
@@ -420,14 +487,18 @@ private fun McpAddDialog(
                 if (validation != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = validation,
+                        // 有校验码时按码翻译（带上限的码传数字）；否则显示原文。
+                        text = agentMcpFormText(
+                            draft.validationCode,
+                            draft.validationLimit,
+                            validation
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
                 Text(
-                    text = "不会保存 token 或 Authorization；端点中的查询参数和凭据会被拒绝。" +
-                        "新服务器的 Agent 网络访问默认关闭。",
+                    text = addNote,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
@@ -435,7 +506,7 @@ private fun McpAddDialog(
                 if (busy) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "正在保存…",
+                        text = savingLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -452,7 +523,7 @@ private fun McpAddDialog(
                     .heightIn(min = 48.dp)
                     .testTag("mcp.add.cancel")
             ) {
-                Text("取消")
+                Text(cancelLabel)
             }
         },
         confirmButton = {
@@ -465,7 +536,7 @@ private fun McpAddDialog(
                     .heightIn(min = 48.dp)
                     .testTag("mcp.add.submit")
             ) {
-                Text("添加")
+                Text(confirmAddLabel)
             }
         }
     )
@@ -479,9 +550,15 @@ private fun McpRemoveDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val dialogTitle = stringResource(R.string.agent_mcp_screen_remove_dialog_title)
+    val dialogBody = stringResource(R.string.agent_mcp_screen_remove_dialog_body)
+    val busyLabel = stringResource(R.string.agent_mcp_screen_busy_removing)
+    val cancelLabel = stringResource(R.string.agent_mcp_screen_action_cancel)
+    val confirmRemoveLabel = stringResource(R.string.agent_mcp_screen_action_remove)
+
     McaDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text("移除 MCP 服务器？") },
+        title = { Text(dialogTitle) },
         text = {
             Column {
                 Text(
@@ -494,15 +571,14 @@ private fun McpRemoveDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "移除后新任务不再加载该服务器；运行中的任务会保留其工具快照。" +
-                        "这不会删除任何该服务器上的数据。",
+                    text = dialogBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (busy) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "正在移除…",
+                        text = busyLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -519,7 +595,7 @@ private fun McpRemoveDialog(
                     .heightIn(min = 48.dp)
                     .testTag("mcp.remove.cancel")
             ) {
-                Text("取消")
+                Text(cancelLabel)
             }
         },
         confirmButton = {
@@ -535,7 +611,7 @@ private fun McpRemoveDialog(
                     contentColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("移除")
+                Text(confirmRemoveLabel)
             }
         }
     )

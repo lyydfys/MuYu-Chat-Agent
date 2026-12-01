@@ -6,6 +6,7 @@ import com.muyuchat.core.engine.RuntimeStats
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.feature.agent.AgentEngineLifecycle
 import com.muyuchat.feature.chat.AssistantUiItem
+import com.muyuchat.feature.chat.ChatHistoryItem
 import com.muyuchat.feature.chat.ChatModelChoice
 import com.muyuchat.feature.chat.ContextSummaryModelOption
 import com.muyuchat.feature.chat.ContextSummaryUiItem
@@ -65,6 +66,14 @@ internal class ChatUiProjectionCache {
         SingleEntryProjectionMemo<UpscalersProjectionKey, List<ImageUpscalerUiItem>>()
     private val contextSummaryMemo =
         SingleEntryProjectionMemo<ContextSummaryProjectionKey, ChatContextSummaryProjection>()
+    private val historyMemo =
+        SingleEntryProjectionMemo<ChatHistoryProjectionKey, List<ChatHistoryItem>>()
+    private val imageModelsMemo =
+        SingleEntryProjectionMemo<ImageModelsProjectionKey, List<ChatModelChoice>>()
+    private val generationHistoryInputUrisMemo =
+        SingleEntryProjectionMemo<GenerationHistoryInputUrisProjectionKey, Set<String>>()
+    private val existingImageModelIdsMemo =
+        SingleEntryProjectionMemo<ExistingImageModelIdsProjectionKey, Set<String>>()
 
     /**
      * `buildAssistantUiItems` 的输入面（见 [AssistantProjectionKey]）。
@@ -267,6 +276,76 @@ internal class ChatUiProjectionCache {
                 cloudModels = state.cloudModels,
                 activeChatSessionId = state.activeChatSessionId,
                 activeContextSummaries = activeChatSession?.contextSummaries.orEmpty()
+            ),
+            compute
+        )
+
+    /**
+     * `buildChatHistoryItems` 的整体列表复用：当会话列表、当前会话、角色呈现、语言与时区均未变时
+     * 直接复用同一 `List<ChatHistoryItem>` 引用，避免流式输出每帧构造 `SimpleDateFormat`、
+     * 扫描全部会话并令未打开的侧栏触发重组。
+     */
+    fun history(
+        state: MainUiState,
+        sessionPresentations: Map<String, AssistantSessionPresentation>,
+        timestampLocale: Locale,
+        compute: () -> List<ChatHistoryItem>
+    ): List<ChatHistoryItem> =
+        historyMemo.getOrCompute(
+            ChatHistoryProjectionKey(
+                chatSessions = state.chatSessions,
+                activeChatSessionId = state.activeChatSessionId,
+                sessionPresentations = sessionPresentations,
+                timestampLocale = timestampLocale,
+                timestampTimeZone = ChatProjectionTimeZoneSnapshot.from(TimeZone.getDefault())
+            ),
+            compute
+        )
+
+    /** `ChatUiState.imageModels`（本地 + 云端生图模型目录）的单条复用。 */
+    fun imageModels(
+        state: MainUiState,
+        preparedImageUi: Map<String, PreparedLocalImageUi>,
+        copy: ChatUiStateCopy,
+        compute: () -> List<ChatModelChoice>
+    ): List<ChatModelChoice> =
+        imageModelsMemo.getOrCompute(
+            ImageModelsProjectionKey(
+                localImageModels = state.localImageModels,
+                preparedImageUi = preparedImageUi,
+                selectedImageBackend = state.selectedImageBackend,
+                selectedLocalImageModelId = state.selectedLocalImageModelId,
+                cloudModels = state.cloudModels,
+                selectedCloudImageModelId = state.selectedCloudImageModelId,
+                localImageBadge = copy.localImageBadge,
+                cloudImageBadge = copy.cloudImageBadge
+            ),
+            compute
+        )
+
+    /** `retainedGenerationImageContentReferences` 的单条复用。 */
+    fun generationHistoryInputUris(
+        imageGenerationHistoryById: Map<String, ImageGenerationHistoryMetadata?>,
+        imageJobs: List<ImageGenerationJobRecord>,
+        compute: () -> Set<String>
+    ): Set<String> =
+        generationHistoryInputUrisMemo.getOrCompute(
+            GenerationHistoryInputUrisProjectionKey(
+                imageGenerationHistoryById = imageGenerationHistoryById,
+                imageJobs = imageJobs
+            ),
+            compute
+        )
+
+    /** `existingImageModelIdsFor` 的单条复用。 */
+    fun existingImageModelIds(
+        state: MainUiState,
+        compute: () -> Set<String>
+    ): Set<String> =
+        existingImageModelIdsMemo.getOrCompute(
+            ExistingImageModelIdsProjectionKey(
+                localImageModels = state.localImageModels,
+                cloudModels = state.cloudModels
             ),
             compute
         )
@@ -529,6 +608,35 @@ internal data class ChatContextSummaryProjection(
     val models: List<ContextSummaryModelOption>,
     val history: List<ContextSummaryUiItem>,
     val canUndo: Boolean
+)
+
+internal data class ChatHistoryProjectionKey(
+    val chatSessions: List<ChatSessionRecord>,
+    val activeChatSessionId: String?,
+    val sessionPresentations: Map<String, AssistantSessionPresentation>,
+    val timestampLocale: Locale,
+    val timestampTimeZone: ChatProjectionTimeZoneSnapshot
+)
+
+internal data class ImageModelsProjectionKey(
+    val localImageModels: List<LocalImageModelRecord>,
+    val preparedImageUi: Map<String, PreparedLocalImageUi>,
+    val selectedImageBackend: ImageBackend,
+    val selectedLocalImageModelId: String?,
+    val cloudModels: List<CloudModelRecord>,
+    val selectedCloudImageModelId: String?,
+    val localImageBadge: String,
+    val cloudImageBadge: String
+)
+
+internal data class GenerationHistoryInputUrisProjectionKey(
+    val imageGenerationHistoryById: Map<String, ImageGenerationHistoryMetadata?>,
+    val imageJobs: List<ImageGenerationJobRecord>
+)
+
+internal data class ExistingImageModelIdsProjectionKey(
+    val localImageModels: List<LocalImageModelRecord>,
+    val cloudModels: List<CloudModelRecord>
 )
 
 /**

@@ -59,17 +59,35 @@ class OnboardingModelStepHonestyTest {
         assertTrue("完成页必须按 skippedModel 分成两套模型文案", skippedStart >= 0)
 
         val skippedBranch = blockAfter(donePage, skippedStart)
+        // The copy moved into resources, so this pins two things at once: the branch renders the
+        // *specific* resource that says "no model yet" rather than any placeholder, and that resource
+        // really carries the phrase. Pinning only the id would let the text drift; pinning only the
+        // text would lose the branch wiring.
         assertTrue(
-            "skippedModel = true 时必须说「还没有可用模型」，不能谎报已准备好",
-            skippedBranch.contains("还没有可用模型")
+            "skippedModel = true 时必须渲染 onboarding_done_no_model，不能谎报已准备好",
+            skippedBranch.contains("R.string.onboarding_done_no_model")
         )
-        assertTrue("跳过时还要指出下一步去哪：模型管理", skippedBranch.contains("模型管理"))
+        assertTrue(
+            "该资源必须确实写着「还没有可用模型」，不能与「已准备好」那句互换",
+            onboardingString("onboarding_done_no_model").contains("还没有可用模型")
+        )
+        assertTrue(
+            "跳过时还要指出下一步去哪：模型管理",
+            onboardingString("onboarding_done_no_model").contains("模型管理")
+        )
 
         val elseStart = donePage.indexOf("else {", skippedStart + skippedBranch.length)
         assertTrue("完成页必须有一个 else 分支给出「已准备好」的那句", elseStart >= 0)
         val readyBranch = blockAfter(donePage, elseStart)
-        assertTrue("skippedModel = false 时才允许说「模型已准备好」", readyBranch.contains("模型已准备好"))
-        assertFalse("「还没有可用模型」不能同时出现在「已准备好」的分支里", readyBranch.contains("还没有可用模型"))
+        assertTrue(
+            "skippedModel = false 时才允许说「模型已准备好」",
+            readyBranch.contains("R.string.onboarding_done_model_ready") &&
+                onboardingString("onboarding_done_model_ready").contains("模型已准备好")
+        )
+        assertFalse(
+            "「还没有可用模型」不能同时出现在「已准备好」的分支里",
+            readyBranch.contains("onboarding_done_no_model")
+        )
     }
 
     @Test
@@ -193,14 +211,18 @@ class OnboardingModelStepHonestyTest {
             "McaOnboardingModelPage 必须保留 downloadAvailable 开关，且默认 true（既有调用方与金样零影响）",
             modelPage.contains("downloadAvailable: Boolean = true")
         )
-        assertEquals(
+        assertFalse(
             "旧的「下载完成后会自动加载」必须彻底消失：本流程以 useAfterDownload = false 启动下载",
-            0,
-            modelPage.split("下载完成后会自动加载").size - 1
+            onboardingString("onboarding_model_recommended_named").contains("下载完成后会自动加载") ||
+                onboardingString("onboarding_model_recommended_unnamed")
+                    .contains("下载完成后会自动加载")
         )
         assertTrue(
             "文案必须说清真实下一步：下载完成后到「模型管理」里加载",
-            modelPage.contains("下载完成后可在「模型管理」里加载")
+            onboardingString("onboarding_model_recommended_named")
+                .contains("下载完成后可在「模型管理」里加载") &&
+                onboardingString("onboarding_model_recommended_unnamed")
+                    .contains("下载完成后可在「模型管理」里加载")
         )
         assertTrue(
             "这段文案必须被 downloadAvailable 与 failed 一起守住，未接线或已失败时都不渲染",
@@ -209,17 +231,17 @@ class OnboardingModelStepHonestyTest {
         val detailBranch = blockAfter(modelPage, modelPage.indexOf("if (downloadAvailable && !failed) {"))
         assertTrue(
             "加载说明必须留在这个分支内",
-            detailBranch.contains("下载完成后可在「模型管理」里加载")
+            detailBranch.contains("R.string.onboarding_model_recommended_named")
         )
         // 未接线时的两个文案分支仍然必须在，且仍然指向「模型管理」。
         val labelWhen = blockAfter(modelPage, modelPage.indexOf("val primaryLabel = when {"))
         assertTrue(
             "未接线时主按钮不得再读「下载推荐模型」",
-            labelWhen.contains("!downloadAvailable -> \"稍后下载模型\"")
+            labelWhen.contains("!downloadAvailable -> stringResource(R.string.onboarding_model_skip_later)")
         )
         assertTrue(
             "已接线（默认态）必须保留「下载推荐模型」",
-            labelWhen.contains("else -> \"下载推荐模型\"")
+            labelWhen.contains("else -> stringResource(R.string.onboarding_model_download)")
         )
         val secondaryWhen = blockAfter(modelPage, modelPage.indexOf("val secondaryLabel: String? = when {"))
         assertTrue(
@@ -229,7 +251,8 @@ class OnboardingModelStepHonestyTest {
         val bodyWhen = blockAfter(modelPage, modelPage.indexOf("text = when {"))
         assertTrue(
             "未接线态的正文必须告诉用户去哪里下载（模型管理）",
-            bodyWhen.contains("!downloadAvailable ->") && bodyWhen.contains("模型管理")
+            bodyWhen.contains("R.string.onboarding_model_hint_unavailable") &&
+                onboardingString("onboarding_model_hint_unavailable").contains("模型管理")
         )
     }
 
@@ -394,6 +417,20 @@ class OnboardingModelStepHonestyTest {
 
     private fun source(relativePath: String): String =
         File(projectRoot(), relativePath).readText(Charsets.UTF_8)
+
+    /**
+     * Reads the shipped Chinese text of a first-run string resource.
+     *
+     * The copy moved into `strings_onboarding.xml`, so an assertion about what a page *says* has to
+     * read that file: asserting on the Kotlin source would now only prove a resource id is present,
+     * which says nothing about the words a user receives.
+     */
+    private fun onboardingString(name: String): String {
+        val xml = source("core/designsystem/src/main/res/values/strings_onboarding.xml")
+        val match = Regex("<string name=\"$name\">([^<]*)</string>").find(xml)
+            ?: throw AssertionError("strings_onboarding.xml has no <string name=\"$name\">")
+        return match.groupValues[1]
+    }
 
     private fun projectRoot(): File {
         var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile

@@ -216,14 +216,15 @@ class McaMotionContractTest {
         val source = designSystemSource("McaMotion.kt")
 
         assertTrue(
-            "press scale must be read in graphicsLayer",
-            Regex("""graphicsLayer\s*\{[^}]*scaleX = scale\.value[^}]*scaleY = scale\.value[^}]*\}""")
-                .containsMatchIn(source)
+            "mcaPressScale must be a zero-recomposition ModifierNodeElement using placeRelativeWithLayer",
+            source.contains("ModifierNodeElement<McaPressScaleNode>()") &&
+                source.contains("placeRelativeWithLayer(0, 0)") &&
+                !source.contains("collectIsPressedAsState")
         )
-        assertEquals(
-            "scale.value must be read exactly twice, both inside graphicsLayer",
-            2,
-            source.split("scale.value").size - 1
+        assertTrue(
+            "press scale must be applied in the placement graphicsLayer block",
+            Regex("""placeRelativeWithLayer\(0,\s*0\)\s*\{[^}]*scaleX = s[^}]*scaleY = s[^}]*\}""")
+                .containsMatchIn(source)
         )
 
         assertTrue(

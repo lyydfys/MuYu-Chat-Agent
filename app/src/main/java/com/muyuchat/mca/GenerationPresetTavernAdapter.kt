@@ -66,6 +66,8 @@ internal data class TavernPresetMapping(
     val promptAppendix: String? = null,
     /** Length of [promptAppendix] before the storage cap, for the import report. */
     val promptChars: Int = 0,
+    /** Structured `prompts`/`prompt_order` bundle applied at request time, not just stored. */
+    val promptBundleJson: String? = null,
     /** Normalized `extensions.regex_scripts`; stored with the preset as `tavern_regex_scripts`. */
     val regexScripts: List<TavernRegexScript> = emptyList(),
     /** True when the source preset carried the regex section, even if it was empty. */
@@ -165,14 +167,20 @@ internal object SillyTavernPresetAdapter {
      * Known Tavern fields with no MCA preset entry. The reason is user-facing and says *where* the
      * setting lives in MCA instead, so "unsupported" never reads like a silent loss.
      */
+    /**
+     * Fields a Tavern preset hands to the structured prompt bundle
+     * (see [TavernPresetPromptBundleCodec]). They are applied, so the import report must not list
+     * them as unsupported or unknown: a supported setting reported as "unsupported" is exactly the
+     * kind of false warning that made presets look broken.
+     */
+    private val BUNDLE_HANDLED_KEYS: List<String> = listOf(
+        "prompts", "prompt_order", "system_prompt", "jailbreak_prompt", "assistant_prefill",
+        "wrap_in_quotes", "use_sysprompt", "continue_prefill", "squash_system_messages"
+    )
     private val UNSUPPORTED_FIELDS: Map<String, String> = linkedMapOf(
-        "system_prompt" to "预设只存采样/输出参数；系统提示词由角色卡/助手提供",
         "instruct" to "指令模板没有预设槽位；请在角色卡中导入",
         "instruct_template" to "指令模板没有预设槽位；请在角色卡中导入",
         "context_template" to "上下文模板没有预设槽位；请在角色卡中导入",
-        "jailbreak_prompt" to "越狱/系统提示没有预设槽位；请在角色卡中导入",
-        "prompts" to "提示词条目没有预设槽位；请在角色卡中导入",
-        "prompt_order" to "提示词顺序没有预设槽位；请在角色卡中导入",
         "wi_format" to "世界书格式没有预设槽位",
         "scenario_format" to "场景模板没有预设槽位；请在角色卡中导入",
         "personality_format" to "性格模板没有预设槽位；请在角色卡中导入",
@@ -180,13 +188,9 @@ internal object SillyTavernPresetAdapter {
         "new_chat_prompt" to "新对话提示没有预设槽位",
         "new_group_chat_prompt" to "群聊开场提示没有预设槽位",
         "new_example_chat_prompt" to "示例对话提示没有预设槽位",
-        "assistant_prefill" to "MCA 没有助手预填（prefill）入口",
-        "wrap_in_quotes" to "MCA 没有引号包裹开关",
-        "names_behavior" to "MCA 没有角色名行为开关",
-        "continue_prefill" to "MCA 没有 prefill 续写开关",
-        "squash_system_messages" to "MCA 没有系统消息合并开关",
+        "names_behavior" to "MCA 不使用酒馆的示例对话名字前缀（没有示例消息槽位）",
         "stream_openai" to "流式由 MCA 后端决定，预设不切换传输方式",
-        "use_sysprompt" to "系统提示词开关没有预设槽位",
+
         "openai_model" to "云端模型由 MCA 选择，预设不改模型",
         "chat_completion_source" to "云端提供方由 MCA 选择，预设不改提供方",
         "reverse_proxy" to "反向代理属于 MCA 云端配置，预设不覆盖",
@@ -356,6 +360,7 @@ internal object SillyTavernPresetAdapter {
                 "max_tokens", "openai_max_tokens", "max_length", "stop", "stop_sequences",
                 "stop_words", "seed", "name", "preset_name",
                 "settings", "sampler", "preset", "extensions", "regex_scripts") +
+            BUNDLE_HANDLED_KEYS +
             LOAD_BOUND_FIELDS
         val ignored = mutableListOf<String>()
         root.keys().forEach { key ->
@@ -370,6 +375,8 @@ internal object SillyTavernPresetAdapter {
         val promptMaterial = extractPromptAppendix(root)
         val promptText = promptMaterial?.first
         val promptChars = promptMaterial?.second ?: 0
+        val promptBundleJson = TavernPresetPromptBundleCodec.fromPresetRoot(root)
+            ?.let(TavernPresetPromptBundleCodec::toJson)
         val regex = TavernRegexScriptParser.parsePresetRoot(root)
         if (regex.scripts.any { !it.disabled }) {
             // A regex-only preset (for example an output formatter) is applicable even when it
@@ -394,6 +401,7 @@ internal object SillyTavernPresetAdapter {
                 ignoredKeys = ignored.distinct(),
                 promptAppendix = promptText?.takeIf(String::isNotBlank),
                 promptChars = promptChars,
+                promptBundleJson = promptBundleJson,
                 regexScripts = regex.scripts,
                 hasRegexScriptsKey = regex.hasKey,
                 regexWarnings = regex.warnings

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  附件预览（ChatAttachmentPreview.kt）的文案，简体中文默认资源集。
+  覆盖附件角标（识图/文件）、带图片张数的附件标题，以及移除按钮的无障碍描述。
+  英文集在 values-en/strings_chat_chat_attachment_preview.xml，名字一一对应，占位符集合一致。
+  带变量的句子用带位置编号的占位符（%1$s / %2$d），因为英文语序不同。
+-->
+<resources>
+
+    <!-- 附件角标：图片附件 -->
+    <string name="chat_attachment_preview_image_badge">识图</string>
+    <!-- 附件角标：非图片附件 -->
+    <string name="chat_attachment_preview_file_badge">文件</string>
+    <!-- %1$s：附件名；%2$d：本消息附带的图片张数 -->
+    <string name="chat_attachment_preview_image_multi_count">%1$s · 共 %2$d 张图片</string>
+    <!-- 移除附件按钮的无障碍描述 -->
+    <string name="chat_attachment_preview_remove">移除附件</string>
+
+</resources>

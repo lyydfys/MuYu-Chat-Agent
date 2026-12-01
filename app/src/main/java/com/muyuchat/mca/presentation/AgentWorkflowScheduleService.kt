@@ -13,8 +13,14 @@ import com.muyuchat.feature.agent.workspace.AgentWorkflowWeekday
 import com.muyuchat.mca.agent.workflow.AgentWorkflowRecipeStore
 import com.muyuchat.mca.agent.workflow.RecipeWorkflowDefinitionStore
 import com.muyuchat.mca.agent.workflow.WorkflowAgentTaskPlan
+import com.muyuchat.mca.agent.workflow.SEED_SLOT_KEY
 import com.muyuchat.mca.agent.workflow.WorkflowScheduleCommand
 import com.muyuchat.mca.agent.workflow.WorkflowScheduleErrorCodes
+import com.muyuchat.mca.agent.workflow.WorkflowScheduleGate
+import com.muyuchat.mca.agent.workflow.WorkflowScheduleGateEvaluator
+import com.muyuchat.mca.agent.workflow.WorkflowScheduleGateParser
+import com.muyuchat.mca.agent.workflow.WorkflowScheduleGateThresholdParse
+import com.muyuchat.mca.agent.workflow.WorkflowScheduleOccurrencePreview
 import com.muyuchat.mca.agent.workflow.WorkflowScheduleOutcome
 import com.muyuchat.mca.agent.workflow.WorkflowScheduleRecord
 import com.muyuchat.mca.agent.workflow.WorkflowScheduleService
@@ -90,6 +96,24 @@ class AgentWorkflowScheduleService(
                 WorkflowScheduleErrorCodes.PLAN_INVALID,
                 "定时计划参数无效；请检查间隔或时间。"
             )
+            // 阈值文本在这里解析成门控对象：畸形/0/负数一律拒绝，绝不静默当作"不启用"，
+            // 否则用户在界面看到的是"已设置阈值"，实际却每次都会触发。
+            val gate = when (val parse = WorkflowScheduleGateParser.parseThreshold(
+                command.deltaThresholdText
+            )) {
+                is WorkflowScheduleGateThresholdParse.Invalid -> return@withContext rejected(
+                    parse.code,
+                    "变化量阈值需为大于 0 的数字。"
+                )
+                is WorkflowScheduleGateThresholdParse.Accepted -> WorkflowScheduleGate(
+                    deltaThreshold = parse.threshold,
+                    atMostOncePerDay = command.atMostOncePerDay
+                )
+                is WorkflowScheduleGateThresholdParse.Disabled -> WorkflowScheduleGate(
+                    deltaThreshold = null,
+                    atMostOncePerDay = command.atMostOncePerDay
+                ).takeIf { it.enabled }
+            }
             val binding = activeBinding() ?: return@withContext rejected(
                 CODE_MODEL_NOT_LOADED,
                 "请先在聊天页加载一个本地模型。"
@@ -106,7 +130,8 @@ class AgentWorkflowScheduleService(
                             modelBinding = binding,
                             policy = AgentRunPolicy(),
                             displayTitle = record.recipe.title
-                        )
+                        ),
+                        gate = gate
                     )
                 )
             } catch (cancelled: CancellationException) {
@@ -218,6 +243,8 @@ class AgentWorkflowScheduleService(
             is WorkflowSchedule.Daily -> AgentWorkflowScheduleKind.DAILY
             is WorkflowSchedule.Weekly -> AgentWorkflowScheduleKind.WEEKLY
         }
+        // 区间型计划不自带时区，预览时用系统时区切分自然日，与调度触发端保持一致。
+        val previewZone = WorkflowScheduleGateEvaluator.zoneOf(schedule, ZoneId.systemDefault())
         return AgentWorkflowScheduleUi(
             recipeId = recipeId,
             definitionVersion = version,
@@ -239,9 +266,25 @@ class AgentWorkflowScheduleService(
                 is WorkflowSchedule.Weekly -> plan.zone.id
             },
             enabled = enabled,
-            lastDeliveredLabel = lastDeliveredMillis?.let(::formatDelivered)
+            lastDeliveredLabel = lastDeliveredMillis?.let(::formatDelivered),
+            deltaThreshold = gate?.deltaThreshold,
+            atMostOncePerDay = gate?.atMostOncePerDay ?: false,
+            // 「下次三次」由宿主用纯函数算好后交给页面渲染；页面不重新实现调度算术。
+            // 播种（lastSlotKey == SEED_SLOT_KEY）不算一次触发，否则预览会把播种当天整天跳过。
+            nextOccurrenceLabels = WorkflowScheduleOccurrencePreview.nextThree(
+                schedule = schedule,
+                afterMillis = System.currentTimeMillis(),
+                zone = previewZone,
+                gate = gate,
+                lastFiredMillis = lastDeliveredMillis.takeIf { lastSlotKey != SEED_SLOT_KEY }
+            ).map { formatOccurrence(it, previewZone) }
         )
     }
+
+    private fun formatOccurrence(millis: Long, zone: ZoneId): String =
+        Instant.ofEpochMilli(millis)
+            .atZone(zone)
+            .format(OCCURRENCE_FORMAT)
 
     private fun rejected(code: String, message: String): FeatureScheduleOutcome =
         FeatureScheduleOutcome.Rejected(code, message)
@@ -282,6 +325,10 @@ class AgentWorkflowScheduleService(
         private const val CODE_STORE_FAILED = "WORKFLOW_SCHEDULE_STORE_FAILED"
 
         private val DELIVERED_FORMAT: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("MM-dd HH:mm")
+
+        /** 预览时间标签与"上次触发"同格式，避免同一弹窗出现两套时间读法。 */
+        private val OCCURRENCE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
         internal fun definitionId(recipeId: String): String =

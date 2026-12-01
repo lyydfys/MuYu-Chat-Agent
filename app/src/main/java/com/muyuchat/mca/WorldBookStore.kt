@@ -161,6 +161,7 @@ class WorldBookStore private constructor(
         .put("assistantId", assistantId)
         .put("chatSessionId", chatSessionId)
         .put("enabled", enabled)
+        .put("scanDepth", scanDepth ?: JSONObject.NULL)
         .put("createdAt", createdAt)
         .put("updatedAt", updatedAt)
         .put("originalJson", originalJson)
@@ -178,6 +179,24 @@ class WorldBookStore private constructor(
                         .put("selective", entry.selective)
                         .put("useRegex", entry.useRegex)
                         .put("caseSensitive", entry.caseSensitive)
+                        .put("title", entry.title)
+                        .put("position", entry.position?.wireName ?: JSONObject.NULL)
+                        .put("depth", entry.depth)
+                        .put("probability", entry.probability)
+                        .put("useProbability", entry.useProbability)
+                        .put("sticky", entry.sticky)
+                        .put("cooldown", entry.cooldown)
+                        .put("delay", entry.delay)
+                        .put("matchWholeWords", entry.matchWholeWords)
+                        .put("excludeKeys", JSONArray(entry.excludeKeys))
+                        .put("selectiveLogic", entry.selectiveLogic.wireName)
+                        .put("group", entry.group)
+                        .put("role", entry.role)
+                        .put("scanDepth", entry.scanDepth)
+                        .put("preventRecursion", entry.preventRecursion)
+                        .put("excludeRecursion", entry.excludeRecursion)
+                        .put("weight", entry.weight)
+                        .put("useGroupScoring", entry.useGroupScoring)
                 )
             }
         })
@@ -189,6 +208,7 @@ class WorldBookStore private constructor(
         assistantId = optString("assistantId").takeIf { it.isNotBlank() },
         chatSessionId = optString("chatSessionId").takeIf { it.isNotBlank() },
         enabled = !has("enabled") || optBoolean("enabled", true),
+        scanDepth = (opt("scanDepth") as? Number)?.toInt()?.takeIf { it > 0 }?.coerceAtMost(128),
         createdAt = optLong("createdAt", System.currentTimeMillis()),
         updatedAt = optLong("updatedAt", System.currentTimeMillis()),
         originalJson = optString("originalJson").takeIf { it.isNotBlank() && it != "null" },
@@ -211,7 +231,30 @@ class WorldBookStore private constructor(
                     priority = entry.optInt("priority", 0),
                     selective = entry.optBoolean("selective", false),
                     useRegex = entry.optBoolean("useRegex", false),
-                    caseSensitive = entry.optBoolean("caseSensitive", false)
+                    caseSensitive = entry.optBoolean("caseSensitive", false),
+                    title = entry.optString("title").takeIf { it.isNotBlank() }.orEmpty(),
+                    position = entry.optString("position")
+                        .takeIf { it.isNotBlank() }
+                        ?.let(WorldBookPosition::fromWireName),
+                    depth = entry.optInt("depth", 4).coerceIn(0, 9999),
+                    probability = entry.optInt("probability", 100).coerceIn(0, 100),
+                    useProbability = !entry.has("useProbability") || entry.optBoolean("useProbability", true),
+                    sticky = entry.optInt("sticky", 0).coerceIn(0, 9999),
+                    cooldown = entry.optInt("cooldown", 0).coerceIn(0, 9999),
+                    delay = entry.optInt("delay", 0).coerceIn(0, 9999),
+                    matchWholeWords = entry.optBoolean("matchWholeWords", false),
+                    excludeKeys = entry.optJSONArray("excludeKeys")?.let { keys ->
+                        List(keys.length()) { keyIndex -> keys.optString(keyIndex).trim() }
+                            .filter { it.isNotBlank() }
+                    }.orEmpty(),
+                    selectiveLogic = WorldBookSelectiveLogic.fromWireName(entry.optString("selectiveLogic")),
+                    group = entry.optString("group").takeIf { it.isNotBlank() }.orEmpty(),
+                    role = entry.optString("role").takeIf { it.isNotBlank() } ?: "system",
+                    scanDepth = (entry.opt("scanDepth") as? Number)?.toInt()?.coerceIn(0, 9999),
+                    preventRecursion = entry.optBoolean("preventRecursion", false),
+                    excludeRecursion = entry.optBoolean("excludeRecursion", false),
+                    weight = entry.optInt("weight", 100).coerceIn(1, 1_000),
+                    useGroupScoring = entry.optBoolean("useGroupScoring", false)
                 )
             }
         }.orEmpty()

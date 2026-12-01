@@ -175,9 +175,21 @@ internal class AgentMcpCoordinator(
         val draft = mutable.value.addDraft ?: return
         val displayName = normalizedMcpDisplayName(draft.displayName)
         val endpoint = normalizedMcpEndpoint(draft.endpoint)
-        val validation = mcpDraftValidationError(displayName, endpoint, draft.allowLocal)
+        val validation = mcpDraftValidationErrorCode(displayName, endpoint, draft.allowLocal)
         if (validation != null) {
-            mutable.update { it.copy(addDraft = draft.copy(validationMessage = validation)) }
+            mutable.update {
+                it.copy(
+                    addDraft = draft.copy(
+                        validationMessage = mcpDraftValidationError(
+                            displayName,
+                            endpoint,
+                            draft.allowLocal
+                        ),
+                        validationCode = validation.code,
+                        validationLimit = validation.limit
+                    )
+                )
+            }
             return
         }
         begin(AgentMcpOperationKind.ADD)
@@ -191,7 +203,7 @@ internal class AgentMcpCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("MCP_ADMIN_FAILED", "MCP 服务器未能添加，请检查配置后重试。")
+            rejected("MCP_ADD_FAILED", "MCP 服务器未能添加，请检查配置后重试。")
         }
         when (outcome) {
             is AgentMcpAdminOutcome.Added -> {
@@ -201,7 +213,9 @@ internal class AgentMcpCoordinator(
                         busy = null,
                         error = null,
                         addDraft = null,
-                        notice = "已添加 MCP 服务器：${outcome.item.displayName}"
+                        notice = "已添加 MCP 服务器：${outcome.item.displayName}",
+                    noticeCode = "server_added",
+                    noticeArg = outcome.item.displayName
                     )
                 }
             }
@@ -213,7 +227,9 @@ internal class AgentMcpCoordinator(
                         busy = null,
                         error = null,
                         addDraft = null,
-                        notice = "已更新 MCP 服务器：${outcome.item.displayName}"
+                        notice = "已更新 MCP 服务器：${outcome.item.displayName}",
+                    noticeCode = "server_updated",
+                    noticeArg = outcome.item.displayName
                     )
                 }
             }
@@ -243,13 +259,19 @@ internal class AgentMcpCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("MCP_ADMIN_FAILED", "MCP 服务器状态未能更新，请稍后重试。")
+            rejected("MCP_STATUS_UPDATE_FAILED", "MCP 服务器状态未能更新，请稍后重试。")
         }
         when (outcome) {
             is AgentMcpAdminOutcome.Enabled -> {
                 replace(outcome.item)
                 mutable.update {
-                    it.copy(busy = null, error = null, notice = "已启用 ${outcome.item.displayName}")
+                    it.copy(
+                    busy = null,
+                    error = null,
+                    notice = "已启用 ${outcome.item.displayName}",
+                    noticeCode = "server_enabled",
+                    noticeArg = outcome.item.displayName
+                )
                 }
             }
 
@@ -259,7 +281,9 @@ internal class AgentMcpCoordinator(
                     it.copy(
                         busy = null,
                         error = null,
-                        notice = "已停用 ${outcome.item.displayName}；运行中的任务保留其工具快照。"
+                        notice = "已停用 ${outcome.item.displayName}；运行中的任务保留其工具快照。",
+                    noticeCode = "server_disabled",
+                    noticeArg = outcome.item.displayName
                     )
                 }
             }
@@ -279,7 +303,7 @@ internal class AgentMcpCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("MCP_ADMIN_FAILED", "MCP 网络许可未能更新，请稍后重试。")
+            rejected("MCP_NETWORK_GRANT_FAILED", "MCP 网络许可未能更新，请稍后重试。")
         }
         when (outcome) {
             is AgentMcpAdminOutcome.Updated -> {
@@ -293,7 +317,9 @@ internal class AgentMcpCoordinator(
                             "已允许 $name 参与 Agent 联网任务：已记录 server 级出站授权（精确 origin、仅 PRIVATE 数据）；仍需任务联网策略与逐次审批。"
                         } else {
                             "已关闭 $name 的 Agent 网络许可并撤销其出站授权。"
-                        }
+                        },
+                        noticeCode = if (allowed) "network_allowed" else "network_denied",
+                        noticeArg = name
                     )
                 }
             }
@@ -312,7 +338,7 @@ internal class AgentMcpCoordinator(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            rejected("MCP_ADMIN_FAILED", "MCP 服务器未能移除，请稍后重试。")
+            rejected("MCP_REMOVE_FAILED", "MCP 服务器未能移除，请稍后重试。")
         }
         when (outcome) {
             is AgentMcpAdminOutcome.Removed -> mutable.update { current ->
@@ -320,7 +346,9 @@ internal class AgentMcpCoordinator(
                     servers = current.servers.filterNot { it.serverId == outcome.serverId },
                     busy = null,
                     error = null,
-                    notice = "已移除 ${outcome.displayName}；运行中的任务保留其工具快照。"
+                    notice = "已移除 ${outcome.displayName}；运行中的任务保留其工具快照。",
+                    noticeCode = "server_removed",
+                    noticeArg = outcome.displayName
                 )
             }
 

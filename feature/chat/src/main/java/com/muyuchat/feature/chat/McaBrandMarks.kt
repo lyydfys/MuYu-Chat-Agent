@@ -44,7 +44,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -154,6 +154,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
@@ -258,49 +259,61 @@ internal fun McaLogoMark(
     cornerRadius: Dp = 10.dp,
     modifier: Modifier = Modifier
 ) {
-    val markBackground = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF8F9FA)
-    Canvas(modifier = modifier.size(size)) {
-        val side = this.size.minDimension
-        val scale = side / 108f
-        fun s(value: Float) = value * scale
-
-        drawRoundRect(
-            color = markBackground,
-            topLeft = Offset.Zero,
-            size = Size(side, side),
-            cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
-        )
-
-        val bubble = Path().apply {
-            moveTo(s(54f), s(20f))
-            cubicTo(s(35.22f), s(20f), s(20f), s(33.43f), s(20f), s(50f))
-            cubicTo(s(20f), s(59.39f), s(24.87f), s(67.76f), s(32.22f), s(73.19f))
-            lineTo(s(28f), s(88f))
-            lineTo(s(43.55f), s(83.33f))
-            cubicTo(s(46.86f), s(84.45f), s(50.36f), s(85f), s(54f), s(85f))
-            cubicTo(s(72.78f), s(85f), s(88f), s(71.57f), s(88f), s(55f))
-            cubicTo(s(88f), s(38.43f), s(72.78f), s(20f), s(54f), s(20f))
-            close()
-        }
-        drawPath(bubble, Color(0xFF1A73E8))
-
-        val star = Path().apply {
-            moveTo(s(54f), s(34f))
-            lineTo(s(57f), s(47f))
-            lineTo(s(70f), s(50f))
-            lineTo(s(57f), s(53f))
-            lineTo(s(54f), s(66f))
-            lineTo(s(51f), s(53f))
-            lineTo(s(38f), s(50f))
-            lineTo(s(51f), s(47f))
-            close()
-        }
-        drawPath(star, Color.White)
-        drawCircle(Color.White.copy(alpha = 0.82f), radius = s(3.5f), center = Offset(s(36f), s(38f)))
-        drawCircle(Color.White.copy(alpha = 0.82f), radius = s(3.5f), center = Offset(s(72f), s(62f)))
-        drawCircle(Color.White.copy(alpha = 0.50f), radius = s(2.5f), center = Offset(s(42f), s(68f)))
-        drawCircle(Color.White.copy(alpha = 0.50f), radius = s(2f), center = Offset(s(66f), s(36f)))
-    }
+    val markBackground = if (LocalMcaDarkTheme.current) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF8F9FA)
+    Box(
+        modifier = modifier
+            .size(size)
+            .drawWithCache {
+                val side = this.size.minDimension
+                val scale = side / 108f
+                fun s(value: Float) = value * scale
+                val cornerRadiusPx = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx())
+                val backgroundSize = Size(side, side)
+                val bubble = Path().apply {
+                    moveTo(s(54f), s(20f))
+                    cubicTo(s(35.22f), s(20f), s(20f), s(33.43f), s(20f), s(50f))
+                    cubicTo(s(20f), s(59.39f), s(24.87f), s(67.76f), s(32.22f), s(73.19f))
+                    lineTo(s(28f), s(88f))
+                    lineTo(s(43.55f), s(83.33f))
+                    cubicTo(s(46.86f), s(84.45f), s(50.36f), s(85f), s(54f), s(85f))
+                    cubicTo(s(72.78f), s(85f), s(88f), s(71.57f), s(88f), s(55f))
+                    cubicTo(s(88f), s(38.43f), s(72.78f), s(20f), s(54f), s(20f))
+                    close()
+                }
+                val star = Path().apply {
+                    moveTo(s(54f), s(34f))
+                    lineTo(s(57f), s(47f))
+                    lineTo(s(70f), s(50f))
+                    lineTo(s(57f), s(53f))
+                    lineTo(s(54f), s(66f))
+                    lineTo(s(51f), s(53f))
+                    lineTo(s(38f), s(50f))
+                    lineTo(s(51f), s(47f))
+                    close()
+                }
+                val dot1 = Offset(s(36f), s(38f))
+                val dot2 = Offset(s(72f), s(62f))
+                val dot3 = Offset(s(42f), s(68f))
+                val dot4 = Offset(s(66f), s(36f))
+                val r1 = s(3.5f)
+                val r3 = s(2.5f)
+                val r4 = s(2f)
+                onDrawBehind {
+                    drawRoundRect(
+                        color = markBackground,
+                        topLeft = Offset.Zero,
+                        size = backgroundSize,
+                        cornerRadius = cornerRadiusPx
+                    )
+                    drawPath(bubble, Color(0xFF1A73E8))
+                    drawPath(star, Color.White)
+                    drawCircle(Color.White.copy(alpha = 0.82f), radius = r1, center = dot1)
+                    drawCircle(Color.White.copy(alpha = 0.82f), radius = r1, center = dot2)
+                    drawCircle(Color.White.copy(alpha = 0.50f), radius = r3, center = dot3)
+                    drawCircle(Color.White.copy(alpha = 0.50f), radius = r4, center = dot4)
+                }
+            }
+    )
 }
 
 /**
@@ -338,60 +351,66 @@ internal fun AnimatedMcaAssistantMark(
     } else {
         null
     }
+    val density = LocalDensity.current
+    val stroke = remember(density) {
+        Stroke(width = with(density) { 2.4.dp.toPx() }, cap = StrokeCap.Round)
+    }
+    val ringInset = remember(density) { with(density) { 1.5.dp.toPx() } }
+    val ringAccent = mcaChatAccent()
+    val ringGreen = Color(0xFF34A853)
     Box(
         modifier = modifier.size(38.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-            val ringInset = 1.5.dp.toPx()
             val ringSize = Size(this.size.width - ringInset * 2f, this.size.height - ringInset * 2f)
+            val ringTopLeft = Offset(ringInset, ringInset)
             if (isGenerating) {
                 val ringAngle = angle?.value ?: 0f
                 drawArc(
-                    color = Color(0xFF1A73E8).copy(alpha = 0.16f),
+                    color = ringAccent.copy(alpha = 0.16f),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
                     style = stroke,
-                    topLeft = Offset(ringInset, ringInset),
+                    topLeft = ringTopLeft,
                     size = ringSize
                 )
                 drawArc(
-                    color = Color(0xFF1A73E8).copy(alpha = 0.88f),
+                    color = ringAccent.copy(alpha = 0.88f),
                     startAngle = ringAngle,
                     sweepAngle = 132f,
                     useCenter = false,
                     style = stroke,
-                    topLeft = Offset(ringInset, ringInset),
+                    topLeft = ringTopLeft,
                     size = ringSize
                 )
                 drawArc(
-                    color = Color(0xFF34A853).copy(alpha = 0.74f),
+                    color = ringGreen.copy(alpha = 0.74f),
                     startAngle = ringAngle + 180f,
                     sweepAngle = 86f,
                     useCenter = false,
                     style = stroke,
-                    topLeft = Offset(ringInset, ringInset),
+                    topLeft = ringTopLeft,
                     size = ringSize
                 )
             } else {
                 drawArc(
-                    color = Color(0xFF1A73E8).copy(alpha = 0.18f),
+                    color = ringAccent.copy(alpha = 0.22f),
                     startAngle = 215f,
                     sweepAngle = 94f,
                     useCenter = false,
                     style = stroke,
-                    topLeft = Offset(ringInset, ringInset),
+                    topLeft = ringTopLeft,
                     size = ringSize
                 )
                 drawArc(
-                    color = Color(0xFF34A853).copy(alpha = 0.16f),
+                    color = ringGreen.copy(alpha = 0.20f),
                     startAngle = 34f,
                     sweepAngle = 70f,
                     useCenter = false,
                     style = stroke,
-                    topLeft = Offset(ringInset, ringInset),
+                    topLeft = ringTopLeft,
                     size = ringSize
                 )
             }

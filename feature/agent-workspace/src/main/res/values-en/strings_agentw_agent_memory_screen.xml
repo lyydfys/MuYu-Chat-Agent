@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentMemoryScreen.kt copy (English).
+
+  Same names as values/strings_agentw_agent_memory_screen.xml, one entry for one entry.
+
+  Translation notes:
+  - The trailing count keeps a single form ("3 spaces · 12 memories"): the app has no plural
+    resources on purpose, and a bare total next to the section header stays correct for any number.
+  - " · " between the stored labels is a typographic separator, not copy, so it stays in the Kotlin
+    template and has no resource here.
+  - "选择信息" is the header of the details block for the selected space, so it reads
+    "Selection details" rather than a verb phrase.
+  - Space names, item-count labels, egress labels, update times and space descriptions come from
+    the data layer, not from this screen.
+  - The refresh button of the shared shell lives in AgentSettingsScaffold.kt, not here.
+-->
+<resources>
+
+    <!-- Page shell -->
+    <string name="agent_memory_screen_title">Agent memory spaces</string>
+    <string name="agent_memory_screen_back_description">Back to task list</string>
+
+    <!-- Spaces section -->
+    <string name="agent_memory_screen_spaces_trailing">%1$d spaces · %2$d memories</string>
+    <string name="agent_memory_screen_action_manage_entries">Manage entries (search / edit / delete / restore)</string>
+    <string name="agent_memory_screen_loading">Loading memory spaces…</string>
+    <string name="agent_memory_screen_empty_title">No memory spaces yet</string>
+    <string name="agent_memory_screen_empty_body">Memory spaces come from the on-device agent store; this page shows only the spaces and item counts that really exist and never displays or invents memory content.</string>
+
+    <!-- Selection details -->
+    <string name="agent_memory_screen_selection_header">Selection details</string>
+    <string name="agent_memory_screen_selection_empty_title">No memory space selected</string>
+    <string name="agent_memory_screen_selection_empty_body">Tap any space above to see its item count and storage details.</string>
+
+    <!-- Page note -->
+    <string name="agent_memory_screen_note">This page reads only the space list and the item counts, never the memory text. Which spaces a task actually uses is fixed by the choice frozen when the task was created and does not change with the selection here.</string>
+
+    <!-- Space row -->
+    <string name="agent_memory_screen_select_space_a11y">Select memory space %1$s</string>
+    <string name="agent_memory_screen_selected">Selected</string>
+    <string name="agent_memory_screen_meta_updated">Updated %1$s</string>
+
+</resources>

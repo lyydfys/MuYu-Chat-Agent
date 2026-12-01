@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import java.io.File
 import java.util.Locale
 
@@ -15,10 +16,11 @@ import java.util.Locale
  * 纯函数只接收 `isReadable` 探针，JVM 测试不需要 Context。
  */
 
-internal enum class GenerationInputAssetRole(val fieldLabel: String) {
-    INPUT("输入图片"),
-    MASK("蒙版"),
-    CONTROL("控制图片"),
+/** 生图输入引用的角色。标签是 `@StringRes`，控制流只依赖枚举值本身。 */
+internal enum class GenerationInputAssetRole(@StringRes val fieldLabelRes: Int) {
+    INPUT(R.string.generation_image_input_availability_role_input),
+    MASK(R.string.generation_image_input_availability_role_mask),
+    CONTROL(R.string.generation_image_input_availability_role_control),
 }
 
 internal data class GenerationInputReference(
@@ -35,13 +37,35 @@ internal fun missingGenerationImageInputRoles(
     .filterNot { (_, reference) -> isReadable(requireNotNull(reference)) }
     .map { (role, _) -> role }
 
-/** 可操作的中文原因；空列表返回 null。 */
+/**
+ * 缺失输入提示的结构化描述：资源 id + 角色列表。
+ *
+ * 判定与提示都是纯函数，取不到 `stringResource`，所以这里只给出信号；调用方在 UI 边缘用
+ * [localizedText] 渲染，英文界面下显示的就是英文。
+ */
+internal data class GenerationInputMissingMessage(
+    @StringRes val messageRes: Int,
+    val roles: List<GenerationInputAssetRole>,
+)
+
+/** 在 UI 边缘把结构化提示渲染成当前语言的一句话。 */
+internal fun GenerationInputMissingMessage.localizedText(context: Context): String =
+    context.getString(
+        messageRes,
+        roles.joinToString(
+            context.getString(R.string.generation_image_input_availability_separator)
+        ) { role -> context.getString(role.fieldLabelRes) },
+    )
+
+/** 可操作原因的结构化描述；空列表返回 null。 */
 internal fun generationImageInputMissingMessage(
     roles: List<GenerationInputAssetRole>,
-): String? {
+): GenerationInputMissingMessage? {
     if (roles.isEmpty()) return null
-    val labels = roles.joinToString("、") { it.fieldLabel }
-    return "原任务的${labels}已丢失或无法读取；请重新选择图片后重新生成。"
+    return GenerationInputMissingMessage(
+        R.string.generation_image_input_availability_missing,
+        roles,
+    )
 }
 
 /** 引用是否仍可被本进程读取：file/绝对路径看文件，content 看打开流，data URL 只校验结构。 */

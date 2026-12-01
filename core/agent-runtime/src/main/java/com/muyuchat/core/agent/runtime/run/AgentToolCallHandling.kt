@@ -148,7 +148,8 @@ internal suspend fun AgentPromptedLoopCoordinator.handleToolCall(
                     toolLedger = toolLedger,
                     clock = clock,
                     codec = codec,
-                    catalog = catalog
+                    catalog = catalog,
+                    deviceResourceKeys = deviceResourceKeys
                 ).execute(
                     authorization = preparation.authorization,
                     run = preparation.run,
@@ -212,7 +213,8 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
             commandHook = commandHook,
             budgetPolicy = budgetPolicy,
             ids = ids,
-            clock = clock
+            clock = clock,
+            wallClockMillis = wallClockMillis
         )
         val prepared = pipeline.prepare(
             AgentInvocationProposalRequest(

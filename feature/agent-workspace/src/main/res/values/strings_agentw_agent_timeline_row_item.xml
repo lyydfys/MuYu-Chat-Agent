@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> one compact tool-summary timeline row (Simplified Chinese, the default set).
+
+  Covers the whole surface owned by AgentTimelineRowItem.kt: the expand/collapse click labels of
+  the interactive row, the expandable-only expansion state description and the four status glyph
+  descriptions. No sentence here carries a variable, so there is no positional placeholder.
+
+  The English set lives in values-en with exactly the same names and the same order, one entry for
+  one entry, so a hash line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the "×" repeat-count prefix, the " · " secondary-line separator, and every row title, time,
+  source label, tool state, summary and detail string that the runner supplies. Those strings are
+  data, not UI copy.
+-->
+<resources>
+
+    <!-- Click labels announced for the expandable row's toggle action. -->
+    <string name="agent_timeline_row_item_action_expand">展开活动详情</string>
+    <string name="agent_timeline_row_item_action_collapse">收起活动详情</string>
+
+    <!-- Expansion state description; only an expandable row announces it. -->
+    <string name="agent_timeline_row_item_state_expanded">已展开</string>
+    <string name="agent_timeline_row_item_state_collapsed">已折叠</string>
+
+    <!-- Trailing status glyph descriptions; NEUTRAL draws no glyph. -->
+    <string name="agent_timeline_row_item_status_running">正在运行</string>
+    <string name="agent_timeline_row_item_status_completed">已完成</string>
+    <string name="agent_timeline_row_item_status_failed">执行失败</string>
+    <string name="agent_timeline_row_item_status_needs_attention">需要处理</string>
+
+</resources>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshContainerSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖 DSH 只读控制台「免 root 容器（proot）」区块：标题与运行说明、六步安装流水线说明、
+  状态/原因两行、三个按钮，以及固定探针的结果行。
+
+  英文资源集在 values-en/strings_dshwor_dsh_container_section.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案（引擎侧数据，不属于本文件）：DshContainerProbe.reason / detail、
+  DshContainerProbeRun.NotRunnable.detail、install.lines 的每一行都由 container 包的
+  DshContainerHost / DshContainerInstaller / DshContainerInstallUi 生成，本文件不重复构造。
+  「proot」「rootfs」两处行标签是技术标识符，不是可译文案，保留字面量。
+-->
+<resources>
+
+    <!-- 区块标题与运行说明 -->
+    <string name="dsh_container_section_title">免 root 容器（proot）</string>
+    <string name="dsh_container_section_description">proot 在应用自己的 uid 上运行，`-0` 只在容器内伪装 root，不会提权。Ubuntu base rootfs 与 proot 随安装包附带（首次安装解包到应用私有目录），构建时由 scripts/dsh/stage-container.ps1 摆放，不进 Git。</string>
+
+    <!-- 状态行与原因行 -->
+    <string name="dsh_container_section_row_status">状态</string>
+    <string name="dsh_container_section_status_probing">正在检测…</string>
+    <string name="dsh_container_section_row_reason">原因</string>
+
+    <!-- 三个按钮 -->
+    <string name="dsh_container_section_action_refresh">重新检测</string>
+    <string name="dsh_container_section_action_reinstall">重新安装</string>
+    <string name="dsh_container_section_action_install">安装内置 Ubuntu</string>
+    <string name="dsh_container_section_action_run_probe">运行固定探针</string>
+
+    <!-- 六步安装流水线说明 -->
+    <string name="dsh_container_section_pipeline_note">安装流水线六步：校验离线资产 → 准备目录 → 解包 rootfs → 校验结构 → 原子提交 → 自检探针。探针是唯一可执行的容器命令，固定为 /bin/sh -c \'echo ok\'，不接受任何输入。</string>
+
+    <!-- 固定探针的结果行 -->
+    <string name="dsh_container_section_probe_not_run">探针未运行</string>
+    <string name="dsh_container_section_probe_result">探针结果</string>
+    <string name="dsh_container_section_probe_succeeded">容器可运行（echo ok）</string>
+    <string name="dsh_container_section_probe_timeout">超时，已强制结束</string>
+    <string name="dsh_container_section_probe_exit_code">退出码 %1$d</string>
+
+    <!-- 探针状态取值 -->
+    <string name="dsh_container_section_status_supported">可用</string>
+    <string name="dsh_container_section_status_missing_proot">缺少 proot</string>
+    <string name="dsh_container_section_status_missing_rootfs">缺少 rootfs</string>
+    <string name="dsh_container_section_status_not_permitted">proot 不能执行</string>
+
+</resources>

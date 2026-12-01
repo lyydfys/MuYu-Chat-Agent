@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -120,7 +121,7 @@ internal fun WebSearchSourcesRow(
                 McaIcons.Search,
                 contentDescription = null,
                 modifier = Modifier.size(McaIconSize.Xs),
-                tint = McaPrimaryBlue
+                tint = mcaChatAccent()
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -151,7 +152,7 @@ internal fun WebSearchSourcesRow(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
                     shape = RoundedCornerShape(18.dp),
                     border = if (selected) {
-                        BorderStroke(1.dp, McaPrimaryBlue.copy(alpha = 0.46f))
+                        BorderStroke(1.dp, mcaChatAccent().copy(alpha = 0.46f))
                     } else {
                         BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     }
@@ -248,6 +249,19 @@ private fun WebSearchTraceCard(
     onOpenBrowser: (String) -> Unit
 ) {
     val haptics = rememberMcaHaptics()
+    // i18n：文案在 composable 顶层解析。下方 ifBlank 的兜底、contentDescription 的 if 分支和
+    // WebSearchTraceSection 的 title 实参都不是独立的 composable 入口，不能就地调用
+    // stringResource；先在这里取出，再按下文引用。
+    val stageRunningFallback = stringResource(R.string.chat_web_search_message_views_stage_running)
+    val traceTitle = stringResource(R.string.chat_web_search_message_views_trace_title)
+    val expandTraceLabel = stringResource(R.string.chat_web_search_message_views_expand_trace)
+    val collapseTraceLabel = stringResource(R.string.chat_web_search_message_views_collapse_trace)
+    val openInBrowserLabel = stringResource(R.string.chat_web_search_message_views_open_in_browser)
+    val sectionTargetsLabel = stringResource(R.string.chat_web_search_message_views_section_targets)
+    val sectionTriggersLabel = stringResource(R.string.chat_web_search_message_views_section_triggers)
+    val sectionEvidenceLabel = stringResource(R.string.chat_web_search_message_views_section_evidence)
+    val sectionUncertaintyLabel = stringResource(R.string.chat_web_search_message_views_section_uncertainty)
+    val sectionChecksLabel = stringResource(R.string.chat_web_search_message_views_section_checks)
     // Progress updates belong to the same disclosure. Only changing its message resets it.
     var expanded by rememberSaveable(messageIdentity) { mutableStateOf(false) }
     val statusColor = trace.webSearchTraceColor()
@@ -315,7 +329,11 @@ private fun WebSearchTraceCard(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        if (trace.running) trace.stageLabel.ifBlank { "正在检索" } else "检索过程",
+                        if (trace.running) {
+                            trace.stageLabel.ifBlank { stageRunningFallback }
+                        } else {
+                            traceTitle
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold
@@ -330,7 +348,7 @@ private fun WebSearchTraceCard(
                 }
                 Icon(
                     imageVector = McaIcons.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起检索过程" else "展开检索过程",
+                    contentDescription = if (expanded) collapseTraceLabel else expandTraceLabel,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
                 )
@@ -373,33 +391,33 @@ private fun WebSearchTraceCard(
                                     modifier = Modifier.size(McaIconSize.Xs)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("在内置浏览器中查看搜索")
+                                Text(openInBrowserLabel)
                             }
                         }
                     }
                     WebSearchTraceSection(
-                        title = "检索目标",
+                        title = sectionTargetsLabel,
                         values = (trace.searchedQueries + trace.directUrls)
                             .distinct()
                             .take(6)
                     )
                     WebSearchTraceSection(
-                        title = "触发依据",
+                        title = sectionTriggersLabel,
                         values = trace.triggerReasons.take(4)
                     )
                     WebSearchTraceSection(
-                        title = "证据分组",
+                        title = sectionEvidenceLabel,
                         values = trace.evidenceGroups.take(5)
                     )
                     WebSearchTraceSection(
-                        title = "不确定性",
+                        title = sectionUncertaintyLabel,
                         values = (trace.conflictWarnings + trace.warnings)
                             .distinct()
                             .take(5),
                         error = true
                     )
                     WebSearchTraceSection(
-                        title = "闭环检查",
+                        title = sectionChecksLabel,
                         values = trace.closedLoopChecks.take(6)
                     )
                 }

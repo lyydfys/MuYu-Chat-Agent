@@ -85,9 +85,9 @@ fun DshWebKernelSection(modifier: Modifier = Modifier) {
                     kernel.label
                 }
                 McaButton(
-                    // Text style when selected, not Primary: a disabled primary button inside a card rendered as a very
-                    // wide grey bar, which read as a broken control rather than as an already-chosen option.
-                    style = if (selected == kernel) McaButtonStyle.Text else McaButtonStyle.Outlined,
+                    // Tonal style when selected, not Primary: a disabled primary button inside a card rendered as a
+                    // heavy grey bar, whereas Tonal keeps a quiet capsule pill + hairline matching the sibling option.
+                    style = if (selected == kernel) McaButtonStyle.Tonal else McaButtonStyle.Outlined,
                     enabled = selected != kernel,
                     onClick = {
                         store.write(kernel)

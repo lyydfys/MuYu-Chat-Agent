@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -72,7 +73,12 @@ import kotlinx.coroutines.withContext
 @Stable
 internal class ImagePromptTagAutocompleteUiSession(
     private val store: ImagePromptTagAutocompleteStore,
-    private val enabledPreference: ImagePromptTagEnabledPreference
+    private val enabledPreference: ImagePromptTagEnabledPreference,
+    // 本类不是 composable 作用域，不能调用 stringResource。文案仍以
+    // strings_chat_image_prompt_tag_autocomplete_session.xml 为唯一来源：
+    // Provider 在 composable 顶层注入 applicationContext.getString 作为解析器，
+    // 避免把中文硬编码回代码。
+    private val noticeText: (Int) -> String,
 ) {
     var status by mutableStateOf(emptyImagePromptTagStoreStatus())
         private set
@@ -118,7 +124,7 @@ internal class ImagePromptTagAutocompleteUiSession(
                 throw cancelled
             } catch (_: Exception) {
                 notice = ImagePromptTagUiNotice.Error(
-                    "标签联想设置已恢复为启用状态，可在词典管理中重新选择。"
+                    noticeText(R.string.image_prompt_tag_autocomplete_session_settings_restored)
                 )
                 true
             }
@@ -126,7 +132,9 @@ internal class ImagePromptTagAutocompleteUiSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            notice = ImagePromptTagUiNotice.Error("标签词典读取失败，请重试。")
+            notice = ImagePromptTagUiNotice.Error(
+                noticeText(R.string.image_prompt_tag_autocomplete_session_dictionary_read_failed)
+            )
         } finally {
             initialized = true
             busy = false
@@ -141,12 +149,18 @@ internal class ImagePromptTagAutocompleteUiSession(
             enabledPreference.write(value)
             enabled = value
             notice = ImagePromptTagUiNotice.Success(
-                if (value) "标签联想已启用。" else "标签联想已停用。"
+                if (value) {
+                    noticeText(R.string.image_prompt_tag_autocomplete_session_enabled_success)
+                } else {
+                    noticeText(R.string.image_prompt_tag_autocomplete_session_disabled_success)
+                }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            notice = ImagePromptTagUiNotice.Error("无法保存标签联想设置，请重试。")
+            notice = ImagePromptTagUiNotice.Error(
+                noticeText(R.string.image_prompt_tag_autocomplete_session_enable_save_failed)
+            )
         } finally {
             busy = false
         }
@@ -163,9 +177,13 @@ internal class ImagePromptTagAutocompleteUiSession(
                         applyLoadResult(loaded)
                         notice = ImagePromptTagUiNotice.Success(
                             if (kind == ImagePromptTagDictionaryKind.TAGS) {
-                                "主标签词典导入完成。"
+                                noticeText(
+                                    R.string.image_prompt_tag_autocomplete_session_tags_imported
+                                )
                             } else {
-                                "翻译词典导入完成。"
+                                noticeText(
+                                    R.string.image_prompt_tag_autocomplete_session_translations_imported
+                                )
                             }
                         )
                     }
@@ -180,7 +198,9 @@ internal class ImagePromptTagAutocompleteUiSession(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                notice = ImagePromptTagUiNotice.Error("词典导入失败，请重试。")
+                notice = ImagePromptTagUiNotice.Error(
+                    noticeText(R.string.image_prompt_tag_autocomplete_session_import_failed)
+                )
             } finally {
                 busy = false
             }
@@ -195,9 +215,13 @@ internal class ImagePromptTagAutocompleteUiSession(
                     applyLoadResult(result.loadResult ?: store.load())
                     notice = ImagePromptTagUiNotice.Success(
                         if (kind == ImagePromptTagDictionaryKind.TAGS) {
-                            "主标签词典已清除。"
+                            noticeText(
+                                R.string.image_prompt_tag_autocomplete_session_tags_cleared
+                            )
                         } else {
-                            "翻译词典已清除。"
+                            noticeText(
+                                R.string.image_prompt_tag_autocomplete_session_translations_cleared
+                            )
                         }
                     )
                 }
@@ -212,7 +236,9 @@ internal class ImagePromptTagAutocompleteUiSession(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            notice = ImagePromptTagUiNotice.Error("无法清除词典，请重试。")
+            notice = ImagePromptTagUiNotice.Error(
+                noticeText(R.string.image_prompt_tag_autocomplete_session_clear_failed)
+            )
         } finally {
             busy = false
         }
@@ -287,10 +313,30 @@ internal fun ImagePromptTagAutocompleteProvider(
     val store = remember(context) { ImagePromptTagAutocompleteStore(context) }
     val preference = remember(context) { ImagePromptTagEnabledPreference(context) }
     val session = remember(store, preference) {
-        ImagePromptTagAutocompleteUiSession(store, preference)
+        ImagePromptTagAutocompleteUiSession(
+            store = store,
+            enabledPreference = preference,
+            noticeText = { resId -> context.getString(resId) }
+        )
     }
     val scope = rememberCoroutineScope()
     var pendingClear by remember { mutableStateOf<ImagePromptTagDictionaryKind?>(null) }
+
+    // 清除确认对话框的文案都在 composable lambda 里使用，先在这一层用
+    // stringResource 解析，避免在 lambda 内直接取资源。
+    val clearDialogTitle = stringResource(
+        R.string.image_prompt_tag_autocomplete_session_clear_dialog_title
+    )
+    val clearTagsBody = stringResource(
+        R.string.image_prompt_tag_autocomplete_session_clear_tags_body
+    )
+    val clearTranslationsBody = stringResource(
+        R.string.image_prompt_tag_autocomplete_session_clear_translations_body
+    )
+    val clearConfirm = stringResource(
+        R.string.image_prompt_tag_autocomplete_session_clear_confirm
+    )
+    val cancelDialog = stringResource(R.string.image_prompt_tag_autocomplete_session_cancel)
 
     val tagPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -332,13 +378,13 @@ internal fun ImagePromptTagAutocompleteProvider(
         pendingClear?.let { kind ->
             McaDialog(
                 onDismissRequest = { pendingClear = null },
-                title = { Text("清除标签词典？") },
+                title = { Text(clearDialogTitle) },
                 text = {
                     Text(
                         if (kind == ImagePromptTagDictionaryKind.TAGS) {
-                            "清除主词典后，正向和负向提示词都将停止显示标签建议。"
+                            clearTagsBody
                         } else {
-                            "仅清除翻译词典；英文标签建议仍可继续使用。"
+                            clearTranslationsBody
                         }
                     )
                 },
@@ -350,14 +396,14 @@ internal fun ImagePromptTagAutocompleteProvider(
                         },
                         modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP)
                     ) {
-                        Text("清除", color = MaterialTheme.colorScheme.error)
+                        Text(clearConfirm, color = MaterialTheme.colorScheme.error)
                     }
                 },
                 dismissButton = {
                     McaButton(style = McaButtonStyle.Text,
                         onClick = { pendingClear = null },
                         modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP)
-                    ) { Text("取消") }
+                    ) { Text(cancelDialog) }
                 }
             )
         }

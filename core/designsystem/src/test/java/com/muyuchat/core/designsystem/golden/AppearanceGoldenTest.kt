@@ -82,4 +82,30 @@ public class AppearanceGoldenTest {
             )
         }
     }
+
+    @Test
+    public fun `外观分区在浅色柔光玻璃主题下的外观`() {
+        golden(name = "appearance-section-soft-glass-light", dark = false, softGlass = true) {
+            McaAppearanceSection(
+                selected = McaAppearanceThemeChoice.SOFT_GLASS,
+                onSelect = {},
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(surfaceInset)
+            )
+        }
+    }
+
+    @Test
+    public fun `外观分区在深色柔光玻璃主题下的外观`() {
+        golden(name = "appearance-section-soft-glass-dark", dark = true, softGlass = true) {
+            McaAppearanceSection(
+                selected = McaAppearanceThemeChoice.SOFT_GLASS,
+                onSelect = {},
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(surfaceInset)
+            )
+        }
+    }
 }

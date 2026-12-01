@@ -55,8 +55,15 @@ class ChatComposerMenuPopupContractTest {
     fun `menu scrim keeps its accessibility name and dismiss label`() {
         // Both lines belong to the R12 a11y fix; the audit (`unnamed clickables`) depends on them.
         val sheet = source("ChatComposerActionMenuViews.kt")
-        assertTrue(sheet.contains(".semantics { contentDescription = \"关闭菜单\" }"))
-        assertTrue(sheet.contains(".clickable(onClickLabel = \"关闭\") { menu.dismiss() }"))
+        // 文案已资源化：断言钉住「引用了哪条资源」，再由 resourceText 验证那条资源非空。
+        assertTrue(
+            sheet.contains(".semantics { contentDescription = menuCloseLabel }")
+        )
+        assertTrue(
+            sheet.contains(".clickable(onClickLabel = menuCloseAction) { menu.dismiss() }")
+        )
+        assertTrue(resourceText("chat_composer_action_menu_views_menu_close_label").isNotBlank())
+        assertTrue(resourceText("chat_composer_action_menu_views_menu_close_action").isNotBlank())
     }
 
     @Test
@@ -199,4 +206,16 @@ class ChatComposerMenuPopupContractTest {
          */
         const val TWO_X_CONTENT_DP = 800
     }
+
+    private fun resourceText(name: String): String {
+        val xml = sequenceOf(
+            java.io.File("src/main/res/values/strings_chat_chat_composer_action_menu_views.xml"),
+            java.io.File("feature/chat/src/main/res/values/strings_chat_chat_composer_action_menu_views.xml")
+        ).firstOrNull(java.io.File::isFile)?.readText(Charsets.UTF_8)
+            ?: error("cannot locate strings_chat_chat_composer_action_menu_views.xml")
+        val pattern = "<string name=" + '"' + name + '"' + ">([^<]*)</string>"
+        val match = Regex(pattern).find(xml) ?: error("缺少资源 $name")
+        return match.groupValues[1]
+    }
+
 }

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  生图输入与生成参数面板的文案（简体中文，默认资源集）。
+
+  覆盖三个面板：生成方式选择（ImageInputTaskModePanel）、生成参数
+  （ImageInputGenerationParametersPanel）与 UltraFix 高级面板
+  （ImageInputUltraFixPanel）。英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d），例如「图固定：%1$d」。
+
+  纯动态数据与中英无关的技术标识不属文案，未抽取：宽高支持区间
+  （最小值、最大值与对齐倍率拼接）、步数区间「1-20」「0-0.5」、
+  「128-2048 / 8」、去噪区间与 strength 拼接行，以及 CFG、Seed、
+  UltraFix、CLIP skip、LoRA 与 VAE 术语本身、采样器名和模型 id。
+
+  三个面板都是可组合函数，正文里的 Text / label / placeholder /
+  supportingText 都在 composable 作用域内，可直接取 stringResource；
+  同一文案在多分支复用的（原图、重绘强度等）在面板顶层先取成局部值。
+-->
+<resources>
+
+    <!-- 生成方式标题与 LoRA 恢复提示 -->
+    <string name="image_input_generation_panels_task_mode_title">生成方式</string>
+    <string name="image_input_generation_panels_continue_with_current_selection">按当前选择继续</string>
+    <string name="image_input_generation_panels_continue_without_lora">继续不带 LoRA</string>
+
+    <!-- 云端连接器只声明基础文生图时的提示 -->
+    <string name="image_input_generation_panels_cloud_connector_limitation_notice">当前云端连接器只声明了基础文生图；请选择本地引擎后再运行这些输入或高级控制。</string>
+
+    <!-- 图生图 / 编辑 / 局部重绘 / 控制的角色行标题 -->
+    <string name="image_input_generation_panels_input_image_role_label">原图</string>
+    <string name="image_input_generation_panels_mask_role_label">蒙版</string>
+    <string name="image_input_generation_panels_control_image_role_label">控制图</string>
+    <string name="image_input_generation_panels_redraw_strength_label">重绘强度 [0-1]</string>
+    <string name="image_input_generation_panels_control_strength_label">控制强度 [0-2]</string>
+    <string name="image_input_generation_panels_draw_mask_action">绘制蒙版</string>
+
+    <!-- Qwen-Image-2.1 预设尺寸说明 -->
+    <string name="image_input_generation_panels_qwen_image_21_preset_sizes_hint">Qwen-Image-2.1 当前 runtime 的 21 个预设尺寸组合：Standard（7 种比例）512×512、576×448、448×576、640×416、416×640、672×384、384×672；Fast 384×384、448×320、320×448、480×320、320×480、512×288、288×512；Tiny 320×320、384×288、288×384、384×256、256×384、416×256、256×416。任意 32 对齐尺寸不代表可运行。</string>
+
+    <!-- 宽高输入 -->
+    <string name="image_input_generation_panels_width_label">宽度</string>
+    <string name="image_input_generation_panels_height_label">高度</string>
+    <string name="image_input_generation_panels_runtime_size_combination_hint">请选择当前 runtime 提供的宽高组合</string>
+    <string name="image_input_generation_panels_model_fixed_size_hint">模型固定尺寸</string>
+
+    <!-- 步数、CFG、Seed 与采样器 -->
+    <string name="image_input_generation_panels_steps_label">步数</string>
+    <string name="image_input_generation_panels_seed_random_placeholder">随机</string>
+    <string name="image_input_generation_panels_sampler_label">采样器</string>
+
+    <!-- Viggle LoRA 调度提示，按当前步数与 CFG 显示其中一条 -->
+    <string name="image_input_generation_panels_viggle_lora_not_enabled_hint">未启用 Viggle LoRA：使用基座原生步数与调度。</string>
+    <string name="image_input_generation_panels_viggle_lora_needs_single_selection_hint">Viggle LoRA 已启用；仅单独选用且倍率为 1 时使用其蒸馏调度，当前使用原生调度。</string>
+    <string name="image_input_generation_panels_viggle_lora_requires_cfg_one_hint">Viggle LoRA 已启用；蒸馏调度要求 CFG 1，当前使用原生调度。</string>
+    <string name="image_input_generation_panels_viggle_lora_four_step_hint">Viggle v0.2.1 四步调度已选；四步可能减少细节与多样性，建议先用六步比较。</string>
+    <string name="image_input_generation_panels_viggle_lora_distilled_schedule_hint">Viggle v0.2.1 蒸馏调度已选；六步为官方推荐，可自行调整为四至八步。</string>
+    <string name="image_input_generation_panels_viggle_lora_native_scheduler_hint">Viggle LoRA 已启用；当前步数使用基座原生调度。四至八步才启用蒸馏调度。</string>
+
+    <!-- CLIP skip 与 VAE 分块 -->
+    <string name="image_input_generation_panels_model_default_placeholder">模型默认</string>
+    <string name="image_input_generation_panels_vae_tiling_label">VAE 分块</string>
+
+    <!-- UltraFix 不可用原因 -->
+    <string name="image_input_generation_panels_ultra_fix_need_source_image_hint">选择源图后可启用 UltraFix</string>
+    <string name="image_input_generation_panels_ultra_fix_waiting_for_size_hint">源图尺寸检查完成后可启用 UltraFix</string>
+    <string name="image_input_generation_panels_ultra_fix_source_out_of_range_hint">源图超出当前模型的 UltraFix 目标范围，请先裁剪图片</string>
+
+    <!-- UltraFix 参数：%1$d 是模型固定的分块边长 -->
+    <string name="image_input_generation_panels_total_refinement_steps_label">总精修步数</string>
+    <string name="image_input_generation_panels_actual_denoising_steps_label">实际去噪步数</string>
+    <string name="image_input_generation_panels_tile_size_label">分块尺寸</string>
+    <string name="image_input_generation_panels_tile_size_fixed_by_model">图固定：%1$d</string>
+    <string name="image_input_generation_panels_overlap_ratio_label">重叠比例</string>
+    <string name="image_input_generation_panels_restore_defaults_action">恢复默认</string>
+
+</resources>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshOverlayPanel.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖「App 外显示」设置面板：总开关、后台保活、回复气泡、流式上屏、顶部流式悬浮条
+  （底色 / 行数 / 不透明度 / 避开状态栏）、拖动、命令确认，以及悬浮窗权限缺失的提示卡。
+
+  英文资源集在 values-en/strings_dshwor_dsh_overlay_panel.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - StepRow 的「－」「＋」两个加减字形是排版符号而非词语，留在源码里。
+  - 不透明度行显示的「80%」是数字加百分号，没有词语可译，也留在源码里。
+  - DshOverlayUiPort 各方法返回的拒绝原因由 app 侧生成，不归本文件管。
+  - openOverlaySettings() 是 internal 非 composable 函数，取不到 stringResource；
+    它的失败提示已改为由调用点传入 dsh_overlay_panel_open_settings_failed。
+-->
+<resources>
+
+    <!-- 面板标题与关闭按钮 -->
+    <string name="dsh_overlay_panel_title">App 外显示</string>
+    <string name="dsh_overlay_panel_done">完成</string>
+
+    <!-- 总开关 -->
+    <string name="dsh_overlay_panel_toggle_enable_title">在其他应用上层显示 DSH</string>
+    <string name="dsh_overlay_panel_toggle_enable_description">开启后 DSH 在后台持续运行，回到 DSH 不会重启。</string>
+
+    <!-- 后台保活状态行 -->
+    <string name="dsh_overlay_panel_background_running">后台保持运行中</string>
+    <string name="dsh_overlay_panel_stop_background">停止后台运行</string>
+
+    <!-- 回复气泡开关与行数 -->
+    <string name="dsh_overlay_panel_reply_bubble_title">回复时弹出气泡</string>
+    <string name="dsh_overlay_panel_reply_bubble_description">DSH 一轮回答结束后，在悬浮球旁显示开头几句；关闭后只用动效表示正在生成。</string>
+    <string name="dsh_overlay_panel_bubble_lines_title">回复气泡行数</string>
+    <!-- 行数为 0 时该行显示「关闭」而不是「0 行」 -->
+    <string name="dsh_overlay_panel_bubble_lines_off">关闭</string>
+    <!-- %1$d 为行数；气泡行数与顶部悬浮条行数共用此条 -->
+    <string name="dsh_overlay_panel_lines_count">%1$d 行</string>
+
+    <!-- 流式上屏 -->
+    <string name="dsh_overlay_panel_streaming_title">流式上屏</string>
+    <string name="dsh_overlay_panel_streaming_description">DSH 生成时把正在写的内容实时显示在悬浮球旁（最多三行）；关闭后只在回答结束时弹一次气泡。</string>
+
+    <!-- 顶部流式悬浮条 -->
+    <string name="dsh_overlay_panel_strip_title">顶部流式悬浮条</string>
+    <string name="dsh_overlay_panel_strip_description">在屏幕顶部贴边显示一条歌词式横条（默认关闭）：生成中显示正在写的内容尾部，工具调用显示「▸ 运行命令…」，结束后 6.5 秒淡出；点击返回 DSH，长按打开同一设置面板。</string>
+    <string name="dsh_overlay_panel_strip_lines_title">条内行数</string>
+    <string name="dsh_overlay_panel_strip_opacity_title">不透明度</string>
+    <string name="dsh_overlay_panel_strip_safe_area_title">避开状态栏</string>
+    <string name="dsh_overlay_panel_strip_safe_area_description">开启后横条贴在状态栏下方；关闭则贴屏幕最顶部，适合全屏/刘海屏。</string>
+
+    <!-- 悬浮条底色三选一 -->
+    <string name="dsh_overlay_panel_strip_surface_label">底色</string>
+    <string name="dsh_overlay_panel_strip_surface_light">浅色</string>
+    <string name="dsh_overlay_panel_strip_surface_dark">深色</string>
+    <string name="dsh_overlay_panel_strip_surface_translucent">半透明</string>
+
+    <!-- 拖动与命令确认 -->
+    <string name="dsh_overlay_panel_draggable_title">允许拖动</string>
+    <string name="dsh_overlay_panel_draggable_description">关闭后悬浮球固定在当前位置，避免误触移动。</string>
+    <string name="dsh_overlay_panel_command_approval_title">命令需要确认</string>
+    <string name="dsh_overlay_panel_command_approval_description">危险命令会先在悬浮球上弹出确认卡，点「允许一次」才执行（30 秒不选即拒绝）。关闭后这些命令直接拒绝，不会放行。</string>
+
+    <!-- 面板底部说明 -->
+    <string name="dsh_overlay_panel_gateway_hint">提示：官方 DeepSeek 账号直连的对话不经过 MCA 网关，因此不会弹出回复气泡；本机模型与云模型网关的对话会弹出。</string>
+
+    <!-- 悬浮窗权限缺失提示卡 -->
+    <string name="dsh_overlay_panel_permission_missing_title">缺少「显示在其他应用上层」权限</string>
+    <string name="dsh_overlay_panel_permission_missing_description">没有这个权限，系统会拒绝悬浮窗。请在设置里为 MCA 打开该项后返回。</string>
+    <string name="dsh_overlay_panel_grant_permission">去授权</string>
+
+    <!-- openOverlaySettings() 两次 startActivity 都失败时的提示，由调用点传入 -->
+    <string name="dsh_overlay_panel_open_settings_failed">无法打开系统悬浮窗权限设置，请手动前往系统设置授权</string>
+
+</resources>

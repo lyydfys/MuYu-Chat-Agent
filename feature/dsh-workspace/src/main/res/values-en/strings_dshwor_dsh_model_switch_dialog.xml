@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Model switch dialog copy (English).
+
+  Same names as values/strings_dshwor_dsh_model_switch_dialog.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - This dialog is the model panel opened from the DSH floating ball, so the title reads
+    "Choose an MCA model" rather than a literal gloss of the Chinese.
+  - dsh_model_switch_dialog_selected tags a row the user picked that is not the active model
+    yet; it is deliberately not "Active".
+  - dsh_model_switch_dialog_loading keeps the single trailing ellipsis character, matching the
+    Chinese copy while a load is in flight.
+  - Model names and details (choice.label / choice.detail) and the loading-stage text
+    (state.status) come from the host projection and are not translated here.
+  - No sentence in this file carries a variable, so there are no placeholders.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="dsh_model_switch_dialog_title">Choose an MCA model</string>
+
+    <!-- Lead paragraph: MCA loads the pick, no DSH restart needed -->
+    <string name="dsh_model_switch_dialog_description">After you pick one, MCA loads that model; once loading finishes, use it directly in the DSH model picker, with no need to restart DSH.</string>
+
+    <!-- Empty state when no local model has been downloaded -->
+    <string name="dsh_model_switch_dialog_empty">MCA has no downloaded local models yet.</string>
+
+    <!-- Status tag on the right of each row -->
+    <string name="dsh_model_switch_dialog_loaded">Loaded</string>
+    <string name="dsh_model_switch_dialog_loading">Loading…</string>
+    <string name="dsh_model_switch_dialog_selected">Selected</string>
+
+    <!-- Shown once the pending model has become the active model -->
+    <string name="dsh_model_switch_dialog_ready">The model is loaded. You can use it directly in the DSH model picker.</string>
+
+    <!-- Confirm button -->
+    <string name="dsh_model_switch_dialog_close">Close</string>
+
+</resources>

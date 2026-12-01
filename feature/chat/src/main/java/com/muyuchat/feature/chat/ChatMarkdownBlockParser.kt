@@ -63,6 +63,11 @@ internal sealed class MarkdownBlock(val blockKindKey: Int) {
 
 // P9/S5: private→internal（纯解析器/类型/只读常量；跨文件被 ChatChromeScreens 复合区引用）
 internal fun parseMarkdownBlocks(content: String, fullContent: String = content): List<MarkdownBlock> {
+    return parseMarkdownBlocksRaw(content, fullContent)
+        .ifEmpty { listOf(MarkdownBlock.Paragraph(content.trimEnd('\n', '\r'))) }
+}
+
+private fun parseMarkdownBlocksRaw(content: String, fullContent: String = content): List<MarkdownBlock> {
     val parsedContent = parseChatMarkdownSource(content)
     val completeCode = if (content == fullContent) {
         parsedContent.filterIsInstance<ChatMarkdownSource.Code>()
@@ -91,7 +96,7 @@ private fun parsePlainMarkdownBlocks(content: String): List<MarkdownBlock> {
     val tableLines = mutableListOf<String>()
 
     fun flushParagraph() {
-        val value = paragraph.joinToString("")
+        val value = paragraph.joinToString("").trimEnd('\n', '\r')
         if (value.isNotEmpty()) {
             blocks += MarkdownBlock.Paragraph(value)
         }
@@ -147,7 +152,6 @@ private fun parsePlainMarkdownBlocks(content: String): List<MarkdownBlock> {
             if (plainCodeLines.isNotEmpty()) {
                 plainCodeLines += rawLine
             } else {
-                paragraph += rawLine
                 flushParagraph()
                 flushList()
             }
@@ -200,11 +204,53 @@ private fun parsePlainMarkdownBlocks(content: String): List<MarkdownBlock> {
     flushPlainCode()
     flushParagraph()
     flushList()
-    return blocks.ifEmpty { listOf(MarkdownBlock.Paragraph(content)) }
+    return blocks
 }
 
 
+internal class IncrementalStreamingMarkdownCache {
+    private var settledPrefix: String = ""
+    private var settledBlocks: List<MarkdownBlock> = emptyList()
+
+    fun resolve(
+        content: String,
+        precomputedSplit: Pair<String, String>? = null
+    ): List<MarkdownBlock> {
+        val (prefix, tail) = precomputedSplit ?: splitStableMarkdownPrefix(content)
+        val prefixBlocks = when {
+            prefix.isEmpty() -> {
+                settledPrefix = ""
+                settledBlocks = emptyList()
+                emptyList()
+            }
+            prefix == settledPrefix -> settledBlocks
+            settledPrefix.isNotEmpty() && prefix.startsWith(settledPrefix) -> {
+                val delta = prefix.substring(settledPrefix.length)
+                val updated = settledBlocks + parseMarkdownBlocksRaw(delta, delta)
+                settledPrefix = prefix
+                settledBlocks = updated
+                updated
+            }
+            else -> {
+                val parsed = parseMarkdownBlocksRaw(prefix, prefix)
+                settledPrefix = prefix
+                settledBlocks = parsed
+                parsed
+            }
+        }
+        val combined = if (tail.isEmpty()) {
+            prefixBlocks
+        } else {
+            val tailBlocks = parseMarkdownBlocksRaw(tail, tail)
+            if (prefixBlocks.isEmpty()) tailBlocks else prefixBlocks + tailBlocks
+        }
+        return combined.ifEmpty { listOf(MarkdownBlock.Paragraph(content.trimEnd('\n', '\r'))) }
+    }
+}
+
 private val NUMBERED_LIST_ITEM_PATTERN = Regex("""\d{1,4}[.)、](?=\s|[^\d\s])\s*.+""")
+
+internal fun String.isMarkdownBulletLine(): Boolean = isBulletLine()
 
 private fun String.isBulletLine(): Boolean {
     val trimmed = trimStart()
@@ -225,6 +271,8 @@ private fun stripListMarker(value: String): String {
         .removePrefix("- ")
         .removePrefix("* ")
 }
+
+internal fun String.isMarkdownHorizontalRule(): Boolean = isHorizontalRule()
 
 private fun String.isHorizontalRule(): Boolean {
     val trimmed = trim()
@@ -328,6 +376,8 @@ private fun String.isEscapedAt(position: Int): Boolean {
     return backslashes % 2 == 1
 }
 
+internal fun String.isMarkdownTableLine(): Boolean = isTableLine()
+
 private fun String.isTableLine(): Boolean {
     val trimmed = trim()
     if (!trimmed.contains('|')) return false
@@ -359,6 +409,9 @@ private fun padTableRows(rows: List<List<String>>): List<List<String>> {
         if (row.size == columnCount) row else row + List(columnCount - row.size) { "" }
     }
 }
+
+internal fun String.isMarkdownLikelyCodeLine(continuingCodeBlock: Boolean): Boolean =
+    isLikelyCodeLine(continuingCodeBlock)
 
 private fun String.isLikelyCodeLine(continuingCodeBlock: Boolean): Boolean {
     val trimmed = trim()

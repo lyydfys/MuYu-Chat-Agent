@@ -103,7 +103,9 @@ internal suspend fun AgentPromptedLoopCoordinator.executeToolBatch(
         toolLedger = toolLedger,
         clock = clock,
         codec = codec,
-        catalog = catalog
+        catalog = catalog,
+        deviceResourceKeys = deviceResourceKeys,
+        wallClockMillis = wallClockMillis
     )
     var spent = spentStart
     var currentRun = run

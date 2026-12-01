@@ -3,12 +3,13 @@ import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaIcons
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,9 +55,34 @@ import com.muyuchat.core.designsystem.McaIconSize
 
 // P9/S21：从 ImageWorkspaceScreens.kt 等值移出的引擎/模板簇。
 // 原样逐字迁移，未做行为改动；4 个跨区入口按协议提升 internal。
-private enum class ImageEngineSource(val title: String, val subtitle: String) {
-    LOCAL("本地生图", "设备端图像引擎"),
-    CLOUD("云端生图", "API 图像引擎")
+private enum class ImageEngineSource(
+    @StringRes private val titleRes: Int,
+    @StringRes private val summaryRes: Int
+) {
+    LOCAL(
+        R.string.image_engine_template_screens_source_local,
+        R.string.image_engine_template_screens_source_local_summary
+    ),
+    CLOUD(
+        R.string.image_engine_template_screens_source_cloud,
+        R.string.image_engine_template_screens_source_cloud_summary
+    );
+
+    /**
+     * 来源名称在 composition 里解析。枚举项在 composition 之外构造，不能直接调用
+     * stringResource，所以结构里只存资源 id；调用点写法（source.title）保持不变。
+     * 文案见 values 与 values-en 的 strings_chat_image_engine_template_screens.xml。
+     */
+    val title: String
+        @Composable
+        @ReadOnlyComposable
+        get() = stringResource(titleRes)
+
+    /** 来源副标题，解析方式同 [title]；当前 UI 未直接展示，保留以维持原有数据结构。 */
+    val summary: String
+        @Composable
+        @ReadOnlyComposable
+        get() = stringResource(summaryRes)
 }
 
 @Composable
@@ -68,7 +96,7 @@ internal fun ImageEngineSwitcher(
     loading: Boolean = false,
     onSelectModel: (String) -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val chipColor = if (darkTheme) MaterialTheme.colorScheme.surface else Color(0xFFF4F6F9)
     val modelChipColor = if (darkTheme) MaterialTheme.colorScheme.surface else Color.White
     val chipBorder = if (darkTheme) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f) else Color(0xFFE0E3E7)
@@ -77,6 +105,7 @@ internal fun ImageEngineSwitcher(
     var sourceMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var modelMenuSource by rememberSaveable { mutableStateOf<ImageEngineSource?>(null) }
     val selectedSource = if (selectedModelIsCloud) ImageEngineSource.CLOUD else ImageEngineSource.LOCAL
+    val modelPlaceholder = stringResource(R.string.image_engine_template_screens_model_placeholder)
     val localModels = models.filterNot { it.cloud }
     val cloudModels = models.filter { it.cloud }
     LaunchedEffect(enabled) {
@@ -147,7 +176,7 @@ internal fun ImageEngineSwitcher(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            if (source == selectedSource) selectedModelName ?: "选择模型" else source.title,
+                            if (source == selectedSource) selectedModelName ?: modelPlaceholder else source.title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = chipTextColor,
@@ -165,8 +194,13 @@ internal fun ImageEngineSwitcher(
                         .heightIn(max = 360.dp)
                 ) {
                     if (sourceModels.isEmpty()) {
+                        // 空态只传递与语言无关的资源 id，字面量在 composition 边缘由 stringResource 解析。
+                        val emptyStateRes = imageEngineMenuEmptyTextRes(
+                            isCloud = source == ImageEngineSource.CLOUD,
+                            loading = loading
+                        )
                         DropdownMenuItem(
-                            text = { Text(imageEngineMenuEmptyText(isCloud = source == ImageEngineSource.CLOUD, loading = loading)) },
+                            text = { Text(stringResource(emptyStateRes)) },
                             onClick = { modelMenuSource = null }
                         )
                     } else {
@@ -196,18 +230,35 @@ internal fun ImageEngineSwitcher(
     }
 }
 
-/** B45/S2: three-state empty text; only the local source can be "still loading". */
-internal fun imageEngineMenuEmptyText(isCloud: Boolean, loading: Boolean): String = when {
-    isCloud -> "暂无云端生图模型"
-    loading -> "正在加载本地生图模型…"
-    else -> "暂无本地生图模型"
+/**
+ * B45/S2: three-state empty text; only the local source can be "still loading".
+ *
+ * 返回字符串资源 id 而不是文案：本函数不是 @Composable，拿不到 composition 上下文调用
+ * stringResource，所以把与语言无关的资源 id 作为信号交给调用点在 composition 里解析
+ * （`Text(stringResource(imageEngineMenuEmptyTextRes(...)))`）。文案本身在
+ * values / values-en 的 strings_chat_image_engine_template_screens.xml 里，英文界面不再显示中文。
+ */
+@StringRes
+internal fun imageEngineMenuEmptyTextRes(isCloud: Boolean, loading: Boolean): Int = when {
+    isCloud -> R.string.image_engine_template_screens_empty_cloud_models
+    loading -> R.string.image_engine_template_screens_empty_local_models_loading
+    else -> R.string.image_engine_template_screens_empty_local_models
 }
 
 @Composable
 // P9/S21: private→internal（跨文件被 ImageWorkspaceScreens 复合区引用）
 internal fun ImageGenerationTerminalCard(job: ImageGenerationUiJob, onRetry: () -> Unit) {
-    val darkTheme = isSystemInDarkTheme()
-    val cancelled = job.statusLabel == "已取消"
+    val darkTheme = LocalMcaDarkTheme.current
+    val cancelledStatusText = stringResource(R.string.image_engine_template_screens_status_cancelled)
+    val cancelledMessageText =
+        stringResource(R.string.image_engine_template_screens_generation_cancelled)
+    val retryText = stringResource(R.string.image_engine_template_screens_retry)
+    val regenerateText = stringResource(
+        R.string.image_engine_template_screens_regenerate_with_original_parameters
+    )
+    // 判据是 job.status 这个与语言无关的枚举（生产端由 ImageGenerationStatusRecord 映射），
+    // 不是 job.statusLabel：后者是按当前语言投影出来的展示文案，英文界面下按中文标签比较恒不成立。
+    val cancelled = job.status == ImageGenerationUiStatus.CANCELLED
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF4F6F9),
@@ -219,7 +270,7 @@ internal fun ImageGenerationTerminalCard(job: ImageGenerationUiJob, onRetry: () 
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                if (cancelled) "已取消" else job.statusLabel,
+                if (cancelled) cancelledStatusText else job.statusLabel,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
@@ -240,14 +291,14 @@ internal fun ImageGenerationTerminalCard(job: ImageGenerationUiJob, onRetry: () 
                     )
                 }
                 Text(
-                    job.message.ifBlank { if (cancelled) "图片生成已取消" else job.statusLabel },
+                    job.message.ifBlank { if (cancelled) cancelledMessageText else job.statusLabel },
                     maxLines = 2,
                     color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF5F6368),
                     fontSize = 13.sp
                 )
             }
             McaButton(style = McaButtonStyle.Text,onClick = onRetry) {
-                Text(if (cancelled) "按原参数再生成" else "重试")
+                Text(if (cancelled) regenerateText else retryText)
             }
         }
     }
@@ -255,7 +306,11 @@ internal fun ImageGenerationTerminalCard(job: ImageGenerationUiJob, onRetry: () 
 
 // P9/S21: private→internal（作为提升入口的签名类型/元素类型需要同等可见性）
 internal data class ImagePromptTemplate(
-    val title: String,
+    // 标题存字符串资源 id：模板卡片在 composition 里通过 stringResource(template.title) 解析。
+    // 字段名保持 title，是因为 ImageGalleryHome.kt 的 LazyRow 用它做稳定 key
+    // （key = { it.title }），而本任务不允许改其它 .kt；资源 id 是编译期常量，
+    // 作为 key 依然唯一、稳定，并且与本机语言无关。
+    @StringRes val title: Int,
     val prompt: String,
     val negativePrompt: String,
     val imageRes: Int,
@@ -265,56 +320,56 @@ internal data class ImagePromptTemplate(
 // P9/S21: private→internal（跨文件被 ImageWorkspaceScreens 复合区引用）
 internal val imagePromptTemplates = listOf(
     ImagePromptTemplate(
-        "液态金属花园",
+        R.string.image_engine_template_screens_template_liquid_garden,
         "luminous blue-white liquid metal garden, flowing chrome blossoms, polished silver petals, soft studio lighting, delicate cinematic 3D render, shallow depth of field, pristine reflective surfaces, elegant futuristic atmosphere",
         "blurry, low quality, distorted geometry, warped metal, misshapen flowers, oversaturated colors, harsh shadows, watermark, text, logo, jpeg artifacts",
         R.drawable.template_liquid_garden,
         Color(0xFF7EA9F5)
     ),
     ImagePromptTemplate(
-        "晨光工作岛",
+        R.string.image_engine_template_screens_template_work_island,
         "morning light island desk, blue-white minimalist workspace, clean futuristic office setup, soft sunrise glow through large windows, tidy surfaces, gentle reflections, professional 3D product render, inviting calm atmosphere",
         "clutter, messy cables, low quality, blurry, dim lighting, warped perspective, reflected glare, watermark, text, logo, oversaturated colors",
         R.drawable.template_work_island,
         Color(0xFF74A2E8)
     ),
     ImagePromptTemplate(
-        "山海便签",
+        R.string.image_engine_template_screens_template_mountain_memo,
         "mountain and sea sticky-note collage, misty blue ink-wash painting style, embossed paper texture, layered memo cards, tranquil distant landscape, soft fog, delicate brushwork, harmonious balanced composition",
         "sharp harsh edges, overly bright, low contrast, smudged notes, illegible handwriting, cluttered layout, blurry, watermark, text, logo, jpeg artifacts",
         R.drawable.template_mountain_memo,
         Color(0xFF8BAFA9)
     ),
     ImagePromptTemplate(
-        "纸雕分身",
+        R.string.image_engine_template_screens_template_paper_avatar,
         "paper-cut character portrait, layered pale blue background, glowing blue pencil accent, delicate cut-paper shadows, crisp clean silhouette, dreamy studio lighting, minimal elegant illustration, subtle paper grain",
         "low resolution, blurry edges, torn paper fragments, distorted face, harsh shadows, oversaturated colors, text, watermark, logo, messy composition",
         R.drawable.template_paper_avatar,
         Color(0xFF8BB7F0)
     ),
     ImagePromptTemplate(
-        "旅行手帐",
+        R.string.image_engine_template_screens_template_travel_journal,
         "travel journal collage, mountain and sea vista, warm analog film tones, vintage paper ticket and map layers, sunlit horizon, nostalgic handmade texture, rich layered composition, gentle photographic grain",
         "cold blue cast, washed-out colors, cluttered layout, unreadable text, low quality, blurry, watermark, logo, oversaturated highlights, harsh contrast",
         R.drawable.template_travel_journal,
         Color(0xFFD4A36D)
     ),
     ImagePromptTemplate(
-        "黑白漫画感",
+        R.string.image_engine_template_screens_template_mono_comic,
         "black and white comic illustration, small hand-drawn robot character, bold clean ink lines, white background, expressive pose, retro manga style, strong visual hierarchy, no text, crisp monochrome artwork",
         "color, text, speech bubbles, sound effects, watermark, noise, blurry, awkward anatomy, broken linework, low quality, gray gradient",
         R.drawable.template_mono_comic,
         Color(0xFF7F8795)
     ),
     ImagePromptTemplate(
-        "未来城市",
+        R.string.image_engine_template_screens_template_future_city,
         "glass-domed futuristic city, blue-white soft lighting, lush green plants along clean boulevards, soaring transparent architecture, morning mist, optimistic sci-fi atmosphere, detailed wide cinematic 3D render",
         "dark grungy dystopia, neon overload, smog, low quality, blurry, warped buildings, text, watermark, logo, overcrowded scene, harsh shadows",
         R.drawable.template_future_city,
         Color(0xFF79B6E8)
     ),
     ImagePromptTemplate(
-        "陶瓷甜点",
+        R.string.image_engine_template_screens_template_ceramic_dessert,
         "delicate pale blue ceramic dessert, pastel glaze, soft morning window light, minimalist still life photography, gentle shadows, smooth porcelain texture, airy elegant styling, high-end food photography",
         "harsh shadows, overexposed, dull colors, cracked ceramic, messy background, text, watermark, logo, low quality, blurry, plasticky texture",
         R.drawable.template_ceramic_dessert,
@@ -329,7 +384,8 @@ internal fun ImageTemplateCard(
     cardWidth: Dp,
     onClick: () -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
+    val templateTitle = stringResource(template.title)
     Column(
         modifier = Modifier
             .width(cardWidth)
@@ -348,13 +404,13 @@ internal fun ImageTemplateCard(
         ) {
             Image(
                 painter = painterResource(template.imageRes),
-                contentDescription = template.title,
+                contentDescription = templateTitle,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
         }
         Text(
-            template.title,
+            templateTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             color = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF858C98),

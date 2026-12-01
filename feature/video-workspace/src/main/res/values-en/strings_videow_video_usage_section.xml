@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace usage section (English).
+
+  Same names and the same positional placeholders as
+  values/strings_videow_video_usage_section.xml. The example titles and prompts interpolated into
+  the fill action are data owned by VideoUsageCopy.kt and stay as they are.
+-->
+<resources>
+
+    <!-- Guide card: visible title and the spoken summary that names the step count. -->
+    <string name="video_usage_section_guide_title">Usage guide</string>
+    <string name="video_usage_section_guide_a11y_summary">Usage guide, %1$d steps</string>
+
+    <!-- Guide card toggle: spoken action labels and the two hint lines under the title. -->
+    <string name="video_usage_section_guide_expand_action">Expand usage guide</string>
+    <string name="video_usage_section_guide_collapse_action">Collapse usage guide</string>
+    <string name="video_usage_section_guide_expanded_hint">Follow the steps once, then collapse whenever you like</string>
+    <string name="video_usage_section_guide_collapsed_hint">%1$d steps to your first video</string>
+
+    <!-- Example card: visible title and the spoken summary that names the example count. -->
+    <string name="video_usage_section_examples_title">Example prompts</string>
+    <string name="video_usage_section_examples_a11y_summary">Example prompts, %1$d examples</string>
+
+    <!-- Example card toggle: spoken action labels and the two hint lines under the title. -->
+    <string name="video_usage_section_examples_expand_action">Expand example prompts</string>
+    <string name="video_usage_section_examples_collapse_action">Collapse example prompts</string>
+    <string name="video_usage_section_examples_expanded_hint">Tap any example to fill in its prompt</string>
+    <string name="video_usage_section_examples_collapsed_hint">%1$d examples you can fill in directly</string>
+
+    <!-- Shared spoken expanded/collapsed state of both toggles. -->
+    <string name="video_usage_section_state_expanded">Expanded</string>
+    <string name="video_usage_section_state_collapsed">Collapsed</string>
+
+    <!-- One example row: the trailing visible label and the full spoken fill action. -->
+    <string name="video_usage_section_fill">Fill in</string>
+    <string name="video_usage_section_fill_a11y">Fill in prompt %1$s</string>
+
+</resources>

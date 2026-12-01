@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace screen (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by VideoWorkspaceScreen.kt: the top bar, the mode chips, the engine
+  and decode settings card, the ComfyUI import row, the input-image row, the simplified chain rows,
+  the bottom action bar, and the prompt / submit / import notices.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a runtime detail such as a rejection code inside a notice can never be
+  half-translated.
+-->
+<resources>
+
+    <!-- Top bar: page title, back action and the published-video library entry. -->
+    <string name="video_workspace_screen_title">视频</string>
+    <string name="video_workspace_screen_back_to_chat">返回聊天</string>
+    <string name="video_workspace_screen_library">作品库</string>
+    <string name="video_workspace_screen_library_open">打开已发布的视频列表</string>
+
+    <!-- Advanced-canvas actions that only exist in the advanced view. -->
+    <string name="video_workspace_screen_undo">撤销</string>
+    <string name="video_workspace_screen_redo">重做</string>
+
+    <!-- Template mode chips and the "selected" suffix used by the chip semantics. -->
+    <string name="video_workspace_screen_mode_text_to_video">文生视频</string>
+    <string name="video_workspace_screen_mode_image_to_video">图生视频</string>
+    <string name="video_workspace_screen_mode_chip_selected">%1$s（已选）</string>
+
+    <!-- View-mode switch: button text, action name and current-state name. -->
+    <string name="video_workspace_screen_view_advanced">高级</string>
+    <string name="video_workspace_screen_view_simplified">简化</string>
+    <string name="video_workspace_screen_switch_to_advanced">切换到高级视图</string>
+    <string name="video_workspace_screen_switch_to_simplified">切换到简化视图</string>
+    <string name="video_workspace_screen_state_advanced">当前为高级视图</string>
+    <string name="video_workspace_screen_state_simplified">当前为简化视图</string>
+
+    <!-- Primary generate action, its unwired variant and the submit notices. -->
+    <string name="video_workspace_screen_generate_video">生成视频</string>
+    <string name="video_workspace_screen_generate_video_unwired">生成视频（执行尚未接入）</string>
+    <string name="video_workspace_screen_execution_unwired_state">执行尚未接入，提交会被明确拒绝</string>
+    <string name="video_workspace_screen_generate">生成</string>
+    <string name="video_workspace_screen_generate_unwired">生成（未接入）</string>
+    <string name="video_workspace_screen_submit_admitted">已提交任务</string>
+    <string name="video_workspace_screen_submit_rejected">无法提交：%1$s — %2$s</string>
+    <string name="video_workspace_screen_remote_submit_admitted">已提交远端任务</string>
+    <string name="video_workspace_screen_remote_submit_rejected">无法提交远端：%1$s %2$s</string>
+
+    <!-- Chain section title and the connection rejection line. -->
+    <string name="video_workspace_screen_chain_title">生成流程</string>
+    <string name="video_workspace_screen_connect_rejected">连线被拒绝：%1$s</string>
+
+    <!-- Engine and decode settings card. -->
+    <string name="video_workspace_screen_engine_section_title">引擎与解码</string>
+    <string name="video_workspace_screen_engine_change_scope">改动只影响之后的提交</string>
+    <string name="video_workspace_screen_engine_default_notice">默认走高性能引擎（sdcpp_external）；内置 MCA 回退实测 64×64×9×1 约 4–6 分钟，480×832 超过 20 分钟。</string>
+    <string name="video_workspace_screen_external_engine_title">高性能视频引擎</string>
+    <string name="video_workspace_screen_external_engine_description">高性能视频引擎（sdcpp_external）</string>
+    <string name="video_workspace_screen_external_engine_on_hint">sdcpp_external（stable-diffusion.cpp）</string>
+    <string name="video_workspace_screen_external_engine_off_hint">使用内置 MCA 引擎（回退）</string>
+    <string name="video_workspace_screen_full_vae_title">完整 Wan VAE 解码</string>
+    <string name="video_workspace_screen_full_vae_description">完整 Wan VAE 解码（空间分块）</string>
+    <string name="video_workspace_screen_full_vae_on_hint">画质优先 · 480p 约 30–40 分钟</string>
+    <string name="video_workspace_screen_full_vae_off_hint">TAE 解码 · 约 6 分钟</string>
+    <string name="video_workspace_screen_switch_on_default">已启用（默认）</string>
+    <string name="video_workspace_screen_switch_off">已关闭</string>
+
+    <!-- ComfyUI API-format import row. -->
+    <string name="video_workspace_screen_comfy_import">导入 ComfyUI（API 格式）</string>
+    <string name="video_workspace_screen_comfy_import_unwired_state">导入端口尚未接入</string>
+    <string name="video_workspace_screen_comfy_import_unwired_hint">ComfyUI 导入尚未接入：预览与保存需要注入导入端口。</string>
+
+    <!-- Input-image row for the image-to-video template. -->
+    <string name="video_workspace_screen_pick_input_image">选择输入图片</string>
+    <string name="video_workspace_screen_change_input_image">更换输入图片</string>
+    <string name="video_workspace_screen_remove_input_image">移除已选输入图片</string>
+    <string name="video_workspace_screen_remove">移除</string>
+    <string name="video_workspace_screen_input_image_required_hint">图生视频需要一张本地图片；未选择时提交会被明确拒绝。</string>
+    <string name="video_workspace_screen_input_image_selected_hint">已选择输入图片（图片会在提交时复制到本任务私有暂存区）。</string>
+
+    <!-- Example-prompt fill notices. -->
+    <string name="video_workspace_screen_prompt_filled">已填入提示词</string>
+    <string name="video_workspace_screen_prompt_no_text_node">当前草稿没有「文字输入」节点，未填入提示词</string>
+    <string name="video_workspace_screen_prompt_filled_editable">已填入提示词，可在「文字输入」中修改</string>
+
+    <!-- Import picker failures. -->
+    <string name="video_workspace_screen_import_cannot_open">无法打开所选文件</string>
+    <string name="video_workspace_screen_import_read_failed">读取导入文件失败：%1$s</string>
+
+    <!-- Simplified chain row: "label, summary" plus the optional issue count. -->
+    <string name="video_workspace_screen_chain_row_description">%1$s，%2$s</string>
+    <string name="video_workspace_screen_chain_row_issues">，有 %1$d 个问题</string>
+
+</resources>

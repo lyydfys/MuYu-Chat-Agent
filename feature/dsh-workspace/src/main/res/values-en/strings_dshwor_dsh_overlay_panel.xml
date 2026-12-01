@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overlay panel copy (English).
+
+  Same names as values/strings_dshwor_dsh_overlay_panel.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - The panel is the settings surface for the window MCA draws outside the app, so the title reads
+    "Show outside the app" rather than a literal gloss of the Chinese.
+  - dsh_overlay_panel_lines_count is shared by the reply bubble rows and the strip rows; it is a
+    plain string, not a plural resource, so a single row count always uses the same noun.
+  - The strip description keeps the literal 6.5 second fade and the "▸ Running command…" sample,
+    because both describe what the strip actually renders.
+  - dsh_overlay_panel_open_settings_failed is passed into the non-composable openOverlaySettings()
+    helper by its only caller.
+  - The opacity row renders a bare number plus the percent sign; that has no words to translate, so
+    it stays in the Kotlin source instead of being duplicated here.
+-->
+<resources>
+
+    <!-- Panel title and dismiss action -->
+    <string name="dsh_overlay_panel_title">Show outside the app</string>
+    <string name="dsh_overlay_panel_done">Done</string>
+
+    <!-- Master switch -->
+    <string name="dsh_overlay_panel_toggle_enable_title">Show DSH over other apps</string>
+    <string name="dsh_overlay_panel_toggle_enable_description">When on, DSH keeps running in the background, so returning to DSH does not restart it.</string>
+
+    <!-- Background keep-alive status row -->
+    <string name="dsh_overlay_panel_background_running">Background keep-alive is running</string>
+    <string name="dsh_overlay_panel_stop_background">Stop background run</string>
+
+    <!-- Reply bubble switch and line count -->
+    <string name="dsh_overlay_panel_reply_bubble_title">Pop a bubble on reply</string>
+    <string name="dsh_overlay_panel_reply_bubble_description">After DSH finishes an answer, the opening lines appear next to the floating ball; when off, only the animation shows that a reply is being generated.</string>
+    <string name="dsh_overlay_panel_bubble_lines_title">Reply bubble lines</string>
+    <!-- Shown instead of "0 lines" when the count is zero -->
+    <string name="dsh_overlay_panel_bubble_lines_off">Off</string>
+    <!-- %1$d is the line count; shared by the reply bubble rows and the strip rows -->
+    <string name="dsh_overlay_panel_lines_count">%1$d lines</string>
+
+    <!-- Live streaming echo -->
+    <string name="dsh_overlay_panel_streaming_title">Live streaming echo</string>
+    <string name="dsh_overlay_panel_streaming_description">While DSH generates, the text being written shows next to the floating ball in real time (up to three lines); when off, a bubble pops up once when the answer ends.</string>
+
+    <!-- Top streaming strip -->
+    <string name="dsh_overlay_panel_strip_title">Top streaming strip</string>
+    <string name="dsh_overlay_panel_strip_description">Pins a lyric-style bar to the top edge of the screen (off by default): while generating it shows the tail of the text being written, tool calls show "▸ Running command…", and it fades out 6.5 seconds after the turn ends; tap it to return to DSH, long press to open this same settings panel.</string>
+    <string name="dsh_overlay_panel_strip_lines_title">Rows in strip</string>
+    <string name="dsh_overlay_panel_strip_opacity_title">Opacity</string>
+    <string name="dsh_overlay_panel_strip_safe_area_title">Avoid the status bar</string>
+    <string name="dsh_overlay_panel_strip_safe_area_description">When on, the bar sits just below the status bar; when off, it hugs the very top of the screen, which suits full-screen and notched displays.</string>
+
+    <!-- Strip background: one of three -->
+    <string name="dsh_overlay_panel_strip_surface_label">Background</string>
+    <string name="dsh_overlay_panel_strip_surface_light">Light</string>
+    <string name="dsh_overlay_panel_strip_surface_dark">Dark</string>
+    <string name="dsh_overlay_panel_strip_surface_translucent">Translucent</string>
+
+    <!-- Dragging and command confirmation -->
+    <string name="dsh_overlay_panel_draggable_title">Allow dragging</string>
+    <string name="dsh_overlay_panel_draggable_description">When off, the floating ball stays where it is, so an accidental touch cannot move it.</string>
+    <string name="dsh_overlay_panel_command_approval_title">Commands need confirmation</string>
+    <string name="dsh_overlay_panel_command_approval_description">A dangerous command first pops a confirmation card on the floating ball and runs only after "Allow once" is tapped (30 seconds without a choice counts as a refusal). When off, those commands are refused outright and never let through.</string>
+
+    <!-- Footnote at the bottom of the panel -->
+    <string name="dsh_overlay_panel_gateway_hint">Note: chats connected directly with an official DeepSeek account do not pass through the MCA gateway, so no reply bubble appears; chats with local models and cloud model gateways do show it.</string>
+
+    <!-- Card shown while the overlay permission is missing -->
+    <string name="dsh_overlay_panel_permission_missing_title">Missing the "display over other apps" permission</string>
+    <string name="dsh_overlay_panel_permission_missing_description">Without this permission the system refuses the floating window. Turn it on for MCA in system settings, then come back.</string>
+    <string name="dsh_overlay_panel_grant_permission">Grant it</string>
+
+    <!-- Shown when both startActivity attempts in openOverlaySettings() fail -->
+    <string name="dsh_overlay_panel_open_settings_failed">Could not open the system overlay permission settings; grant the permission manually in system settings</string>
+
+</resources>

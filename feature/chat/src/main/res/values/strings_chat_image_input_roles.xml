@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  生图输入角色与失效输入提示（简体中文，默认资源集）。
+
+  覆盖 ImageAssetPreflight.kt 的 ImageInputRole 与 ImagePromptSettlement.kt 的
+  staleGenerationInputWarning：两者都是非 @Composable 的纯函数，取不到 stringResource，所以只
+  返回「资源 id + 角色」，由 UI 边缘（效果层 / 入队前校验）用 context.getString 带参渲染。英文集在
+  values-en/strings_chat_image_input_roles.xml，名字与条数一一对应。
+
+  role_label_* 是角色短名（原图 / 蒙版 / 控制图），role_field_* 是写进整句提示里的字段名
+  （输入图片 / 蒙版图片 / 控制图片）。两者不能合并：短名出现在角色行标题上，字段名出现在
+  「已清除失效的…」这类句子里，中文语序要求它们不同。
+-->
+<resources>
+
+    <!-- 角色短名 -->
+    <string name="chat_image_input_role_label_input">原图</string>
+    <string name="chat_image_input_role_label_mask">蒙版</string>
+    <string name="chat_image_input_role_label_control">控制图</string>
+
+    <!-- 写进整句提示的字段名 -->
+    <string name="chat_image_input_role_field_input">输入图片</string>
+    <string name="chat_image_input_role_field_mask">蒙版图片</string>
+    <string name="chat_image_input_role_field_control">控制图片</string>
+
+    <!-- 多个角色拼进一句提示时用的连接符。 -->
+    <string name="chat_image_input_role_separator">、</string>
+
+    <!-- %1$s 是失效角色的名字列表，用上面的连接符拼接。 -->
+    <string name="chat_image_input_role_stale_cleared">已清除失效的%1$s，请重新选择后再生成。</string>
+
+    <!-- 提交前体检结论；%1$s 都是角色字段名。 -->
+    <string name="chat_image_input_role_preflight_missing">%1$s已丢失，请重新选择图片。</string>
+    <string name="chat_image_input_role_preflight_not_readable">%1$s无法读取，请重新选择图片。</string>
+    <string name="chat_image_input_role_preflight_empty">%1$s是空文件，请重新选择图片。</string>
+    <string name="chat_image_input_role_preflight_too_large">%1$s超过 32 MiB，请换一张较小的图片。</string>
+    <string name="chat_image_input_role_preflight_unsupported_format">%1$s格式不受支持，请选择 JPG、PNG 或 WebP 图片。</string>
+    <string name="chat_image_input_role_preflight_invalid_dimensions">%1$s尺寸无效或超出支持范围，请重新选择图片。</string>
+
+</resources>

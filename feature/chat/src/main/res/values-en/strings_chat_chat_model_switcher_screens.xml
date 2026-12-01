@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Model switcher dropdown copy (English).
+
+  Same names and the same count as values/strings_chat_chat_model_switcher_screens.xml, one entry for
+  one entry; both files must be edited together. There are no formatted sentences here, so no
+  positional placeholders are involved.
+
+  Translation notes:
+  - 推理来源 / Inference source: the section header above the local and cloud source rows, so it names
+    where inference runs, not "reasoning" as a chat setting.
+  - 暂无可用推理模型 / No inference models available: empty-state line; "yet" is deliberately omitted so
+    it reads as a plain state, not as an unfinished sync.
+  - 生成中请先停止，再切换模型。 / Stop generating before switching models.: an instruction shown while a
+    response is streaming, so it starts with the verb the user must perform.
+  - 思考模式 / Reasoning mode: matches chat_generation_params_dialog_reasoning_mode, the wording already
+    used for the same control elsewhere in the app.
+  - 默认开启 / On by default: a short status fragment on the same line as the row title, so it stays a
+    few words and is not a full sentence.
+  - 生成参数 / Generation parameters: matches the wording used by the generation parameter dialogs.
+  - 按当前模型保存采样和输出设置 / Sampling and output settings are saved per model: a caption under the
+    row title; it explains the scope of the stored settings, not an action.
+  - 更多模型 / More models: opens the full model list, so it is a destination label.
+-->
+<resources>
+
+    <!-- Inference source section -->
+    <string name="chat_model_switcher_screens_reasoning_source">Inference source</string>
+    <string name="chat_model_switcher_screens_no_reasoning_models">No inference models available</string>
+    <string name="chat_model_switcher_screens_generating_stop_first">Stop generating before switching models.</string>
+
+    <!-- Reasoning mode row -->
+    <string name="chat_model_switcher_screens_thinking_mode">Reasoning mode</string>
+    <string name="chat_model_switcher_screens_default_on">On by default</string>
+
+    <!-- Generation parameters row -->
+    <string name="chat_model_switcher_screens_generation_params">Generation parameters</string>
+    <string name="chat_model_switcher_screens_generation_params_hint">Sampling and output settings are saved per model</string>
+
+    <!-- More models entry -->
+    <string name="chat_model_switcher_screens_more_models">More models</string>
+
+</resources>

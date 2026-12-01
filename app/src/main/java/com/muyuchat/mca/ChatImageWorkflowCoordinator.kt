@@ -80,7 +80,7 @@ internal class ChatImageWorkflowCoordinator(
             isReadable = { reference -> generationImageReferenceReadable(application, reference) },
         )
         if (missingInputs.isNotEmpty()) {
-            showStatus(generationImageInputMissingMessage(missingInputs))
+            showStatus(generationImageInputMissingMessage(missingInputs)?.localizedText(application))
             return
         }
         imageGenerationOwner.submit(

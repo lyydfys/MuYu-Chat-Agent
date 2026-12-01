@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  历史抽屉单行（ChatHistoryDrawerRows.kt）的文案（简体中文，默认资源集）。
+
+  覆盖范围：会话行标题旁的置顶 / 混合徽标、标题下的会话摘要、行内次要信息
+  （更新时间 · 消息条数）、更多操作按钮的无障碍名称，以及行内菜单的四类动作
+  （重命名、置顶 / 取消置顶、创建角色分支、删除）。
+  英文集在 values-en 里，名字一一对应，每条的占位符集合一致。
+
+  句子里的变量用位置占位符（%1$s / %2$d），因为英文语序和中文不同：
+  - summary_wrapped：%1$s 是会话摘要，括号是界面的一部分，所以括号放进资源；
+  - updated_and_message_count：%1$s 是相对更新时间，%2$d 是消息条数。
+
+  同一句中文在不同位置各建一条，因为英文译文不同：
+  - pinned_badge 是状态徽标（Pinned），pin_menu 是菜单动作（Pin）；
+  - delete 只用于行内菜单，删对话对话框的按钮另在 strings_chat_chat_history_drawer_screens.xml。
+
+  已知局限：中文没有单复数，updated_and_message_count 的英文固定用 "messages"，
+  条数为 1 时不会自动变成 "1 message"。要修得改用 plurals，本切片保持普通 string。
+-->
+<resources>
+
+    <!-- 行内状态徽标：已置顶 -->
+    <string name="chat_history_drawer_rows_pinned_badge">置顶</string>
+
+    <!-- 行内状态徽标：这个会话混用了多个助手的历史 -->
+    <string name="chat_history_drawer_rows_mixed_badge">混合</string>
+
+    <!-- 标题下的会话摘要，括号由资源提供 -->
+    <!-- %1$s = 会话摘要 -->
+    <string name="chat_history_drawer_rows_summary_wrapped">（%1$s）</string>
+
+    <!-- 行内次要信息：更新时间与消息条数，中间的点是分隔符 -->
+    <!-- %1$s = 相对更新时间；%2$d = 消息条数 -->
+    <string name="chat_history_drawer_rows_updated_and_message_count">%1$s · %2$d 条消息</string>
+
+    <!-- 更多操作按钮的无障碍名称 -->
+    <string name="chat_history_drawer_rows_more_actions">更多操作</string>
+
+    <!-- 行内菜单动作 -->
+    <string name="chat_history_drawer_rows_rename">重命名</string>
+    <!-- 会话尚未置顶时显示的动作 -->
+    <string name="chat_history_drawer_rows_pin_menu">置顶</string>
+    <!-- 会话已经置顶时显示的动作 -->
+    <string name="chat_history_drawer_rows_unpin_menu">取消置顶</string>
+    <string name="chat_history_drawer_rows_create_character_branch">创建角色分支</string>
+    <string name="chat_history_drawer_rows_delete">删除</string>
+
+</resources>

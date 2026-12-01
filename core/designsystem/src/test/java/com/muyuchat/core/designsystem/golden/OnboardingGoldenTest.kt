@@ -90,6 +90,40 @@ public class OnboardingGoldenTest {
         }
     }
 
+    /**
+     * The state the first-run flow actually shows today: no download port is wired, so
+     * `downloadAvailable = false`. It is a different page, not a copy variation -- one forward
+     * action instead of two, the "downloads automatically" line dropped, and a body that tells the
+     * user where to pick a model later. That is why it needs its own baseline rather than sharing
+     * the default-`true` one above.
+     *
+     * When the real download port is wired up, this state stops being reachable in production:
+     * re-record these two images at that point (see GOLDEN.md).
+     */
+    @Test
+    public fun `引导模型页在下载未接线时浅色主题下的外观`() {
+        golden(name = "onboarding-model-unavailable-light", dark = false) {
+            McaOnboardingModelPage(
+                onDownloadRecommended = {},
+                onSkip = {},
+                onBack = {},
+                downloadAvailable = false
+            )
+        }
+    }
+
+    @Test
+    public fun `引导模型页在下载未接线时深色主题下的外观`() {
+        golden(name = "onboarding-model-unavailable-dark", dark = true) {
+            McaOnboardingModelPage(
+                onDownloadRecommended = {},
+                onSkip = {},
+                onBack = {},
+                downloadAvailable = false
+            )
+        }
+    }
+
     @Test
     public fun `引导完成页在浅色主题下的外观`() {
         golden(name = "onboarding-done-light", dark = false) {

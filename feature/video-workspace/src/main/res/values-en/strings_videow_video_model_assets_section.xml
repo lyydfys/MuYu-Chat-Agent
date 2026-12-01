@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace model-assets section (English).
+
+  Same names and the same positional placeholders as
+  values/strings_videow_video_model_assets_section.xml. Byte figures, hashes, file paths and the
+  product name Wan2.2 TI2V-5B stay as they are: they are runtime values or product names.
+-->
+<resources>
+
+    <!-- Card header and the spoken summary that names the whole section. -->
+    <string name="video_model_assets_section_title">Local model components</string>
+    <string name="video_model_assets_section_a11y_summary">Local model components, %1$s, downloaded %2$s / %3$s</string>
+
+    <!-- Phase labels: spoken state of the acquisition pipeline. -->
+    <string name="video_model_assets_section_phase_unknown">Not checked</string>
+    <string name="video_model_assets_section_phase_checking">Checking local components…</string>
+    <string name="video_model_assets_section_phase_missing">Components missing or verification failed</string>
+    <string name="video_model_assets_section_phase_downloading">Downloading</string>
+    <string name="video_model_assets_section_phase_verifying">Re-verifying SHA-256…</string>
+    <string name="video_model_assets_section_phase_ready">Model components ready</string>
+    <string name="video_model_assets_section_phase_failed">Failed to acquire components</string>
+    <string name="video_model_assets_section_phase_cancelled">Download paused</string>
+
+    <!-- Honest notices: the port is unwired, or the state has not arrived yet. -->
+    <string name="video_model_assets_section_unwired">The component download port is not wired: this build cannot acquire model components here.</string>
+    <string name="video_model_assets_section_loading">Reading component state…</string>
+
+    <!-- Transfer progress: the progress-bar state description and the byte readout below it. -->
+    <string name="video_model_assets_section_progress_state">Downloaded %1$s of %2$s</string>
+    <string name="video_model_assets_section_bytes_progress">%1$s of %2$s</string>
+
+    <!-- Failure detail line. -->
+    <string name="video_model_assets_section_error_code">Error code: %1$s</string>
+
+    <!-- Primary action: full spoken name and the visible button text. -->
+    <string name="video_model_assets_section_download_missing">Download missing components</string>
+    <string name="video_model_assets_section_resume_missing">Resume missing components</string>
+    <string name="video_model_assets_section_resume_download">Resume download</string>
+
+    <!-- Cancel action: verification and transfer read differently. -->
+    <string name="video_model_assets_section_cancel_verification">Cancel verification</string>
+    <string name="video_model_assets_section_pause_download">Pause download</string>
+
+    <!-- Re-check action: spoken name and visible button text. -->
+    <string name="video_model_assets_section_refresh_description">Re-check local model components</string>
+    <string name="video_model_assets_section_refresh">Re-check</string>
+
+    <!-- Fallback state text for one component row when the state carries no detail line. -->
+    <string name="video_model_assets_section_component_verified">Verified</string>
+    <string name="video_model_assets_section_component_not_ready">Not ready</string>
+
+</resources>

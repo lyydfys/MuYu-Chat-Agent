@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image input adapter panels (values-en).
+
+  Covers the LoRA list, the Textual Inversion list, the batch and live preview
+  panel, and the two delete confirmation dialogs. Names and count match
+  values/strings_chat_image_input_adapter_panels.xml one to one, and every
+  placeholder (%1$s / %1$d) keeps the same meaning and order as the Chinese default.
+
+  The batch summary is assembled piecewise with buildString on the Kotlin side, so
+  the base sentence and the "VAE tiles / overlap" and "preview every N steps"
+  segments are separate entries; the " · " separators stay in the code.
+
+  Pure dynamic data is not localised: the adapter name + size + checksum line, the
+  trigger + format + size + checksum line, the "N / 8" Textual Inversion counter
+  and the numbers on the multiplier chips.
+
+  Two places decide error styling by looking for Chinese status words inside a
+  message string; those are branch criteria rather than copy, so they are marked
+  i18n-exempt in the source and not extracted.
+-->
+<resources>
+
+    <!-- Negative prompt toggle -->
+    <string name="image_input_adapter_panels_disable_model_negative_prompt">Disable the model default negative prompt</string>
+
+    <!-- LoRA section -->
+    <string name="image_input_adapter_panels_lora_hint">Shared with the image page generation picker; up to 8, and the multiplier cannot be 0.</string>
+    <string name="image_input_adapter_panels_importing_with_ellipsis">Importing…</string>
+    <string name="image_input_adapter_panels_import">Import</string>
+    <string name="image_input_adapter_panels_download_viggle_v021">Download Viggle v0.2.1</string>
+    <string name="image_input_adapter_panels_no_lora_imported">No LoRA imported yet. .safetensors and .ckpt files are supported.</string>
+    <string name="image_input_adapter_panels_lora_in_use_note">This LoRA is in use by the current image task and can be deleted once the task finishes.</string>
+    <string name="image_input_adapter_panels_viggle_recommended_steps">Viggle v0.2.1 · recommended 6 steps / CFG 1</string>
+
+    <!-- Selection chips and delete button copy shared by both lists. %1$s is the adapter name. -->
+    <string name="image_input_adapter_panels_tag_enabled">Enabled</string>
+    <string name="image_input_adapter_panels_tag_limit_reached">Limit reached</string>
+    <string name="image_input_adapter_panels_tag_enable">Enable</string>
+    <string name="image_input_adapter_panels_tag_format_incompatible">Incompatible format</string>
+    <string name="image_input_adapter_panels_asset_in_use_cannot_delete">Cannot delete %1$s while it is in use by a running task</string>
+    <string name="image_input_adapter_panels_delete_asset">Delete %1$s</string>
+
+    <!-- Multiplier input -->
+    <string name="image_input_adapter_panels_multiplier_label">Multiplier</string>
+    <string name="image_input_adapter_panels_multiplier_range_valid">Range -4 to 4</string>
+    <string name="image_input_adapter_panels_multiplier_range_invalid">Enter a value in [-4, -0.01] or [0.01, 4]</string>
+
+    <!-- Textual Inversion section -->
+    <string name="image_input_adapter_panels_importing">Importing</string>
+    <string name="image_input_adapter_panels_no_textual_inversion_imported">No Textual Inversion imported yet</string>
+
+    <!-- Live preview and batch -->
+    <string name="image_input_adapter_panels_live_preview">Live preview</string>
+    <string name="image_input_adapter_panels_live_preview_note">Only affects the preview frames drawn during generation, not the final image.</string>
+    <string name="image_input_adapter_panels_preview_interval_label">Preview interval (steps)</string>
+    <string name="image_input_adapter_panels_vae_preview_cost_warning">Every preview step runs an extra full VAE decode, which makes generation noticeably slower.</string>
+    <string name="image_input_adapter_panels_batch_count_label">Output count</string>
+
+    <!-- Batch summary segments. %1$d is the image count; %1$d / %2$s are the VAE tile size and overlap ratio; %1$d is the preview stride. -->
+    <string name="image_input_adapter_panels_batch_summary">Outputs %1$d image(s) per run</string>
+    <string name="image_input_adapter_panels_vae_tiling_summary">VAE tiles %1$d / overlap %2$s</string>
+    <string name="image_input_adapter_panels_preview_every_steps_summary">Preview every %1$d steps</string>
+
+    <!-- Delete confirmation dialogs. %1$s is the adapter name. -->
+    <string name="image_input_adapter_panels_delete_lora_title">Delete LoRA</string>
+    <string name="image_input_adapter_panels_delete_textual_inversion_title">Delete Textual Inversion</string>
+    <string name="image_input_adapter_panels_delete_confirm_message">Delete \"%1$s\"? The file will be removed from this device and this cannot be undone.</string>
+    <string name="image_input_adapter_panels_delete">Delete</string>
+    <string name="image_input_adapter_panels_cancel">Cancel</string>
+
+</resources>

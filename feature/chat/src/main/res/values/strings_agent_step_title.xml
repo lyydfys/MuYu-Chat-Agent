@@ -1,0 +1,55 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 步骤标题（简体中文，默认资源集）。
+
+  对应源码：feature/chat/.../AgentLiveRunCard.kt 的 agentStepTitleText / toolStepTitle /
+  familyStepTitle / kindStepTitle；token 由 app 数据层的 AgentStepTitle 产出。
+
+  三条边界（与任务状态、运行状态同一套）：
+  - 数据层只产出 token（`read_text` / `family:device` / `kind:model`），不产出文案；
+  - 译文在渲染层完成，穷尽 when，新增工具会让编译失败而不是静默显示英文 token；
+  - `raw:<key>` 是刻意暴露，表示"连家族都不认识"，便于诊断。
+
+  措辞规则：标题写**动作**，不写结果。状态行已经表达完成度，标题写"已打开 QQ"会读成
+  "已完成 已打开 QQ"。英文集在 values-en/strings_agent_step_title.xml，名字一一对应。
+-->
+<resources>
+
+    <!-- 具体工具 -->
+    <string name="agent_step_title_screen">读取或操作屏幕</string>
+    <string name="agent_step_title_launch_app">启动应用</string>
+    <string name="agent_step_title_device_info">查询设备信息</string>
+    <string name="agent_step_title_device_status">查询设备状态</string>
+    <string name="agent_step_title_notify">发送通知</string>
+    <string name="agent_step_title_clipboard_write">写入剪贴板</string>
+    <string name="agent_step_title_open_url">打开链接</string>
+    <string name="agent_step_title_open_notification_settings">打开通知设置</string>
+    <string name="agent_step_title_read_text">读取文件</string>
+    <string name="agent_step_title_write_text">写入文件</string>
+    <string name="agent_step_title_edit_text">修改文件</string>
+    <string name="agent_step_title_list_dir">列出目录</string>
+    <string name="agent_step_title_search_text">搜索文件内容</string>
+    <string name="agent_step_title_write_artifact">生成文件</string>
+    <string name="agent_step_title_exec_command">执行命令</string>
+
+    <!-- 工具家族兜底：具体工具未注册时给大类，避免暴露裸 key -->
+    <string name="agent_step_title_family_device">操作手机</string>
+    <string name="agent_step_title_family_workspace">处理文件</string>
+    <string name="agent_step_title_family_artifact">生成文件</string>
+    <string name="agent_step_title_family_terminal">执行命令</string>
+    <string name="agent_step_title_family_browser">浏览网页</string>
+    <string name="agent_step_title_family_memory">整理记忆</string>
+    <string name="agent_step_title_family_pkg">调用扩展工具</string>
+
+    <!-- 无工具 key 时的种类兜底 -->
+    <string name="agent_step_title_kind_model">思考中</string>
+    <string name="agent_step_title_kind_user_question">等待你回答</string>
+    <string name="agent_step_title_kind_approval">等待你授权</string>
+    <string name="agent_step_title_kind_other">处理中</string>
+
+    <!-- 种类兜底：事件流里也会出现工具/运行/产物的“无工具键”步骤 -->
+    <string name="agent_step_title_kind_tool">工具步骤</string>
+    <string name="agent_step_title_kind_run">运行步骤</string>
+    <string name="agent_step_title_kind_artifact">产物步骤</string>
+</resources>
+

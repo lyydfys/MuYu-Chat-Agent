@@ -55,12 +55,28 @@ internal class DshWebDiagnostics(private val enabled: Boolean) {
                 "addEventListener('error',e=>{try{window.__mcaDshErrors.push(String(e.message)+' @ '+String(e.filename)+':'+e.lineno)}catch(_){}});" +
                 "addEventListener('unhandledrejection',e=>{try{window.__mcaDshErrors.push('REJ '+String(e.reason))}catch(_){}});"
 
-        /** Minimal DOM readiness probe; no cookies, tokens, storage contents or page text. */
+        /**
+         * Minimal DOM readiness probe; no cookies, tokens, storage contents or page text.
+         *
+         * The `boot` section exists because a module entry can fail WITHOUT throwing: the module system catches the
+         * import error, keeps it in its own table, and reports only an aggregate count. That made `errors: []`
+         * misleading while an entry was in fact failing (DSH_PARITY 130). `boot` therefore reports structural facts
+         * about the module system - how many registrations are queued, which @mca ids are queued, which graph entries
+         * never registered - and still emits no secret, token, or page text.
+         */
         const val JS_PROBE =
             "(function(){try{var r=document.getElementById('root');" +
+                "var ml=window.__ModuleLoader__||{};var q=ml.pendingQueue||[];" +
+                "var qids=[];for(var i=0;i<q.length;i++){try{qids.push(String(q[i]&&q[i].id))}catch(_){}}" +
+                "var boot=window.__DSH_BOOT__||{};var ment=[];var ent=boot.entries||[];" +
+                "for(var j=0;j<ent.length;j++){var id=String((ent[j]&&ent[j].id)||'');" +
+                "if(id.indexOf('@mca/')===0){ment.push(id)}}" +
+                "var queuedMca=qids.filter(function(v){return v.indexOf('@mca/')===0});" +
+                "var missingMca=ment.filter(function(id){return queuedMca.indexOf(id)===-1});" +
                 "return JSON.stringify({href:location.href,title:document.title,readyState:document.readyState," +
                 "root:!!r,rootChildren:r?r.children.length:-1,rootHTML:r?r.innerHTML.length:-1," +
-                "bodyText:(document.body.innerText||'').length,errors:window.__mcaDshErrors||[]});" +
+                "bodyText:(document.body.innerText||'').length,errors:window.__mcaDshErrors||[]," +
+                "boot:{queued:qids.length,graphMca:ment.length,queuedMca:queuedMca,missingMca:missingMca}});" +
                 "}catch(e){return 'PROBE_ERR:'+e}})()"
     }
 }

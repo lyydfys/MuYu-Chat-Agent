@@ -51,7 +51,8 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
         )
         if (staleInputs.isNotEmpty()) {
             clearFailedGenerationInputRoles(this, staleInputs)
-            val message = staleGenerationInputWarning(staleInputs).orEmpty()
+            // 体检结论是「资源 id + 角色列表」，文案在 UI 边缘按当前语言渲染。
+            val message = staleGenerationInputWarning(staleInputs)?.localizedText(context).orEmpty()
             imageValidationError = message
             notify(message)
             return

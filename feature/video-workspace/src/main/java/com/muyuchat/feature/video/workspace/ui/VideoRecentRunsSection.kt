@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +28,7 @@ import java.util.Locale
  */
 @Composable
 internal fun VideoRecentRunsSection(viewModel: VideoWorkspaceViewModel) {
-    val runs by viewModel.runs.collectAsState()
+    val runs by viewModel.runs.collectAsStateWithLifecycle()
     if (runs.isEmpty()) return
     Column(
         modifier = Modifier

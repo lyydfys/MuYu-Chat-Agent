@@ -9,11 +9,13 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -21,19 +23,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +47,162 @@ import com.muyuchat.core.designsystem.mcaPressScale
 import kotlinx.coroutines.launch
 import java.net.URI
 
+/**
+ * Machine-readable health band of one diagnostic.
+ *
+ * The localised health label is display copy only; every branch in this file reads the band (or
+ * another typed signal below), so an English build classifies exactly like a Chinese one.
+ * [WebSearchHealthBand.UNKNOWN] means the producer did not supply a band (a legacy persisted
+ * record); it never means "healthy".
+ */
+enum class WebSearchHealthBand {
+    HEALTHY,
+    DEGRADED,
+    NEEDS_ATTENTION,
+    FAILED,
+    UNKNOWN;
+
+    val needsAttention: Boolean
+        get() = this == NEEDS_ATTENTION || this == FAILED
+
+    companion object {
+        fun fromWireName(value: String?): WebSearchHealthBand =
+            entries.firstOrNull { it.name == value } ?: UNKNOWN
+
+        /**
+         * Producer-side band for a computed health score. This is the single place the score
+         * thresholds live: the app layer derives its display label from this band, so the label and
+         * the band can never disagree.
+         */
+        fun fromScore(score: Int): WebSearchHealthBand = when {
+            score >= 82 -> HEALTHY
+            score >= 58 -> DEGRADED
+            score >= 28 -> NEEDS_ATTENTION
+            else -> FAILED
+        }
+
+        /**
+         * Legacy persisted records predate [WebSearchHealthBand]. Their health score is the stable,
+         * non-localised signal the producer already derived the label from, so the band can be
+         * restored from it; [hasExplicitLabel] keeps a record without any health information at
+         * [UNKNOWN] instead of guessing.
+         */
+        fun fromLegacyScore(score: Int, hasExplicitLabel: Boolean): WebSearchHealthBand =
+            if (hasExplicitLabel) fromScore(score) else UNKNOWN
+    }
+}
+
+/**
+ * Machine-readable diagnostic issue classes. These are the only inputs the troubleshooting advice,
+ * the evidence sections and the status panel branch on; the texts a user reads are rendered from
+ * resources separately. Never localise the enum names: they are wire identifiers.
+ */
+enum class WebSearchIssueKind {
+    /** Provider rejected the credential (HTTP 401/403). */
+    AUTH,
+
+    /** The configured endpoint path does not exist (HTTP 404). */
+    ENDPOINT_PATH,
+
+    /** Provider applied a rate limit (HTTP 429). */
+    RATE_LIMIT,
+
+    /** Provider rejected the request parameters (HTTP 400). */
+    BAD_REQUEST,
+
+    /** Provider failed server-side (HTTP 5xx). */
+    SERVER_ERROR,
+
+    /** Device could not resolve the provider host. */
+    NETWORK_DNS,
+
+    /** The device/environment reports no usable network for the preflight. */
+    NETWORK_UNAVAILABLE,
+
+    /** The request timed out. */
+    TIMEOUT,
+
+    /** The connection to the provider could not be established. */
+    CONNECTION_FAILED,
+
+    /** TLS negotiation with the provider failed. */
+    TLS_FAILURE,
+
+    /** The provider returned no usable sources. */
+    EMPTY_RESULTS,
+
+    /** Sources were found but filtered out as insufficiently relevant. */
+    LOW_RELEVANCE,
+
+    /** A page read was refused by the restricted-address policy. */
+    SECURITY_BLOCKED,
+
+    /** The configured provider is the public JSON protocol self-check source. */
+    PUBLIC_CHECK_SOURCE,
+
+    /** The endpoint is blank or malformed. */
+    ENDPOINT_INVALID,
+
+    /** The provider requires an API key and none is configured. */
+    API_KEY_MISSING,
+
+    /** Web search is disabled, so the request could not run. */
+    DISABLED,
+
+    /** A network preflight reported at least one item that needs attention. */
+    PREFLIGHT_ATTENTION,
+
+    /** The operation could not start because the configuration was incomplete. */
+    CONFIG_INCOMPLETE;
+
+    companion object {
+        fun fromWireName(value: String): WebSearchIssueKind? = entries.firstOrNull { it.name == value }
+
+        fun fromWireNames(values: Iterable<String>): Set<WebSearchIssueKind> =
+            values.mapNotNull(::fromWireName).toSet()
+    }
+}
+
+/** Machine-readable class of one closed-loop evidence line; used for grouping, not for wording. */
+enum class WebSearchCheckKind {
+    CLOSED_LOOP,
+    CITATION_AUDIT;
+
+    companion object {
+        fun fromWireName(value: String): WebSearchCheckKind? = entries.firstOrNull { it.name == value }
+    }
+}
+
+/** One closed-loop evidence line plus the machine-readable class it belongs to. */
+data class WebSearchClosedLoopCheck(
+    val kind: WebSearchCheckKind,
+    val text: String
+)
+
+fun closedLoopChecksOf(vararg texts: String): List<WebSearchClosedLoopCheck> =
+    texts.map { WebSearchClosedLoopCheck(WebSearchCheckKind.CLOSED_LOOP, it) }
+
+/** Network problems for which the two "open network settings" shortcuts are the next step. */
+private val networkTroubleshootingKinds = setOf(
+    WebSearchIssueKind.NETWORK_DNS,
+    WebSearchIssueKind.NETWORK_UNAVAILABLE
+)
+
+/**
+ * Grouped evidence: the UI renders citation-audit lines in their own section and the remaining
+ * closed-loop lines in the closed-loop section. Lines without a recorded kind (legacy persisted
+ * records) stay in the closed-loop section, which is also where they were shown before.
+ */
+internal fun WebSearchDiagnosticUiItem.checkTexts(kind: WebSearchCheckKind): List<String> =
+    closedLoopChecks.filterIndexed { index, _ ->
+        (checkKinds.getOrNull(index) ?: WebSearchCheckKind.CLOSED_LOOP) == kind
+    }
+
+/** The preflight network shortcuts only apply to a failed network preflight. */
+internal val WebSearchDiagnosticUiItem.needsNetworkTroubleshootingActions: Boolean
+    get() = WebSearchIssueKind.PREFLIGHT_ATTENTION in issueKinds &&
+        issueKinds.any { it in networkTroubleshootingKinds }
+
 @Composable
 internal fun WebSearchTestStatusPanel(
     statusMessage: String?,
@@ -55,28 +211,31 @@ internal fun WebSearchTestStatusPanel(
     busy: Boolean
 ) {
     val context = LocalContext.current
+    val readyMessage = stringResource(R.string.web_search_diagnostics_panel_ready_message)
+    val setupMessage = stringResource(R.string.web_search_diagnostics_panel_setup_message)
+    val panelTitle = stringResource(R.string.web_search_diagnostics_panel_title)
+    val openNetworkSettings = stringResource(R.string.web_search_diagnostics_action_open_network_settings)
+    val appNetworkPermission = stringResource(R.string.web_search_diagnostics_action_app_network_permission)
+    val statusCompleted = stringResource(R.string.web_search_diagnostics_panel_status_completed)
+    val statusIncomplete = stringResource(R.string.web_search_diagnostics_panel_status_incomplete)
     val message = statusMessage
         ?: latestDiagnostic?.message
-        ?: if (configured) {
-            "当前配置可用于聊天页和助手默认联网检索。"
-        } else {
-            "先做网络预检；如需关键词搜索，请配置真实搜索源。"
-        }
-    // W9-1: status-keyword scanning is mapped once per status/diagnostic value instead of on every
-    // recomposition of the settings page.
-    val needsAttention = remember(statusMessage, latestDiagnostic?.message, latestDiagnostic?.success, configured) {
-        message.contains("失败") ||
-            message.contains("未通过") ||
-            message.contains("需检查") ||
-            message.contains("请先") ||
-            latestDiagnostic?.success == false
+        ?: if (configured) readyMessage else setupMessage
+    // W9-1: the attention state is the structured outcome of the last recorded test, evaluated
+    // once per diagnostic value instead of on every recomposition of the settings page. Every test
+    // operation records a diagnostic (including the "cannot start yet" paths), so no branch has to
+    // match localised status copy.
+    val needsAttention = remember(latestDiagnostic?.success) {
+        latestDiagnostic?.success == false
     }
     val accent = if (needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val panelShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(accent.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-            .padding(10.dp),
+            .background(accent.copy(alpha = 0.08f), panelShape)
+            .border(McaHairline.Width, accent.copy(alpha = 0.22f), panelShape)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,7 +243,7 @@ internal fun WebSearchTestStatusPanel(
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(modifier = Modifier.size(6.dp))
             }
-            Text("当前测试结果", fontWeight = FontWeight.Bold, color = accent)
+            Text(panelTitle, fontWeight = FontWeight.Bold, color = accent)
         }
         Text(
             message,
@@ -92,32 +251,40 @@ internal fun WebSearchTestStatusPanel(
             color = MaterialTheme.colorScheme.onSurface
         )
         if (latestDiagnostic != null) {
+            val statusLine = stringResource(
+                R.string.web_search_diagnostics_panel_status_line,
+                latestDiagnostic.providerLabel,
+                if (latestDiagnostic.success) statusCompleted else statusIncomplete,
+                latestDiagnostic.sourceCount,
+                latestDiagnostic.elapsedMs,
+                latestDiagnostic.createdAtText
+            )
             Text(
-                "${latestDiagnostic.providerLabel} · ${if (latestDiagnostic.success) "完成" else "未完成"} · ${latestDiagnostic.sourceCount} 源 · ${latestDiagnostic.elapsedMs}ms · ${latestDiagnostic.createdAtText}",
+                statusLine,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (latestDiagnostic.query.isNotBlank()) {
                 Text(
-                    "问题：${latestDiagnostic.query}",
+                    stringResource(R.string.web_search_diagnostics_panel_query_line, latestDiagnostic.query),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        if (message.shouldShowWebSearchNetworkTroubleshootingActions()) {
+        if (latestDiagnostic?.needsNetworkTroubleshootingActions == true) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 McaButton(style = McaButtonStyle.Text,
                     onClick = { context.openMcaNetworkSettings() },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("打开网络设置")
+                    Text(openNetworkSettings)
                 }
                 McaButton(style = McaButtonStyle.Text,
                     onClick = { context.openMcaAppSettings() },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("应用联网权限")
+                    Text(appNetworkPermission)
                 }
             }
         }
@@ -145,11 +312,20 @@ internal fun BackupProviderEditor(
         else -> "https://your-search-api.example/search"
     }
     val needsApiKey = provider == "BRAVE" || provider == "TAVILY" || provider == "JINA"
+    val enabledNote = stringResource(R.string.web_search_diagnostics_backup_enabled_note)
+    val disabledNote = stringResource(R.string.web_search_diagnostics_backup_disabled_note)
+    val endpointLabel = stringResource(R.string.web_search_diagnostics_field_endpoint)
+    val apiKeyLabel = stringResource(R.string.web_search_diagnostics_field_api_key)
+    val apiKeyOptionalLabel = stringResource(R.string.web_search_diagnostics_field_api_key_optional)
+    val providerKeyPlaceholder = stringResource(R.string.web_search_diagnostics_placeholder_provider_key)
+    val customAuthPlaceholder = stringResource(R.string.web_search_diagnostics_placeholder_custom_auth)
+    val editorShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-            .padding(10.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f), editorShape)
+            .border(McaHairline.Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f), editorShape)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column {
@@ -162,7 +338,7 @@ internal fun BackupProviderEditor(
                 McaSwitch(checked = enabled, onCheckedChange = onEnabledChange, contentDescription = title)
             }
             Text(
-                if (enabled) "已加入故障接力链路" else "关闭时不会发起请求",
+                if (enabled) enabledNote else disabledNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -180,7 +356,7 @@ internal fun BackupProviderEditor(
             McaTextField(
                 value = endpoint,
                 onValueChange = onEndpointChange,
-                label = { Text("接口地址") },
+                label = { Text(endpointLabel) },
                 placeholder = { Text(endpointPlaceholder) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -188,8 +364,8 @@ internal fun BackupProviderEditor(
             McaTextField(
                 value = apiKey,
                 onValueChange = onApiKeyChange,
-                label = { Text(if (needsApiKey) "API Key" else "API Key（可选）") },
-                placeholder = { Text(if (needsApiKey) "粘贴服务商 Key" else "自定义接口需要鉴权时填写") },
+                label = { Text(if (needsApiKey) apiKeyLabel else apiKeyOptionalLabel) },
+                placeholder = { Text(if (needsApiKey) providerKeyPlaceholder else customAuthPlaceholder) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -204,149 +380,213 @@ internal fun WebSearchDiagnosticCard(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    // W9-1: filter/scan the diagnostic evidence once per item value. These lists are derived from
-    // strings and were rebuilt on every recomposition of the settings surface.
-    val citationChecks = remember(item) { item.closedLoopChecks.filter { it.startsWith("引用审计") } }
-    val closedLoopChecks = remember(item) { item.closedLoopChecks.filterNot { it.startsWith("引用审计") } }
+    // W9-1: group the diagnostic evidence once per item value. Grouping reads the recorded
+    // machine-readable check class, not the localised check text, so an English build groups the
+    // citation audit exactly like a Chinese one.
+    val citationChecks = remember(item) { item.checkTexts(WebSearchCheckKind.CITATION_AUDIT) }
+    val closedLoopChecks = remember(item) { item.checkTexts(WebSearchCheckKind.CLOSED_LOOP) }
     val troubleshootingAdvice = remember(item) { item.webSearchTroubleshootingAdvice() }
-    val citationWarning = remember(item) { item.warnings.any { it.contains("引用") } }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
+    val citationWarning = item.citationAuditWarning
+    val cardStatusSuccess = stringResource(R.string.web_search_diagnostics_card_status_success)
+    val cardStatusIncomplete = stringResource(R.string.web_search_diagnostics_card_status_incomplete)
+    val sourceCountText = stringResource(R.string.web_search_diagnostics_card_source_count, item.sourceCount)
+    val elapsedMetric = stringResource(R.string.web_search_diagnostics_metric_elapsed, item.elapsedMs)
+    val healthMetric = if (item.healthLabel.isNotBlank()) {
+        stringResource(R.string.web_search_diagnostics_metric_health, item.healthLabel, item.healthScore)
+    } else {
+        ""
+    }
+    val qualityMetric = if (item.qualityLabel.isNotBlank()) {
+        stringResource(R.string.web_search_diagnostics_metric_quality, item.qualityLabel, item.qualityScore)
+    } else {
+        ""
+    }
+    val sectionQuestion = stringResource(R.string.web_search_diagnostics_section_question)
+    val emptyQuery = stringResource(R.string.web_search_diagnostics_empty_query)
+    val sectionTrigger = stringResource(R.string.web_search_diagnostics_section_trigger)
+    val emptyTrigger = stringResource(R.string.web_search_diagnostics_empty_trigger)
+    val sectionSearch = stringResource(R.string.web_search_diagnostics_section_search)
+    val emptySearch = stringResource(R.string.web_search_diagnostics_empty_search)
+    val sectionHealth = stringResource(R.string.web_search_diagnostics_section_health)
+    val emptyHealth = stringResource(R.string.web_search_diagnostics_empty_health)
+    val sectionAdvice = stringResource(R.string.web_search_diagnostics_section_advice)
+    val sectionQuality = stringResource(R.string.web_search_diagnostics_section_quality)
+    val emptyQuality = stringResource(R.string.web_search_diagnostics_empty_quality)
+    val sectionResearch = stringResource(R.string.web_search_diagnostics_section_research)
+    val emptyResearch = stringResource(R.string.web_search_diagnostics_empty_research)
+    val sectionClosedLoop = stringResource(R.string.web_search_diagnostics_section_closed_loop)
+    val sectionCitationAudit = stringResource(R.string.web_search_diagnostics_section_citation_audit)
+    val copyDiagnostics = stringResource(R.string.web_search_diagnostics_action_copy_diagnostics)
+    val evidenceClipLabel = stringResource(R.string.web_search_diagnostics_evidence_clip_label)
+    // i18n: the copied report is rendered in the click callback's `scope.launch { }`, which cannot
+    // call stringResource. Resolve its labels here, in composition, and hand them to the pure
+    // builder; the report then follows the display language instead of always using Chinese.
+    val evidenceCopy = webSearchEvidenceCopy()
+    val searchedQueriesLine = if (item.searchedQueries.isNotEmpty()) {
+        stringResource(
+            R.string.web_search_diagnostics_label_searched_queries,
+            item.searchedQueries.joinToString(" / ")
+        )
+    } else {
+        ""
+    }
+    val directUrlsLine = if (item.directUrls.isNotEmpty()) {
+        stringResource(
+            R.string.web_search_diagnostics_label_direct_urls,
+            item.directUrls.joinToString(" / ")
+        )
+    } else {
+        ""
+    }
+    val warningLines = item.warnings.take(4).map { warning ->
+        stringResource(R.string.web_search_diagnostics_label_warning, warning)
+    }
+    val uncertaintyLines = item.researchConflictWarnings.take(4).map { uncertainty ->
+        stringResource(R.string.web_search_diagnostics_label_uncertainty, uncertainty)
+    }
+    val suggestionLines = item.researchSynthesisGuidance.take(3).map { suggestion ->
+        stringResource(R.string.web_search_diagnostics_label_suggestion, suggestion)
+    }
+    val researchConfidenceMetric = if (item.researchConfidenceLabel.isNotBlank()) {
+        stringResource(
+            R.string.web_search_diagnostics_metric_research_confidence,
+            item.researchConfidenceLabel,
+            item.researchConfidenceScore
+        )
+    } else {
+        ""
+    }
+    RuntimeSurfaceCard(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalSpacing = 10.dp
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(if (item.success) "检索成功" else "检索未完成", fontWeight = FontWeight.Bold)
-                    Text(
-                        "${item.providerLabel} · ${item.triggerModeLabel} · ${item.createdAtText}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(if (item.success) cardStatusSuccess else cardStatusIncomplete, fontWeight = FontWeight.Bold)
                 Text(
-                    "${item.sourceCount} 源",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    "${item.providerLabel} · ${item.triggerModeLabel} · ${item.createdAtText}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            DiagnosticMetricRow(
-                values = buildList {
-                    add("耗时 ${item.elapsedMs}ms")
-                    if (item.healthLabel.isNotBlank()) add("健康 ${item.healthLabel} ${item.healthScore}/100")
-                    if (item.qualityLabel.isNotBlank()) add("质量 ${item.qualityLabel} ${item.qualityScore}/100")
-                    if (item.cacheStatus.isNotBlank()) add(item.cacheStatus)
-                }
+            Text(
+                sourceCountText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
             )
+        }
+        DiagnosticMetricRow(
+            values = buildList {
+                add(elapsedMetric)
+                if (healthMetric.isNotBlank()) add(healthMetric)
+                if (qualityMetric.isNotBlank()) add(qualityMetric)
+                if (item.cacheStatus.isNotBlank()) add(item.cacheStatus)
+            }
+        )
+        DiagnosticEvidenceSection(
+            title = sectionQuestion,
+            values = listOf(item.query.ifBlank { emptyQuery }, item.message)
+        )
+        DiagnosticEvidenceSection(
+            title = sectionTrigger,
+            values = item.triggerReasons.take(5),
+            emptyText = emptyTrigger
+        )
+        DiagnosticEvidenceSection(
+            title = sectionSearch,
+            values = buildList {
+                if (searchedQueriesLine.isNotBlank()) add(searchedQueriesLine)
+                if (directUrlsLine.isNotBlank()) add(directUrlsLine)
+                addAll(warningLines)
+            },
+            error = item.warnings.isNotEmpty(),
+            emptyText = emptySearch
+        )
+        DiagnosticEvidenceSection(
+            title = sectionHealth,
+            values = buildList {
+                if (item.healthLabel.isNotBlank()) add("${item.healthLabel} · ${item.healthScore}/100")
+                addAll(item.healthReasons.take(6))
+            },
+            // The health section is an error section only when the structured health band says
+            // so; the health label itself is display copy rendered from the record.
+            error = item.healthBand.needsAttention,
+            emptyText = emptyHealth
+        )
+        if (troubleshootingAdvice.isNotEmpty()) {
             DiagnosticEvidenceSection(
-                title = "问题",
-                values = listOf(item.query.ifBlank { "空问题" }, item.message)
+                title = sectionAdvice,
+                values = troubleshootingAdvice,
+                error = item.healthBand.needsAttention || item.warnings.isNotEmpty()
             )
+        }
+        DiagnosticEvidenceSection(
+            title = sectionQuality,
+            values = buildList {
+                if (item.qualityLabel.isNotBlank()) add("${item.qualityLabel} · ${item.qualityScore}/100")
+                addAll(item.sourceTrustSummary.take(4))
+                addAll(item.qualityReasons.take(5))
+            },
+            emptyText = emptyQuality
+        )
+        DiagnosticEvidenceSection(
+            title = sectionResearch,
+            values = buildList {
+                if (researchConfidenceMetric.isNotBlank()) add(researchConfidenceMetric)
+                addAll(item.researchEvidenceGroups.take(5))
+                addAll(uncertaintyLines)
+                addAll(suggestionLines)
+            },
+            error = item.researchConflictWarnings.isNotEmpty(),
+            emptyText = emptyResearch
+        )
+        if (closedLoopChecks.isNotEmpty()) {
             DiagnosticEvidenceSection(
-                title = "触发",
-                values = item.triggerReasons.take(5),
-                emptyText = "没有命中自动联网线索"
+                title = sectionClosedLoop,
+                values = closedLoopChecks.take(5)
             )
+        }
+        if (citationChecks.isNotEmpty()) {
             DiagnosticEvidenceSection(
-                title = "检索",
-                values = buildList {
-                    if (item.searchedQueries.isNotEmpty()) {
-                        add("检索词：${item.searchedQueries.joinToString(" / ")}")
-                    }
-                    if (item.directUrls.isNotEmpty()) {
-                        add("网页：${item.directUrls.joinToString(" / ")}")
-                    }
-                    if (item.warnings.isNotEmpty()) {
-                        addAll(item.warnings.take(4).map { "警告：$it" })
-                    }
-                },
-                error = item.warnings.isNotEmpty(),
-                emptyText = "未执行关键词检索"
+                title = sectionCitationAudit,
+                values = citationChecks.take(4),
+                error = citationWarning
             )
-            DiagnosticEvidenceSection(
-                title = "检索健康",
-                values = buildList {
-                    if (item.healthLabel.isNotBlank()) add("${item.healthLabel} · ${item.healthScore}/100")
-                    addAll(item.healthReasons.take(6))
-                },
-                error = item.healthLabel == "需检查" || item.healthLabel == "失败",
-                emptyText = "暂无健康评估"
+        }
+        if (item.topSources.isNotEmpty()) {
+            HorizontalDivider(
+                thickness = McaHairline.Width,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
             )
-            if (troubleshootingAdvice.isNotEmpty()) {
-                DiagnosticEvidenceSection(
-                    title = "处理建议",
-                    values = troubleshootingAdvice,
-                    error = item.healthLabel == "需检查" || item.healthLabel == "失败" || item.warnings.isNotEmpty()
+            item.topSources.forEach { source ->
+                DiagnosticSourceRow(
+                    source = source,
+                    onOpenWebPage = onOpenWebPage
                 )
             }
-            DiagnosticEvidenceSection(
-                title = "来源质量",
-                values = buildList {
-                    if (item.qualityLabel.isNotBlank()) add("${item.qualityLabel} · ${item.qualityScore}/100")
-                    addAll(item.sourceTrustSummary.take(4))
-                    addAll(item.qualityReasons.take(5))
-                },
-                emptyText = "没有可评估来源"
-            )
-            DiagnosticEvidenceSection(
-                title = "研究综合",
-                values = buildList {
-                    if (item.researchConfidenceLabel.isNotBlank()) {
-                        add("置信度 ${item.researchConfidenceLabel} · ${item.researchConfidenceScore}/100")
-                    }
-                    addAll(item.researchEvidenceGroups.take(5))
-                    addAll(item.researchConflictWarnings.take(4).map { "不确定性：$it" })
-                    addAll(item.researchSynthesisGuidance.take(3).map { "建议：$it" })
-                },
-                error = item.researchConflictWarnings.isNotEmpty(),
-                emptyText = "暂无研究综合评估"
-            )
-            if (closedLoopChecks.isNotEmpty()) {
-                DiagnosticEvidenceSection(
-                    title = "闭环",
-                    values = closedLoopChecks.take(5)
-                )
-            }
-            if (citationChecks.isNotEmpty()) {
-                DiagnosticEvidenceSection(
-                    title = "引用审计",
-                    values = citationChecks.take(4),
-                    error = citationWarning
-                )
-            }
-            if (item.topSources.isNotEmpty()) {
-                HorizontalDivider()
-                item.topSources.forEach { source ->
-                    DiagnosticSourceRow(
-                        source = source,
-                        onOpenWebPage = onOpenWebPage
-                    )
-                }
-            }
-            McaButton(style = McaButtonStyle.Text,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipEntry(
-                                ClipData.newPlainText(
-                                    "MCA 联网检索诊断",
-                                    item.toEvidenceText()
-                                )
+        }
+        McaButton(
+            style = McaButtonStyle.Text,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipEntry(
+                            ClipData.newPlainText(
+                                evidenceClipLabel,
+                                item.toEvidenceText(evidenceCopy)
                             )
                         )
-                    }
+                    )
                 }
-            ) {
-                Icon(McaIcons.ContentCopy, contentDescription = null)
-                Text("复制诊断", modifier = Modifier.padding(start = 6.dp))
             }
+        ) {
+            Icon(McaIcons.ContentCopy, contentDescription = null)
+            Text(copyDiagnostics, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -381,10 +621,12 @@ private fun DiagnosticEvidenceSection(
     val visibleValues = values.filter { it.isNotBlank() }
     if (visibleValues.isEmpty() && emptyText.isBlank()) return
     val textColor = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    val sectionShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f), sectionShape)
+            .border(McaHairline.Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.34f), sectionShape)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -399,78 +641,51 @@ private fun DiagnosticEvidenceSection(
     }
 }
 
-internal fun String.shouldShowWebSearchNetworkTroubleshootingActions(): Boolean {
-    val text = trim()
-    if (text.isBlank()) return false
-    if (!text.startsWith("网络预检需检查")) return false
-    val networkHints = listOf(
-        "没有活动网络",
-        "WLAN",
-        "移动数据",
-        "Wi-Fi",
-        "公网",
-        "DNS",
-        "VPN",
-        "私人 DNS",
-        "代理",
-        "网络受限",
-        "未登录 Wi-Fi",
-        "系统尚未验证",
-        "安全中心",
-        "省电策略"
-    )
-    return networkHints.any { text.contains(it, ignoreCase = true) }
-}
-
+// 已知缺陷（未修）：本函数返回的排错建议是用户可见长句，但它是非 @Composable 的纯函数，无法调用
+// stringResource；签名同时被 SettingsSupport.kt 的 toEvidenceText() 与 WebSearchDiagnosticEvidenceTest
+// 直接引用，本轮不能改签名，所以建议长句仍是中文字面量——英文界面下会看到中文建议。本轮只修判据：
+// 下面每条建议都由 WebSearchIssueKind 选择，不再匹配任何本地化文案。
 internal fun WebSearchDiagnosticUiItem.webSearchTroubleshootingAdvice(): List<String> {
-    val text = buildString {
-        appendLine(providerLabel)
-        appendLine(message)
-        warnings.forEach { appendLine(it) }
-        healthReasons.forEach { appendLine(it) }
-        qualityReasons.forEach { appendLine(it) }
-    }
-    val lower = text.lowercase()
+    val kinds = issueKinds
     return buildList {
-        if (providerLabel.contains("公开 JSON 自检源") || text.contains("不是通用搜索服务") || text.contains("公开 JSON")) {
+        if (WebSearchIssueKind.PUBLIC_CHECK_SOURCE in kinds) {
             add("当前是协议自检源，只能验证请求、JSON 解析、上下文注入和来源卡片；正式搜索请切换到自建 SearxNG、Brave、Tavily、Jina 或可信自定义 JSON。")
         }
-        if ("401" in lower || "403" in lower || "鉴权失败" in text || "鉴权或权限" in text) {
+        if (WebSearchIssueKind.AUTH in kinds) {
             add("重新复制 API Key，确认账号已开通对应搜索接口和额度；Brave 使用 X-Subscription-Token，Tavily/Jina 使用 Bearer Key。")
         }
-        if ("404" in lower || "路径不存在" in text || "接口路径" in text) {
+        if (WebSearchIssueKind.ENDPOINT_PATH in kinds) {
             add(providerLabel.webSearchEndpointAdvice())
         }
-        if ("429" in lower || "限流" in text) {
+        if (WebSearchIssueKind.RATE_LIMIT in kinds) {
             add("当前搜索服务被限流，建议稍后重试、降低结果数量、配置备用搜索源，或改用自建 SearxNG / 付费 Key。")
         }
-        if ("400" in lower || "请求参数" in text) {
+        if (WebSearchIssueKind.BAD_REQUEST in kinds) {
             add("检查协议类型和 Base URL 是否匹配；自建网关可使用 /search?q={query}&limit={max_results} 这类 URL 模板，返回 results/items/data/hits/organic_results 等常见 JSON 结构。")
         }
-        if ("500" in lower || "502" in lower || "503" in lower || "504" in lower || "服务端异常" in text) {
+        if (WebSearchIssueKind.SERVER_ERROR in kinds) {
             add("搜索服务端暂时异常，先切换备用源或稍后重试；自建服务请检查服务日志和反代状态。")
         }
-        if (
-            "unknown host" in lower || "unable to resolve host" in lower || "no address associated" in lower ||
-            "无法解析" in text || "dns" in lower || "vpn" in lower || "代理" in text
-        ) {
+        if (WebSearchIssueKind.NETWORK_DNS in kinds || WebSearchIssueKind.NETWORK_UNAVAILABLE in kinds) {
             add("先用手机浏览器打开任意公网网页；仍失败时检查应用联网权限、Wi-Fi 登录页、私人 DNS、VPN、代理和系统安全中心。")
         }
-        if ("timeout" in lower || "timed out" in lower || "超时" in text) {
+        if (WebSearchIssueKind.TIMEOUT in kinds) {
             add("请求超时通常来自移动网络波动、公共实例拥堵或正文抓取过慢；可关闭抓取网页正文、降低结果数量或换更稳定的搜索源。")
         }
-        if ("空结果" in text || "无结果" in text || "没有可用来源" in text) {
+        if (WebSearchIssueKind.EMPTY_RESULTS in kinds) {
             add("换更明确的关键词，加入官网/文档/评测等限定词；如果公共 SearxNG 返回空结果，建议自建或切换 Brave/Tavily/Jina。")
         }
-        if ("低相关" in text || "相关性较弱" in text || "相关性过滤" in text) {
+        if (WebSearchIssueKind.LOW_RELEVANCE in kinds) {
             add("来源相关性不足时，尝试把问题改成具体产品名、版本号、接口名或错误码，必要时开启研究模式。")
         }
-        if ("安全拦截" in text || "受限地址" in text) {
+        if (WebSearchIssueKind.SECURITY_BLOCKED in kinds) {
             add("MCA 默认不读取 localhost、局域网、链路本地和保留地址，这是防止网页读取误扫内网的安全策略。")
         }
     }.distinct().take(5)
 }
 
+// 已知缺陷（未修）：与 webSearchTroubleshootingAdvice() 同一个原因——纯函数，且被
+// webSearchProviderSetupGuidance() 的 BRAVE/TAVILY/JINA 分支与测试引用，本轮保持中文原文。
 private fun String.webSearchEndpointAdvice(): String =
     when {
         contains("Brave", ignoreCase = true) ->
@@ -485,6 +700,9 @@ private fun String.webSearchEndpointAdvice(): String =
             "检查 Base URL 和协议路径是否是搜索接口，不要把聊天模型接口、控制台页面或网页地址填到联网检索服务里。"
     }
 
+// 已知缺陷（未修）：三个字段都是用户可见文案，但这里是设置页搜索卡片调用的非 @Composable 纯函数
+// （调用点在 SettingsSearchScreen.kt），并且被 webSearchProviderSetupGuidance 的测试直接断言中文原文，
+// 本轮改签名会牵连另一个 .kt 文件与测试，所以按要求跳过、不硬改。
 internal data class WebSearchProviderSetupGuidance(
     val title: String,
     val primary: String,
@@ -588,10 +806,13 @@ private fun DiagnosticSourceRow(
     onOpenWebPage: (String) -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val openHint = stringResource(R.string.web_search_diagnostics_source_open_hint)
+    val rowShape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f), RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f), rowShape)
+            .border(McaHairline.Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f), rowShape)
             // Bounded ripple + button role: same interaction source already drives the press scale.
             .clickable(
                 interactionSource = interactionSource,
@@ -622,7 +843,7 @@ private fun DiagnosticSourceRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "点击在应用内查看",
+            openHint,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary
         )

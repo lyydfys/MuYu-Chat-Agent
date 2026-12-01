@@ -132,8 +132,10 @@ class MainViewModelCompletionFallbackTest {
         val done = body.substring(doneStart, errorStart)
         val error = body.substring(errorStart)
 
-        val doneRelease = done.indexOf("settleGenerationUi(event.stats)")
-        assertTrue(doneStart >= 0)
+        // The Done branch may pass a request-scoped status (the intercepted local-tools envelope);
+        // the release ordering below is what the contract protects, so match the call prefix.
+        val doneRelease = done.indexOf("settleGenerationUi(event.stats")
+        assertTrue("doneStart=$doneStart body=${body.length} hasDone=${body.contains("GenerateEvent.Done")} head=${body.take(60)}", doneStart >= 0)
         assertTrue(errorStart > doneStart)
         assertTrue(doneRelease >= 0)
         assertTrue(done.indexOf("flushPendingAssistantOutput(generationRunId)") > doneRelease)

@@ -146,6 +146,14 @@ internal class ChatWorkflowCoordinator(
         // Agent mode turns this send into an agent task instead of a model call. An image-bearing turn
         // stays on the model path rather than silently dropping its attachments, because images are not
         // part of the agent contract.
+        //
+        // 但"留在模型路径"必须**告诉用户**：他明明开着 Agent 模式，这一轮却由普通模型回答。
+        // 没有这条提示时，用户会以为 Agent 在执行（2026-11-13 Round 145）。
+        if (state.agentModeEnabled && preparedInput.imageAttachments.isNotEmpty()) {
+            showStatus(
+                "Agent 模式不支持图片输入，这一轮按普通对话处理；要交给 Agent，请去掉图片后重发。"
+            )
+        }
         if (state.agentModeEnabled && preparedInput.imageAttachments.isEmpty()) {
             viewModel.viewModelScope.launch {
                 // Everything from the send tap to this line is "resolve the agent model binding".
@@ -162,6 +170,9 @@ internal class ChatWorkflowCoordinator(
                     choices = choices,
                     selectedCloudChatModelId = state.selectedCloudChatModelId
                 )
+                    // debug + 标记文件时的兜底：没有真实模型也要能在真机上跑完整轮 run。
+                    // 发布构建里 `active` 恒为 false，这一行等价于不写。
+                    ?: com.muyuchat.mca.agent.testing.ScriptedAgentModel.fallbackBinding()
                 // The user's turn must appear in the conversation even though the agent (not the chat
                 // model) answers it: the thread is the record of what was asked, and a reply with no
                 // question above it reads as an unexplained agent monologue.
@@ -426,6 +437,9 @@ internal class ChatWorkflowCoordinator(
         val assistantSnapshot = state.activeAssistantSnapshot()
             ?: state.selectedAssistant()?.toConversationSnapshot()
         val conversationParams = assistantSnapshot?.applyTo(state.params) ?: state.params
+        // Expand the bound Tavern preset once per turn: macros like {{addvar}} must not run once
+        // for preflight and again for the real request.
+        val presetPromptPlan = TavernPromptPipeline.activePresetPromptPlan(state)
         val conversationAssistantId = assistantSnapshot?.assistantId ?: state.selectedAssistantId
         val characterMemoryContext = if (state.assistants.any {
                 it.id == conversationAssistantId && it.memoryEnabled
@@ -480,7 +494,7 @@ internal class ChatWorkflowCoordinator(
         // and perform the final safety admission.  The persisted conversation
         // remains untouched; only the request crossing the runtime boundary is
         // compressed/trimmed.
-        val preflightMessages = state.messages + requestUser
+        val preflightMessages = applyChatHistoryLimit(state.messages, conversationParams.historyLimit) + requestUser
         val preflightContext = withContext(Dispatchers.IO) { viewModel.chatContextComposer.compose(
             messages = preflightMessages,
             params = conversationParams,
@@ -489,14 +503,34 @@ internal class ChatWorkflowCoordinator(
             knowledgeBaseIds = state.selectedKnowledgeBaseIds,
             fileContextEnabled = assistantSnapshot?.fileContextEnabled
                 ?: state.selectedAssistant()?.fileContextEnabled
-                ?: true
+                ?: true,
+            presetPromptPlan = presetPromptPlan
         ) }
+        val preflightDepthMessages = applyWorldBookDepthInjections(
+            preflightMessages,
+            preflightContext.worldBook.depthInjections + preflightContext.presetDepthInjections
+        )
+            .withPresetUserQuotes(preflightContext.presetWrapInQuotes)
+            .withAssistantPrefill(preflightContext.presetAssistantPrefill)
         val preflightRequest = ChatRequest(
-            messages = preflightMessages,
-            params = conversationParams,
-            protectedMessageIds = preflightMessages.filter(ChatMessage::pinned).mapTo(hashSetOf()) { it.id },
-            runtimeSystemContext = listOf(preflightContext.runtimeSystemContext, characterMemoryContext)
-                .filter(String::isNotBlank).joinToString("\n\n")
+            messages = preflightDepthMessages,
+            params = conversationParams
+                .withPresetSystemPromptEnabled(preflightContext.useSysprompt)
+                .withWorldBookPositions(
+                beforeCharacter = listOf(
+                    preflightContext.presetSystemPrompt,
+                    preflightContext.beforeCharacterContext
+                ).filter { it.isNotBlank() }.joinToString("\n\n"),
+                afterCharacter = preflightContext.afterCharacterContext,
+                beforeExamples = preflightContext.beforeExamplesContext,
+                afterExamples = preflightContext.afterExamplesContext,
+                postHistoryAnchor = assistantSnapshot?.postHistoryInstructions.orEmpty()
+            ),
+            protectedMessageIds = preflightDepthMessages.filter(ChatMessage::pinned).mapTo(hashSetOf()) { it.id },
+            runtimeSystemContext = buildRuntimeSystemContext(
+                plan = preflightContext,
+                characterMemory = characterMemoryContext
+            )
         )
         val initialAdmission = localContextWindowAdmission(preflightRequest)
         val preflightCompression = compressChatRequestContext(
@@ -515,7 +549,10 @@ internal class ChatWorkflowCoordinator(
                 ContextCompressionTrigger.MANUAL
             }
         )
-        val compressedPreflightMessages = preflightCompression.request.messages
+        val compressedPreflightMessages = applyChatHistoryLimit(
+            preflightCompression.request.messages,
+            conversationParams.historyLimit
+        )
         val rebuiltPreflightContext = withContext(Dispatchers.IO) { viewModel.chatContextComposer.compose(
             messages = compressedPreflightMessages,
             params = conversationParams,
@@ -524,11 +561,26 @@ internal class ChatWorkflowCoordinator(
             knowledgeBaseIds = state.selectedKnowledgeBaseIds,
             fileContextEnabled = assistantSnapshot?.fileContextEnabled
                 ?: state.selectedAssistant()?.fileContextEnabled
-                ?: true
+                ?: true,
+            presetPromptPlan = presetPromptPlan
         ) }
         val finalPreflightRequest = preflightCompression.request.copy(
-            runtimeSystemContext = listOf(rebuiltPreflightContext.runtimeSystemContext, characterMemoryContext)
-                .filter(String::isNotBlank).joinToString("\n\n")
+            params = conversationParams
+                .withPresetSystemPromptEnabled(rebuiltPreflightContext.useSysprompt)
+                .withWorldBookPositions(
+                beforeCharacter = listOf(
+                    rebuiltPreflightContext.presetSystemPrompt,
+                    rebuiltPreflightContext.beforeCharacterContext
+                ).filter { it.isNotBlank() }.joinToString("\n\n"),
+                afterCharacter = rebuiltPreflightContext.afterCharacterContext,
+                beforeExamples = rebuiltPreflightContext.beforeExamplesContext,
+                afterExamples = rebuiltPreflightContext.afterExamplesContext,
+                postHistoryAnchor = assistantSnapshot?.postHistoryInstructions.orEmpty()
+            ),
+            runtimeSystemContext = buildRuntimeSystemContext(
+                plan = rebuiltPreflightContext,
+                characterMemory = characterMemoryContext
+            )
         )
         val admission = localContextWindowAdmission(finalPreflightRequest)
         if (!admission.isAccepted) {
@@ -603,7 +655,8 @@ internal class ChatWorkflowCoordinator(
         // Retain originals for source IDs while carrying the exact admitted preflight snapshot.
         viewModel.startGenerationFromCoordinator(
             preflightMessages,
-            preflightCompression = preflightCompression.copy(request = finalPreflightRequest)
+            preflightCompression = preflightCompression.copy(request = finalPreflightRequest),
+            presetPromptPlan = presetPromptPlan
         )
     }
 }

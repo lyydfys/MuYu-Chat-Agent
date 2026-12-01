@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WorkflowRunPreviews.kt 的固定状态预览文案（简体中文，默认资源集）。
+  只服务 @Preview 的样例数据：工作流定义名与目标预览、定义更新时间、运行状态与触发方式标签、
+  运行历史时间标签，以及回执状态与回执安全提示。
+  英文集在 values-en/strings_agentw_workflow_run_previews.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：定义 id（recipe-weekly-review、recipe-brief）、运行 id（wfrun-2f4c9a1b、
+  wfrun-8d3e0c77）、版本标签（v3、v1）、详情标签里的「 · 」分隔符、错误码
+  （WF_TOOL_NOT_REGISTERED、WF_VERSION_NOT_FOUND）都是标识符或排版符号，不是文案；
+  10:24 是固定钟点，两种语言写法相同；@Preview 的 name 是编译期注解参数，无法调用
+  stringResource，保持中文。
+  回执失败提示取自 WorkflowRunStateHolder.RUN_FAILED，那是非 composable 的常量，不在本文件范围。
+-->
+<resources>
+
+    <!-- 工作流定义样例：每周回顾、简报整理 -->
+    <string name="workflow_run_previews_definition_weekly_review_name">每周回顾</string>
+    <string name="workflow_run_previews_definition_weekly_review_goal">总结工作区中的记录，并列出三项下周行动。</string>
+    <string name="workflow_run_previews_definition_weekly_review_updated">今天 09:12</string>
+    <string name="workflow_run_previews_definition_brief_name">简报整理</string>
+    <string name="workflow_run_previews_definition_brief_goal">整理 inputs/brief.md 的要点。</string>
+
+    <!-- 运行状态与触发方式标签 -->
+    <string name="workflow_run_previews_status_completed">已完成</string>
+    <string name="workflow_run_previews_status_failed">失败</string>
+    <string name="workflow_run_previews_status_rejected">已拒绝</string>
+    <string name="workflow_run_previews_trigger_manual">手动</string>
+
+    <!-- 时间标签 -->
+    <string name="workflow_run_previews_time_two_minutes_ago">2 分钟前</string>
+    <string name="workflow_run_previews_time_one_hour_ago">1 小时前</string>
+    <string name="workflow_run_previews_time_just_now">刚刚</string>
+
+    <!-- 回执安全提示 -->
+    <string name="workflow_run_previews_receipt_version_not_found">请求的工作流版本不存在。</string>
+
+</resources>

@@ -1,14 +1,14 @@
-package com.muyuchat.mca.agent.projection
+﻿package com.muyuchat.mca.agent.projection
 
 import com.muyuchat.core.agent.contract.AgentApprovalStatus
 import com.muyuchat.core.agent.contract.AgentEvent
 import com.muyuchat.core.agent.contract.AgentEventTypes
 import com.muyuchat.core.agent.contract.AgentQuestionStatus
 import com.muyuchat.core.agent.contract.AgentWorkspaceQueries
-import com.muyuchat.feature.chat.ChatAgentApprovalUi
-import com.muyuchat.feature.chat.ChatAgentInteractionLoader
-import com.muyuchat.feature.chat.ChatAgentInteractionUi
-import com.muyuchat.feature.chat.ChatAgentQuestionUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentApprovalUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentInteractionLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentInteractionUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentQuestionUi
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 

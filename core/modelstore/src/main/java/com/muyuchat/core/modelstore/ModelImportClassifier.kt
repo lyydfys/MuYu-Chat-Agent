@@ -1,11 +1,41 @@
 package com.muyuchat.core.modelstore
 
+import java.io.InputStream
+import java.util.zip.ZipInputStream
+
 internal enum class ModelImportKind {
     GGUF,
     LITERT_LM,
     MNN_ZIP,
     MNN_COMPONENT,
+
+    /**
+     * A flat Qualcomm AI Hub / Genie package (`genie_config.json` + root-level context `.bin`
+     * shards + `tokenizer.json`), picked as a directory. QAIRT bundles are executed by the
+     * GenieX QAIRT runtime, not by MNN, so they need their own import branch.
+     */
+    QAIRT_BUNDLE,
+
+    /** The same QAIRT package delivered as a ZIP archive (any top-level folder is allowed). */
+    QAIRT_ZIP,
+
     UNKNOWN
+}
+
+/**
+ * Recognises a QAIRT/Genie bundle from its file names, ignoring the directory prefix a ZIP or a
+ * SAF tree may add. Only the marker file and at least one context shard are required: the full
+ * completeness decision stays with [QairtBundleReadinessAnalyzer], which reports exactly which
+ * declared component is missing.
+ */
+internal fun isQairtBundleLayout(names: Collection<String>): Boolean {
+    val leafNames = names.mapTo(hashSetOf()) { entry ->
+        entry.substringAfterLast('/').substringAfterLast('\\').lowercase()
+    }
+    if (leafNames.isEmpty()) return false
+    val hasConfig = leafNames.contains("genie_config.json")
+    val hasContextShard = leafNames.any { it.endsWith(".bin") }
+    return hasConfig && hasContextShard
 }
 
 /**
@@ -74,3 +104,21 @@ private fun String.isMnnComponentName(): Boolean {
 }
 
 private const val MAGIC_SIZE = 4
+/**
+ * Reads the entry names of a ZIP payload without extracting it, so a QAIRT package is routed to
+ * the QAIRT branch instead of the MNN preflight. Bounded: a hostile or gigantic archive stops at
+ * [limit] entries and the caller then falls back to the MNN path.
+ */
+internal fun zipEntryNames(input: InputStream, limit: Int = 4096): List<String> {
+    val names = ArrayList<String>()
+    runCatching {
+        ZipInputStream(input.buffered()).use { zip ->
+            while (names.size < limit) {
+                val entry = zip.nextEntry ?: break
+                names += entry.name
+                zip.closeEntry()
+            }
+        }
+    }
+    return names
+}

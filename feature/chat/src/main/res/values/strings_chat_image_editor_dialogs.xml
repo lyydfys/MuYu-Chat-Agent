@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片编辑器弹窗与失败页的文案（简体中文，默认资源集）。
+
+  覆盖两个入口：
+  1. ImageEditorLoadFailure：图片无法载入时的整页失败态（标题 + 返回按钮）；
+     正文 message 是运行期传入的具体错误，不属于本文件的字面量。
+  2. DiscardImageEditsDialog：放弃本次编辑的确认弹窗（标题、正文、放弃、继续编辑）。
+
+  英文集在 values-en 里，名字和条数一一对应。
+  本文件的句子都不含变量，因此没有位置占位符；也不需要按中文做分支判断。
+-->
+<resources>
+
+    <!-- 图片载入失败页 -->
+    <string name="image_editor_dialogs_load_failure_title">无法编辑这张图片</string>
+    <string name="image_editor_dialogs_back">返回</string>
+
+    <!-- 放弃编辑确认弹窗 -->
+    <string name="image_editor_dialogs_discard_title">放弃本次编辑？</string>
+    <string name="image_editor_dialogs_discard_message">未保存的裁剪或蒙版笔画将丢失。</string>
+    <string name="image_editor_dialogs_discard_confirm">放弃</string>
+    <string name="image_editor_dialogs_keep_editing">继续编辑</string>
+
+</resources>

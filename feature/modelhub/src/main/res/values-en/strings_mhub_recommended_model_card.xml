@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Supplementary copy for RecommendedModelCard.kt (English).
+
+  This file only carries the leftover entry that could safely move into resources: the
+  backend route label placed inside the card prefix rendered by
+  recommended_model_card_backend_line. Every other entry for this screen already lives in
+  values-en/strings_modelh_recommended_model_card.xml, and this file keeps the same names,
+  one entry for one entry, as values/strings_mhub_recommended_model_card.xml.
+
+  The Chinese brand name of MediaTek's Dimensity line is translated as "Dimensity NPU";
+  the remaining route labels (MNN - CPU / OpenCL GPU, LiteRT-LM, GenieX QNN - HTP0 / HYBRID,
+  llama.cpp - CPU) contain no Chinese text and stay in Kotlin by the existing convention.
+
+  Copy that did not move, reported as defects: the private device-fit labels and the route
+  labels inside the pure functions of RecommendedModelCard.kt, which are shared with
+  RecommendationCatalog.kt, RecommendedModelCompactCard.kt and the unit tests.
+-->
+<resources>
+
+    <!-- Backend route label: Dimensity NPU (plannedImageAccelerator == MEDIATEK_NPU) -->
+    <string name="recommended_model_card_route_dimensity_npu">Dimensity NPU</string>
+
+</resources>

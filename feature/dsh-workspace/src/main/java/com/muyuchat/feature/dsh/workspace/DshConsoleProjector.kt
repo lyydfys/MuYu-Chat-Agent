@@ -1,5 +1,6 @@
 package com.muyuchat.feature.dsh.workspace
 
+import androidx.compose.runtime.Immutable
 import com.muyuchat.core.dsh.contract.DshRuntimePhase
 import com.muyuchat.core.dsh.contract.capability.DshCapability
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityState
@@ -15,6 +16,7 @@ import com.muyuchat.core.dsh.contract.console.DshScreenCaptureConsentState
 enum class DshConsoleTone { NEUTRAL, POSITIVE, WARNING, NEGATIVE }
 
 /** One label/value row of the read-only console projection. */
+@Immutable
 data class DshConsoleRow(
     val label: String,
     val value: String,
@@ -22,6 +24,7 @@ data class DshConsoleRow(
 )
 
 /** One titled group of rows. */
+@Immutable
 data class DshConsoleSection(
     val title: String,
     val rows: List<DshConsoleRow>
@@ -32,6 +35,7 @@ data class DshConsoleSection(
 }
 
 /** One official surface the console may ask the owner to navigate to. */
+@Immutable
 data class DshConsoleSurfaceUi(
     val surface: DshConsoleOfficialSurface,
     val label: String,
@@ -44,6 +48,7 @@ data class DshConsoleSurfaceUi(
 )
 
 /** Fully rendered, read-only console model. It holds no owner state and no write capability. */
+@Immutable
 data class DshConsoleUiModel(
     val revision: Long,
     val capturedAtMillis: Long,

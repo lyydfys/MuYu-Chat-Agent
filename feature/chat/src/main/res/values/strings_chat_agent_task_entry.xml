@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 任务入口的界面文案（简体中文，默认资源集）。
+
+  这批文案只服务「从聊天就地进入 Agent 任务」这一条入口链：历史抽屉里的「最近任务」行、
+  Agent 摘要气泡展开区里的两个动作、以及就地覆盖的任务列表页顶部的返回入口。英文集在
+  values-en/strings_chat_agent_task_entry.xml，名字一一对应，两边必须同时增删。
+
+  任务列表页自身的标题、导入、归档筛选、加载与空态仍在
+  strings_chat_chat_agent_task_list_page.xml 里，这里不重复定义。
+
+  未搬走的文案：任务的目标（task.goal）与状态（task.statusLabel）来自数据层，不是本入口文案；
+  KDoc 与行内注释里的中文保持原样。
+-->
+<resources>
+
+    <!-- Agent 摘要气泡展开区：先看这一次运行的详情，或直接去看全部任务 -->
+    <string name="chat_agent_task_entry_open_detail">查看任务详情</string>
+    <string name="chat_agent_task_entry_open_list">查看全部任务</string>
+
+    <!-- 就地覆盖的任务列表页顶部：列表页自己没有返回控件，这一行是回到聊天的出口 -->
+    <string name="chat_agent_task_entry_back_to_chat">返回聊天</string>
+
+    <!-- 应用菜单里的「最近任务」行：侧栏只放工作区，任务历史属于菜单动作 -->
+    <string name="app_menu_screens_agent_tasks_title">最近任务</string>
+    <string name="app_menu_screens_agent_tasks_subtitle">查看在聊天里发起的 Agent 任务与运行记录</string>
+
+</resources>

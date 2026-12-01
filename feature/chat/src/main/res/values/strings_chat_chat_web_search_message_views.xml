@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatWebSearchMessageViews.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖 WebSearchTraceCard 一个组件：折叠头部的运行中兜底标签与标题、展开/收起的话题描述、
+   展开后「在内置浏览器中查看搜索」动作按钮，以及四个 WebSearchTraceSection 小标题。
+
+   英文集在 values-en/strings_chat_chat_web_search_message_views.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   本文件全部是无参文案，没有占位符；带变量的句子若将来出现，一律用位置占位符
+   （%1$s、%2$d）配合 stringResource(id, arg...)，不把分支或数值拼进句子模板。
+
+   未搬走的文案：同文件 WebSearchSourcesRow 里的来源标题行与信任标签来自
+   ChatWebSearchTraceScreens.kt 的 webSearchSourceSummaryLabel / displayTrustLabel /
+   displayTrustReason / webSearchTrustColor，那些中文既是显示文案又是 when 分支判据，
+   已由各自的 i18n-exempt 注释记录为未修复缺陷，不属于本文件范围。
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 折叠头部标题：运行中优先用后端给的阶段名，为空时用这条兜底 -->
+    <string name="chat_web_search_message_views_stage_running">正在检索</string>
+
+    <!-- 折叠头部标题：检索已结束时的固定标题 -->
+    <string name="chat_web_search_message_views_trace_title">检索过程</string>
+
+    <!-- 折叠头部的展开/收起图标，同时作为无障碍朗读描述 -->
+    <string name="chat_web_search_message_views_expand_trace">展开检索过程</string>
+    <string name="chat_web_search_message_views_collapse_trace">收起检索过程</string>
+
+    <!-- 展开后跳转内置浏览器的动作按钮 -->
+    <string name="chat_web_search_message_views_open_in_browser">在内置浏览器中查看搜索</string>
+
+    <!-- 展开后的四个分组小标题 -->
+    <string name="chat_web_search_message_views_section_targets">检索目标</string>
+    <string name="chat_web_search_message_views_section_triggers">触发依据</string>
+    <string name="chat_web_search_message_views_section_evidence">证据分组</string>
+    <string name="chat_web_search_message_views_section_uncertainty">不确定性</string>
+    <string name="chat_web_search_message_views_section_checks">闭环检查</string>
+
+</resources>

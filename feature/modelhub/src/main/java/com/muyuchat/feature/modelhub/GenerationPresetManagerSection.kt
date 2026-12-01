@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaPlateSize
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaTextField
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.modelstore.ModelManifest
 
 /**
@@ -58,6 +60,9 @@ import com.muyuchat.core.modelstore.ModelManifest
  *
  * The page owns no persistence of its own: import, delete and binding writes stay with the
  * injected callbacks so this page and the chat generation panel read the same records.
+ *
+ * UI copy lives in `res/values/strings_modelh_generation_preset_manager_section.xml` and the
+ * matching `res/values-en` file; keep both files in sync when changing text here.
  *
  * History: model management used to carry a second `GenerationPresetManagerSection` entry point
  * into this same data. It duplicated the app-menu page and was removed; the file name is kept
@@ -74,12 +79,15 @@ fun PresetManagerScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     /** Receives every selected file from one multi-select picker round-trip. */
-    onImportPresets: (List<String>) -> Unit = { uris -> uris.forEach(onImportPreset) }
+    onImportPresets: (List<String>) -> Unit = { uris -> uris.forEach(onImportPreset) },
+    /** Currently selected local/cloud chat model, used by the one-tap bind action. */
+    currentLocalModelId: String? = null,
+    currentCloudModelId: String? = null
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassPageCanvas()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -90,6 +98,8 @@ fun PresetManagerScreen(
             cloudChatModels = cloudChatModels,
             onDeletePreset = onDeletePreset,
             onSaveBindings = onSaveBindings,
+            currentLocalModelId = currentLocalModelId,
+            currentCloudModelId = currentCloudModelId,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -117,7 +127,12 @@ private fun PresetManagerHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (onBack != null) {
-                McaIconButton(contentDescription = "返回聊天", onClick = onBack) {
+                McaIconButton(
+                    contentDescription = stringResource(
+                        R.string.generation_preset_manager_section_back_to_chat
+                    ),
+                    onClick = onBack
+                ) {
                     Icon(McaIcons.Back, contentDescription = null)
                 }
             }
@@ -125,7 +140,9 @@ private fun PresetManagerHeader(
             PresetImportButton(onClick = { picker.launch(arrayOf("*/*")) })
         }
         Text(
-            text = "可一次选择多个预设文件（酒馆预设 JSON 或 MCA 预设）；酒馆的提示词、模板和宏仍请在角色卡中导入，导入结果会列出忽略与不支持的字段。",
+            text = stringResource(
+                R.string.generation_preset_manager_section_header_import_hint
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -139,12 +156,12 @@ private fun PresetHeaderTitle(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = "预设管理",
+            text = stringResource(R.string.generation_preset_manager_section_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = "预设只保存采样与输出参数",
+            text = stringResource(R.string.generation_preset_manager_section_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -166,7 +183,7 @@ private fun PresetImportButton(onClick: () -> Unit) {
             )
         }
     ) {
-        Text("批量导入")
+        Text(stringResource(R.string.generation_preset_manager_section_import_action))
     }
 }
 
@@ -177,6 +194,8 @@ private fun PresetManagerList(
     cloudChatModels: List<CloudModelUiItem>,
     onDeletePreset: (String) -> Unit,
     onSaveBindings: (String, String, Set<String>, Set<String>) -> Unit,
+    currentLocalModelId: String? = null,
+    currentCloudModelId: String? = null,
     modifier: Modifier = Modifier
 ) {
     var editingPreset by remember { mutableStateOf<GenerationPresetUiItem?>(null) }
@@ -191,6 +210,9 @@ private fun PresetManagerList(
         cloudById = cloudById,
         onManageBindings = { editingPreset = it },
         onDeleteRequest = { pendingDelete = it },
+        onSaveBindings = onSaveBindings,
+        currentLocalModelId = currentLocalModelId,
+        currentCloudModelId = currentCloudModelId,
         modifier = modifier
     )
 
@@ -226,6 +248,9 @@ private fun PresetManagerListContent(
     cloudById: Map<String, CloudModelUiItem>,
     onManageBindings: (GenerationPresetUiItem) -> Unit,
     onDeleteRequest: (GenerationPresetUiItem) -> Unit,
+    onSaveBindings: (String, String, Set<String>, Set<String>) -> Unit,
+    currentLocalModelId: String?,
+    currentCloudModelId: String?,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -240,10 +265,19 @@ private fun PresetManagerListContent(
             items(presets, key = { it.id }) { preset ->
                 val boundNames = preset.boundLocalModelIds.mapNotNull { localById[it]?.displayName } +
                     preset.boundCloudModelIds.mapNotNull { cloudById[it]?.displayName }
+                val quickBind = quickBindTarget(
+                    preset = preset,
+                    currentLocalModelId = currentLocalModelId,
+                    currentCloudModelId = currentCloudModelId
+                )
+                val onQuickBind: (() -> Unit)? = quickBind?.let { (localIds, cloudIds) ->
+                    { onSaveBindings(preset.id, preset.name, localIds, cloudIds) }
+                }
                 PresetManagerCard(
                     preset = preset,
                     boundNames = boundNames,
                     onManageBindings = { onManageBindings(preset) },
+                    onQuickBind = onQuickBind,
                     onDelete = { onDeleteRequest(preset) }
                 )
             }
@@ -261,12 +295,12 @@ private fun PresetListHeader(count: Int) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "已保存的预设",
+            text = stringResource(R.string.generation_preset_manager_section_saved_title),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "$count 个",
+            text = stringResource(R.string.generation_preset_manager_section_saved_count, count),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -292,12 +326,12 @@ private fun PresetManagerEmptyState(modifier: Modifier = Modifier) {
                 Icon(McaIcons.UploadFile, contentDescription = null, modifier = Modifier.size(McaIconSize.M))
             }
             Text(
-                text = "还没有预设",
+                text = stringResource(R.string.generation_preset_manager_section_empty_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "点击右上角「批量导入」，一次可以选择多个预设文件（酒馆预设 JSON 或 MCA 预设）；导入后即可在这里管理绑定的本地 / 云端模型。",
+                text = stringResource(R.string.generation_preset_manager_section_empty_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -311,10 +345,13 @@ private fun PresetManagerCard(
     preset: GenerationPresetUiItem,
     boundNames: List<String>,
     onManageBindings: () -> Unit,
+    onQuickBind: (() -> Unit)?,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val updatedLabel = remember(preset.updatedAt) { presetUpdatedAtLabel(preset.updatedAt) }
+    // 相对时间文案在 presetUpdatedAtLabel() 内部按资源解析，并在该 composable 里按 updatedAt
+    // 缓存「现在」的采样；这里不再包 remember，否则会在不可组合的 lambda 里调用 composable。
+    val updatedLabel = presetUpdatedAtLabel(preset.updatedAt)
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -336,6 +373,7 @@ private fun PresetManagerCard(
             PresetCardActions(
                 presetName = preset.name,
                 onManageBindings = onManageBindings,
+                onQuickBind = onQuickBind,
                 onDelete = onDelete
             )
         }
@@ -348,13 +386,15 @@ private fun PresetCardIdentity(
     boundNames: List<String>,
     updatedLabel: String
 ) {
+    // ifBlank 的 lambda 不是 composable 作用域，先在 composable 顶层取好再引用。
+    val unnamedPreset = stringResource(R.string.generation_preset_manager_section_unnamed)
     Row(verticalAlignment = Alignment.Top) {
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = preset.name.ifBlank { "未命名预设" },
+                text = preset.name.ifBlank { unnamedPreset },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
@@ -383,8 +423,18 @@ private fun PresetCardIdentity(
 private fun PresetCardActions(
     presetName: String,
     onManageBindings: () -> Unit,
+    onQuickBind: (() -> Unit)?,
     onDelete: () -> Unit
 ) {
+    // Modifier.semantics 的 lambda 不是 composable 作用域，带变量的无障碍文案先在这里取好。
+    val manageBindingsDescription = stringResource(
+        R.string.generation_preset_manager_section_manage_bindings_description,
+        presetName
+    )
+    val deleteDescription = stringResource(
+        R.string.generation_preset_manager_section_delete_description,
+        presetName
+    )
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -395,22 +445,31 @@ private fun PresetCardActions(
             horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            onQuickBind?.let { quickBind ->
+                McaButton(
+                    style = McaButtonStyle.Text,
+                    size = McaButtonSize.CardAction,
+                    onClick = quickBind
+                ) {
+                    Text(stringResource(R.string.generation_preset_manager_section_quick_bind))
+                }
+            }
             McaButton(
                 style = McaButtonStyle.Text,
                 size = McaButtonSize.CardAction,
                 onClick = onManageBindings,
-                modifier = Modifier.semantics { contentDescription = "管理绑定 $presetName" }
+                modifier = Modifier.semantics { contentDescription = manageBindingsDescription }
             ) {
-                Text("管理绑定")
+                Text(stringResource(R.string.generation_preset_manager_section_manage_bindings))
             }
             McaButton(
                 style = McaButtonStyle.Text,
                 size = McaButtonSize.CardAction,
                 onClick = onDelete,
                 contentColor = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { contentDescription = "删除预设 $presetName" }
+                modifier = Modifier.semantics { contentDescription = deleteDescription }
             ) {
-                Text("删除")
+                Text(stringResource(R.string.generation_preset_manager_section_delete))
             }
         }
     }
@@ -426,22 +485,27 @@ private fun PresetDeleteDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "删除预设",
+                text = stringResource(R.string.generation_preset_manager_section_delete_dialog_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
         },
         text = {
-            Text("确定删除「${preset.name}」？已应用到模型的参数不会自动回退。")
+            Text(
+                stringResource(
+                    R.string.generation_preset_manager_section_delete_dialog_body,
+                    preset.name
+                )
+            )
         },
         confirmButton = {
             McaButton(style = McaButtonStyle.Destructive, onClick = onConfirm) {
-                Text("删除")
+                Text(stringResource(R.string.generation_preset_manager_section_delete))
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.generation_preset_manager_section_cancel))
             }
         }
     )
@@ -479,12 +543,12 @@ private fun GenerationPresetBindingDialog(
                 style = McaButtonStyle.Primary,
                 onClick = { onSave(name, localSelection, cloudSelection) }
             ) {
-                Text("保存并应用")
+                Text(stringResource(R.string.generation_preset_manager_section_save_and_apply))
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.generation_preset_manager_section_cancel))
             }
         }
     )
@@ -494,7 +558,7 @@ private fun GenerationPresetBindingDialog(
 private fun PresetBindingDialogTitle(presetName: String) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-            text = "绑定模型",
+            text = stringResource(R.string.generation_preset_manager_section_binding_dialog_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
@@ -528,28 +592,30 @@ private fun PresetBindingDialogContent(
         McaTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("预设名称") },
+            label = {
+                Text(stringResource(R.string.generation_preset_manager_section_preset_name_label))
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         PresetBindingChipSection(
-            title = "本地模型（已下载）",
+            title = stringResource(R.string.generation_preset_manager_section_local_models_title),
             models = localModels,
-            emptyHint = "暂无已下载的本地模型。",
+            emptyHint = stringResource(R.string.generation_preset_manager_section_local_models_empty),
             label = { it.displayName },
             selected = { it.id in localSelection },
             onToggle = onToggleLocal
         )
         PresetBindingChipSection(
-            title = "云端对话模型",
+            title = stringResource(R.string.generation_preset_manager_section_cloud_models_title),
             models = cloudModels,
-            emptyHint = "暂无已配置的云端对话模型。",
+            emptyHint = stringResource(R.string.generation_preset_manager_section_cloud_models_empty),
             label = { it.displayName.ifBlank { it.modelName } },
             selected = { it.id in cloudSelection },
             onToggle = onToggleCloud
         )
         Text(
-            text = "保存后会把预设采样参数应用到选中的模型（角色卡覆盖仍然优先）。取消不会改动模型参数。",
+            text = stringResource(R.string.generation_preset_manager_section_binding_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -596,3 +662,18 @@ private fun <T> PresetBindingChipSection(
 
 private fun Set<String>.toggle(id: String): Set<String> =
     if (id in this) this - id else this + id
+
+/**
+ * One-tap binding target for an unbound preset. A preset that already has any binding returns
+ * null: the user must use "管理绑定" so a quick tap never silently overwrites an existing mapping.
+ */
+internal fun quickBindTarget(
+    preset: GenerationPresetUiItem,
+    currentLocalModelId: String?,
+    currentCloudModelId: String?
+): Pair<Set<String>, Set<String>>? {
+    if (preset.boundLocalModelIds.isNotEmpty() || preset.boundCloudModelIds.isNotEmpty()) return null
+    currentLocalModelId?.takeIf { it.isNotBlank() }?.let { return setOf(it) to emptySet<String>() }
+    currentCloudModelId?.takeIf { it.isNotBlank() }?.let { return emptySet<String>() to setOf(it) }
+    return null
+}

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  研究模式浮动胶囊（ResearchModeFloatingCapsule）的文案（简体中文，默认资源集）。
+
+  含面板标题的两种状态、三个模式胶囊的标签，以及关闭目标的无障碍动作名。
+  英文集在 values-en 里，名字一一对应、占位符集合一致。
+
+  「关闭 + 研究模式选择」用位置占位符 %1$s 承接设计系统的共享动作动词
+  （McaActionLabels.CLOSE，目前仍是 Kotlin 常量，不在本文件的写集内）。这样动词只在一处
+  本地化，本文件不复制第二份「关闭」；该常量改成资源后，这句会自动变成完整英文。
+-->
+<resources>
+
+    <!-- 面板标题：默认显示「研究模式」，本轮被单轮设置覆盖时显示「本轮研究」。 -->
+    <string name="chat_composer_research_mode_views_header_research_mode">研究模式</string>
+    <string name="chat_composer_research_mode_views_header_this_turn">本轮研究</string>
+
+    <!-- 三个模式胶囊的标签。 -->
+    <string name="chat_composer_research_mode_views_mode_off">普通</string>
+    <string name="chat_composer_research_mode_views_mode_auto">自动</string>
+    <string name="chat_composer_research_mode_views_mode_deep">深度</string>
+
+    <!-- 关闭目标的动作名（onClickLabel 与 contentDescription 共用）。%1$s 是共享动作动词。 -->
+    <string name="chat_composer_research_mode_views_close_selector">%1$s研究模式选择</string>
+
+</resources>

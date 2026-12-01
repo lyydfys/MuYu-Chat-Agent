@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for RecommendedModelLicenseDialog.kt (RemoteImageBundleLicenseDialog), English.
+
+  Same names as values/strings_modelh_recommended_model_license_dialog.xml, one entry for one
+  entry, and both files must change together. Every sentence that takes a variable uses the
+  same positional placeholder (%1$s) in both files.
+
+  Translation notes:
+  - The " · " separator is part of the sentence inside the variant labels and detail lines, so
+    it stays inside the resource exactly like the Chinese copy.
+  - "固定包" is the package with a precomputed prompt, so it is "Fixed package"; "动态包" takes
+    any text prompt, so it is "Dynamic package". The label pair stays short enough for a button.
+  - "已选择：%1$s" is the selected state prefix, "选择%1$s" is the idle button, so the pair is
+    "Selected: %1$s" and "Select %1$s".
+  - "查看署名与修改声明" opens the attribution and modification notice, so it is
+    "View attribution and modification notice".
+  - Legal wording is kept faithful: "商用" is commercial use, and the CircleStone / NVIDIA
+    license names are product names that are never translated.
+  - Product and runtime names are left untouched: Anima, AOT, NPUG, DLA, Prompt, CircleStone,
+    CircleStone Labs LLC, NVIDIA, NVIDIA Open Model License, NVIDIA Cosmos, GB.
+  - The two verbatim English legal notices (CircleStone license, NVIDIA attribution) stay as
+    Kotlin literals in the dialog file: they must remain byte identical in every locale, so
+    they are not resources; see the Chinese file header and the delivery report.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="recommended_model_license_dialog_title">Select a package and accept the non-commercial license</string>
+
+    <!-- Derivative weight notice (%1$s is the model title passed in by the caller) -->
+    <string name="recommended_model_license_dialog_derivative_weight_notice">%1$s is an Anima derivative weight (AOT-compiled / quantized), for non-commercial use only.</string>
+    <string name="recommended_model_license_dialog_derivative_disclaimer">This derivative modifies the original model (NPUG/DLA compiled networks and packaged assets) and is not an official CircleStone product.</string>
+
+    <!-- Fixed package vs dynamic package: capability and time cost -->
+    <string name="recommended_model_license_dialog_package_tradeoff">Fixed package: the prompt is precomputed and cannot be changed; about 43 s/image; suited to quick demos or benchmarks. Dynamic package: accepts any text prompt; about 111 s/image (text encoding about 73 s); recommended for daily use.</string>
+    <string name="recommended_model_license_dialog_disk_usage">Free space for download plus extraction: about 4 GB for fixed, about 7 GB for dynamic.</string>
+    <string name="recommended_model_license_dialog_commercial_terms">Commercial use of the model and its derivative weights is prohibited; commercial use of the model or derivatives requires separate authorization from CircleStone Labs. Output images may be used commercially per the model card.</string>
+
+    <!-- Open the license text / attribution and modification notice -->
+    <string name="recommended_model_license_dialog_open_full_license">View full license</string>
+    <string name="recommended_model_license_dialog_open_attribution">View attribution and modification notice</string>
+
+    <!-- Confirm and cancel -->
+    <string name="recommended_model_license_dialog_confirm_download">Agree and download the selected package</string>
+    <string name="recommended_model_license_dialog_cancel">Cancel</string>
+
+    <!-- Variant option: row label (%1$s is the size, one decimal place) -->
+    <string name="recommended_model_license_dialog_variant_dynamic_label">Dynamic package (recommended) · %1$s GB</string>
+    <string name="recommended_model_license_dialog_variant_fixed_label">Fixed package · %1$s GB</string>
+
+    <!-- Variant option: inline detail -->
+    <string name="recommended_model_license_dialog_variant_dynamic_detail">Any text prompt · about 111 s/image (text encoding about 73 s)</string>
+    <string name="recommended_model_license_dialog_variant_fixed_detail">Prompt fixed and unchangeable · about 43 s/image · suited to quick demos/benchmarks</string>
+
+    <!-- Variant option button: selected and idle states (%1$s is the row label) -->
+    <string name="recommended_model_license_dialog_variant_selected">Selected: %1$s</string>
+    <string name="recommended_model_license_dialog_variant_select">Select %1$s</string>
+
+</resources>

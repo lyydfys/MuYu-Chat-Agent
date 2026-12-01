@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent task list copy (English).
+
+  Same names as values/strings_chat_chat_agent_task_list_page.xml, one entry for one entry.
+
+  Translation notes:
+  - "Agent 任务" / "Agent tasks": the product noun is "Agent", kept capitalised and uninflected, as
+    everywhere else in the app; "tasks" stays plural because the list always shows many rows.
+  - "导入" / "Import": the header action that brings a task package in from a document.
+  - "显示已归档" / "Show archived" and "隐藏已归档" / "Hide archived": the toggle names what the next
+    tap does, matching the Chinese pair, so the archived rows are never described as a separate list.
+  - "还没有 Agent 任务。" / "There are no agent tasks yet.": shown while the archived filter is on, so
+    it means none exist at all, not that the filter is hiding them.
+  - "还没有进行中的 Agent 任务。" / "There are no agent tasks in progress yet.": shown with the filter
+    off, so it is about running tasks only.
+  - "导出任务包" / "Export task package": same package term as the import action above.
+  - "删除任务" / "Delete task": the destructive row action, phrased as the verb on the task itself.
+-->
+<resources>
+
+    <!-- Header: title, import entry point, archived filter toggle -->
+    <string name="chat_agent_task_list_page_title">Agent tasks</string>
+    <string name="chat_agent_task_list_page_import">Import</string>
+    <string name="chat_agent_task_list_page_show_archived">Show archived</string>
+    <string name="chat_agent_task_list_page_hide_archived">Hide archived</string>
+
+    <!-- Fallback when the host has no document picker -->
+    <string name="chat_agent_task_list_page_import_unavailable">This build has no document picker wired up, so task packages cannot be imported.</string>
+
+    <!-- Loading and empty states -->
+    <string name="chat_agent_task_list_page_loading">Loading tasks…</string>
+    <string name="chat_agent_task_list_page_loading_more">Loading more…</string>
+    <string name="chat_agent_task_list_page_empty_no_tasks">There are no agent tasks yet.</string>
+    <string name="chat_agent_task_list_page_empty_no_active_tasks">There are no agent tasks in progress yet.</string>
+
+    <!-- Row status and overflow menu actions -->
+    <string name="chat_agent_task_list_page_archived_badge">Archived</string>
+    <string name="chat_agent_task_list_page_export_task">Export task package</string>
+    <string name="chat_agent_task_list_page_delete_task">Delete task</string>
+
+</resources>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatMessageBubbleScreens.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖 MessageBubble / UserMessageBubble 两个 composable 里出现的中文文案：用户消息图片
+   附件的无障碍描述兜底、固定/取消固定上下文图标按钮的无障碍描述、复制提示词的
+   图标按钮在「已复制 / 复制提示词」两种状态下的无障碍描述。
+
+   英文集在 values-en/strings_chat_chat_message_bubble_screens.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   本文件全部是无参文案，没有占位符；带变量的句子若将来出现，一律用位置占位符
+   （%1$s、%2$d）配合 stringResource(id, arg...)，不把分支或数值拼进句子模板。
+   「已复制 / 复制提示词」与「取消固定上下文 / 固定到上下文」这类成对的分支文案，
+   在 if 表达式里各引用一条独立资源，不在句子模板里拼条件。
+
+   所有取值都在 composable 顶层用 val + stringResource 取好，再传给
+   Text 的 content、条件表达式与 String.ifBlank { } 的内联 lambda，
+   不在非 composable 作用域（事件回调、remember{}、semantics{}、默认参数）里调用。
+
+   本文件不含「图片已丢失」一条：该文案来自非 composable 纯函数
+   imageAbsenceHint()（ChatImageReferenceRecovery.kt），纯函数无法调用 stringResource，
+   按抽取规则跳过，详见该调用点上的 i18n-exempt 注释与抽取报告。
+
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 用户消息图片附件未命名时的无障碍描述兜底（attachment.name 为空串），
+         contentDescription = attachment.name.ifBlank { ... } -->
+    <string name="chat_message_bubble_screens_image_attachment_description">上传图片</string>
+
+    <!-- 已固定状态下固定按钮的无障碍描述，动作是取消固定，与 pin_context 成对 -->
+    <string name="chat_message_bubble_screens_unpin_context">取消固定上下文</string>
+
+    <!-- 未固定状态下固定按钮的无障碍描述，动作是固定到上下文，与 unpin_context 成对 -->
+    <string name="chat_message_bubble_screens_pin_context">固定到上下文</string>
+
+    <!-- 复制提示词按钮在复制成功后的短暂确认态（约 1.4s）无障碍描述，与 copy_prompt 成对 -->
+    <string name="chat_message_bubble_screens_copied">已复制</string>
+
+    <!-- 复制提示词按钮的常态无障碍描述，与 copied 成对 -->
+    <string name="chat_message_bubble_screens_copy_prompt">复制提示词</string>
+
+    <!-- 图片附件缺失时的浅色提示；判据（是否有其它内容）与文案分离，文案从资源读。 -->
+    <string name="chat_message_bubble_screens_image_absent">图片已丢失</string>
+
+</resources>

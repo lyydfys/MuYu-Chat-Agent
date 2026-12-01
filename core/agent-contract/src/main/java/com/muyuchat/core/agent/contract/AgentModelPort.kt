@@ -33,7 +33,26 @@ data class AgentModelMessage(
     val content: String,
     val kind: AgentModelMessageKind = AgentModelMessageKind.TEXT,
     val callId: String? = null,
-    val toolName: String? = null
+    val toolName: String? = null,
+    /**
+     * 这条消息携带的**图片引用**（不是像素、不是 base64）。
+     *
+     * ## 为什么是"引用"
+     *
+     * `screenshot` 的 data URL 约 8000 字符，而一条工具结果的预算是 16 KiB ——
+     * 内联一张图就吃掉一半，还挤掉真正有用的文本。所以这里只带**artifact 标识**，
+     * 由 adapter / 引擎按自己能力决定是否把它解析成像素。
+     *
+     * ## 为什么能加这个字段
+     *
+     * 引擎侧本来就有通道：`ChatMessage.imageAttachments` + `MultimodalContentEncoding`
+     * （`OPENAI_PARTS` / `MNN_IMAGE_TAGS_FIRST`），并由 `LocalVisionInputPreparer`
+     * 真正处理（数量上限 / 去重 / 预处理 / 预算回收）。
+     * 之前缺的只是**Agent 契约这一层**没有把引用带下来。
+     *
+     * 默认空列表：不传等于现有行为，既有调用点无需改动。
+     */
+    val attachments: List<AgentMessageAttachmentRef> = emptyList()
 ) {
     init {
         AgentContract.requireId(messageId, "messageId")
@@ -159,4 +178,21 @@ interface AgentModelPort {
 
     /** Stops exactly this attempt. A missing/stale attempt must return accepted=false. */
     suspend fun requestStop(attempt: AgentModelAttemptRef): AgentStopDispatch
+}
+
+/**
+ * 一条消息的图片引用。**只带标识，不带内容。**
+ *
+ * @param artifactId 已提交的 `AgentArtifact` 标识（它有 `mediaType` / `sha256` / `commitState`，
+ *                   图片应当先落成 artifact 而不是塞进消息正文）
+ * @param mediaType  例如 `image/png`；解析方按它决定能否读
+ */
+data class AgentMessageAttachmentRef(
+    val artifactId: String,
+    val mediaType: String
+) {
+    init {
+        AgentContract.requireId(artifactId, "attachment artifactId")
+        AgentContract.requireNotBlank(mediaType, "attachment mediaType")
+    }
 }

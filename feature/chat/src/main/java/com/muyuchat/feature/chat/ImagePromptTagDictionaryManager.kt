@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -83,7 +84,7 @@ internal fun ImagePromptTagDictionaryManagerDialog(
     val haptics = rememberMcaHaptics()
     McaDialog(
         onDismissRequest = onDismiss,
-        title = { Text("标签联想词典") },
+        title = { Text(stringResource(R.string.image_prompt_tag_dictionary_manager_dialog_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -108,9 +109,12 @@ internal fun ImagePromptTagDictionaryManagerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("启用标签联想", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "正向与负向提示词共用同一份词典。",
+                            stringResource(R.string.image_prompt_tag_dictionary_manager_enable_autocomplete),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            stringResource(R.string.image_prompt_tag_dictionary_manager_shared_dictionary_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -124,7 +128,7 @@ internal fun ImagePromptTagDictionaryManagerDialog(
 
                 HorizontalDivider()
                 DictionaryStateSection(
-                    title = "主标签词典",
+                    title = stringResource(R.string.image_prompt_tag_dictionary_manager_main_dictionary_title),
                     supportingText = imagePromptTagDictionaryStateText(session.status.tags),
                     configured = session.status.tags !is ImagePromptTagDictionaryState.NotConfigured,
                     busy = session.busy,
@@ -133,7 +137,7 @@ internal fun ImagePromptTagDictionaryManagerDialog(
                 )
                 HorizontalDivider()
                 DictionaryStateSection(
-                    title = "翻译词典（可选）",
+                    title = stringResource(R.string.image_prompt_tag_dictionary_manager_translation_dictionary_title),
                     supportingText = imagePromptTagDictionaryStateText(session.status.translations),
                     configured = session.status.translations !is ImagePromptTagDictionaryState.NotConfigured,
                     busy = session.busy,
@@ -160,7 +164,7 @@ internal fun ImagePromptTagDictionaryManagerDialog(
             McaButton(style = McaButtonStyle.Text,
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP)
-            ) { Text("完成") }
+            ) { Text(stringResource(R.string.image_prompt_tag_dictionary_manager_done)) }
         }
     )
 }
@@ -174,6 +178,11 @@ private fun DictionaryStateSection(
     onImport: () -> Unit,
     onClear: () -> Unit
 ) {
+    val importActionLabel = if (configured) {
+        stringResource(R.string.image_prompt_tag_dictionary_manager_replace_csv)
+    } else {
+        stringResource(R.string.image_prompt_tag_dictionary_manager_import_csv)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(
@@ -186,14 +195,14 @@ private fun DictionaryStateSection(
                 onClick = onImport,
                 enabled = !busy,
                 modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP)
-            ) { Text(if (configured) "替换 CSV" else "导入 CSV") }
+            ) { Text(importActionLabel) }
             if (configured) {
                 McaButton(style = McaButtonStyle.Text,
                     onClick = onClear,
                     enabled = !busy,
                     contentColor = MaterialTheme.colorScheme.error,
                     modifier = Modifier.heightIn(min = MIN_TOUCH_TARGET_DP)
-                ) { Text("清除") }
+                ) { Text(stringResource(R.string.image_prompt_tag_dictionary_manager_clear)) }
             }
         }
     }

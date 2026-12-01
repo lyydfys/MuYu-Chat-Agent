@@ -3,6 +3,7 @@ package com.muyuchat.mca
 import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.core.engine.RuntimeMonotonicClock
 import com.muyuchat.core.engine.SystemRuntimeMonotonicClock
+import com.muyuchat.feature.settings.closedLoopChecksOf
 import kotlinx.coroutines.CancellationException
 
 internal suspend fun executeWebSearchForChatTurn(
@@ -109,12 +110,13 @@ internal suspend fun executeWebSearchForChatTurn(
                 config = searchConfig,
                 elapsedMs = (clock.nowMs() - started).coerceAtLeast(0L),
                 message = message,
-                closedLoopChecks = listOf(
+                closedLoopChecks = closedLoopChecksOf(
                     "已生成检索计划",
                     "搜索请求失败，未生成可用来源",
                     "未生成模型联网上下文",
                     "未生成来源卡片数据"
-                )
+                ),
+                failureKinds = error.toWebSearchIssueKinds()
             ),
             webSearchStatusMessage = message,
             statusMessage = "联网检索失败，本轮将直接回答"

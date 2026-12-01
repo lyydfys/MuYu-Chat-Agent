@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  「助手与角色」页面外壳的文案（简体中文，默认资源集）。
+
+  覆盖 AssistantRoleScreen 这一层：页头（关闭按钮的可访问名、标题、副标题）、新建入口、
+  世界书与知识库入口、助手列表标题与空态，以及列表下方的导入 / 导出两个动作和它们
+  复制成功后的提示。
+
+  卡片内容与编辑器页面分别在 strings_chat_assistant_role_cards.xml、
+  strings_chat_assistant_editor_page.xml 里，不在这批资源内。
+
+  英文集在 values-en/strings_chat_chat_screen_assistant_role_pages.xml，名字一一对应、条数相同。
+  这里都是无变量的短句，因此没有位置占位符。
+
+  注意 ClipData.newPlainText("MCA assistant", ...) 的标签不在这批资源里：它是剪贴板条目的
+  技术标签，不是界面文案，且与仓库里其它复制动作的写法保持一致。
+-->
+<resources>
+
+    <!-- 页头 -->
+    <string name="chat_screen_assistant_role_pages_close">关闭</string>
+    <string name="chat_screen_assistant_role_pages_title">助手与角色</string>
+    <string name="chat_screen_assistant_role_pages_subtitle">当前助手、角色卡、提示词与能力</string>
+    <string name="chat_screen_assistant_role_pages_action_new">新建</string>
+
+    <!-- 世界书与知识库入口 -->
+    <string name="chat_screen_assistant_role_pages_context_library_entry">世界书与知识库</string>
+
+    <!-- 助手列表 -->
+    <string name="chat_screen_assistant_role_pages_assistant_list">助手列表</string>
+    <string name="chat_screen_assistant_role_pages_assistant_list_empty">暂无助手，可从下方导入角色卡或新建</string>
+
+    <!-- 列表下方的导入 / 导出与复制提示 -->
+    <string name="chat_screen_assistant_role_pages_action_import_card">导入角色卡</string>
+    <string name="chat_screen_assistant_role_pages_copied_role_card_json">已复制角色卡 JSON</string>
+    <string name="chat_screen_assistant_role_pages_action_export_current">导出当前助手</string>
+    <string name="chat_screen_assistant_role_pages_copied_current_role_card">已复制当前助手角色卡</string>
+
+</resources>

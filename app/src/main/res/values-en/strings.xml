@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  App-level strings (English).
+
+  Same names as values/strings.xml, one entry for one entry.
+  `app_name`, `brand_en` and `brand_short` are product names, so they stay identical across
+  languages on purpose — a brand is not translated. The two consent lines are real copy.
+-->
+<resources>
+    <string name="app_name">MCA</string>
+    <string name="brand_en">MuYu Chat Agent</string>
+    <string name="brand_short">MCA</string>
+    <string name="dsh_capability_consent_allow">Allow</string>
+    <string name="dsh_capability_consent_deny">Deny</string>
+    <string name="dsh_capability_consent_default_detail">DSH wants to run a managed phone capability. Check where the request came from and what it will do.</string>
+    <!-- Local TTS: shown when no speech engine can be initialised -->
+    <string name="chat_speech_unavailable">No speech engine available on this device</string>
+
+</resources>

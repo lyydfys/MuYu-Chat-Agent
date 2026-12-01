@@ -86,6 +86,7 @@ class ChatHistoryRowProjectionTest {
                 setOf(0)
             ),
             Variant("pinned", base.replaceSession(a.copy(pinned = true)), setOf(0)),
+            // 手动标题现在会改变 displayName（压过助手名），所以它必须让该行失效并重建。
             Variant("manual title authority", base.replaceSession(a.copy(manualTitle = true)), setOf(0)),
             Variant("mixed assistant history", base.replaceSession(a.copy(mixedAssistantHistory = true)), setOf(0)),
             Variant("selected session", base.copy(activeSessionId = "b"), setOf(0, 1))
@@ -234,6 +235,38 @@ class ChatHistoryRowProjectionTest {
         assertEquals(originalProjection(before), afterRow)
     }
 
+    /**
+     * 重命名只换副标题：主标题固定是角色卡名称。
+     *
+     * 历史行有两行文字：主标题渲染 displayName（归属助手时是角色卡名），副标题渲染 summary
+     * （默认是最后一条消息的预览）。会话的 title 本身没有渲染位置，所以手动命名必须落到副标题，
+     * 否则重命名在界面上完全不可见 —— 这正是"重命名没反应"的成因。
+     */
+    @Test
+    fun aManualTitleShowsUpAsTheSubtitleWhileTheHeadingStaysTheAssistantCardName() {
+        val renamed = session("manual", title = "我改过的会话名", manualTitle = true)
+        val autoTitled = session("auto", title = "自动标题", manualTitle = false)
+        val input = HistoryProjectionInput(
+            sessions = listOf(renamed, autoTitled),
+            presentations = mapOf(
+                "manual" to AssistantSessionPresentation("assistant-a", "默认助手", "最后一条消息预览"),
+                "auto" to AssistantSessionPresentation("assistant-a", "默认助手", "最后一条消息预览")
+            ),
+            activeSessionId = null,
+            locale = Locale.US,
+            timeZone = utc
+        )
+
+        val rows = project(input, ChatHistoryRowProjector()).associateBy { it.id }
+
+        // 主标题：两者都还是角色卡名称，重命名不动它。
+        assertEquals("默认助手", rows.getValue("manual").displayName)
+        assertEquals("默认助手", rows.getValue("auto").displayName)
+        // 副标题：手动命名的会话显示会话名，未命名的会话仍是消息预览。
+        assertEquals("我改过的会话名", rows.getValue("manual").summary)
+        assertEquals("最后一条消息预览", rows.getValue("auto").summary)
+    }
+
     @Test
     fun historyOrderAndEqualKeyTieBreaksSurviveCachedRowReuse() {
         val sessions = listOf(
@@ -334,7 +367,7 @@ class ChatHistoryRowProjectionTest {
                 id = session.id,
                 title = session.title,
                 displayName = presentation?.name ?: session.title,
-                summary = presentation?.summary.orEmpty(),
+                summary = if (session.manualTitle) session.title else presentation?.summary.orEmpty(),
                 assistantId = presentation?.assistantId,
                 updatedAtText = SimpleDateFormat("MM-dd HH:mm", input.locale).apply {
                     timeZone = input.timeZone.clone() as TimeZone

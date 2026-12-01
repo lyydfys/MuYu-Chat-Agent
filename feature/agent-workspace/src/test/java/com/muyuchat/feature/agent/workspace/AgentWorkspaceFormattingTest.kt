@@ -55,16 +55,29 @@ class AgentWorkspaceFormattingTest {
 
     @Test
     fun loadBadgeAndActionCoverBothLocalLoadStates() {
-        assertEquals("已加载", modelLoadBadge(AgentModelLoadState.LOADED))
-        assertEquals("未加载", modelLoadBadge(AgentModelLoadState.UNLOADED))
-        assertEquals("去聊天页加载", MODEL_UNLOADED_ACTION)
-        assertEquals("直接加载", MODEL_DIRECT_LOAD_ACTION)
-        assertEquals("本地模型", LOCAL_MODEL_SECTION_TITLE)
-        assertEquals("云端模型", CLOUD_MODEL_SECTION_TITLE)
-        val hint = modelUnloadedHint("Qwen3 4B")
-        assertTrue(hint.contains("Qwen3 4B"))
-        assertTrue(hint.contains("未加载"))
-        assertTrue(modelUnloadedPickerHint("Qwen3 4B").contains("直接加载"))
+        // 这些文案现在全部走资源（values/values-en），所以这里断言**资源确实存在**，
+        // 而不是断言中文字面量——后者会把"翻译"锁回代码里（2026-11-13 迁移时的实际改动）。
+        assertEquals(
+            com.muyuchat.feature.agent.workspace.ui.agentModelLoadBadgeRes(
+                AgentModelLoadState.LOADED
+            ) != 0,
+            true
+        )
+        assertEquals(
+            com.muyuchat.feature.agent.workspace.ui.agentModelLoadBadgeRes(
+                AgentModelLoadState.UNLOADED
+            ) != 0,
+            true
+        )
+        assertTrue(com.muyuchat.feature.agent.workspace.ui.agentModelSectionRes(local = true) != 0)
+        assertTrue(com.muyuchat.feature.agent.workspace.ui.agentModelSectionRes(local = false) != 0)
+        assertTrue(
+            com.muyuchat.feature.agent.workspace.ui.agentSelectionReasonRes("unloaded") != 0
+        )
+        assertTrue(
+            com.muyuchat.feature.agent.workspace.ui.agentSelectionReasonRes("offline") != 0
+        )
+        // 状态标签仍保留中文兜底（供 token 缺失时使用），这条断言它没有被删掉。
         assertEquals("模型未加载", statusLabel(AgentWorkspaceStatus.MODEL_UNLOADED))
     }
 

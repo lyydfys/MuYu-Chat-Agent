@@ -1,4 +1,4 @@
-package com.muyuchat.mca.agent.projection
+﻿package com.muyuchat.mca.agent.projection
 
 import com.muyuchat.core.agent.contract.AgentEventPage
 import com.muyuchat.core.agent.contract.AgentQuestion
@@ -28,9 +28,19 @@ import org.junit.Test
  */
 class RoomAgentLiveRunLoaderTest {
 
+    /**
+     * 夹具 run 的 `updatedAtMillis`（见 `AgentTestFixtures.run`），当作"就是现在"。
+     *
+     * 运行卡现在会判断"仍标着 RUNNING 但因为长时间没有 journal 提交而可能已经没有写入者"
+     * （[com.muyuchat.mca.agent.projection.AgentRunStaleness]）。夹具里的时间戳是常量，
+     * 若让 loader 取真实墙钟，每个用例都会立刻被判成孤儿——所以这里把 now 对齐到夹具值，
+     * 表达"刚刚活动过"。真正验证陈旧判定的用例在 `AgentRunStalenessTest`。
+     */
+    private val FIXED_NOW = 2_000L
+
     @Test
     fun `no tracked run produces no card`() {
-        val loader = RoomAgentLiveRunLoader(
+        val loader = RoomAgentLiveRunLoader(nowMillis = { FIXED_NOW }, 
             queries = FakeQueries(snapshot(AgentRunState.RUNNING)),
             runIdFor = { null }
         )
@@ -44,7 +54,7 @@ class RoomAgentLiveRunLoaderTest {
 
         val live = runBlocking { loader.load("session-1") }
 
-        assertEquals("Agent 正在执行", live?.statusLabel)
+        assertEquals("RUNNING", live?.statusToken)
         assertEquals(3, live?.stepCount)
         assertTrue("a self-propelling run keeps the pulsing dot", live?.running == true)
         assertEquals("run-1", live?.runId)
@@ -63,11 +73,11 @@ class RoomAgentLiveRunLoaderTest {
                 askedAtMillis = 0L
             )
         )
-        val loader = RoomAgentLiveRunLoader(FakeQueries(snapshot), runIdFor = { "run-1" })
+        val loader = RoomAgentLiveRunLoader(queries = FakeQueries(snapshot), runIdFor = { "run-1" }, nowMillis = { FIXED_NOW })
 
         val live = runBlocking { loader.load("session-1") }
 
-        assertEquals("等待你答复", live?.statusLabel)
+        assertTrue("waiting on the user must be flagged, not baked into the token", live?.awaitingUser == true)
         assertFalse("waiting on the user is not self-propelling", live?.running == true)
     }
 
@@ -112,7 +122,8 @@ class RoomAgentLiveRunLoaderTest {
     private fun loaderFor(
         state: AgentRunState,
         steps: Int = 0,
-        onSettled: (String) -> Unit = {}
+        onSettled: (String) -> Unit = {},
+        queueAhead: (suspend (String) -> Int?)? = null
     ): RoomAgentLiveRunLoader {
         val withSteps = snapshot(state).copy(
             steps = (0 until steps).map { index ->
@@ -122,11 +133,41 @@ class RoomAgentLiveRunLoaderTest {
                 )
             }
         )
-        return RoomAgentLiveRunLoader(
+        return RoomAgentLiveRunLoader(nowMillis = { FIXED_NOW }, 
             queries = FakeQueries(withSteps),
             runIdFor = { "run-1" },
-            onSettled = onSettled
+            onSettled = onSettled,
+            queueAheadOf = queueAhead ?: { null }
         )
+    }
+
+    @Test
+    fun `a queued run reports how many runs are ahead of it`() = runBlocking {
+        val loader = loaderFor(state = AgentRunState.QUEUED, queueAhead = { 2 })
+
+        val live = loader.load("session-1")
+
+        // 「排队中，前面还有 N 个」是用户能看见的唯一进度线索：并发上限放开到 2 之后，
+        // 第二、第三个任务会真的排队，这个数字比以前更重要。
+        assertEquals(2, live?.queueAheadCount)
+    }
+
+    @Test
+    fun `a non-queued run never spends a queue query`() = runBlocking {
+        var asked = 0
+        val loader = loaderFor(
+            state = AgentRunState.RUNNING,
+            queueAhead = {
+                asked += 1
+                1
+            }
+        )
+
+        val live = loader.load("session-1")
+
+        assertNull("运行中的卡片不该显示排队位置", live?.queueAheadCount)
+        // 这条钉的是性能约束：卡片是轮询路径，多一次 Room 查询就是每秒多一次纯浪费。
+        assertEquals("只有 QUEUED 才该查队列位置", 0, asked)
     }
 
     private class FakeQueries(private val snapshot: AgentRunSnapshot) : AgentWorkspaceQueries {

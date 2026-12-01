@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatMessageEditDialog.kt (English).
+
+  Same names and same count as values/strings_chat_chat_message_edit_dialog.xml; a missing entry
+  would silently render the Chinese text for an English user, and the build would not fail.
+
+  Translation notes:
+  - "Edit and resend": the dialog rewrites one already sent user message and submits it again, so
+    the title names both halves of the action instead of a generic "Edit".
+  - The body states the destructive scope first (this message and everything after it are retired),
+    then the regeneration, then the limit that only assistant replies are never edited in place.
+  - "Message" labels the text field: the value being edited is the message body, not its metadata.
+  - "Save and resend" / "Cancel": the dialog either commits the new text or dismisses it unchanged.
+  - The last two entries are the character counter and its over limit variant. Placeholders stay in
+    the same order and numbering as the Chinese set: %1$d is the current length and %2$d is the
+    limit taken from CHAT_MESSAGE_EDIT_MAX_CHARS. The English copy appends the unit "characters"
+    so a bare "12000 / 20000" is self describing for an English reader and the two resource sets
+    do not hold byte identical strings.
+-->
+<resources>
+
+    <!-- ChatMessageEditDialog -->
+    <string name="chat_message_edit_dialog_title">Edit and resend</string>
+    <string name="chat_message_edit_dialog_description">Saving invalidates this message and everything after it, then regenerates a reply from the edited text. Individual assistant replies are not revised.</string>
+    <string name="chat_message_edit_dialog_message_label">Message</string>
+    <string name="chat_message_edit_dialog_confirm">Save and resend</string>
+    <string name="chat_message_edit_dialog_cancel">Cancel</string>
+
+    <!-- Character counter; %1$d is the current length and %2$d is the limit. -->
+    <string name="chat_message_edit_dialog_counter">%1$d / %2$d characters</string>
+    <string name="chat_message_edit_dialog_counter_over_limit">Over limit: %1$d / %2$d characters</string>
+
+</resources>

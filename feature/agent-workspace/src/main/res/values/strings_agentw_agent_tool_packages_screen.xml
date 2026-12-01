@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  中文默认文案：Agent 设置里的工具包页面（AgentToolPackagesScreen.kt）。
+
+  覆盖本文件唯一拥有者 AgentToolPackagesScreen.kt 的全部可见文案：页面标题与返回说明、
+  只读预览块（列表头、载入、空态、预览按钮与提示）、可执行工具包块（列表头、未接入说明、
+  载入、空态、安装按钮与提示）、行内的副作用 / 来源 / 宿主操作 / 参数标签、
+  六个生命周期动作按钮、动作按钮的无障碍描述以及确认弹窗的取消按钮。
+
+  英文资源在 values-en 下，名字与位置占位符与本文完全一致。
+  以下内容刻意不放入资源：包 id 与版本号拼接、工具名拼接、错误明细行前的 “· ” 符号，
+  它们不含可翻译文字。
+-->
+<resources>
+
+    <!-- 页面标题栏与返回按钮的无障碍说明。 -->
+    <string name="agent_tool_packages_screen_title">工具包</string>
+    <string name="agent_tool_packages_screen_back">返回任务列表</string>
+
+    <!-- 审批闭环说明：v1 预览只读，可执行包需逐个安装并启用。 -->
+    <string name="agent_tool_packages_screen_gate_footnote">审批闭环已完成；v1 预览只读，可执行包需在下方安装并逐包启用。</string>
+
+    <!-- 只读预览块的列表头：标题与 “N 个 · M 个工具” 计数。 -->
+    <string name="agent_tool_packages_screen_preview_section_title">已安装预览</string>
+    <string name="agent_tool_packages_screen_preview_section_trailing">%1$d 个 · %2$d 个工具</string>
+
+    <!-- 只读预览块的载入态与空态。 -->
+    <string name="agent_tool_packages_screen_preview_loading">正在载入工具包预览…</string>
+    <string name="agent_tool_packages_screen_preview_empty_title">尚未安装工具包预览</string>
+    <string name="agent_tool_packages_screen_preview_empty_body">导入的 ZIP 只会生成私有的只读预览，不会启用或加入运行目录。</string>
+
+    <!-- 只读预览块的操作区标题、两个按钮与两条提示。 -->
+    <string name="agent_tool_packages_screen_read_only_label">只读预览</string>
+    <string name="agent_tool_packages_screen_preview_busy">正在校验…</string>
+    <string name="agent_tool_packages_screen_preview_action">预览 ZIP</string>
+    <string name="agent_tool_packages_screen_import_action">导入工具包</string>
+    <string name="agent_tool_packages_screen_preview_hint">只读预览不会进入运行目录；需要真实工具请使用下方可执行包。</string>
+    <string name="agent_tool_packages_screen_preview_progress_note">正在校验清单、资源与哈希；不会启用任何工具。</string>
+
+    <!-- 可执行工具包块的列表头、未接入说明与载入 / 空态。 -->
+    <string name="agent_tool_packages_screen_executable_title">可执行工具包</string>
+    <string name="agent_tool_packages_screen_executable_not_wired">未接入</string>
+    <string name="agent_tool_packages_screen_executable_unavailable">可执行工具包管理尚未接入；安装、启用、停用、回滚、撤销与卸载暂不可用。</string>
+    <string name="agent_tool_packages_screen_executable_loading">正在载入可执行工具包…</string>
+    <string name="agent_tool_packages_screen_executable_empty_title">尚未安装可执行工具包</string>
+    <string name="agent_tool_packages_screen_executable_empty_body">通过下方按钮选择 ZIP：安装后会先校验，不会自动启用。</string>
+
+    <!-- 可执行工具包块的安装按钮与提示。 -->
+    <string name="agent_tool_packages_screen_executable_installing">正在安装…</string>
+    <string name="agent_tool_packages_screen_executable_install_action">安装可执行包 (.zip)</string>
+    <string name="agent_tool_packages_screen_executable_install_hint">安装只写入并校验内容，包在手动启用前不会进入运行目录。</string>
+
+    <!-- 页面底部的按钮矩阵说明。 -->
+    <string name="agent_tool_packages_screen_executable_note">可执行包安装后需在列表中手动启用；启用/停用/回滚/撤销/卸载均需二次确认。工具包不能携带网络客户端或第二套工具执行器。</string>
+
+    <!-- 行内元信息标签：副作用与来源（列表行、预览卡各自引用同一份文案）。 -->
+    <string name="agent_tool_packages_screen_side_effect">副作用：%1$s</string>
+    <string name="agent_tool_packages_screen_source">来源：%1$s</string>
+
+    <!-- 预览卡的 “仅预览” 标记、卡内说明，以及预览工具行的三项标签。 -->
+    <string name="agent_tool_packages_screen_preview_tag">仅预览</string>
+    <string name="agent_tool_packages_screen_preview_card_note">预览不会启用工具，也不会写入运行目录。</string>
+    <string name="agent_tool_packages_screen_host_operation">宿主操作：%1$s</string>
+    <string name="agent_tool_packages_screen_tool_side_effect_line">副作用：%1$s · %2$s · %3$s</string>
+    <string name="agent_tool_packages_screen_tool_parameters">参数：%1$s</string>
+
+    <!-- 可执行包行：进行中标记与可回滚标记。 -->
+    <string name="agent_tool_packages_screen_executable_busy">处理中…</string>
+    <string name="agent_tool_packages_screen_executable_rollback_available">可回滚</string>
+
+    <!-- 六个生命周期动作按钮的文案。 -->
+    <string name="agent_tool_packages_screen_action_enable">启用</string>
+    <string name="agent_tool_packages_screen_action_disable">停用</string>
+    <string name="agent_tool_packages_screen_action_rollback">回滚</string>
+    <string name="agent_tool_packages_screen_action_revoke">撤销</string>
+    <string name="agent_tool_packages_screen_action_clear_revocation">解除撤销</string>
+    <string name="agent_tool_packages_screen_action_uninstall">卸载</string>
+
+    <!-- 动作按钮的无障碍描述：包显示名与动作名。 -->
+    <string name="agent_tool_packages_screen_action_content_description">%1$s：%2$s</string>
+
+    <!-- 确认弹窗的取消按钮。 -->
+    <string name="agent_tool_packages_screen_dialog_cancel">取消</string>
+
+</resources>

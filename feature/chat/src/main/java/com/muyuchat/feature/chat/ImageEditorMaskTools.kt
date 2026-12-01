@@ -53,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -157,13 +158,54 @@ internal fun MaskEditor(
     }
     BackHandler(enabled = !WindowInsets.isImeVisible, onBack = ::requestBack)
 
+    // 语义描述和事件回调不在 composable 作用域，先在 composable 顶层取好字符串再引用。
+    val zoomPercent = (viewportState.zoom * 100).roundToInt()
+    val drawnStrokeCount = maskState.strokes.size
+    val canvasPanModeDescription = stringResource(
+        R.string.image_editor_mask_tools_canvas_pan_mode_description
+    )
+    val canvasDrawModeDescription = stringResource(
+        R.string.image_editor_mask_tools_canvas_draw_mode_description
+    )
+    val canvasFullRepaintStateDescription = stringResource(
+        R.string.image_editor_mask_tools_canvas_state_full_repaint,
+        zoomPercent,
+        drawnStrokeCount
+    )
+    val canvasPreserveBaseStateDescription = stringResource(
+        R.string.image_editor_mask_tools_canvas_state_preserve_base,
+        zoomPercent,
+        drawnStrokeCount
+    )
+    val canvasModeDescription = if (interactionMode == MaskEditorInteractionMode.PAN) {
+        canvasPanModeDescription
+    } else {
+        canvasDrawModeDescription
+    }
+    val canvasStateDescription = if (maskState.baseGrayscaleValue == 255) {
+        canvasFullRepaintStateDescription
+    } else {
+        canvasPreserveBaseStateDescription
+    }
+    val brushSizeDescription = stringResource(
+        R.string.image_editor_mask_tools_brush_size_description
+    )
+    val saveFailedMessage = stringResource(R.string.image_editor_mask_tools_save_failed)
+    val tooManyStrokesMessage = stringResource(R.string.image_editor_mask_tools_too_many_strokes)
+    val strokeTooLongMessage = stringResource(R.string.image_editor_mask_tools_stroke_too_long)
+    val tooManyStrokesPositionedMessage = stringResource(
+        R.string.image_editor_mask_tools_too_many_strokes_positioned
+    )
+
     ImageEditorScaffold(
-        title = "绘制蒙版",
-        subtitle = "白色重绘，黑色保留 · " +
-            boundedImageSubtitle(sourceWidth, sourceHeight, bitmap, sampleSize),
+        title = stringResource(R.string.image_editor_mask_tools_title),
+        subtitle = stringResource(
+            R.string.image_editor_mask_tools_subtitle,
+            boundedImageSummaryText(boundedImageSummary(sourceWidth, sourceHeight, bitmap, sampleSize))
+        ),
         saving = saving,
         confirmEnabled = maskState != emptyMaskState && !saving,
-        confirmLabel = "使用蒙版",
+        confirmLabel = stringResource(R.string.image_editor_mask_tools_confirm_use_mask),
         onBack = ::requestBack,
         onConfirm = {
             saving = true
@@ -186,7 +228,7 @@ internal fun MaskEditor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (saveError: Exception) {
-                    error = saveError.userFacingEditingMessage("无法保存原图和蒙版。")
+                    error = saveError.userFacingEditingMessage(context, saveFailedMessage)
                     saving = false
                 }
             }
@@ -201,19 +243,19 @@ internal fun MaskEditor(
                     selected = interactionMode == MaskEditorInteractionMode.DRAW,
                     onClick = { interactionMode = MaskEditorInteractionMode.DRAW },
                     enabled = !saving,
-                    label = { Text("绘制") },
+                    label = { Text(stringResource(R.string.image_editor_mask_tools_mode_draw)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 McaChip(
                     selected = interactionMode == MaskEditorInteractionMode.PAN,
                     onClick = { interactionMode = MaskEditorInteractionMode.PAN },
                     enabled = !saving,
-                    label = { Text("移动画布") },
+                    label = { Text(stringResource(R.string.image_editor_mask_tools_mode_pan)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "${(viewportState.zoom * 100).roundToInt()}%",
+                    "$zoomPercent%",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -223,20 +265,20 @@ internal fun MaskEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "画布缩放",
+                    stringResource(R.string.image_editor_mask_tools_canvas_zoom),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 McaIconButton(
-                    contentDescription = "缩小画布",
+                    contentDescription = stringResource(R.string.image_editor_mask_tools_zoom_out),
                     onClick = { setViewportZoom(viewportState.zoom / 1.25) },
                     enabled = viewportState.zoom > ImageEditingViewportState.MIN_ZOOM && !saving,
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
                 ) { Icon(McaIcons.ZoomOut, contentDescription = null) }
                 McaIconButton(
-                    contentDescription = "放大画布",
+                    contentDescription = stringResource(R.string.image_editor_mask_tools_zoom_in),
                     onClick = { setViewportZoom(viewportState.zoom * 1.25) },
                     enabled = viewportState.zoom < ImageEditingViewportState.MAX_ZOOM && !saving,
                     modifier = Modifier.size(48.dp),
@@ -246,7 +288,7 @@ internal fun MaskEditor(
                     onClick = { viewportState = ImageEditingViewportState() },
                     enabled = viewportState != ImageEditingViewportState() && !saving,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("重置") }
+                ) { Text(stringResource(R.string.image_editor_mask_tools_reset_viewport)) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -257,14 +299,14 @@ internal fun MaskEditor(
                     selected = strokeMode == ImageMaskStrokeMode.BRUSH,
                     onClick = { strokeMode = ImageMaskStrokeMode.BRUSH },
                     enabled = !saving,
-                    label = { Text("画笔") },
+                    label = { Text(stringResource(R.string.image_editor_mask_tools_stroke_brush)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 McaChip(
                     selected = strokeMode == ImageMaskStrokeMode.ERASER,
                     onClick = { strokeMode = ImageMaskStrokeMode.ERASER },
                     enabled = !saving,
-                    label = { Text("橡皮") },
+                    label = { Text(stringResource(R.string.image_editor_mask_tools_stroke_eraser)) },
                     modifier = Modifier.heightIn(min = 48.dp)
                 )
                 Spacer(Modifier.weight(1f))
@@ -275,7 +317,7 @@ internal fun MaskEditor(
                     },
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("定位绘制") }
+                ) { Text(stringResource(R.string.image_editor_mask_tools_positioned_drawing)) }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -286,24 +328,24 @@ internal fun MaskEditor(
                     onClick = { commitMaskState(fullRepaintState) },
                     enabled = fullRepaintState != maskState && !saving,
                     modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("全图重绘") }
+                ) { Text(stringResource(R.string.image_editor_mask_tools_full_repaint)) }
                 Spacer(Modifier.weight(1f))
                 McaIconButton(
-                    contentDescription = "撤销上一笔",
+                    contentDescription = stringResource(R.string.image_editor_mask_tools_undo),
                     onClick = ::undoMaskState,
                     enabled = undoStates.isNotEmpty() && !saving,
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
                 ) { Icon(McaIcons.Undo, contentDescription = null) }
                 McaIconButton(
-                    contentDescription = "重做下一笔",
+                    contentDescription = stringResource(R.string.image_editor_mask_tools_redo),
                     onClick = ::redoMaskState,
                     enabled = redoStates.isNotEmpty() && !saving,
                     modifier = Modifier.size(48.dp),
                     glyphSize = McaIconSize.L
                 ) { Icon(McaIcons.Redo, contentDescription = null) }
                 McaIconButton(
-                    contentDescription = "清空蒙版",
+                    contentDescription = stringResource(R.string.image_editor_mask_tools_clear_mask),
                     onClick = { commitMaskState(maskState.clear()) },
                     enabled = maskState != emptyMaskState && !saving,
                     modifier = Modifier.size(48.dp),
@@ -314,7 +356,10 @@ internal fun MaskEditor(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("笔刷", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.image_editor_mask_tools_brush_size_label),
+                    style = MaterialTheme.typography.bodyMedium
+                )
                 Spacer(Modifier.width(12.dp))
                 McaSlider(
                     value = radius.toFloat(),
@@ -324,7 +369,7 @@ internal fun MaskEditor(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .semantics { contentDescription = "蒙版笔刷大小" }
+                        .semantics { contentDescription = brushSizeDescription }
                 )
             }
         },
@@ -337,16 +382,8 @@ internal fun MaskEditor(
                 .background(Color.Black)
                 .onSizeChanged { canvasSize = it }
                 .semantics {
-                    contentDescription = if (interactionMode == MaskEditorInteractionMode.PAN) {
-                        "蒙版画布，移动画布模式。使用双指缩放和平移，或使用下方缩放按钮。"
-                    } else {
-                        "蒙版画布，绘制模式。自由手绘需要触摸坐标；读屏或键盘可使用下方定位绘制。"
-                    }
-                    stateDescription = if (maskState.baseGrayscaleValue == 255) {
-                        "${(viewportState.zoom * 100).roundToInt()}% 缩放，全图重绘基底，已绘制 ${maskState.strokes.size} 笔"
-                    } else {
-                        "${(viewportState.zoom * 100).roundToInt()}% 缩放，黑色保留基底，已绘制 ${maskState.strokes.size} 笔"
-                    }
+                    contentDescription = canvasModeDescription
+                    stateDescription = canvasStateDescription
                 }
                 .pointerInput(bitmap, canvasSize, strokeMode, radius, interactionMode, saving) {
                     if (saving || canvasSize == IntSize.Zero) return@pointerInput
@@ -400,7 +437,7 @@ internal fun MaskEditor(
                                 try {
                                     commitMaskState(maskState.addStroke(stroke))
                                 } catch (_: Exception) {
-                                    error = "蒙版笔画过多，请撤销或清空后重试。"
+                                    error = tooManyStrokesMessage
                                 }
                             }
                             activeStroke = null
@@ -415,7 +452,7 @@ internal fun MaskEditor(
                                 activeStroke = stroke.appendPoint(point)
                             } catch (_: Exception) {
                                 activeStroke = null
-                                error = "单笔过长，请抬手后继续绘制。"
+                                error = strokeTooLongMessage
                             }
                         }
                     }
@@ -475,7 +512,7 @@ internal fun MaskEditor(
                     )
                     positionedDrawingError = null
                 } catch (_: Exception) {
-                    positionedDrawingError = "蒙版笔画过多，请关闭后撤销或清空。"
+                    positionedDrawingError = tooManyStrokesPositionedMessage
                 }
             },
             onDismiss = {

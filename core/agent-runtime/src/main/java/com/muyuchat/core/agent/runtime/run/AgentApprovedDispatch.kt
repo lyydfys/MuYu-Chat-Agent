@@ -128,7 +128,7 @@ internal suspend fun AgentRunOwner.dispatchApprovedLocked(
             "The approval belongs to a stale run epoch."
         )
     }
-    val slot = active
+    val slot = activeExecution(run.runId)
     if (slot != null && slot.runId == run.runId) {
         return refused(
             AgentErrorCodes.RESOURCE_LEASE_LOST,

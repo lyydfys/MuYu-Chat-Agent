@@ -7,11 +7,11 @@ import org.junit.Test
 class PersistentPrefixCacheSettingsIntegrationTest {
     @Test
     fun settingsHubReceivesPersistentPrefixCacheStateAndActions() {
-        // Two files, because the two halves of this test now live in two places. MainActivity
-        // still builds the SettingsHubScreen call; the SettingsUiState construction moved to the
-        // presentation package during P2. Every assertion below is unchanged from before the
-        // move -- only the file each one reads.
-        val source = sourceFile("MainActivity.kt")
+        // Two files, because the two halves of this test live in two places. The SettingsHubScreen
+        // call moved to `McaSettingsTab.kt` when EX-001 split the settings tab out of `MainActivity`;
+        // the SettingsUiState construction lives in the presentation package. Every assertion below
+        // is unchanged from before those moves -- only the file each one reads.
+        val source = sourceFile("McaSettingsTab.kt")
         val mapperSource = sourceFile("presentation/SettingsUiStateMapping.kt")
         val settingsHub = callArguments(source, "SettingsHubScreen(")
         val mapper = callArguments(mapperSource, "SettingsUiState(")

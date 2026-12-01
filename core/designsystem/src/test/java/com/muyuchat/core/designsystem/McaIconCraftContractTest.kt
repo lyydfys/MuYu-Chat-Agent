@@ -16,18 +16,28 @@ class McaIconCraftContractTest {
     @Test
     fun `directional product actions mirror centrally and unselected pin keeps its outline`() {
         val source = designSystemSource("McaIcons.kt")
+        assertFalse(
+            "McaIcons must render 100% unified custom 1.68dp vectors with zero Material icon dependency",
+            source.contains("androidx.compose.material.icons")
+        )
         mapOf(
-            "Back" to "ArrowBack",
-            "Forward" to "KeyboardArrowRight",
-            "Previous" to "KeyboardArrowLeft",
-            "Send" to "Send",
-            "Undo" to "Undo",
-            "Redo" to "Redo",
+            "Back" to McaIcons.Back,
+            "Forward" to McaIcons.Forward,
+            "Previous" to McaIcons.Previous,
+            "Send" to McaIcons.Send,
+            "Undo" to McaIcons.Undo,
+            "Redo" to McaIcons.Redo,
+            "FormatListBulleted" to McaIcons.FormatListBulleted,
+            "HelpOutline" to McaIcons.HelpOutline,
+            "OpenInNew" to McaIcons.OpenInNew,
+            "List" to McaIcons.List,
+            "VolumeUp" to McaIcons.VolumeUp,
         ).forEach { (semantic, vector) ->
-            assertTrue("$semantic must mirror in RTL", source.contains("$semantic: ImageVector = Icons.AutoMirrored.Rounded.$vector"))
+            assertTrue("$semantic must mirror in RTL", vector.autoMirror)
         }
-        assertTrue(source.contains("PinUnselected: ImageVector = Icons.Outlined.PushPin"))
-        assertTrue(source.contains("PushPin: ImageVector = Icons.Rounded.PushPin"))
+        assertTrue("PinUnselected and PushPin must stay visually distinct", McaIcons.PinUnselected != McaIcons.PushPin)
+        assertTrue("FavoriteBorder and Favorite must stay visually distinct", McaIcons.FavoriteBorder != McaIcons.Favorite)
+        assertTrue("McaIcons must keep the 1.68dp uniform stroke baseline", source.contains("MCA_STROKE_DEFAULT = 1.68f"))
     }
 
     @Test

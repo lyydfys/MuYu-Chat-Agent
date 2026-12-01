@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatShellDialogs.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖该文件的两个含文案的弹窗：
+  1. ModelImportDialog：本地聊天模型导入的说明、纯聊天组件勾选项、目录与文件入口。
+  2. AppUpdatePromptDialog：发现新版本的通知、说明与两个动作。
+  第三个 ChatBrowserDialogs 只把状态转发给 InternalBrowserDialog，没有自有文案，本次不产生条目。
+
+  英文集在 values-en/strings_chat_chat_shell_dialogs.xml，名字与条数一一对应，两边必须同时增删。
+
+  带变量的一句用位置占位符（%1$s = 版本号），因为版本号在英文语序里位置相同但格式串必须显式：
+  「MCA %1$s 已在官方 GitHub Release 发布…」。
+
+  未抽取的文案：无。该文件里的中文全部位于 @Composable 作用域（title、text、confirmButton、
+  dismissButton 的 lambda）内，可以直接调 stringResource；不存在 remember 块、事件回调、
+  Modifier.semantics、Modifier.clickable(onClickLabel)、默认参数值或非 Composable 纯函数里的字面量。
+  该文件也没有用中文做分支判据的代码，因此没有 i18n-exempt 标记。
+
+  「取消」只有一个使用点（ModelImportDialog 的 confirmButton），按本仓惯例仍单独成条，
+  避免与其他文件的同名文案产生跨文件耦合。
+-->
+<resources>
+
+    <!-- ModelImportDialog -->
+    <string name="chat_shell_dialogs_model_import_title">导入本地聊天模型</string>
+    <string name="chat_shell_dialogs_model_import_hint">MNN 建议选择完整模型目录或 ZIP，以保留子目录、分词器和权重。GGUF、LiteRT-LM 可直接选择模型文件。QAIRT/Genie 包（含 genie_config.json 与 .bin 分片）可选择完整目录或 ZIP。导入进度在本地模型页查看。</string>
+    <string name="chat_shell_dialogs_model_import_text_only">仅导入 MNN 聊天组件（不启用视觉、音频）</string>
+    <string name="chat_shell_dialogs_model_import_text_only_hint">默认完整导入。纯聊天模式需要完整的聊天权重和分词器，不会补齐缺失文件。</string>
+    <string name="chat_shell_dialogs_model_import_choose_directory">选择模型目录</string>
+    <string name="chat_shell_dialogs_model_import_choose_file_zip">选择文件 / ZIP</string>
+
+    <!-- AppUpdatePromptDialog -->
+    <string name="chat_shell_dialogs_update_title">发现新版本</string>
+    <!-- %1$s 是远端版本号，例如 1.2.3。 -->
+    <string name="chat_shell_dialogs_update_message">MCA %1$s 已在官方 GitHub Release 发布。下载后会校验 SHA-256、包名和版本号，再交由系统安装。</string>
+    <string name="chat_shell_dialogs_update_view">查看更新</string>
+    <string name="chat_shell_dialogs_update_later">稍后</string>
+
+    <!-- 取消动作：ModelImportDialog -->
+    <string name="chat_shell_dialogs_cancel">取消</string>
+
+</resources>

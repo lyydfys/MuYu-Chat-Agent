@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWebKernelSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖控制台“DSH 网页内核”区块的五处原生文案：区块标题与说明、当前生效行的标签、
+  已选内核按钮的后缀、以及底部的切换说明。
+
+  英文资源集在 values-en/strings_dshwor_dsh_web_kernel_section.xml，名字一一对应，
+  两个文件必须同时增删，占位符集合保持一致。
+
+  未抽走的文案：
+  - DshWebKernel.label / DshWebKernel.summary 属于 web 层枚举自身的数据，
+    由 DshWebKernel.kt 所在的资源负责，本文件不重复。
+  - DshWebKernelPolicy.unavailableReason 返回的原因文本同理，本区块只负责原样渲染。
+  - 本文件没有用中文做分支判据的代码，因此不含 i18n-exempt 项。
+-->
+<resources>
+
+    <!-- 区块标题 -->
+    <string name="dsh_web_kernel_section_title">DSH 网页内核</string>
+
+    <!-- 区块说明：两个内核共用同一个已签名 URL，切换只换渲染引擎 -->
+    <string name="dsh_web_kernel_section_description">两个内核加载同一个已签名 URL，互不影响 DSH 运行时；切换只改变渲染引擎，GeckoView 有独立 Cookie 罐，切换后需要重新登录一次。</string>
+
+    <!-- “当前生效”行的行标签 -->
+    <string name="dsh_web_kernel_section_effective_label">当前生效</string>
+
+    <!-- 已选内核的按钮文案；%1$s 为 DshWebKernel.label -->
+    <string name="dsh_web_kernel_section_kernel_selected">%1$s（已选）</string>
+
+    <!-- 底部切换说明 -->
+    <string name="dsh_web_kernel_section_switch_note">切换在下一次进入 DSH 页时生效；已在网页里登录的会话不会跨内核迁移。</string>
+
+</resources>

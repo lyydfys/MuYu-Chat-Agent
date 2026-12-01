@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> task detail screen (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by AgentTaskDetailScreen.kt: the top bar (back action, the
+  fallback title for a task without a goal, the task-actions menu and its four items), the two
+  tabs, the conversation tab (goal bubble placeholder, run-status line, artifact section header,
+  self-reported banner, archived note and the empty-answer note), the two copy/share actions plus
+  the export action on the final-answer row, the trajectory header note, the shared execution
+  activity section with its loading / empty / truncated / retry-load states, and the
+  jump-to-latest pill.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a label can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the " · " separator of the run-status line, the test tags, the empty-state test tag, and the
+  fixed "Agent" brand token when it is not part of a sentence. "Agent 任务" is a sentence carried
+  by this file because English spells it "Agent task".
+-->
+<resources>
+
+    <!-- Tabs: conversation and execution trajectory. -->
+    <string name="agent_task_detail_screen_tab_conversation">对话</string>
+    <string name="agent_task_detail_screen_tab_trajectory">轨迹</string>
+
+    <!-- Top bar: back action, title fallback for a task with no goal, and the overflow menu. -->
+    <string name="agent_task_detail_screen_action_back">返回工作区</string>
+    <string name="agent_task_detail_screen_title_fallback_task">任务</string>
+    <string name="agent_task_detail_screen_action_task_menu">任务操作</string>
+    <string name="agent_task_detail_screen_action_export_package">导出任务包</string>
+    <string name="agent_task_detail_screen_action_save_to_downloads">保存到下载目录</string>
+    <string name="agent_task_detail_screen_action_stop_task">停止任务</string>
+    <string name="agent_task_detail_screen_action_delete_task">删除任务</string>
+
+    <!-- Conversation tab: goal placeholder, self-reported banner, artifact header and notes. -->
+    <string name="agent_task_detail_screen_goal_placeholder">等待任务目标载入…</string>
+    <string name="agent_task_detail_screen_self_reported_completion">该任务没有调用任何工具，也没有产物；以下内容由模型自述，未经验证。</string>
+    <string name="agent_task_detail_screen_artifacts_section">产物</string>
+    <string name="agent_task_detail_screen_archived_conversation_note">这是导入的归档任务，只读；没有可继续执行的对话内容。</string>
+    <string name="agent_task_detail_screen_answer_empty_note">运行已完成，但没有可展示的最终回答。</string>
+
+    <!-- Run-status line: fixed prefix plus the optional archived suffix. -->
+    <string name="agent_task_detail_screen_status_prefix">Agent 任务</string>
+    <string name="agent_task_detail_screen_status_archived">已归档</string>
+
+    <!-- Final-answer row: copy state, share action and the package export action. -->
+    <string name="agent_task_detail_screen_action_copy_answer">复制回答</string>
+    <string name="agent_task_detail_screen_action_answer_copied">已复制回答</string>
+    <string name="agent_task_detail_screen_action_share_answer">分享回答</string>
+
+    <!-- Trajectory tab: the read-only note shown for an imported archived task. -->
+    <string name="agent_task_detail_screen_archived_trajectory_note">已导入的归档任务；只读，不会继续执行。</string>
+
+    <!--
+      Execution activity section: header, its counted trailing line, the three list states, the
+      truncation notice and the retry-load action under an error banner.
+    -->
+    <string name="agent_task_detail_screen_activity_section">执行活动</string>
+    <string name="agent_task_detail_screen_activity_loading">正在载入执行活动…</string>
+    <string name="agent_task_detail_screen_activity_empty">还没有执行活动。</string>
+    <string name="agent_task_detail_screen_activity_truncated">活动较多，仅显示最近 %1$d 条；完整记录仍保留在任务日志中。</string>
+    <string name="agent_task_detail_screen_action_retry_load">重试载入</string>
+
+    <!-- Jump-to-latest pill floating above the composer. -->
+    <string name="agent_task_detail_screen_action_jump_to_latest">回到最新</string>
+
+    <plurals name="agent_task_detail_screen_artifacts_trailing_p">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="agent_task_detail_screen_activity_trailing_p">
+        <item quantity="other">%1$d 组</item>
+    </plurals>
+</resources>

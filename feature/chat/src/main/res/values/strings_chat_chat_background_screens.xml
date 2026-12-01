@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  新会话角色卡对话框与空态面板的文案（简体中文，默认资源集）。
+
+  A2 把聊天背景设置页搬进了 core:designsystem，页面自己的文案（作用范围、状态提示、遮罩与模糊
+  滑杆、缩放方式、覆盖提示）随页面一起进了
+  core/designsystem/src/main/res/values/strings_chat_background_screens.xml。
+  本文件只剩 ChatBackgroundScreens.kt 里另外两个与背景无关的界面切片：
+  NewConversationAssistantDialog（角色卡选择、已有会话恢复、创建与取消按钮）、
+  EmptyChatPanel（空态提示与三条起步按钮）。
+
+  英文集在 values-en/strings_chat_chat_background_screens.xml，条数与名字一一对应。
+
+  本文件只承载展示文案，没有把中文当分支判据使用的地方。
+-->
+<resources>
+
+    <!-- 新会话角色卡对话框 -->
+    <string name="chat_background_screens_pick_character_card">选择角色卡</string>
+    <string name="chat_background_screens_no_character_cards">暂无角色卡</string>
+    <string name="chat_background_screens_resume_existing_chat">返回已有会话</string>
+    <string name="chat_background_screens_create_new_chat">创建新会话</string>
+    <string name="chat_background_screens_cancel">取消</string>
+    <string name="chat_background_screens_back_to_character_cards">返回角色卡</string>
+
+    <!-- 空态面板 -->
+    <string name="chat_background_screens_empty_hint">还没有开始聊天，选择一个模型即可使用。</string>
+    <string name="chat_background_screens_choose_recommended_model">选择推荐模型</string>
+    <string name="chat_background_screens_import_existing_model">导入已有模型</string>
+    <string name="chat_background_screens_quick_start_hint">第一次使用？查看 3 步快速开始</string>
+
+</resources>

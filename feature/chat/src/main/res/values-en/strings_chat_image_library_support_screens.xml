@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image library support screens (values-en).
+
+  Names and count match values/strings_chat_image_library_support_screens.xml one to one.
+  Placeholders (%1$d / %2$d / %3$d / %4$s) keep the same meaning and order as the Chinese
+  default, so call sites pass the same arguments for both languages.
+
+  This covers the "Image library backup and restore" dialog: title, description, library
+  summary, export scope chips, progress line, export/restore buttons, cancel and close.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="image_library_support_screens_backup_title">Backup and restore image library</string>
+
+    <!-- Explanation under the title -->
+    <string name="image_library_support_screens_backup_description">Export saves the images, their generation parameters, and favorite state. Restore merges into the current library and never overwrites history from unknown devices or from models that are not installed.</string>
+
+    <!--
+      Library summary, both lines in one resource.
+      %1$d is the total image count and %2$s its formatted size text (built by
+      formatImageLibraryBytes); %3$d is the favorite count and %4$s its formatted size text.
+      \n separates the two statistics.
+    -->
+    <string name="image_library_support_screens_backup_summary">All: %1$d images · %2$s\nFavorites: %3$d images · %4$s</string>
+
+    <!-- Export scope chips -->
+    <string name="image_library_support_screens_backup_export_all">Export all</string>
+    <string name="image_library_support_screens_backup_favorites_only">Favorites only</string>
+
+    <!-- Progress line while running. %1$d is the number done, %2$d the total. -->
+    <string name="image_library_support_screens_progress_importing">Restoring %1$d/%2$d</string>
+    <string name="image_library_support_screens_progress_exporting">Exporting %1$d/%2$d</string>
+
+    <!-- Bottom buttons -->
+    <string name="image_library_support_screens_export_zip">Export ZIP</string>
+    <string name="image_library_support_screens_merge_restore">Merge and restore</string>
+
+    <!-- Confirm button: "Cancel" while running, "Close" when idle -->
+    <string name="image_library_support_screens_cancel">Cancel</string>
+    <string name="image_library_support_screens_close">Close</string>
+
+</resources>

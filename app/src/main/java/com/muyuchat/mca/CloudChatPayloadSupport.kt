@@ -106,9 +106,17 @@ internal fun coalesceCloudChatMessagesByRole(messages: List<ChatMessage>): List<
     return result
 }
 
-/** Transport-level output ceilings kept from the pre-budget builders; a small window may be lower. */
-private const val OPENAI_COMPATIBLE_OUTPUT_CAP = 32_768
-private const val ANTHROPIC_OUTPUT_CAP = 8_192
+/**
+ * Transport-level output ceilings.
+ *
+ * Both used to be hard-coded product caps (32 768 / 8 192) inherited from the pre-budget builders.
+ * They silently truncated long-output models — an endpoint advertising 384 k output tokens could
+ * never be asked for more than 32 k. The only honest ceiling is the model window (enforced by
+ * [CloudPromptBudget.fit]) plus the provider's own limit, which it reports as an error; guessing it
+ * here would hide a real misconfiguration behind a number the user never chose.
+ */
+private const val OPENAI_COMPATIBLE_OUTPUT_CAP = CloudPromptBudget.MAX_OUTPUT_TOKENS
+private const val ANTHROPIC_OUTPUT_CAP = CloudPromptBudget.MAX_OUTPUT_TOKENS
 
 internal fun buildOpenAiChatJson(config: CloudApiConfig, request: ChatRequest): JSONObject {
     // Last hard boundary: estimate(prompt) + max_tokens <= window. Trimming is visible in the system

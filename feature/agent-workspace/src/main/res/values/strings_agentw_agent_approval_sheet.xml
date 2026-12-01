@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> one-shot tool approval sheet (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by AgentApprovalSheet.kt: the header block, the expired warning,
+  the four target group cards, the no-structured-detail note, the overwrite card, the argument
+  summary card, the bound identity card, the frozen binding card and the pinned footer actions.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a hash line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the hash separator line between status and expiry, the bare labels "Schema", "epoch" and the
+  "v" version prefix, every test tag and every tool/target/argument string that the runner
+  supplies. Those runner strings are data, not UI copy.
+-->
+<resources>
+
+    <!-- Header block: the quiet eyebrow title, the source line and the status/expiry pair. -->
+    <string name="agent_approval_sheet_request_title">工具授权请求</string>
+    <string name="agent_approval_sheet_source">来源：%1$s</string>
+
+    <!-- Warning banner shown when the one-shot approval already expired. -->
+    <string name="agent_approval_sheet_expired">授权已过期，允许操作不会生效。</string>
+
+    <!-- Target group card labels; an empty group renders nothing. -->
+    <string name="agent_approval_sheet_scope_resources">资源范围</string>
+    <string name="agent_approval_sheet_targets_read">读取目标</string>
+    <string name="agent_approval_sheet_targets_write">写入目标</string>
+    <string name="agent_approval_sheet_targets_network">网络目标</string>
+
+    <!-- Standing note shown when the runner supplied no structured target summary. -->
+    <string name="agent_approval_sheet_no_structured_details">运行器未提供结构化目标摘要；以下冻结哈希是本次授权的精确绑定。</string>
+
+    <!-- Overwrite card: title, bound path, the two hash line labels and their two fallbacks. -->
+    <string name="agent_approval_sheet_overwrite_title">覆盖变更</string>
+    <string name="agent_approval_sheet_overwrite_path">路径：%1$s</string>
+    <string name="agent_approval_sheet_overwrite_before">覆盖前</string>
+    <string name="agent_approval_sheet_overwrite_after">覆盖后</string>
+    <string name="agent_approval_sheet_overwrite_new_file">新建文件</string>
+    <string name="agent_approval_sheet_value_not_provided">未提供</string>
+
+    <!-- Argument summary card: title plus the truncation note. -->
+    <string name="agent_approval_sheet_arguments_title">参数摘要</string>
+    <string name="agent_approval_sheet_arguments_truncated">参数摘要已截断，执行只使用冻结后的完整参数。</string>
+
+    <!-- Bound identity card: title, the identity/approval line and the invocation/run line. -->
+    <string name="agent_approval_sheet_identity_title">绑定身份</string>
+    <string name="agent_approval_sheet_identity_line">身份 %1$s · 授权 %2$s</string>
+    <string name="agent_approval_sheet_invocation_line">调用 %1$s · 运行 epoch %2$d · 策略 v%3$d</string>
+
+    <!-- Frozen binding card: title, the args/schema line and the resource/policy line. -->
+    <string name="agent_approval_sheet_frozen_title">冻结绑定</string>
+    <string name="agent_approval_sheet_frozen_args_schema_line">参数 %1$s · Schema %2$s</string>
+    <string name="agent_approval_sheet_frozen_resource_line">资源 %1$s · 策略 v%2$d · 运行 epoch %3$d</string>
+
+    <!-- Pinned footer: the deny and allow-once actions plus the dismiss text action. -->
+    <string name="agent_approval_sheet_action_deny">拒绝</string>
+    <string name="agent_approval_sheet_action_allow_once">允许一次</string>
+    <string name="agent_approval_sheet_action_later">稍后处理</string>
+
+</resources>

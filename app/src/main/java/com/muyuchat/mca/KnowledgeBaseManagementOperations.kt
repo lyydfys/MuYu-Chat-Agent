@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import android.net.Uri
+import com.muyuchat.feature.chat.ContextLibraryStatus
 import com.muyuchat.mca.presentation.KnowledgeLibraryChange
 import com.muyuchat.mca.presentation.KnowledgeLibraryOperations
 import com.muyuchat.mca.presentation.KnowledgeLibraryPort
@@ -164,7 +165,12 @@ internal suspend fun importWorldBookOwnedFor(
 
         is WorldBookImportOutcome.Rejected -> {
             uiStateStore.update {
-                it.withKnowledgeLibraryChange(KnowledgeLibraryChange(statusMessage = outcome.statusMessage))
+                it.withKnowledgeLibraryChange(
+                    KnowledgeLibraryChange(
+                        statusMessage = outcome.statusMessage,
+                        contextLibraryStatus = outcome.contextLibraryStatus
+                    )
+                )
             }
             false
         }
@@ -202,7 +208,7 @@ internal fun worldBookFallbackNameFromFile(displayName: String): String? = displ
 internal fun importWorldBookFilesFor(
     scope: CoroutineScope,
     isGenerating: () -> Boolean,
-    showStatus: (String) -> Unit,
+    publishLibraryStatus: (String, ContextLibraryStatus) -> Unit,
     captureContentImportOwner: () -> ContentImportOwner,
     importWorldBookOwned: suspend (String, WorldBookScope, ContentImportOwner, String?, String) -> Boolean,
     readAttachmentText: (Uri, Int) -> Pair<String, Boolean>,
@@ -213,7 +219,8 @@ internal fun importWorldBookFilesFor(
     importOwner: ContentImportOwner? = null
 ) {
     if (isGenerating()) {
-        showStatus("请先停止当前生成，再导入世界书")
+        val message = "请先停止当前生成，再导入世界书"
+        publishLibraryStatus(message, ContextLibraryStatus.info(message))
         return
     }
     val targets = uriStrings.filter { it.isNotBlank() }.distinct()
@@ -223,7 +230,8 @@ internal fun importWorldBookFilesFor(
     // Checked before the loop so a batch is refused once with the real reason instead of reporting
     // every file as "格式不正确".
     if (scopeKind == WorldBookScope.CHAT && owner.sessionId == null) {
-        showStatus("当前没有活动对话，无法导入当前对话作用域的世界书")
+        val message = "当前没有活动对话，无法导入当前对话作用域的世界书"
+        publishLibraryStatus(message, ContextLibraryStatus.info(message))
         return
     }
     scope.launch {
@@ -286,9 +294,19 @@ internal fun importWorldBookFilesFor(
         val summary = WorldBookBatchImportSummary(imported, skippedDuplicates, failures)
         when {
             summary.isQuietSingleImport(targets.size) -> Unit
-            imported == 0 && skippedDuplicates == 0 && failures.isNotEmpty() ->
-                showStatus("世界书导入失败：${failures.joinToString("；")}")
-            else -> showStatus(summary.statusMessage())
+            imported == 0 && skippedDuplicates == 0 && failures.isNotEmpty() -> {
+                val message = "世界书导入失败：${failures.joinToString("；")}"
+                publishLibraryStatus(message, ContextLibraryStatus.failed(message))
+            }
+            else -> {
+                val message = summary.statusMessage()
+                publishLibraryStatus(
+                    message,
+                    // 批量结果自己的结构化失败计数，不再由句子里有没有「失败」两个字决定配色。
+                    if (summary.failed > 0) ContextLibraryStatus.failed(message)
+                    else ContextLibraryStatus.info(message)
+                )
+            }
         }
     }
 }
@@ -296,7 +314,7 @@ internal fun importWorldBookFilesFor(
 internal fun importWorldBookFileFor(
     scope: CoroutineScope,
     isGenerating: () -> Boolean,
-    showStatus: (String) -> Unit,
+    publishLibraryStatus: (String, ContextLibraryStatus) -> Unit,
     captureContentImportOwner: () -> ContentImportOwner,
     importWorldBookOwned: suspend (String, WorldBookScope, ContentImportOwner, String?) -> Boolean,
     readAttachmentText: (Uri, Int) -> Pair<String, Boolean>,
@@ -306,7 +324,8 @@ internal fun importWorldBookFileFor(
     importOwner: ContentImportOwner? = null
 ) {
     if (isGenerating()) {
-        showStatus("请先停止当前生成，再导入世界书")
+        val message = "请先停止当前生成，再导入世界书"
+        publishLibraryStatus(message, ContextLibraryStatus.info(message))
         return
     }
     val owner = importOwner ?: captureContentImportOwner()
@@ -321,7 +340,8 @@ internal fun importWorldBookFileFor(
         result.onSuccess { (fallbackName, text) ->
             importWorldBookOwned(text, scopeKind, owner, fallbackName)
         }.onFailure { error ->
-            showStatus("世界书导入失败：${error.message ?: "无法读取文件"}")
+            val message = "世界书导入失败：${error.message ?: "无法读取文件"}"
+            publishLibraryStatus(message, ContextLibraryStatus.failed(message))
         }
     }
 }
@@ -351,5 +371,21 @@ private fun KnowledgeLibraryFields.withKnowledgeLibraryChange(change: KnowledgeL
     knowledgeDocumentCounts = change.knowledgeDocumentCounts ?: knowledgeDocumentCounts,
     knowledgeBaseImportingIds = change.knowledgeBaseImportingIds ?: knowledgeBaseImportingIds,
     selectedKnowledgeBaseIds = change.selectedKnowledgeBaseIds ?: selectedKnowledgeBaseIds,
-    statusMessage = change.statusMessage
+    statusMessage = change.statusMessage,
+    contextLibraryStatus = change.contextLibraryStatus
 )
+
+/**
+ * Publishes one context-library status line together with its machine-readable half.
+ *
+ * The sentence and [status] land in the same `copy(...)`, so readers can never observe a status line
+ * without the outcome it belongs to. Producers that only write the sentence leave the page unable to
+ * tell a failure from a success without parsing localized copy, which is exactly the defect this
+ * replaces.
+ */
+internal fun UiStateWriter<KnowledgeLibraryFields>.publishContextLibraryStatus(
+    message: String,
+    status: ContextLibraryStatus
+) {
+    update { it.copy(statusMessage = message, contextLibraryStatus = status) }
+}

@@ -4,6 +4,7 @@ import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.core.engine.ChatSourceReference
 import com.muyuchat.core.engine.ChatWebSearchTrace
 import com.muyuchat.core.engine.Role
+import com.muyuchat.feature.settings.WebSearchCheckKind
 import java.util.UUID
 
 /**
@@ -132,10 +133,17 @@ internal interface ChatTerminalSettlementPort {
         if (recordId.isNullOrBlank()) return
         if (generationRunId != null && !port.isRunCurrent(generationRunId)) return
         val current = port.uiState().webSearchDiagnostics.firstOrNull { it.id == recordId } ?: return
+        // Each audit line is appended together with its machine-readable class, so the settings card
+        // can group citation-audit evidence without matching the line text.
+        val mergedEntries = (current.closedLoopCheckEntries() +
+            audit.closedLoopChecks.map { WebSearchCheckKind.CITATION_AUDIT to it })
+            .distinctBy { it.second }
         val updatedRecord = current.copy(
             message = current.message + if (audit.repaired) " · 引用已修正" else " · 引用已审计",
             warnings = (current.warnings + audit.warnings).distinct(),
-            closedLoopChecks = (current.closedLoopChecks + audit.closedLoopChecks).distinct()
+            closedLoopChecks = mergedEntries.map { it.second },
+            closedLoopCheckKinds = mergedEntries.map { it.first },
+            citationAuditWarning = current.citationAuditWarning || audit.warnings.isNotEmpty()
         )
         val records = port.webSearchDiagnosticStore.replace(updatedRecord)
         port.updateUiState {

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ContextLibraryPage.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖三处出口：顶部标题与返回按钮、世界书/知识库列表（含导入菜单、条数摘要、
+  逐条提示、开关与删除的 contentDescription），以及「世界书和知识库怎么用」说明
+  对话框。英文集在 values-en/strings_chat_context_library_page.xml，名字一一对应，
+  两边必须同时增删。
+
+  尚未搬走的文案：statusMessage 的筛选与颜色判定仍用中文字串做判据
+  （contains("世界书")/contains("知识库")/contains("失败")/contains("未找到")），
+  这些是判据不是文案，改成资源 id 需要状态层改返回 code，见 Kotlin 里的
+  i18n-exempt 说明。另外 knowledgeBase.indexStateLabel 与 book.scopeLabel 由上层
+  数据层给出，不在本文件的写集内。
+-->
+<resources>
+
+    <!-- 顶部标题栏 -->
+    <string name="context_library_page_back_content_description">返回助手列表</string>
+    <string name="context_library_page_title">上下文资料</string>
+    <string name="context_library_page_subtitle">世界书与本地知识库</string>
+    <string name="context_library_page_usage_guide">使用说明</string>
+
+    <!-- 世界书列表 -->
+    <string name="context_library_page_section_world_books">世界书</string>
+    <string name="context_library_page_import">导入</string>
+    <string name="context_library_page_import_scope_global">导入到全局</string>
+    <string name="context_library_page_import_scope_assistant">导入到当前角色</string>
+    <string name="context_library_page_import_scope_chat">导入到当前对话</string>
+    <string name="context_library_page_world_book_format_hint">支持 Tavern World Info JSON 常用字段；角色卡 v2/v3 的内嵌世界书会随角色卡自动导入。</string>
+    <string name="context_library_page_world_book_empty">尚未导入世界书</string>
+
+    <!-- 世界书条目摘要（书籍卡片副标题，用 · 分隔） -->
+    <string name="context_library_page_entry_state_disabled">已停用</string>
+
+    <!-- 世界书注入说明（书籍卡片第三行） -->
+    <string name="context_library_page_world_book_hint_disabled">已停用，不会注入任何条目。</string>
+    <string name="context_library_page_world_book_hint_constant">常驻条目每轮注入；其余条目需要消息命中关键词。</string>
+    <string name="context_library_page_world_book_hint_keyword">本轮消息命中关键词后才会注入。</string>
+
+    <!-- 世界书开关与删除 -->
+    <string name="context_library_page_disable_world_book">停用世界书：%1$s</string>
+    <string name="context_library_page_enable_world_book">启用世界书：%1$s</string>
+    <string name="context_library_page_delete_world_book">删除世界书</string>
+
+    <!-- 知识库列表 -->
+    <string name="context_library_page_section_knowledge_bases">知识库</string>
+    <string name="context_library_page_knowledge_base_format_hint">导入后会自动选中当前会话。支持 TXT、Markdown、JSON、XML、CSV 和代码文本，每个文件不超过 1 MiB；提问时带上资料里的关键词，更容易检索到相关片段。</string>
+    <string name="context_library_page_knowledge_base_name_label">知识库名称</string>
+    <string name="context_library_page_create_knowledge_base">创建知识库</string>
+    <string name="context_library_page_knowledge_base_empty">尚未创建知识库</string>
+    <string name="context_library_page_importing">导入中</string>
+    <string name="context_library_page_import_knowledge_document">导入知识库文档</string>
+    <string name="context_library_page_delete_knowledge_base">删除知识库</string>
+
+    <!-- 「世界书和知识库怎么用」说明对话框 -->
+    <string name="context_library_page_guide_title">世界书和知识库怎么用</string>
+    <string name="context_library_page_guide_world_book">世界书：把设定写成条目。常驻条目每轮都会加入上下文；普通条目需要聊天消息命中关键词才会加入。导入时可选全局、当前角色或当前对话。</string>
+    <string name="context_library_page_guide_tavern">Tavern 兼容：读取 World Info JSON 和角色卡 v2/v3 的 character_book；支持常驻、关键词、正则、二级关键词、优先级和大小写选项。不支持的正则会保留并提示，宏和脚本不执行。</string>
+    <string name="context_library_page_guide_knowledge_base">知识库：先创建知识库，再点文件夹图标导入文本文件。导入后默认选中；取消勾选后该库不会参与检索。它按关键词找相关片段，不会把整份文档常驻塞进提示词，也不会训练模型。</string>
+    <string name="context_library_page_guide_verification">确认生效：提问时使用资料里的专有名词或关键词；回答下方的上下文详情会显示世界书/知识库命中与跳过情况。</string>
+    <string name="context_library_page_guide_limits">目前不直接导入 PDF、Word 或压缩包；请先另存为 TXT/Markdown。单个文件上限 1 MiB。</string>
+    <string name="context_library_page_guide_confirm">知道了</string>
+
+    <plurals name="context_library_page_entry_count_p">
+        <item quantity="other">%1$d 条条目</item>
+    </plurals>
+    <plurals name="context_library_page_constant_entry_count_p">
+        <item quantity="other">%1$d 条常驻</item>
+    </plurals>
+    <plurals name="context_library_page_keyword_entry_count_p">
+        <item quantity="other">%1$d 条关键词触发</item>
+    </plurals>
+    <plurals name="context_library_page_document_count_p">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
+</resources>

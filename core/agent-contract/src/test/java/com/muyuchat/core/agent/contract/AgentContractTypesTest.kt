@@ -9,6 +9,25 @@ import org.junit.Test
 /** Contract-level invariants (K01 A02/A03/A04 readiness). No runtime behavior is claimed here. */
 class AgentContractTypesTest {
 
+    @Test
+    fun `a vision run may raise the tool result budget up to the image ceiling`() {
+        // 默认 16 KiB 保持不变；接受图片的 run 可以申请到 64 KiB。
+        // 两个值必须同时成立：前者是非视觉路径的既有契约，后者是视觉路径的前提。
+        val vision = AgentBudget(
+            toolResultToModelBytes = AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES
+        )
+        assertEquals(64 * 1024, vision.toolResultToModelBytes)
+        assertEquals(16 * 1024, AgentBudget().toolResultToModelBytes)
+
+        val overCeiling = runCatching {
+            AgentBudget(
+                toolResultToModelBytes =
+                    AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES + 1
+            )
+        }
+        assertTrue("超过图片上限必须被拒绝", overCeiling.isFailure)
+    }
+
     private fun binding(
         protocol: AgentProtocolMode = AgentProtocolMode.PROMPTED_V1,
         runtime: String = "MNN_CPU"
@@ -155,12 +174,33 @@ class AgentContractTypesTest {
             AgentRunState.RUNNING,
             AgentRunState.WAITING_RESOURCE,
             AgentRunState.WAITING_APPROVAL,
-            AgentRunState.WAITING_USER,
             AgentRunState.PAUSING,
             AgentRunState.STOPPING
         ).forEach {
             assertFalse(it.isTerminal)
             assertTrue(it.holdsActiveSlot)
+        }
+    }
+
+    /**
+     * A park is not work: `AgentRunTypes.holdsActiveSlot` excludes [AgentRunState.WAITING_USER]
+     * because the owner already released the admission slot before asking the user. Counting a
+     * parked question as an occupant made one unanswered question (two hours, on device) block
+     * every later run with "已到运行上限 0 轮 0 步" and made its task undeletable.
+     *
+     * The contract-level twin of `AgentRunStateMachineTest.aParkedRunHoldsNoExecutionSlot`: the
+     * slot gate is narrower than the deletion gate on purpose, so the two must not drift apart.
+     */
+    @Test
+    fun parkedWaitingUserRunHoldsNoExecutionSlotButStillRequiresCancel() {
+        assertFalse(AgentRunState.WAITING_USER.holdsActiveSlot)
+        // The open question outlives its rows: deletion must still close it first.
+        assertTrue(AgentRunState.WAITING_USER.needsCancelBeforeDeletion)
+        // A workflow is still owed an answer, so a parked question never settles it.
+        assertFalse(AgentRunState.WAITING_USER.isSettledForWorkflow)
+        // Merely resumable states keep the opposite truth: nothing in flight, no cancel, settled.
+        listOf(AgentRunState.PAUSED, AgentRunState.NEEDS_REVIEW, AgentRunState.INTERRUPTED).forEach {
+            assertFalse(it.needsCancelBeforeDeletion)
         }
     }
 

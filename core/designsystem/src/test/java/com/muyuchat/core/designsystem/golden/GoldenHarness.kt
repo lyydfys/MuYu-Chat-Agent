@@ -4,11 +4,19 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaAmbientSoftLightField
+import com.muyuchat.core.designsystem.McaGlassBackdropHost
+import com.muyuchat.core.designsystem.McaTypography
 import com.muyuchat.core.designsystem.mcaColorScheme
+import com.muyuchat.core.designsystem.mcaSoftGlassColorScheme
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 
@@ -35,8 +43,30 @@ public object GoldenDevice {
      */
     public const val FONT_SCALE: Float = 1.0f
 
-    /** Robolectric qualifier string built from the three values above. */
-    public const val QUALIFIERS: String = "w${WIDTH_DP}dp-h${HEIGHT_DP}dp-${DENSITY_DPI}dpi"
+    /**
+     * Locale the baselines are recorded in: the product's primary market.
+     *
+     * This is a baseline contract, not a preference, for the same reason density and font scale are:
+     * once copy comes from `values`/`values-en`, the rendered text follows the *device* locale, and
+     * Robolectric's default is `en-US`. Without this pin the baselines would silently be English while
+     * reviewers read them as Chinese, and the day someone records on a Chinese-locale runner the
+     * whole set flaps. Pinning the qualifier makes the choice explicit and machine-independent.
+     *
+     * The English set is covered separately by a dedicated golden rather than by the default ones, so
+     * a missing translation still shows up as a diff.
+     */
+    public const val LOCALE_QUALIFIER: String = "zh-rCN"
+
+    /**
+     * Robolectric qualifier string.
+     *
+     * The segment order is the platform's own resource-qualifier order - locale first, then the size
+     * qualifiers, then density - and it is not free-form: Robolectric rejects a locale segment that
+     * appears after density (`...-420dpi-zh-rCN` throws), because the real resource system would
+     * never accept that ordering either.
+     */
+    public const val QUALIFIERS: String =
+        "${LOCALE_QUALIFIER}-w${WIDTH_DP}dp-h${HEIGHT_DP}dp-${DENSITY_DPI}dpi"
 }
 
 /**
@@ -67,20 +97,46 @@ public object GoldenDevice {
 public fun golden(
     name: String,
     dark: Boolean,
+    locale: String = GoldenDevice.LOCALE_QUALIFIER,
+    softGlass: Boolean = false,
     content: @Composable () -> Unit
 ): Unit {
-    pinGoldenEnvironment()
+    pinGoldenEnvironment(locale)
     captureRoboImage(file = goldenFile(name)) {
         // The host activity uses a translucent theme, so the golden paints its own opaque backdrop
         // in the theme's background colour. A transparent capture would make every diff depend on
         // what the image viewer fills behind it.
-        MaterialTheme(colorScheme = mcaColorScheme(darkTheme = dark)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+        val colorScheme = if (softGlass) {
+            mcaSoftGlassColorScheme(darkTheme = dark)
+        } else {
+            mcaColorScheme(darkTheme = dark)
+        }
+        CompositionLocalProvider(
+            LocalMcaDarkTheme provides dark,
+            LocalMcaSoftGlassTheme provides softGlass
+        ) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = McaTypography
             ) {
-                content()
+                CompositionLocalProvider(LocalContentColor provides colorScheme.onBackground) {
+                    if (softGlass) {
+                        McaGlassBackdropHost(
+                            modifier = Modifier.fillMaxSize(),
+                            backdrop = { McaAmbientSoftLightField(Modifier.fillMaxSize()) }
+                        ) {
+                            content()
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.background)
+                        ) {
+                            content()
+                        }
+                    }
+                }
             }
         }
     }
@@ -90,10 +146,16 @@ public fun golden(
  * Pins the runner environment. Idempotent, and called before every capture because a single test
  * class records several goldens and the values must not drift between them.
  */
-private fun pinGoldenEnvironment() {
+private fun pinGoldenEnvironment(locale: String) {
     // "+" adds these qualifiers to the ones already configured instead of replacing the whole
     // qualifier string, so the SDK/theme qualifiers Robolectric set up survive.
-    RuntimeEnvironment.setQualifiers("+${GoldenDevice.QUALIFIERS}")
+    //
+    // Locale is taken from the parameter, never re-appended from the constant: appending a second
+    // locale segment replaces the caller's one (last wins), which is how an English capture silently
+    // rendered Chinese and produced a byte-identical file.
+    RuntimeEnvironment.setQualifiers(
+        "+$locale-w${GoldenDevice.WIDTH_DP}dp-h${GoldenDevice.HEIGHT_DP}dp-${GoldenDevice.DENSITY_DPI}dpi"
+    )
     RuntimeEnvironment.setFontScale(GoldenDevice.FONT_SCALE)
 
     val resolver = RuntimeEnvironment.getApplication().contentResolver

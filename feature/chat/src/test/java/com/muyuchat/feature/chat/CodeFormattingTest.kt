@@ -77,7 +77,7 @@ class CodeFormattingTest {
 
         assertEquals(
             listOf(
-                MarkdownBlock.Paragraph("Intro\n"),
+                MarkdownBlock.Paragraph("Intro"),
                 MarkdownBlock.Code(
                     language = "kotlin",
                     code = "val answer = 42\n",
@@ -85,6 +85,48 @@ class CodeFormattingTest {
                     copyCode = "val answer = 42\n"
                 ),
                 MarkdownBlock.Paragraph("After")
+            ),
+            parseMarkdownBlocks(source)
+        )
+    }
+
+    @Test
+    fun multiParagraphProseStripsTrailingNewlinesAndEmitsZeroPhantomBlankBlocks() {
+        val source = buildString {
+            append("# 《迟来的深情》\n\n")
+            append("深秋的雨夜，别墅的客厅里只亮着一盏落地灯。\n\n")
+            append("林清晚将签好字的离婚协议放在茶几上。\n\n\n")
+            append("- 条目一\n- 条目二\n\n")
+            append("> 引用内容\n\n")
+            append("---\n\n")
+            append("最后一段。\n\n")
+        }
+        val blocks = parseMarkdownBlocks(source)
+        assertEquals(
+            listOf(
+                MarkdownBlock.Heading("《迟来的深情》", 1),
+                MarkdownBlock.Paragraph("深秋的雨夜，别墅的客厅里只亮着一盏落地灯。"),
+                MarkdownBlock.Paragraph("林清晚将签好字的离婚协议放在茶几上。"),
+                MarkdownBlock.BulletList(listOf("条目一", "条目二")),
+                MarkdownBlock.Quote("引用内容"),
+                MarkdownBlock.Divider,
+                MarkdownBlock.Paragraph("最后一段。")
+            ),
+            blocks
+        )
+        blocks.filterIsInstance<MarkdownBlock.Paragraph>().forEach { paragraph ->
+            assertFalse("Paragraph must not retain trailing newline: '${paragraph.text}'", paragraph.text.endsWith("\n"))
+            assertTrue("Phantom blank paragraph must never be emitted", paragraph.text.isNotBlank())
+        }
+    }
+
+    @Test
+    fun intraParagraphSingleLineBreaksRemainIntact() {
+        val source = "第一行诗词\n第二行诗词\n\n下一段正文\n"
+        assertEquals(
+            listOf(
+                MarkdownBlock.Paragraph("第一行诗词\n第二行诗词"),
+                MarkdownBlock.Paragraph("下一段正文")
             ),
             parseMarkdownBlocks(source)
         )
@@ -128,6 +170,13 @@ class CodeFormattingTest {
         highlighted.spanStyles.forEach { range ->
             assertTrue(range.start >= 0 && range.end <= sample.length && range.start < range.end)
         }
+        val lightHighlighted = buildHighlightedCode(sample, "kotlin", darkTheme = false)
+        assertEquals(sample, lightHighlighted.text)
+        assertEquals(highlighted.spanStyles.size, lightHighlighted.spanStyles.size)
+        assertTrue(
+            "Light and dark syntax palettes must emit distinct high-contrast token colors",
+            highlighted.spanStyles.map { it.item.color } != lightHighlighted.spanStyles.map { it.item.color }
+        )
     }
 
     @Test

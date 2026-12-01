@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatShellDialogs.kt (English).
+
+  Same names and same count as values/strings_chat_chat_shell_dialogs.xml; a missing entry would
+  silently render the Chinese text for an English user, and the build would not fail.
+
+  Translation notes:
+  - "Import local chat model": the dialog starts a model import from a local directory, a ZIP or a
+    single model file, so the title names the action rather than the destination screen.
+  - "Import only the MNN chat component (no vision or audio)": the checkbox narrows an MNN import to
+    the text-only chat asset, which is why vision and audio are named as unavailable, not as removed.
+  - "Choose model directory" / "Choose file / ZIP": the two entry buttons of that dialog. The slash
+    between the two file kinds is kept because a single picker accepts both.
+  - "New version available": the prompt is raised from an update check, so no package is downloaded yet.
+    Note that the message says MCA has been published and then describes the verification that happens
+    after download; the wording keeps that order.
+  - "View update": this button opens the update flow, it does not install the package directly.
+  - "Later": postpones the prompt without disabling the update check.
+-->
+<resources>
+
+    <!-- ModelImportDialog -->
+    <string name="chat_shell_dialogs_model_import_title">Import local chat model</string>
+    <string name="chat_shell_dialogs_model_import_hint">For MNN, choose the full model directory or a ZIP so that subdirectories, the tokenizer and the weights are kept. GGUF and LiteRT-LM models can be picked as a single model file. QAIRT/Genie packages (genie_config.json plus .bin shards) can be picked as a directory or a ZIP. Import progress is shown on the local models page.</string>
+    <string name="chat_shell_dialogs_model_import_text_only">Import only the MNN chat component (no vision or audio)</string>
+    <string name="chat_shell_dialogs_model_import_text_only_hint">A full import is the default. Pure chat mode needs the complete chat weights and tokenizer; missing files are not filled in.</string>
+    <string name="chat_shell_dialogs_model_import_choose_directory">Choose model directory</string>
+    <string name="chat_shell_dialogs_model_import_choose_file_zip">Choose file / ZIP</string>
+
+    <!-- AppUpdatePromptDialog -->
+    <string name="chat_shell_dialogs_update_title">New version available</string>
+    <!-- %1$s is the remote version name, for example 1.2.3. -->
+    <string name="chat_shell_dialogs_update_message">MCA %1$s has been published on the official GitHub Release. After the download, the SHA-256, package name and version number are verified, then the system installer takes over.</string>
+    <string name="chat_shell_dialogs_update_view">View update</string>
+    <string name="chat_shell_dialogs_update_later">Later</string>
+
+    <!-- Dismiss action: ModelImportDialog -->
+    <string name="chat_shell_dialogs_cancel">Cancel</string>
+
+</resources>

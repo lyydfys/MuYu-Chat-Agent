@@ -19,6 +19,8 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.commons.compress)
+    implementation(libs.okhttp)
     testImplementation(libs.junit)
     testImplementation(libs.json)
 }

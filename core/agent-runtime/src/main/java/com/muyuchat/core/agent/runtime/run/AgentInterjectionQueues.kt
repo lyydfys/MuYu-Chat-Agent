@@ -15,13 +15,14 @@ import java.util.concurrent.ConcurrentHashMap
  * Ownership: the queue exists only while a run can still consume it. [clear] is called when the run
  * reaches a terminal state, so a later run with a recycled id never inherits stale text.
  */
-class AgentInterjectionQueues {
-
+class AgentInterjectionQueues(
+    private val ids: AgentIdGenerator = UuidAgentIdGenerator()
+) {
     private val queues = ConcurrentHashMap<String, AgentInterjectionQueue>()
 
     /** The queue for [runId], created on first use. */
     fun queueFor(runId: String): AgentInterjectionQueue =
-        queues.computeIfAbsent(runId) { AgentInterjectionQueue() }
+        queues.computeIfAbsent(runId) { AgentInterjectionQueue(ids) }
 
     /**
      * Buffers one interjection for [runId].
@@ -31,6 +32,14 @@ class AgentInterjectionQueues {
      */
     fun enqueue(runId: String, text: String, atMillis: Long): Boolean =
         queueFor(runId).enqueue(text, atMillis)
+
+    /**
+     * Buffers one interjection and reports its stable id (see
+     * [AgentInterjectionQueue.enqueueEntry]). Rejected text never creates a queue for a run whose
+     * only attempted interjection was invalid.
+     */
+    fun enqueueEntry(runId: String, text: String, atMillis: Long): AgentInterjectionEnqueue =
+        queueFor(runId).enqueueEntry(text, atMillis)
 
     /** Takes everything pending for [runId]; empty when the run has no queue. */
     fun drain(runId: String): List<String> = queues[runId]?.drainAtStepBoundary().orEmpty()
@@ -49,6 +58,25 @@ class AgentInterjectionQueues {
 
     /** Read-only snapshot for a "N 条插话待送达" hint. */
     fun pending(runId: String): List<String> = queues[runId]?.pending().orEmpty()
+
+    /** Read-only snapshot carrying the ids needed to withdraw or edit a pending entry. */
+    fun pendingEntries(runId: String): List<PendingInterjection> =
+        queues[runId]?.pendingEntries().orEmpty()
+
+    /**
+     * Withdraws one interjection of [runId] by id (see [AgentInterjectionQueue.withdraw]).
+     *
+     * A run with no live queue has no withdrawable entries, so this never creates one: creating it
+     * would resurrect state for a run that no longer exists.
+     */
+    fun withdraw(runId: String, interjectionId: String): AgentInterjectionMutation =
+        queues[runId]?.withdraw(interjectionId)
+            ?: AgentInterjectionMutation.Rejected(AgentInterjectionRejectionReason.UNKNOWN)
+
+    /** Edits one interjection of [runId] by id (see [AgentInterjectionQueue.edit]). */
+    fun edit(runId: String, interjectionId: String, text: String): AgentInterjectionMutation =
+        queues[runId]?.edit(interjectionId, text)
+            ?: AgentInterjectionMutation.Rejected(AgentInterjectionRejectionReason.UNKNOWN)
 
     /** Drops the queue of a finished run. */
     fun clear(runId: String) {

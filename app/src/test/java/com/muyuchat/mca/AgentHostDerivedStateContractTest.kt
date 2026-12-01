@@ -10,8 +10,16 @@ class AgentHostDerivedStateContractTest {
     @Test
     fun `agent history formatting is cached by source list and locale`() {
         val source = sourceFile()
-        assertTrue(source.contains("remember(state.benchmarkHistory, timestampLocale)"))
-        assertTrue(source.contains("remember(state.agentLogs, timestampLocale)"))
+        // 缓存键必须包含「源列表 + locale」。i18n 之后键里还多了本地化后的时间列标题，
+        // 那是更强的失效条件（文案变则缓存失效），所以这里只要求包含关系，不要求键列表到此为止。
+        assertTrue(
+            "benchmark history must be cached by source list and locale",
+            rememberKeysContain(source, "state.benchmarkHistory", "timestampLocale")
+        )
+        assertTrue(
+            "agent log history must be cached by source list and locale",
+            rememberKeysContain(source, "state.agentLogs", "timestampLocale")
+        )
         assertTrue(source.contains("remember(state.benchmark) {"))
         assertTrue(source.contains("benchmarkHistory = agentBenchmarkHistory"))
         assertTrue(source.contains("agentDecisionHistory = agentDecisionHistory"))
@@ -28,6 +36,21 @@ class AgentHostDerivedStateContractTest {
         assertFalse(call.contains("JSONObject("))
         assertFalse(call.contains("SimpleDateFormat("))
     }
+
+
+    /**
+     * 该 `remember(...)` 的键列表是否同时包含 [required] 里的每一项。
+     *
+     * 只认「包含」，不认「恰好等于」：缓存键加上更多依赖是更强的失效条件，
+     * 用逐字相等去钉会把它误判成回归。
+     */
+    private fun rememberKeysContain(source: String, vararg required: String): Boolean =
+        Regex("remember\\s*\\(([^)]*)\\)")
+            .findAll(source)
+            .any { match ->
+                val keys = match.groupValues[1]
+                required.all { keys.contains(it) }
+            }
 
     private fun sourceFile(): String = File(projectRoot(), SOURCE_PATH).readText()
 

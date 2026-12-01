@@ -1,5 +1,8 @@
 package com.muyuchat.feature.chat
 
+import com.muyuchat.core.chat.agent.surface.ChatAgentInteractionUi
+import com.muyuchat.core.chat.agent.surface.ChatAgentLiveRunLoader
+import com.muyuchat.core.chat.agent.surface.ChatAgentLiveRunUi
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,7 +47,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaAmbientSoftLightField
+import com.muyuchat.core.designsystem.McaGlassBackdropHost
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundState
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -69,12 +77,7 @@ fun ChatScreen(
     offlineTranslationDownloadProgress: Float? = null,
     assistantMemories: List<AssistantMemoryUiItem> = emptyList(),
     appMenuOpen: Boolean = false,
-    chatBackground: ChatBackgroundState = ChatBackgroundState(),
-    globalChatBackground: ChatBackgroundState = ChatBackgroundState(),
-    assistantChatBackground: ChatBackgroundState? = null,
-    sessionChatBackground: ChatBackgroundState? = null,
-    hasActiveChatSession: Boolean = false,
-    chatBackgroundImporting: Boolean = false,
+    chatBackground: McaChatBackgroundState = McaChatBackgroundState(),
     modifier: Modifier = Modifier,
     actions: ChatScreenActions,
 ) {
@@ -123,8 +126,6 @@ fun ChatScreen(
     val onSetKnowledgeBaseSelected = actions.content.onSetKnowledgeBaseSelected
     val onDeleteAssistantMemory = actions.content.onDeleteAssistantMemory
     val onUpsertAssistantMemory = actions.content.onUpsertAssistantMemory
-    val onChatBackgroundChange = actions.content.onChatBackgroundChange
-    val onChatBackgroundImageSelected = actions.content.onChatBackgroundImageSelected
     val onApproveChatImageRequest = actions.image.onApproveChatImageRequest
     val onRejectChatImageRequest = actions.image.onRejectChatImageRequest
     val onRetryChatImageRequest = actions.image.onRetryChatImageRequest
@@ -174,6 +175,11 @@ fun ChatScreen(
     val agentTaskDetail = actions.conversation.agentTaskDetail
     val agentLiveRunLoader = actions.conversation.agentLiveRunLoader
     val agentTraceLoader = actions.conversation.agentTraceLoader
+    // 内联问答/审批的真实命令：不往下传，气泡里的按钮就是点了没反应的死按钮。
+    val onAnswerAgentQuestion = actions.conversation.onAnswerAgentQuestion
+    val onResolveAgentApproval = actions.conversation.onResolveAgentApproval
+    // 审批/问答卡片只有在拿到 interaction 时才出现；不接它，一次性审批闸门根本不显示。
+    val agentInteractionLoader = actions.conversation.agentInteractionLoader
     val onOpenDshWorkspace = actions.shell.onOpenDshWorkspace
     val onOpenVideoWorkspace = actions.shell.onOpenVideoWorkspace
     val onOpenApi = actions.shell.onOpenApi
@@ -309,11 +315,16 @@ fun ChatScreen(
     }
     var showQuickStart by rememberSaveable { mutableStateOf(false) }
     var showFileLibrary by rememberSaveable { mutableStateOf(false) }
-    // The standalone task list is gone: agent work is an in-chat mode, and the only list a user
-    // needs is the one the run itself draws into the transcript. Task details still open in place
-    // here, which is why `openAgentTaskId` stays.
-    // Which task's detail is open in place of the conversation; null means the chat itself.
-    var openAgentTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Which in-chat agent surface replaces the transcript (conversation / one task's detail /
+    // the task list). The transitions are pure data in ChatAgentEntryState and unit-tested there.
+    val agentTaskEntry = rememberChatAgentTaskEntry()
+    // The list entry exists only when this host can actually list tasks: without a loader the
+    // affordance is hidden rather than opening an empty page.
+    val openAgentTaskList: () -> Unit = { agentTaskEntry.openTaskList() }
+    val agentTaskListAvailable = agentTaskListEntry(
+        loader = actions.shell.agentTaskListLoader,
+        onOpen = openAgentTaskList
+    ) != null
     // The conversation's in-flight agent run, polled while it exists. A one-second cadence is enough:
     // the counter and the newest step are the only moving parts, and a faster loop would cost a
     // database read per frame for no visible gain.
@@ -338,8 +349,6 @@ fun ChatScreen(
             )
         }
     }
-    var showBackgroundSettings by rememberSaveable { mutableStateOf(false) }
-    var pendingBackgroundScope by rememberSaveable { mutableStateOf(ChatBackgroundScope.ASSISTANT) }
     // App contract readers verify these tokens in ChatScreen.kt:
     // releaseOwnedUrisIfCoordinatorIdle
     // libraryHistoryReferencedUris
@@ -350,13 +359,6 @@ fun ChatScreen(
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { onUploadFile(it.toString()) }
-    }
-    val chatBackgroundPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { selectedUri ->
-            onChatBackgroundImageSelected(pendingBackgroundScope, selectedUri.toString())
-        }
     }
     val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         bitmap?.let { onUploadFile(saveCameraPreview(context, it).toString()) }
@@ -407,8 +409,7 @@ fun ChatScreen(
         appMenuOpen ||
         showImages ||
         showAssistants ||
-        showFileLibrary ||
-        showBackgroundSettings
+        showFileLibrary
     val mainCanvasScale by animateFloatAsState(
         targetValue = if (isOverlayOrDrawerOpen) 0.98f else 1.0f,
         animationSpec = McaMotion.sizeChange,
@@ -418,7 +419,8 @@ fun ChatScreen(
         drawerState = drawerState,
         drawerContent = {
             ChatHistoryDrawer(
-                state = state,
+                history = state.history,
+                assistants = state.assistants,
                 onClose = { scope.launch { drawerState.close() } },
                 onNewConversation = {
                     requestNewConversation()
@@ -443,10 +445,6 @@ fun ChatScreen(
                     onOpenVideoWorkspace()
                     scope.launch { drawerState.close() }
                 },
-                onOpenAgentSettings = {
-                    onOpenAgentSettings()
-                    scope.launch { drawerState.close() }
-                },
                 onSelectConversation = { id ->
                     onSelectConversation(id)
                     scope.launch { drawerState.close() }
@@ -467,85 +465,103 @@ fun ChatScreen(
             modifier = Modifier
                 .then(modifier)
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .mcaSoftGlassCanvas()
                 // Keep the composer above the IME. adjustResize alone is not
                 // sufficient on all MIUI/edge-to-edge configurations and can
                 // leave the send/stop control underneath the keyboard.
                 .imePadding()
         ) {
-            ChatBackground(
-                state = chatBackground,
-                modifier = Modifier.fillMaxSize()
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = mainCanvasScale
-                        scaleY = mainCanvasScale
+            McaGlassBackdropHost(
+                modifier = Modifier.fillMaxSize(),
+                backdrop = {
+                    if (LocalMcaSoftGlassTheme.current) {
+                        McaAmbientSoftLightField(Modifier.fillMaxSize())
                     }
-            ) {
-                ChatStatusBar(
-                    state = state,
-                    onOpenHistory = { scope.launch { drawerState.open() } },
-                    onNewConversation = requestNewConversation,
-                    onLoadModel = onLoadModel,
-                    onModelBackendChange = onModelBackendChange,
-                    generationParams = state.generationParams,
-                    onGenerationParamsChange = onGenerationParamsChange,
-                    onOpenModels = onOpenModels,
-                    onReasoningModeChange = onReasoningModeChange,
-                    onCloudReasoningModeLocked = onCloudReasoningModeLocked,
-                    onOpenAppMenu = { onAppMenuOpenChange(true) }
-                )
-
-                state.promptContextUsage?.let { usage ->
-                    PromptContextUsageLine(usage)
-                }
-
-                // A conversation switch replaces the whole message data set, so it must not be
-                // played as "every old row removed + every new row added": the item enter/remove
-                // animations (and the list's offscreen feather layer) kept the previous
-                // conversation's rows on screen as semi-transparent, misaligned layers that the
-                // next switch stacked on top of ("the old conversation as wallpaper"). Re-keying
-                // the list subtree by conversation disposes those layers with the old composition;
-                // animations inside one conversation are unchanged.
-                key(state.activeConversationId ?: "") {
-                    ChatMessageListSection(
-                        agentTraceLoader = agentTraceLoader,
-                        listState = listState,
-                        state = state,
-                        composerOverlap = bottomChromeHeight,
-                        onOpenRecommendedModels = onOpenRecommendedModels,
-                        onImportChatModel = onImportChatModel,
-                        onOpenQuickStart = { showQuickStart = true },
-                        onOpenBrowserTask = onOpenBrowserTask,
-                        onRetryChatImageRequest = onRetryChatImageRequest,
-                        onCancelChatImageGeneration = onCancelChatImageGeneration,
-                        onApproveChatImageRequest = onApproveChatImageRequest,
-                        onRejectChatImageRequest = onRejectChatImageRequest,
-                        onContinueAssistantImageTurn = onContinueAssistantImageTurn,
-                        onOpenModels = onOpenModels,
-                        onUseImageAsset = onUseImageAsset,
-                        onDeleteImageAsset = onDeleteImageAsset,
-                        onRegenerate = onRegenerate,
-                        onDeleteMessage = { onDeleteMessage(it) },
-                        onTogglePinMessage = { onTogglePinMessage(it) },
-                        onDeleteLastTurn = onDeleteLastTurn,
-                        onMessageIntent = onMessageIntent,
-                        onEditAndResend = onEditAndResend,
-                        onQuoteMessage = onQuoteMessage,
-                        onBrowserTaskEvent = onBrowserTaskEvent,
-                        nestedScrollConnection = scrollNestedScrollConnection,
-                        onScrollToBottom = { scrollCoordinator.scrollToBottomNow() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                    ChatBackground(
+                        state = chatBackground,
+                        modifier = Modifier.fillMaxSize()
                     )
-                }
-            }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = mainCanvasScale
+                                scaleY = mainCanvasScale
+                            }
+                    ) {
+                        ChatStatusBar(
+                            state = state,
+                            onOpenHistory = { scope.launch { drawerState.open() } },
+                            onNewConversation = requestNewConversation,
+                            onLoadModel = onLoadModel,
+                            onModelBackendChange = onModelBackendChange,
+                            generationParams = state.generationParams,
+                            onGenerationParamsChange = onGenerationParamsChange,
+                            onOpenModels = onOpenModels,
+                            onReasoningModeChange = onReasoningModeChange,
+                            onCloudReasoningModeLocked = onCloudReasoningModeLocked,
+                            onOpenAppMenu = { onAppMenuOpenChange(true) }
+                        )
 
-            if (state.conversationReadOnly) {
+                        state.promptContextUsage?.let { usage ->
+                            PromptContextUsageLine(usage)
+                        }
+
+                        // A conversation switch replaces the whole message data set, so it must not be
+                        // played as "every old row removed + every new row added": the item enter/remove
+                        // animations (and the list's offscreen feather layer) kept the previous
+                        // conversation's rows on screen as semi-transparent, misaligned layers that the
+                        // next switch stacked on top of ("the old conversation as wallpaper"). Re-keying
+                        // the list subtree by conversation disposes those layers with the old composition;
+                        // animations inside one conversation are unchanged.
+                        key(state.activeConversationId ?: "") {
+                            ChatMessageListSection(
+                                agentTraceLoader = agentTraceLoader,
+                                // The bubble's two entries: this run's task detail, and the whole list.
+                                onOpenAgentTask = { agentTaskEntry.set(agentTaskEntry.state.openTask(it, fromList = false)) },
+                                onOpenAgentTaskList = if (agentTaskListAvailable) openAgentTaskList else null,
+                                onAnswerAgentQuestion = onAnswerAgentQuestion,
+                                onResolveAgentApproval = onResolveAgentApproval,
+                                agentInteractionLoader = agentInteractionLoader,
+                                // 只在状态真的变化时改变：run 转入等授权时把审批卡片"叫醒"。
+                                agentInteractionSignal = agentLiveRun
+                                    ?.let { it.runId + "|" + it.statusToken }
+                                    .orEmpty(),
+                                listState = listState,
+                                state = state,
+                                composerOverlap = bottomChromeHeight,
+                                onOpenRecommendedModels = onOpenRecommendedModels,
+                                onImportChatModel = onImportChatModel,
+                                onOpenQuickStart = { showQuickStart = true },
+                                onOpenBrowserTask = onOpenBrowserTask,
+                                onRetryChatImageRequest = onRetryChatImageRequest,
+                                onCancelChatImageGeneration = onCancelChatImageGeneration,
+                                onApproveChatImageRequest = onApproveChatImageRequest,
+                                onRejectChatImageRequest = onRejectChatImageRequest,
+                                onContinueAssistantImageTurn = onContinueAssistantImageTurn,
+                                onOpenModels = onOpenModels,
+                                onUseImageAsset = onUseImageAsset,
+                                onDeleteImageAsset = onDeleteImageAsset,
+                                onRegenerate = onRegenerate,
+                                onDeleteMessage = { onDeleteMessage(it) },
+                                onTogglePinMessage = { onTogglePinMessage(it) },
+                                onDeleteLastTurn = onDeleteLastTurn,
+                                onMessageIntent = onMessageIntent,
+                                onEditAndResend = onEditAndResend,
+                                onQuoteMessage = onQuoteMessage,
+                                onBrowserTaskEvent = onBrowserTaskEvent,
+                                nestedScrollConnection = scrollNestedScrollConnection,
+                                hasWallpaper = !chatBackground.imageUri.isNullOrBlank(),
+                                onScrollToBottom = { scrollCoordinator.scrollToBottomNow() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            ) {
+                if (state.conversationReadOnly) {
                 Text(
                     stringResource(R.string.chat_session_read_only),
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -613,6 +629,11 @@ fun ChatScreen(
                 onOpenWebSearchSettings = onOpenWebSearchSettings,
                 quotedMessage = state.quotedMessage,
                 onDismissQuote = { onQuoteMessage(null) },
+                // Hold-to-talk fills the draft and stops there: sending stays the user's own action.
+                voiceInput = actions.shell.voiceInput,
+                onVoiceTranscript = { spoken ->
+                    onInputChange(insertVoiceTranscript(state.input, spoken))
+                },
                 onMeasuredHeight = { bottomChromeHeightPx = it },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
@@ -625,20 +646,27 @@ fun ChatScreen(
             }
 
             agentLiveRun?.let { live ->
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    AgentLiveRunCard(
-                        run = live,
-                        modifier = Modifier.padding(bottom = bottomChromeHeight, start = 12.dp, end = 12.dp)
-                    )
-                }
+                ChatAgentLiveRunOverlay(
+                    run = live,
+                    interactionLoader = agentInteractionLoader,
+                    onAnswerQuestion = onAnswerAgentQuestion,
+                    onResolveApproval = onResolveAgentApproval,
+                    conversation = actions.conversation,
+                    onOpenTaskList = if (agentTaskListAvailable) openAgentTaskList else null,
+                    bottomInset = bottomChromeHeight
+                )
             }
 
-            val detailHost = agentTaskDetail
-            val detailTaskId = openAgentTaskId
-            if (detailHost != null && detailTaskId != null) {
-                detailHost(detailTaskId) { openAgentTaskId = null }
-            }
-
+            // The agent detail and task list open over the transcript, in place. Rendering lives in
+            // ChatAgentTaskEntryHost so this screen only names the state and the capabilities.
+            ChatAgentTaskEntryHost(
+                state = agentTaskEntry.state,
+                onStateChange = { agentTaskEntry.set(it) },
+                detailHost = agentTaskDetail,
+                taskListLoader = actions.shell.agentTaskListLoader,
+                taskListActions = agentTaskActions,
+                onImportTaskPackage = onImportAgentTaskPackage
+            )
 
             state.pendingImageTranslationDraft?.let { draft ->
                 ChatImageTranslationDraftDialog(
@@ -702,22 +730,6 @@ fun ChatScreen(
                 onDeleteFileAsset = onDeleteFileAsset
             )
 
-            ChatBackgroundSettingsSubpage(
-                visible = showBackgroundSettings,
-                onDismiss = { showBackgroundSettings = false; onAppMenuOpenChange(true) },
-                chatBackground = chatBackground,
-                globalChatBackground = globalChatBackground,
-                assistantChatBackground = assistantChatBackground,
-                sessionChatBackground = sessionChatBackground,
-                hasActiveChatSession = hasActiveChatSession,
-                chatBackgroundImporting = chatBackgroundImporting,
-                onChooseImage = { scope ->
-                    pendingBackgroundScope = scope
-                    chatBackgroundPicker.launch(arrayOf("image/*"))
-                },
-                onChatBackgroundChange = onChatBackgroundChange
-            )
-
             ChatPredictiveAppMenuSubpage(
                 visible = appMenuOpen,
                 onDismiss = { onAppMenuOpenChange(false) },
@@ -726,11 +738,11 @@ fun ChatScreen(
                 onOpenModels = onOpenModels,
                 onOpenPresets = onOpenPresets,
                 onOpenAgentSettings = onOpenAgentSettings,
+                onOpenAgentTasks = openAgentTaskList,
                 onOpenAgent = onOpenAgent,
                 onOpenApi = onOpenApi,
                 onOpenSettings = onOpenSettings,
                 onOpenImages = { showImages = true },
-                onOpenBackgroundSettings = { onAppMenuOpenChange(false); showBackgroundSettings = true },
                 onOpenAssistants = { showAssistants = true },
                 onClearHistory = onClearHistory,
                 onRequestContextCompression = onRequestContextCompression,
@@ -739,6 +751,7 @@ fun ChatScreen(
                 onSetContextCompressionThreshold = onSetContextCompressionThreshold,
                 onSetContextSummaryModel = onSetContextSummaryModel
             )
+            }
         }
     }
 
@@ -782,3 +795,7 @@ private const val LIVE_RUN_POLL_MILLIS = 1_000L
 
 /** Idle cadence: no run yet, but one may start at any moment from the composer. */
 private const val LIVE_RUN_IDLE_POLL_MILLIS = 2_000L
+
+/** live 卡片等交互的上限：2 秒 × 45 次 = 90 秒；超时停止轮询。 */
+private const val LIVE_INTERACTION_WAIT_ATTEMPTS = 45
+private const val LIVE_INTERACTION_WAIT_POLL_MILLIS = 2_000L

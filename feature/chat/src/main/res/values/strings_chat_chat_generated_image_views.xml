@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  聊天内生成图片卡片的文案（简体中文，默认资源集）。
+
+  对应 ChatGeneratedImageViews.kt：待确认、生成中、结果、失败/取消/中断/结果缺失
+  四个可视状态，以及结果区与全屏预览浮层里的按钮和读取失败提示。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d / %2$d / %1$s），英文语序可能不同：
+  「共 %1$d 张 · 点击图片查看大图」「生成图片 %1$d×%2$d，点击查看大图」
+  「当前选择：第 %1$d 张」「将使用：%1$s」。
+
+  未抽取的内容：提示词、模型标签、任务状态消息、角色自定义确认语都来自运行时数据；
+  预览浮层标题的「宽×高」只由动态数值拼接，没有需要翻译的字面文本。
+-->
+<resources>
+
+    <!-- 待确认状态 -->
+    <string name="chat_generated_image_views_approval_title">角色请求生成图片</string>
+    <string name="chat_generated_image_views_using_model">将使用：%1$s</string>
+    <string name="chat_generated_image_views_cloud_prompt_notice">确认后会将这段提示词发送给所选云端生图服务。</string>
+    <string name="chat_generated_image_views_approval_request_message">是否允许使用当前图像模型生成这张图片？</string>
+    <string name="chat_generated_image_views_approve">同意生成</string>
+    <string name="chat_generated_image_views_reject">拒绝</string>
+
+    <!-- 生成中状态 -->
+    <string name="chat_generated_image_views_status_generating">生成中</string>
+    <string name="chat_generated_image_views_preparing_generation">正在准备图片生成。</string>
+    <string name="chat_generated_image_views_cancel">取消</string>
+
+    <!-- 结果状态：角色后续回复的续写提示 -->
+    <string name="chat_generated_image_views_continuation_running">正在继续角色回复…</string>
+    <string name="chat_generated_image_views_continuation_failed">图片已完成，角色后续回复未完成。可以重试继续。</string>
+    <string name="chat_generated_image_views_continuation_preparing">图片已完成，正在准备角色回复。</string>
+
+    <!-- 结果状态：多图提示与无障碍描述。%1$d 是图片张数。 -->
+    <string name="chat_generated_image_views_multiple_images_hint">共 %1$d 张 · 点击图片查看大图</string>
+    <!-- %1$d 是图片宽度像素，%2$d 是高度像素。 -->
+    <string name="chat_generated_image_views_generated_image_content_description">生成图片 %1$d×%2$d，点击查看大图</string>
+    <string name="chat_generated_image_views_image_unreadable">图片文件暂时无法读取</string>
+    <string name="chat_generated_image_views_retry">重试</string>
+    <!-- %1$d 是当前选中的第几张（从 1 开始）。 -->
+    <string name="chat_generated_image_views_selected_image_index">当前选择：第 %1$d 张</string>
+
+    <!-- 结果状态：操作按钮 -->
+    <string name="chat_generated_image_views_view">查看</string>
+    <string name="chat_generated_image_views_edit">编辑</string>
+    <string name="chat_generated_image_views_regenerate">再生成</string>
+    <string name="chat_generated_image_views_delete">删除</string>
+    <string name="chat_generated_image_views_continue_character_reply">继续角色回复</string>
+
+    <!-- 失败 / 取消 / 中断 / 结果缺失状态 -->
+    <string name="chat_generated_image_views_failed_title">图片生成失败</string>
+    <string name="chat_generated_image_views_cancelled_title">图片生成已取消</string>
+    <string name="chat_generated_image_views_interrupted_title">图片生成中断</string>
+    <string name="chat_generated_image_views_missing_result_title">图片文件不可用</string>
+    <string name="chat_generated_image_views_unfinished_title">图片生成未完成</string>
+    <string name="chat_generated_image_views_not_saved_to_gallery">图片没有保存到本地图库。</string>
+    <string name="chat_generated_image_views_open_image_models">生图模型</string>
+
+    <!-- 全屏预览浮层 -->
+    <string name="chat_generated_image_views_close">关闭</string>
+    <string name="chat_generated_image_views_preview_unreadable">图片文件暂时无法读取。</string>
+
+</resources>

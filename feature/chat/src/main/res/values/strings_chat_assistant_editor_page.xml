@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  助手编辑页（AssistantEditorPage）的文案，简体中文默认资源集。
+
+  命名统一带 assistant_editor_page_ 前缀，避免与已抽取的 chat / composer 条目重名。
+  英文集在 values-en/strings_chat_assistant_editor_page.xml，名字与占位符一一对应。
+
+  两处「作用域不在 composable 里」的位置这样处理：
+  - 打开预设文件的 ActivityResult 回调：无参数文案在 composable 顶层解析后由回调捕获；
+    带 %1$s 的导入结果与失败文案在回调内用 context.getString 取。
+  - 复制助手按钮的 onClick：未命名兜底在顶层解析，副本名按 %1$s 模板在回调内拼。
+
+  已修复的绑定缺陷（源码里已无 i18n-exempt 标记）：
+  - saveError 文案抽到 assistant_editor_page_save_draft_preserved。页面顶层用 stringResource
+    解析后由非 @Composable 的 submitDraft 捕获，源码里不再有中文字面量。
+  - 预设导入提示的配色不再按文案里的中文关键词判定，改由 PresetImportNotice.tone 枚举
+    （INFO / ERROR）决定，与语言无关。
+
+  仍留在源码或其它文件里，未做抽取：
+  - top_p / top_k / min_p / presence / frequency 与停止词 JSON 示例是参数名和技术样例，
+    不是可翻译的界面散文，保持源码原样。
+  - 推理模式三个标签来自 ReasoningMode.label（core:inference-contract），预设名来自
+    RoleplayStylePresets，都不在本页源码里，本次不抽取。
+-->
+<resources>
+
+    <!-- 顶部栏 -->
+    <string name="assistant_editor_page_back_content_description">返回助手列表</string>
+    <string name="assistant_editor_page_title_new">新建助手</string>
+    <string name="assistant_editor_page_title_edit">编辑助手</string>
+    <string name="assistant_editor_page_subtitle">角色卡、提示词、默认模型与生成参数</string>
+
+    <!-- 基础信息 -->
+    <string name="assistant_editor_page_section_basics">基础信息</string>
+    <string name="assistant_editor_page_field_avatar">头像</string>
+    <string name="assistant_editor_page_field_name">助手名称</string>
+    <string name="assistant_editor_page_field_tag">标签</string>
+
+    <!-- 角色演绎风格 -->
+    <string name="assistant_editor_page_section_roleplay_style">角色演绎风格</string>
+    <string name="assistant_editor_page_roleplay_style_hint">风格说明会加入可编辑提示词，并设置较短的移动端输出上限。</string>
+    <string name="assistant_editor_page_select_preset">选择预设</string>
+    <string name="assistant_editor_page_remove_style_note">移除风格说明</string>
+    <string name="assistant_editor_page_field_system_prompt">系统提示词</string>
+    <string name="assistant_editor_page_restore_default_prompt">恢复默认提示词</string>
+
+    <!-- 默认模型 -->
+    <string name="assistant_editor_page_section_default_model">默认模型</string>
+    <string name="assistant_editor_page_chip_follow_current">跟随当前</string>
+    <string name="assistant_editor_page_chip_bound_cloud">已绑定云端</string>
+    <string name="assistant_editor_page_chip_bound_local">已绑定本地</string>
+    <string name="assistant_editor_page_chip_bind_current_cloud">绑定当前云端</string>
+    <string name="assistant_editor_page_chip_bind_current_local">绑定当前本地</string>
+    <string name="assistant_editor_page_model_follow_hint">切换到该助手时继续使用聊天页当前模型。</string>
+    <string name="assistant_editor_page_model_missing_hint">当前绑定缺少模型，请先在聊天页选择可用模型。</string>
+    <string name="assistant_editor_page_model_bound_hint">切换到该助手时优先使用：%1$s</string>
+    <string name="assistant_editor_page_bound_model_fallback">已绑定模型</string>
+    <string name="assistant_editor_page_pick_from_model_list">从模型列表选择默认模型</string>
+    <string name="assistant_editor_page_change_bound_model">更换绑定的模型</string>
+    <string name="assistant_editor_page_model_picker_title">选择默认模型</string>
+    <string name="assistant_editor_page_bound_now">当前绑定</string>
+
+    <!-- 能力 -->
+    <string name="assistant_editor_page_section_capabilities">能力</string>
+    <string name="assistant_editor_page_chip_memory">记忆</string>
+    <string name="assistant_editor_page_chip_web_search">联网检索</string>
+    <string name="assistant_editor_page_chip_file_context">文件上下文</string>
+    <string name="assistant_editor_page_chip_local_tools_reserved">本地工具预留</string>
+    <string name="assistant_editor_page_field_memory_interval">每几轮总结一次</string>
+    <string name="assistant_editor_page_memory_interval_range">2 - 100 轮</string>
+    <string name="assistant_editor_page_manage_memory">管理记忆</string>
+
+    <!-- 生成参数 -->
+    <string name="assistant_editor_page_section_generation">生成参数</string>
+    <string name="assistant_editor_page_import_preset">导入酒馆预设</string>
+    <string name="assistant_editor_page_import_loading">读取中</string>
+    <string name="assistant_editor_page_generation_overrides_hint">未修改的字段跟随当前模型预设；修改的字段会作为角色卡覆盖。</string>
+    <string name="assistant_editor_page_use_model_preset">使用模型预设</string>
+    <string name="assistant_editor_page_preset_fields_supported">支持 temperature、top_p/top_k、min_p、rep_pen、penalties、max_length/max_tokens 和 stop；模型模板、prompt_order、宏及其他未支持字段会忽略。</string>
+    <string name="assistant_editor_page_field_temperature">温度</string>
+    <string name="assistant_editor_page_field_output_length">输出长度</string>
+    <string name="assistant_editor_page_advanced_sampling">高级采样参数</string>
+    <string name="assistant_editor_page_collapse_advanced_sampling">收起高级采样参数</string>
+    <string name="assistant_editor_page_field_repeat_penalty">重复惩罚</string>
+    <string name="assistant_editor_page_field_stop_words">停止词 JSON 数组</string>
+    <string name="assistant_editor_page_generation_scope_hint">助手只保存生成参数；上下文、线程和 native 加载参数属于当前模型配置。</string>
+
+    <!-- 酒馆预设导入的运行期消息（在 ActivityResult 回调里使用） -->
+    <string name="assistant_editor_page_preset_reading">正在读取酒馆预设…</string>
+    <string name="assistant_editor_page_preset_file_unreadable">无法读取所选文件。</string>
+    <string name="assistant_editor_page_preset_fallback_name">Tavern 预设</string>
+    <string name="assistant_editor_page_preset_imported_plain">已导入酒馆采样参数：%1$s</string>
+    <string name="assistant_editor_page_preset_imported_merged">已导入酒馆采样参数：%1$s；已合并纯文本提示内容</string>
+    <string name="assistant_editor_page_preset_imported_template_skipped">已导入酒馆采样参数：%1$s；模板字段未应用，继续使用模型原生聊天模板</string>
+    <string name="assistant_editor_page_preset_import_failed">酒馆预设导入失败：%1$s</string>
+    <string name="assistant_editor_page_preset_import_failed_hint">请确认选择的是生成参数 JSON 文件。</string>
+
+    <!-- 保存被拒时的行内错误（submitDraft 不是 composable，文案在页面顶层解析后由它捕获） -->
+    <string name="assistant_editor_page_save_draft_preserved">当前有角色请求或图片任务进行中，草稿已保留，请结束后重试</string>
+
+    <!-- 角色卡 -->
+    <string name="assistant_editor_page_section_character_card">角色卡</string>
+    <string name="assistant_editor_page_copy_as_new">复制为新助手</string>
+    <string name="assistant_editor_page_copy_name_format">%1$s 副本</string>
+    <string name="assistant_editor_page_unnamed_assistant">未命名助手</string>
+    <string name="assistant_editor_page_delete_assistant">删除助手</string>
+
+    <!-- 底部操作 -->
+    <string name="assistant_editor_page_cancel">取消</string>
+    <string name="assistant_editor_page_save">保存</string>
+
+</resources>

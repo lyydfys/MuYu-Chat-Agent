@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings search page (Simplified Chinese, the default resource set).
+
+  Every user-visible label of `SettingsSearchPage.kt`: the page title, the dashboard field's
+  accessibility label, the field hint and the two non-list states (blank query, no match).
+
+  The page title is shared on purpose. It is the heading of this page and the placeholder of the
+  dashboard search field, and the file's own KDoc asks for one string so the two entry points cannot
+  drift apart.
+
+  `settings_search_page_open_label` embeds the page title, so it carries a positional token instead
+  of concatenating in code: English puts the noun after the verb, and the code must not fix an order.
+
+  The English set in values-en mirrors this file name for name. The placeholder sets must stay
+  identical, otherwise a locale change would silently fall back mid-sentence.
+-->
+<resources>
+
+    <string name="settings_search_page_title">搜索设置</string>
+
+    <!-- Interpolated: %1$s is the page title above. -->
+    <string name="settings_search_page_open_label">打开%1$s</string>
+
+    <string name="settings_search_page_field_hint">输入关键词，例如 模型、缓存、外观</string>
+    <string name="settings_search_page_blank_hint">输入关键词搜索设置项。</string>
+    <string name="settings_search_page_no_match_hint">没有找到匹配的设置项，换个关键词试试。</string>
+
+</resources>

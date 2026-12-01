@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  聊天输入栏（ChatComposerScreens.kt）的文案，简体中文默认资源集。
+
+  覆盖自动生图授权确认框、聊天内生图模式状态行、输入框与附件检查的无障碍描述，
+  以及主操作按钮的生图语义标签。英文集在 values-en/strings_chat_chat_composer_screens.xml，
+  名字一一对应，占位符集合一致。
+
+  插值统一用带位置编号的占位符（%1$s / %2$s），因为英文语序不同：
+  中文「当前：云端 · 模型名」在英文里要重排成「Current: Cloud · model」。
+-->
+<resources>
+
+    <!-- 自动生图授权确认框 -->
+    <string name="chat_composer_screens_auto_image_approval_title">允许本对话自动生图？</string>
+    <string name="chat_composer_screens_auto_image_approval_body">之后角色发起的图片请求会直接执行，不再逐次询问。你可以随时切回“每次询问”。</string>
+    <!-- %1$s：当前选中的生图模型名，未选择时填入下方的「尚未选择」 -->
+    <string name="chat_composer_screens_auto_image_current_model">当前生图模型：%1$s</string>
+    <string name="chat_composer_screens_auto_image_model_not_selected">尚未选择</string>
+    <string name="chat_composer_screens_auto_image_cloud_billing">提示词会发送给云端生图服务；服务商可能按其规则计费。</string>
+    <string name="chat_composer_screens_auto_image_confirm">允许本对话自动生成</string>
+    <string name="chat_composer_screens_cancel">取消</string>
+
+    <!-- 聊天内生图模式状态行 -->
+    <string name="chat_composer_screens_image_mode_title">聊天内生图</string>
+    <!-- %1$s：进行中的模型名 -->
+    <string name="chat_composer_screens_image_mode_busy">图片任务进行中，完成后可继续 · %1$s</string>
+    <string name="chat_composer_screens_image_mode_no_model">尚未选择生图模型，点击查看模型</string>
+    <!-- %1$s：云端/本地；%2$s：模型名 -->
+    <string name="chat_composer_screens_image_mode_current">当前：%1$s · %2$s</string>
+    <string name="chat_composer_screens_image_mode_cloud">云端</string>
+    <string name="chat_composer_screens_image_mode_local">本地</string>
+    <string name="chat_composer_screens_image_mode_exit_action">退出聊天生图模式</string>
+
+    <!-- 输入栏无障碍描述与主操作标签 -->
+    <string name="chat_composer_screens_more_actions">更多操作</string>
+    <string name="chat_composer_screens_message_input_description">消息输入框</string>
+    <string name="chat_composer_screens_attachment_checking_description">正在检查附件</string>
+    <string name="chat_composer_screens_generate_image_action">生成图片</string>
+
+</resources>

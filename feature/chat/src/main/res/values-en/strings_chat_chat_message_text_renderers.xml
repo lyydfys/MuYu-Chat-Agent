@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Copy of the message text renderers in ChatMessageTextRenderers.kt (English).
+
+   Same names as values/strings_chat_chat_message_text_renderers.xml, one entry for one entry,
+   same placeholder set (%1$d/%2$d only on show_more, no arguments on the four labels), so both
+   files must be changed together.
+
+   Translation notes, keyed by resource name:
+   - show_more: "Show more (%1$d/%2$d)". Paging button of the plain-text renderer; the two numbers
+     are characters already shown and total characters. The parenthesised count keeps the same
+     shape as the Chinese so the button width does not change per locale.
+   - state_expanded / state_collapsed: "Expanded" / "Collapsed". Screen-reader state description
+     of the collapsible character HTML block, so they describe the current state, not an action.
+   - collapse_status_bar / expand_status_bar: "Collapse status bar" / "Expand status bar". Used
+     both as the click label of the collapsible row and as the chevron icon description; the verb
+     names what the tap will do, which is why the pair is ordered collapse-first to match the
+     Chinese. 状态栏 is the character card status section of the rendered HTML, so "status bar"
+     is kept as the literal name of that section rather than being renamed to "details".
+-->
+<resources>
+
+    <!-- %1$d = characters currently shown, %2$d = total characters; tap to reveal another page -->
+    <string name="chat_message_text_renderers_show_more">Show more (%1$d/%2$d)</string>
+
+    <!-- State description while the collapsible block is open -->
+    <string name="chat_message_text_renderers_state_expanded">Expanded</string>
+
+    <!-- State description while the collapsible block is closed -->
+    <string name="chat_message_text_renderers_state_collapsed">Collapsed</string>
+
+    <!-- Label while open: the tap collapses the status section -->
+    <string name="chat_message_text_renderers_collapse_status_bar">Collapse status bar</string>
+
+    <!-- Label while closed: the tap expands the status section -->
+    <string name="chat_message_text_renderers_expand_status_bar">Expand status bar</string>
+
+</resources>

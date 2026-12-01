@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reasoning mode capsule copy (English).
+
+  Same names as values/strings_chat_model_switcher_reasoning_capsules.xml, one entry for one entry.
+
+  Translation notes:
+  - thinking_mode: "Reasoning mode" matches chat_generation_params_dialog_reasoning_mode and
+    chat_model_switcher_screens_thinking_mode, the wording already used for this section elsewhere
+    in the app, so the switcher and this capsule do not name the same section differently.
+  - mode_off: ReasoningMode.OFF switches reasoning off entirely, so a bare "Off" works both as a
+    capsule label and as the value read out next to the reasoning row.
+  - mode_standard / mode_advanced: the two active levels. "Advanced" is the stronger one, so the
+    three labels still show the ordered off below standard below advanced ladder.
+  - These mode names are also shown in the model switcher row and the generation parameters dialog,
+    so they must stay short enough to sit in a one-line chip.
+-->
+<resources>
+
+    <!-- Section title of the inline reasoning mode capsule -->
+    <string name="model_switcher_reasoning_capsules_thinking_mode">Reasoning mode</string>
+
+    <!-- ReasoningMode.shortLabel(): the three mode names, also used by the switcher row and params dialog -->
+    <string name="model_switcher_reasoning_capsules_mode_off">Off</string>
+    <string name="model_switcher_reasoning_capsules_mode_standard">Standard</string>
+    <string name="model_switcher_reasoning_capsules_mode_advanced">Advanced</string>
+
+</resources>

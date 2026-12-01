@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings shell (English).
+
+  Mirrors `values/strings_sett_settings_screens.xml` name for name and placeholder for placeholder,
+  so both sets resolve the same call sites.
+
+  Translation notes:
+  - 系统设置 = "System settings": the page manages this app, not Android-wide settings, but the
+    product already calls the entry point "settings".
+  - 配置中心 = "Configuration": it is the header of the settings card list, not a second screen.
+  - 本地智能，一处掌控 = "Local intelligence, in one place": keeps the promise of the hero card,
+    which is that models, data and connectivity are controlled from one place.
+  - 链接可用 = "Endpoint reachable" rather than "link available": the badge reports that the
+    configured search endpoint answered, not that a hyperlink works.
+  - 本机 = "On device" (not "local"): it answers "where does the data live".
+  Brand lines ("MCA · LOCAL CONTROL", "LOCAL INTELLIGENCE") are ASCII by design and stay in Kotlin.
+-->
+<resources>
+
+    <string name="settings_screens_hub_title">System settings</string>
+    <string name="settings_screens_hub_subtitle">One console for the models, the data and the connectivity.</string>
+    <string name="settings_screens_hub_back_to_chat">Back to chat</string>
+
+    <string name="settings_screens_hero_title">Local intelligence, in one place</string>
+    <string name="settings_screens_hero_subtitle">Keep the edge of the models, the data and the connectivity on the device.</string>
+
+    <string name="settings_screens_hero_status_pill">Status · %1$s</string>
+    <string name="settings_screens_hero_model_pill">Model · %1$s</string>
+    <string name="settings_screens_hero_search_pill">Search · %1$s</string>
+
+    <string name="settings_screens_hub_sections_title">Configuration</string>
+    <string name="settings_screens_hub_section_count">%1$d sections</string>
+    <string name="settings_screens_hub_privacy_note">Changes take effect immediately; sensitive data stays on this device.</string>
+
+    <string name="settings_screens_section_enter">Open</string>
+
+    <string name="settings_screens_detail_back_to_hub">Back to settings</string>
+    <string name="settings_screens_detail_close">Close settings</string>
+
+    <string name="settings_screens_status_unavailable">None yet</string>
+    <string name="settings_screens_status_log_count">%1$d entries</string>
+    <string name="settings_screens_status_log_count_capped">99+ entries</string>
+
+    <string name="settings_screens_status_on_device">On device</string>
+    <string name="settings_screens_status_off_by_default">Off by default</string>
+    <string name="settings_screens_status_preview">Preview</string>
+
+    <string name="settings_screens_version_fallback">Version</string>
+    <string name="settings_screens_status_updating">Updating</string>
+    <string name="settings_screens_status_pending_install">Ready to install</string>
+
+    <string name="settings_screens_runtime_online">Online</string>
+    <string name="settings_screens_runtime_loading">Loading</string>
+    <string name="settings_screens_runtime_idle">Standby</string>
+    <string name="settings_screens_model_not_loaded">Not loaded</string>
+    <string name="settings_screens_model_local">Local model</string>
+
+    <string name="settings_screens_search_disabled">Disabled</string>
+    <string name="settings_screens_search_configured">Configured</string>
+    <string name="settings_screens_search_endpoint_ready">Endpoint reachable</string>
+    <string name="settings_screens_search_pending">Not configured</string>
+
+</resources>

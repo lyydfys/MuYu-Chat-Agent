@@ -16,7 +16,12 @@ data class WorkflowScheduleCommand(
     val schedule: WorkflowSchedule,
     val enabled: Boolean = true,
     /** Frozen model choice for AGENT_TASK nodes; null keeps them typed NOT_SUPPORTED. */
-    val agentTask: WorkflowAgentTaskPlan? = null
+    val agentTask: WorkflowAgentTaskPlan? = null,
+    /**
+     * 条件门控；null 保持既有"到点即执行"语义，因此旧调用方无需改签名。
+     * 门控只影响"这次时段该不该真的执行"，不改变时段认领顺序与 at-most-once 权威。
+     */
+    val gate: WorkflowScheduleGate? = null
 ) {
     init {
         require(definitionId.isNotBlank()) { "schedule definitionId must not be blank" }
@@ -101,7 +106,11 @@ class WorkflowScheduleService(
             // Editing a schedule must not replay slots that were already delivered before the edit.
             lastDeliveredMillis = existing?.lastDeliveredMillis,
             lastSlotKey = existing?.lastSlotKey,
-            agentTask = command.agentTask
+            agentTask = command.agentTask,
+            // 编辑计划时保留既有门控基准：基准描述的是"上次真正触发时的观测值"，
+            // 它属于已发生的执行历史，不能因为改了一次触发时间就丢失，否则阈值会重新建立基准。
+            gate = command.gate,
+            lastGateObserved = existing?.lastGateObserved
         )
         try {
             store.put(record)

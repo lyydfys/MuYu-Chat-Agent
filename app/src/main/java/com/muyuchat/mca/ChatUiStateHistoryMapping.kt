@@ -40,7 +40,17 @@ internal class ChatHistoryRowProjector {
             val dependencies = ChatHistoryRowDependencies(
                 title = session.title,
                 displayName = presentation?.name ?: session.title,
-                summary = presentation?.summary.orEmpty(),
+                // 重命名只换**副标题**，主标题固定是角色卡名称。
+                //
+                // 历史行有两行文字：主标题渲染 displayName（归属助手时是角色卡名 + 罗马序号），
+                // 副标题渲染 summary（默认是最后一条消息的预览）。会话的 title 本身没有任何渲染
+                // 位置，所以重命名如果只写 title，行上就一点变化都看不到。手动命名的会话因此把
+                // title 放到副标题行；未命名的会话保持原来的消息预览，默认展示不变。
+                summary = if (session.manualTitle) {
+                    session.title
+                } else {
+                    presentation?.summary.orEmpty()
+                },
                 assistantId = presentation?.assistantId,
                 updatedAt = session.updatedAt,
                 timestampLocale = timestampLocale,

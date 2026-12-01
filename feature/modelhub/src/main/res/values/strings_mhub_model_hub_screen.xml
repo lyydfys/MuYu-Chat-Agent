@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelHubScreen.kt 的补充文案（简体中文，默认资源集）。
+
+  对应源码：feature/modelhub/src/main/java/com/muyuchat/feature/modelhub/ModelHubScreen.kt
+
+  当前状态：本切片新增 0 条。values 与 values-en 都是 0 条，条数相同、名字一一对应、
+  占位符集合一致，两边仍然必须同时增删。
+
+  为什么一条都没加 —— 这个文件的界面文案在上一个切片里已经全量资源化完毕：
+  values/strings_modelh_model_hub_screen.xml（简体中文，11 条）与
+  values-en/strings_modelh_model_hub_screen.xml（英文，同名 11 条）已经覆盖本文件全部界面文案：
+  五个分页标签、页头标题与副标题、返回聊天与刷新本地模型两个图标按钮的无障碍描述、
+  推荐入口说明，以及已完成下载摘要的收起按钮。按要求「已被抽取过不要重做」，本切片不重复定义，
+  也不改名、不搬移，避免同一句中文在 values 里出现两份会各自漂移的资源，同时不覆盖并行切片的成果。
+
+  本切片复核结论（脚本校验，只读）：
+  - 两侧条目数均为 11，名字集合完全相同，没有任何一方独有的条目。
+  - 两侧位置占位符集合一致（这 11 条本身不含变量，所以都是空集）。
+  - 英文侧没有残留中文，也没有任何一条与中文原文相同。
+  - 源码引用的 11 个 R.string.model_hub_screen_* 全部存在，资源侧也没有未被引用的多余条目。
+  - 源码里除下面两类豁免项外，不再有含中文的字符串字面量。
+
+  未搬走的文案（源码处已有 // i18n-exempt: 标记，属于已知缺陷，本切片不修）：
+  1. MODEL_HUB_ERROR_STATUS_MARKERS 里的「失败」「错误」「异常」「无法」「不可用」「不兼容」
+     「未通过」「缺失」「缺少」「损坏」「超时」「拒绝」「未找到」「重试」：它们是
+     modelHubStatusMessageIsError() 判定状态消息严重程度的中文分支判据，不是界面文案；翻成英文会让
+     判定失效（英文界面下消息是英文，这些中文判据反而匹配不到，错误态不会标红）。
+     真正的修法是在状态消息生产端给出结构化错误标志，届时这些中文判据才能删掉。
+  2. onFetchCloudModels / onFetchCloudImageModels 默认参数里的「获取模型列表未接入」
+     「获取图像模型列表未接入」：默认参数值不是 composable 作用域，不能调用 stringResource；
+     删除默认值又会改变公开 composable 签名。它们是抛给调用方的异常说明，不直接上屏。
+
+  命名与前缀：如果后续新增本文件独立文案，条目名一律 model_hub_screen_ 开头（与上面那份成对的
+  基础资源保持同一前缀），不加到本文件里已有的同名条目上；带变量的句子用位置占位符
+  （%1$d、%1$s 等），由 stringResource(id, arg...) 按序传入，不把 if 分支拼进模板。
+-->
+<resources>
+</resources>

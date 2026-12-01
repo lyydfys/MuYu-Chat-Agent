@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentLiveRunCard copy (English).
+
+  Same names as values/strings_chat_agent_live_run_card.xml, one entry for one entry, and the same
+  placeholder set (%1$d on the step counter only), so both files must be changed together.
+
+  Translation notes:
+  - 详情 / Details: the header toggle that expands the recent step rows below the counter. "Details"
+    is what the chip actually reveals; the sibling trace bubble uses "View trace" for a full
+    timeline, which is a different affordance on a different card.
+  - 收起 / Hide: collapses those rows again. "Hide" matches agent_trace_bubble_collapse_trace and
+    keeps the same two-character chip register as the Chinese pair.
+  - %1$d 步 / %1$d steps: a bare counter sitting next to the toggle, so it stays a number plus a
+    unit with no verb. No plurals resource is introduced here, matching the rest of this slice; the
+    card only renders for a live run whose counter climbs past one almost immediately.
+-->
+<resources>
+
+    <!-- Header step counter: %1$d is the number of steps the live run has recorded so far -->
+
+    <!-- Header expand / collapse toggle -->
+    <string name="agent_live_run_card_show_details">Details</string>
+    <string name="agent_live_run_card_hide_details">Hide</string>
+
+    <plurals name="agent_live_run_card_step_count_p">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+
+    <plurals name="agent_live_run_card_other_awaiting_p">
+        <item quantity="other">%1$d more task(s) waiting for you</item>
+    </plurals>
+    <string name="agent_live_run_card_stop">Stop</string>
+    <string name="agent_live_run_card_stopping">Stopping…</string>
+    <!-- Hand-off: the user takes the phone; the agent steps aside. -->
+    <string name="agent_live_run_card_pause">Pause, I\'ll drive</string>
+    <string name="agent_live_run_card_pausing">Pausing after this step</string>
+    <string name="agent_live_run_card_continue">Continue</string>
+    <string name="agent_live_run_card_takeover_hint">Paused: the phone is yours. Tap Continue when you\'re done.</string>
+</resources>

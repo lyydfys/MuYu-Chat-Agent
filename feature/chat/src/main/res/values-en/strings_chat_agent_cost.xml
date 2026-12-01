@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for the live-run card's cost summary line (English).
+
+  Same names as values/strings_chat_agent_cost.xml, one entry for one entry and in the same order,
+  with the same placeholder set (%1$s on every entry), so both files must be changed together. A
+  name missing here falls back to Chinese silently and the build still passes.
+
+  Used by feature/chat/src/main/java/com/muyuchat/feature/chat/AgentLiveRunCard.kt: the pure helpers
+  agentCostSummaryOf / agentCostCountText / agentCostElapsedOf / joinAgentCostParts decide which
+  segments have a value and how the numbers read; these entries only supply the wording.
+
+  Deliberately not copied here:
+  - Duration unit forms (under a second / seconds / minutes plus seconds / hours plus minutes plus
+    seconds) are reused from strings_chat_chat_generation_metrics_ui.xml
+    (chat_generation_metrics_ui_elapsed_*). One run must read the same duration on both cards;
+    inventing a second vocabulary would make one of the two numbers look wrong.
+  - statusLabel / reasonLabel are still assembled by the loader, see ChatAgentLiveRunUi's KDoc.
+
+  The estimate marker: when spentBudget.estimated is true only the token segment is marked, because
+  of the three segments only the token count can be an estimate (model round-trips are a count and
+  the elapsed time is wall clock, both measured). Marking the whole line would call the accurate
+  numbers guesses too.
+
+  Translation notes:
+  - 「个 token」 has no English counter word, so it is just "%1$s tokens", matching the token
+    counters used by the generation metrics row.
+  - 「估算」 becomes "(estimated)": short enough to sit inside a labelSmall line, and explicit
+    enough that a guessed number never reads as a measurement.
+  - 「已耗时」 is "%1$s elapsed", the same wording the completed-turn metrics row uses for a
+    duration, so the two surfaces stay consistent.
+  - 「模型往返 … 次」 becomes "%1$s model round-trips" (no plural form is introduced, matching this
+    slice: the chip only renders while a run is live and the count moves constantly).
+-->
+<resources>
+
+    <!-- Generated tokens: %1$s is a Locale.US grouped number (e.g. 1,234); the segment is omitted when unknown -->
+    <string name="agent_live_run_card_cost_tokens">%1$s tokens</string>
+
+    <!-- Same as above, but this total includes estimates; the marker is visible on purpose -->
+    <string name="agent_live_run_card_cost_tokens_estimated">%1$s tokens (estimated)</string>
+
+    <!-- Elapsed: %1$s is the duration breakdown (e.g. 1m 12s), unit wording reused from the metrics row -->
+    <string name="agent_live_run_card_cost_elapsed">%1$s elapsed</string>
+
+    <!-- Model round-trips: %1$s is a grouped number; one model call is one round-trip -->
+    <string name="agent_live_run_card_cost_model_round_trips">%1$s model round-trips</string>
+
+    <!-- Queue position: %1$d is how many unfinished tasks are ahead. Rendered only while the run is
+         actually queued and someone is ahead; null (unknown) and 0 (its turn now) both render nothing,
+         so "0 tasks ahead" can never appear -->
+
+    <plurals name="agent_live_run_card_queue_ahead_p">
+        <item quantity="one">%1$d task ahead</item>
+        <item quantity="other">%1$d tasks ahead</item>
+    </plurals>
+</resources>

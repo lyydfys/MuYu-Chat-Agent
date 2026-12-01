@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Thumbnail surface and delete confirmation of the published-video library (Simplified Chinese, the
+  default resource set).
+
+  Covers the whole surface owned by VideoLibraryComponents.kt: the spoken name of the thumbnail and
+  of its retry action, the delete-confirmation title and body, the spoken name of the failure line
+  with its runtime detail, and the confirm / cancel controls with the busy state's two spoken names,
+  its spoken state and its visible label.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so the runtime failure detail can never be half-translated.
+
+  Not covered here: loadVideoThumbnail and scaleDown. They are the pure, non-composable bitmap
+  helpers below the composables and hold no user-visible copy, so they cannot read resources and do
+  not need any.
+-->
+<resources>
+
+    <!-- Thumbnail surface: the spoken name of the decoded frame. -->
+    <string name="video_library_components_thumbnail_a11y">视频缩略图</string>
+
+    <!-- Retry row of a failed thumbnail decode: the spoken name of the reload action. -->
+    <string name="video_library_components_thumbnail_retry_a11y">重新加载缩略图</string>
+
+    <!-- Delete confirmation: title and the body that names the private copy. -->
+    <string name="video_library_components_delete_title">删除视频？</string>
+    <string name="video_library_components_delete_body">将删除 MCA 私有副本，不影响已导出的副本或原始输入。此操作无法撤销。</string>
+
+    <!-- Spoken name of the failure line; the failure detail is a runtime value. -->
+    <string name="video_library_components_delete_error_a11y">删除失败：%1$s</string>
+
+    <!-- Confirm action: the two spoken names, the busy spoken state, and the two visible labels. -->
+    <string name="video_library_components_delete_confirm_a11y">删除作品</string>
+    <string name="video_library_components_deleting_a11y">正在删除</string>
+    <string name="video_library_components_deleting_state">正在删除，请稍候</string>
+    <string name="video_library_components_delete">删除</string>
+    <string name="video_library_components_deleting">正在删除…</string>
+
+    <!-- Cancel action: the spoken name and the visible label. -->
+    <string name="video_library_components_cancel_delete_a11y">取消删除</string>
+    <string name="video_library_components_cancel">取消</string>
+
+</resources>

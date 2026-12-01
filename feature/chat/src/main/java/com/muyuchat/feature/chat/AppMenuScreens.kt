@@ -21,6 +21,7 @@ import com.muyuchat.core.designsystem.McaTextField
 // are warnings in Kotlin, and copying them keeps the move mechanical instead of making it a
 // judgement call about which imports each declaration still needs.
 
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import androidx.compose.foundation.Image
@@ -63,24 +64,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.mcaPressScale
 import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 
 @Composable
 internal fun McaAppMenuPage(
     onOpenQuickStart: () -> Unit,
-    onOpenBackgroundSettings: () -> Unit,
     state: ChatUiState,
     onClose: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenPresets: () -> Unit,
     /** Opens the five Agent configuration surfaces (MCP / skills / tool packages / memory / workflows). */
     onOpenAgentSettings: () -> Unit,
+    /**
+     * 打开「最近任务」：聊天内的任务历史列表。
+     *
+     * 侧边栏只放工作区入口（图片/DSH/视频），任务历史是菜单里的一个动作，不是第四个页面入口；
+     * 默认空实现在没有任务列表能力的宿主上让这一行安全地不存在成本。
+     */
+    onOpenAgentTasks: () -> Unit = {},
     onOpenAgent: () -> Unit,
     onOpenApi: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -104,26 +115,39 @@ internal fun McaAppMenuPage(
     val summaryDateFormat = remember(summaryTimestampLocale) {
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", summaryTimestampLocale)
     }
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 18.dp, vertical = 16.dp)
-            .navigationBarsPadding()
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Shared icon button: same 48dp target and 24dp glyph as the previous IconButton,
-            // now with the layer-phase press weight; the accessible name stays on the button.
-            McaIconButton(
-                contentDescription = "关闭",
-                onClick = onClose,
-                glyphSize = McaIconSize.L
-            ) {
-                Icon(McaIcons.Close, contentDescription = null)
+    // i18n: stringResource 只能在 composable 作用域里取。下面这几条会被多处复用（图标按钮的
+    // contentDescription 与两个对话框的关闭按钮），所以先在函数顶层解析成普通 String。
+    val closeLabel = stringResource(R.string.app_menu_screens_close)
+    val toggleOnLabel = stringResource(R.string.app_menu_screens_toggle_on)
+    val toggleOffLabel = stringResource(R.string.app_menu_screens_toggle_off)
+    val menuScrollState = rememberScrollState()
+    McaSoftGlassPageScope(resetBackdrop = true, canvasOwned = true) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .mcaSoftGlassPageCanvas()
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .navigationBarsPadding()
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Shared icon button: same 48dp target and 24dp glyph as the previous IconButton,
+                // now with the layer-phase press weight; the accessible name stays on the button.
+                McaIconButton(
+                    contentDescription = closeLabel,
+                    onClick = onClose,
+                    glyphSize = McaIconSize.L
+                ) {
+                    Icon(McaIcons.Close, contentDescription = null)
+                }
+                Spacer(modifier = Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.weight(1f))
-        }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .mcaTopScrollEdgeFade(scrolled = menuScrollState.value > 0, fadeHeight = 20.dp)
+                    .verticalScroll(menuScrollState)
+            ) {
             Spacer(modifier = Modifier.height(22.dp))
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 McaLogoMark(size = 66.dp, cornerRadius = 18.dp)
@@ -145,16 +169,42 @@ internal fun McaAppMenuPage(
             AppMenuCard {
                 AppMenuRow(
                     icon = { Icon(McaIcons.Psychology, null) },
-                    title = "助手与角色",
-                    subtitle = state.assistants.firstOrNull { it.selected }?.let { "${it.name} · 角色卡与能力" } ?: "当前助手、角色卡、提示词与能力",
+                    title = stringResource(R.string.app_menu_screens_assistants_title),
+                    subtitle = state.assistants.firstOrNull { it.selected }?.let {
+                        stringResource(R.string.app_menu_screens_assistants_subtitle_selected, it.name)
+                    } ?: stringResource(R.string.app_menu_screens_assistants_subtitle_default),
                     onClick = onOpenAssistants
                 )
-                AppMenuRow(icon = { Icon(McaIcons.Folder, null) }, title = "模型管理", subtitle = "本地高速/兼容引擎与魔塔下载", onClick = onOpenModels)
-                AppMenuRow(icon = { Icon(McaIcons.Tune, null) }, title = "预设管理", subtitle = "酒馆预设导入与本地/云端对话模型绑定", onClick = onOpenPresets)
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Layers, null) },
+                    title = stringResource(R.string.app_menu_screens_models_title),
+                    subtitle = stringResource(R.string.app_menu_screens_models_subtitle),
+                    onClick = onOpenModels
+                )
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Tune, null) },
+                    title = stringResource(R.string.app_menu_screens_presets_title),
+                    subtitle = stringResource(R.string.app_menu_screens_presets_subtitle),
+                    onClick = onOpenPresets
+                )
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.History, null) },
+                    title = stringResource(R.string.app_menu_screens_agent_tasks_title),
+                    subtitle = stringResource(R.string.app_menu_screens_agent_tasks_subtitle),
+                    onClick = {
+                        // 同 Agent 配置行：先导航、再关菜单，避免关闭动画与待处理跳转抢顺序。
+                        onOpenAgentTasks()
+                        onClose()
+                    }
+                )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Build, null) },
-                    title = "Agent 配置",
-                    subtitle = "MCP 服务器、技能、工具包、记忆空间与工作流",
+                    title = stringResource(R.string.app_menu_screens_agent_config_title),
+                    subtitle = stringResource(R.string.app_menu_screens_agent_config_subtitle),
                     onClick = {
                         // Navigate first, then close. The tab page renders *behind* the menu, so the
                         // menu must be dismissed for the page to be visible -- but dismissing first
@@ -165,61 +215,105 @@ internal fun McaAppMenuPage(
                         onClose()
                     }
                 )
-                AppMenuRow(icon = { McaLogoMark(size = 22.dp, cornerRadius = 7.dp) }, title = "智能调参", subtitle = "测速、推荐与高级参数", onClick = onOpenAgent)
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Speed, null) },
+                    title = stringResource(R.string.app_menu_screens_agent_tuning_title),
+                    subtitle = stringResource(R.string.app_menu_screens_agent_tuning_subtitle),
+                    onClick = onOpenAgent
+                )
+                AppMenuDivider()
                 // D3: 原先「MCA」卡与本机状态卡各有一行「本地 API」，副标题语义不同、易被当成
                 // 两个功能。现在只保留这一行，并把本机启用状态折进副标题，信息不丢、入口唯一。
                 AppMenuRow(
                     icon = { Icon(McaIcons.NetworkWifi, null) },
-                    title = "本地 API",
-                    subtitle = "接口地址、Key、API 使用文档 · " +
-                        if (state.apiEnabled || state.restEnabled) "已启用" else "未启用",
+                    title = stringResource(R.string.app_menu_screens_local_api_title),
+                    subtitle = stringResource(
+                        if (state.apiEnabled || state.restEnabled) {
+                            R.string.app_menu_screens_local_api_subtitle_enabled
+                        } else {
+                            R.string.app_menu_screens_local_api_subtitle_disabled
+                        }
+                    ),
                     onClick = onOpenApi
                 )
-                 AppMenuRow(icon = { Icon(McaIcons.Settings, null) }, title = "系统设置", subtitle = "运行、日志、诊断与高级设置", onClick = onOpenSettings)
-                AppMenuRow(icon = { Icon(McaIcons.Image, null) }, title = "聊天背景", subtitle = "设置全局、助手或当前会话背景图片", onClick = onOpenBackgroundSettings)
-                AppMenuRow(icon = { Icon(McaIcons.Info, null) }, title = "快速开始", subtitle = "聊天、生图与常见问题", onClick = onOpenQuickStart)
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Settings, null) },
+                    title = stringResource(R.string.app_menu_screens_settings_title),
+                    subtitle = stringResource(R.string.app_menu_screens_settings_subtitle),
+                    onClick = onOpenSettings
+                )
+                AppMenuDivider()
+                AppMenuRow(
+                    icon = { Icon(McaIcons.Info, null) },
+                    title = stringResource(R.string.app_menu_screens_quick_start_title),
+                    subtitle = stringResource(R.string.app_menu_screens_quick_start_subtitle),
+                    onClick = onOpenQuickStart
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                "本机状态",
+                stringResource(R.string.app_menu_screens_device_status_section),
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             AppMenuCard {
+                val darkMenu = LocalMcaDarkTheme.current
                 AppMenuRow(
                     icon = {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (state.selectedModelName == null) Color(0xFF9AA0A6) else Color(0xFF34A853))
+                                .background(
+                                    if (state.selectedModelName == null) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else if (darkMenu) {
+                                        Color(0xFF81C995)
+                                    } else {
+                                        Color(0xFF188038)
+                                    }
+                                )
                         )
                     },
-                    title = displayModelName(state.selectedModelName) ?: "未加载模型",
-                    subtitle = "${"%.1f".format(state.stats.decodeTps)} token/s · ${state.stats.backend.uppercase()} 后端",
+                    title = displayModelName(state.selectedModelName)
+                        ?: stringResource(R.string.app_menu_screens_model_not_loaded),
+                    subtitle = stringResource(
+                        R.string.app_menu_screens_performance_subtitle,
+                        "%.1f".format(state.stats.decodeTps),
+                        state.stats.backend.uppercase()
+                    ),
                     onClick = onOpenModels
                 )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Image, null) },
-                    title = "图像任务",
+                    title = stringResource(R.string.app_menu_screens_image_tasks_title),
                     subtitle = state.imageTaskSummary(),
                     onClick = onOpenImages
                 )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Psychology, null) },
-                    title = state.assistants.firstOrNull { it.selected }?.name ?: "默认助手",
+                    title = state.assistants.firstOrNull { it.selected }?.name
+                        ?: stringResource(R.string.app_menu_screens_default_assistant),
                     subtitle = state.assistants.firstOrNull { it.selected }?.let {
-                        "记忆${if (it.memoryEnabled) "开" else "关"} · 检索${if (it.webSearchEnabled) "开" else "关"}"
-                    } ?: "助手能力状态",
+                        stringResource(
+                            R.string.app_menu_screens_assistant_capabilities,
+                            if (it.memoryEnabled) toggleOnLabel else toggleOffLabel,
+                            if (it.webSearchEnabled) toggleOnLabel else toggleOffLabel
+                        )
+                    } ?: stringResource(R.string.app_menu_screens_assistant_capabilities_unknown),
                     onClick = onOpenAssistants
                 )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                "对话",
+                stringResource(R.string.app_menu_screens_conversation_section),
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -227,41 +321,65 @@ internal fun McaAppMenuPage(
             AppMenuCard {
                 AppMenuRow(
                     icon = { Icon(McaIcons.Replay, null) },
-                    title = if (state.contextCompressionPending) "已安排压缩" else "下次发送时压缩",
-                    subtitle = if (state.contextCompressionPending) {
-                        "下一次发送时执行，保留角色设定和最近消息"
-                    } else {
-                        "压缩较早对话，减少长上下文占用"
-                    },
+                    title = stringResource(
+                        if (state.contextCompressionPending) {
+                            R.string.app_menu_screens_compress_scheduled_title
+                        } else {
+                            R.string.app_menu_screens_compress_next_send_title
+                        }
+                    ),
+                    subtitle = stringResource(
+                        if (state.contextCompressionPending) {
+                            R.string.app_menu_screens_compress_scheduled_subtitle
+                        } else {
+                            R.string.app_menu_screens_compress_next_send_subtitle
+                        }
+                    ),
                     enabled = !state.conversationReadOnly,
                     onClick = onRequestContextCompression
                 )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Settings, null) },
-                    title = "自动压缩阈值 · ${state.contextCompressionThresholdPercent}%",
-                    subtitle = "达到模型上下文窗口的该比例后自动压缩",
+                    title = stringResource(
+                        R.string.app_menu_screens_compress_threshold_title,
+                        state.contextCompressionThresholdPercent
+                    ),
+                    subtitle = stringResource(R.string.app_menu_screens_compress_threshold_subtitle),
                     onClick = { chooseCompressionThreshold = true }
                 )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Folder, null) },
-                    title = "摘要历史",
-                    subtitle = if (state.contextSummaryHistory.isEmpty()) "当前对话尚无摘要" else
-                        "${state.contextSummaryHistory.size} 个版本 · ${if (state.canUndoContextSummary) "有生效摘要" else "已撤销"}",
+                    title = stringResource(R.string.app_menu_screens_summary_history_title),
+                    subtitle = if (state.contextSummaryHistory.isEmpty()) {
+                        stringResource(R.string.app_menu_screens_summary_history_empty)
+                    } else {
+                        stringResource(
+                            if (state.canUndoContextSummary) {
+                                R.string.app_menu_screens_summary_history_versions_active
+                            } else {
+                                R.string.app_menu_screens_summary_history_versions_undone
+                            },
+                            state.contextSummaryHistory.size
+                        )
+                    },
                     onClick = { showSummaryHistory = true }
                 )
+                AppMenuDivider()
                 AppMenuRow(
                     icon = { Icon(McaIcons.Settings, null) },
-                    title = "摘要模型",
+                    title = stringResource(R.string.app_menu_screens_summary_model_title),
                     subtitle = state.contextSummaryModels.firstOrNull {
                         it.id == state.contextSummaryModelSelection
-                    }?.label ?: "所选模型当前不可用",
+                    }?.label ?: stringResource(R.string.app_menu_screens_summary_model_unavailable),
                     onClick = { chooseSummaryModel = true }
                 )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                "历史",
+                stringResource(R.string.app_menu_screens_history_section),
                 modifier = Modifier.padding(start = 12.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -271,12 +389,13 @@ internal fun McaAppMenuPage(
                 // 菜单里保留可发现性，但动作改为导航，避免两处确认文案、两处写库入口。
                 AppMenuRow(
                     icon = { Icon(McaIcons.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                    title = "清空聊天记录",
-                    subtitle = "同 设置 › 隐私与数据",
+                    title = stringResource(R.string.app_menu_screens_clear_history_title),
+                    subtitle = stringResource(R.string.app_menu_screens_clear_history_subtitle),
                     contentColor = MaterialTheme.colorScheme.error,
                     onClick = onOpenSettings
                 )
             }
+        }
         }
     }
 
@@ -284,7 +403,7 @@ internal fun McaAppMenuPage(
     if (chooseCompressionThreshold) {
         AlertDialog(
             onDismissRequest = { chooseCompressionThreshold = false },
-            title = { Text("自动压缩阈值") },
+            title = { Text(stringResource(R.string.app_menu_screens_compress_threshold_dialog_title)) },
             text = {
                 // 2.0x font: keep the dialog's existing 420dp cap and make the option list
                 // scrollable, so larger text cannot push the buttons off-screen.
@@ -293,7 +412,7 @@ internal fun McaAppMenuPage(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        "阈值越低越早整理上下文；系统消息、角色设定和最近消息会保留。",
+                        stringResource(R.string.app_menu_screens_compress_threshold_dialog_hint),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     listOf(70, 80, 90).forEach { percent ->
@@ -305,7 +424,14 @@ internal fun McaAppMenuPage(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "$percent%${if (percent == state.contextCompressionThresholdPercent) "（当前）" else ""}",
+                                text = stringResource(
+                                    if (percent == state.contextCompressionThresholdPercent) {
+                                        R.string.app_menu_screens_compress_threshold_option_current
+                                    } else {
+                                        R.string.app_menu_screens_compress_threshold_option
+                                    },
+                                    percent
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -314,7 +440,7 @@ internal fun McaAppMenuPage(
             },
             confirmButton = {
                 McaButton(style = McaButtonStyle.Text,onClick = { chooseCompressionThreshold = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.app_menu_screens_cancel))
                 }
             }
         )
@@ -322,7 +448,7 @@ internal fun McaAppMenuPage(
     if (chooseSummaryModel) {
         AlertDialog(
             onDismissRequest = { chooseSummaryModel = false },
-            title = { Text("摘要模型") },
+            title = { Text(stringResource(R.string.app_menu_screens_summary_model_title)) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     state.contextSummaryModels.forEach { option ->
@@ -364,7 +490,7 @@ internal fun McaAppMenuPage(
                 }
             },
             confirmButton = {
-                McaButton(style = McaButtonStyle.Text,onClick = { chooseSummaryModel = false }) { Text("关闭") }
+                McaButton(style = McaButtonStyle.Text,onClick = { chooseSummaryModel = false }) { Text(closeLabel) }
             }
         )
     }
@@ -372,7 +498,7 @@ internal fun McaAppMenuPage(
         var summarySourceQuery by rememberSaveable(state.activeConversationId) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSummaryHistory = false },
-            title = { Text("摘要历史") },
+            title = { Text(stringResource(R.string.app_menu_screens_summary_history_title)) },
             text = {
                 Column(
                     modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -381,21 +507,29 @@ internal fun McaAppMenuPage(
                     McaTextField(
                         value = summarySourceQuery,
                         onValueChange = { summarySourceQuery = it },
-                        label = { Text("查找摘要事实或来源") },
+                        label = { Text(stringResource(R.string.app_menu_screens_summary_source_search_label)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
                     if (summarySourceQuery.isNotBlank()) {
                         val sourceHits = onSearchContextSummarySources(summarySourceQuery)
                         if (sourceHits.isEmpty()) {
-                            Text("当前有效摘要没有匹配的来源。", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                stringResource(R.string.app_menu_screens_summary_source_no_match),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         sourceHits.forEach { hit ->
                             SelectionContainer {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(hit.text, style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        "${hit.kind} · 来源 ${hit.sourceMessageId} · 位置 ${hit.sourceOffset}",
+                                        stringResource(
+                                            R.string.app_menu_screens_summary_source_row,
+                                            hit.kind,
+                                            hit.sourceMessageId,
+                                            hit.sourceOffset
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -405,33 +539,61 @@ internal fun McaAppMenuPage(
                         HorizontalDivider()
                     }
                     if (state.contextSummaryHistory.isEmpty()) {
-                        Text("当前对话尚无摘要。", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.app_menu_screens_summary_history_empty_period),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                     state.contextSummaryHistory.sortedByDescending(ContextSummaryUiItem::version)
                         .forEach { summary ->
                             val date = summaryDateFormat.format(java.util.Date(summary.createdAt))
                             Text(
-                                "版本 ${summary.version} · ${if (summary.active) "生效中" else "已撤销"} · $date",
+                                stringResource(
+                                    if (summary.active) {
+                                        R.string.app_menu_screens_summary_version_active
+                                    } else {
+                                        R.string.app_menu_screens_summary_version_undone
+                                    },
+                                    summary.version,
+                                    date
+                                ),
                                 style = MaterialTheme.typography.titleSmall
                             )
+                            val summarySourceLabel = when (summary.source) {
+                                "DETERMINISTIC" -> stringResource(R.string.app_menu_screens_summary_source_deterministic)
+                                "LOCAL_MODEL" -> stringResource(R.string.app_menu_screens_summary_source_local_model)
+                                "CLOUD_MODEL" -> stringResource(R.string.app_menu_screens_summary_source_cloud_model)
+                                else -> summary.source
+                            }
                             Text(
-                                "来源：${when (summary.source) {
-                                    "DETERMINISTIC" -> "规则整理"
-                                    "LOCAL_MODEL" -> "本地模型"
-                                    "CLOUD_MODEL" -> "云端模型"
-                                    else -> summary.source
-                                }} · " +
-                                    "原始消息 ${summary.sourceMessageIds.size} 条",
+                                stringResource(
+                                    R.string.app_menu_screens_summary_origin,
+                                    summarySourceLabel,
+                                    summary.sourceMessageIds.size
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            summary.modelIdentity?.let { Text("模型：$it", style = MaterialTheme.typography.bodySmall) }
-                            summary.diagnostic?.let { Text("诊断：$it", style = MaterialTheme.typography.bodySmall) }
+                            summary.modelIdentity?.let {
+                                Text(
+                                    stringResource(R.string.app_menu_screens_summary_model_identity, it),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            summary.diagnostic?.let {
+                                Text(
+                                    stringResource(R.string.app_menu_screens_summary_diagnostic, it),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                             if (summary.coverageLimited) {
                                 Text(
-                                    "覆盖有限：保留 ${summary.evidenceCount} 条来源摘录，" +
-                                        "未纳入 ${summary.omittedExcerptCount} 条片段；" +
-                                        "另有 ${summary.omittedCharacterCount} 字符超出扫描上限。",
+                                    stringResource(
+                                        R.string.app_menu_screens_summary_coverage_limited,
+                                        summary.evidenceCount,
+                                        summary.omittedExcerptCount,
+                                        summary.omittedCharacterCount
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -442,7 +604,10 @@ internal fun McaAppMenuPage(
                             if (summary.sourceMessageIds.isNotEmpty()) {
                                 SelectionContainer {
                                     Text(
-                                        "来源消息 ID：${summary.sourceMessageIds.joinToString()}",
+                                        stringResource(
+                                            R.string.app_menu_screens_summary_source_ids,
+                                            summary.sourceMessageIds.joinToString()
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -462,18 +627,18 @@ internal fun McaAppMenuPage(
                             showSummaryHistory = false
                         },
                         enabled = state.canUndoContextSummary && !state.isGenerating && !state.conversationReadOnly
-                    ) { Text("撤销") }
+                    ) { Text(stringResource(R.string.app_menu_screens_summary_undo)) }
                     McaButton(style = McaButtonStyle.Text,
                         onClick = {
                             onRequestContextCompression()
                             showSummaryHistory = false
                         },
                         enabled = state.activeConversationId != null && !state.isGenerating && !state.conversationReadOnly
-                    ) { Text("下次发送时重建") }
+                    ) { Text(stringResource(R.string.app_menu_screens_summary_rebuild_next_send)) }
                 }
             },
             dismissButton = {
-                McaButton(style = McaButtonStyle.Text,onClick = { showSummaryHistory = false }) { Text("关闭") }
+                McaButton(style = McaButtonStyle.Text,onClick = { showSummaryHistory = false }) { Text(closeLabel) }
             }
         )
     }

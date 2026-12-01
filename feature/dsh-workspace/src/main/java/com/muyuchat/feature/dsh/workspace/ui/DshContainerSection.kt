@@ -15,7 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +58,7 @@ fun DshContainerSection(modifier: Modifier = Modifier) {
     var busy by remember(host) { mutableStateOf(false) }
     // Progress and the job itself belong to the process-level host: a recomposition or a tab
     // switch must not cancel a running install or reset what the user is watching.
-    val install by host.installState.collectAsState()
+    val install by host.installState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(host) {

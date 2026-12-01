@@ -1,4 +1,4 @@
-package com.muyuchat.mca
+﻿package com.muyuchat.mca
 
 import com.muyuchat.feature.chat.ImageGenerationUiLoraSelection
 import com.muyuchat.mca.presentation.toLocalImagePreviewOptions
@@ -218,7 +218,13 @@ class ChatImagePromptActionTest {
         val activity = sourceFile("MainActivity.kt")
 
         assertTrue(actions.contains("SideEffect {"))
-        assertTrue(actions.contains("remember(viewModel, host) { mainChatScreenActions(viewModel, host) }"))
+        // `voiceInput` 是本会话加入的第三个 key：麦克风能力在 composition 里解析，必须
+        // 参与这个 remember 的 key，否则权限状态变化后按钮仍读旧值。
+        assertTrue(
+            actions.contains(
+                "remember(viewModel, host, voiceInput) { mainChatScreenActions(viewModel, host, voiceInput) }"
+            )
+        )
         assertTrue(actions.contains("onGenerateImagePrompt = { prompt, uiOptions ->"))
         assertTrue(actions.contains("currentLocalLoras = { viewModel.uiState.value.localImageLoras }"))
         assertFalse(

@@ -3,23 +3,33 @@ package com.muyuchat.mca
 import android.util.Log
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaFeedbackLayer
 import com.muyuchat.core.designsystem.McaTheme
 import com.muyuchat.core.designsystem.appearance.McaAppearanceThemeChoice
+import com.muyuchat.core.designsystem.appearance.McaWallpaperBackdrop
 import com.muyuchat.core.designsystem.onboarding.McaOnboardingPathChoice
 import com.muyuchat.core.dsh.contract.container.DshContainerInstallPort
 import com.muyuchat.mca.appearance.AppearanceController
+import com.muyuchat.mca.appearance.AppearanceLaunchImages
 import com.muyuchat.mca.appearance.AppearancePreferences
 import com.muyuchat.mca.appearance.AppearanceSelectionOutcome
 import com.muyuchat.mca.appearance.AppearanceThemeMode
 import com.muyuchat.mca.appearance.AppearanceThemeResolver
+import com.muyuchat.mca.appearance.AppearanceWallpaperController
+import com.muyuchat.core.designsystem.McaChatReading
+import com.muyuchat.core.designsystem.appearance.McaChatTextAppearance
+import com.muyuchat.mca.appearance.ChatTextAppearanceHost
 import com.muyuchat.mca.appearance.SharedPreferencesAppearanceStore
 import com.muyuchat.mca.appearance.toMcaChoice
 import com.muyuchat.mca.appearance.toThemeMode
@@ -70,7 +80,15 @@ internal class FirstRunState(
      * Null keeps every existing caller and test valid: the guide then renders exactly the pre-port path
      * page, with no install strip and no pretend progress.
      */
-    private val containerInstall: DshContainerInstallPort? = null
+    private val containerInstall: DshContainerInstallPort? = null,
+    /**
+     * The user's launch image (the first frame painted *after* the OS splash), or null when this build
+     * wires none.
+     *
+     * Null by default for the same reason as [containerInstall]: every existing caller and JUnit test
+     * keeps working, and the shell then paints no backdrop at all.
+     */
+    internal val launchImage: AppearanceWallpaperController? = null
 ) {
 
     /** The page the guide is showing, or a completed projection once it has been finished. */
@@ -114,6 +132,17 @@ internal class FirstRunState(
         AppearanceThemeResolver.resolveDarkTheme(systemDark, mode)
 
     /**
+     * Resolves whether Soft-Light Glass is active from the current value, for readers **outside**
+     * composition. Do NOT call this inside a composable: use [softGlassForFrame] instead.
+     */
+    fun softGlass(): Boolean =
+        AppearanceThemeResolver.resolveSoftGlass(appearance.themeMode.value)
+
+    /** Same Soft-Light Glass resolution with the mode supplied by the caller. */
+    fun softGlass(mode: AppearanceThemeMode): Boolean =
+        AppearanceThemeResolver.resolveSoftGlass(mode)
+
+    /**
      * Applies a colour mode.
      *
      * The controller publishes the new value even when the write fails, so the theme flips either
@@ -126,6 +155,48 @@ internal class FirstRunState(
         val outcome = appearance.select(choice.toThemeMode())
         if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
             Log.w(APPEARANCE_LOG_TAG, "colour mode not persisted: ${outcome.diagnostic}")
+        }
+    }
+
+    /**
+     * 聊天正文外观的当前值，供组合层收集后注入 `LocalMcaChatTextAppearance`。
+     *
+     * 与 [themeModeFlow] 同一套理由：`StateFlow` 不是快照状态，只有收集才能让字号变化重绘正文。
+     */
+    val chatTextAppearanceFlow: StateFlow<McaChatTextAppearance> get() = appearance.chatTextAppearance
+
+    /** 写入正文倍数；越界由控制器归一。 */
+    fun setChatTextScale(scale: Float) {
+        val outcome = appearance.setChatTextScale(scale)
+        if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
+            Log.w(APPEARANCE_LOG_TAG, "chat text scale not persisted: ${outcome.diagnostic}")
+        }
+    }
+
+    /** 朗读偏好的当前值，供组合层收集后注入 `LocalMcaChatReading`。 */
+    val chatReadingFlow: StateFlow<McaChatReading> get() = appearance.chatReading
+
+    /** 打开/关闭自动朗读。 */
+    fun setAutoReadAloud(enabled: Boolean) {
+        val outcome = appearance.setAutoReadAloud(enabled)
+        if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
+            Log.w(APPEARANCE_LOG_TAG, "auto read aloud not persisted: ${outcome.diagnostic}")
+        }
+    }
+
+    /** 写入朗读语速；越界由控制器归一。 */
+    fun setSpeechRate(rate: Float) {
+        val outcome = appearance.setSpeechRate(rate)
+        if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
+            Log.w(APPEARANCE_LOG_TAG, "speech rate not persisted: ${outcome.diagnostic}")
+        }
+    }
+
+    /** 写入正文颜色；`null` 回到跟随主题。 */
+    fun setChatTextColor(argb: Int?) {
+        val outcome = appearance.setChatTextColor(argb)
+        if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
+            Log.w(APPEARANCE_LOG_TAG, "chat text colour not persisted: ${outcome.diagnostic}")
         }
     }
 
@@ -224,7 +295,10 @@ internal fun rememberFirstRunState(): FirstRunState {
             ),
             // The one place in :app that names the implementation module; everything else sees the
             // narrow contract. Built from applicationContext, so it cannot leak the Activity.
-            containerInstall = DshContainerInstallAdapter(appContext)
+            containerInstall = DshContainerInstallAdapter(appContext),
+            // Same reason: the launch image owner reads its preference synchronously in its own
+            // constructor, so the first frame already knows whether there is a picture.
+            launchImage = AppearanceLaunchImages.controller(appContext)
         )
     }
 }
@@ -247,6 +321,38 @@ internal fun FirstRunState.darkThemeForFrame(): Boolean {
 internal fun FirstRunState.appearanceChoiceForFrame(): McaAppearanceThemeChoice {
     val mode by themeModeFlow.collectAsStateWithLifecycle()
     return mode.toMcaChoice()
+}
+
+/** Observed Soft-Light Glass flag for the root theme node. */
+@Composable
+internal fun FirstRunState.softGlassForFrame(): Boolean {
+    val mode by themeModeFlow.collectAsStateWithLifecycle()
+    return softGlass(mode)
+}
+
+/**
+ * The launch image for the first frame, decoded **synchronously**.
+ *
+ * This is the one place where a blocking decode is correct: the picture has to be in the very first
+ * composition, because decoding it in a `LaunchedEffect` would paint one frame of the default background
+ * first — the exact flash the feature exists to avoid. The decode is bounded by the store
+ * (2048px longest edge, `RGB_565` preview), so it is one image, once per activity creation, not a
+ * per-frame cost. A missing or unreadable file yields null and the shell paints nothing extra, which
+ * also self-heals the stale preference inside the controller.
+ *
+ * Not the OS splash: see `AppearanceLaunchImages` for the platform limit behind that.
+ */
+@Composable
+internal fun FirstRunState.launchImageForFirstFrame(): ImageBitmap? {
+    val controller = launchImage ?: return null
+    // Observe the stored file name, not just the controller identity: picking a new background writes
+    // the same controller, so keying on the instance alone would leave the backdrop painted with the
+    // previous image until the activity was recreated. `fileName` changes are exactly the moments a
+    // repaint is due.
+    val fileName by controller.wallpaperFileName.collectAsStateWithLifecycle()
+    return remember(controller, fileName) {
+        if (fileName == null) null else controller.loadPreview()?.asImageBitmap()
+    }
 }
 
 /**
@@ -280,18 +386,50 @@ internal fun FirstRunContent(
     state: FirstRunState = rememberFirstRunState(),
     modelStep: OnboardingModelStep = OnboardingModelStep.Unavailable,
     onDownloadModel: () -> Unit = {},
+    /**
+     * Lazy composable resolver evaluated ONLY inside the incomplete-onboarding branch.
+     *
+     * Keeping model-step flow collection inside this slot ensures that once onboarding is completed
+     * the composition root never subscribes a second time to the app's high-frequency UI state.
+     */
+    resolveModelStep: (@Composable () -> Pair<OnboardingModelStep, () -> Unit>)? = null,
     content: @Composable (McaAppearanceThemeChoice, (McaAppearanceThemeChoice) -> Unit, () -> Unit) -> Unit
 ) {
-    McaTheme(darkTheme = state.darkThemeForFrame()) {
-        McaFeedbackLayer {
-            if (!state.flow.completed) {
-                state.Guide(modifier, modelStep = modelStep, onDownloadModel = onDownloadModel)
-            } else {
-                content(state.appearanceChoiceForFrame(), state::selectAppearance, state::replay)
+    CompositionLocalProvider(LocalMcaSoftGlassTheme provides state.softGlassForFrame()) {
+        McaTheme(darkTheme = state.darkThemeForFrame()) {
+            McaFeedbackLayer {
+                // The launch image is a *backdrop*, not a gate: when the user has none it draws nothing and
+                // the existing branch below is all there is, so this adds no layout or composition cost for
+                // every user who never touches the feature. It sits inside McaTheme so the scrim uses the
+                // resolved scheme.
+                McaWallpaperBackdrop(wallpaper = state.launchImageForFirstFrame()) {
+                    if (!state.flow.completed) {
+                        val (effectiveModelStep, effectiveOnDownload) =
+                            resolveModelStep?.invoke() ?: (modelStep to onDownloadModel)
+                        state.Guide(
+                            modifier,
+                            modelStep = effectiveModelStep,
+                            onDownloadModel = effectiveOnDownload
+                        )
+                    } else {
+                        // 正文外观（字号/颜色）在这里注入：聊天渲染点与外观页都通过 CompositionLocal
+                        // 取用，中间层不需要透传参数。控制器仍由 FirstRunState 持有，保持单一来源。
+                        ChatTextAppearanceHost(
+                            appearanceFlow = state.chatTextAppearanceFlow,
+                            readingFlow = state.chatReadingFlow,
+                            onScaleChange = state::setChatTextScale,
+                            onColorChange = state::setChatTextColor,
+                            onAutoReadAloudChange = state::setAutoReadAloud,
+                            onSpeechRateChange = state::setSpeechRate
+                        ) {
+                            content(state.appearanceChoiceForFrame(), state::selectAppearance, state::replay)
+                        }
+                    }
+                }
+                // D16: the one host for DSH capability consent. It renders nothing until a
+                // privileged/consent-gated request arrives and never pulls itself to front.
+                com.muyuchat.mca.composition.DshCapabilityConsentDialog()
             }
-            // D16: the one host for DSH capability consent. It renders nothing until a
-            // privileged/consent-gated request arrives and never pulls itself to front.
-            com.muyuchat.mca.composition.DshCapabilityConsentDialog()
         }
     }
 }

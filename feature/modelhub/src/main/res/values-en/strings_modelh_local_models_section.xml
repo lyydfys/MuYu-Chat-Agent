@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for LocalModelsSection.kt (English).
+
+  Same names as values/strings_modelh_local_models_section.xml, one entry for one entry,
+  and both files must change together.
+
+  Translation notes:
+  - Tab labels keep the count in parentheses, like the Chinese copy, because the chip is a
+    two-state filter and the number is the only thing that changes.
+  - The import button has a short form and a long form. The short form is used at 1.5x font
+    scale and above, so it must stay within a single line: "model" rather than "models".
+  - "生图" is the app's short word for image generation; it is translated per context as
+    "image generation" in hints and "Use for image" on the button (the button switches the
+    engine that the image page uses).
+  - Product and runtime names are left untouched: MNN, MNN-LLM executor, GGUF, LiteRT-LM,
+    llama.cpp, Qualcomm NPU, ONNX, MCA, CPU / GPU / OpenCL.
+  - The middle dot separator in the runtime description is part of the runtime name line and
+    stays as is; the code joins the model meta fragments with its own separator.
+-->
+<resources>
+
+    <!-- Top filter chips -->
+    <string name="local_models_section_tab_chat">Chat (%1$d)</string>
+    <string name="local_models_section_tab_image">Image (%1$d)</string>
+
+    <!-- Local inference engine group card -->
+    <string name="local_models_section_engine_title">Local inference engine</string>
+    <string name="local_models_section_engine_description">Fast engines run on MNN first; compatible engines keep the GGUF / llama.cpp ecosystem working.</string>
+    <string name="local_models_section_import_short">+ Import local model</string>
+    <string name="local_models_section_import_long">+ Import GGUF / LiteRT-LM / MNN local model</string>
+    <string name="local_models_section_engine_empty">No local inference engine yet. Download one from the recommendations page or import a complete model.</string>
+
+    <!-- Local image generation engine group card -->
+    <string name="local_models_section_image_engine_title">Image generation engine</string>
+    <string name="local_models_section_image_engine_description">Local text-to-image models are managed separately; the image page uses the selected engine.</string>
+    <string name="local_models_section_image_engine_empty">No local image generation engine yet. Download a recommended package or import a complete engine package.</string>
+    <string name="local_models_section_import_image_engine">+ Import local image engine package</string>
+
+    <!-- Local model card: status and meta -->
+    <string name="local_models_section_loaded_badge">Loaded</string>
+    <string name="local_models_section_unknown_architecture">Unknown architecture</string>
+    <string name="local_models_section_unknown_quantization">Unknown quantization</string>
+    <string name="local_models_section_saved_to_directory">Saved to the local model directory in MCA</string>
+    <string name="local_models_section_runtime_litert_description">LiteRT-LM · CPU / GPU / Qualcomm NPU, needs a model file built for the matching backend</string>
+    <string name="local_models_section_mnn_unavailable_hint">This APK does not enable the MNN-LLM executor. Use a compatible GGUF model, or package the official MNN runtime before loading MNN models.</string>
+    <string name="local_models_section_mnn_preferred_hint">Recommended models use the MNN fast engine first; GGUF / llama.cpp stays as the compatible fallback.</string>
+
+    <!-- Local model card: action in progress -->
+    <string name="local_models_section_unloading">Unloading %1$s…</string>
+    <string name="local_models_section_unloading_and_deleting">Unloading and deleting %1$s…</string>
+    <string name="local_models_section_deleting">Deleting %1$s…</string>
+
+    <!-- Local model card: action buttons -->
+    <string name="local_models_section_action_unload">Unload</string>
+    <string name="local_models_section_action_load">Load</string>
+    <string name="local_models_section_engine_disabled">Engine disabled</string>
+    <string name="local_models_section_verify">Verify</string>
+    <string name="local_models_section_reverify">Run diagnostics</string>
+    <string name="local_models_section_replace">Change</string>
+    <string name="local_models_section_bind">Attach</string>
+
+    <!-- Local model delete confirmation dialog -->
+    <string name="local_models_section_unload_or_delete_title">Unload or delete model</string>
+    <string name="local_models_section_delete_model_title">Delete local model</string>
+    <string name="local_models_section_delete_confirm_running">“%1$s” is running. You can release the current runtime only, or unload it safely and delete the local model files as well.</string>
+    <string name="local_models_section_delete_confirm_idle">Delete “%1$s”? This removes the model record in MCA and the local model files, and cannot be undone.</string>
+    <string name="local_models_section_unload_only">Unload only</string>
+    <string name="local_models_section_unload_and_delete">Unload and delete</string>
+    <string name="local_models_section_delete">Delete</string>
+    <string name="local_models_section_cancel">Cancel</string>
+
+    <!-- Local image generation model card and removal dialog -->
+    <string name="local_models_section_selected_badge">Current</string>
+    <string name="local_models_section_set_as_image">Use for image</string>
+    <string name="local_models_section_unavailable">Unavailable</string>
+    <string name="local_models_section_image_component_count">%1$d components</string>
+    <string name="local_models_section_image_missing_components">The local image generation components package is missing.</string>
+    <string name="local_models_section_remove_image_model_title">Remove local image model</string>
+    <string name="local_models_section_remove_record_only">Remove record only</string>
+    <string name="local_models_section_delete_files">Delete files</string>
+
+    <!-- Action failure and image execution target -->
+    <string name="local_models_section_action_failed">Action failed: %1$s</string>
+    <string name="local_models_section_image_exec_npu">Snapdragon NPU image generation</string>
+    <string name="local_models_section_image_exec_mnn">MNN image generation</string>
+    <string name="local_models_section_image_exec_onnx">ONNX image generation</string>
+    <string name="local_models_section_image_exec_cpu">CPU image generation</string>
+
+    <!-- Accessibility name for the delete buttons: the phrase is a resource, the target name is runtime data -->
+    <string name="local_models_section_delete_model_action">Delete local model: %1$s</string>
+    <string name="local_models_section_delete_image_action">Delete local image generation engine: %1$s</string>
+    <string name="local_models_section_unnamed_model">Unnamed model</string>
+
+</resources>

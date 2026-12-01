@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatAssistantActionViews.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖 AssistantActionRow 一个组件：重新生成、复制回答（含复制完成态）、更多消息操作的
+   无障碍名，以及溢出菜单的四条可见文案——复制回答、固定/取消固定上下文、重新生成、
+   引用回复、删除本轮对话。
+
+   英文集在 values-en/strings_chat_chat_assistant_action_views.xml，名字一一对应，
+   条数相同，占位符集合一致（本文件全部是无参文案），两边必须同时增删。
+
+   带分支的两处文案按状态拆成独立条目，不在句子里拼 if 结果：
+   - copied 为真用 _copied，为假用 _copy_answer；
+   - pinned 为真用 _unpin_context，为假用 _pin_context。
+
+   复制动作在按钮名与菜单行共用 _copy_answer 一条，保证同一动作只有一种措辞，
+   不会再出现「复制消息」与「复制回答」两种说法。
+
+   重新生成原先引用 core:designsystem 的 McaActionLabels.REGENERATE。该常量本身是中文、
+   且被其它文件共享，不在本切片写集内；本文件用同措辞的 _regenerate 让英文集可以真正翻译，
+   中文文本与常量完全一致。McaActionLabels 的其它常量（CLOSE/COPY/OPEN_MORE 等）仍由
+   别的界面直接使用，那些界面在英文环境下仍然读中文，属于本文件之外的已知缺陷。
+
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 重新生成按钮的无障碍名，同时用于溢出菜单的同名条目 -->
+    <string name="chat_assistant_action_views_regenerate">重新生成</string>
+
+    <!-- 溢出菜单：接着上一条未写完的回答继续生成（酒馆的 Continue） -->
+    <string name="chat_assistant_action_views_continue_answer">继续生成</string>
+
+    <!-- 复制按钮：复制完成后的确认态 -->
+    <string name="chat_assistant_action_views_copied">已复制</string>
+
+    <!-- 复制按钮：未复制时的动作名，同时用于溢出菜单的「复制回答」条目 -->
+    <string name="chat_assistant_action_views_copy_answer">复制回答</string>
+
+    <!-- 更多消息操作按钮的无障碍名 -->
+    <string name="chat_assistant_action_views_more_actions">更多消息操作</string>
+
+    <!-- 溢出菜单：该消息尚未固定到上下文时显示 -->
+    <string name="chat_assistant_action_views_pin_context">固定到上下文</string>
+
+    <!-- 溢出菜单：该消息已固定到上下文时显示 -->
+    <string name="chat_assistant_action_views_unpin_context">取消固定上下文</string>
+
+    <!-- 溢出菜单：引用该回答继续提问 -->
+    <string name="chat_assistant_action_views_quote_reply">引用回复</string>
+
+    <!-- 溢出菜单：回滚整轮对话，用错误色提示这是破坏性操作 -->
+    <string name="chat_assistant_action_views_delete_last_turn">删除本轮对话</string>
+    <!-- 溢出菜单：用系统 TTS 朗读这条回答（IRIDIS 有、MCA 此前没有的能力） -->
+    <string name="chat_assistant_action_views_read_aloud">朗读回答</string>
+    <!-- 溢出菜单：朗读进行中时同一项切换成「停止朗读」，点击立刻停掉云端/离线/系统三级中正在念的那一级 -->
+    <string name="chat_assistant_action_views_stop_read_aloud">停止朗读</string>
+    <!-- Agent 总结卡片：把这次运行的工具序列沉淀成一个可复用技能 -->
+    <string name="chat_assistant_action_views_distill_skill">沉淀为技能</string>
+    <string name="chat_assistant_action_views_distilled">已存入技能库</string>
+    <!-- 蒸馏出的技能默认不启用：启用会把 Agent 的工具目录收窄成该技能的 allowed-tools -->
+    <string name="chat_assistant_action_views_distilled_disabled">已存入技能库（未启用）</string>
+    <string name="chat_assistant_action_views_distill_not_applicable">本次无工具调用</string>
+    <string name="chat_assistant_action_views_distill_failed">沉淀失败</string>
+
+</resources>

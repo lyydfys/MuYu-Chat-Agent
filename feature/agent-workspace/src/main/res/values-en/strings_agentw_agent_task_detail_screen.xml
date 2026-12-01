@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> task detail screen (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_task_detail_screen.xml, one entry for one entry. Translation notes:
+
+  - "Conversation" / "Trajectory" are the two tab labels; "execution activity" is the grouped
+    timeline below the trajectory header, not a second name for the tab itself.
+  - The run-status prefix reads "Agent task" and stays a prefix: the status label itself comes
+    from the UI model, so this string must not repeat it.
+  - "Artifacts" is the section of produced files; its trailing count reads "%1$d items".
+    "Execution activity" counts grouped steps as "%1$d groups".
+  - There is no plural resource on purpose, matching the sibling agent-workspace sets: the count
+    is small, the header is a label and using one string per language keeps the two files
+    one-to-one. "%1$d items" is therefore used for every count.
+  - "Task package" is the portable export archive; "Downloads" is the device download directory.
+  - "Self-reported" means no tool call and no artifact backed the text: the model described its own
+    run, and the banner says that this has not been verified.
+  - "Agent" is the fixed product word; it is translated only inside the "Agent task" prefix, and
+    no brand token is repeated on its own.
+  The " · " status separator and the test tags stay in the Kotlin source because they are
+  language-neutral.
+-->
+<resources>
+
+    <!-- Tabs: conversation and execution trajectory. -->
+    <string name="agent_task_detail_screen_tab_conversation">Conversation</string>
+    <string name="agent_task_detail_screen_tab_trajectory">Trajectory</string>
+
+    <!-- Top bar: back action, title fallback for a task with no goal, and the overflow menu. -->
+    <string name="agent_task_detail_screen_action_back">Back to workspace</string>
+    <string name="agent_task_detail_screen_title_fallback_task">Task</string>
+    <string name="agent_task_detail_screen_action_task_menu">Task actions</string>
+    <string name="agent_task_detail_screen_action_export_package">Export task package</string>
+    <string name="agent_task_detail_screen_action_save_to_downloads">Save to Downloads</string>
+    <string name="agent_task_detail_screen_action_stop_task">Stop task</string>
+    <string name="agent_task_detail_screen_action_delete_task">Delete task</string>
+
+    <!-- Conversation tab: goal placeholder, self-reported banner, artifact header and notes. -->
+    <string name="agent_task_detail_screen_goal_placeholder">Waiting for the task goal to load…</string>
+    <string name="agent_task_detail_screen_self_reported_completion">This task called no tools and produced no artifacts; the text below is the model reporting on itself and has not been verified.</string>
+    <string name="agent_task_detail_screen_artifacts_section">Artifacts</string>
+    <string name="agent_task_detail_screen_archived_conversation_note">This is an imported archived task. It is read-only and has no conversation left to continue.</string>
+    <string name="agent_task_detail_screen_answer_empty_note">The run finished, but there is no final answer to show.</string>
+
+    <!-- Run-status line: fixed prefix plus the optional archived suffix. -->
+    <string name="agent_task_detail_screen_status_prefix">Agent task</string>
+    <string name="agent_task_detail_screen_status_archived">Archived</string>
+
+    <!-- Final-answer row: copy state, share action and the package export action. -->
+    <string name="agent_task_detail_screen_action_copy_answer">Copy answer</string>
+    <string name="agent_task_detail_screen_action_answer_copied">Answer copied</string>
+    <string name="agent_task_detail_screen_action_share_answer">Share answer</string>
+
+    <!-- Trajectory tab: the read-only note shown for an imported archived task. -->
+    <string name="agent_task_detail_screen_archived_trajectory_note">Imported archived task; read-only, it will not run again.</string>
+
+    <!--
+      Execution activity section: header, its counted trailing line, the three list states, the
+      truncation notice and the retry-load action under an error banner.
+    -->
+    <string name="agent_task_detail_screen_activity_section">Execution activity</string>
+    <string name="agent_task_detail_screen_activity_loading">Loading execution activity…</string>
+    <string name="agent_task_detail_screen_activity_empty">No execution activity yet.</string>
+    <string name="agent_task_detail_screen_activity_truncated">There is a lot of activity, so only the most recent %1$d entries are shown; the full record is still kept in the task log.</string>
+    <string name="agent_task_detail_screen_action_retry_load">Retry loading</string>
+
+    <!-- Jump-to-latest pill floating above the composer. -->
+    <string name="agent_task_detail_screen_action_jump_to_latest">Jump to latest</string>
+
+    <plurals name="agent_task_detail_screen_artifacts_trailing_p">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="agent_task_detail_screen_activity_trailing_p">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+</resources>

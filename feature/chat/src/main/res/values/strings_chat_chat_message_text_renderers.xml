@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   ChatMessageTextRenderers.kt 的界面文案（简体中文，默认资源集）。
+
+   覆盖两个渲染器：分页纯文本 PagedPlainMessageText 的「显示更多」按钮计数，
+   以及角色 HTML 折叠块 CharacterHtmlDetails 的状态描述、展开/收起无障碍描述。
+
+   英文集在 values-en/strings_chat_chat_message_text_renderers.xml，名字一一对应，
+   条数相同，占位符集合一致，两边必须同时增删。
+
+   带变量的句子用位置占位符（%1$d、%2$s）配合 stringResource(id, arg...)，
+   不把数值拼进句子模板；显示更多只保留一条资源，不用两个分支各写一句。
+
+   展开/收起的分支值各占一条独立资源，调用点用 if 选中其中一条，
+   不把 if 写进字符串模板。同一对「收起状态栏 / 展开状态栏」既是折叠行的
+   onClickLabel，也是箭头图标的 contentDescription，两处共用同一对名字，
+   不因为出现两次就重复定义。
+
+   所有取值都在 composable 顶层用 val + stringResource 取好：semantics{} 与
+   clickable(onClickLabel=) 都不是 composable 作用域，事件 lambda 里也不现取资源。
+
+   KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- %1$d = 已显示的字符数，%2$d = 消息总字符数；点它再放出一页 -->
+    <string name="chat_message_text_renderers_show_more">显示更多（%1$d/%2$d）</string>
+
+    <!-- 折叠块当前为展开态时的状态描述（semantics stateDescription） -->
+    <string name="chat_message_text_renderers_state_expanded">已展开</string>
+
+    <!-- 折叠块当前为收起态时的状态描述（semantics stateDescription） -->
+    <string name="chat_message_text_renderers_state_collapsed">已收起</string>
+
+    <!-- 展开态下折叠行与箭头图标的描述：点它把这一栏收起 -->
+    <string name="chat_message_text_renderers_collapse_status_bar">收起状态栏</string>
+
+    <!-- 收起态下折叠行与箭头图标的描述：点它把这一栏展开 -->
+    <string name="chat_message_text_renderers_expand_status_bar">展开状态栏</string>
+
+</resources>

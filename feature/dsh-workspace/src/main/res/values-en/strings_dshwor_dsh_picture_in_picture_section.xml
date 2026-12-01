@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Picture-in-picture section copy (English).
+
+  Same names as values/strings_dshwor_dsh_picture_in_picture_section.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "Picture-in-picture" is the platform feature name and is used unchanged in the heading, the
+    action and the success notice.
+  - "System window" keeps the Chinese source's concrete wording; the row describes the small
+    floating window itself, not a generic overlay.
+  - DSH is a product name and stays verbatim, as in every other section file.
+-->
+<resources>
+
+    <!-- Section heading -->
+    <string name="dsh_picture_in_picture_section_title">Picture-in-picture</string>
+
+    <!-- System window status row -->
+    <string name="dsh_picture_in_picture_section_row_system_window">System window</string>
+    <string name="dsh_picture_in_picture_section_unavailable_no_port">This build has no picture-in-picture entry point</string>
+    <string name="dsh_picture_in_picture_section_unavailable_unsupported">This system does not support picture-in-picture</string>
+    <string name="dsh_picture_in_picture_section_available_description">The whole DSH page shrinks into a small window and keeps running; no overlay permission is needed</string>
+
+    <!-- Last result row -->
+    <string name="dsh_picture_in_picture_section_row_last_result">Last result</string>
+
+    <!-- Enter action and success notice -->
+    <string name="dsh_picture_in_picture_section_action_enter">Enter picture-in-picture</string>
+    <string name="dsh_picture_in_picture_section_entered">Picture-in-picture started</string>
+
+</resources>

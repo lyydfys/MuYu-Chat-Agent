@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Supplementary copy for ModelHubScreen.kt (English).
+
+  Paired with values/strings_mhub_model_hub_screen.xml and with
+  feature/modelhub/src/main/java/com/muyuchat/feature/modelhub/ModelHubScreen.kt.
+
+  Current state: this slice adds 0 entries. Both files hold 0 entries, so counts, names and
+  placeholder sets still match one for one, and both must still be changed together.
+
+  Why nothing was added: every user visible string in this screen was already extracted by an
+  earlier slice into values/strings_modelh_model_hub_screen.xml (11 entries) with this file's
+  sibling values-en/strings_modelh_model_hub_screen.xml (the same 11 names in English). Together
+  they cover the five segmented tab labels, the header title and subtitle, the accessibility
+  descriptions of the back to chat and refresh local models icon buttons, the recommendation entry
+  notice, and the button that collapses a completed download summary. Redefining those names here
+  would put two definitions of each resource in the same default resource set, and renaming or
+  moving them would overwrite the result of the slice that produced them, so this slice only
+  verified them and left them in place.
+
+  Verification performed by this slice (read only script):
+  - Both files hold 11 entries, the name sets are identical, and neither side has a unique name.
+  - The positional placeholder sets match on both sides (these 11 sentences have no variables, so
+    both sets are empty).
+  - No English entry contains Chinese characters, and no English entry is identical to the
+    Chinese source.
+  - All 11 R.string.model_hub_screen_* references resolve, and no extracted entry is unreferenced.
+  - Apart from the two exempt groups below, the source file no longer holds any Chinese literal.
+
+  Not extracted (already marked // i18n-exempt: at the source, known defects this slice does not
+  fix):
+  1. The Chinese error markers in MODEL_HUB_ERROR_STATUS_MARKERS. modelHubStatusMessageIsError()
+     uses them as a language dependent branch test, not as display copy; translating them would
+     break the classification, because a message shown in an English build is not going to contain
+     those Chinese markers, so the error state would never be flagged. The real fix is a structured
+     error flag at the status message producer, after which the markers can be deleted.
+  2. The two exception messages in the default values of onFetchCloudModels and
+     onFetchCloudImageModels. A default parameter value is not a composable scope, so it cannot call
+     stringResource, and removing the default would change the public composable signature. Those
+     messages are handed to the caller as exceptions and are never rendered on screen.
+
+  Naming: if this screen later gains independent copy, add it with the model_hub_screen_ prefix
+  used by the base pair above; sentences with variables use positional placeholders (%1$s, %1$d, and
+  so on) passed in order to stringResource, and no if branch is ever glued into a template.
+-->
+<resources>
+</resources>

@@ -2,6 +2,7 @@ package com.muyuchat.feature.chat
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.engine.GenerationParams
 
 import android.content.ClipData
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -63,6 +65,9 @@ internal fun AssistantRoleScreen(
     worldBooks: List<WorldBookUiItem>,
     knowledgeBases: List<KnowledgeBaseUiItem>,
     statusMessage: String?,
+    importStatus: AssistantImportStatus?,
+    /** Typed half of [statusMessage] for context-library operations; the page branches on it. */
+    contextLibraryStatus: ContextLibraryStatus?,
     selectedAssistantId: String,
     hasActiveConversation: Boolean,
     selectedModelName: String?,
@@ -97,6 +102,19 @@ internal fun AssistantRoleScreen(
     var managingContext by remember { mutableStateOf(false) }
     val selected = assistants.firstOrNull { it.id == selectedAssistantId } ?: assistants.firstOrNull()
     val editingAssistant = editing
+    // i18n: 这些文案一旦写进 remember、事件回调或 Modifier 的语义块就不再是 composable 作用域，
+    // 所以在页面顶层统一取值再引用。复制成功的两条提示正是事件回调里用的，只能走这条路。
+    val closeLabel = stringResource(R.string.chat_screen_assistant_role_pages_close)
+    val titleLabel = stringResource(R.string.chat_screen_assistant_role_pages_title)
+    val subtitleLabel = stringResource(R.string.chat_screen_assistant_role_pages_subtitle)
+    val newActionLabel = stringResource(R.string.chat_screen_assistant_role_pages_action_new)
+    val contextLibraryEntryLabel = stringResource(R.string.chat_screen_assistant_role_pages_context_library_entry)
+    val assistantListLabel = stringResource(R.string.chat_screen_assistant_role_pages_assistant_list)
+    val assistantListEmptyLabel = stringResource(R.string.chat_screen_assistant_role_pages_assistant_list_empty)
+    val importCardActionLabel = stringResource(R.string.chat_screen_assistant_role_pages_action_import_card)
+    val copiedRoleCardJsonLabel = stringResource(R.string.chat_screen_assistant_role_pages_copied_role_card_json)
+    val exportCurrentActionLabel = stringResource(R.string.chat_screen_assistant_role_pages_action_export_current)
+    val copiedCurrentRoleCardLabel = stringResource(R.string.chat_screen_assistant_role_pages_copied_current_role_card)
     fun closeAssistantSubPage() {
         creating = false
         editing = null
@@ -104,7 +122,7 @@ internal fun AssistantRoleScreen(
         managingContext = false
     }
 
-    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = modifier.fillMaxSize().mcaSoftGlassPageCanvas()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -115,22 +133,22 @@ internal fun AssistantRoleScreen(
                 // Shared icon button: same 48dp target and 24dp glyph as the previous IconButton,
                 // now with the layer-phase press weight; the accessible name stays on the button.
                 McaIconButton(
-                    contentDescription = "关闭",
+                    contentDescription = closeLabel,
                     onClick = onBack,
                     glyphSize = McaIconSize.L
                 ) {
                     Icon(McaIcons.Close, contentDescription = null)
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("助手与角色", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(titleLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "当前助手、角色卡、提示词与能力",
+                        subtitleLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 McaButton(style = McaButtonStyle.Text,onClick = { creating = true }) {
-                    Text("新建")
+                    Text(newActionLabel)
                 }
             }
 
@@ -144,7 +162,7 @@ internal fun AssistantRoleScreen(
                     selected?.let { item ->
                         scope.launch {
                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("MCA assistant", item.exportJson)))
-                            notify("已复制角色卡 JSON")
+                            notify(copiedRoleCardJsonLabel)
                         }
                     }
                 }
@@ -158,11 +176,11 @@ internal fun AssistantRoleScreen(
             ) {
                 Icon(McaIcons.Folder, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("世界书与知识库")
+                Text(contextLibraryEntryLabel)
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                "助手列表",
+                assistantListLabel,
                 modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -177,7 +195,7 @@ internal fun AssistantRoleScreen(
                     // area on a fresh profile. Text-only, same list slot, no layout change.
                     item {
                         Text(
-                            "暂无助手，可从下方导入角色卡或新建",
+                            assistantListEmptyLabel,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -185,7 +203,7 @@ internal fun AssistantRoleScreen(
                         )
                     }
                 }
-                items(assistants) { assistant ->
+                items(assistants, key = { it.id }, contentType = { "assistant_card" }) { assistant ->
                     AssistantListCard(
                         assistant = assistant,
                         onSelect = { onSelectAssistant(assistant.id) },
@@ -197,14 +215,14 @@ internal fun AssistantRoleScreen(
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 McaButton(style = McaButtonStyle.Primary,onClick = { importing = true }, modifier = Modifier.weight(1f)) {
-                    Text("导入角色卡")
+                    Text(importCardActionLabel)
                 }
                 McaButton(style = McaButtonStyle.Primary,
                     onClick = {
                         selected?.let { item ->
                             scope.launch {
                                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("MCA assistant", item.exportJson)))
-                                notify("已复制当前助手角色卡")
+                                notify(copiedCurrentRoleCardLabel)
                             }
                         }
                     },
@@ -213,7 +231,7 @@ internal fun AssistantRoleScreen(
                     enabled = selected != null,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("导出当前助手")
+                    Text(exportCurrentActionLabel)
                 }
             }
         }
@@ -227,6 +245,7 @@ internal fun AssistantRoleScreen(
                     worldBooks = worldBooks,
                     knowledgeBases = knowledgeBases,
                     statusMessage = statusMessage,
+                    contextLibraryStatus = contextLibraryStatus,
                     hasActiveConversation = hasActiveConversation,
                     onBack = closePage,
                     onImportWorldBook = onImportWorldBookFile,
@@ -273,6 +292,7 @@ internal fun AssistantRoleScreen(
                     onImportFile = onImportAssistantCardFile,
                     onImport = onImportAssistantCard,
                     statusMessage = statusMessage,
+                    importStatus = importStatus,
                     modifier = pageModifier
                 )
                 else -> Unit

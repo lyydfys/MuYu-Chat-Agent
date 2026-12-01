@@ -179,11 +179,16 @@ internal object ChatContextOperations {
             )
         }
         if (applicableWorldBookCount(snapshot) > 0) {
+            val selectedCount = plan.worldBook.selectedEntryIds.size
+            val skippedCount = plan.worldBook.skippedEntryIds.size
             add(
-                if (plan.worldBook.selectedEntryIds.isEmpty()) {
-                    "本轮世界书未命中关键词"
-                } else {
-                    "本轮世界书命中 ${plan.worldBook.selectedEntryIds.size} 条"
+                when {
+                    selectedCount == 0 && skippedCount > 0 ->
+                        "本轮世界书未命中关键词（$skippedCount 条命中但未进入上下文）"
+                    selectedCount == 0 -> "本轮世界书未命中关键词"
+                    skippedCount > 0 ->
+                        "本轮世界书命中 $selectedCount 条（$skippedCount 条命中但未进入上下文）"
+                    else -> "本轮世界书命中 $selectedCount 条"
                 }
             )
         }

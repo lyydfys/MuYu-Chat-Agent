@@ -25,8 +25,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaHairline
+import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.McaTonal
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.mca.priv.PrivChannelHints
 import com.muyuchat.mca.priv.PrivChannelState
 import com.muyuchat.mca.priv.PrivChannelGuideText
@@ -55,13 +61,16 @@ internal fun PrivChannelGuideCard(
         PrivChannelGuideText.commandFor(scriptPath, packageName)
     }
 
+    val softGlass = LocalMcaSoftGlassTheme.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = com.muyuchat.core.designsystem.McaShape.Card,
-        color = com.muyuchat.core.designsystem.McaTonal.fill(),
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(McaShape.Card, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        shape = McaShape.Card,
+        color = if (softGlass) MaterialTheme.colorScheme.surface else McaTonal.fill(),
         border = androidx.compose.foundation.BorderStroke(
-            com.muyuchat.core.designsystem.McaHairline.Width,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            McaHairline.Width,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.34f else 0.6f)
         )
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -91,8 +100,12 @@ internal fun PrivChannelGuideCard(
             if (hint.action == PrivChannelHints.Action.RUN_SCRIPT) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        McaHairline.Width,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+                    )
                 ) {
                     Text(
                         text = command,

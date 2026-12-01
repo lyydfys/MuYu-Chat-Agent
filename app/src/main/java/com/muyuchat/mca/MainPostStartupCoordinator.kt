@@ -5,6 +5,8 @@ import android.util.Log
 import com.muyuchat.core.engine.McaInferenceService
 import com.muyuchat.core.modelstore.ModelStoreRepository
 import com.muyuchat.feature.agent.AgentEngineLifecycle
+import com.muyuchat.feature.chat.ImageAdapterNoticeKind
+import com.muyuchat.feature.settings.OfflineTranslationStatusKind
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -66,7 +68,8 @@ internal class MainPostStartupCoordinator(
                     if (state.offlineTranslationDownloading || state.offlineTranslationInstalling) state
                     else state.copy(
                         offlineTranslationInstalled = verified.identity.translatorFamily == OfflineTranslatorFamily.HY_MT2,
-                        offlineTranslationStatus = offlinePromptTranslationAndChatImageCoordinator.offlineTranslationBundleReadyStatus(verified)
+                        offlineTranslationStatus = offlinePromptTranslationAndChatImageCoordinator.offlineTranslationBundleReadyStatus(verified),
+                        offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL
                     )
                 }
             }
@@ -100,7 +103,12 @@ internal class MainPostStartupCoordinator(
                     state.copy(
                         localImageTextualInversions = loaded.records,
                         localImageTextualInversionLoading = false,
-                        localImageTextualInversionMessage = loaded.message
+                        localImageTextualInversionMessage = loaded.message,
+                        localImageTextualInversionMessageKind = if (loaded.failed) {
+                            ImageAdapterNoticeKind.ERROR
+                        } else {
+                            ImageAdapterNoticeKind.NEUTRAL
+                        }
                     )
                 }
             }

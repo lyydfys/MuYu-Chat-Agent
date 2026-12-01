@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Web search diagnostics panel and card copy (English).
+
+  Same names and same order as values/strings_sett_web_search_diagnostics.xml, one entry for one
+  entry, with identical positional placeholders. Translation notes:
+  - "search" / "Search" is used for the act of running a web search, not "retrieval".
+  - "Trigger" means what caused the automatic web search (a trigger signal), not a button press.
+  - "Closed loop" means the loop between "search ran", "context was injected" and "source cards
+    exist"; it is not a literal closed ring.
+  - "Source quality" and "Research synthesis" name the corresponding card sections.
+
+  Copy that is still Chinese lives in non-composable helper functions that this slice could not
+  convert (see the Chinese file header and the delivery report).
+-->
+<resources>
+
+    <!-- Status panel -->
+    <string name="web_search_diagnostics_panel_title">Current test result</string>
+    <string name="web_search_diagnostics_panel_ready_message">This configuration already works for the chat page and the assistant\'s default web search.</string>
+    <string name="web_search_diagnostics_panel_setup_message">Run the network preflight first; to enable keyword search, add a real search provider.</string>
+    <string name="web_search_diagnostics_panel_status_line">%1$s · %2$s · %3$d sources · %4$d ms · %5$s</string>
+    <string name="web_search_diagnostics_panel_status_completed">Completed</string>
+    <string name="web_search_diagnostics_panel_status_incomplete">Not completed</string>
+    <string name="web_search_diagnostics_panel_query_line">Question: %1$s</string>
+    <string name="web_search_diagnostics_action_open_network_settings">Open network settings</string>
+    <string name="web_search_diagnostics_action_app_network_permission">App network permission</string>
+
+    <!-- Backup search provider editor -->
+    <string name="web_search_diagnostics_backup_enabled_note">Included in the failover chain</string>
+    <string name="web_search_diagnostics_backup_disabled_note">No requests are sent while this is off</string>
+    <string name="web_search_diagnostics_field_endpoint">Endpoint URL</string>
+    <string name="web_search_diagnostics_field_api_key">API key</string>
+    <string name="web_search_diagnostics_field_api_key_optional">API key (optional)</string>
+    <string name="web_search_diagnostics_placeholder_provider_key">Paste your provider key</string>
+    <string name="web_search_diagnostics_placeholder_custom_auth">Fill in only if your custom endpoint needs authentication</string>
+
+    <!-- Diagnostic card header and metric row -->
+    <string name="web_search_diagnostics_card_status_success">Search succeeded</string>
+    <string name="web_search_diagnostics_card_status_incomplete">Search did not finish</string>
+    <string name="web_search_diagnostics_card_source_count">%1$d sources</string>
+    <string name="web_search_diagnostics_metric_elapsed">%1$d ms elapsed</string>
+    <string name="web_search_diagnostics_metric_health">Health %1$s %2$d/100</string>
+    <string name="web_search_diagnostics_metric_quality">Quality %1$s %2$d/100</string>
+
+    <!-- Evidence section titles and empty states -->
+    <string name="web_search_diagnostics_section_question">Question</string>
+    <string name="web_search_diagnostics_empty_query">No question</string>
+    <string name="web_search_diagnostics_section_trigger">Trigger</string>
+    <string name="web_search_diagnostics_empty_trigger">No automatic web-search signal matched</string>
+    <string name="web_search_diagnostics_section_search">Search</string>
+    <string name="web_search_diagnostics_label_searched_queries">Queries: %1$s</string>
+    <string name="web_search_diagnostics_label_direct_urls">Pages: %1$s</string>
+    <string name="web_search_diagnostics_label_warning">Warning: %1$s</string>
+    <string name="web_search_diagnostics_empty_search">No keyword search was run</string>
+    <string name="web_search_diagnostics_section_health">Search health</string>
+    <string name="web_search_diagnostics_empty_health">No health assessment yet</string>
+    <string name="web_search_diagnostics_section_advice">Suggested actions</string>
+    <string name="web_search_diagnostics_section_quality">Source quality</string>
+    <string name="web_search_diagnostics_empty_quality">No sources to assess</string>
+    <string name="web_search_diagnostics_section_research">Research synthesis</string>
+    <string name="web_search_diagnostics_metric_research_confidence">Confidence %1$s · %2$d/100</string>
+    <string name="web_search_diagnostics_label_uncertainty">Uncertainty: %1$s</string>
+    <string name="web_search_diagnostics_label_suggestion">Suggestion: %1$s</string>
+    <string name="web_search_diagnostics_empty_research">No research synthesis yet</string>
+    <string name="web_search_diagnostics_section_closed_loop">Closed loop</string>
+    <string name="web_search_diagnostics_section_citation_audit">Citation audit</string>
+
+    <!-- Copy button and source-row tap hint -->
+    <string name="web_search_diagnostics_evidence_clip_label">MCA web search diagnostic</string>
+    <string name="web_search_diagnostics_action_copy_diagnostics">Copy diagnostics</string>
+    <string name="web_search_diagnostics_source_open_hint">Tap to open in the app</string>
+
+</resources>

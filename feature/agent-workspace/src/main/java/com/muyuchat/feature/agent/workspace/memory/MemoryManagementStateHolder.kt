@@ -15,6 +15,7 @@ import com.muyuchat.feature.agent.workspace.AgentMemorySemanticDiagnostics
 import com.muyuchat.feature.agent.workspace.AgentMemorySpaceItem
 import com.muyuchat.feature.agent.workspace.AgentMemoryUpdateResult
 import com.muyuchat.feature.agent.workspace.formatRelativeTime
+import com.muyuchat.feature.agent.workspace.relativeTimeOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -253,7 +254,11 @@ class MemoryManagementStateHolder(
                         spaces = current.spaces.map { space ->
                             if (space.spaceId == spaceId && wasLive) space.decrement() else space
                         },
-                        notice = "已删除该条目；开启「显示已删除」后可恢复。"
+                        notice = "已删除该条目；开启「显示已删除」后可恢复。",
+                noticeUi = MemoryNoticeUi(
+                    code = "entry_deleted",
+                    fallback = "已删除该条目；开启「显示已删除」后可恢复。"
+                )
                     )
                 }
             }
@@ -293,7 +298,8 @@ class MemoryManagementStateHolder(
                         spaces = current.spaces.map { space ->
                             if (space.spaceId == spaceId && wasRevoked) space.increment() else space
                         },
-                        notice = "已恢复该条目。"
+                        notice = "已恢复该条目。",
+                noticeUi = MemoryNoticeUi(code = "entry_restored", fallback = "已恢复该条目。")
                     )
                 }
             }
@@ -312,14 +318,14 @@ class MemoryManagementStateHolder(
         val row = snapshot.items.firstOrNull { it.itemId == itemId } ?: return
         if (row.revoked) {
             mutable.update {
-                it.copy(actionError = MemoryManagementErrorUi(CODE_READ_UNAVAILABLE, "已删除的条目不支持编辑；请先恢复。"))
+                it.copy(actionError = MemoryManagementErrorUi(CODE_READ_DELETED_ENTRY, "已删除的条目不支持编辑；请先恢复。"))
             }
             return
         }
         val source = reader
         if (source == null) {
             mutable.update {
-                it.copy(actionError = MemoryManagementErrorUi(CODE_READ_UNAVAILABLE, "记忆全文读取尚未接入，暂时无法编辑条目。"))
+                it.copy(actionError = MemoryManagementErrorUi(CODE_FULL_TEXT_UNAVAILABLE, "记忆全文读取尚未接入，暂时无法编辑条目。"))
             }
             return
         }
@@ -423,7 +429,13 @@ class MemoryManagementStateHolder(
                 current.copy(editor = open.copy(saving = false, error = result.toUi()))
             }
             is AgentMemoryUpdateResult.Updated -> {
-                mutable.update { it.copy(editor = null, notice = "已保存条目改动。") }
+                mutable.update {
+                it.copy(
+                    editor = null,
+                    notice = "已保存条目改动。",
+                    noticeUi = MemoryNoticeUi(code = "entry_saved", fallback = "已保存条目改动。")
+                )
+            }
                 loadItemsLocked(reset = true)
             }
         }
@@ -470,11 +482,25 @@ class MemoryManagementStateHolder(
                         candidates = rows,
                         candidatesError = null,
                         extractionInput = "",
+                        // "刚刚" 走相对时间资源（四个桶里的 just_now）。
                         candidatesSubmittedLabel = "刚刚",
                         notice = if (result.truncated) {
                             "候选较多，仅显示前 ${rows.size} 条；接受后才会写入。"
                         } else {
                             "已生成 ${rows.size} 条待审核候选；接受后才会写入。"
+                        },
+                        noticeUi = if (result.truncated) {
+                            MemoryNoticeUi(
+                                code = "candidates_truncated",
+                                fallback = "候选较多，仅显示前 ${rows.size} 条；接受后才会写入。",
+                                count = rows.size
+                            )
+                        } else {
+                            MemoryNoticeUi(
+                                code = "candidates_generated",
+                                fallback = "已生成 ${rows.size} 条待审核候选；接受后才会写入。",
+                                count = rows.size
+                            )
                         }
                     )
                 }
@@ -561,7 +587,8 @@ class MemoryManagementStateHolder(
                         } else {
                             current.spaces
                         },
-                        notice = decisionSummary(result)
+                        notice = decisionSummary(result),
+                    noticeUi = decisionSummaryUi(result)
                     )
                 }
                 if (result.stored > 0) loadItemsLocked(reset = true)
@@ -595,7 +622,12 @@ class MemoryManagementStateHolder(
                     current.copy(
                         candidateActionInFlight = false,
                         candidates = current.candidates.filterNot { it.candidateId in removed },
-                        notice = "已忽略 ${result.dismissed} 条候选。"
+                        notice = "已忽略 ${result.dismissed} 条候选。",
+                noticeUi = MemoryNoticeUi(
+                    code = "candidates_dismissed",
+                    fallback = "已忽略 ${result.dismissed} 条候选。",
+                    count = result.dismissed
+                )
                     )
                 }
             }
@@ -670,7 +702,8 @@ class MemoryManagementStateHolder(
         itemCount = item.itemCount,
         itemsLabel = itemsLabel(item.itemCount),
         egressLabel = item.egressLabel,
-        updatedLabel = item.updatedLabel
+        updatedLabel = item.updatedLabel,
+        // `updatedLabel` 由端口给出（可能已是本地化文本），所以这里不臆造相对时间。
     )
 
     private fun toItemRow(item: AgentMemoryManagedItem): MemoryItemRowUi = MemoryItemRowUi(
@@ -680,7 +713,9 @@ class MemoryManagementStateHolder(
         excerpt = item.excerpt,
         revision = item.revision,
         sourceLabel = sourceKindLabel(item.sourceKind),
+        sourceKind = item.sourceKind,
         updatedLabel = formatRelativeTime(clock(), item.updatedAt),
+        updatedRelative = relativeTimeOf(clock(), item.updatedAt),
         revoked = item.revoked,
         hasSourceRef = item.hasSourceRef
     )
@@ -694,6 +729,7 @@ class MemoryManagementStateHolder(
             AgentMemoryCandidateConfidence.MEDIUM -> "中"
             AgentMemoryCandidateConfidence.HIGH -> "高"
         },
+        confidence = item.confidence,
         originLabel = if (item.originLabel.startsWith("model:")) {
             "模型：${item.originLabel.removePrefix("model:")}"
         } else {
@@ -713,6 +749,22 @@ class MemoryManagementStateHolder(
         incoming.forEach { byId[it.itemId] = it }
         return byId.values.toList()
     }
+
+    /**
+     * 候选接受结果的摘要。
+     *
+     * 三段的**顺序与是否出现**由这里决定（产品规则），措辞交给渲染层；
+     * 数字单列，避免把"已接受 3 条"这种句子烘焙进字符串。
+     */
+    private fun decisionSummaryUi(
+        result: AgentMemoryCandidateDecisionResult.Applied
+    ): MemoryNoticeUi = MemoryNoticeUi(
+        code = "candidates_applied",
+        fallback = decisionSummary(result),
+        stored = result.stored,
+        alreadyPresent = result.alreadyPresent,
+        rejected = result.rejected
+    )
 
     private fun decisionSummary(result: AgentMemoryCandidateDecisionResult.Applied): String = buildString {
         append("已接受 ${result.stored} 条候选")
@@ -772,6 +824,16 @@ class MemoryManagementStateHolder(
     private companion object {
         const val CODE_REVISION_CONFLICT: String = "MEMORY_REVISION_CONFLICT"
         const val CODE_SPACE_NOT_SELECTED: String = "MEMORY_SPACE_NOT_SELECTED"
+
+        /**
+         * 已删除的条目不能编辑（要先恢复）。
+         *
+         * 之前它与 [CODE_FULL_TEXT_UNAVAILABLE] 共用一个码，但两句说的是完全不同的事：
+         * 一个是"这条已删，恢复后可编辑"，另一个是"功能尚未接入"。共用码会让渲染层只能
+         * 显示其中一句，另一句永远看不到。
+         */
+        const val CODE_READ_DELETED_ENTRY: String = "MEMORY_READ_DELETED_ENTRY"
+        const val CODE_FULL_TEXT_UNAVAILABLE: String = "MEMORY_FULL_TEXT_UNAVAILABLE"
         const val CODE_READ_UNAVAILABLE: String = "MEMORY_READ_UNAVAILABLE"
 
         val ADMIN_FAILURE: MemoryManagementErrorUi = MemoryManagementErrorUi(

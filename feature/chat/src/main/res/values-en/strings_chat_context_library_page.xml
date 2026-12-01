@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Context library page copy (English).
+
+  Same names and placeholder sets as values/strings_chat_context_library_page.xml, one entry for
+  one entry.
+
+  Translation notes:
+  - World books: the Tavern World Info term is kept as "world book" because the import reads
+    Tavern World Info JSON; "lorebook" would name a different file shape.
+  - Entries: "%1$d entries" counts the entry rows of one world book, not chat messages.
+  - Always-on entries: the constant entries injected every turn; the keyword-triggered ones only
+    join when the message matches.
+  - Knowledge base: the imported text collection retrieved by keyword, not a model fine-tune.
+  - Import scope: global / current character / current chat follow the existing scope names used
+    by the assistant editor and chat screens.
+-->
+<resources>
+
+    <!-- Top bar -->
+    <string name="context_library_page_back_content_description">Back to assistant list</string>
+    <string name="context_library_page_title">Context library</string>
+    <string name="context_library_page_subtitle">World books and local knowledge bases</string>
+    <string name="context_library_page_usage_guide">How to use</string>
+
+    <!-- World book list -->
+    <string name="context_library_page_section_world_books">World books</string>
+    <string name="context_library_page_import">Import</string>
+    <string name="context_library_page_import_scope_global">Import as global</string>
+    <string name="context_library_page_import_scope_assistant">Import to current character</string>
+    <string name="context_library_page_import_scope_chat">Import to current chat</string>
+    <string name="context_library_page_world_book_format_hint">Common Tavern World Info JSON fields are supported; world books embedded in character cards v2/v3 are imported automatically with the card.</string>
+    <string name="context_library_page_world_book_empty">No world books imported yet</string>
+
+    <!-- World book entry summary (card subtitle, separated by ·) -->
+    <string name="context_library_page_entry_state_disabled">Disabled</string>
+
+    <!-- World book injection notes (third line of a card) -->
+    <string name="context_library_page_world_book_hint_disabled">Disabled; no entries are injected.</string>
+    <string name="context_library_page_world_book_hint_constant">Always-on entries are injected every turn; other entries need a keyword match in the message.</string>
+    <string name="context_library_page_world_book_hint_keyword">Entries are injected only after the current message matches a keyword.</string>
+
+    <!-- World book switch and delete -->
+    <string name="context_library_page_disable_world_book">Disable world book: %1$s</string>
+    <string name="context_library_page_enable_world_book">Enable world book: %1$s</string>
+    <string name="context_library_page_delete_world_book">Delete world book</string>
+
+    <!-- Knowledge base list -->
+    <string name="context_library_page_section_knowledge_bases">Knowledge bases</string>
+    <string name="context_library_page_knowledge_base_format_hint">Selected automatically after import. TXT, Markdown, JSON, XML, CSV and code text are supported, up to 1 MiB per file; include keywords from the material in your question to make the relevant passages easier to retrieve.</string>
+    <string name="context_library_page_knowledge_base_name_label">Knowledge base name</string>
+    <string name="context_library_page_create_knowledge_base">Create knowledge base</string>
+    <string name="context_library_page_knowledge_base_empty">No knowledge bases created yet</string>
+    <string name="context_library_page_importing">Importing</string>
+    <string name="context_library_page_import_knowledge_document">Import knowledge base documents</string>
+    <string name="context_library_page_delete_knowledge_base">Delete knowledge base</string>
+
+    <!-- Usage guide dialog -->
+    <string name="context_library_page_guide_title">How world books and knowledge bases work</string>
+    <string name="context_library_page_guide_world_book">World books: write settings as entries. Always-on entries join the context every turn; regular entries join only when a chat message matches their keywords. On import you can choose global, the current character or the current chat.</string>
+    <string name="context_library_page_guide_tavern">Tavern compatibility: reads World Info JSON and the character_book of character cards v2/v3; supports always-on, keyword, regex, secondary keyword, priority and case options. Unsupported regexes are kept with a notice, and macros and scripts are never executed.</string>
+    <string name="context_library_page_guide_knowledge_base">Knowledge bases: create a knowledge base first, then tap the folder icon to import text files. A new base is selected by default; clearing the checkbox keeps it out of retrieval. It finds relevant passages by keyword, it does not stuff the whole document into the prompt permanently, and it does not train the model.</string>
+    <string name="context_library_page_guide_verification">Checking that it works: use proper nouns or keywords from the material in your question; the context details below each answer show which world book and knowledge base entries were matched or skipped.</string>
+    <string name="context_library_page_guide_limits">PDF, Word and archive files cannot be imported directly yet; save them as TXT/Markdown first. The limit is 1 MiB per file.</string>
+    <string name="context_library_page_guide_confirm">Got it</string>
+
+    <plurals name="context_library_page_entry_count_p">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="context_library_page_constant_entry_count_p">
+        <item quantity="one">%1$d always-on entry</item>
+        <item quantity="other">%1$d always-on entries</item>
+    </plurals>
+    <plurals name="context_library_page_keyword_entry_count_p">
+        <item quantity="one">%1$d keyword-triggered entry</item>
+        <item quantity="other">%1$d keyword-triggered entries</item>
+    </plurals>
+    <plurals name="context_library_page_document_count_p">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+</resources>

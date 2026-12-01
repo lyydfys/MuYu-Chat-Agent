@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for ModelHubSharedComponents.kt (English).
+
+  Same names as values/strings_modelh_model_hub_shared_components.xml, one entry for
+  one entry, and both files must change together. Two entries are formatted
+  (local_vision_projector_loaded / local_vision_projector_not_loaded) and both use the
+  single positional placeholder %1$s for the mmproj file name, so the placeholder
+  sets of the two files match.
+
+  Translation notes:
+  - The two pairs of short labels that Kotlin picks between with if / else
+    (pause versus resume/retry, show versus hide the save location) are separate
+    entries on purpose, so no Chinese sentence is smuggled into a %1$s.
+  - "继续 / 重试导入" keeps the spaced slash used by the source label, because the
+    same button style is used for both actions.
+  - "查看保存位置" and "收起保存位置" are the expand and collapse states of the same
+    disclosure row, so they read as Show and Hide rather than as a generic Expand.
+  - The six placeholder helpers, localVisionStatusText and sourceLabel are now
+    @Composable and read resources instead of hardcoded Chinese; their entries follow
+    the original ones. Each when branch keeps its own entry.
+  - "例如" is rendered as "e.g." and "输入模型名" as "Enter a model name" so the
+    placeholder still fits a single-line field at the same width as the source.
+  - "魔塔" is the Chinese community name of the ModelScope hub, so the English label is
+    the product name ModelScope. "本地" means a bundled local source and "本机" means
+    the device itself, hence Local and This device.
+  - Product and runtime names are left untouched: MNN, visual.mnn, mmproj, Hugging Face.
+    Protocol paths (api/v1/services/aigc/multimodal-generation/generation and
+    images/generations) are not translated and stay in Kotlin, because they are the
+    same in every language.
+-->
+<resources>
+
+    <!-- Import progress card -->
+    <string name="model_hub_shared_components_pause_import">Pause import</string>
+    <string name="model_hub_shared_components_resume_or_retry_import">Resume / retry import</string>
+    <string name="model_hub_shared_components_import_resume_hint">Components that already finished are verified and reused; unfinished components, or components whose source details are unknown, are copied again. If the source file permission has expired, choose the file again.</string>
+
+    <!-- Save location card -->
+    <string name="model_hub_shared_components_show_storage_path">Show save location</string>
+    <string name="model_hub_shared_components_collapse_storage_path">Hide save location</string>
+
+    <!-- Cloud model field placeholders: chat protocols (CloudModelsSection.kt) -->
+    <string name="model_hub_shared_components_chat_base_url_placeholder_anthropic">e.g. https://api.anthropic.com/v1</string>
+    <string name="model_hub_shared_components_chat_base_url_placeholder_openai_responses">e.g. https://api.example.com/v1, or the full /responses URL</string>
+    <string name="model_hub_shared_components_chat_base_url_placeholder_default">e.g. https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_chat_model_placeholder_anthropic">Enter a model name, e.g. your-anthropic-model</string>
+    <string name="model_hub_shared_components_chat_model_placeholder_default">Enter a model name, e.g. your-chat-model</string>
+
+    <!-- Cloud model field placeholders: image protocols (CloudModelsSection.kt) -->
+    <string name="model_hub_shared_components_image_base_url_placeholder_dashscope">e.g. https://dashscope.aliyuncs.com</string>
+    <string name="model_hub_shared_components_image_base_url_placeholder_custom_path">e.g. https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_image_base_url_placeholder_default">e.g. https://api.example.com/v1</string>
+    <string name="model_hub_shared_components_image_endpoint_placeholder_custom_path">e.g. images/generations, or your own image path</string>
+    <string name="model_hub_shared_components_image_model_placeholder_dashscope">Enter an image model name, e.g. your-image-model</string>
+    <string name="model_hub_shared_components_image_model_placeholder_default">Enter an image model name, e.g. your-image-model</string>
+    <string name="model_hub_shared_components_image_size_placeholder_dashscope">e.g. 1024*1024 or 1024x1024</string>
+    <string name="model_hub_shared_components_image_size_placeholder_default">e.g. 1024x1024</string>
+
+    <!-- Local model card: local vision status copy (LocalModelsSection.kt, %1$s is the mmproj file name) -->
+    <string name="model_hub_shared_components_local_vision_mnn_loaded">Local vision: the MNN multimodal bundle is loaded; if the bundle contains visual.mnn, you can send images right away.</string>
+    <string name="model_hub_shared_components_local_vision_mnn_not_loaded">Local vision: loading the MNN multimodal bundle enables visual.mnn; a text-only MNN bundle still supports chat only.</string>
+    <string name="model_hub_shared_components_local_vision_projector_loaded">Local vision: %1$s is attached. If the chat screen still says it is not ready, reload the model.</string>
+    <string name="model_hub_shared_components_local_vision_projector_not_loaded">Local vision: %1$s is attached; you can send images after loading this model.</string>
+    <string name="model_hub_shared_components_local_vision_text_only">Local vision: a text-only model cannot read images directly; use an MNN multimodal bundle or attach a matching mmproj.</string>
+
+    <!-- Local model card: source labels (LocalModelsSection.kt) -->
+    <string name="model_hub_shared_components_source_label_modelscope">ModelScope</string>
+    <string name="model_hub_shared_components_source_label_local">Local</string>
+    <string name="model_hub_shared_components_source_label_device">This device</string>
+
+</resources>

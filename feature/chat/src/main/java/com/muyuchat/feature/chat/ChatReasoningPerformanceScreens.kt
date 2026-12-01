@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -142,12 +143,16 @@ internal fun ReasoningPanel(
         label = "reasoning-arrow"
     )
     val seconds = durationMs.div(1000).coerceAtLeast(0)
-    val title = if (awaitingFinalAnswer) {
-        if (seconds > 0) "正在思考（用时 ${seconds} 秒）" else "正在思考"
-    } else if (seconds > 0) {
-        "已思考（用时 ${seconds} 秒）"
-    } else {
-        "已思考"
+    // i18n: 四条标题各占一条资源；用时为 0 时不显示秒数，保持原来的两段分支。
+    val title = when {
+        awaitingFinalAnswer && seconds > 0 ->
+            stringResource(R.string.chat_reasoning_performance_screens_thinking_with_elapsed, seconds)
+        awaitingFinalAnswer ->
+            stringResource(R.string.chat_reasoning_performance_screens_thinking)
+        seconds > 0 ->
+            stringResource(R.string.chat_reasoning_performance_screens_thought_with_elapsed, seconds)
+        else ->
+            stringResource(R.string.chat_reasoning_performance_screens_thought)
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val shimmer = rememberReasoningShimmer(
@@ -157,6 +162,18 @@ internal fun ReasoningPanel(
     )
     val displayText = if (expanded) cleaned else reasoningPreview(cleaned)
     val wrappedDisplayText = remember(displayText) { wrapForDisplay(displayText) }
+    // i18n: 分页按钮与折叠箭头描述都在 composable 顶层取，图标参数不在 lambda 里现取资源。
+    val showMoreLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_show_more,
+        boundedContent.length,
+        content.length
+    )
+    val collapseThinkingLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_collapse_thinking
+    )
+    val expandThinkingLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_expand_thinking
+    )
 
     Column(
         modifier = modifier
@@ -193,7 +210,7 @@ internal fun ReasoningPanel(
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = McaIcons.KeyboardArrowDown,
-                contentDescription = if (expanded) "收起思考" else "展开思考",
+                contentDescription = if (expanded) collapseThinkingLabel else expandThinkingLabel,
                 tint = muted,
                 modifier = Modifier
                     .size(McaIconSize.S)
@@ -216,11 +233,8 @@ internal fun ReasoningPanel(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = wrappedDisplayText,
-                    color = muted.copy(alpha = 0.74f),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp
-                    ),
+                    color = muted.copy(alpha = 0.78f),
+                    style = ChatTextMetrics.reasoning(),
                     maxLines = if (expanded) Int.MAX_VALUE else REASONING_COLLAPSED_MAX_LINES,
                     overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     softWrap = true
@@ -232,7 +246,7 @@ internal fun ReasoningPanel(
                                 .coerceAtMost(content.length)
                         }
                     ) {
-                        Text("显示更多（${boundedContent.length}/${content.length}）")
+                        Text(showMoreLabel)
                     }
                 }
             }
@@ -260,32 +274,67 @@ internal fun PendingReasoningPanel(
     }
     val seconds = elapsedMs.div(1000).coerceAtLeast(0)
     val phaseTitle = generationPhaseLabel(phase)
-    val progressText = tokenProgress?.let { progress ->
+    // i18n: 原来在 let lambda 里拼字符串，改为 composable 顶层按分支取资源。
+    val progressText = if (tokenProgress != null) {
         if (phase == GenerationPhase.PREPROCESS) {
-            "\u5df2\u5904\u7406 ${progress.completedTokens}/${progress.totalTokens} \u5f20\u56fe\u7247"
+            stringResource(
+                R.string.chat_reasoning_performance_screens_processed_images,
+                tokenProgress.completedTokens,
+                tokenProgress.totalTokens
+            )
         } else {
-            "\u5df2\u5904\u7406 ${progress.completedTokens}/${progress.totalTokens} tokens"
+            stringResource(
+                R.string.chat_reasoning_performance_screens_processed_tokens,
+                tokenProgress.completedTokens,
+                tokenProgress.totalTokens
+            )
         }
+    } else {
+        null
     }
+    val persistEncodingLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_persist_encoding
+    )
+    val persistSerializingLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_persist_serializing
+    )
     val persist = persistProgress?.takeIf { it.isActive }
     val persistTitle = persist?.let {
         when (it.stage) {
-            com.muyuchat.core.engine.PersistStage.ENCODING -> "\u7f13\u5b58\u7f16\u7801\u4e2d"
-            com.muyuchat.core.engine.PersistStage.WRITING -> "\u7f13\u5b58\u5e8f\u5217\u5316"
+            com.muyuchat.core.engine.PersistStage.ENCODING -> persistEncodingLabel
+            com.muyuchat.core.engine.PersistStage.WRITING -> persistSerializingLabel
             else -> phaseTitle
         }
     }
     val displayTitle = if (persistTitle != null) {
-        if (seconds > 0) "$persistTitle (\u5df2\u7528\u65f6 ${seconds} \u79d2)" else persistTitle
+        if (seconds > 0) {
+            stringResource(
+                R.string.chat_reasoning_performance_screens_title_with_elapsed,
+                persistTitle,
+                seconds
+            )
+        } else {
+            persistTitle
+        }
     } else if (seconds > 0) {
-        "$phaseTitle (\u5df2\u7528\u65f6 ${seconds} \u79d2)"
+        stringResource(
+            R.string.chat_reasoning_performance_screens_title_with_elapsed,
+            phaseTitle,
+            seconds
+        )
     } else {
         phaseTitle
     }
-    val persistText = persist?.let { p ->
-        val writtenMb = p.writtenBytes / 1048576.0
-        val totalMb = p.totalBytes / 1048576.0
-        "\u5df2\u5199\u5165 ${"%.1f".format(writtenMb)}/${"%.1f".format(totalMb)} MB"
+    val persistText = if (persist != null) {
+        val writtenMb = persist.writtenBytes / 1048576.0
+        val totalMb = persist.totalBytes / 1048576.0
+        stringResource(
+            R.string.chat_reasoning_performance_screens_persist_written,
+            "%.1f".format(writtenMb),
+            "%.1f".format(totalMb)
+        )
+    } else {
+        null
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val shimmer = rememberReasoningShimmer(
@@ -363,55 +412,139 @@ internal fun PendingReasoningPanel(
 
 @Composable
 internal fun PromptContextUsageLine(usage: PromptContextUsage) {
+    // i18n: 全部文案在 composable 顶层取；下面的 buildString / buildList / semantics lambda
+    // 都不是 composable 作用域，只引用这里的本地量。
+    val retainedLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_retained_label
+    )
+    val trimmedLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_trimmed_label
+    )
+    val summaryRetained = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_retained,
+        usage.retainedMessageCount
+    )
+    val summaryTrimmed = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_trimmed,
+        usage.trimmedMessageCount
+    )
+    val summaryRoles = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_roles,
+        usage.roleTokens
+    )
+    val summaryWorldBook = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_world_book,
+        usage.worldBookTokens
+    )
+    val summaryKnowledge = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_knowledge,
+        usage.knowledgeTokens
+    )
+    val worldBookHitLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_source_world_book_hit
+    )
+    val worldBookSkipLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_source_world_book_skip
+    )
+    val knowledgeHitLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_source_knowledge_hit
+    )
+    val knowledgeSkipLabel = stringResource(
+        R.string.chat_reasoning_performance_screens_source_knowledge_skip
+    )
+    val usageStateDescription = stringResource(
+        R.string.chat_reasoning_performance_screens_usage_state_description
+    )
     val summary = buildString {
-        append("\u4fdd\u7559 ").append(usage.retainedMessageCount).append(" \u6761")
+        append(summaryRetained)
         if (usage.trimmedMessageCount > 0) {
-            append(" \u00b7 \u88c1\u526a ").append(usage.trimmedMessageCount).append(" \u6761")
+            append(" · ").append(summaryTrimmed)
         }
-        append(" \u00b7 \u89d2\u8272 ").append(usage.roleTokens).append(" tokens")
-        append(" \u00b7 \u4e16\u754c\u4e66 ").append(usage.worldBookTokens).append(" tokens")
-        append(" \u00b7 \u77e5\u8bc6\u5e93 ").append(usage.knowledgeTokens).append(" tokens")
+        append(" · ").append(summaryRoles)
+        append(" · ").append(summaryWorldBook)
+        append(" · ").append(summaryKnowledge)
     }
     val retained = usage.messageRetention.filter { it.retained }
     val trimmed = usage.messageRetention.filterNot { it.retained }
     val historyDetails = buildList {
-        if (retained.isNotEmpty()) appendPromptDecision("\u4fdd\u7559", retained)
-        if (trimmed.isNotEmpty()) appendPromptDecision("\u88c1\u526a", trimmed)
-    }.joinToString(" \u00b7 ")
+        if (retained.isNotEmpty()) appendPromptDecision(retainedLabel, retained)
+        if (trimmed.isNotEmpty()) appendPromptDecision(trimmedLabel, trimmed)
+    }.joinToString(" · ")
     val sourceDetails = buildList {
-        appendIdDecision("\u4e16\u754c\u4e66\u547d\u4e2d", usage.selectedWorldBookEntryIds)
-        appendIdDecision("\u4e16\u754c\u4e66\u8df3\u8fc7", usage.skippedWorldBookEntryIds)
-        appendIdDecision("\u77e5\u8bc6\u5e93\u547d\u4e2d", usage.selectedKnowledgeChunkIds)
-        appendIdDecision("\u77e5\u8bc6\u5e93\u8df3\u8fc7", usage.skippedKnowledgeChunkIds)
-    }.joinToString(" \u00b7 ")
+        appendIdDecision(worldBookHitLabel, usage.selectedWorldBookEntryIds)
+        appendIdDecision(worldBookSkipLabel, usage.skippedWorldBookEntryIds)
+        appendIdDecision(knowledgeHitLabel, usage.selectedKnowledgeChunkIds)
+        appendIdDecision(knowledgeSkipLabel, usage.skippedKnowledgeChunkIds)
+    }.joinToString(" · ")
+    val summaryTotal = stringResource(
+        R.string.chat_reasoning_performance_screens_summary_total,
+        summary,
+        usage.totalEstimatedTokens
+    )
     val details = listOf(
-        "$summary \u00b7 \u603b ${usage.totalEstimatedTokens} tokens",
+        summaryTotal,
         historyDetails,
         sourceDetails
     ).filter { it.isNotBlank() }.joinToString("\n")
+    val hasExtraDetails = historyDetails.isNotBlank() || sourceDetails.isNotBlank()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = McaMotion.sizeChange,
+        label = "contextUsageChevron"
+    )
+    val pillShape = RoundedCornerShape(10.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 18.dp, vertical = 2.dp)
+            .clip(pillShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+            .then(
+                if (hasExtraDetails) {
+                    Modifier.clickable { expanded = !expanded }
+                } else {
+                    Modifier
+                }
+            )
+            .animateContentSize(animationSpec = McaMotion.sizeChangePx)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
             .semantics {
-                stateDescription = "\u5f53\u524d\u4e0a\u4e0b\u6587\u4f7f\u7528\u60c5\u51b5"
+                stateDescription = usageStateDescription
             },
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically
     ) {
         Icon(
             imageVector = McaIcons.Info,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier
+                .padding(top = if (expanded) 1.dp else 0.dp)
+                .size(13.dp)
         )
-        Spacer(modifier = Modifier.width(5.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = details,
-            maxLines = 3,
+            text = if (expanded) details else summaryTotal,
+            maxLines = if (expanded) 6 else 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.84f),
+            modifier = Modifier.weight(1f)
         )
+        if (hasExtraDetails) {
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = McaIcons.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.64f),
+                modifier = Modifier
+                    .padding(top = if (expanded) 1.dp else 0.dp)
+                    .size(14.dp)
+                    .graphicsLayer { rotationZ = chevronRotation.value }
+            )
+        }
     }
 }
 
@@ -444,14 +577,25 @@ private fun MutableList<String>.appendIdDecision(label: String, ids: List<String
     })
 }
 
+// i18n: 本函数唯一的调用点是 PendingReasoningPanel（composable），没有测试或其它文件引用，
+// 因此标成 @Composable 后直接取资源即可，不需要绕到参数化回调。阶段名各自成条，
+// 便于英文侧逐个改写。null 阶段的文案与 ReasoningPanel 的 thinking 同字，复用同一条资源。
+@Composable
 private fun generationPhaseLabel(phase: GenerationPhase?): String = when (phase) {
-    GenerationPhase.LOAD -> "\u6b63\u5728\u52a0\u8f7d\u8fd0\u884c\u65f6"
-    GenerationPhase.PREPROCESS -> "\u6b63\u5728\u51c6\u5907\u56fe\u7247"
-    GenerationPhase.TOKENIZE -> "\u6b63\u5728\u5206\u8bcd"
-    GenerationPhase.PREFILL -> "\u6b63\u5728\u9884\u5904\u7406\u4e0a\u4e0b\u6587"
-    GenerationPhase.DECODE -> "\u6b63\u5728\u751f\u6210\u56de\u7b54"
-    GenerationPhase.PERSIST -> "\u6b63\u5728\u5b8c\u6210\u63a8\u7406\u6536\u5c3e"
-    null -> "\u6b63\u5728\u601d\u8003"
+    GenerationPhase.LOAD ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_loading_runtime)
+    GenerationPhase.PREPROCESS ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_preparing_images)
+    GenerationPhase.TOKENIZE ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_tokenizing)
+    GenerationPhase.PREFILL ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_preprocessing_context)
+    GenerationPhase.DECODE ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_generating)
+    GenerationPhase.PERSIST ->
+        stringResource(R.string.chat_reasoning_performance_screens_phase_persisting)
+    null ->
+        stringResource(R.string.chat_reasoning_performance_screens_thinking)
 }
 
 internal fun generationPerformanceSummary(stats: RuntimeStats?): String? {
@@ -493,7 +637,10 @@ internal fun GenerationPerformanceLine(stats: RuntimeStats?) {
     )
 }
 
-// P9/S15: private→internal（跨文件被 ChatChromeScreens 复合区引用）
+// P9/S15: private→internal（跨文件被 ChatStatusBarHeader 复合区引用）
+// i18n: 缓存证据行。唯一调用点是 ChatStatusBarHeader 的 composable 顶层，因此直接标成
+// @Composable 取资源即可，调用点无需改动；运行时成因串用 %1$s、命中数为 %1$d，由这里传入。
+@Composable
 internal fun cacheEvidenceLabel(stats: RuntimeStats): String? {
     val persistentReason = stats.persistentPrefixCacheReason
         ?.takeUnless { it in setOf("not_requested", "not_attempted", "model_unloaded") }
@@ -501,17 +648,47 @@ internal fun cacheEvidenceLabel(stats: RuntimeStats): String? {
         ?.takeUnless { it in setOf("not_attempted", "model_unloaded") }
     return when {
         stats.persistentPrefixCacheHit && stats.cacheReuseReason == "persistent_session_hit" ->
-            "会话快照命中 · 复用 ${stats.persistentPrefixCacheTokens} tokens"
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_snapshot_hit,
+                stats.persistentPrefixCacheTokens
+            )
         persistentReason == "session_state_saved" ->
-            "会话快照已保存 · ${stats.persistentPrefixCacheTokens} tokens"
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_snapshot_saved,
+                stats.persistentPrefixCacheTokens
+            )
         stats.persistentPrefixCacheHit ->
-            "\u56fa\u5b9a\u524d\u7f00\u7f13\u5b58\u547d\u4e2d \u00b7 \u590d\u7528 ${stats.persistentPrefixCacheTokens} tokens"
-        persistentReason?.startsWith("session_") == true -> "会话快照未命中 · $persistentReason"
-        persistentReason != null -> "\u56fa\u5b9a\u524d\u7f00\u7f13\u5b58\u672a\u547d\u4e2d \u00b7 $persistentReason"
-        stats.cacheReuseReason == "unknown" -> "上下文 KV：未知"
-        stats.cacheReuseHit -> "\u4e0a\u4e0b\u6587 KV \u547d\u4e2d \u00b7 \u590d\u7528 ${stats.cacheReusedTokens} tokens"
-        stats.cacheReusedTokens > 0 -> "\u4e0a\u4e0b\u6587 KV \u590d\u7528 ${stats.cacheReusedTokens} tokens"
-        inMemoryReason != null -> "\u4e0a\u4e0b\u6587 KV \u672a\u547d\u4e2d \u00b7 $inMemoryReason"
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_prefix_hit,
+                stats.persistentPrefixCacheTokens
+            )
+        persistentReason != null && persistentReason.startsWith("session_") ->
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_snapshot_miss,
+                persistentReason
+            )
+        persistentReason != null ->
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_prefix_miss,
+                persistentReason
+            )
+        stats.cacheReuseReason == "unknown" ->
+            stringResource(R.string.chat_reasoning_performance_screens_cache_context_unknown)
+        stats.cacheReuseHit ->
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_context_hit,
+                stats.cacheReusedTokens
+            )
+        stats.cacheReusedTokens > 0 ->
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_context_reused,
+                stats.cacheReusedTokens
+            )
+        inMemoryReason != null ->
+            stringResource(
+                R.string.chat_reasoning_performance_screens_cache_context_miss,
+                inMemoryReason
+            )
         else -> null
     }
 }

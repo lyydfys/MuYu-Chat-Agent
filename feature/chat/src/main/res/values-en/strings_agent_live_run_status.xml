@@ -1,0 +1,33 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Live-run card status line copy (English).
+
+  Same names as values/strings_agent_live_run_status.xml, one entry for one entry and in the same
+  order, so both files must be changed together. A name missing here falls back to Chinese silently.
+
+  Used by feature/chat/.../AgentLiveRunCard.kt (agentLiveRunStatusText), which translates the token
+  the app data layer hands over. Translation lives here because that layer has no Context.
+
+  Translation notes:
+  - "Agent 排队中" → "Agent queued": the run is waiting for the single execution slot.
+  - "等待你答复或授权" → "Waiting for you": both a question and an approval need the same thing from
+    the person, so one line covers both instead of guessing which one it is.
+  - "Agent 待确认" → "Agent needs review": matches the review wording used elsewhere.
+-->
+<resources>
+
+    <string name="agent_live_run_status_queued">Agent queued</string>
+    <string name="agent_live_run_status_running">Agent working</string>
+    <string name="agent_live_run_status_waiting_resource">Agent waiting for a resource</string>
+    <string name="agent_live_run_status_pausing">Agent pausing</string>
+    <string name="agent_live_run_status_stopping">Agent stopping</string>
+    <string name="agent_live_run_status_paused">Agent paused</string>
+    <string name="agent_live_run_status_needs_review">Agent needs review</string>
+    <string name="agent_live_run_status_awaiting_user">Waiting for you</string>
+    <!-- Quiet-for row: answers "is it still moving", a different question from the status row
+         ("what is it doing"). Three buckets because seconds/minutes/hours read differently. -->
+    <string name="agent_live_run_status_quiet_seconds">No activity for %1$d s</string>
+    <string name="agent_live_run_status_quiet_minutes">No activity for %1$d min</string>
+    <string name="agent_live_run_status_quiet_hours">No activity for %1$d h</string>
+
+</resources>

@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,7 @@ import com.muyuchat.feature.agent.workspace.AgentWorkflowRecipeUi
 import com.muyuchat.feature.agent.workspace.AgentWorkflowScheduleUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkflowsUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * Workflow recipe list with an explicit, separate schedule entry.
@@ -49,10 +51,25 @@ internal fun AgentWorkflowsScreen(
     actions: AgentWorkspaceActions,
     modifier: Modifier = Modifier
 ) {
+    val titleText = stringResource(R.string.agent_workflows_screen_title)
+    val backDescription = stringResource(R.string.agent_workflows_screen_back_description)
+    val creatingLabel = stringResource(R.string.agent_workflows_screen_creating)
+    val recipesHeader = stringResource(R.string.agent_workflows_screen_recipes_header)
+    val recipesTrailing = stringResource(
+        R.string.agent_workflows_screen_recipes_trailing,
+        state.recipes.size
+    )
+    val createLabel = stringResource(R.string.agent_workflows_screen_action_create)
+    val openRunLabel = stringResource(R.string.agent_workflows_screen_action_open_run)
+    val loadingLabel = stringResource(R.string.agent_workflows_screen_loading)
+    val emptyTitle = stringResource(R.string.agent_workflows_screen_empty_title)
+    val emptyBody = stringResource(R.string.agent_workflows_screen_empty_body)
+    val scopeNote = stringResource(R.string.agent_workflows_screen_note)
+
     AgentSettingsScaffold(
-        title = "工作流",
+        title = titleText,
         listTestTag = "agent.workflows",
-        backDescription = "返回任务列表",
+        backDescription = backDescription,
         onBack = actions.settings.onCloseWorkflows,
         onRefresh = actions.settings.onRefreshWorkflows,
         refreshEnabled = state.canRefresh,
@@ -78,13 +95,13 @@ internal fun AgentWorkflowsScreen(
             }
         }
         if (state.busy == AgentWorkflowOperationKind.CREATING) {
-            item("workflows.creating") { AgentStaticLoading("正在创建手动配方…") }
+            item("workflows.creating") { AgentStaticLoading(creatingLabel) }
         }
 
         item("workflows.header") {
             AgentSectionHeader(
-                title = "任务配方",
-                trailing = "${state.recipes.size} 个 · 手动 / 定时"
+                title = recipesHeader,
+                trailing = recipesTrailing
             )
         }
 
@@ -99,7 +116,7 @@ internal fun AgentWorkflowsScreen(
                     .heightIn(min = 48.dp)
                     .testTag("workflows.create")
             ) {
-                Text("新建配方")
+                Text(createLabel)
             }
         }
 
@@ -114,19 +131,19 @@ internal fun AgentWorkflowsScreen(
                     .heightIn(min = 48.dp)
                     .testTag("workflows.openRun")
             ) {
-                Text("运行图（手动）")
+                Text(openRunLabel)
             }
         }
 
         when {
             state.loading && state.recipes.isEmpty() -> item("workflows.loading") {
-                AgentStaticLoading("正在载入工作流配方…")
+                AgentStaticLoading(loadingLabel)
             }
 
             state.empty -> item("workflows.empty") {
                 AgentSettingsEmptyState(
-                    title = "尚无任务配方",
-                    body = "手动创建的任务配方会出现在这里；定时计划在配方行内单独设置。"
+                    title = emptyTitle,
+                    body = emptyBody
                 )
             }
 
@@ -151,11 +168,7 @@ internal fun AgentWorkflowsScreen(
         }
 
         item("workflows.note") {
-            AgentSettingsNote(
-                text = "配方只保存名称与任务目标；手动创建一次任务后由现有任务/运行 owner 执行，" +
-                    "正常审批与预算不变。定时计划需在配方行显式打开后保存，由系统唤醒在到期 " +
-                    "slot 触发一次；系统可能延迟，页面不承诺具体运行时刻。"
-            )
+            AgentSettingsNote(text = scopeNote)
         }
     }
 
@@ -181,10 +194,27 @@ private fun WorkflowRecipeRow(
     onClick: () -> Unit,
     onOpenSchedule: () -> Unit
 ) {
+    val selectDescription = stringResource(
+        R.string.agent_workflows_screen_select_recipe_a11y,
+        recipe.name
+    )
+    val stateLabel = if (selected) {
+        stringResource(R.string.agent_workflows_screen_state_selected)
+    } else {
+        stringResource(R.string.agent_workflows_screen_state_preview)
+    }
+    val scheduleLabel = stringResource(R.string.agent_workflows_screen_action_schedule)
+    val updatedLabel = recipe.updatedLabel
+    val updatedSuffix = if (updatedLabel != null) {
+        stringResource(R.string.agent_workflows_screen_meta_updated, updatedLabel)
+    } else {
+        null
+    }
+
     Column(
         modifier = Modifier
             .testTag("workflows.item.${recipe.recipeId}")
-            .clickable(onClickLabel = "选择 ${recipe.name}", onClick = onClick)
+            .clickable(onClickLabel = selectDescription, onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -204,7 +234,7 @@ private fun WorkflowRecipeRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = recipeMeta(recipe),
+                    text = recipeMeta(recipe, updatedSuffix),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -221,7 +251,7 @@ private fun WorkflowRecipeRow(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = if (selected) "已选择" else "预览",
+                    text = stateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -234,7 +264,7 @@ private fun WorkflowRecipeRow(
                         .heightIn(min = 44.dp)
                         .testTag("workflows.schedule.open.${recipe.recipeId}")
                 ) {
-                    Text("定时")
+                    Text(scheduleLabel)
                 }
             }
         }
@@ -242,9 +272,17 @@ private fun WorkflowRecipeRow(
     }
 }
 
-private fun recipeMeta(recipe: AgentWorkflowRecipeUi): String = buildString {
+/**
+ * Manual / version / update labels of one recipe row.
+ *
+ * Pure on purpose: the localized update prefix is resolved by the caller in its composable scope
+ * and passed in as [updatedSuffix], because stringResource cannot be called here.
+ */
+private fun recipeMeta(recipe: AgentWorkflowRecipeUi, updatedSuffix: String?): String = buildString {
     append(recipe.manualLabel).append(" · ").append(recipe.versionLabel)
-    recipe.updatedLabel?.let { append(" · 更新 ").append(it) }
+    if (updatedSuffix != null) {
+        append(" · ").append(updatedSuffix)
+    }
 }
 
 @Composable
@@ -257,14 +295,25 @@ private fun WorkflowCreateDialog(
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val dialogTitle = stringResource(R.string.agent_workflows_screen_create_dialog_title)
+    val dialogBody = stringResource(R.string.agent_workflows_screen_create_dialog_body)
+    val nameLabel = stringResource(R.string.agent_workflows_screen_label_recipe_name)
+    val goalLabel = stringResource(R.string.agent_workflows_screen_label_task_goal)
+    val cancelLabel = stringResource(R.string.agent_workflows_screen_action_cancel)
+    val confirmLabel = if (busy) {
+        stringResource(R.string.agent_workflows_screen_busy_creating)
+    } else {
+        stringResource(R.string.agent_workflows_screen_action_create_confirm)
+    }
+
     McaDialog(
         modifier = Modifier.testTag("workflows.dialog"),
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("新建手动配方") },
+        title = { Text(dialogTitle) },
         text = {
             Column {
                 Text(
-                    text = "只保存名称与任务目标；不会创建定时任务，也不会在后台运行。",
+                    text = dialogBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -272,7 +321,7 @@ private fun WorkflowCreateDialog(
                 McaTextField(
                     value = draft.name,
                     onValueChange = onNameChange,
-                    label = { Text("配方名称") },
+                    label = { Text(nameLabel) },
                     singleLine = true,
                     enabled = !busy,
                     modifier = Modifier
@@ -283,7 +332,7 @@ private fun WorkflowCreateDialog(
                 McaTextField(
                     value = draft.goalTemplate,
                     onValueChange = onGoalChange,
-                    label = { Text("任务目标") },
+                    label = { Text(goalLabel) },
                     minLines = 3,
                     maxLines = 6,
                     enabled = !busy,
@@ -313,7 +362,7 @@ private fun WorkflowCreateDialog(
                     .heightIn(min = 48.dp)
                     .testTag("workflows.cancel")
             ) {
-                Text("取消")
+                Text(cancelLabel)
             }
         },
         confirmButton = {
@@ -326,7 +375,7 @@ private fun WorkflowCreateDialog(
                     .heightIn(min = 48.dp)
                     .testTag("workflows.submit")
             ) {
-                Text(if (busy) "正在创建…" else "创建")
+                Text(confirmLabel)
             }
         }
     )

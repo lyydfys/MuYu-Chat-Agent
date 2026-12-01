@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> model picker sheet (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_model_picker_sheet.xml, one entry for one entry. Translation notes:
+  - "Network" is the permission toggle of the sheet, not a transport detail; the hint states the
+    concrete consequence instead of repeating the label.
+  - "NONE", "Agent", "Schema" and every protocol/load token are protocol labels and stay as written.
+  - The empty state distinguishes "nothing configured yet" from "still enumerating": the first asks
+    the user to download or import, the second is a progress line and must not read as a failure.
+  - Accessibility labels name the action ("Select this model") and the state ("Currently selected")
+    so the two never read as the same thing to a screen reader.
+  - Technical literals (test tags, model ids, display names and the host-supplied labels) stay in
+    the Kotlin source or come from the host because they are language-neutral data.
+-->
+<resources>
+
+    <!-- Sheet title above the network toggle block. -->
+    <string name="agent_model_picker_sheet_title">Select model</string>
+
+    <!-- Network toggle: visible label, hint under it and the switch accessibility label. -->
+    <string name="agent_model_picker_sheet_network_toggle_label">Allow network access</string>
+    <string name="agent_model_picker_sheet_network_toggle_hint">When off, only offline models can be used.</string>
+
+    <!-- Standing note above the list: which cloud rows are listed and why NONE rows are disabled. -->
+    <string name="agent_model_picker_sheet_cloud_scope_note">Cloud models list only the entries that are already configured; a model whose protocol is NONE cannot run an Agent, so it cannot be selected.</string>
+
+    <!-- Additional note shown only when at least one installed local model is still unloaded. -->
+    <string name="agent_model_picker_sheet_local_unloaded_note">Installed but unloaded local models are listed for reference only and cannot start a task; load them on the chat page first.</string>
+
+    <!-- Empty list state: one message once the catalog is loaded, one while it is still loading. -->
+    <string name="agent_model_picker_sheet_empty_configured">No model is configured yet. Download or import a model in model management first.</string>
+    <string name="agent_model_picker_sheet_empty_loading">Loading the model catalog…</string>
+
+    <!-- Accessibility labels of a model row: the click action and the checkmark state. -->
+    <string name="agent_model_picker_sheet_a11y_select_model">Select this model</string>
+    <string name="agent_model_picker_sheet_a11y_selected">Currently selected</string>
+
+</resources>

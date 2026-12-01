@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendedModelCompactCard.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖紧凑卡片的正文行（功能 + 规格）、展开区里的后端前缀，以及「详情 / 收起详情」开关。
+  英文集在 values-en/strings_modelh_recommended_model_compact_card.xml，名字一一对应，
+  两边必须同时增删。带变量的句子统一用位置占位符（%1$s、%2$s），中文与英文两边的占位符
+  集合一致。
+
+  「功能：」与「后端：」的冒号、能力行与规格行之间的「 · 」分隔符都写进资源本身，因为它们是
+  整句的一部分，拼接顺序由中文语序决定，交给翻译调整。
+
+  技术名与产品名保持原样、不进资源：QNN、LiteRT-LM、GenieX、HTP0、HYBRID、MNN、OpenCL、
+  CPU、GPU、Anima、MCA。
+
+  未搬走的文案（都不在本文件写集内，仍保留中文，已作为缺陷上报）：
+  - state.fitLabel 的中文值由 RecommendedModelCard.kt 的 private 纯函数 deviceFitLabel() 产出，
+    本文件对应的卡片只拿它做颜色判据（不搬，已加 i18n-exempt 注释）。
+  - recommendationDownloadSizeLine()、recommendationCapabilityLine()、
+    recommendationSpecificationLine()、recommendationHardwareLine() 等纯函数文案在
+    RecommendationPresentation.kt；这里的「功能」行只把它们的返回值放进占位符。
+  - model.title、model.description、model.status.label 来自数据，不是界面字面量。
+-->
+<resources>
+
+    <!-- 正文行：功能 + 规格 -->
+    <string name="recommended_model_compact_card_capability_spec_line">功能：%1$s · %2$s</string>
+
+    <!-- 展开区：后端前缀 -->
+    <string name="recommended_model_compact_card_backend_line">后端：%1$s</string>
+
+    <!-- 详情开关 -->
+    <string name="recommended_model_compact_card_details">详情</string>
+    <string name="recommended_model_compact_card_collapse_details">收起详情</string>
+
+</resources>

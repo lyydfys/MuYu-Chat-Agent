@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  生图提示栏（ImagePromptBarScreens.kt）的文案：提示词 Token 状态与读屏描述、
+  负面提示词输入框、提示栏按钮的无障碍描述，以及负面提示词翻译草稿区的标题与按钮。
+  英文资源在 values-en 里，名字与条数一一对应；带变量的句子统一用位置占位符
+  （%1$d / %1$s），因为英文语序与中文不同，调用处按顺序把参数传给 stringResource。
+
+  「负面提示词」有两种用例：独立作为输入框标签用 ..._negative_prompt（英文 sentence case），
+  嵌进句子中间用 ..._negative_prompt_inline（英文小写），避免英文句中出现突兀的大写名词。
+  两条中文取值相同是有意的，英文不同。
+
+  未抽取：本文件没有用中文做分支判据的写法；Han 字符集判断集中在
+  containsHanScriptForTranslationUi()（另一文件），那是判据不是文案。
+  未抽取：ImagePromptBar 的 placeholder 默认值已改为空串并由资源兜底，但唯一调用点
+  ImageWorkspaceScreens.kt 仍显式传入中文字面量，属于其它分片范围。
+-->
+<resources>
+
+    <!-- 提示词 Token 状态行（ImagePromptTokenStatus） -->
+    <string name="image_prompt_bar_screens_token_measuring">正在计算 Token…</string>
+    <string name="image_prompt_bar_screens_token_unavailable">Token 统计暂不可用 · 生成前仍会检查模型和提示词</string>
+    <!-- %1$d = 当前 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_estimated_overflow">约 %1$d / %2$d Token · 可能超出</string>
+    <!-- %1$d = 超出个数；%2$d = 当前 Token 数；%3$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_overflow_detail">超出 %1$d 个 Token · %2$d / %3$d</string>
+    <!-- %1$d = 当前 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_estimated">约 %1$d / %2$d Token</string>
+    <!-- %1$d = 当前 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_exact">%1$d / %2$d Token</string>
+
+    <!-- 提示词 Token 状态的读屏描述（同一 when 的另一个分支链） -->
+    <string name="image_prompt_bar_screens_token_a11y_unavailable">当前模型暂时无法统计 Token；生成前仍会检查模型完整性和提示词语言</string>
+    <!-- %1$d = 估算 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_a11y_estimated_overflow">提示词估算为 %1$d 个 Token，模型声明上限 %2$d，可能超出</string>
+    <!-- %1$d = 超出个数；%2$d = 当前 Token 数；%3$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_a11y_overflow">提示词超出模型上限 %1$d 个 Token，当前 %2$d，上限 %3$d</string>
+    <!-- %1$d = 估算 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_a11y_estimated">提示词估算 Token 数 %1$d，模型声明上限 %2$d</string>
+    <!-- %1$d = 当前 Token 数；%2$d = 模型声明上限 -->
+    <string name="image_prompt_bar_screens_token_a11y_exact">提示词 Token 数 %1$d，上限 %2$d</string>
+    <string name="image_prompt_bar_screens_token_a11y_measuring">正在使用模型 Tokenizer 精确计算提示词长度</string>
+
+    <!-- 负面提示词输入框 -->
+    <string name="image_prompt_bar_screens_negative_prompt">负面提示词</string>
+    <!-- 嵌进句子中间的小写形态，配合下方翻译草稿区文案使用 -->
+    <string name="image_prompt_bar_screens_negative_prompt_inline">负面提示词</string>
+    <string name="image_prompt_bar_screens_negative_prompt_placeholder">留空使用模型默认</string>
+
+    <!-- 提示栏本体 -->
+    <string name="image_prompt_bar_screens_prompt_placeholder">描述图像</string>
+    <string name="image_prompt_bar_screens_add_image">添加图片</string>
+    <string name="image_prompt_bar_screens_stop_generation">停止生成</string>
+    <string name="image_prompt_bar_screens_generate_image">生成图片</string>
+
+    <!-- 负面提示词翻译草稿区（ImagePromptTranslationDraft）；%1$s = 字段名 -->
+    <string name="image_prompt_bar_screens_translate_cancelled">翻译已取消，原始%1$s 已保留。</string>
+    <string name="image_prompt_bar_screens_translate_failed">翻译失败，原始%1$s 已保留。</string>
+    <string name="image_prompt_bar_screens_translate_cancel_action">取消%1$s 翻译</string>
+    <string name="image_prompt_bar_screens_translate_action">翻译%1$s 为英文</string>
+    <string name="image_prompt_bar_screens_translation_draft_title">%1$s 英文草稿（可编辑）</string>
+    <string name="image_prompt_bar_screens_use_english">使用英文%1$s</string>
+
+</resources>

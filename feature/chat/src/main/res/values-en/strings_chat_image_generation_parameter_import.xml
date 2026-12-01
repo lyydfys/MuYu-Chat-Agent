@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Field names for the image generation parameter import, English resources.
+
+  The parameter reuse and clipboard import dialogs render these as toggles. Enum entries
+  are constructed outside composition and cannot call stringResource, so the enum stores
+  the resource id and a composable getter resolves the label; call sites therefore pick
+  the English text automatically.
+
+  Only field names that need translation are listed here. CFG, Seed, CLIP skip, LoRA,
+  Textual Inversion and UltraFix are language-neutral tokens spelled the same in both
+  locales, so they stay in Kotlin instead of duplicating a resource entry.
+
+  Validation messages thrown by ImageGenerationParameterImportCodec are not here: they
+  are exception text from pure functions with no composable scope, and localizing them
+  needs a separate slice that changes the callers.
+
+  Names and entry count match values exactly: 9 entries, no placeholders.
+-->
+<resources>
+
+    <!-- Prompt and negative prompt -->
+    <string name="image_generation_parameter_import_field_prompt">Prompt</string>
+    <string name="image_generation_parameter_import_field_negative_prompt">Negative prompt</string>
+
+    <!-- Size and sampling -->
+    <string name="image_generation_parameter_import_field_size">Size</string>
+    <string name="image_generation_parameter_import_field_steps">Steps</string>
+    <string name="image_generation_parameter_import_field_sampler">Sampler</string>
+
+    <!-- Batch and VAE tiling -->
+    <string name="image_generation_parameter_import_field_batch_count">Batch count</string>
+    <string name="image_generation_parameter_import_field_vae_tiling">VAE tiling</string>
+
+    <!-- Denoising and control strength -->
+    <string name="image_generation_parameter_import_field_strength">Denoising strength</string>
+    <string name="image_generation_parameter_import_field_control_strength">Control strength</string>
+
+</resources>

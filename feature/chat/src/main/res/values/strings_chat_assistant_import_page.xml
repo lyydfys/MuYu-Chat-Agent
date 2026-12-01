@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  助手导入角色卡页面的文案（简体中文，默认资源集）。
+
+  覆盖 AssistantImportPage：返回按钮的无障碍名、页面标题与副标题、JSON 输入框标签、
+  选择文件按钮，以及底部「取消 / 导入」两个动作。
+
+  英文集在 values-en/strings_chat_assistant_import_page.xml，名字一一对应、条数相同。
+  这里的文案都是无变量的短标签，因此没有位置占位符。
+
+  注意：页面里用中文做分支判据的两处（statusMessage 的 contains 检查）不在这批资源里，
+  那是判据不是文案，源码处已用 i18n-exempt 注释标注。
+-->
+<resources>
+
+    <!-- 顶部栏 -->
+    <string name="assistant_import_page_back_content_description">返回助手列表</string>
+    <string name="assistant_import_page_title">导入角色卡</string>
+    <string name="assistant_import_page_subtitle">粘贴 MCA 角色卡 JSON</string>
+
+    <!-- JSON 输入框 -->
+    <string name="assistant_import_page_field_label">角色卡 JSON</string>
+
+    <!-- 选择文件 -->
+    <string name="assistant_import_page_pick_file">选择 PNG / JSON 文件</string>
+
+    <!-- 底部动作 -->
+    <string name="assistant_import_page_cancel">取消</string>
+    <string name="assistant_import_page_import">导入</string>
+
+</resources>

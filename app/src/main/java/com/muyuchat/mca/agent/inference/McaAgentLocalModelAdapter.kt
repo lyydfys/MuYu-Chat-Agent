@@ -547,7 +547,15 @@ internal class McaAgentLocalModelAdapter(
                         return@coroutineScope
                     }
                     if (signal.isCompleted) {
-                        val lease = runCatching { signal.await() }.getOrElse { failure ->
+                        // 取消不是"租约获取失败"。`runCatching` 会把 CancellationException
+                        // 也交给 getOrElse，于是被取消的尝试会被记成一次业务失败
+                        // （`LeaseAcquisition.Failed`），污染预算与失败统计。
+                        // 与 AgentTraceBubble / RoomAgentTraceLoader / 屏幕端口同一口径。
+                        val lease = try {
+                            signal.await()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Throwable) {
                             outcome = LeaseAcquisition.Failed(
                                 failure.message ?: failure::class.java.simpleName
                             )

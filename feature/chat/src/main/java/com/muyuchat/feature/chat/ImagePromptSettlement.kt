@@ -1,5 +1,7 @@
 package com.muyuchat.feature.chat
 
+import androidx.annotation.StringRes
+
 /**
  * 生图提交的结算规则（提示词清空 / 失败输入清理）。
  *
@@ -54,9 +56,20 @@ internal fun staleGenerationInputRoles(
     .filter { (_, reference) -> reasonOf(requireNotNull(reference)) != ImageAssetPreflightReason.OK }
     .map { (role, _) -> role }
 
-/** 把失败的输入角色拼成一句可操作提示；空列表返回 null。 */
-internal fun staleGenerationInputWarning(roles: List<ImageInputRole>): String? {
+/**
+ * 失效输入提示的结构化描述：资源 id + 需要渲染的角色列表。
+ *
+ * 纯函数不产出任何语言的文案。调用方在 UI 边缘用
+ * `context.getString(messageRes, imageInputRoleLabelsText(context, roles))` 渲染；控制流只依赖
+ * [ImageInputRole] 枚举和这里的资源 id，与当前界面语言无关。
+ */
+internal data class ImageInputRolesWarning(
+    @StringRes val messageRes: Int,
+    val roles: List<ImageInputRole>,
+)
+
+/** 失效的输入角色对应的提示；空列表返回 null。 */
+internal fun staleGenerationInputWarning(roles: List<ImageInputRole>): ImageInputRolesWarning? {
     if (roles.isEmpty()) return null
-    val labels = roles.joinToString("、") { it.fieldLabel }
-    return "已清除失效的$labels，请重新选择后再生成。"
+    return ImageInputRolesWarning(R.string.chat_image_input_role_stale_cleared, roles)
 }

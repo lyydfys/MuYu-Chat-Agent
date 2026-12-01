@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelHubScreen.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖模型管理页外壳：分页标签、页头标题与副标题、返回/刷新图标按钮的无障碍描述、
+  推荐入口说明，以及已完成下载摘要的收起按钮。
+  英文集在 values-en/strings_modelh_model_hub_screen.xml，名字一一对应，两边必须同时增删。
+  本文件没有带变量的句子，因此不使用占位符。
+
+  未搬走的文案（见源码里的 i18n-exempt 说明）：
+  - MODEL_HUB_ERROR_STATUS_MARKERS 里的「失败」「错误」「异常」等：它们是判定状态消息严重程度的
+    中文分支判据，翻译成英文会让判定失效，按规则保留在代码里，属于已知缺陷。
+  - onFetchCloudModels / onFetchCloudImageModels 默认参数里的「获取模型列表未接入」：默认参数值
+    不是 composable 作用域，不能调用 stringResource；删除默认值又会改变公开 composable 签名，
+    因此保留原文。
+
+  分页内部的业务文案属于各自文件（LocalModelsSection、CloudModelsSection、
+  RecommendedModelsSection、MarketAndDownloads、RecommendationFilterSheet 等）的抽取范围。
+-->
+<resources>
+
+    <!-- 分页标签 -->
+    <string name="model_hub_screen_tab_local">本地</string>
+    <string name="model_hub_screen_tab_cloud">云端</string>
+    <string name="model_hub_screen_tab_recommended">推荐</string>
+    <string name="model_hub_screen_tab_market">广场</string>
+    <string name="model_hub_screen_tab_files">文件</string>
+
+    <!-- 页头 -->
+    <string name="model_hub_screen_title">模型管理</string>
+    <string name="model_hub_screen_subtitle">本地 / 云端 / 推荐 / 广场 / 文件 / 预设</string>
+    <string name="model_hub_screen_back_to_chat">返回聊天</string>
+    <string name="model_hub_screen_refresh_local">刷新本地模型</string>
+
+    <!-- 推荐入口说明 -->
+    <string name="model_hub_screen_recommended_notice">下载完成后自动加入本地模型；是否可加载以完整性、兼容性和首次真实执行状态为准。</string>
+
+    <!-- 已完成下载摘要 -->
+    <string name="model_hub_screen_collapse_download_summary">收起已完成摘要</string>
+
+</resources>

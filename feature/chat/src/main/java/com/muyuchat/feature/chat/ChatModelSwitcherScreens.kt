@@ -31,11 +31,16 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.ReasoningMode
@@ -70,7 +75,9 @@ internal fun ModelSwitcherDropdown(
     val localModels = models.filterNot { it.cloud }
     val cloudModels = models.filter { it.cloud }
     val activeReasoningMode = if (selectedModelIsCloud) ReasoningMode.STANDARD else reasoningMode
-    val reasoningChevronRotation by animateFloatAsState(
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val reasoningChevronRotation = animateFloatAsState(
         targetValue = if (reasoningExpanded) -90f else 0f,
         animationSpec = McaMotion.press,
         label = "reasoningChevronRotation"
@@ -82,12 +89,16 @@ internal fun ModelSwitcherDropdown(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(30.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
-        shadowElevation = 10.dp,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.60f)),
+        shadowElevation = if (softGlass) 2.dp else if (darkTheme) 2.dp else 10.dp,
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.36f else if (darkTheme) 0.72f else 0.60f)
+        ),
         modifier = Modifier
             .widthIn(min = 238.dp, max = 320.dp)
+            .mcaSoftGlass(RoundedCornerShape(30.dp), McaSoftGlassTier.Elevated, sampleBackdrop = false)
             .clip(RoundedCornerShape(30.dp))
             .padding(vertical = 10.dp, horizontal = 0.dp)
     ) {
@@ -97,7 +108,7 @@ internal fun ModelSwitcherDropdown(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "推理来源",
+                    text = stringResource(R.string.chat_model_switcher_screens_reasoning_source),
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -125,7 +136,7 @@ internal fun ModelSwitcherDropdown(
                 )
                 if (localModels.isEmpty() && cloudModels.isEmpty()) {
                     Text(
-                        text = "暂无可用推理模型",
+                        text = stringResource(R.string.chat_model_switcher_screens_no_reasoning_models),
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -133,7 +144,7 @@ internal fun ModelSwitcherDropdown(
                 }
                 if (isGenerating) {
                     Text(
-                        text = "生成中请先停止，再切换模型。",
+                        text = stringResource(R.string.chat_model_switcher_screens_generating_stop_first),
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, lineHeight = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -164,14 +175,15 @@ internal fun ModelSwitcherDropdown(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "思考模式",
+                            text = stringResource(R.string.chat_model_switcher_screens_thinking_mode),
                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 19.sp),
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
+                        // 已选模式名的 else 分支来自其他文件的 ReasoningMode.shortLabel()，跨文件来源不在本分片抽取。
                         Text(
-                            text = if (selectedModelIsCloud) "默认开启" else reasoningMode.shortLabel(),
+                            text = if (selectedModelIsCloud) stringResource(R.string.chat_model_switcher_screens_default_on) else reasoningMode.shortLabel(),
                             color = if (activeReasoningMode == ReasoningMode.OFF) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             fontWeight = FontWeight.Bold
@@ -182,7 +194,7 @@ internal fun ModelSwitcherDropdown(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .graphicsLayer { rotationZ = reasoningChevronRotation }
+                                    .graphicsLayer { rotationZ = reasoningChevronRotation.value }
                                     .size(McaIconSize.S)
                             )
                         }
@@ -190,7 +202,7 @@ internal fun ModelSwitcherDropdown(
                 }
                 CapsuleMenuRow(
                     leading = {
-                        Icon(McaIcons.Settings, contentDescription = null, modifier = Modifier.size(McaIconSize.Optical.Menu), tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(McaIcons.Tune, contentDescription = null, modifier = Modifier.size(McaIconSize.Optical.Menu), tint = MaterialTheme.colorScheme.onSurface)
                     },
                     onClick = {
                         sourceExpanded = null
@@ -200,13 +212,13 @@ internal fun ModelSwitcherDropdown(
                 ) {
                     Column {
                         Text(
-                            text = "生成参数",
+                            text = stringResource(R.string.chat_model_switcher_screens_generation_params),
                             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "按当前模型保存采样和输出设置",
+                            text = stringResource(R.string.chat_model_switcher_screens_generation_params_hint),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -214,12 +226,12 @@ internal fun ModelSwitcherDropdown(
                 }
                 CapsuleMenuRow(
                     leading = {
-                        Icon(McaIcons.Settings, contentDescription = null, modifier = Modifier.size(McaIconSize.Optical.Menu), tint = MaterialTheme.colorScheme.onSurface)
+                        Icon(McaIcons.Layers, contentDescription = null, modifier = Modifier.size(McaIconSize.Optical.Menu), tint = MaterialTheme.colorScheme.onSurface)
                     },
                     onClick = onOpenModels
                 ) {
                     Text(
-                        text = "更多模型",
+                        text = stringResource(R.string.chat_model_switcher_screens_more_models),
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium

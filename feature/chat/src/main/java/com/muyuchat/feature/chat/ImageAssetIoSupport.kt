@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -232,13 +234,15 @@ private fun copyImageAssetToGallery(context: Context, image: ImageAssetUiItem): 
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
+        // 这两条失败原因会经 error.message 显示在预览浮层的提示条里，是用户可见文案。
+        // 本函数不是 @Composable，但持有 Context，用 context.getString 取资源即可。
         val outputUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("无法创建系统图片文件")
+            ?: error(context.getString(R.string.image_asset_io_support_gallery_create_failed))
         try {
             openImageAssetInputStream(context, image.uriString).use { input ->
                 resolver.openOutputStream(outputUri)?.use { output ->
                     input.copyTo(output)
-                } ?: error("无法写入系统图片库")
+                } ?: error(context.getString(R.string.image_asset_io_support_gallery_write_failed))
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 values.clear()
@@ -259,9 +263,14 @@ private fun copyImageAssetToGallery(context: Context, image: ImageAssetUiItem): 
 private fun openImageAssetInputStream(context: Context, uriString: String): InputStream {
     val uri = Uri.parse(uriString)
     return if (uri.scheme.equals("file", ignoreCase = true)) {
-        File(requireNotNull(uri.path) { "图片路径无效" }).inputStream()
+        val path = requireNotNull(uri.path) {
+            context.getString(R.string.image_asset_io_support_image_path_invalid)
+        }
+        File(path).inputStream()
     } else {
-        requireNotNull(context.contentResolver.openInputStream(uri)) { "无法读取图片文件" }
+        requireNotNull(context.contentResolver.openInputStream(uri)) {
+            context.getString(R.string.image_asset_io_support_image_open_failed)
+        }
     }
 }
 
@@ -291,18 +300,62 @@ private fun String.imageMimeType(): String =
     }
 
 // P9/S4: private→internal（纯工具；跨文件被 ImageWorkspaceScreens 复合区引用）
-internal fun String.displayImageSource(): String =
-    when {
-        startsWith("upscaled:", ignoreCase = true) -> "高清放大"
-        startsWith("generated:", ignoreCase = true) -> removePrefix("generated:")
+//
+// i18n 修复（原缺陷：纯函数直接返回中文展示文案，英文界面下照旧显示中文）：
+// 判据本来就没问题 —— ImageAssetUiItem.source 是持久化记录里的 wire 值
+// （`uploaded` / `generated:<runtime>` / `upscaled:<scaler>`，写入端见
+// PersistedRecords.source、CreateLocalGeneratedImageAssetOperations.kt 等），
+// 稳定的机器可读字符串，不是给人看的本地化文案。真正缺的是"文案从哪来"。
+// 现在把 wire 前缀解析一次成闭合集合 [ImageSourceDisplay]，控制流只 switch 这个类型，
+// 用户可见文案在 Compose 边缘由 [displayLabel] 用 stringResource 渲染 —— 语言切换自动跟随，
+// 不可能再出现"英文界面显示中文"。
+internal sealed interface ImageSourceDisplay {
+
+    /** `upscaled:*` —— 放大产物。 */
+    data object Upscaled : ImageSourceDisplay
+
+    /** `generated` / `generated:<runtime>` —— 生成产物；[detail] 是 runtime 标识的可读形态。 */
+    data class Generated(val detail: String) : ImageSourceDisplay
+
+    /** `uploaded` —— 用户上传。 */
+    data object Uploaded : ImageSourceDisplay
+
+    /** 空来源 —— 还没有任何归属信息。 */
+    data object Unattributed : ImageSourceDisplay
+
+    /** 其它 wire 值 —— 原样透传，不猜文案。 */
+    data class Unknown(val wire: String) : ImageSourceDisplay
+}
+
+internal fun String.imageSourceDisplay(): ImageSourceDisplay = when {
+    startsWith("upscaled:", ignoreCase = true) -> ImageSourceDisplay.Upscaled
+    startsWith("generated:", ignoreCase = true) -> ImageSourceDisplay.Generated(
+        detail = substring("generated:".length)
             .replace('-', ' ')
             .replace('_', ' ')
-            .ifBlank { "生成图片" }
-        equals("generated", ignoreCase = true) -> "生成图片"
-        equals("uploaded", ignoreCase = true) -> "上传图片"
-        isBlank() -> "图片"
-        else -> this
-    }
+    )
+    equals("generated", ignoreCase = true) -> ImageSourceDisplay.Generated(detail = "")
+    equals("uploaded", ignoreCase = true) -> ImageSourceDisplay.Uploaded
+    isBlank() -> ImageSourceDisplay.Unattributed
+    else -> ImageSourceDisplay.Unknown(wire = this)
+}
+
+/**
+ * 把 [ImageSourceDisplay] 渲染成用户可见文案。
+ *
+ * 必须是 composable：只有这里拿得到 `stringResource`，并且语言切换会随重组更新。
+ * 非 composable 的纯函数不再产出任何给人看的字面量。
+ */
+@Composable
+internal fun ImageSourceDisplay.displayLabel(): String = when (this) {
+    ImageSourceDisplay.Upscaled -> stringResource(R.string.image_asset_io_support_source_upscaled)
+    is ImageSourceDisplay.Generated ->
+        if (detail.isBlank()) stringResource(R.string.image_asset_io_support_source_generated)
+        else detail
+    ImageSourceDisplay.Uploaded -> stringResource(R.string.image_asset_io_support_source_uploaded)
+    ImageSourceDisplay.Unattributed -> stringResource(R.string.image_asset_io_support_source_image)
+    is ImageSourceDisplay.Unknown -> wire
+}
 
 // P9/S4: private→internal（纯工具；跨文件被 ImageWorkspaceScreens 复合区引用）
 internal fun Long.formatElapsed(): String {

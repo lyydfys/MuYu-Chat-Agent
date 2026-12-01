@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt translation panel (values-en).
+  Covers the four states used by the panel (idle trigger row, translating
+  row, ready result card, failure row) plus the accessibility descriptions
+  of the trigger and cancel buttons. Names and count match
+  values/strings_chat_image_prompt_translation_panel.xml one to one, and no
+  entry here is a verbatim copy of its Chinese default.
+
+  This group has no variable sentences, so no positional placeholders appear.
+  The failure reason prefers the exception message itself; only the fallback
+  sentence used when that message is blank lives in this file. The EN tag next
+  to the ready title is a fixed target language marker in the code and is not
+  localised.
+-->
+<resources>
+
+    <!-- Translation failure fallback -->
+    <string name="image_prompt_translation_panel_fallback_failure">Hy-MT2 translation failed. Please try again; your original prompt is unchanged.</string>
+
+    <!-- Idle trigger row -->
+    <string name="image_prompt_translation_panel_translate_action_description">Translate into English</string>
+    <string name="image_prompt_translation_panel_translate_action">Translate to English</string>
+    <string name="image_prompt_translation_panel_preview_notice">Preview only; your original prompt stays untouched</string>
+
+    <!-- Translating row -->
+    <string name="image_prompt_translation_panel_translating">Translating…</string>
+    <string name="image_prompt_translation_panel_cancel_action_description">Cancel translation</string>
+    <string name="image_prompt_translation_panel_cancel">Cancel</string>
+
+    <!-- Ready result card -->
+    <string name="image_prompt_translation_panel_ready_title">Translation ready</string>
+    <string name="image_prompt_translation_panel_discard">Discard</string>
+    <string name="image_prompt_translation_panel_apply">Use English</string>
+
+    <!-- Failure row -->
+    <string name="image_prompt_translation_panel_retry">Retry</string>
+    <string name="image_prompt_translation_panel_close">Close</string>
+
+</resources>

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentTuningCards.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖四张卡片与两个纯展示组件：智能调试卡（SmartDebugCard）、当前模型体检卡
+  （CurrentModelReportCard）、运行配置与调优任务卡（RuntimeProfileCard）、
+  推荐参数卡（RecommendationCard）、候选行（CandidateCard），以及风险徽标（RiskBadge）。
+  英文集在 values-en/strings_agent_agent_tuning_cards.xml，名字一一对应，
+  两边必须同时增删。
+
+  带变量的句子一律用位置占位符，调用处用 stringResource(id, ...) 传参。
+  进度、剩余时间、风险与候选行几类格式各自独立成条：中英文的单位顺序与措辞不同，
+  拼装位置上的“ · ”只是分隔符，不进入资源条目。
+
+  候选对象（RecommendationCardUi / CandidateCardUi）由 AgentScreen.kt 在 remember{} 里
+  构造，那里不能调 stringResource，所以两个数据类只携带原始数值与英文标识，全部文案由
+  RecommendationCard / CandidateCard 在自己的 composable 作用域内格式化。
+-->
+<resources>
+
+    <!-- 智能调试卡：标题（头部与徽标共用）、当前模型行、角色说明 -->
+    <string name="agent_tuning_cards_title">智能调试</string>
+    <string name="agent_tuning_cards_current_model">当前模型：%1$s</string>
+    <string name="agent_tuning_cards_model_not_loaded">尚未加载</string>
+    <string name="agent_tuning_cards_role_hint">规则包负责实测调参，当前模型负责解释调试结果。</string>
+
+    <!-- 智能调试卡：调试目标小节与四个调试入口 -->
+    <string name="agent_tuning_cards_debug_target">调试目标</string>
+    <string name="agent_tuning_cards_quick_debug">快速调试</string>
+    <string name="agent_tuning_cards_standard_debug">标准调试</string>
+    <string name="agent_tuning_cards_deep_debug">深度调试</string>
+    <string name="agent_tuning_cards_power_debug">省电调试</string>
+
+    <!-- 说明按钮的两种文案：尚无基准/推荐时给调参说明，否则给调试解释 -->
+    <string name="agent_tuning_cards_info_tuning_guide">调参说明</string>
+    <string name="agent_tuning_cards_info_debug_explanation">调试解释</string>
+    <string name="agent_tuning_cards_stability_smoke">稳定性自检</string>
+
+    <!-- 当前模型体检卡：标题、未加载占位与提示 -->
+    <string name="agent_tuning_cards_report_title">当前模型体检</string>
+    <string name="agent_tuning_cards_report_model_not_loaded">尚未加载模型</string>
+    <string name="agent_tuning_cards_report_hint">加载模型后会自动短基准；也可以手动重测。</string>
+
+    <!-- 运行配置与调优任务卡：标题与三套独立状态的说明 -->
+    <string name="agent_tuning_cards_profile_title">运行配置与调优任务</string>
+    <string name="agent_tuning_cards_profile_description">Profile、引擎和任务是三套独立状态；Activity 重建只查询同一任务，不会把候选误判为失败。</string>
+
+    <!-- 三条状态行的标签，以及两处缺值占位 -->
+    <string name="agent_tuning_cards_profile_label_current">当前 Profile</string>
+    <string name="agent_tuning_cards_profile_not_established">尚未建立</string>
+    <string name="agent_tuning_cards_profile_label_record_verification">记录 / 验证</string>
+    <string name="agent_tuning_cards_profile_label_engine_job">引擎 / 任务</string>
+    <string name="agent_tuning_cards_pending_label">待应用候选</string>
+    <string name="agent_tuning_cards_pending_staged">已暂存</string>
+    <string name="agent_tuning_cards_rollback_label">回滚目标</string>
+    <string name="agent_tuning_cards_rollback_previous_stable">上一个稳定配置</string>
+
+    <!-- 重载提示条 -->
+    <string name="agent_tuning_cards_reload_required">模型执行参数已变化，需要应用候选并重新加载。助手或会话的生成参数不会触发重载。</string>
+
+    <!-- 剩余时间的三档粒度：时加分为一档，分加秒为一档，秒为一档 -->
+    <string name="agent_tuning_cards_eta_remaining_hours_minutes">预计剩余 %1$d小时%2$d分</string>
+    <string name="agent_tuning_cards_eta_remaining_minutes_seconds">预计剩余 %1$d分%2$d秒</string>
+    <string name="agent_tuning_cards_eta_remaining_seconds">预计剩余 %1$d秒</string>
+
+    <!-- 候选进度：已完成数与总数，以及通过数与拒绝数 -->
+    <string name="agent_tuning_cards_candidates_progress">候选 %1$d/%2$d</string>
+    <string name="agent_tuning_cards_candidates_passed_rejected">通过 %1$d · 拒绝 %2$d</string>
+
+    <!-- 调优模式选择与自动应用开关 -->
+    <string name="agent_tuning_cards_tuning_mode">调优模式</string>
+    <string name="agent_tuning_cards_auto_apply_title">通过后自动应用</string>
+    <string name="agent_tuning_cards_auto_apply_hint">默认关闭；关闭时先暂存候选，再由你点击“应用并重载”。</string>
+
+    <!-- 任务控制按钮：开始、暂停、续跑、取消（取消中为进行态） -->
+    <string name="agent_tuning_cards_start_tuning">开始调优</string>
+    <string name="agent_tuning_cards_pause">暂停</string>
+    <string name="agent_tuning_cards_resume">续跑</string>
+    <string name="agent_tuning_cards_cancel_canceling">取消中</string>
+    <string name="agent_tuning_cards_cancel_job">取消任务</string>
+
+    <!-- 候选与回滚的四个操作按钮，以及底部查询入口 -->
+    <string name="agent_tuning_cards_apply_and_reload">应用并重载</string>
+    <string name="agent_tuning_cards_discard_changes">撤销修改</string>
+    <string name="agent_tuning_cards_rollback_stable">回滚稳定配置</string>
+    <string name="agent_tuning_cards_query_job_state">查询任务状态</string>
+
+    <!-- 卡片底部说明：控制面已接入与尚未接入两种状态 -->
+    <string name="agent_tuning_cards_footer_controls_connected">模型忙碌时仍可查询或取消任务；会改变模型生命周期的操作会等待安全边界。</string>
+    <string name="agent_tuning_cards_footer_controls_missing">任务控制面尚未接入；状态字段与操作入口已保留，接入后无需改动页面结构。</string>
+
+    <!-- 推荐参数卡：标题与应用按钮 -->
+    <string name="agent_tuning_cards_recommendation_title">推荐参数</string>
+    <string name="agent_tuning_cards_apply_params">应用参数</string>
+
+    <!-- 风险徽标：标签组合格式，以及五档风险名的取值文案 -->
+    <string name="agent_tuning_cards_risk_badge">风险 %1$s</string>
+    <string name="agent_tuning_cards_risk_low">低</string>
+    <string name="agent_tuning_cards_risk_medium">中</string>
+    <string name="agent_tuning_cards_risk_high">高</string>
+    <string name="agent_tuning_cards_risk_blocked">阻止</string>
+    <string name="agent_tuning_cards_risk_unknown">未知</string>
+
+    <!-- 推荐参数卡的三枚参数标签 -->
+    <string name="agent_tuning_cards_recommendation_context">上下文 %1$d</string>
+    <string name="agent_tuning_cards_recommendation_threads">线程 %1$d</string>
+    <string name="agent_tuning_cards_recommendation_reply">回复 %1$d</string>
+
+    <!-- 候选行（CandidateCard）：标题占位、来源名、匹配数与预计行 -->
+    <string name="agent_tuning_cards_candidate_title">候选模型</string>
+    <string name="agent_tuning_cards_candidate_source_local">本机</string>
+    <string name="agent_tuning_cards_candidate_source_modelscope">魔塔</string>
+    <string name="agent_tuning_cards_candidate_source_unknown">未知来源</string>
+    <string name="agent_tuning_cards_candidate_quant_unknown">未知量化</string>
+    <string name="agent_tuning_cards_candidate_match">匹配 %1$d</string>
+    <string name="agent_tuning_cards_candidate_expectation">预计 %1$s · %2$s</string>
+
+</resources>

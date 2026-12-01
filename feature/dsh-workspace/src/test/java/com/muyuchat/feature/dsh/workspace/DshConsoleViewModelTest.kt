@@ -75,7 +75,20 @@ class DshConsoleViewModelTest {
         scheduler.runCurrent()
 
         val failure = model.state.value as DshConsoleUiState.Failure
-        assertEquals("SNAPSHOT_UNAVAILABLE", failure.code)
+        // The stable prefix is what the UI and downstream keying rely on; everything after
+        // it is the concrete throwable type. Field evidence (2026-11-11) showed a bare
+        // SNAPSHOT_UNAVAILABLE hid the real cause while the host was demonstrably READY,
+        // so the diagnostic suffix is part of the contract now, not an extra.
+        // Type plus the contract message: "owner unavailable" is sanitised to a bounded
+        // token so an invariant name (a plain sentence) survives but a path or prompt does not.
+        assertEquals(
+            "SNAPSHOT_UNAVAILABLE:IllegalStateException/owner unavailable",
+            failure.code
+        )
+        assertTrue(
+            "the failure code must keep the stable prefix",
+            failure.code.startsWith("SNAPSHOT_UNAVAILABLE")
+        )
         assertTrue(failure.retryable)
 
         port.failure = null

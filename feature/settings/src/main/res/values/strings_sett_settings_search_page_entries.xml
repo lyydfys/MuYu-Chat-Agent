@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Visible row titles of the settings search index, page half (Simplified Chinese, the default set).
+
+  The rows of `SettingsSearchPageEntries.kt`: the search, appearance, experiments and about pages.
+  The table is pure data with no composition scope, so it cannot call `stringResource`; each entry
+  carries a resource id (`titleRes`) and composition resolves it through `SettingsSearchEntry`
+  (`resolvedTitle`, or `entry.titleRes?.let(context::getString)`), exactly like the dashboard cards.
+
+  The English set lives in values-en with the same names, so a row can never render a
+  half-translated title. Android falls back to this file silently when a name is missing there,
+  which is why the two files are compared name for name by the i18n contract tests.
+
+  Search vocabulary (`keywords`) and the four result-group headings are deliberately NOT here.
+  `keywords` is matching data that must stay language-independent, and `group` is a String field
+  that the index also uses as the GROUP match field, so neither can carry a resource id without
+  changing the entry model.
+-->
+<resources>
+
+    <!-- SEARCH -->
+    <string name="settings_search_page_entries_search_work_mode">工作方式</string>
+    <string name="settings_search_page_entries_search_usage_help">使用说明</string>
+    <string name="settings_search_page_entries_search_enable">启用联网检索</string>
+    <string name="settings_search_page_entries_search_advanced">高级设置</string>
+    <string name="settings_search_page_entries_search_trigger_mode">触发方式</string>
+    <string name="settings_search_page_entries_search_research_mode">研究模式</string>
+    <string name="settings_search_page_entries_search_endpoint">搜索接口地址</string>
+    <string name="settings_search_page_entries_search_api_key">API Key</string>
+    <string name="settings_search_page_entries_search_backup_providers">备用搜索源</string>
+    <string name="settings_search_page_entries_search_max_results">结果数量</string>
+    <string name="settings_search_page_entries_search_fetch_page">抓取网页正文</string>
+    <string name="settings_search_page_entries_search_testing">测试检索</string>
+    <string name="settings_search_page_entries_search_recent">最近检索</string>
+
+    <!-- APPEARANCE -->
+    <string name="settings_search_page_entries_appearance_theme_system">跟随系统</string>
+    <string name="settings_search_page_entries_appearance_theme_light">浅色</string>
+    <string name="settings_search_page_entries_appearance_theme_dark">深色</string>
+    <string name="settings_search_page_entries_appearance_theme_soft_glass">柔光玻璃</string>
+
+    <!-- EXPERIMENTS -->
+    <string name="settings_search_page_entries_experiments_image_gen">本地生图</string>
+    <string name="settings_search_page_entries_experiments_multimodal">本地多模态</string>
+    <string name="settings_search_page_entries_experiments_web_search">联网检索</string>
+    <string name="settings_search_page_entries_experiments_local_tools">聊天本地工具</string>
+    <string name="settings_search_page_entries_experiments_rich_blocks">富文本块显示</string>
+    <string name="settings_search_page_entries_experiments_tools_mcp">工具 / MCP</string>
+
+    <!-- ABOUT -->
+    <string name="settings_search_page_entries_about_author">主作者</string>
+    <string name="settings_search_page_entries_about_repository">开源仓库</string>
+    <string name="settings_search_page_entries_about_sponsor">赞助支持</string>
+    <string name="settings_search_page_entries_about_feedback">意见反馈</string>
+    <string name="settings_search_page_entries_about_check_update">检查更新</string>
+    <string name="settings_search_page_entries_about_update_history">更新记录</string>
+    <string name="settings_search_page_entries_about_version_info">版本信息</string>
+
+</resources>

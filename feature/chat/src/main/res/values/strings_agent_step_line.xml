@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  运行卡步骤副行（"第 N 步已完成"）的文案（简体中文，默认资源集）。
+
+  对应源码：feature/chat/.../AgentLiveRunCard.kt 的 agentStepLineText()；
+  状态 token 由 app 数据层从 AgentStep.status 直接搬运（`stepStatus`）。
+
+  与 ChatAgentStepUi.summary 的分工：summary 是轨迹气泡里的事件原文（诊断依据，原样显示），
+  这条副行是运行卡的派生描述，只能在渲染期拼——数据层没有 Context。
+
+  英文集在 values-en/strings_agent_step_line.xml，名字一一对应。
+-->
+<resources>
+
+    <string name="agent_step_line_succeeded">第 %1$d 步已完成</string>
+    <string name="agent_step_line_running">第 %1$d 步进行中</string>
+    <string name="agent_step_line_failed">第 %1$d 步失败</string>
+    <string name="agent_step_line_cancelled">第 %1$d 步已取消</string>
+    <string name="agent_step_line_plain">第 %1$d 步</string>
+
+    <!--
+        事件类型专属的正文，用来**取代**原始 event.summary。
+        run.terminal 与 protocol.error 的 summary 是 wire 值 / 模型输出残片
+        （真机出现过 ```jsonjson" 与 ```json_object_escaped_json:{...}），
+        直接显示等于把内部细节和半截围栏丢给用户。
+    -->
+    <string name="agent_step_line_run_terminal">运行结束</string>
+    <string name="agent_step_line_protocol_error">模型回复格式不符合约定，已记录</string>
+    <!--
+        模型往返两段事件的正文。它们的 summary 是 wire 值
+        （`attemptOrdinal=1 step=0`、`terminal=SUCCEEDED`），不是给用户看的。
+    -->
+    <string name="agent_step_line_model_started">模型开始生成</string>
+    <string name="agent_step_line_model_settled">模型回复完成</string>
+</resources>

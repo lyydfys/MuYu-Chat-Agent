@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> task-package UI pieces shared by the detail screen (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_package_ui.xml, one entry for one entry. Translation notes:
+
+  - "Task package" is a task exported as a package; it is the exported/imported/deleted artifact,
+    so the three progress lines keep that object instead of the bare verb.
+  - The progress lines are static text with a trailing ellipsis, never an indeterminate spinner,
+    which is why they stay in the present continuous rather than becoming a status noun.
+  - The failed line is a fallback: it is only shown when the operation carries no localized message
+    of its own, so it is a complete sentence ending in a full stop.
+  - "On" and "Off" are the announced states of a check-mark filter row; a screen reader reads them
+    after the row label, so they never repeat the row name.
+  - The dialog heading is a question because the dialog asks for a destructive confirmation; the
+    two buttons answer it, and the confirm button repeats the action rather than saying "OK".
+  - The dialog body is one sentence pair: what happens to a running task first, then what is
+    removed and how final that is. It keeps the semicolon of the source because the second clause
+    is a consequence of the first, not a new instruction.
+  - There is no plural and no formatted string in this set: every entry is a fixed line, so the
+    two files stay one-to-one.
+-->
+<resources>
+
+    <!-- Operation status banner: one progress line per running package operation. -->
+    <string name="agent_package_ui_status_exporting">Exporting task package…</string>
+    <string name="agent_package_ui_status_importing">Validating and importing task package…</string>
+    <string name="agent_package_ui_status_deleting">Stopping the run and deleting the task…</string>
+
+    <!-- Fallback error line, shown only when a failed operation carries no message of its own. -->
+    <string name="agent_package_ui_status_failed">Task package operation failed.</string>
+
+    <!-- Overflow check-mark row: the announced state of the filter toggle. -->
+    <string name="agent_package_ui_toggle_state_on">On</string>
+    <string name="agent_package_ui_toggle_state_off">Off</string>
+
+    <!-- Delete-task confirmation: heading, irreversible-action body, busy line and the two buttons. -->
+    <string name="agent_package_ui_delete_dialog_title">Delete task?</string>
+    <string name="agent_package_ui_delete_dialog_body">If the task is still running, the current run is stopped and waited on before the task and its workspace are deleted. Submitted artifacts are cleaned up according to the deletion policy; this cannot be undone.</string>
+    <string name="agent_package_ui_delete_dialog_busy">Deleting…</string>
+    <string name="agent_package_ui_delete_dialog_cancel">Cancel</string>
+    <string name="agent_package_ui_delete_dialog_confirm">Delete task</string>
+
+</resources>

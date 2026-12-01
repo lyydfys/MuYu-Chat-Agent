@@ -68,7 +68,8 @@ class SettingsAsyncOperationContractTest {
         assertTrue(mapping.contains("cleanupBusy = SettingsCleanupBusyUiState("))
         assertTrue(mapping.contains("operationBusy = settingsOperations.webSearch != null"))
 
-        val activity = sourceFile("MainActivity.kt")
+        // The settings-tab call moved to its own composable under EX-001.
+        val activity = sourceFile("McaSettingsTab.kt")
         listOf(
             "onClearChatHistory = viewModel::clearChatHistory",
             "onClearImageLibrary = viewModel::clearImageLibrary",

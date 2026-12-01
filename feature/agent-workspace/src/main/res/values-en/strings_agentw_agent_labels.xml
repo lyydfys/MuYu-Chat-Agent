@@ -1,0 +1,353 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> status and tool-lifecycle labels (English).
+
+  Same names and same order as values/strings_agentw_agent_labels.xml, one entry for one entry.
+  Translation notes:
+  - Status labels are what a task card shows while a run is in that state. They are short on
+    purpose: the card is a list row, not a paragraph.
+  - "已到运行上限" is a budget/economics stop, not a crash, so it reads "Hit its run limit" instead
+    of anything error-like.
+  - "需要人工确认" means the runner parked itself and wants a human; "Needs your review" keeps the
+    agent's self-parked sense rather than sounding like a validation error.
+  - Elapsed/relative times keep the number in a placeholder so the count never has to agree with an
+    English noun (`%1$d 分` -> `%1$d min`).
+-->
+<resources>
+    <string name="agent_workspace_status_empty">No tasks yet</string>
+    <string name="agent_workspace_status_loading">Loading</string>
+    <string name="agent_workspace_status_idle">Ready to start</string>
+    <string name="agent_workspace_status_queued">Queued</string>
+    <string name="agent_workspace_status_generating">Generating</string>
+    <string name="agent_workspace_status_waiting_resource">Waiting for the model</string>
+    <string name="agent_workspace_status_waiting_approval">Waiting for approval</string>
+    <string name="agent_workspace_status_waiting_user">Waiting for your answer</string>
+    <string name="agent_workspace_status_pausing">Pausing</string>
+    <string name="agent_workspace_status_stopping">Stopping</string>
+    <string name="agent_workspace_status_paused">Paused</string>
+    <string name="agent_workspace_status_denied">Denied</string>
+    <string name="agent_workspace_status_budget_limit">Hit its run limit</string>
+    <string name="agent_workspace_status_protocol_unsupported">Protocol not supported</string>
+    <string name="agent_workspace_status_model_unloaded">Model not loaded</string>
+    <string name="agent_workspace_status_no_model">No model available</string>
+    <string name="agent_workspace_status_mcp_offline">MCP disconnected</string>
+    <string name="agent_workspace_status_skill_missing_tool">Skill is missing a tool</string>
+    <string name="agent_workspace_status_restored">Recovered after interruption</string>
+    <string name="agent_workspace_status_needs_review">Needs your review</string>
+    <string name="agent_workspace_status_cancelled">Cancelled</string>
+    <string name="agent_workspace_status_failed">Failed</string>
+    <string name="agent_workspace_status_succeeded">Done</string>
+    <string name="agent_workspace_status_package_exporting">Exporting task package</string>
+    <string name="agent_workspace_status_package_importing">Importing task package</string>
+    <string name="agent_workspace_status_package_deleting">Deleting task</string>
+    <string name="agent_workspace_status_package_failed">Task package operation failed</string>
+
+    <string name="agent_tool_state_proposed">Prepared</string>
+    <string name="agent_tool_state_waiting_approval">Waiting for approval</string>
+    <string name="agent_tool_state_approved">Approved</string>
+    <string name="agent_tool_state_running">Running</string>
+    <string name="agent_tool_state_succeeded">Succeeded</string>
+    <string name="agent_tool_state_failed">Failed</string>
+    <string name="agent_tool_state_denied">Denied</string>
+    <string name="agent_tool_state_cancelled">Cancelled</string>
+    <string name="agent_tool_state_not_executed">Not executed</string>
+    <string name="agent_tool_state_expired">Expired</string>
+    <string name="agent_tool_state_unknown">State unknown</string>
+
+    <string name="agent_workspace_relative_just_now">just now</string>
+    <string name="agent_workspace_relative_minutes_ago">%1$d min ago</string>
+    <string name="agent_workspace_relative_hours_ago">%1$d h ago</string>
+    <string name="agent_workspace_relative_days_ago">%1$d d ago</string>
+
+    <string name="agent_workspace_elapsed_seconds">%1$d s</string>
+    <string name="agent_workspace_elapsed_minutes_seconds">%1$d min %2$d s</string>
+    <string name="agent_workspace_elapsed_hours_minutes">%1$d h %2$d min</string>
+
+    <string name="agent_workspace_retry_never">Cannot be retried</string>
+    <string name="agent_workspace_retry_after_user_action">Retry after you act</string>
+    <string name="agent_workspace_retry_safe">Safe to retry</string>
+    <!-- Tool source (AgentToolSourceKind); the %1$s forms carry the dynamic identifier. -->
+    <string name="agent_tool_source_builtin">Built-in tool</string>
+    <string name="agent_tool_source_skill">Skill</string>
+    <string name="agent_tool_source_skill_named">Skill · %1$s</string>
+    <string name="agent_tool_source_package">Tool package</string>
+    <string name="agent_tool_source_package_named">Tool package · %1$s</string>
+    <string name="agent_tool_source_package_versioned">Tool package · %1$s @ %2$s</string>
+    <string name="agent_tool_source_mcp">MCP</string>
+    <string name="agent_tool_source_mcp_named">MCP · %1$s</string>
+    <string name="agent_tool_source_unknown">Source unknown</string>
+    <!-- Run label (task detail): assembled from structured facts so each locale owns the order. -->
+    <string name="agent_run_label_ordinal">Run %1$d</string>
+    <string name="agent_run_label_model">model %1$d/%2$d</string>
+    <string name="agent_run_label_tools">tools %1$d/%2$d</string>
+    <!-- Model picker: section titles, load badges, protocol names, load hints. -->
+    <string name="agent_model_local_section">Local models</string>
+    <string name="agent_model_cloud_section">Cloud models</string>
+    <string name="agent_model_badge_loaded">Loaded</string>
+    <string name="agent_model_badge_unloaded">Not loaded</string>
+    <string name="agent_model_action_go_chat">Load it in chat</string>
+    <string name="agent_model_action_load_directly">Load now</string>
+    <string name="agent_model_reason_unloaded">This model is installed but not loaded, so a task cannot start.</string>
+    <string name="agent_model_reason_offline">You are offline and the selected model needs the network.</string>
+    <string name="agent_model_reason_protocol_unsupported">This protocol does not support the agent yet</string>
+    <string name="agent_protocol_native">Native protocol</string>
+    <string name="agent_protocol_prompted_v1">Prompted protocol v1</string>
+    <string name="agent_protocol_none">Agent protocol not supported</string>
+    <string name="agent_offline_available">Works offline</string>
+    <string name="agent_offline_required">Needs the network</string>
+    <string name="agent_model_hint_unloaded">“%1$s” is installed but not loaded, so a task cannot start. Load it in chat first.</string>
+    <string name="agent_model_hint_unloaded_picker">“%1$s” is downloaded but not loaded, so a task cannot start. You can load it now, or load it in chat.</string>
+    <!-- Artifact commit state -->
+    <string name="agent_artifact_commit_committed">Committed</string>
+    <string name="agent_artifact_commit_preparing">Writing</string>
+    <string name="agent_artifact_commit_failed">Write failed</string>
+    <string name="agent_artifact_commit_unknown">State unknown</string>
+    <!-- Archived task -->
+    <string name="agent_task_archived_label">Archived / cannot run</string>
+    <string name="agent_task_archived_detail">An imported archived task. It is read-only and cannot run. You can export the task package or delete it.</string>
+    <!-- Task status detail (code version of statusDetail) -->
+    <string name="agent_status_detail_waiting_resource">Another task is using the model; this waits up to 2 minutes.</string>
+    <string name="agent_status_detail_waiting_approval">A tool call is waiting for your approval; an approval stays valid for 5 minutes.</string>
+    <string name="agent_status_detail_waiting_user">The model needs your answer before it can continue.</string>
+    <string name="agent_status_detail_stopping">Stopping and confirming the model resource was released.</string>
+    <string name="agent_status_detail_pausing">Pausing the current run.</string>
+    <string name="agent_status_detail_paused_binding_changed">The run binding changed; continuing starts a new run within the same task.</string>
+    <string name="agent_status_detail_paused_no_foreground_service">This app is not allowed to keep running in the background, so the task was paused.</string>
+    <string name="agent_status_detail_paused_resource_timeout">Timed out waiting for the model resource, so the task was paused.</string>
+    <string name="agent_status_detail_paused_generic">The task is paused and can be continued.</string>
+    <string name="agent_status_detail_denied_approval_expired">The approval expired (it is valid for 5 minutes); continue to ask again.</string>
+    <string name="agent_status_detail_denied_approval_stale">The approval scope changed, so the old approval no longer applies.</string>
+    <string name="agent_status_detail_denied_loop">Tool calls were denied repeatedly, so the task was paused.</string>
+    <string name="agent_status_detail_denied_tool">That tool call was denied.</string>
+    <string name="agent_status_detail_denied_approval_gone">The approval expired.</string>
+    <string name="agent_status_detail_denied_generic">The tool call was denied.</string>
+    <string name="agent_status_detail_budget_context_limit">The context is close to the model limit; adjust the goal or the input when you continue.</string>
+    <string name="agent_status_detail_budget_protocol_repair">The model kept emitting invalid protocol (JSON) until the repair budget ran out; switch models or retry.</string>
+    <string name="agent_status_detail_budget_spent">This run used its whole budget: model %1$d/%2$d, tools %3$d/%4$d.</string>
+    <string name="agent_status_detail_protocol_unsupported">This model cannot return valid agent control instructions, so the task was paused.</string>
+    <string name="agent_status_detail_mcp_offline">The MCP server disconnected; this tool call did not execute.</string>
+    <string name="agent_status_detail_skill_missing_tool">A tool declared by the selected Skill is unavailable right now.</string>
+    <string name="agent_status_detail_restored">The previous run stopped when the process was interrupted; the record is kept and nothing continues automatically.</string>
+    <string name="agent_status_detail_needs_review">Some tool side effects could not be confirmed; review the artifacts and workspace before continuing.</string>
+    <string name="agent_status_detail_cancelled">The task was cancelled; artifacts already committed are kept.</string>
+    <string name="agent_status_detail_failed">The run failed; review the error summary in the activity list, then continue.</string>
+    <string name="agent_status_detail_idle">The task was created but has not started.</string>
+    <!-- Memory management: error banners (translated by code; message is only a fallback) -->
+    <string name="agent_memory_error_admin_failed">The memory space list cannot be loaded right now. Try again shortly.</string>
+    <string name="agent_memory_error_items_failed">The memory entries cannot be loaded right now. Try again shortly.</string>
+    <string name="agent_memory_error_candidates_failed">Pending candidates cannot be loaded right now. Try again shortly.</string>
+    <string name="agent_memory_error_action_failed">The memory operation failed. Try again shortly.</string>
+    <string name="agent_memory_error_read_failed">Reading the full memory text failed. Try again shortly.</string>
+    <string name="agent_memory_error_space_not_selected">Select a memory space first.</string>
+    <string name="agent_memory_error_read_deleted_entry">A deleted entry cannot be edited; restore it first.</string>
+    <string name="agent_memory_error_full_text_unavailable">Reading the full memory text is not wired up yet, so entries cannot be edited.</string>
+    <!-- Memory management: notices (translated by code; the fallback string is only a backup) -->
+    <string name="agent_memory_notice_entry_deleted">Entry deleted. Turn on "show deleted" to restore it.</string>
+    <string name="agent_memory_notice_entry_restored">Entry restored.</string>
+    <string name="agent_memory_notice_entry_saved">Entry changes saved.</string>
+    <string name="agent_memory_notice_candidates_generated">%1$d candidate(s) ready for review; nothing is written until you accept them.</string>
+    <string name="agent_memory_notice_candidates_truncated">Many candidates: showing only the first %1$d; nothing is written until you accept them.</string>
+    <string name="agent_memory_notice_candidates_dismissed">Dismissed %1$d candidate(s).</string>
+    <string name="agent_memory_notice_candidates_applied">Accepted %1$d candidate(s)</string>
+    <string name="agent_memory_notice_candidates_applied_more_already">; %1$d already existed</string>
+    <string name="agent_memory_notice_candidates_applied_more_rejected">; %1$d rejected</string>
+    <!-- Memory: why semantic search degraded -->
+    <string name="agent_memory_reason_unspecified">Not explained</string>
+    <string name="agent_memory_reason_not_configured">No local vectors configured</string>
+    <string name="agent_memory_reason_disabled_by_policy">Turned off in settings</string>
+    <string name="agent_memory_reason_index_unavailable">The vector index is unavailable</string>
+    <string name="agent_memory_reason_embedding_failed">Local vector generation failed</string>
+    <string name="agent_memory_reason_fingerprint_mismatch">Vector fingerprint mismatch</string>
+    <string name="agent_memory_reason_dimension_mismatch">Vector dimension mismatch</string>
+    <!-- Memory: entry source -->
+    <string name="agent_memory_source_auto_extraction">Auto-extracted</string>
+    <string name="agent_memory_source_file_import">File import</string>
+    <string name="agent_memory_source_user_text">Written by you</string>
+    <!-- Memory: candidate confidence -->
+    <string name="agent_memory_confidence_low">Low</string>
+    <string name="agent_memory_confidence_medium">Medium</string>
+    <string name="agent_memory_confidence_high">High</string>
+    <!-- Memory: count -->
+    <string name="agent_memory_items_count">%1$d memories</string>
+    <!-- Skill / MCP admin: error banners (translated by code) -->
+    <string name="agent_admin_error_skill_status_update">The Skill state could not be updated. Try again shortly.</string>
+    <string name="agent_admin_error_skill_uninstall">The Skill could not be uninstalled. Try again shortly.</string>
+    <string name="agent_admin_error_skill_import">The Skill could not be imported. Check the package contents and try again.</string>
+    <string name="agent_admin_error_skill_unavailable">Skill management is not wired up yet.</string>
+    <string name="agent_admin_error_skill_unknown_result">The Skill operation returned an unrecognizable result. Try again shortly.</string>
+    <string name="agent_admin_error_skill_list_failed">The Skills list cannot be loaded right now. Try again shortly.</string>
+    <string name="agent_admin_error_mcp_add">The MCP server could not be added. Check the configuration and try again.</string>
+    <string name="agent_admin_error_mcp_status_update">The MCP server state could not be updated. Try again shortly.</string>
+    <string name="agent_admin_error_mcp_network_grant">The MCP network permission could not be updated. Try again shortly.</string>
+    <string name="agent_admin_error_mcp_remove">The MCP server could not be removed. Try again shortly.</string>
+    <string name="agent_admin_error_mcp_unavailable">MCP management is not wired up yet.</string>
+    <string name="agent_admin_error_mcp_unknown_result">MCP management returned an unrecognizable result. Try again shortly.</string>
+    <string name="agent_admin_error_mcp_list_failed">The MCP server list cannot be loaded right now. Try again shortly.</string>
+    <!-- Skill / MCP notices (translated by code; %1$s is a name or a number) -->
+    <string name="agent_admin_notice_import_cancelled">Import cancelled</string>
+    <string name="agent_admin_notice_limit_reached">At most %1$s Skills can be enabled at once; disable another Skill first.</string>
+    <string name="agent_admin_notice_skill_enabled">Enabled %1$s</string>
+    <string name="agent_admin_notice_skill_disabled">Disabled %1$s; pending approvals no longer apply, and running tasks keep their snapshot.</string>
+    <string name="agent_admin_notice_skill_uninstalled">Uninstalled %1$s; running tasks keep their Skill snapshot.</string>
+    <string name="agent_admin_notice_skill_imported">Skill imported: %1$s</string>
+    <string name="agent_admin_notice_skill_updated">Skill updated: %1$s</string>
+    <string name="agent_admin_notice_server_added">MCP server added: %1$s</string>
+    <string name="agent_admin_notice_server_updated">MCP server updated: %1$s</string>
+    <string name="agent_admin_notice_server_enabled">Enabled %1$s</string>
+    <string name="agent_admin_notice_server_disabled">Disabled %1$s; running tasks keep their tool snapshot.</string>
+    <string name="agent_admin_notice_server_removed">Removed %1$s; running tasks keep their tool snapshot.</string>
+    <string name="agent_admin_notice_network_allowed">%1$s may now take part in networked agent tasks: a server-level egress grant was recorded (exact origin, PRIVATE data only). A per-task network policy and per-call approval are still required.</string>
+    <string name="agent_admin_notice_network_denied">Network permission for %1$s is off, and its egress grant was revoked.</string>
+    <!-- Workflow: run status and trigger kind -->
+    <string name="agent_workflow_run_status_started">Running</string>
+    <string name="agent_workflow_run_status_completed">Completed</string>
+    <string name="agent_workflow_run_status_failed">Failed</string>
+    <string name="agent_workflow_run_status_rejected">Rejected</string>
+    <string name="agent_workflow_receipt_status_paused">Waiting for approval</string>
+    <string name="agent_workflow_trigger_manual">Manual</string>
+    <string name="agent_workflow_trigger_schedule">Scheduled</string>
+    <string name="agent_workflow_trigger_intent">External call</string>
+    <string name="agent_workflow_notice_replay">This duplicate submission reused the previous run result.</string>
+    <!-- Workflow schedule: local form validation copy -->
+    <string name="agent_workflow_schedule_error_missing_timezone">A time zone is required to save this schedule.</string>
+    <string name="agent_workflow_schedule_error_interval_not_integer">The interval must be a whole number of minutes.</string>
+    <string name="agent_workflow_schedule_error_interval_range">The interval must be between %1$d and %2$d minutes.</string>
+    <string name="agent_workflow_schedule_error_time_format">The time must be 24-hour HH:mm.</string>
+    <string name="agent_workflow_schedule_error_no_weekday">Select at least one day.</string>
+    <string name="agent_workflow_schedule_unavailable">Scheduled plans are not wired up yet.</string>
+    <!-- Workflow schedule: one-line summary (plan / zone / state) -->
+    <string name="agent_workflow_schedule_plan_interval">Every %1$d min</string>
+    <string name="agent_workflow_schedule_plan_daily">Daily at %1$s</string>
+    <string name="agent_workflow_schedule_plan_weekly">Weekly on %1$s at %2$s</string>
+    <string name="agent_workflow_schedule_state_enabled">Enabled</string>
+    <string name="agent_workflow_schedule_state_disabled">Disabled</string>
+    <string name="agent_workflow_schedule_summary">%1$s · %2$s · %3$s</string>
+    <!-- Weekday names, as short labels for the compact "weekly on Mon, Wed, Fri" list -->
+    <string name="agent_workflow_weekday_mon">Mon</string>
+    <string name="agent_workflow_weekday_tue">Tue</string>
+    <string name="agent_workflow_weekday_wed">Wed</string>
+    <string name="agent_workflow_weekday_thu">Thu</string>
+    <string name="agent_workflow_weekday_fri">Fri</string>
+    <string name="agent_workflow_weekday_sat">Sat</string>
+    <string name="agent_workflow_weekday_sun">Sun</string>
+    <string name="agent_workflow_weekday_separator">, </string>
+    <!-- Tool packages: count and status labels -->
+    <string name="agent_tool_pkg_count">%1$d executable package(s)</string>
+    <string name="agent_tool_pkg_status_revoked">Revoked</string>
+    <string name="agent_tool_pkg_status_unverified">Verification failed</string>
+    <string name="agent_tool_pkg_status_enabled">Enabled</string>
+    <string name="agent_tool_pkg_status_disabled">Disabled</string>
+    <string name="agent_tool_pkg_verification_prefix">Verification issue: %1$s</string>
+    <!-- Tool packages: confirmation dialog, chosen by action -->
+    <string name="agent_tool_pkg_confirm_enable_title">Enable this tool package?</string>
+    <string name="agent_tool_pkg_confirm_enable_body">Once enabled, this package\'s tools can be used in the next run. Host operations that need write access still ask each time, and a package that declares write capability is refused.</string>
+    <string name="agent_tool_pkg_confirm_enable_confirm">Enable</string>
+    <string name="agent_tool_pkg_confirm_disable_title">Disable this tool package?</string>
+    <string name="agent_tool_pkg_confirm_disable_body">After disabling, the next run no longer offers this package\'s tools. The installed content is kept and you can enable it again at any time.</string>
+    <string name="agent_tool_pkg_confirm_disable_confirm">Disable</string>
+    <string name="agent_tool_pkg_confirm_rollback_title">Roll back to the previous version?</string>
+    <string name="agent_tool_pkg_confirm_rollback_body">The current version is kept as the new rollback target. A run that is already in progress keeps the tool snapshot it froze at start.</string>
+    <string name="agent_tool_pkg_confirm_rollback_confirm">Roll back</string>
+    <string name="agent_tool_pkg_confirm_revoke_title">Revoke this tool package?</string>
+    <string name="agent_tool_pkg_confirm_revoke_body">Revoking disables the package immediately and prevents re-enabling until the revocation is lifted manually. Local content is not deleted.</string>
+    <string name="agent_tool_pkg_confirm_revoke_confirm">Revoke</string>
+    <string name="agent_tool_pkg_confirm_uninstall_title">Uninstall this tool package?</string>
+    <string name="agent_tool_pkg_confirm_uninstall_body">Uninstalling disables the package, then deletes its local record and content (you can reinstall it). This does not roll back tool side effects that already happened.</string>
+    <string name="agent_tool_pkg_confirm_uninstall_confirm">Uninstall</string>
+    <!-- Timeline details: truncation and redaction notes -->
+    <string name="agent_timeline_detail_truncated">… (content truncated)</string>
+    <string name="agent_timeline_args_omitted">Arguments omitted; the raw values are not shown</string>
+    <string name="agent_timeline_summary_unparsable">Summary could not be parsed; the raw content is not shown</string>
+    <string name="agent_timeline_more_activities">… (%1$d more activities not expanded)</string>
+    <string name="agent_final_answer_truncated">… (content truncated)</string>
+    <!-- Approval status (note: a PENDING approval that has expired shows as expired) -->
+    <string name="agent_approval_status_pending">Waiting for approval</string>
+    <string name="agent_approval_status_approved">Allowed</string>
+    <string name="agent_approval_status_denied">Denied</string>
+    <string name="agent_approval_status_expired">Expired</string>
+    <string name="agent_approval_status_consumed">Used</string>
+    <string name="agent_approval_status_invalidated">Invalidated</string>
+    <!-- MCP add-form validation -->
+    <string name="agent_mcp_form_name_required">Enter a server name.</string>
+    <string name="agent_mcp_form_name_too_long">The name cannot exceed %1$d characters.</string>
+    <string name="agent_mcp_form_name_control_chars">The name must be a single line and cannot contain control characters.</string>
+    <string name="agent_mcp_form_endpoint_required">Enter an MCP endpoint.</string>
+    <string name="agent_mcp_form_endpoint_too_long">The endpoint cannot exceed %1$d characters.</string>
+    <string name="agent_mcp_form_endpoint_control_chars">The endpoint cannot contain control characters.</string>
+    <string name="agent_mcp_form_endpoint_scheme">The endpoint must start with https:// (local servers may use http://).</string>
+    <string name="agent_mcp_form_endpoint_requires_https">A remote server must use an HTTPS address.</string>
+    <!-- Model selection: needs the network while offline -->
+    <string name="agent_model_offline_conflict">Needs the network · currently offline</string>
+    <!-- Task package operation notices -->
+    <string name="agent_pkg_notice_task_not_found">No task was found to export.</string>
+    <string name="agent_pkg_notice_export_cancelled">Export cancelled</string>
+    <string name="agent_pkg_notice_import_cancelled">Import cancelled</string>
+    <string name="agent_pkg_notice_delete_not_found">No task was found to delete.</string>
+    <string name="agent_pkg_notice_saved">The task package was saved to Downloads</string>
+    <string name="agent_pkg_notice_deleted">Task deleted</string>
+    <!-- Workspace page-level notices (including task-package operations) -->
+    <string name="agent_ws_notice_goal_required">Write down the goal first</string>
+    <string name="agent_ws_notice_no_model">No model is available; download or import one in model management first</string>
+    <string name="agent_ws_notice_protocol_unsupported">This model does not support the agent tool protocol</string>
+    <string name="agent_ws_notice_model_unloaded">This model is not loaded yet; load it in chat first</string>
+    <string name="agent_ws_notice_offline_needs_network">You are offline and the selected model needs the network</string>
+    <string name="agent_ws_notice_answer_required">Choose or type an answer</string>
+    <string name="agent_ws_notice_export_saved">The task package was exported</string>
+    <string name="agent_ws_notice_export_cancelled">Export cancelled</string>
+    <string name="agent_ws_notice_import_done">The task package was imported (archived)</string>
+    <string name="agent_ws_notice_import_done_titled">The task package was imported: %1$s (archived)</string>
+    <!-- Agent settings surface tabs -->
+    <string name="agent_settings_tab_mcp">MCP</string>
+    <string name="agent_settings_tab_skills">Skills</string>
+    <string name="agent_settings_tab_tool_packages">Tool packages</string>
+    <string name="agent_settings_tab_memory">Memory</string>
+    <string name="agent_settings_tab_workflows">Workflows</string>
+    <!-- Tool package / run statistics counts -->
+    <string name="agent_tool_pkg_resource_count">%1$d resource(s)</string>
+    <string name="agent_tool_pkg_no_tunable">No tunable parameters</string>
+    <string name="agent_tool_pkg_zero_tools">0 tools</string>
+    <string name="agent_run_stats_rounds">%1$d rounds</string>
+    <string name="agent_run_stats_steps">%1$d steps</string>
+    <string name="agent_run_stats_cache_hit">Cache hit %1$d%%</string>
+    <!-- Count copy: English needs one/other so "1 rounds" never appears -->
+    <plurals name="agent_run_stats_rounds_p">
+        <item quantity="one">%1$d round</item>
+        <item quantity="other">%1$d rounds</item>
+    </plurals>
+    <plurals name="agent_run_stats_steps_p">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="agent_memory_items_count_p">
+        <item quantity="one">%1$d memory</item>
+        <item quantity="other">%1$d memories</item>
+    </plurals>
+    <plurals name="agent_tool_pkg_count_p">
+        <item quantity="one">%1$d executable package</item>
+        <item quantity="other">%1$d executable packages</item>
+    </plurals>
+    <plurals name="agent_tool_pkg_resource_count_p">
+        <item quantity="one">%1$d resource</item>
+        <item quantity="other">%1$d resources</item>
+    </plurals>
+    <string name="agent_workspace_relative_unknown">Time unknown</string>
+</resources>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent task status copy (English).
+
+  Same names as values/strings_agent_task_status.xml, one entry for one entry and in the same order,
+  so both files must be changed together. A name missing here falls back to Chinese silently and the
+  build still passes.
+
+  Used by feature/chat/.../ChatAgentTaskListPage.kt (agentTaskStatusText), which translates the wire
+  token the app data layer hands over. Translation lives here, not in the data layer, because the
+  loader is a suspend query layer with no Context.
+
+  Translation notes:
+  - "排队中" → "Queued": the task is waiting for the single execution slot, not "pending review".
+  - "等待你授权" → "Awaiting your approval" / "等待你答复" → "Awaiting your answer": both name the
+    person, because the run cannot move without them.
+  - "待确认" → "To review": matches the review language used by the workspace surfaces.
+-->
+<resources>
+
+    <string name="agent_task_status_idle">Idle</string>
+    <string name="agent_task_status_queued">Queued</string>
+    <string name="agent_task_status_running">Running</string>
+    <string name="agent_task_status_waiting_resource">Waiting for a resource</string>
+    <string name="agent_task_status_waiting_approval">Awaiting your approval</string>
+    <string name="agent_task_status_waiting_user">Awaiting your answer</string>
+    <string name="agent_task_status_pausing">Pausing</string>
+    <string name="agent_task_status_stopping">Stopping</string>
+    <string name="agent_task_status_paused">Paused</string>
+    <string name="agent_task_status_needs_review">To review</string>
+    <string name="agent_task_status_succeeded">Completed</string>
+    <string name="agent_task_status_failed">Failed</string>
+    <string name="agent_task_status_cancelled">Cancelled</string>
+    <string name="agent_task_status_interrupted">Interrupted</string>
+
+</resources>

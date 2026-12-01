@@ -16,6 +16,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,35 +25,68 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.deviceprofile.DeviceAccelerationAnalyzer
 import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.designsystem.McaIconSize
 
+// 本文件的界面文案全部来自 res/values(-en)/strings_agent_agent_debug_and_hardware_cards.xml，
+// 资源名前缀 agent_debug_and_hardware_cards_。
+// 约定：Text(...) 的参数、MetricCard(...) 的命名参数都属于组合作用域，可以直接调用
+// stringResource；带变量的句子一律在函数顶层先取成 val，再传给下面的组合调用；
+// 按值分支的 socText / temperatureText 是纯函数，单独改成 @Composable 才能读资源。
+
+@Composable
+internal fun AgentSurfaceCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.mcaSoftGlass(McaShape.Card, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        color = MaterialTheme.colorScheme.surface,
+        shape = McaShape.Card,
+        border = McaHairline.stroke(),
+        shadowElevation = 0.dp,
+        content = content
+    )
+}
+
 @Composable
 internal fun HardwareOverview(profile: DeviceProfile) {
+    val platformTitle = stringResource(R.string.agent_debug_and_hardware_cards_platform_title)
+    val modelDetail = stringResource(
+        R.string.agent_debug_and_hardware_cards_model_detail,
+        socDisplayName(profile)
+    )
+    val coresTitle = stringResource(R.string.agent_debug_and_hardware_cards_cores_title)
+    val coresDetail = stringResource(R.string.agent_debug_and_hardware_cards_cores_detail)
+    val memoryTitle = stringResource(R.string.agent_debug_and_hardware_cards_memory_title)
+    // 温度文本依赖 batteryTemperatureC，先算成 String 再拼进带位置的资源条目。
+    val temperatureLabel = temperatureText(profile.batteryTemperatureC)
+    val memoryDetail = stringResource(
+        R.string.agent_debug_and_hardware_cards_memory_detail,
+        formatAgentBytes(profile.displayTotalRamBytes),
+        formatAgentBytes(profile.modelMemoryBudgetBytes),
+        temperatureLabel
+    )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             MetricCard(
-                title = "移动平台",
+                title = platformTitle,
                 value = socText(profile.socFamily.name),
-                detail = "型号：${socDisplayName(profile)}",
+                detail = modelDetail,
                 modifier = Modifier.weight(1f)
             )
             MetricCard(
-                title = "核心",
+                title = coresTitle,
                 value = "${profile.estimatedBigCores}/${profile.cpuCores}",
-                detail = "大核 / 总核心",
+                detail = coresDetail,
                 modifier = Modifier.weight(1f)
             )
         }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-            shape = RoundedCornerShape(8.dp)
-        ) {
+        AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -61,10 +95,10 @@ internal fun HardwareOverview(profile: DeviceProfile) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("系统可用内存", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(memoryTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatAgentBytes(profile.availableRamBytes), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(
-                        "标称/总内存 ${formatAgentBytes(profile.displayTotalRamBytes)} · 运行预算 ${formatAgentBytes(profile.modelMemoryBudgetBytes)} · 温度 ${temperatureText(profile.batteryTemperatureC)}",
+                        memoryDetail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -88,12 +122,7 @@ internal fun HardwareOverview(profile: DeviceProfile) {
 
 @Composable
 private fun MetricCard(title: String, value: String, detail: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    AgentSurfaceCard(modifier = modifier) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -104,14 +133,10 @@ private fun MetricCard(title: String, value: String, detail: String, modifier: M
 
 @Composable
 internal fun DebugSummaryCard(summary: AgentDebugSummaryPresentation) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    val sectionTitle = stringResource(R.string.agent_debug_and_hardware_cards_this_run_title)
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("本次调试")
+            SectionTitle(sectionTitle)
             Text(
                 summary.completionText,
                 style = MaterialTheme.typography.bodySmall,
@@ -134,21 +159,24 @@ internal fun DebugSummaryCard(summary: AgentDebugSummaryPresentation) {
 @Composable
 internal fun DebugDetailsCard(presentation: AgentDebugDetailsPresentation) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    // 展开/收起是在 McaButton 的 content lambda 里渲染的，那里不能调 stringResource，
+    // 所以在组合顶层先取好两条动作文案。
+    val sectionTitle = stringResource(R.string.agent_debug_and_hardware_cards_details_title)
+    val collapseLabel = stringResource(R.string.agent_debug_and_hardware_cards_action_collapse)
+    val expandLabel = stringResource(R.string.agent_debug_and_hardware_cards_action_view)
+    val threadSweepTitle = stringResource(R.string.agent_debug_and_hardware_cards_thread_sweep_title)
+    val shortBenchmarkTitle = stringResource(R.string.agent_debug_and_hardware_cards_short_benchmark_title)
+    val explanationTitle = stringResource(R.string.agent_debug_and_hardware_cards_explanation_title)
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionTitle("调试详情")
+                SectionTitle(sectionTitle)
                 McaButton(style = McaButtonStyle.Text, onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "收起" else "查看")
+                    Text(if (expanded) collapseLabel else expandLabel)
                     Icon(
                         if (expanded) McaIcons.ExpandLess else McaIcons.ExpandMore,
                         contentDescription = null,
@@ -166,7 +194,7 @@ internal fun DebugDetailsCard(presentation: AgentDebugDetailsPresentation) {
             }
 
             if (presentation.trialRows.isNotEmpty()) {
-                Text("线程扫描", fontWeight = FontWeight.SemiBold)
+                Text(threadSweepTitle, fontWeight = FontWeight.SemiBold)
                 presentation.trialRows.forEach { trial ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -190,7 +218,7 @@ internal fun DebugDetailsCard(presentation: AgentDebugDetailsPresentation) {
                     )
                 }
             } else {
-                Text("短基准", fontWeight = FontWeight.SemiBold)
+                Text(shortBenchmarkTitle, fontWeight = FontWeight.SemiBold)
                 Text(
                     presentation.shortBenchmarkText,
                     style = MaterialTheme.typography.bodySmall,
@@ -199,7 +227,7 @@ internal fun DebugDetailsCard(presentation: AgentDebugDetailsPresentation) {
             }
 
             presentation.explanationText?.let { explanation ->
-                Text("调参解释", fontWeight = FontWeight.SemiBold)
+                Text(explanationTitle, fontWeight = FontWeight.SemiBold)
                 Text(
                     explanation,
                     style = MaterialTheme.typography.bodySmall,
@@ -211,16 +239,17 @@ internal fun DebugDetailsCard(presentation: AgentDebugDetailsPresentation) {
 }
 @Composable
 internal fun BenchmarkHistoryCard(history: List<BenchmarkHistoryRowPresentation>, totalCount: Int) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    val sectionTitle = stringResource(R.string.agent_debug_and_hardware_cards_history_title)
+    val historySummary = stringResource(
+        R.string.agent_debug_and_hardware_cards_history_summary,
+        history.size,
+        totalCount
+    )
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("历史测速")
+            SectionTitle(sectionTitle)
             Text(
-                "仅显示最近 ${history.size} 条 / 共 $totalCount 条，完整记录可在日志中导出。",
+                historySummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -240,16 +269,16 @@ internal fun BenchmarkHistoryCard(history: List<BenchmarkHistoryRowPresentation>
 
 @Composable
 internal fun AgentDecisionHistoryCard(history: List<AgentDecisionRowPresentation>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
-    ) {
+    val sectionTitle = stringResource(R.string.agent_debug_and_hardware_cards_decisions_title)
+    val decisionsSummary = stringResource(
+        R.string.agent_debug_and_hardware_cards_decisions_summary,
+        history.size
+    )
+    AgentSurfaceCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle("调参记录")
+            SectionTitle(sectionTitle)
             Text(
-                "最近 ${history.size} 条决策记录。",
+                decisionsSummary,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -263,13 +292,17 @@ internal fun AgentDecisionHistoryCard(history: List<AgentDecisionRowPresentation
     }
 }
 
+// 原来这里是纯函数，无法调用 stringResource；它只在组合作用域被调用一次，
+// 因此改成 @Composable 后按值分支直接读资源，展示文本不变。
+@Composable
 private fun socText(value: String): String = when (value.lowercase()) {
-    "snapdragon" -> "骁龙"
-    "dimensity" -> "天玑"
+    "snapdragon" -> stringResource(R.string.agent_debug_and_hardware_cards_soc_snapdragon)
+    "dimensity" -> stringResource(R.string.agent_debug_and_hardware_cards_soc_dimensity)
+    // Exynos、Tensor 是中英文写法一致的品牌专名，不需要资源条目。
     "exynos" -> "Exynos"
     "tensor" -> "Tensor"
-    "kirin" -> "麒麟"
-    else -> "未知平台"
+    "kirin" -> stringResource(R.string.agent_debug_and_hardware_cards_soc_kirin)
+    else -> stringResource(R.string.agent_debug_and_hardware_cards_soc_unknown)
 }
 
 private fun socDisplayName(profile: DeviceProfile): String {
@@ -279,14 +312,24 @@ private fun socDisplayName(profile: DeviceProfile): String {
     return DeviceAccelerationAnalyzer.publicChipsetDisplayName(raw, profile.socFamily)
 }
 
-private fun thermalText(value: String): String = when (value.lowercase()) {
-    "none" -> "正常"
-    "light" -> "轻微发热"
-    "moderate" -> "偏热"
-    "severe" -> "较热"
-    "critical", "emergency", "shutdown" -> "过热"
-    else -> "未知"
+// 说明：thermalText 目前在本模块内没有调用点（本次抽取前就是未使用的私有函数），
+// 但为保证本文件不再残留中文界面文案，仍按同一规则改为 @Composable 并抽取资源。
+@Composable
+private fun thermalText(value: String): String {
+    val unknownText = stringResource(R.string.agent_debug_and_hardware_cards_unknown)
+    return when (value.lowercase()) {
+        "none" -> stringResource(R.string.agent_debug_and_hardware_cards_thermal_normal)
+        "light" -> stringResource(R.string.agent_debug_and_hardware_cards_thermal_light)
+        "moderate" -> stringResource(R.string.agent_debug_and_hardware_cards_thermal_moderate)
+        "severe" -> stringResource(R.string.agent_debug_and_hardware_cards_thermal_severe)
+        "critical", "emergency", "shutdown" ->
+            stringResource(R.string.agent_debug_and_hardware_cards_thermal_critical)
+        else -> unknownText
+    }
 }
 
-private fun temperatureText(value: Float?): String =
-    value?.let { "%.1f°C".format(it) } ?: "未知"
+@Composable
+private fun temperatureText(value: Float?): String {
+    val unknownText = stringResource(R.string.agent_debug_and_hardware_cards_unknown)
+    return value?.let { "%.1f°C".format(it) } ?: unknownText
+}

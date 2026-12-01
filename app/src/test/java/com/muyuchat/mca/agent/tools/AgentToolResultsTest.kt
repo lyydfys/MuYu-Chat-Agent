@@ -79,6 +79,24 @@ class AgentToolResultsTest {
     }
 
     @Test
+    fun `an inline image is allowed the image budget instead of the text budget`() {
+        // 真机 2026-11-15：720x1280 的画面 base64 约 42 KB，落在 16 KiB 文本预算之外，
+        // 于是模型收到的是"截断了"而不是画面。带图结果必须按 64 KiB 的图片预算放行。
+        val imageDataUrl = "data:image/jpeg;base64," + "A".repeat(42_000)
+        val withImage = AgentToolResults.success(
+            command,
+            descriptor,
+            "virtual screen frame.",
+            JSONObject().put("imageDataUrl", imageDataUrl)
+        )
+        assertFalse("42 KB 的图片不该被按 16 KiB 截断", withImage.truncated)
+        assertTrue(
+            withImage.dataJson!!.toByteArray(Charsets.UTF_8).size >
+                AgentToolResults.MODEL_RESULT_MAX_BYTES
+        )
+    }
+
+    @Test
     fun `persistence cap without a shrinker replaces data instead of claiming a full result`() {
         val result = AgentToolResults.success(
             command,

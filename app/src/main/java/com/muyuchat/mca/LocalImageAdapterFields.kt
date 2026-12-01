@@ -32,10 +32,12 @@ data class LocalImageAdapterFields(
     override val snapshot: MainUiState,
     val localImageLoraImporting: Boolean = snapshot.localImageLoraImporting,
     val localImageLoraMessage: String = snapshot.localImageLoraMessage,
+    val localImageLoraMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind = snapshot.localImageLoraMessageKind,
     val localImageLoras: List<LocalImageLoraRecord> = snapshot.localImageLoras,
     val deletingLocalImageTextualInversionIds: Set<String> = snapshot.deletingLocalImageTextualInversionIds,
     val localImageTextualInversionImporting: Boolean = snapshot.localImageTextualInversionImporting,
     val localImageTextualInversionMessage: String = snapshot.localImageTextualInversionMessage,
+    val localImageTextualInversionMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind = snapshot.localImageTextualInversionMessageKind,
     val localImageTextualInversions: List<TextualInversionArtifact> = snapshot.localImageTextualInversions,
 ) : UiStateFields
 
@@ -44,9 +46,11 @@ fun MainUiState.toLocalImageAdapterFields(): LocalImageAdapterFields = LocalImag
 fun LocalImageAdapterFields.mergeInto(current: MainUiState): MainUiState = current.copy(
     localImageLoraImporting = localImageLoraImporting,
     localImageLoraMessage = localImageLoraMessage,
+    localImageLoraMessageKind = localImageLoraMessageKind,
     localImageLoras = localImageLoras,
     deletingLocalImageTextualInversionIds = deletingLocalImageTextualInversionIds,
     localImageTextualInversionImporting = localImageTextualInversionImporting,
     localImageTextualInversionMessage = localImageTextualInversionMessage,
+    localImageTextualInversionMessageKind = localImageTextualInversionMessageKind,
     localImageTextualInversions = localImageTextualInversions,
 )

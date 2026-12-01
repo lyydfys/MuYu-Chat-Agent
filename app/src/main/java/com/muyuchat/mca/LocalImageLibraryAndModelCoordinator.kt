@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import android.app.Application
 import android.net.Uri
+import com.muyuchat.feature.chat.ImageAdapterNoticeKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -116,6 +117,7 @@ internal class LocalImageLibraryAndModelCoordinator(
             it.copy(
                 localImageTextualInversionMessage =
                     "所选 Textual Inversion 已删除，请重新选择。",
+                localImageTextualInversionMessageKind = ImageAdapterNoticeKind.ERROR,
                 statusMessage = "所选 Textual Inversion 已删除，请重新选择。"
             )
         }

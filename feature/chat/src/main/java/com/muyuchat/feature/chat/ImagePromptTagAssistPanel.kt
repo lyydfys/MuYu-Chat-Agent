@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -91,6 +92,8 @@ internal fun ImagePromptTagAssistPanel(
     } else {
         null
     }
+    // i18n-exempt: 用 Han 字符集判定「中文查询」是分支判据不是文案，未抽取也不打算抽取；
+    // 它按用户输入的语言而非界面语言判断，英文界面下行为不变。
     val activeQueryContainsHan = active?.query?.containsImagePromptHanScript() == true
     val hasSuggestionSource = session.hasTagDictionary || session.hasTextualInversionCompletions
     val needsDictionaryEntry = !hasSuggestionSource || !session.enabled
@@ -139,47 +142,69 @@ internal fun ImagePromptTagAssistPanel(
                 when {
                     showToolbarWithoutActiveTag -> Unit
                     !session.initialized || session.busy && !hasSuggestionSource -> {
-                        AssistMessageRow("正在加载标签词典…")
+                        AssistMessageRow(
+                            stringResource(R.string.image_prompt_tag_assist_panel_loading_tag_dictionary)
+                        )
                     }
 
                     !session.enabled -> {
                         AssistManagerEntry(
-                            title = "标签联想已停用",
-                            actionLabel = "设置",
+                            title = stringResource(
+                                R.string.image_prompt_tag_assist_panel_autocomplete_disabled_title
+                            ),
+                            actionLabel = stringResource(
+                                R.string.image_prompt_tag_assist_panel_settings
+                            ),
                             onClick = session::openManager
                         )
                     }
 
                     activeQueryContainsHan && !session.hasTagDictionary -> {
                         AssistManagerEntry(
-                            title = "中文搜索需要同时导入主标签词典和翻译词典",
-                            actionLabel = "管理词典",
+                            title = stringResource(
+                                R.string.image_prompt_tag_assist_panel_han_search_needs_both_dictionaries_title
+                            ),
+                            actionLabel = stringResource(
+                                R.string.image_prompt_tag_assist_panel_manage_dictionaries
+                            ),
                             onClick = session::openManager
                         )
                     }
 
                     activeQueryContainsHan && !session.hasTranslationDictionary -> {
                         AssistManagerEntry(
-                            title = "中文搜索需要翻译词典，点此导入",
-                            actionLabel = "导入翻译词典",
+                            title = stringResource(
+                                R.string.image_prompt_tag_assist_panel_han_search_needs_translation_dictionary_title
+                            ),
+                            actionLabel = stringResource(
+                                R.string.image_prompt_tag_assist_panel_import_translation_dictionary
+                            ),
                             onClick = session::openManager
                         )
                     }
 
                     !hasSuggestionSource -> {
                         AssistManagerEntry(
-                            title = "导入标签词典后显示联想",
-                            actionLabel = "导入词典",
+                            title = stringResource(
+                                R.string.image_prompt_tag_assist_panel_import_dictionary_title
+                            ),
+                            actionLabel = stringResource(
+                                R.string.image_prompt_tag_assist_panel_import_dictionary
+                            ),
                             onClick = session::openManager
                         )
                     }
 
                     queryLoading -> {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        AssistMessageRow("正在查找标签…")
+                        AssistMessageRow(
+                            stringResource(R.string.image_prompt_tag_assist_panel_searching_tags)
+                        )
                     }
 
-                    suggestions.isEmpty() -> AssistMessageRow("没有匹配的标签")
+                    suggestions.isEmpty() -> AssistMessageRow(
+                        stringResource(R.string.image_prompt_tag_assist_panel_no_matching_tags)
+                    )
                     else -> suggestions.forEachIndexed { index, suggestion ->
                         ImagePromptTagSuggestionRow(
                             suggestion = suggestion,
@@ -319,7 +344,12 @@ private fun ImagePromptTagSuggestionRow(
             }
             Text(
                 if (suggestion.textualInversionId != null) {
-                    if (suggestion.textualInversionSelected) "已选 embedding" else "embedding"
+                    if (suggestion.textualInversionSelected) {
+                        stringResource(R.string.image_prompt_tag_assist_panel_embedding_selected)
+                    } else {
+                        // 纯技术标识「embedding」中英同形，没有可翻译内容，故不抽资源。
+                        "embedding"
+                    }
                 } else {
                     imagePromptTagMatchKindLabel(suggestion.matchKind)
                 },
@@ -349,36 +379,40 @@ private fun ImagePromptTagToolRow(
     ) {
         PromptTagToolButton(
             McaIcons.Add,
-            "标签权重增加 0.1",
+            stringResource(R.string.image_prompt_tag_assist_panel_increase_weight),
             onIncrease,
             enabled = tagActionsEnabled
         )
         PromptTagToolButton(
             McaIcons.Remove,
-            "标签权重减少 0.1",
+            stringResource(R.string.image_prompt_tag_assist_panel_decrease_weight),
             onDecrease,
             enabled = tagActionsEnabled
         )
         PromptTagToolButton(
             McaIcons.Clear,
-            "清除当前标签",
+            stringResource(R.string.image_prompt_tag_assist_panel_clear_current_tag),
             onClear,
             enabled = tagActionsEnabled,
             destructive = true
         )
         PromptTagToolButton(
             McaIcons.Undo,
-            "撤销提示词编辑",
+            stringResource(R.string.image_prompt_tag_assist_panel_undo_edit),
             onUndo,
             enabled = undoEnabled,
         )
         PromptTagToolButton(
             McaIcons.Redo,
-            "重做提示词编辑",
+            stringResource(R.string.image_prompt_tag_assist_panel_redo_edit),
             onRedo,
             enabled = redoEnabled,
         )
-        PromptTagToolButton(McaIcons.Close, "关闭本次标签建议", onDismiss)
+        PromptTagToolButton(
+            McaIcons.Close,
+            stringResource(R.string.image_prompt_tag_assist_panel_dismiss_suggestion),
+            onDismiss
+        )
     }
 }
 

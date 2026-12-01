@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Device and peripherals (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by SettingsDeviceScreen.kt: the page title, the eight sensor rows
+  (name and note), the two permission labels quoted by the missing-permission error line, and the
+  read-only SMS card with its permission states and closing footnote.
+
+  The English set lives in values-en with exactly the same names and the same positional
+  placeholders, so a sensor row or a permission line can never be half-translated.
+-->
+<resources>
+
+    <!-- Page title. -->
+    <string name="settings_device_screen_title">设备与外设</string>
+
+    <!-- Sensor and peripheral rows, in the order listed by DEVICE_SENSOR_SETTINGS. -->
+    <string name="settings_device_screen_sensor_light">光线</string>
+    <string name="settings_device_screen_sensor_light_note">读取一次环境光强度（lux）</string>
+    <string name="settings_device_screen_sensor_accelerometer">加速度</string>
+    <string name="settings_device_screen_sensor_accelerometer_note">读取一次三轴加速度合矢量（m/s²）</string>
+    <string name="settings_device_screen_sensor_gyroscope">陀螺仪</string>
+    <string name="settings_device_screen_sensor_gyroscope_note">读取一次三轴角速度合矢量（rad/s）</string>
+    <string name="settings_device_screen_sensor_magnetometer">磁力计</string>
+    <string name="settings_device_screen_sensor_magnetometer_note">读取一次三轴磁场合矢量（µT）</string>
+    <string name="settings_device_screen_sensor_barometer">气压</string>
+    <string name="settings_device_screen_sensor_barometer_note">读取一次大气压（hPa）</string>
+    <string name="settings_device_screen_sensor_step_counter">步数</string>
+    <string name="settings_device_screen_sensor_step_counter_note">读取今日累计步数；需要「身体活动」权限</string>
+    <string name="settings_device_screen_sensor_location">定位</string>
+    <string name="settings_device_screen_sensor_location_note">只取最近已知位置，不主动发起新定位；需要「位置」权限</string>
+    <string name="settings_device_screen_sensor_torch">手电筒</string>
+    <string name="settings_device_screen_sensor_torch_note">允许 DSH 开关后置闪光灯（不读取内容）</string>
+
+    <!-- Permission labels quoted inside the missing-permission error line. -->
+    <string name="settings_device_screen_permission_activity_recognition">身体活动</string>
+    <string name="settings_device_screen_permission_fine_location">精确位置</string>
+
+    <!-- Sensor card header and body. -->
+    <string name="settings_device_screen_sensors_title">设备传感器与位置（DSH 能力）</string>
+    <string name="settings_device_screen_sensors_description">默认全部关闭，由你逐项打开。每次请求只读取一次数据，不会持续采集；定位只取最近已知位置，不主动发起新定位以免耗电。</string>
+    <string name="settings_device_screen_missing_permission">缺少「%1$s」权限，DSH 读取时会返回未授权。</string>
+    <string name="settings_device_screen_grant_permission">授予权限</string>
+    <string name="settings_device_screen_open_system_settings">去系统设置</string>
+
+    <!-- Read-only SMS card. -->
+    <string name="settings_device_screen_sms_title">短信只读查询（DSH 能力）</string>
+    <string name="settings_device_screen_sms_description">只读查询最近短信（最多 20 条），返回号码后 4 位、接收时间和 120 字预览；不发送、不修改、不写日志、不进备份。需要系统「短信」权限，且每次查询仍需确认。</string>
+    <string name="settings_device_screen_sms_allow">允许 DSH 读取短信</string>
+    <string name="settings_device_screen_sms_granted">系统权限已授予</string>
+    <string name="settings_device_screen_sms_not_granted">尚未授予系统「短信」权限</string>
+    <string name="settings_device_screen_sms_denied">短信权限被拒绝或系统未授予：DSH 查询会返回未授权。可重新授权，或到系统设置中打开。</string>
+    <string name="settings_device_screen_sms_regrant">重新授权</string>
+    <string name="settings_device_screen_sms_skip_title">本次运行内不再询问短信确认</string>
+    <string name="settings_device_screen_sms_skip_description">关闭时每次查询都会弹一次确认；重启应用后恢复询问。</string>
+    <string name="settings_device_screen_footnote">以上能力只服务于 DSH 官方的设备与短信工具；MCA 自身不会在后台读取它们，也不会上传到任何服务器。</string>
+
+</resources>

@@ -1,4 +1,4 @@
-package com.muyuchat.mca
+﻿package com.muyuchat.mca
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -120,7 +120,7 @@ import com.muyuchat.mca.video.data.VideoWorkflowRevisionEntity
         VideoRunEventEntity::class,
         VideoMediaAssetEntity::class
     ],
-    version = 35,
+    version = 36,
     // Exported so the migration chain can be checked against the exact structure Room
     // validates at runtime; see the room.schemaLocation argument in app/build.gradle.kts.
     exportSchema = true
@@ -205,7 +205,10 @@ abstract class McaRoomDatabase : RoomDatabase() {
                         // 33 -> 34 adds the durable approved-dispatch outbox row. Additive only.
                         AgentDispatchOutboxSchema.MIGRATION_33_34,
                         // 34 -> 35 moves workflow frames from the file CAS store into Room.
-                        AgentWorkflowCheckpointSchema.MIGRATION_34_35
+                        AgentWorkflowCheckpointSchema.MIGRATION_34_35,
+                        // 35 -> 36 adds the agent turn trace column. Additive only: without it a
+                        // persisted agent turn has no trace, so the chat never offers "查看轨迹".
+                        MIGRATION_35_36
                     )
                     .build()
                     .also { instance = it }
@@ -397,6 +400,18 @@ abstract class McaRoomDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 35 -> 36：给 `chat_messages` 增加 `agentTraceJson`。
+         *
+         * 直接 `ALTER TABLE` 而不检查列是否存在：这个版本号是全新的，35 版库里必然没有该列。
+         * 用 `takeIf` 而不是 `runCatching` —— 迁移失败必须让打开数据库失败，而不是静默跳过，
+         * 否则用户会得到一张永远没有轨迹的聊天，而且没有任何线索。
+         */
+        private val MIGRATION_35_36 = object : Migration(35, 36) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addMessageAgentTraceColumnIfMissing(db)
+            }
+        }
         private val MIGRATION_22_23 = object : Migration(22, 23) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val exists = db.query("PRAGMA table_info(`chat_messages`)").use { cursor ->

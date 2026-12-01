@@ -3,6 +3,7 @@ package com.muyuchat.mca
 import android.app.Application
 import android.util.Log
 import com.muyuchat.core.engine.EngineLifecycleLease
+import com.muyuchat.feature.chat.ImageAdapterNoticeKind
 import com.muyuchat.mca.presentation.LocalApiImageOperationBinding
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -308,7 +309,10 @@ internal class ImageGenerationOwner(private val host: ImageGenerationHost) {
             )
             if (missingInputs.isNotEmpty()) {
                 Log.i(IMAGE_COMMIT_LOG_TAG, "image_admit_reject code=missing_input jobId=$jobId")
-                host.showStatus(generationImageInputMissingMessage(missingInputs).orEmpty())
+                host.showStatus(
+                    generationImageInputMissingMessage(missingInputs)
+                        ?.localizedText(host.application)
+                )
                 return false
             }
         }
@@ -403,6 +407,7 @@ internal class ImageGenerationOwner(private val host: ImageGenerationHost) {
                 it.copy(
                     activeLocalImageTextualInversionIds = emptySet(),
                     localImageTextualInversionMessage = textualInversionReservationError,
+                    localImageTextualInversionMessageKind = ImageAdapterNoticeKind.ERROR,
                     statusMessage = textualInversionReservationError
                 )
             }

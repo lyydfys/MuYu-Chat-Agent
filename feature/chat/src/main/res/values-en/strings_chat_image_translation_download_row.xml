@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt translation download row (values-en).
+  Covers the row title, the installed badge, and the two mutually exclusive
+  download / cancel labels of the same button. Names and count match
+  values/strings_chat_image_translation_download_row.xml one to one, and no
+  entry here is a verbatim copy of its Chinese default.
+
+  This group has no variable sentences, so no positional placeholders appear.
+  The status line text is supplied by the caller and is not localised here.
+  "Hy-MT2" is a model name and reads the same in both languages.
+-->
+<resources>
+
+    <!-- Row title -->
+    <string name="image_translation_download_row_title">Image prompt translation · Hy-MT2</string>
+
+    <!-- Installed badge -->
+    <string name="image_translation_download_row_installed">Installed</string>
+
+    <!-- Download and cancel labels of the same button -->
+    <string name="image_translation_download_row_download">Download</string>
+    <string name="image_translation_download_row_cancel">Cancel</string>
+
+</resources>

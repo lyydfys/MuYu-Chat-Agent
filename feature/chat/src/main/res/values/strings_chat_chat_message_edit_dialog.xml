@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatMessageEditDialog.kt 的界面文案（简体中文，默认资源集）。
+
+  该文件只有一个 @Composable 弹窗 ChatMessageEditDialog：标题、作废说明、输入框标签、
+  字数计数（含超限变体）与底部两个动作。
+
+  英文集在 values-en/strings_chat_chat_message_edit_dialog.xml，名字与条数一一对应，
+  两边必须同时增删。
+
+  带变量的两条是字数计数，由文件内 composable 顶层按位置占位符填充：%1$d 是当前字数，
+  %2$d 是 CHAT_MESSAGE_EDIT_MAX_CHARS 上限。上限做成占位符而不是写死的数字，是因为它来自
+  ChatMessageEditLimits.kt 的常量，常量变化后显示值必须跟着变。翻译时保持占位符编号与顺序
+  不变。
+
+  未抽取的文案：无。本文件没有用中文做分支判据的代码，因此没有 i18n-exempt 标记。
+-->
+<resources>
+
+    <!-- ChatMessageEditDialog -->
+    <string name="chat_message_edit_dialog_title">编辑并重发</string>
+    <string name="chat_message_edit_dialog_description">保存后会作废这条消息及之后的所有内容，并用编辑后的文本重新生成。助手回复不会被单独修改。</string>
+    <string name="chat_message_edit_dialog_message_label">消息内容</string>
+    <string name="chat_message_edit_dialog_confirm">保存并重发</string>
+    <string name="chat_message_edit_dialog_cancel">取消</string>
+
+    <!-- 字数计数；%1$d 是当前字数，%2$d 是上限。 -->
+    <string name="chat_message_edit_dialog_counter">%1$d / %2$d</string>
+    <string name="chat_message_edit_dialog_counter_over_limit">超出上限：%1$d / %2$d</string>
+
+</resources>

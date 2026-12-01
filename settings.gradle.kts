@@ -52,6 +52,9 @@ include(":core:inference-contract")
 include(":core:mediatek-native")
 include(":core:agent-contract")
 include(":core:agent-runtime")
+// 中立面：聊天侧的 Agent 展示投影与加载端口。chat 与 app 都只依赖它，
+// 于是 app 的数据层不必 import feature:chat，chat 也不必读 agent 域契约（Rule 12）。
+include(":core:chat-agent-surface")
 include(":core:dsh-contract")
 include(":core:dsh-runtime")
 // DSH V2 (proposal agent-dsh-embedded-v1/completion-v2): the Android capability bridge and its

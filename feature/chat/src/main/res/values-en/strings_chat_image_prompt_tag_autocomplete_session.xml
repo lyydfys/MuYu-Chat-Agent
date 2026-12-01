@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt tag autocomplete session (values-en).
+
+  Covers the asynchronous status notices produced by
+  ImagePromptTagAutocompleteUiSession (settings restored, read failure, enabled
+  and disabled results, import and clear results) and the clear confirmation
+  dialog opened from dictionary management (title, both bodies, confirm and
+  cancel). Names and count match
+  values/strings_chat_image_prompt_tag_autocomplete_session.xml one to one, and
+  no entry here is a verbatim copy of its Chinese default.
+
+  This group has no variable sentences, so no positional placeholders appear.
+  The session class is not a composable scope, so it cannot call
+  stringResource; the Provider resolves strings through the application
+  context, and this file stays the single source of copy.
+-->
+<resources>
+
+    <!-- Session status notices -->
+    <string name="image_prompt_tag_autocomplete_session_settings_restored">Tag suggestions were reset to on. Choose again in dictionary management.</string>
+    <string name="image_prompt_tag_autocomplete_session_dictionary_read_failed">Could not read the tag dictionary. Try again.</string>
+    <string name="image_prompt_tag_autocomplete_session_enabled_success">Tag suggestions turned on.</string>
+    <string name="image_prompt_tag_autocomplete_session_disabled_success">Tag suggestions turned off.</string>
+    <string name="image_prompt_tag_autocomplete_session_enable_save_failed">Could not save the tag suggestion setting. Try again.</string>
+    <string name="image_prompt_tag_autocomplete_session_tags_imported">Main tag dictionary imported.</string>
+    <string name="image_prompt_tag_autocomplete_session_translations_imported">Translation dictionary imported.</string>
+    <string name="image_prompt_tag_autocomplete_session_import_failed">Could not import the dictionary. Try again.</string>
+    <string name="image_prompt_tag_autocomplete_session_tags_cleared">Main tag dictionary cleared.</string>
+    <string name="image_prompt_tag_autocomplete_session_translations_cleared">Translation dictionary cleared.</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_failed">Could not clear the dictionary. Try again.</string>
+
+    <!-- Clear dictionary confirmation dialog -->
+    <string name="image_prompt_tag_autocomplete_session_clear_dialog_title">Clear the tag dictionary?</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_tags_body">Clearing the main dictionary stops tag suggestions for both positive and negative prompts.</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_translations_body">Only the translation dictionary is cleared, so English tag suggestions keep working.</string>
+    <string name="image_prompt_tag_autocomplete_session_clear_confirm">Clear</string>
+    <string name="image_prompt_tag_autocomplete_session_cancel">Cancel</string>
+
+</resources>

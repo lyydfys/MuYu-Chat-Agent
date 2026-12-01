@@ -215,6 +215,8 @@ fun AgentWorkspaceRoute(
             onWorkflowScheduleTimeChange = viewModel.settingsBinding::updateWorkflowScheduleTime,
             onWorkflowScheduleWeekdayToggle = viewModel.settingsBinding::toggleWorkflowScheduleWeekday,
             onWorkflowScheduleEnabledChange = viewModel.settingsBinding::updateWorkflowScheduleEnabled,
+            onWorkflowScheduleThresholdChange = viewModel.settingsBinding::updateWorkflowScheduleThreshold,
+            onWorkflowScheduleOncePerDayChange = viewModel.settingsBinding::updateWorkflowScheduleOncePerDay,
             onSubmitWorkflowSchedule = viewModel.settingsBinding::submitWorkflowSchedule,
             onDeleteWorkflowSchedule = viewModel.settingsBinding::deleteWorkflowSchedule
         )

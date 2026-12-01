@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> shared components (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_aw_agent_workspace_components.xml, one entry for one entry. Translation notes:
+
+  - "Dismiss message" is the accessibility description of the banner's close icon button, so it
+    names the action and its object instead of repeating the visible glyph.
+  - The retryable entry keeps the failure message as its single positional placeholder and only
+    wraps it in a parenthetical hint, so one entry serves every error text. "Handling" is the
+    work the user does on the failure before trying again, not a retry that is already scheduled.
+  - "Working…" is the in-flight label of the primary button; it replaces the button text only
+    while the action runs, which is why it is a verb form and not a noun.
+  - "MCA brand mark" is the accessibility description of the shared logo image; the product word
+    is a fixed name and stays unchanged.
+-->
+<resources>
+
+    <!-- Inline banner: accessibility description of the dismiss icon button. -->
+    <string name="agent_workspace_components_banner_dismiss">Dismiss message</string>
+
+    <!-- Error banner: the retryable suffix appended to the failure message. -->
+    <string name="agent_workspace_components_error_retryable">%1$s (retry available after handling)</string>
+
+    <!-- Primary button: the label shown while the action is in flight. -->
+    <string name="agent_workspace_components_button_busy">Working…</string>
+
+    <!-- Brand mark: accessibility description of the shared MCA mark. -->
+    <string name="agent_workspace_components_brand_mark_description">MCA brand mark</string>
+
+</resources>

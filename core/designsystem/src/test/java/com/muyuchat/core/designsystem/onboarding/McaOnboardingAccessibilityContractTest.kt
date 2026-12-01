@@ -27,10 +27,14 @@ class McaOnboardingAccessibilityContractTest {
         // 屏幕上每个页面只有「标题 + 副标题」这两句解释；进度行还会把标题再播报一次。
         // 任意一处变空，用户就被要求做一个没有上下文的决定。
         McaOnboardingStep.entries.forEach { step ->
-            assertTrue("$step 缺少标题，页面顶部会是一块空白", step.title.isNotBlank())
-            assertTrue("$step 缺少副标题，用户看不到这一步要他做什么", step.subtitle.isNotBlank())
-            assertEquals("$step 的标题带首尾空白，会渲染成错位的文字", step.title, step.title.trim())
-            assertEquals("$step 的副标题带首尾空白，会渲染成错位的文字", step.subtitle, step.subtitle.trim())
+            // Copy now comes from resources; assert on the text the user actually receives, so a
+            // blank XML entry fails here instead of shipping an empty heading.
+            val title = McaOnboardingStrings.text(step.title)
+            val subtitle = McaOnboardingStrings.text(step.subtitle)
+            assertTrue("$step 缺少标题，页面顶部会是一块空白", title.isNotBlank())
+            assertTrue("$step 缺少副标题，用户看不到这一步要他做什么", subtitle.isNotBlank())
+            assertEquals("$step 的标题带首尾空白，会渲染成错位的文字", title, title.trim())
+            assertEquals("$step 的副标题带首尾空白，会渲染成错位的文字", subtitle, subtitle.trim())
         }
     }
 
@@ -69,9 +73,15 @@ class McaOnboardingAccessibilityContractTest {
     @Test
     fun `路径选项都有非空标签与说明`() {
         McaOnboardingPathChoice.entries.forEach { choice ->
-            assertTrue("路径 ${choice.wireName} 没有标签，选项行只剩说明文字", choice.label.isNotBlank())
+            assertTrue(
+                "路径 ${choice.wireName} 没有标签，选项行只剩说明文字",
+                McaOnboardingStrings.text(choice.label).isNotBlank()
+            )
             // 说明文字是这一页唯一解释「装不装运行环境」的地方：删掉它用户只能靠猜。
-            assertTrue("路径 ${choice.wireName} 没有说明，用户无法判断要不要装运行环境", choice.summary.isNotBlank())
+            assertTrue(
+                "路径 ${choice.wireName} 没有说明，用户无法判断要不要装运行环境",
+                McaOnboardingStrings.text(choice.summary).isNotBlank()
+            )
         }
     }
 
@@ -117,8 +127,14 @@ class McaOnboardingAccessibilityContractTest {
         val scrollStart = scaffold.indexOf("weight(1f)")
         assertTrue("找不到承载滚动正文的 weight(1f) 容器，正文与底栏的分离结构已被改动", scrollStart >= 0)
         val scrollingBody = blockAfter(scaffold, scrollStart)
-        assertTrue("滚动正文里必须仍然包含步骤标题", scrollingBody.contains("text = step.title,"))
-        assertTrue("滚动正文里必须仍然包含步骤副标题", scrollingBody.contains("text = step.subtitle,"))
+        assertTrue(
+            "滚动正文里必须仍然包含步骤标题",
+            scrollingBody.contains("text = stringResource(step.title),")
+        )
+        assertTrue(
+            "滚动正文里必须仍然包含步骤副标题",
+            scrollingBody.contains("text = stringResource(step.subtitle),")
+        )
         assertFalse(
             "主操作/次操作按钮不能放进滚动正文，否则大字号下会被滚出屏幕",
             scrollingBody.contains("McaButton(")
@@ -155,9 +171,18 @@ class McaOnboardingAccessibilityContractTest {
             "对勾必须是装饰性的（contentDescription = null）：选中状态已由 selectable 播报，重复描述会让 TalkBack 念两遍",
             selectedBranch.contains("contentDescription = null")
         )
-        assertTrue("推荐项必须有可见文字标注，而不是只在色板上与另一项区分", source.contains("text = \"推荐\","))
-        assertTrue("选项行必须始终渲染文字标签，不能只画图标", source.contains("text = choice.label,"))
-        assertTrue("选项行必须始终渲染说明文字，图标不能替代解释", source.contains("text = choice.summary,"))
+        assertTrue(
+            "推荐项必须有可见文字标注，而不是只在色板上与另一项区分",
+            source.contains("text = stringResource(R.string.onboarding_path_recommended),")
+        )
+        assertTrue(
+            "选项行必须始终渲染文字标签，不能只画图标",
+            source.contains("text = stringResource(choice.label),")
+        )
+        assertTrue(
+            "选项行必须始终渲染说明文字，图标不能替代解释",
+            source.contains("text = stringResource(choice.summary),")
+        )
         assertFalse(
             "路径行不能改用 clickable 冒充选择，否则丢失选中语义",
             row.contains(".clickable(")
@@ -182,10 +207,16 @@ class McaOnboardingAccessibilityContractTest {
         val source = designSystemSource(PAGES)
 
         assertTrue("进度行必须挂上步进语义修饰符", source.contains("semanticsStepProgress(step, index, total)"))
-        assertTrue("进度行必须提供 contentDescription，否则整行对 TalkBack 是空的", source.contains("contentDescription = \"第 "))
+        assertTrue(
+            "进度行必须提供 contentDescription，否则整行对 TalkBack 是空的",
+            source.contains("contentDescription = description")
+        )
         assertTrue(
             "播报文本必须同时给出当前步、总步数与步骤标题，只念数字等于没说",
-            source.contains("步，共 \$total 步：\${step.title}\"")
+            source.contains("R.string.onboarding_step_progress,") &&
+                source.contains("index + 1,") &&
+                source.contains("total,") &&
+                source.contains("context.getString(step.title)")
         )
     }
 

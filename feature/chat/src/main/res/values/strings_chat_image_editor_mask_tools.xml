@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片编辑器「绘制蒙版」工具的文案（简体中文，默认资源集）。
+
+  覆盖顶栏标题、副标题、确认按钮，交互模式与笔刷切换、画布缩放、撤销/重做/清空，
+  笔刷大小，以及画布的无障碍语义描述和绘制失败提示。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符，英文语序可能不同：
+  「白色重绘，黑色保留 · %1$s」里的 %1$s 是尺寸与安全缩放说明；
+  状态描述用 %1$d%% 表示缩放百分比、%2$d 表示已绘制笔画数，百分号要写成两个才能输出字面量。
+
+  不属于文案、未抽取：
+  画布右上角的「<百分比>%」缩放读数只由动态值组成，没有需要翻译的字面文本。
+-->
+<resources>
+
+    <!-- 顶栏 -->
+    <string name="image_editor_mask_tools_title">绘制蒙版</string>
+    <string name="image_editor_mask_tools_subtitle">白色重绘，黑色保留 · %1$s</string>
+    <string name="image_editor_mask_tools_confirm_use_mask">使用蒙版</string>
+
+    <!-- 交互模式 -->
+    <string name="image_editor_mask_tools_mode_draw">绘制</string>
+    <string name="image_editor_mask_tools_mode_pan">移动画布</string>
+
+    <!-- 画布缩放 -->
+    <string name="image_editor_mask_tools_canvas_zoom">画布缩放</string>
+    <string name="image_editor_mask_tools_zoom_out">缩小画布</string>
+    <string name="image_editor_mask_tools_zoom_in">放大画布</string>
+    <string name="image_editor_mask_tools_reset_viewport">重置</string>
+
+    <!-- 笔刷类型、定位绘制与整图操作 -->
+    <string name="image_editor_mask_tools_stroke_brush">画笔</string>
+    <string name="image_editor_mask_tools_stroke_eraser">橡皮</string>
+    <string name="image_editor_mask_tools_positioned_drawing">定位绘制</string>
+    <string name="image_editor_mask_tools_full_repaint">全图重绘</string>
+    <string name="image_editor_mask_tools_undo">撤销上一笔</string>
+    <string name="image_editor_mask_tools_redo">重做下一笔</string>
+    <string name="image_editor_mask_tools_clear_mask">清空蒙版</string>
+    <string name="image_editor_mask_tools_brush_size_label">笔刷</string>
+    <string name="image_editor_mask_tools_brush_size_description">蒙版笔刷大小</string>
+
+    <!-- 画布语义描述。两种模式二选一，由 interactionMode 决定。 -->
+    <string name="image_editor_mask_tools_canvas_pan_mode_description">蒙版画布，移动画布模式。使用双指缩放和平移，或使用下方缩放按钮。</string>
+    <string name="image_editor_mask_tools_canvas_draw_mode_description">蒙版画布，绘制模式。自由手绘需要触摸坐标；读屏或键盘可使用下方定位绘制。</string>
+
+    <!-- 画布状态描述。%1$d 是缩放百分比，%2$d 是已绘制笔画数。 -->
+    <string name="image_editor_mask_tools_canvas_state_full_repaint">%1$d%% 缩放，全图重绘基底，已绘制 %2$d 笔</string>
+    <string name="image_editor_mask_tools_canvas_state_preserve_base">%1$d%% 缩放，黑色保留基底，已绘制 %2$d 笔</string>
+
+    <!-- 保存与绘制失败提示 -->
+    <string name="image_editor_mask_tools_save_failed">无法保存原图和蒙版。</string>
+    <string name="image_editor_mask_tools_too_many_strokes">蒙版笔画过多，请撤销或清空后重试。</string>
+    <string name="image_editor_mask_tools_stroke_too_long">单笔过长，请抬手后继续绘制。</string>
+    <string name="image_editor_mask_tools_too_many_strokes_positioned">蒙版笔画过多，请关闭后撤销或清空。</string>
+
+</resources>

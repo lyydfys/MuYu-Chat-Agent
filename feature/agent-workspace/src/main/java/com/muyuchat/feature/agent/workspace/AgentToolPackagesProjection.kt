@@ -44,6 +44,8 @@ data class AgentToolPackagePreviewUi(
     val sideEffectLabel: String,
     val sourceLabel: String,
     val resourceLabel: String,
+    /** 资源数量原值，供渲染层拼装（`resourceLabel` 是中文兜底）。 */
+    val resourceCount: Int,
     val sizeLabel: String,
     val tools: List<AgentToolPackagePreviewToolUi>
 ) {
@@ -138,6 +140,7 @@ internal fun projectToolPackagePreview(
     sideEffectLabel = item.sideEffectSummary.take(AgentToolPackageLimits.MAX_SIDE_EFFECT_CHARS),
     sourceLabel = item.sourceLabel.take(AgentToolPackageLimits.MAX_SOURCE_LABEL_CHARS),
     resourceLabel = "${item.resourceCount} 个资源",
+    resourceCount = item.resourceCount,
     sizeLabel = formatBytes(item.totalExpandedBytes),
     tools = item.tools.map { tool ->
         AgentToolPackagePreviewToolUi(

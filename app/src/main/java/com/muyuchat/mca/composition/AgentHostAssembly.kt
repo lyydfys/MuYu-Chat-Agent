@@ -1,4 +1,4 @@
-package com.muyuchat.mca.composition
+﻿package com.muyuchat.mca.composition
 
 import android.app.Application
 import android.util.Log
@@ -16,6 +16,7 @@ import com.muyuchat.mca.agent.composition.AgentMemoryToolCatalogProvider
 import com.muyuchat.mca.agent.composition.AgentRuntimeAssembly
 import com.muyuchat.mca.agent.composition.AgentToolPermissionHook
 import com.muyuchat.mca.agent.composition.RunScopedAgentToolCatalogProvider
+import com.muyuchat.mca.agent.composition.AgentSkillDistillOutcome
 import com.muyuchat.mca.agent.composition.RunScopedSkillCatalogProvider
 import com.muyuchat.mca.agent.extensions.mcp.AgentMcpRunGrantBinder
 import com.muyuchat.mca.agent.extensions.mcp.AgentMcpServerStore
@@ -85,6 +86,7 @@ import com.muyuchat.mca.presentation.AgentWorkflowScheduleService
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,6 +94,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 private const val STARTUP_TAG = "AgentStartup"
 
@@ -133,6 +138,70 @@ internal class AgentHostAssembly(
     private val agentOwnerScope: CoroutineScope by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         CoroutineScope(parentScope.coroutineContext + agentOwnerJob)
     }
+
+    /**
+     * 当前正在看的会话 id，用于抑制"你正看着它"的通知。
+     *
+     * ## 为什么是可变绑定而不是构造参数
+     *
+     * 这份状态的唯一来源是 `UiStateStore`，而它属于 `MainRuntimeAssembly.createPorts(...)` 的
+     * 作用域 —— `agentHost` 是更早构造的属性，构造时拿不到它。与其为了一个抑制判断去
+     * 造第二份全局会话变量（`AgentAttentionNotifier` 的注释明确警告过这件事），
+     * 不如让持有方在拿到 store 后绑定一次。默认 null 表示"未知"，**未知一律不抑制**，
+     * 宁可多弹一次也不漏弹。
+     */
+    @Volatile
+    private var activeChatSessionIdProvider: () -> String? = { null }
+
+    internal fun bindActiveChatSession(provider: () -> String?) {
+        activeChatSessionIdProvider = provider
+    }
+
+    /**
+     * "这个会话多了一条 Agent 消息"的通知通道。
+     *
+     * ## 解决什么
+     *
+     * run 结束时 `RoomAgentTurnSummarySink` 把交接/总结消息写进 `chat_messages`，但**写库不会
+     * 让聊天页重新读**。2026-11-13 真机：运行卡正确消失，交接消息却要重进会话或重启才出现
+     * （`DELIVERY_AGENT_IN_CHAT_2026-11-13.md` §7.14）。
+     *
+     * ## 为什么是一条独立通道而不是"改刷新触发"
+     *
+     * 这条通道只广播**事实**（哪个会话新增了消息），谁来重读由订阅方决定。这样它可以独立
+     * 测试，也不与 `ChatMessageListSection` 的 `LaunchedEffect` 取消语义纠缠。
+     *
+     * 用 `extraBufferCapacity = 1` + `DROP_OLDEST`：一次 run 只关心"有新消息"这件事，
+     * 连续两次通知合并成一次重读是正确行为，阻塞写入方则是错误行为。
+     */
+    private val agentMessageInserted = MutableSharedFlow<String>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST
+    )
+
+    /**
+     * 订阅"某个会话多了 Agent 消息"。订阅方负责把 `sessionId` 与当前会话比对后重读。
+     *
+     * ## 状态：**暂无订阅方**（2026-11-13）
+     *
+     * 广播端已经接好（`RoomAgentTurnSummarySink.onMessageInserted` → `tryEmit`），
+     * 读取端也已经备好（`ChatSessionStore.messagesOf(sessionId)`，按会话 `suspend` 读、
+     * 失败返回 `null` 而非空列表）。**缺的是 `MainViewModel` 里的消费与写回**。
+     *
+     * 没有在本轮接上的理由：
+     *
+     * 1. 写回需要一个新的状态域（`UiStateStore` 的 `project`/`merge` 是**域限定**的，
+     *    现有 12 个 writer 里没有 messages 域），新增一个域类型属于数据结构扩张；
+     * 2. `MainViewModel.kt` 已 999 行，贴着 1000 行硬上限（同文件内其他协作者也在改它）；
+     * 3. `messages` 的合并必须与 `isGenerating` 一致地更新，否则会打断流式输出——
+     *    这需要先确认写回时序，不能顺手塞进去。
+     *
+     * 与之同类的既有实例：`AgentRunNotificationController` 也是"写了没接"
+     * （ADR 0002 §7.6 自认）。**保留并标注，而不是删掉**，因为广播端与读取端都是
+     * 独立可测的正确设计，缺的只是最后一跳。
+     */
+    internal val agentMessagesInserted: SharedFlow<String> = agentMessageInserted.asSharedFlow()
 
     private val agentDataAssembly: AgentDataAssembly by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AgentDataAssembly(
@@ -366,9 +435,19 @@ internal class AgentHostAssembly(
         )
         // One model port for the runtime: the route is decided from the frozen binding only, and
         // exact stops are routed back to the adapter that owns the attempt.
-        val modelPort = AgentRoutingModelPort(
+        val routedModelPort = AgentRoutingModelPort(
             local = localModelPort,
             cloud = cloudModelPort
+        )
+        // debug + `files/scripted-model` 时换成脚本化端口：没有真实模型也能在真机跑完整轮 run。
+        // 不启用时原样返回 `routedModelPort`，装配处照旧只传同一个 `modelPort`。
+        com.muyuchat.mca.agent.testing.RawModelLogDecorator.rememberFilesDir(application.filesDir)
+        val modelPort = com.muyuchat.mca.agent.testing.RawModelLogDecorator.decorate(
+            application,
+            com.muyuchat.mca.agent.testing.ScriptedAgentModel.decorate(
+            application,
+            routedModelPort
+        )
         )
         val broker = AgentPermissionBroker(data.approvalStore)
         // One persisted document: global ALLOW/ASK/FORBID default + per-tool exceptions. Absent or
@@ -456,8 +535,34 @@ internal class AgentHostAssembly(
                 )
             ),
             deviceScreenPort = com.muyuchat.mca.agent.tools.AndroidAgentScreenPort(
+                // OCR 兜底：无障碍树读不到文字时，对截图跑一次**离线**中文文本识别。
+                // 触发策略是严格的（`AgentOcrFallbackPolicy`），所以常态读屏不会多付一次推理。
+                ocrEngine = com.muyuchat.mca.agent.screen.MlKitAgentOcrEngine(),
                 launchApp = { target ->
                     com.muyuchat.mca.agent.tools.launchAppOnDevice(application, target)
+                },
+                // 只有云端视觉模型能消费截图。本地模型收的是纯文本 `AgentModelRequest`，
+                // 给它一段 8000 字符的 base64 只会白占一半工具结果预算（16 KiB）而不提供任何信息。
+                // 在**调用时**读取配置：用户可以在会话中途切换模型。
+                modelAcceptsImages = {
+                    // 只有云端视觉模型能消费截图。
+                    //
+                    // **本地多模态模型不能**——不是因为模型没有视觉能力，而是因为
+                    // `AgentModelRequest` / `AgentModelMessage` **没有任何图片通道**
+                    // （`content` 是纯 `String`，没有图片字段）。所以即使本地包下载了 `visual.mnn`，
+                    // 截图也只会变成 8000 字符 base64 塞进文本，对模型是纯损耗。
+                    //
+                    // 2026-11-13 曾一度把本地视觉判定接到这里（`isLocalVisionRunnerAvailable`），
+                    // 但那是**只打开开关而没有管道**：反而会让本地模型收到一大段垃圾 base64。
+                    // 已回退。要让本地视觉真正可用，需要先给 Agent 模型契约加图片通道。
+                    runCatching { cloudApiStore.load().supportsVision }.getOrDefault(false)
+                },
+                // 用户正在自己操作屏幕时，拒绝改屏动作（不暂停 run）。
+                // 判据在无障碍控制器里采集：内容变化 + 不在我们自己的冷却期内 + 连续多次。
+                // 未附加服务或从未判定过时该属性为 false，因此不会误拦。
+                userTakeoverActive = {
+                    com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
+                        .userTakeoverActive
                 }
             ),
             // `terminal.exec` rides the app-private workspace as its cwd. The sandbox reports
@@ -525,6 +630,45 @@ internal class AgentHostAssembly(
             java.io.File(application.filesDir, "agent/chat-bindings")
         )
         val agentRunStatusNotifier = com.muyuchat.mca.agent.platform.AgentRunStatusNotifier(application)
+        // 「任务需要你」通知：与前台运行状态卡分离（状态卡随前台服务释放而消失，等待事件必须留存），
+        // 点按只负责把人送回会话，见 AgentAttentionTapRouter 的陈旧防护。
+        val agentAttentionNotifier = com.muyuchat.mca.agent.notify.AgentAttentionNotifier(
+            context = application,
+            isAppForeground = {
+                com.muyuchat.mca.ProcessUiLifecycleEvents.current() ==
+                    com.muyuchat.mca.ProcessUiLifecycleEvent.FOREGROUNDED
+            },
+            // 用户正看着这个会话时不再弹一条通知：他当场就能看到审批卡。
+            currentSessionId = { activeChatSessionIdProvider() }
+        )
+        // run 停在前台期间时，planner 正确地"不打扰"；用户随后切到后台，
+        // 不会再有新的 run 状态变化，这条"需要你"通知就永远发不出来。
+        // 所以在进程退到后台的那一刻补一次重算。
+        agentOwnerScope.launch {
+            com.muyuchat.mca.ProcessUiLifecycleEvents.events.collect { event ->
+                if (event != com.muyuchat.mca.ProcessUiLifecycleEvent.BACKGROUNDED) return@collect
+                // 先按**持久化状态**找一条在等人的 run：重启后本进程可能一条 run 都没评估过，
+                // 此时只靠内存里的 lastRun 会什么都发不出来 —— 而库里明明还排着任务。
+                val fromJournal = runCatching {
+                    data.journal.listNonTerminalRuns(20)
+                        .firstOrNull { snapshot ->
+                            snapshot.run.state ==
+                                com.muyuchat.core.agent.contract.AgentRunState.WAITING_APPROVAL ||
+                                snapshot.run.state ==
+                                com.muyuchat.core.agent.contract.AgentRunState.WAITING_USER
+                        }
+                }.getOrNull()
+                if (fromJournal != null) {
+                    agentAttentionNotifier.update(
+                        fromJournal.run,
+                        chatBindingStore.chatFor(fromJournal.run.taskId)
+                    )
+                } else {
+                    // 持久化状态里没有在等人的 run 时才回退到内存里最近评估过的那条。
+                    agentAttentionNotifier.refresh()
+                }
+            }
+        }
         AgentRuntimeAssembly(
             data = data,
             modelPort = modelPort,
@@ -543,6 +687,8 @@ internal class AgentHostAssembly(
                 // releases the foreground service, and that release removes the notification this
                 // writes into. Writing first would be erased on the same state change.
                 agentRunStatusNotifier.update(run)
+                // 「需要你」卡片与状态卡分开维护：状态卡描述"在跑什么"，本卡片只在等人时存在。
+                agentAttentionNotifier.update(run, chatBindingStore.chatFor(run.taskId))
                 updateAgentOverlay(run)
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can
@@ -570,7 +716,10 @@ internal class AgentHostAssembly(
                 dao = chatSessionDao,
                 lastPositionOf = { sessionId ->
                     chatSessionDao.messages(sessionId).lastOrNull()?.position ?: -1
-                }
+                },
+                // 写库后广播事实；订阅方（聊天页）据此重读当前会话。
+                // `tryEmit` 不挂起：sink 在读事务之后，不能被一次可选的通知拖住。
+                onMessageInserted = { sessionId -> agentMessageInserted.tryEmit(sessionId) }
             )
         ).also { runtime ->
             agentRuntimeRef = runtime
@@ -858,6 +1007,112 @@ internal class AgentHostAssembly(
         AgentSkillAdminService(application, agentSkillManager).also { agentSkillAdminRef = it }
     }
 
+    /**
+     * 从一次**已完成**的运行提炼候选技能并装进技能库。
+     *
+     * 这是把两件本来互不相干的东西接起来：`AgentSkillDistiller`（从工具序列产出合法 SKILL.md）
+     * 与 `AgentSkillManager.installTree`（既有的技能安装通道）。
+     *
+     * ## 为什么放在这里
+     *
+     * 提炼需要**读该 run 的事件**（`agentDataAssembly.journal`），安装需要 **skillManager** ——
+     * 两者都是本类的私有成员。放到别处就得把这两个内部件暴露出去，得不偿失。
+     *
+     * ## 为什么走 installTree 而不是直接写 manifest
+     *
+     * 这样路径安全、包体积上限、节点类型、快照与 revocation 全部沿用既有校验；
+     * 用 [FileSkillTreeDocument] 只是换了个"树从哪来"的来源，不是绕过 importer。
+     *
+     * ## 启用失败不算安装失败
+     *
+     * `setEnabled` 受启用槽位上限（[com.muyuchat.mca.agent.extensions.skills.AgentSkillLimits.MAX_ENABLED_SKILLS]）
+     * 约束。达到上限时技能**已安装但未启用**，如实通过 [AgentSkillDistillOutcome.Installed.enabled] 回报，
+     * 不把"装好了但没开"伪装成失败。
+     */
+    suspend fun distillSkillFromRun(runId: String): AgentSkillDistillOutcome =
+        withContext(Dispatchers.IO) {
+            // 目标取自运行记录里的 AgentTask.goal —— 那才是用户真正要求的事。
+            // 调用方（气泡）手里只有 assistant 的总结正文，用它当目标会写出一份
+            // "技能名 = 一段总结" 的畸形技能（真机已复现）。
+            val goal = runCatching {
+                agentDataAssembly.journal.readRun(runId)?.task?.goal
+            }.getOrNull().orEmpty().trim()
+            if (goal.isEmpty()) {
+                return@withContext AgentSkillDistillOutcome.Failed("找不到这次运行的目标")
+            }
+            // 1) 按 sequence 顺序读出该 run 真正被执行过的工具键。
+            val toolKeys = mutableListOf<String>()
+            var after = 0L
+            var pages = 0
+            while (pages < DISTILL_EVENT_PAGE_LIMIT) {
+                val page = runCatching {
+                    agentDataAssembly.journal.readEvents(runId, after, DISTILL_EVENT_PAGE_SIZE)
+                }.getOrNull() ?: break
+                if (page.events.isEmpty()) break
+                for (event in page.events) {
+                    if (event.type == com.muyuchat.core.agent.contract.AgentEventTypes.TOOL_RESULT) {
+                        val tool = runCatching {
+                            org.json.JSONObject(event.summary.orEmpty()).optString("tool")
+                        }.getOrNull()
+                        if (!tool.isNullOrBlank()) toolKeys += tool
+                    }
+                    after = event.sequence
+                }
+                if (page.nextSequence == null) break
+                pages += 1
+            }
+
+            // 2) 提炼（没有工具调用时返回 null，即"这条运行不足以成为技能"）。
+            val draft = com.muyuchat.mca.agent.extensions.skills.AgentSkillDistiller.distill(
+                com.muyuchat.mca.agent.extensions.skills.AgentSkillTrace(
+                    goal = goal,
+                    toolKeys = toolKeys,
+                    runId = runId
+                )
+            ) ?: return@withContext AgentSkillDistillOutcome.NotApplicable
+
+            // 3) 落成一个最小技能树，4) 走既有安装通道，5) 尽力启用。
+            val dir = File(
+                application.cacheDir,
+                "skill-distill-" + draft.id + "-" + System.currentTimeMillis()
+            )
+            try {
+                if (!dir.mkdirs()) {
+                    return@withContext AgentSkillDistillOutcome.Failed("无法创建临时目录")
+                }
+                File(dir, "SKILL.md").writeText(draft.skillMarkdown, Charsets.UTF_8)
+                val manifest = agentSkillManager.installTree(
+                    sourceUri = "mca-distill://run/" + runId.take(80),
+                    root = com.muyuchat.mca.agent.extensions.skills.FileSkillTreeDocument(dir),
+                    enable = false
+                )
+                // **刻意不自动启用**。
+                //
+                // `AgentToolCatalogAssembler` 会把「所有已启用技能的 allowed-tools」与内置目录
+                // 取**交集**（`available.filter { it.descriptor.toolKey in effective }`）。
+                // 蒸馏出来的技能只声明那一次运行用过的两三个工具，一旦启用，整个 Agent
+                // 的工具目录就会被收窄成那几个 —— 真机实测：启用后目录从 14 个掉到 2 个，
+                // `device.screen`、`workspace.write_text` 全部消失，模型回答"我没有这些工具"。
+                //
+                // 收窄本身是有意的安全语义（用技能把 Agent 限死在某个能力面上），所以不改装配器，
+                // 只改这里：沉淀 = 存进技能库待用，启不启用由用户在技能页决定。
+                AgentSkillDistillOutcome.Installed(
+                    skillId = manifest.id,
+                    name = manifest.name,
+                    enabled = false
+                )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (rejected: Throwable) {
+                // 只回类型与有界消息，不回异常堆栈：这一层不面向开发者。
+                AgentSkillDistillOutcome.Failed(
+                    rejected.javaClass.simpleName + " " + (rejected.message ?: "").take(120)
+                )
+            } finally {
+                runCatching { dir.deleteRecursively() }
+            }
+        }
+
     /** MCP registry management adapter (config only; connections still require run-scoped egress). */
     fun mcpAdminService(): AgentMcpAdminService = synchronized(this) {
         agentMcpAdminRef?.let { return it }
@@ -902,6 +1157,12 @@ internal class AgentHostAssembly(
 
 
     private companion object {
+        /** 提炼时单页读取的事件条数（与 DAO 的有界分页一致）。 */
+        const val DISTILL_EVENT_PAGE_SIZE = 200
+
+        /** 提炼时最多读多少页事件；防止极端长跑拖住一次点击。 */
+        const val DISTILL_EVENT_PAGE_LIMIT = 20
+
         /** Deliberately generic: the capsule floats over other apps and cannot leak the goal. */
         const val AGENT_OVERLAY_HEADLINE = "MCA Agent"
         const val AGENT_OVERLAY_RUNNING = "正在执行"

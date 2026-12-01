@@ -33,6 +33,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.muyuchat.core.designsystem.McaIconSize
+import androidx.compose.ui.res.stringResource
+import com.muyuchat.feature.chat.R
+import androidx.compose.ui.res.pluralStringResource
 
 // P9/S26：从 ImageWorkspaceScreens.kt 等值移出的图库工具栏簇（工具栏 + 日期过滤对话框 + 日期范围格式化）。
 // 原样逐字迁移，未做行为改动；跨区入口按协议提升 internal。
@@ -112,15 +115,57 @@ internal fun ImageLibraryToolbar(
         selectedDevice,
         query.takeIf(String::isNotBlank)
     ).size
+    // i18n: stringResource 只能在 composable 作用域里取。下面这批文案会被 chip 的
+    // @Composable lambda、if 表达式和带参格式化复用，所以在组合顶层解析一次再引用，
+    // 不在 lambda 或非 composable 位置重复取资源。
+    val searchHint = stringResource(R.string.image_library_toolbar_search_hint)
+    val clearSearchLabel = stringResource(R.string.image_library_toolbar_clear_search)
+    val favoritesLabel = stringResource(R.string.image_library_toolbar_favorites)
+    val modelFallbackLabel = stringResource(R.string.image_library_toolbar_model_fallback)
+    val allModelsLabel = stringResource(R.string.image_library_toolbar_all_models)
+    val modeFallbackLabel = stringResource(R.string.image_library_toolbar_mode_fallback)
+    val allModesLabel = stringResource(R.string.image_library_toolbar_all_modes)
+    val operationFallbackLabel =
+        stringResource(R.string.image_library_toolbar_operation_fallback)
+    val allOperationsLabel = stringResource(R.string.image_library_toolbar_all_operations)
+    val dateFallbackLabel = stringResource(R.string.image_library_toolbar_date_fallback)
+    val dimensionsFallbackLabel =
+        stringResource(R.string.image_library_toolbar_dimensions_fallback)
+    val allDimensionsLabel = stringResource(R.string.image_library_toolbar_all_dimensions)
+    val allSchedulersLabel = stringResource(R.string.image_library_toolbar_all_schedulers)
+    val allRuntimesLabel = stringResource(R.string.image_library_toolbar_all_runtimes)
+    val deviceFallbackLabel = stringResource(R.string.image_library_toolbar_device_fallback)
+    val allDevicesLabel = stringResource(R.string.image_library_toolbar_all_devices)
+    val newestFirstLabel = stringResource(R.string.image_library_toolbar_newest_first)
+    val oldestFirstLabel = stringResource(R.string.image_library_toolbar_oldest_first)
+    val clearFiltersLabel =
+        stringResource(R.string.image_library_toolbar_clear_filters, activeFilterCount)
+    val finishSelectionLabel = stringResource(R.string.image_library_toolbar_finish_selection)
+    val enterSelectionLabel = stringResource(R.string.image_library_toolbar_enter_selection)
+    val selectedCountLabel =
+        pluralStringResource(R.plurals.image_library_toolbar_selected_count_p, selectedCount, selectedCount)
+    val deselectAllLabel = stringResource(R.string.image_library_toolbar_deselect_all)
+    val selectAllResultsLabel = stringResource(R.string.image_library_toolbar_select_all_results)
+    val savingLabel = stringResource(R.string.image_library_toolbar_saving)
+    val saveLabel = stringResource(R.string.image_library_toolbar_save)
+    val deleteLabel = stringResource(R.string.image_library_toolbar_delete)
+    val totalImageCountLabel =
+        pluralStringResource(R.plurals.image_library_toolbar_total_image_count_p, totalCount, totalCount)
+    val filteredImageCountLabel = stringResource(
+        R.string.image_library_toolbar_filtered_image_count,
+        resultCount,
+        totalCount
+    )
+    val backupAndRestoreLabel = stringResource(R.string.image_library_toolbar_backup_and_restore)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         McaTextField(
             value = query,
             onValueChange = onQueryChange,
-            label = { Text("搜索图片、提示词或模型") },
+            label = { Text(searchHint) },
             leadingIcon = { Icon(McaIcons.Search, contentDescription = null) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
-                    McaIconButton(contentDescription = "清空搜索", onClick = { onQueryChange("") }, glyphSize = McaIconSize.L) {
+                    McaIconButton(contentDescription = clearSearchLabel, onClick = { onQueryChange("") }, glyphSize = McaIconSize.L) {
                         Icon(McaIcons.Close, contentDescription = null)
                     }
                 }
@@ -139,7 +184,7 @@ internal fun ImageLibraryToolbar(
             McaChip(
                 selected = favoritesOnly,
                 onClick = { onFavoritesOnlyChange(!favoritesOnly) },
-                label = { Text("收藏") },
+                label = { Text(favoritesLabel) },
                 leadingIcon = {
                     Icon(
                         if (favoritesOnly) McaIcons.Favorite else McaIcons.FavoriteBorder,
@@ -153,7 +198,7 @@ internal fun ImageLibraryToolbar(
                     McaChip(
                         selected = selectedModelId != null,
                         onClick = { showModelMenu = true },
-                        label = { Text(selectedModelLabel ?: "模型") },
+                        label = { Text(selectedModelLabel ?: modelFallbackLabel) },
                         leadingIcon = {
                             Icon(McaIcons.FilterList, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                         }
@@ -163,7 +208,7 @@ internal fun ImageLibraryToolbar(
                         onDismissRequest = { showModelMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部模型") },
+                            text = { Text(allModelsLabel) },
                             onClick = {
                                 onModelChange(null)
                                 showModelMenu = false
@@ -186,14 +231,14 @@ internal fun ImageLibraryToolbar(
                     McaChip(
                         selected = selectedTaskMode != null,
                         onClick = { showTaskMenu = true },
-                        label = { Text(selectedTaskLabel ?: "模式") }
+                        label = { Text(selectedTaskLabel ?: modeFallbackLabel) }
                     )
                     DropdownMenu(
                         expanded = showTaskMenu,
                         onDismissRequest = { showTaskMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部模式") },
+                            text = { Text(allModesLabel) },
                             onClick = {
                                 onTaskModeChange(null)
                                 showTaskMenu = false
@@ -223,14 +268,14 @@ internal fun ImageLibraryToolbar(
                     McaChip(
                         selected = selectedOperation != null,
                         onClick = { showOperationMenu = true },
-                        label = { Text(selectedOperationLabel ?: "操作") }
+                        label = { Text(selectedOperationLabel ?: operationFallbackLabel) }
                     )
                     DropdownMenu(
                         expanded = showOperationMenu,
                         onDismissRequest = { showOperationMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部操作") },
+                            text = { Text(allOperationsLabel) },
                             onClick = {
                                 onOperationChange(null)
                                 showOperationMenu = false
@@ -252,7 +297,7 @@ internal fun ImageLibraryToolbar(
                 selected = selectedDateRange != null,
                 onClick = { showDatePicker = true },
                 label = {
-                    Text(selectedDateRange?.let(::formatImageLibraryDateRange) ?: "日期")
+                    Text(selectedDateRange?.let(::formatImageLibraryDateRange) ?: dateFallbackLabel)
                 }
             )
             if (dimensions.isNotEmpty() || selectedDimensionsKey != null) {
@@ -264,7 +309,7 @@ internal fun ImageLibraryToolbar(
                             Text(
                                 dimensions.firstOrNull { it.key == selectedDimensionsKey }?.label
                                     ?: selectedDimensionsKey
-                                    ?: "尺寸"
+                                    ?: dimensionsFallbackLabel
                             )
                         }
                     )
@@ -273,7 +318,7 @@ internal fun ImageLibraryToolbar(
                         onDismissRequest = { showDimensionsMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部尺寸") },
+                            text = { Text(allDimensionsLabel) },
                             onClick = {
                                 onDimensionsChange(null)
                                 showDimensionsMenu = false
@@ -303,7 +348,7 @@ internal fun ImageLibraryToolbar(
                         onDismissRequest = { showSchedulerMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部 Scheduler") },
+                            text = { Text(allSchedulersLabel) },
                             onClick = {
                                 onSchedulerChange(null)
                                 showSchedulerMenu = false
@@ -333,7 +378,7 @@ internal fun ImageLibraryToolbar(
                         onDismissRequest = { showRuntimeMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部 Runtime") },
+                            text = { Text(allRuntimesLabel) },
                             onClick = {
                                 onRuntimeChange(null)
                                 showRuntimeMenu = false
@@ -356,14 +401,14 @@ internal fun ImageLibraryToolbar(
                     McaChip(
                         selected = selectedDevice != null,
                         onClick = { showDeviceMenu = true },
-                        label = { Text(selectedDevice ?: "执行设备") }
+                        label = { Text(selectedDevice ?: deviceFallbackLabel) }
                     )
                     DropdownMenu(
                         expanded = showDeviceMenu,
                         onDismissRequest = { showDeviceMenu = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("全部执行设备") },
+                            text = { Text(allDevicesLabel) },
                             onClick = {
                                 onDeviceChange(null)
                                 showDeviceMenu = false
@@ -384,13 +429,13 @@ internal fun ImageLibraryToolbar(
             McaChip(
                 selected = !newestFirst,
                 onClick = { onNewestFirstChange(!newestFirst) },
-                label = { Text(if (newestFirst) "最新优先" else "最早优先") }
+                label = { Text(if (newestFirst) newestFirstLabel else oldestFirstLabel) }
             )
             if (activeFilterCount > 0) {
                 McaChip(
                     selected = false,
                     onClick = onClearFilters,
-                    label = { Text("清除筛选 ($activeFilterCount)") },
+                    label = { Text(clearFiltersLabel) },
                     leadingIcon = {
                         Icon(McaIcons.Close, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                     }
@@ -399,7 +444,7 @@ internal fun ImageLibraryToolbar(
             McaChip(
                 selected = selectionMode,
                 onClick = { onSelectionModeChange(!selectionMode) },
-                label = { Text(if (selectionMode) "完成选择" else "选择") }
+                label = { Text(if (selectionMode) finishSelectionLabel else enterSelectionLabel) }
             )
         }
         if (selectionMode) {
@@ -409,12 +454,12 @@ internal fun ImageLibraryToolbar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "已选 $selectedCount 张",
+                        selectedCountLabel,
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     McaButton(style = McaButtonStyle.Text,onClick = onSelectAllVisible, enabled = resultCount > 0 && !batchSaving) {
-                        Text(if (allVisibleSelected) "取消全选" else "全选结果")
+                        Text(if (allVisibleSelected) deselectAllLabel else selectAllResultsLabel)
                     }
                 }
                 Row(
@@ -422,7 +467,7 @@ internal fun ImageLibraryToolbar(
                     horizontalArrangement = Arrangement.End
                 ) {
                     McaButton(style = McaButtonStyle.Text,onClick = onBatchSave, enabled = selectedCount > 0 && !batchSaving) {
-                        Text(if (batchSaving) "保存中…" else "保存")
+                        Text(if (batchSaving) savingLabel else saveLabel)
                     }
                     McaButton(
                         style = McaButtonStyle.Text,
@@ -430,7 +475,7 @@ internal fun ImageLibraryToolbar(
                         enabled = selectedCount > 0 && !batchSaving,
                         contentColor = MaterialTheme.colorScheme.error
                     ) {
-                        Text("删除")
+                        Text(deleteLabel)
                     }
                 }
             }
@@ -440,7 +485,7 @@ internal fun ImageLibraryToolbar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (resultCount == totalCount) "$totalCount 张图片" else "$resultCount / $totalCount 张图片",
+                if (resultCount == totalCount) totalImageCountLabel else filteredImageCountLabel,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -448,7 +493,7 @@ internal fun ImageLibraryToolbar(
             McaButton(style = McaButtonStyle.Text,onClick = onOpenBackup) {
                 Icon(McaIcons.Download, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("备份与恢复")
+                Text(backupAndRestoreLabel)
             }
         }
     }

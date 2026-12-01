@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_config_title">Agent settings</string>
+    <string name="agent_config_subtitle">Capabilities, permissions and tools</string>
+    <string name="agent_config_back">Back</string>
+
+    <string name="agent_capability_title">Capabilities &amp; permissions</string>
+    <string name="agent_capability_hint">What the agent needs before it can act on this device</string>
+    <string name="agent_capability_count">%1$d of %2$d ready</string>
+    <string name="agent_capability_ready">Ready</string>
+    <string name="agent_capability_granted">Granted</string>
+    <string name="agent_capability_optional">Optional</string>
+
+    <string name="agent_capability_screen_title">Screen control</string>
+    <string name="agent_capability_screen_ready">Can read the screen, tap and swipe</string>
+    <string name="agent_capability_screen_missing">Requires the system accessibility service</string>
+    <string name="agent_capability_screen_action">Enable</string>
+
+    <string name="agent_capability_capture_title">Screen capture</string>
+    <string name="agent_capability_capture_ready">device.screen can capture the current screen</string>
+    <string name="agent_capability_capture_missing">Only device.screen capture needs it; the hidden display does not</string>
+    <string name="agent_capability_capture_action">Grant</string>
+
+    <string name="agent_capability_privilege_title">Privileged channel</string>
+    <string name="agent_capability_privilege_ready">Can launch apps, capture frames and inject input on the hidden display</string>
+    <string name="agent_capability_privilege_missing">Requires Shizuku to run and authorize this app</string>
+    <string name="agent_capability_privilege_action">Grant</string>
+    <string name="agent_capability_privilege_stalled">Shizuku is authorized, but the privileged channel probe failed (restart the Shizuku service)</string>
+    <string name="agent_capability_footnote">The privileged channel hosts the hidden display: it can launch apps, capture frames and inject taps or swipes. Screen capture is only needed for device.screen screenshots.</string>
+</resources>

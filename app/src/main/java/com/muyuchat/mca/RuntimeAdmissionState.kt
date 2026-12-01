@@ -149,7 +149,10 @@ internal fun markLocalConversationContextInvalidInto(admission: RuntimeAdmission
             ?.takeUnless { it === admission.conversationMutationBarrier }
             ?.cancel()
         admission.localConversationContextInvalidationJob = scope.launch(Dispatchers.IO) {
-            runCatching { engine.invalidateConversationContext() }
+            retryLocalContextInvalidation(
+                attempts = 3,
+                invalidate = { runCatching { engine.invalidateConversationContext() } }
+            )
                 .onSuccess {
                     if (admission.localConversationContextInvalidationSequence.get() == sequence) {
                         admission.localConversationContextNeedsInvalidation = false

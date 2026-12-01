@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  New chat character card dialog and empty panel copy (English).
+
+  Same names as values/strings_chat_chat_background_screens.xml, one entry for one entry.
+
+  A2 moved the chat background settings page into core:designsystem, so that page's copy (scope,
+  status, sliders, scale mode, override notice) now lives in
+  core/designsystem/src/main/res/values-en/strings_chat_background_screens.xml. This file keeps only
+  the two unrelated surfaces of ChatBackgroundScreens.kt: the new-conversation character card dialog
+  and the empty panel.
+
+  Translation notes:
+  - "当前角色" / "当前会话" in the dialog copy stay "character"/"chat", because that is the object
+    the user is picking.
+  - "第一次使用？查看 3 步快速开始" is a self-contained call to action pointing at the quick start
+    entry, so the number of steps stays in the sentence: "See the 3-step quick start".
+-->
+<resources>
+
+    <!-- New chat character card dialog -->
+    <string name="chat_background_screens_pick_character_card">Choose a character card</string>
+    <string name="chat_background_screens_no_character_cards">No character cards yet</string>
+    <string name="chat_background_screens_resume_existing_chat">Resume an existing chat</string>
+    <string name="chat_background_screens_create_new_chat">Create new chat</string>
+    <string name="chat_background_screens_cancel">Cancel</string>
+    <string name="chat_background_screens_back_to_character_cards">Back to character cards</string>
+
+    <!-- Empty panel -->
+    <string name="chat_background_screens_empty_hint">No chat yet. Pick a model to get started.</string>
+    <string name="chat_background_screens_choose_recommended_model">Choose a recommended model</string>
+    <string name="chat_background_screens_import_existing_model">Import an existing model</string>
+    <string name="chat_background_screens_quick_start_hint">First time here? See the 3-step quick start</string>
+
+</resources>

@@ -2,7 +2,6 @@ package com.muyuchat.core.designsystem
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
@@ -95,6 +94,12 @@ public fun Modifier.mcaIconPlate(
     val plateInteraction = LocalMcaIconPlateInteraction.current
     return this
         .size(size)
+        .mcaSoftGlass(
+            shape = shape,
+            tier = McaSoftGlassTier.Pill,
+            enabled = enabled && containerColor == null,
+            sampleBackdrop = false
+        )
         .clip(shape)
         .background(fill)
         .then(
@@ -104,5 +109,5 @@ public fun Modifier.mcaIconPlate(
                 Modifier
             }
         )
-        .border(McaHairline.Width, edge, shape)
+        .mcaCrispHairline(edge, shape)
 }

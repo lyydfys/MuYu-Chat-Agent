@@ -11,7 +11,7 @@ import org.junit.Test
 /** K03 budget-table tests (T07/T08 time and count boundaries) with a fake monotonic clock. */
 class AgentBudgetPolicyTest {
 
-    private val clock = ManualAgentMonotonicClock()
+    private val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
     private val policy = AgentBudgetPolicy(clock)
     private val budget = AgentBudget()
 
@@ -182,3 +182,6 @@ class AgentBudgetPolicyTest {
         return decision as AgentBudgetDecision.Exceeded
     }
 }
+
+/** 夹具的"现在"，取墙钟量级；绝对时刻随之平移，时长（timeout/ttl/lease/grace）不动。 */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

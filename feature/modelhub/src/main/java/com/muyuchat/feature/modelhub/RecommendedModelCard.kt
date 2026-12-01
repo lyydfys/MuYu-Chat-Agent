@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import com.muyuchat.core.download.ModelScopeRecommendedModel
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.designsystem.McaIconSize
+import com.muyuchat.feature.modelhub.R
 
 /**
  * 已安装模型的**次级**诊断按钮。
@@ -48,6 +50,11 @@ private fun RowScope.VerifyLocalModelButton(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    // 文案在 composable 顶层解析，下面只引用已解析的字符串。
+    val label = stringResource(
+        if (failed) R.string.recommended_model_card_verify_again
+        else R.string.recommended_model_card_verify_local
+    )
     McaButton(style = McaButtonStyle.Outlined,
         onClick = onClick,
         enabled = enabled,
@@ -61,7 +68,7 @@ private fun RowScope.VerifyLocalModelButton(
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            if (failed) "重新诊断" else "本机诊断",
+            label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -81,7 +88,10 @@ internal data class RecommendedCardState(
     val capabilityLine: String,
     val imageSizeLine: String?,
     val hardwareLine: String,
+    /** 档位对应的展示文案（整句拼接与紧凑卡片展示用）；它**不是**判据。 */
     val fitLabel: String,
+    /** 设备内存匹配档位：稳定的判据来源，配色等分支只比较这个枚举。 */
+    val fitLevel: DeviceFitLevel,
     val downloadSizeBytes: Long?,
     val runtimeCompatibilityLine: String?,
     val qnnCompatibilityLine: String?,
@@ -119,7 +129,8 @@ internal fun rememberRecommendedCardState(
             deviceSupportedAbis
         )
     }
-    val fitLabel = deviceFitLabel(model, deviceTotalRamBytes, deviceAvailableRamBytes)
+    val fitLevel = deviceFitLevel(model, deviceTotalRamBytes, deviceAvailableRamBytes)
+    val fitLabel = deviceFitLabel(fitLevel)
     val localImageModel = remember(model, localImageModels) {
         if (model.status == com.muyuchat.core.download.RecommendedModelStatus.IN_DEVELOPMENT) {
             null
@@ -139,31 +150,65 @@ internal fun rememberRecommendedCardState(
         localChatModel.runtime != ChatModelRuntime.GENIEX_QAIRT ||
             localChatModel.id in qairtVerifiedLocalModelIds
         )
-    val localStatusLine = when {
-        localImageModel != null -> localImageModel.let {
-            when {
-                localImageVerificationPassed -> "已安装 · ${formatBytes(it.sizeBytes)}"
-                it.verificationStatus == "FAILED" -> "校验失败 · ${it.verificationMessage.ifBlank { "请重新校验" }}"
-                else -> "已安装 · ${formatBytes(it.sizeBytes)}"
-            }
+    // 状态行文案在本 composable 顶层解析成完整句子；下面的 when 只做选择，不直接调 stringResource，
+    // 也不在任何 remember/纯函数里拼接中文。
+    val reverifyHint = stringResource(R.string.recommended_model_card_local_status_reverify_hint)
+    val imageInstalledLine = if (localImageModel != null) {
+        stringResource(
+            R.string.recommended_model_card_local_status_installed,
+            formatBytes(localImageModel.sizeBytes)
+        )
+    } else {
+        null
+    }
+    val imageVerifyFailedLine = if (localImageModel != null &&
+        localImageModel.verificationStatus == "FAILED"
+    ) {
+        stringResource(
+            R.string.recommended_model_card_local_status_verify_failed,
+            localImageModel.verificationMessage.ifBlank { reverifyHint }
+        )
+    } else {
+        null
+    }
+    val chatInstalledLine = if (localChatModel != null) {
+        stringResource(
+            R.string.recommended_model_card_local_status_installed,
+            formatBytes(localChatModel.sizeBytes)
+        )
+    } else {
+        null
+    }
+    val chatQnnPendingLine = if (localChatModel != null &&
+        localChatModel.runtime == ChatModelRuntime.GENIEX_QAIRT &&
+        localChatModel.id !in qairtVerifiedLocalModelIds
+    ) {
+        stringResource(
+            R.string.recommended_model_card_local_status_qnn_pending,
+            formatBytes(localChatModel.sizeBytes)
+        )
+    } else {
+        null
+    }
+    val localStatusLine: String? = when {
+        localImageModel != null -> when {
+            localImageVerificationPassed -> imageInstalledLine
+            localImageModel.verificationStatus == "FAILED" -> imageVerifyFailedLine
+            else -> imageInstalledLine
         }
-        localChatModel != null -> when {
-            localChatModel.runtime == ChatModelRuntime.GENIEX_QAIRT &&
-                localChatModel.id !in qairtVerifiedLocalModelIds ->
-                "已安装 · 待本机 QNN 诊断 · ${formatBytes(localChatModel.sizeBytes)}"
-            else -> "已安装 · ${formatBytes(localChatModel.sizeBytes)}"
-        }
+        localChatModel != null -> chatQnnPendingLine ?: chatInstalledLine
         else -> null
     }
     // 主操作只由"是否已安装"决定（决策函数刻意不含验证参数）；验证状态只决定次级诊断按钮。
     return RecommendedCardState(
         shortDescription = model.recommendationShortDescription(),
         specificationLine = recommendationSpecificationLine(model),
-        routeLabel = recommendedRouteLabel(model),
+        routeLabel = recommendedRouteLabelText(model),
         capabilityLine = recommendationCapabilityLine(model),
         imageSizeLine = recommendationImageSizeLine(model),
         hardwareLine = recommendationHardwareLine(model, fitLabel),
         fitLabel = fitLabel,
+        fitLevel = fitLevel,
         downloadSizeBytes = recommendationDownloadSizeBytes(model),
         runtimeCompatibilityLine = recommendationRuntimeCompatibilityLine(model, deviceSupportedAbis),
         qnnCompatibilityLine = recommendationQnnCompatibilityLine(model, deviceChipsetCode),
@@ -221,7 +266,12 @@ internal fun RecommendedModelCard(
         deviceIsSnapdragon = deviceIsSnapdragon
     )
     var detailsExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
-    val fitColor = if (state.fitLabel == "低于建议内存") {
+    val detailsToggleLabel = stringResource(
+        if (detailsExpanded) R.string.recommended_model_card_collapse_details
+        else R.string.recommended_model_card_expand_details
+    )
+    // 配色只看稳定的档位枚举；fitLabel 只是展示文案，不参与任何判定。
+    val fitColor = if (state.fitLevel == DeviceFitLevel.BELOW_RECOMMENDATION) {
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -230,7 +280,7 @@ internal fun RecommendedModelCard(
         Text(model.title, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
         if (model.status == com.muyuchat.core.download.RecommendedModelStatus.IN_DEVELOPMENT) {
             Text(
-                "待开发",
+                stringResource(R.string.recommended_model_card_status_in_development),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -250,7 +300,7 @@ internal fun RecommendedModelCard(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            "后端：${state.routeLabel}",
+            stringResource(R.string.recommended_model_card_backend_line, state.routeLabel),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -275,7 +325,7 @@ internal fun RecommendedModelCard(
             )
         }
         Text(
-            "功能：${state.capabilityLine}",
+            stringResource(R.string.recommended_model_card_capability_line, state.capabilityLine),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
@@ -306,7 +356,7 @@ internal fun RecommendedModelCard(
         RecommendedCardInstallStatus(state)
         RecommendedCardBlockLine(state)
         McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
-            Text(if (detailsExpanded) "收起介绍" else "完整介绍")
+            Text(detailsToggleLabel)
         }
         AnimatedVisibility(
             visible = detailsExpanded,
@@ -380,6 +430,11 @@ internal fun RecommendedCardActionRow(
     onImportLocalImageModel: () -> Unit = {},
     manualImportRequired: Boolean = false
 ) {
+    // 操作行文案全部在 composable 顶层解析；onClick 等事件 lambda 里不再出现中文字面量。
+    val openLocalModelLabel = stringResource(R.string.recommended_model_card_open_local_model)
+    val importLocalPackageLabel = stringResource(R.string.recommended_model_card_import_local_package)
+    val filesLabel = stringResource(R.string.recommended_model_card_files)
+    val openPageLabel = stringResource(R.string.recommended_model_card_open_page)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.localImageModel != null &&
             state.primaryAction == RecommendedCardPrimaryAction.OPEN_LOCAL_IMAGE
@@ -399,7 +454,7 @@ internal fun RecommendedCardActionRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "打开本地模型",
+                    openLocalModelLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -428,7 +483,7 @@ internal fun RecommendedCardActionRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "打开本地模型",
+                    openLocalModelLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -449,7 +504,7 @@ internal fun RecommendedCardActionRow(
             ) {
                 Icon(McaIcons.UploadFile, contentDescription = null, modifier = Modifier.size(McaIconSize.S))
                 Spacer(Modifier.width(6.dp))
-                Text("导入本地包", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(importLocalPackageLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             McaButton(style = McaButtonStyle.Primary,
@@ -466,10 +521,10 @@ internal fun RecommendedCardActionRow(
             }
         }
         McaButton(style = McaButtonStyle.Outlined, onClick = onShowFiles, enabled = enabled && state.canDownload, modifier = Modifier.weight(1f), shape = RoundedCornerShape(999.dp)) {
-            Text("文件")
+            Text(filesLabel)
         }
         McaIconButton(
-            contentDescription = "打开页面",
+            contentDescription = openPageLabel,
             onClick = onOpenPage,
             enabled = state.hasModelPage,
             glyphSize = McaIconSize.L,
@@ -479,37 +534,126 @@ internal fun RecommendedCardActionRow(
     }
 }
 
-internal fun recommendedRouteLabel(model: ModelScopeRecommendedModel): String {
-    val imageBundle = model.imageEngineBundle
-    val visionBundle = model.visionModelBundle
-    return when {
-        model.plannedImageAccelerator == com.muyuchat.core.download.ImageEngineAccelerator.MEDIATEK_NPU -> "天玑 NPU"
-        imageBundle != null -> imageBundle.runtimeSummary
-        model.mnnModelBundle != null -> "MNN · CPU / OpenCL GPU"
-        visionBundle != null -> visionBundle.runtimeSummary
-        model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.LITERT_LM ->
-            "LiteRT-LM · ${model.computeBackend.label}"
-        model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.GENIEX_LLAMA_CPP ->
-            "GenieX QNN · HTP0 / HYBRID"
-        model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.GGUF -> "llama.cpp · CPU"
-        else -> model.chatRuntime.label
-    }
+/**
+ * 推荐卡片的运行路线身份。
+ *
+ * 只由目录里的类型化字段推导（加速器枚举、bundle 是否存在、runtime 枚举），不解析也不比较任何
+ * 展示文案，因此在任何语言下都成立。UI 只按它在 Compose 层取文案；任何分支都必须比较这个枚举，
+ * 不得比较本地化标签。
+ */
+internal enum class RecommendedRouteKind {
+    DIMENSITY_NPU,
+    IMAGE_ENGINE_BUNDLE,
+    MNN_BUNDLE,
+    VISION_BUNDLE,
+    LITERT_LM,
+    GENIEX_LLAMA_CPP,
+    GGUF,
+    CHAT_RUNTIME
 }
+
+/** 由类型化元数据推导路线身份；判定顺序与既有路线标签完全一致。 */
+internal fun recommendedRouteKind(model: ModelScopeRecommendedModel): RecommendedRouteKind = when {
+    model.plannedImageAccelerator ==
+        com.muyuchat.core.download.ImageEngineAccelerator.MEDIATEK_NPU ->
+        RecommendedRouteKind.DIMENSITY_NPU
+    model.imageEngineBundle != null -> RecommendedRouteKind.IMAGE_ENGINE_BUNDLE
+    model.mnnModelBundle != null -> RecommendedRouteKind.MNN_BUNDLE
+    model.visionModelBundle != null -> RecommendedRouteKind.VISION_BUNDLE
+    model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.LITERT_LM ->
+        RecommendedRouteKind.LITERT_LM
+    model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.GENIEX_LLAMA_CPP ->
+        RecommendedRouteKind.GENIEX_LLAMA_CPP
+    model.chatRuntime == com.muyuchat.core.download.RecommendedChatRuntime.GGUF ->
+        RecommendedRouteKind.GGUF
+    else -> RecommendedRouteKind.CHAT_RUNTIME
+}
+
+/**
+ * 默认语言下的路线标签文本。
+ *
+ * 这是**展示文本**，只服务没有 Compose 作用域的既有调用方与单元测试契约；卡片一律改用
+ * [recommendedRouteLabelText] 按 [RecommendedRouteKind] 取资源。它不是判据，也不是跨文件共享的
+ * 判定令牌：任何分支都必须比较 [RecommendedRouteKind]。
+ */
+internal fun recommendedRouteLabel(model: ModelScopeRecommendedModel): String =
+    defaultLocaleRouteLabel(model, recommendedRouteKind(model))
+
+/** 各路线身份的默认语言标签；技术名/运行时名原样保留，唯一需要资源文案的是「天玑 NPU」。 */
+private fun defaultLocaleRouteLabel(
+    model: ModelScopeRecommendedModel,
+    kind: RecommendedRouteKind
+): String = when (kind) {
+    RecommendedRouteKind.DIMENSITY_NPU -> "天玑 NPU"
+    RecommendedRouteKind.IMAGE_ENGINE_BUNDLE -> model.imageEngineBundle?.runtimeSummary.orEmpty()
+    RecommendedRouteKind.MNN_BUNDLE -> "MNN · CPU / OpenCL GPU"
+    RecommendedRouteKind.VISION_BUNDLE -> model.visionModelBundle?.runtimeSummary.orEmpty()
+    RecommendedRouteKind.LITERT_LM -> "LiteRT-LM · ${model.computeBackend.label}"
+    RecommendedRouteKind.GENIEX_LLAMA_CPP -> "GenieX QNN · HTP0 / HYBRID"
+    RecommendedRouteKind.GGUF -> "llama.cpp · CPU"
+    RecommendedRouteKind.CHAT_RUNTIME -> model.chatRuntime.label
+}
+
+/**
+ * 推荐卡片里的后端路线标签。
+ *
+ * 卡片只按 [RecommendedRouteKind] 决定要不要换成资源文案：唯一含中文品牌名的「天玑 NPU」走
+ * `R.string.recommended_model_card_route_dimensity_npu`，其余路线是技术名，原样展示。分支由枚举
+ * 承担，不再依赖任何本地化文案的比较。
+ */
+@Composable
+private fun recommendedRouteLabelText(model: ModelScopeRecommendedModel): String =
+    when (val kind = recommendedRouteKind(model)) {
+        RecommendedRouteKind.DIMENSITY_NPU ->
+            stringResource(R.string.recommended_model_card_route_dimensity_npu)
+        else -> defaultLocaleRouteLabel(model, kind)
+    }
 
 internal fun recommendationHasModelPage(model: ModelScopeRecommendedModel): Boolean =
     !model.repoId.startsWith("pending/", ignoreCase = true)
 
-private fun deviceFitLabel(
+/**
+ * 设备内存匹配档位。
+ *
+ * 稳定的机器可读信号：告警配色之类分支只比较它，绝不比较本地化文案。展示文案由
+ * [deviceFitLabel] 从档位渲染，档位本身与任何语言无关。
+ */
+internal enum class DeviceFitLevel {
+    /** 设备总内存未识别。 */
+    RAM_UNKNOWN,
+    /** 达到模型建议内存，且当前空闲内存充足。 */
+    MEETS_RECOMMENDATION,
+    /** 总内存达到建议值，但当前空闲内存偏少。 */
+    LOW_AVAILABLE_RAM,
+    /** 低于模型建议内存。 */
+    BELOW_RECOMMENDATION
+}
+
+/** 由设备内存与目录建议内存推导 [DeviceFitLevel]；纯函数，不产生也不比较任何文案。 */
+internal fun deviceFitLevel(
     model: ModelScopeRecommendedModel,
     totalRamBytes: Long,
     availableRamBytes: Long
-): String {
+): DeviceFitLevel {
     val ramGb = totalRamGb(totalRamBytes)
     val availableGb = totalRamGb(availableRamBytes)
     return when {
-        ramGb <= 0.0 -> "按设备内存选择"
-        model.minRamGb <= ramGb && availableGb >= 1.5 -> "达到建议内存"
-        model.minRamGb <= ramGb -> "当前空闲内存较少"
-        else -> "低于建议内存"
+        ramGb <= 0.0 -> DeviceFitLevel.RAM_UNKNOWN
+        model.minRamGb <= ramGb && availableGb >= 1.5 -> DeviceFitLevel.MEETS_RECOMMENDATION
+        model.minRamGb <= ramGb -> DeviceFitLevel.LOW_AVAILABLE_RAM
+        else -> DeviceFitLevel.BELOW_RECOMMENDATION
     }
+}
+
+/**
+ * 档位对应的默认语言展示文案。
+ *
+ * 只作为 [recommendationHardwareLine] 的整句片段和紧凑卡片的展示输入；这两个消费者都在本分片
+ * 写集之外，文案资源化要随它们一起做。它**不是**判据：判档位一律比较 [DeviceFitLevel]。
+ */
+private fun deviceFitLabel(level: DeviceFitLevel): String = when (level) {
+    DeviceFitLevel.RAM_UNKNOWN -> "按设备内存选择"
+    DeviceFitLevel.MEETS_RECOMMENDATION -> "达到建议内存"
+    DeviceFitLevel.LOW_AVAILABLE_RAM -> "当前空闲内存较少"
+    DeviceFitLevel.BELOW_RECOMMENDATION -> "低于建议内存"
 }

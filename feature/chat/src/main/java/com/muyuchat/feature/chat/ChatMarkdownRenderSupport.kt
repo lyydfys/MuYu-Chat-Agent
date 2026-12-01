@@ -360,17 +360,27 @@ private val CODE_SYNTAX_TOKEN_PATTERN = Regex(
     pattern = """(//[^\n]*|#[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|@[A-Za-z_][A-Za-z0-9_]*|\b(?:fun|val|var|class|interface|object|data|sealed|enum|override|private|internal|public|protected|suspend|inline|return|if|else|elif|when|switch|case|for|while|do|try|catch|except|finally|throw|raise|import|from|package|as|is|in|def|lambda|yield|with|pass|async|await|const|let|function|export|default|type|struct|namespace|using|void|int|long|float|double|boolean|bool|char|string|String|Int|Long|Float|Double|Boolean|Unit|List|Map|Set|true|false|null|None|True|False|self|this|super|new|delete|select|where|insert|into|update|join|left|right|inner|outer|group|order|by|limit|create|alter|drop|table|values|and|or|not)\b|\b\d+(?:\.\d+)?[fFdDlL]?\b)"""
 )
 
-private val CODE_COMMENT_COLOR = Color(0xFF9AA0A6)
-private val CODE_STRING_COLOR = Color(0xFF81C995)
-private val CODE_KEYWORD_COLOR = Color(0xFF8AB4F8)
-private val CODE_ANNOTATION_COLOR = Color(0xFFFDD663)
-private val CODE_NUMBER_COLOR = Color(0xFF78D9EC)
+private val CODE_COMMENT_COLOR_DARK = Color(0xFF9AA0A6)
+private val CODE_STRING_COLOR_DARK = Color(0xFF81C995)
+private val CODE_KEYWORD_COLOR_DARK = Color(0xFF8AB4F8)
+private val CODE_ANNOTATION_COLOR_DARK = Color(0xFFFDD663)
+private val CODE_NUMBER_COLOR_DARK = Color(0xFF78D9EC)
+
+private val CODE_COMMENT_COLOR_LIGHT = Color(0xFF5F6368)
+private val CODE_STRING_COLOR_LIGHT = Color(0xFF116329)
+private val CODE_KEYWORD_COLOR_LIGHT = Color(0xFF185ABC)
+private val CODE_ANNOTATION_COLOR_LIGHT = Color(0xFF9A5000)
+private val CODE_NUMBER_COLOR_LIGHT = Color(0xFF0550AE)
 
 /**
- * Lightweight, allocation-bounded syntax highlighting using the existing MCA dark code palette.
+ * Lightweight, allocation-bounded syntax highlighting for both MCA dark and light code palettes.
  * Preserves 100% of original characters, whitespace, and line endings (`result.text == code`).
  */
-internal fun buildHighlightedCode(code: String, language: String?): AnnotatedString {
+internal fun buildHighlightedCode(
+    code: String,
+    language: String?,
+    darkTheme: Boolean = true
+): AnnotatedString {
     if (code.isEmpty() || code.length > MESSAGE_RENDER_PAGE_CHARS) {
         return AnnotatedString(code)
     }
@@ -378,6 +388,11 @@ internal fun buildHighlightedCode(code: String, language: String?): AnnotatedStr
     if (normalizedLang in setOf("text", "plain", "txt", "markdown", "md")) {
         return AnnotatedString(code)
     }
+    val commentColor = if (darkTheme) CODE_COMMENT_COLOR_DARK else CODE_COMMENT_COLOR_LIGHT
+    val stringColor = if (darkTheme) CODE_STRING_COLOR_DARK else CODE_STRING_COLOR_LIGHT
+    val keywordColor = if (darkTheme) CODE_KEYWORD_COLOR_DARK else CODE_KEYWORD_COLOR_LIGHT
+    val annotationColor = if (darkTheme) CODE_ANNOTATION_COLOR_DARK else CODE_ANNOTATION_COLOR_LIGHT
+    val numberColor = if (darkTheme) CODE_NUMBER_COLOR_DARK else CODE_NUMBER_COLOR_LIGHT
     return buildAnnotatedString {
         append(code)
         for (match in CODE_SYNTAX_TOKEN_PATTERN.findAll(code)) {
@@ -387,11 +402,11 @@ internal fun buildHighlightedCode(code: String, language: String?): AnnotatedStr
             val color = when {
                 token.startsWith("//") || token.startsWith("/*") ||
                     (first == '#' && normalizedLang !in setOf("c", "cpp", "c++", "css", "html")) ->
-                    CODE_COMMENT_COLOR
-                first == '"' || first == '\'' || first == '`' -> CODE_STRING_COLOR
-                first == '@' || first == '#' -> CODE_ANNOTATION_COLOR
-                first.isDigit() -> CODE_NUMBER_COLOR
-                else -> CODE_KEYWORD_COLOR
+                    commentColor
+                first == '"' || first == '\'' || first == '`' -> stringColor
+                first == '@' || first == '#' -> annotationColor
+                first.isDigit() -> numberColor
+                else -> keywordColor
             }
             addStyle(
                 style = SpanStyle(color = color),

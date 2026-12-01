@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshTerminalPage.kt screen copy (English).
+
+  Same names as values/strings_dshwor_dsh_terminal_page.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "New", "Send" and "Clear" keep the terse verb forms of the button row, because the
+    terminal page is dense and the original labels are single short words.
+  - dsh_terminal_page_start_failed keeps %1$s where the Chinese file has it: the reason
+    string arrives from the terminal owner at runtime.
+  - dsh_terminal_page_max_tabs keeps %1$d in the same position: the tab limit comes from
+    DshTerminalTabs.DEFAULT_MAX_TABS.
+  - Key names (Ctrl, Alt, Esc, Tab and the rest) come from DshTerminalKeys.ROW labels and
+    are key identifiers, not natural language, so they are not duplicated here.
+  - The font size buttons A- / A+, the close button cross, the ellipsis suffix of an opening
+    tab and the blank-line filler are symbols, not translatable copy.
+  - Tab titles are produced by the pure DshTerminalTabs.open factory, which is not a
+    composable scope, so they are out of this file.
+-->
+<resources>
+
+    <!-- Tab strip -->
+    <string name="dsh_terminal_page_tab_new">New</string>
+
+    <!-- Empty state -->
+    <string name="dsh_terminal_page_no_tab">No terminal is open. Tap New to start one.</string>
+
+    <!-- Start failure state: %1$s is the reason -->
+    <string name="dsh_terminal_page_start_failed">Terminal failed to start: %1$s</string>
+    <string name="dsh_terminal_page_reason_unknown">Reason unknown</string>
+
+    <!-- Input row -->
+    <string name="dsh_terminal_page_input_hint">Input (Enter to run)</string>
+    <string name="dsh_terminal_page_send">Send</string>
+    <string name="dsh_terminal_page_clear">Clear</string>
+
+    <!-- Write failure notice; %1$d in the tab limit notice is the upper bound -->
+    <string name="dsh_terminal_page_write_failed">Write failed</string>
+    <string name="dsh_terminal_page_max_tabs">At most %1$d tabs</string>
+
+</resources>

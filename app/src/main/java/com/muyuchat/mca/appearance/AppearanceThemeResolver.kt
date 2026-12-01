@@ -25,5 +25,10 @@ internal object AppearanceThemeResolver {
         AppearanceThemeMode.SYSTEM -> systemDark
         AppearanceThemeMode.LIGHT -> false
         AppearanceThemeMode.DARK -> true
+        AppearanceThemeMode.SOFT_GLASS -> systemDark
     }
+
+    /** True only when the user explicitly opted into the Soft-Light Glass (`柔光玻璃`) mode. */
+    fun resolveSoftGlass(mode: AppearanceThemeMode): Boolean =
+        mode == AppearanceThemeMode.SOFT_GLASS
 }

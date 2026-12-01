@@ -27,6 +27,36 @@ internal class MainViewModelAgentPorts(
     val toolPackageAdmin by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AgentToolPackageAdminService.create(application, host.toolPackageLifecycle())
     }
+    /**
+     * 「沉淀为技能」的 UI 端口。
+     *
+     * 真正干活的是 [AgentHostAssembly.distillSkillFromRun]（它同时握有 journal 与 skillManager）；
+     * 这里只把内部的 outcome 映射成 UI 关心的三种结局，不泄漏异常细节。
+     */
+    val skillDistillation by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        object : com.muyuchat.feature.chat.ChatSkillDistillation {
+            override suspend fun distill(
+                runId: String
+            ): com.muyuchat.feature.chat.ChatSkillDistillResult =
+                when (val outcome = host.distillSkillFromRun(runId)) {
+                    is com.muyuchat.mca.agent.composition.AgentSkillDistillOutcome.Installed ->
+                        com.muyuchat.feature.chat.ChatSkillDistillResult.Installed(
+                            name = outcome.name,
+                            enabled = outcome.enabled
+                        )
+
+                    com.muyuchat.mca.agent.composition.AgentSkillDistillOutcome.NotApplicable ->
+                        com.muyuchat.feature.chat.ChatSkillDistillResult.NotApplicable
+
+                    is com.muyuchat.mca.agent.composition.AgentSkillDistillOutcome.Failed -> {
+                        // 失败原因必须留在日志里：「沉淀失败」四个字对用户和排障者都没有信息量。
+                        android.util.Log.w("MCA-SKILL", "distill failed: " + outcome.reason)
+                        com.muyuchat.feature.chat.ChatSkillDistillResult.Failed
+                    }
+                }
+        }
+    }
+
     val modelCatalog by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AgentModelCatalogAdapter(
             engine = engine,

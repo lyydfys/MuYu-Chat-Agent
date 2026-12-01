@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设置页通用组件的界面文案（简体中文，默认资源集）。
+
+  这些文案来自 SettingsSupport.kt：
+  - 可展开卡片的头部会把展开状态朗读出来；
+  - 复制诊断按钮把 WebSearchDiagnosticUiItem 渲染成多行文本，标签由 webSearchEvidenceCopy()
+    在 composable 顶层解析后传给纯函数 toEvidenceText()；
+  - 运行时错误卡片把 RuntimeStats.lastError 的稳定英文错误串（引擎/native 的 wire text）分类成
+    RuntimeFailureKind，再由 friendlyError() 取出这里对应的友好提示。
+
+  英文集在 values-en 中与这里逐条同名，改名或增删必须两侧同步，否则英文构建会静默回退到中文。
+
+  未纳入本文件的文案：
+  - formatKb() / formatBytes() / formatTokenCount() 只输出 GB / MB / KB / B 这类与语言无关的
+    单位缩写，中英文写法完全一致，保持不抽取。
+-->
+<resources>
+
+    <!-- 可展开卡片头部：无障碍状态朗读（展开时朗读“收起”，收起时朗读“展开”） -->
+    <string name="settings_support_action_collapse">收起</string>
+    <string name="settings_support_action_expand">展开</string>
+
+    <!-- 复制诊断：报告标题与各字段标签。冒号、缩进和列表编号属于版式，不在资源里 -->
+    <string name="settings_support_evidence_title">MCA 联网检索诊断</string>
+    <string name="settings_support_evidence_status">状态</string>
+    <string name="settings_support_evidence_status_success">成功</string>
+    <string name="settings_support_evidence_status_incomplete">未完成</string>
+    <string name="settings_support_evidence_service">服务</string>
+    <string name="settings_support_evidence_trigger">触发</string>
+    <string name="settings_support_evidence_time">时间</string>
+    <string name="settings_support_evidence_elapsed">耗时</string>
+    <string name="settings_support_evidence_source_count">来源数</string>
+    <string name="settings_support_evidence_cache">缓存</string>
+    <string name="settings_support_evidence_closed_loop">闭环证据</string>
+    <string name="settings_support_evidence_trigger_reasons">触发依据</string>
+    <string name="settings_support_evidence_warnings">检索警告</string>
+    <string name="settings_support_evidence_health">检索健康</string>
+    <string name="settings_support_evidence_health_reasons">健康依据</string>
+    <string name="settings_support_evidence_advice">处理建议</string>
+    <string name="settings_support_evidence_quality">资料质量</string>
+    <string name="settings_support_evidence_source_types">来源类型</string>
+    <string name="settings_support_evidence_quality_reasons">质量依据</string>
+    <string name="settings_support_evidence_research_confidence">研究置信度</string>
+    <string name="settings_support_evidence_groups">证据分组</string>
+    <string name="settings_support_evidence_conflicts">冲突/不确定性</string>
+    <string name="settings_support_evidence_synthesis">综合建议</string>
+    <string name="settings_support_evidence_question">问题</string>
+    <string name="settings_support_evidence_empty_question">空问题</string>
+    <string name="settings_support_evidence_result">结果</string>
+    <string name="settings_support_evidence_queries">检索词</string>
+    <string name="settings_support_evidence_pages">网页</string>
+    <string name="settings_support_evidence_sources">来源</string>
+    <string name="settings_support_evidence_source_kind">类型</string>
+    <string name="settings_support_evidence_snippet">摘要</string>
+    <string name="settings_support_evidence_list_separator">"；"</string>
+
+    <!-- 运行时错误卡片：RuntimeFailureKind 对应的友好提示 -->
+    <string name="settings_support_error_no_backend_loaded">引擎后端没有初始化，请重启 APP 或重新加载模型。</string>
+    <string name="settings_support_error_connection_aborted">网络连接中断，可稍后继续下载。</string>
+    <string name="settings_support_error_out_of_memory">内存不足，建议换小模型或降低上下文。</string>
+    <string name="settings_support_error_not_gguf">文件不是可加载的 GGUF 模型。</string>
+
+</resources>

@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.ChatSourceReference
+import com.muyuchat.feature.settings.WebSearchIssueKind
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Calendar
 import java.util.Locale
@@ -80,7 +81,12 @@ internal fun List<WebSearchDocument>.selectRelevantForQuestion(
     }
     return WebSearchRelevanceSelection(
         documents = selected,
-        warnings = warnings
+        warnings = warnings,
+        issueKinds = buildSet {
+            if (filteredCount > 0 || relevant.isEmpty()) {
+                add(WebSearchIssueKind.LOW_RELEVANCE)
+            }
+        }
     )
 }
 

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatImagesWorkspaceOverlay.kt (English, values-en).
+
+  Names and counts match values/strings_chat_chat_images_workspace_overlay.xml one to one.
+
+  Translation notes:
+  - "Not installed" is the fallback shown when a caller supplies no offline translation status at
+    all, so it matches the wording of the shared chat_not_installed label used by the screen that
+    hosts this overlay. The two names stay separate because this one is this composable's default.
+  - The permission notice keeps the Chinese sentence's trailing period: it is a full sentence in a
+    snackbar, unlike the short button labels.
+  - "UltraFix" is a product name and reads the same in both languages.
+  - "%1$d" and "%2$d" keep the Chinese argument positions and order, so the call site passes the
+    same arguments for both languages.
+  - "0.5" is the same decimal number in both languages; it is a validation threshold, not prose.
+-->
+<resources>
+
+    <!-- Offline translation status fallback and image read permission notice -->
+    <string name="chat_images_workspace_overlay_offline_translation_status_missing">Not installed</string>
+    <string name="chat_images_workspace_overlay_image_read_permission_denied">Could not keep read access to that image, pick it again.</string>
+
+    <!-- UltraFix refinement confirmation dialog -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_title">Start UltraFix refinement?</string>
+    <!-- %1$d is the tile width, %2$d is the tile height. -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_tile_summary">This processes the whole image in %1$d×%2$d tiles; it is usually much slower than ordinary generation and can heat the device up.</string>
+    <!-- %1$d is the denoising step count, %2$d is the total step count. -->
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_step_ratio">Denoising steps %1$d of %2$d total. Keeping this ratio at or below 0.5 is recommended.</string>
+    <string name="chat_images_workspace_overlay_ultrafix_confirm_action">Start refinement</string>
+    <string name="chat_images_workspace_overlay_cancel">Cancel</string>
+
+</resources>

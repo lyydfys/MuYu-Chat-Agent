@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ModelSwitcherChoicePill.kt 的界面文案（简体中文，默认资源集）。
+
+  只覆盖 ModelChoicePill 一处：自定义 GPU 层数对话框（标题、说明、输入框标签、校验提示、
+  两个按钮），以及副标题行的状态片段与兜底句（当前、云端模型、本地推理）。
+  英文集在 values-en/strings_chat_model_switcher_choice_pill.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：模型名来自 displayModelName()，副标题、量化等级、后端标签与
+  availabilityNote 都来自 ChatModelChoice 和后端选项数据，不是本文件的字面量，
+  因此不做资源化。本文件没有把中文当分支判据的写法，无需 i18n-exempt。
+  KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 自定义 GPU 层数对话框 -->
+    <string name="model_switcher_choice_pill_custom_gpu_dialog_title">自定义 GPU 层数</string>
+    <string name="model_switcher_choice_pill_custom_gpu_dialog_message">仅对当前 GGUF 模型生效。数值越大，尝试放到 GPU 的层越多；0 表示 CPU。设备或显存不足时，加载会给出具体错误，不会静默假装使用 GPU。</string>
+    <string name="model_switcher_choice_pill_custom_gpu_layers_label">GPU 层数（0–4096）</string>
+    <string name="model_switcher_choice_pill_custom_gpu_layers_error">请输入 0 到 4096 之间的整数。</string>
+    <string name="model_switcher_choice_pill_custom_gpu_save_and_load">保存并加载</string>
+    <string name="model_switcher_choice_pill_cancel">取消</string>
+
+    <!-- 副标题行：装载状态与数据源兜底句 -->
+    <string name="model_switcher_choice_pill_current">当前</string>
+    <string name="model_switcher_choice_pill_cloud_model">云端模型</string>
+    <string name="model_switcher_choice_pill_local_inference">本地推理</string>
+
+</resources>

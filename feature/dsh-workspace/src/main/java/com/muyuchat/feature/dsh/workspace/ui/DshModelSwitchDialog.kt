@@ -18,8 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.muyuchat.feature.dsh.workspace.DshModelSwitchState
+import com.muyuchat.feature.dsh.workspace.R
 
 /**
  * Model panel launched from the DSH floating ball.
@@ -29,6 +31,9 @@ import com.muyuchat.feature.dsh.workspace.DshModelSwitchState
  * one explicit "restart DSH" action because the official provider freezes its model list per host
  * generation. Nothing here invents a loaded state: the active id and the loading stage come from the
  * host projection.
+ *
+ * Every user-visible string is resolved from strings_dshwor_dsh_model_switch_dialog.xml and its
+ * values-en counterpart, so no copy is inlined in this file.
  */
 @Composable
 internal fun DshModelSwitchDialog(
@@ -38,9 +43,21 @@ internal fun DshModelSwitchDialog(
     onDismiss: () -> Unit
 ) {
     val pendingLoaded = pendingModelId != null && state.activeModelId == pendingModelId
+
+    // Copy is resolved in the composable scope so the dialog lambdas below only pass plain strings
+    // into Text; the per-row status labels are shared by the loaded / selected branches.
+    val titleLabel = stringResource(R.string.dsh_model_switch_dialog_title)
+    val descriptionLabel = stringResource(R.string.dsh_model_switch_dialog_description)
+    val emptyLabel = stringResource(R.string.dsh_model_switch_dialog_empty)
+    val loadedLabel = stringResource(R.string.dsh_model_switch_dialog_loaded)
+    val loadingLabel = stringResource(R.string.dsh_model_switch_dialog_loading)
+    val selectedLabel = stringResource(R.string.dsh_model_switch_dialog_selected)
+    val readyLabel = stringResource(R.string.dsh_model_switch_dialog_ready)
+    val closeLabel = stringResource(R.string.dsh_model_switch_dialog_close)
+
     McaDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择 MCA 模型") },
+        title = { Text(titleLabel) },
         text = {
             Column(
                 modifier = Modifier
@@ -50,7 +67,7 @@ internal fun DshModelSwitchDialog(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    "选择后会由 MCA 加载该模型；加载完成后直接在 DSH 的模型选择器中使用，无需重启 DSH。",
+                    descriptionLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -62,7 +79,7 @@ internal fun DshModelSwitchDialog(
                     )
                 }
                 if (state.choices.isEmpty()) {
-                    Text("MCA 还没有已下载的本地模型。", style = MaterialTheme.typography.bodyMedium)
+                    Text(emptyLabel, style = MaterialTheme.typography.bodyMedium)
                 }
                 state.choices.forEach { choice ->
                     val selected = pendingModelId == choice.modelId
@@ -82,10 +99,10 @@ internal fun DshModelSwitchDialog(
                             )
                         }
                         if (choice.loaded) {
-                            Text("已加载", style = MaterialTheme.typography.labelMedium)
+                            Text(loadedLabel, style = MaterialTheme.typography.labelMedium)
                         } else if (selected) {
                             Text(
-                                if (state.busy) "加载中…" else "已选择",
+                                if (state.busy) loadingLabel else selectedLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -94,7 +111,7 @@ internal fun DshModelSwitchDialog(
                 }
                 if (pendingLoaded) {
                     Text(
-                        "模型已加载。可直接在 DSH 的模型选择器中使用它。",
+                        readyLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -102,7 +119,7 @@ internal fun DshModelSwitchDialog(
             }
         },
         confirmButton = {
-            McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text("关闭") }
+            McaButton(style = McaButtonStyle.Text, onClick = onDismiss) { Text(closeLabel) }
         }
     )
 }

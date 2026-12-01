@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
@@ -20,18 +21,40 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Machine-readable identity of one preset summary fragment.
+ *
+ * This kind is the branch criterion for the parameter pills instead of a rendered label, so it
+ * stays valid in every language: a preset stored as `温度 0.8` and one stored as `T 0.8` both
+ * resolve to [TEMPERATURE], and the pill is titled from resources either way. The sampler names
+ * ([TOP_P], [TOP_K], [MIN_P]) are protocol tokens rather than copy; they read the same in every
+ * locale and are rendered from the constants in the pill composable.
+ */
+internal enum class PresetParameterKind {
+    TEMPERATURE,
+    TOP_P,
+    TOP_K,
+    MIN_P,
+    OUTPUT,
+    REPEAT_PENALTY
+}
+
 /** One compact "label · value" fragment of a preset's parameter summary. */
 internal data class PresetParameterSegment(
-    val label: String,
+    /** Known parameter identity, or `null` for a fragment stored under an unrecognized token. */
+    val kind: PresetParameterKind?,
+    /** Stored token kept verbatim for display when [kind] is `null`; empty when there was none. */
+    val storedToken: String,
     val value: String
 )
 
 /**
- * Splits the stored summary (`T 0.8 · top_p 0.9 · top_k 40 · 输出 2048`) into label/value fragments.
+ * Splits the stored summary (`T 0.8 · top_p 0.9 · top_k 40 · 输出 2048`) into kind/value fragments.
  *
  * The projection is pure and tolerant: an unexpected or future segment is kept as a value-only
  * fragment instead of disappearing, so the preset page never hides sampling data it does not know
- * how to label. Only the presentation is derived here; the stored summary string is untouched.
+ * how to label. Only the presentation is derived here; the stored summary string is untouched, and
+ * no localized label is produced or compared — the composable titles each fragment from its kind.
  */
 internal fun presetParameterSegments(summary: String): List<PresetParameterSegment> {
     if (summary.isBlank()) return emptyList()
@@ -41,50 +64,91 @@ internal fun presetParameterSegments(summary: String): List<PresetParameterSegme
         .mapNotNull { segment ->
             val splitAt = segment.lastIndexOf(' ')
             if (splitAt <= 0) {
-                PresetParameterSegment(label = "", value = segment)
+                PresetParameterSegment(kind = null, storedToken = "", value = segment)
             } else {
-                val label = segment.substring(0, splitAt).trim()
+                val token = segment.substring(0, splitAt).trim()
                 val value = segment.substring(splitAt + 1).trim()
                 if (value.isEmpty()) {
                     null
                 } else {
-                    PresetParameterSegment(label = presetParameterLabel(label), value = value)
+                    PresetParameterSegment(
+                        kind = presetParameterKindOf(token),
+                        storedToken = token,
+                        value = value
+                    )
                 }
             }
         }
 }
 
-private fun presetParameterLabel(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
-    "t", "temp", "temperature", "温度" -> "温度"
-    "top_p", "topp" -> "top_p"
-    "top_k", "topk" -> "top_k"
-    "min_p", "minp" -> "min_p"
-    "输出", "n", "npredict", "n_predict", "max_tokens", "maxtokens" -> "输出"
-    "repeat_penalty", "repeatpenalty", "重复惩罚" -> "重复惩罚"
-    else -> raw
+/**
+ * Maps a persisted summary token to its [PresetParameterKind].
+ *
+ * Only stored data is matched here: the canonical sampler tokens this app writes, plus the Chinese
+ * tokens that older builds and imported presets persisted before the summary was written in
+ * canonical form. Those Chinese entries are legacy persisted-data aliases, exactly like the
+ * `max_tokens` / `n_predict` wire tokens beside them, and they are never rendered: the pill title
+ * comes from `strings_modelh_generation_preset_summary_row.xml` in `res/values` and `res/values-en`,
+ * so an English UI shows "Temperature" for a record stored as `温度`. Adding a language cannot
+ * break this match, and no localized copy is used as a criterion.
+ */
+private fun presetParameterKindOf(storedToken: String): PresetParameterKind? =
+    when (storedToken.lowercase(Locale.ROOT)) {
+        "t", "temp", "temperature", "温度" -> PresetParameterKind.TEMPERATURE
+        "top_p", "topp" -> PresetParameterKind.TOP_P
+        "top_k", "topk" -> PresetParameterKind.TOP_K
+        "min_p", "minp" -> PresetParameterKind.MIN_P
+        "输出", "n", "npredict", "n_predict", "max_tokens", "maxtokens" -> PresetParameterKind.OUTPUT
+        "repeat_penalty", "repeatpenalty", "重复惩罚" -> PresetParameterKind.REPEAT_PENALTY
+        else -> null
+    }
+
+/**
+ * Language-independent freshness of a preset record.
+ *
+ * The relative-time wording is chosen from this value at the composable edge, so neither the
+ * branches nor their result is a localized string. Buckets are carried as data ([MinutesAgo] and
+ * friends hold the count) instead of a pre-formatted sentence.
+ */
+internal sealed interface PresetFreshness {
+    /** No usable timestamp: render nothing rather than a fake 1970 date. */
+    data object Unknown : PresetFreshness
+
+    data object JustNow : PresetFreshness
+
+    data class MinutesAgo(val minutes: Long) : PresetFreshness
+
+    data class HoursAgo(val hours: Long) : PresetFreshness
+
+    data class DaysAgo(val days: Long) : PresetFreshness
+
+    /**
+     * Older than a week: a locale-formatted calendar date, so an old preset does not show a
+     * relative string that keeps growing. The date pattern is data, not copy.
+     */
+    data class OnDate(val formattedDate: String) : PresetFreshness
 }
 
 /**
- * Short, right-aligned freshness label for a preset card.
+ * Buckets [updatedAtMillis] against [nowMillis].
  *
- * Returns an empty string for a record without a timestamp, so a legacy/imported record does not
- * render a fake "1970" date. Older entries fall back to a compact date instead of a growing
- * relative string.
+ * Pure and resource-free, so the thresholds stay directly unit-testable; the caller renders the
+ * resulting value through [presetUpdatedAtLabel].
  */
-internal fun presetUpdatedAtLabel(
+internal fun presetFreshnessOf(
     updatedAtMillis: Long,
     nowMillis: Long = System.currentTimeMillis()
-): String {
-    if (updatedAtMillis <= 0L) return ""
+): PresetFreshness {
+    if (updatedAtMillis <= 0L) return PresetFreshness.Unknown
     val elapsed = (nowMillis - updatedAtMillis).coerceAtLeast(0L)
     val minute = 60_000L
     val hour = 60 * minute
     val day = 24 * hour
     return when {
-        elapsed < minute -> "刚刚"
-        elapsed < hour -> "${elapsed / minute} 分钟前"
-        elapsed < day -> "${elapsed / hour} 小时前"
-        elapsed < 7 * day -> "${elapsed / day} 天前"
+        elapsed < minute -> PresetFreshness.JustNow
+        elapsed < hour -> PresetFreshness.MinutesAgo(elapsed / minute)
+        elapsed < day -> PresetFreshness.HoursAgo(elapsed / hour)
+        elapsed < 7 * day -> PresetFreshness.DaysAgo(elapsed / day)
         else -> {
             val updated = Calendar.getInstance().apply { timeInMillis = updatedAtMillis }
             val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -93,18 +157,65 @@ internal fun presetUpdatedAtLabel(
             } else {
                 "yyyy-MM-dd"
             }
-            SimpleDateFormat(pattern, Locale.getDefault()).format(Date(updatedAtMillis))
+            PresetFreshness.OnDate(
+                SimpleDateFormat(pattern, Locale.getDefault()).format(Date(updatedAtMillis))
+            )
         }
     }
 }
 
-/** Secondary line of a preset card: which models currently receive its sampling parameters. */
-internal fun presetBoundModelsLabel(boundNames: List<String>): String =
-    if (boundNames.isEmpty()) {
-        "尚未绑定模型"
-    } else {
-        "已绑定：${boundNames.joinToString("、")}"
+/**
+ * Short, right-aligned freshness label for a preset card.
+ *
+ * Returns an empty string for a record without a timestamp, so a legacy/imported record does not
+ * render a fake "1970" date. "Now" is sampled once per record, so the relative wording keeps the
+ * previous frozen-label behaviour: it does not creep while the card stays composed.
+ */
+@Composable
+internal fun presetUpdatedAtLabel(updatedAtMillis: Long): String {
+    val nowMillis = remember(updatedAtMillis) { System.currentTimeMillis() }
+    val freshness = remember(updatedAtMillis, nowMillis) {
+        presetFreshnessOf(updatedAtMillis, nowMillis)
     }
+    return when (freshness) {
+        PresetFreshness.Unknown -> ""
+        PresetFreshness.JustNow -> {
+            stringResource(R.string.generation_preset_summary_row_updated_just_now)
+        }
+        is PresetFreshness.MinutesAgo -> {
+            stringResource(
+                R.string.generation_preset_summary_row_updated_minutes_ago,
+                freshness.minutes
+            )
+        }
+        is PresetFreshness.HoursAgo -> {
+            stringResource(R.string.generation_preset_summary_row_updated_hours_ago, freshness.hours)
+        }
+        is PresetFreshness.DaysAgo -> {
+            stringResource(R.string.generation_preset_summary_row_updated_days_ago, freshness.days)
+        }
+        is PresetFreshness.OnDate -> freshness.formattedDate
+    }
+}
+
+/**
+ * Secondary line of a preset card: which models currently receive its sampling parameters.
+ *
+ * The binding state is a branch on [boundNames] itself, and the wording plus the list separator are
+ * resolved from resources here at the UI edge, so an English card reads "Bound: A, B" instead of
+ * receiving a hardcoded Chinese sentence.
+ */
+@Composable
+internal fun presetBoundModelsLabel(boundNames: List<String>): String {
+    if (boundNames.isEmpty()) {
+        return stringResource(R.string.generation_preset_summary_row_models_unbound)
+    }
+    val separator = stringResource(R.string.generation_preset_summary_row_models_separator)
+    return stringResource(
+        R.string.generation_preset_summary_row_models_bound,
+        boundNames.joinToString(separator)
+    )
+}
 
 /**
  * Parameter summary as compact label/value pills instead of one long sentence.
@@ -130,6 +241,30 @@ internal fun PresetParameterSummaryRow(
     }
 }
 
+/**
+ * Title of one pill, resolved from the fragment's [PresetParameterKind].
+ *
+ * Recognized kinds map to UI copy (or to the locale-invariant sampler name); an unrecognized
+ * fragment keeps the token exactly as it was stored.
+ */
+@Composable
+private fun presetParameterPillLabel(segment: PresetParameterSegment): String =
+    when (segment.kind) {
+        null -> segment.storedToken
+        PresetParameterKind.TEMPERATURE -> {
+            stringResource(R.string.generation_preset_summary_row_label_temperature)
+        }
+        PresetParameterKind.TOP_P -> "top_p"
+        PresetParameterKind.TOP_K -> "top_k"
+        PresetParameterKind.MIN_P -> "min_p"
+        PresetParameterKind.OUTPUT -> {
+            stringResource(R.string.generation_preset_summary_row_label_output)
+        }
+        PresetParameterKind.REPEAT_PENALTY -> {
+            stringResource(R.string.generation_preset_summary_row_label_repeat_penalty)
+        }
+    }
+
 @Composable
 private fun PresetParameterPill(segment: PresetParameterSegment) {
     Surface(
@@ -142,9 +277,10 @@ private fun PresetParameterPill(segment: PresetParameterSegment) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (segment.label.isNotBlank()) {
+            val label = presetParameterPillLabel(segment)
+            if (label.isNotBlank()) {
                 Text(
-                    text = segment.label,
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

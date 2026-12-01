@@ -92,15 +92,61 @@ internal class AgentWorkflowScheduleCoordinator(
         updateDraft { it.copy(enabled = enabled, validationMessage = null) }
     }
 
+    /**
+     * 变化量阈值输入：只保留数字与小数点，最多 8 字符。
+     * 这里不做"四舍五入"或自动纠正，畸形值原样保留并在保存时用资源文案提示，
+     * 因为用户输入 0 与输入空串是两种不同意图（前者是错，后者是不启用门控）。
+     */
+    fun updateThreshold(text: String) {
+        val bounded = text.filter { it.isDigit() || it == '.' }.take(MAX_THRESHOLD_CHARS)
+        updateDraft {
+            it.copy(
+                deltaThresholdText = bounded,
+                validationMessage = null,
+                validationMessageResId = null
+            )
+        }
+    }
+
+    fun updateOncePerDay(atMostOnce: Boolean) {
+        updateDraft {
+            it.copy(
+                atMostOncePerDay = atMostOnce,
+                validationMessage = null,
+                validationMessageResId = null
+            )
+        }
+    }
+
     fun save() {
         val current = mutable.value
         val recipeId = current.recipeId ?: return
         val draft = current.draft ?: return
         if (!current.canSave) return
-        val validation = scheduleDraftValidationError(draft)
+        val validation = scheduleDraftValidationErrorCode(draft)
         if (validation != null) {
             mutable.update {
-                it.copy(draft = draft.copy(validationMessage = validation))
+                it.copy(
+                    draft = draft.copy(
+                        validationMessage = validation.fallback,
+                        // 表单文案走资源：这里存 id，渲染层按当前语言取值。
+                        validationMessageResId = validation.resId,
+                        validationRangeParams = validation.rangeParams
+                    )
+                )
+            }
+            return
+        }
+        // 门控文案走资源文件，因此单独判一次并保留资源 id；宿主仍会再校验一次。
+        val gateValidation = scheduleDraftGateValidationResId(draft)
+        if (gateValidation != null) {
+            mutable.update {
+                it.copy(
+                    draft = draft.copy(
+                        validationMessage = null,
+                        validationMessageResId = gateValidation
+                    )
+                )
             }
             return
         }
@@ -242,6 +288,13 @@ internal class AgentWorkflowScheduleCoordinator(
     private fun updateDraft(transform: (AgentWorkflowScheduleDraftUi) -> AgentWorkflowScheduleDraftUi) {
         if (mutable.value.busy || mutable.value.loading) return
         val draft = mutable.value.draft ?: return
-        mutable.update { it.copy(draft = transform(draft), error = null, notice = null) }
+        // 任何字段改动都会让上一次校验结论失效，文案与资源 id 必须一起清掉，避免残留错误提示。
+        mutable.update {
+            it.copy(
+                draft = transform(draft).copy(validationMessage = null, validationMessageResId = null),
+                error = null,
+                notice = null
+            )
+        }
     }
 }

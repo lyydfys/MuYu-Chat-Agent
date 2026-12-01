@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -81,6 +82,15 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notify = rememberMcaNotify()
+    // The notices below are raised from event lambdas (the share coroutine and the
+    // apply-parameters action), which are not composable scopes. stringResource cannot be called
+    // there, so the copy is resolved once here at the composable top level and captured.
+    val shareFailedMessage =
+        stringResource(R.string.image_workspace_preview_overlay_share_failed)
+    val presetSourceSizeIncompatibleMessage =
+        stringResource(R.string.image_workspace_preview_overlay_preset_source_size_incompatible)
+    val presetAppliedMessage =
+        stringResource(R.string.image_workspace_preview_overlay_preset_applied)
     val selectedModel = imageModels.firstOrNull { it.id == selectedImageModelId }
     val generationActionsEnabled = jobs.none(ImageGenerationUiJob::isWorking) &&
         image.uriString.startsWith("content://", ignoreCase = true)
@@ -138,7 +148,7 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
                 result
                     .mapCatching { intent -> context.startActivity(intent) }
                     .onFailure { error ->
-                        notify(error.message?.takeIf(String::isNotBlank) ?: "图片分享失败")
+                        notify(error.message?.takeIf(String::isNotBlank) ?: shareFailedMessage)
                     }
             }
         },
@@ -186,7 +196,7 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
                     compositeUltraFix.targetWidth < currentSourceTarget.first ||
                     compositeUltraFix.targetHeight < currentSourceTarget.second
                 ) {
-                    notify("当前源图尺寸与这组 UltraFix 参数不兼容")
+                    notify(presetSourceSizeIncompatibleMessage)
                     return@useParameters
                 }
                 if (!onUltraFixEnabledChange(true)) return@useParameters
@@ -266,7 +276,7 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
                 }
             }
             onDismissPreview()
-            notify("已将所选参数应用到生成面板")
+            notify(presetAppliedMessage)
         },
         onRecreate = {
             onSetPendingConversationPrompt(image.generationPrompt.ifBlank { image.prompt })

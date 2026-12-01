@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy for ChatScreenDialogs.kt (English).
+
+  Same names and same count as values/strings_chat_chat_screen_dialogs.xml; a missing entry would
+  silently render the Chinese text for an English user, and the build would not fail.
+
+  Translation notes:
+  - "Confirm image prompt": the dialog asks the user to accept the generation prompts before they
+    are submitted, so "prompt" is the noun and "image" marks what it depicts.
+  - "Original positive" / "Original negative": the prompts the model proposed, shown read only
+    above the editable fields. The editable rows say "Positive prompt to use" / "Negative prompt
+    to use", so the original and the used copy cannot be confused.
+  - "Confirm this turn": the chat input for this turn looked ambiguous, and the user decides
+    whether it becomes an image request.
+  - "Cloud tidy-up": the cloud path rewrites the description into a clean image prompt (the
+    underlying kind is CLOUD_TRANSLATION). Tidy-up keeps the neutral wording of the source.
+  - "Keep chatting": dismisses the image request and sends the text as a normal chat turn.
+  - "Refinement": UltraFix is the tiled refinement pass, so the title asks to start UltraFix and
+    the button says "Start refinement".
+-->
+<resources>
+
+    <!-- ChatImageTranslationDraftDialog -->
+    <string name="chat_screen_dialogs_image_translation_title">Confirm image prompt</string>
+    <string name="chat_screen_dialogs_image_translation_original_positive">Original positive</string>
+    <string name="chat_screen_dialogs_image_translation_original_negative">Original negative</string>
+    <string name="chat_screen_dialogs_image_translation_positive_label">Positive prompt to use</string>
+    <string name="chat_screen_dialogs_image_translation_negative_label">Negative prompt to use</string>
+    <string name="chat_screen_dialogs_image_translation_confirm">Use prompt</string>
+
+    <!-- ChatImageActionDraftDialog: the AMBIGUOUS and CLOUD_TRANSLATION branches -->
+    <string name="chat_screen_dialogs_image_action_title_ambiguous">Confirm this turn</string>
+    <string name="chat_screen_dialogs_image_action_title_cloud">Confirm cloud tidy-up</string>
+    <string name="chat_screen_dialogs_image_action_source_text_label">Original description</string>
+    <string name="chat_screen_dialogs_image_action_confirm_ambiguous">Generate image</string>
+    <string name="chat_screen_dialogs_image_action_confirm_cloud">Use cloud tidy-up</string>
+    <string name="chat_screen_dialogs_image_action_dismiss_ambiguous">Keep chatting</string>
+
+    <!-- ChatUltraFixSubmissionDialog -->
+    <string name="chat_screen_dialogs_ultrafix_title">Start UltraFix refinement?</string>
+    <!-- %1$d is the tile width in pixels, %2$d the tile height in pixels. -->
+    <string name="chat_screen_dialogs_ultrafix_size_warning">The whole image is processed in %1$d×%2$d tiles, which is usually much slower than a normal generation and makes the device run hotter.</string>
+    <!-- %1$d is the current denoising-step count, %2$d the total step count. -->
+    <string name="chat_screen_dialogs_ultrafix_steps_warning">Current denoise steps %1$d / %2$d total. Keeping this ratio at or below 0.5 is recommended.</string>
+    <string name="chat_screen_dialogs_ultrafix_confirm">Start refinement</string>
+
+    <!-- Dismiss action, shared by both dialogs because the meaning is identical -->
+    <string name="chat_screen_dialogs_cancel">Cancel</string>
+
+</resources>

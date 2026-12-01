@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MemoryManagementPreviews.kt 的固定状态预览文案（简体中文，默认资源集）。
+  只服务 @Preview 的样例数据：空间名与条数、条目标题与摘要、来源与更新时间标签、候选标题与置信度、
+  候选来源、重复提示、语义检索提示、一次性错误提示与编辑缓冲。
+  英文集在 values-en/strings_agentw_memory_management_previews.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：空间 id、条目 id、候选 id、规则 id（remember_explicit）、模型名（local-fake-v1）和
+  错误码（MEMORY_REVISION_CONFLICT）是标识符不是文案；10:24 是固定钟点，两种语言写法相同；
+  预览面板的标注名由 @Preview 函数的函数名（ASCII 标识符）派生，不在代码里保留中英文字面量 ——
+  @Preview 的 name 只能是编译期常量，取不到 stringResource，写在那里就等于把文案放到资源目录之外。
+-->
+<resources>
+
+    <!-- 空间样例：偏好、项目笔记 -->
+    <string name="memory_management_previews_space_preferences_name">偏好</string>
+    <string name="memory_management_previews_space_items_count">%1$d 条记忆</string>
+    <string name="memory_management_previews_egress_local_only">仅本地</string>
+    <string name="memory_management_previews_space_projects_name">项目笔记</string>
+    <string name="memory_management_previews_space_projects_description">任务复盘与接口约定</string>
+
+    <!-- 条目样例：会议、乌龙茶偏好、已删除的旧偏好 -->
+    <string name="memory_management_previews_item_meeting_title">明天九点开会</string>
+    <string name="memory_management_previews_item_tea_text">我喜欢喝乌龙茶</string>
+    <string name="memory_management_previews_item_revoked_title">已删除的旧偏好</string>
+    <string name="memory_management_previews_item_revoked_excerpt">已删除的旧偏好，可在显示已删除后恢复。</string>
+    <string name="memory_management_previews_source_auto_extracted">自动提取</string>
+    <string name="memory_management_previews_source_manual">手动记录</string>
+    <string name="memory_management_previews_source_file_import">文件导入</string>
+    <string name="memory_management_previews_updated_two_minutes_ago">2 分钟前</string>
+    <string name="memory_management_previews_updated_one_hour_ago">1 小时前</string>
+    <string name="memory_management_previews_updated_three_days_ago">3 天前</string>
+
+    <!-- 候选样例：发版提醒、乌龙茶偏好 -->
+    <string name="memory_management_previews_candidate_release_title">周五发版</string>
+    <string name="memory_management_previews_candidate_release_text">请记住：周五发版</string>
+    <string name="memory_management_previews_candidate_tea_title">喜欢乌龙茶</string>
+    <string name="memory_management_previews_confidence_high">高</string>
+    <string name="memory_management_previews_confidence_medium">中</string>
+    <string name="memory_management_previews_candidate_origin_rule">规则：%1$s</string>
+    <string name="memory_management_previews_candidate_origin_model">模型：%1$s</string>
+    <string name="memory_management_previews_duplicate_in_space">已存在于该空间</string>
+
+    <!-- 状态样例：候选提交时间、检索语义、版本冲突提示、编辑缓冲正文 -->
+    <string name="memory_management_previews_candidates_submitted_just_now">刚刚</string>
+    <string name="memory_management_previews_semantic_label_lexical_only">仅词法检索（未配置本地向量）</string>
+    <string name="memory_management_previews_error_revision_conflict">该条目已被其他操作修改，请重新打开后再保存。</string>
+    <string name="memory_management_previews_editor_meeting_body">明天九点开会，地点在三层会议室。</string>
+
+</resources>

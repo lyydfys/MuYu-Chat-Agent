@@ -15,7 +15,12 @@ import kotlinx.coroutines.Job
 internal class WebSearchWorkflowCoordinator(
     private val port: WebSearchConfigPort,
     private val terminalPort: ChatTerminalSettlementPort,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    /**
+     * Agent 模式的跨进程记忆。默认 [AgentModePreferencePort.Unavailable] 让既有测试与
+     * 无 Context 的构造路径保持编译与行为不变（读到关闭、写入空操作）。
+     */
+    private val agentModePreference: AgentModePreferencePort = AgentModePreferencePort.Unavailable
 ) {
     private val operationLock = Any()
     private var activeOperationJob: Job? = null
@@ -179,7 +184,21 @@ internal class WebSearchWorkflowCoordinator(
     fun toggleWebSearchForNextTurn() = applyToggleWebSearchForNextTurn(port)
 
     /** `+` menu Agent mode: mutually exclusive with image-prompt/research (ChatComposerModes). */
-    fun changeAgentMode(enabled: Boolean) = applyChangeAgentMode(port, enabled)
+    fun changeAgentMode(enabled: Boolean) {
+        applyChangeAgentMode(port, enabled)
+        // 状态写成功之后再落盘：一次持久化失败不该让界面与实际模式不一致。
+        agentModePreference.write(enabled)
+    }
+
+    /**
+     * 冷启动恢复 Agent 模式。
+     *
+     * 只做一次、且只在用户上次确实开着时才写：见 [applyRestoreAgentMode] 对「不弹提示、
+     * 不清研究覆盖」的说明。
+     */
+    fun restoreAgentMode() {
+        if (agentModePreference.read()) applyRestoreAgentMode(port)
+    }
 
     /** Drops the next-turn research override without touching the saved default. */
     fun clearWebSearchResearchModeForNextTurn() = applyClearWebSearchResearchModeForNextTurn(port)

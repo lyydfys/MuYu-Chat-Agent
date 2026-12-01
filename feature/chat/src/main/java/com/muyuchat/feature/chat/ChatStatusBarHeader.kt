@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -46,9 +47,12 @@ import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.ReasoningMode
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.McaIconSize
 
 @Composable
@@ -65,10 +69,18 @@ internal fun ChatStatusBar(
     onCloudReasoningModeLocked: () -> Unit,
     onOpenAppMenu: () -> Unit
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
     val apiActive = state.selectedModelIsCloud || state.apiEnabled || state.restEnabled
     var modelMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    // 头图文案在 composable 顶层取好：contentDescription / onClickLabel 走的是 Modifier 参数和
+    // 事件回调路径，不是能随手调用 stringResource 的作用域。
+    val openHistoryLabel = stringResource(R.string.chat_status_bar_header_open_history)
+    val switchModelLabel = stringResource(R.string.chat_status_bar_header_switch_model)
+    val selectModelLabel = stringResource(R.string.chat_status_bar_header_select_model)
+    val newChatLabel = stringResource(R.string.chat_status_bar_header_new_chat)
+    val openAppMenuLabel = stringResource(R.string.chat_status_bar_header_open_app_menu)
     // Press weight for the model capsule; drawn in graphicsLayer so the 48dp/56dp header geometry,
     // the API pill and the model text metrics are untouched.
     val modelCapsuleInteraction = remember { MutableInteractionSource() }
@@ -80,7 +92,10 @@ internal fun ChatStatusBar(
     val apiBadgeVerticalPadding = if (compactForLargeText) 2.dp else 4.dp
     val cacheEvidence = cacheEvidenceLabel(state.stats).takeIf { state.hasReadyLocalModelForHeader() }
     val modelSubtitle = state.modelHeaderSubtitle()
-    val capsuleBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val capsuleBorder = BorderStroke(
+        0.5.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.55f)
+    )
     val chevronRotation by animateFloatAsState(
         targetValue = if (modelMenuExpanded) 180f else 0f,
         animationSpec = McaMotion.press,
@@ -89,23 +104,29 @@ internal fun ChatStatusBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (softGlass) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface)
             .padding(start = if (compactForLargeText) 12.dp else 18.dp, end = if (compactForLargeText) 12.dp else 18.dp, top = 14.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val menuInteraction = remember { MutableInteractionSource() }
         Surface(
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(48.dp)
+                .mcaPressScale(menuInteraction)
+                .mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
             color = MaterialTheme.colorScheme.surface,
             shape = CircleShape,
             border = capsuleBorder,
             // Calibrated elevation + 0.5dp optical hairline keeps the capsule crisp in both light & dark themes.
-            shadowElevation = 2.dp
+            shadowElevation = if (softGlass) 0.dp else 2.dp
         ) {
             McaIconButton(
-                contentDescription = "打开历史",
+                contentDescription = openHistoryLabel,
                 onClick = onOpenHistory,
                 glyphSize = McaIconSize.L,
-                onClickLabel = "打开历史",
+                onClickLabel = openHistoryLabel,
+                // Press scale lives on the outer circular Surface so border + icon compress together.
+                pressScaleEnabled = false,
+                interactionSource = menuInteraction,
                 // Preserve the previous IconButton content colour (the Surface's onSurface),
                 // instead of the shared component's lower-emphasis default tint.
                 tint = LocalContentColor.current,
@@ -130,17 +151,18 @@ internal fun ChatStatusBar(
                     .clickable(
                         interactionSource = modelCapsuleInteraction,
                         indication = ripple(bounded = true),
-                        onClickLabel = "切换模型"
+                        onClickLabel = switchModelLabel
                     ) {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                         modelMenuExpanded = true
                     }
-                    .mcaPressScale(modelCapsuleInteraction),
+                    .mcaPressScale(modelCapsuleInteraction)
+                    .mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
                 color = MaterialTheme.colorScheme.surface,
                 shape = CircleShape,
                 border = capsuleBorder,
-                shadowElevation = 3.dp
+                shadowElevation = if (softGlass) 0.dp else 3.dp
             ) {
                 Row(
                     modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
@@ -154,7 +176,7 @@ internal fun ChatStatusBar(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = displayModelName(state.selectedModelName) ?: "选择模型",
+                            text = displayModelName(state.selectedModelName) ?: selectModelLabel,
                             // Only the large-font layout gets a second line so the name stays
                             // readable instead of clipping; the default layout keeps one line.
                             // One ellipsised line: at 2.0x font scale the narrow capsule turned the name
@@ -259,20 +281,21 @@ internal fun ChatStatusBar(
         }
         Spacer(modifier = Modifier.width(12.dp))
         Surface(
+            modifier = Modifier.mcaSoftGlass(CircleShape, McaSoftGlassTier.Pill, sampleBackdrop = false),
             color = MaterialTheme.colorScheme.surface,
             shape = CircleShape,
             border = capsuleBorder,
-            shadowElevation = 2.dp
+            shadowElevation = if (softGlass) 0.dp else 2.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 McaIconButton(
-                    contentDescription = "新建聊天",
+                    contentDescription = newChatLabel,
                     onClick = onNewConversation,
                     glyphSize = McaIconSize.M,
-                    onClickLabel = "新建聊天",
+                    onClickLabel = newChatLabel,
                     // Previous IconButton content colour; keeps the header icons unchanged.
                     tint = LocalContentColor.current,
                 ) {
@@ -289,10 +312,11 @@ internal fun ChatStatusBar(
                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.36f))
                 )
                 McaIconButton(
-                    contentDescription = "打开应用菜单",
+                    contentDescription = openAppMenuLabel,
                     onClick = onOpenAppMenu,
                     glyphSize = 28.dp,
-                    onClickLabel = "打开应用菜单",
+                    onClickLabel = openAppMenuLabel,
+                    delegateRippleToPlate = false,
                 ) {
                     McaLogoMark(size = 28.dp, cornerRadius = 10.dp)
                 }

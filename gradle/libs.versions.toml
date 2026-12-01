@@ -12,6 +12,11 @@ coreKtx = "1.17.0"
 lifecycle = "2.10.0"
 coroutines = "1.9.0"
 okhttp = "4.12.0"
+# 离线语音模型以 .tar.bz2 发布，Android 平台没有内置 bz2 解压；只用它做流式解包。
+commonsCompress = "1.21"
+# 离线文本识别（bundled 模型随 APK 分发；选**中文**模型：它同时能识别拉丁字母，
+# 而这个产品的界面与内容以中文为主，只装 latin 模型会读不出中文）
+mlkitTextRecognition = "16.0.1"
 guava = "33.5.0-android"
 datastore = "1.1.7"
 work = "2.11.0"
@@ -50,6 +55,22 @@ testRunner = "1.7.0"
 testExtJunit = "1.3.0"
 uiAutomator = "2.3.0"
 profileInstaller = "1.4.0"
+# Visual golden (screenshot) baselines for :core:designsystem only. Roborazzi renders the Compose
+# surface on the JVM through Robolectric and writes PNGs, so recording and verifying need no device
+# and no emulator. Robolectric 4.17 is the first line that ships an android-all image for API 36
+# (16-robolectric-13921718-i7), which is this project's compileSdk.
+#
+# Neither artifact is in this machine's default Gradle cache yet (checked 2026-11-08:
+# ~/.gradle/caches/modules-2/files-2.1 has no io.github.takahirom.roborazzi and no org.robolectric),
+# so the first record/verify run downloads them. They resolve from the Aliyun mirror as well as from
+# Maven Central and the Gradle Plugin Portal, all of which were reachable on that date.
+# Workflow, task names and the review rule live in
+# core/designsystem/src/test/java/com/muyuchat/core/designsystem/golden/GOLDEN.md
+roborazzi = "1.77.0"
+robolectric = "4.17"
+# androidx.test:core is not pulled in by name anywhere else, but it is the artifact that provides the
+# ActivityScenario/ApplicationProvider host Roborazzi's Compose capture launches the theme in.
+testCore = "1.7.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
@@ -58,6 +79,10 @@ android-test = { id = "com.android.test", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+# Screenshot baseline plugin. Declared in the catalog but applied only by :core:designsystem, so its
+# tasks (recordRoborazziDebug / verifyRoborazziDebug / compareRoborazziDebug / clearRoborazziDebug)
+# exist on no other module and no other module's build pays for the plugin classpath.
+roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 
 [libraries]
 geckoview-arm64-v8a = { module = "org.mozilla.geckoview:geckoview-arm64-v8a", version.ref = "geckoview" }
@@ -88,6 +113,8 @@ kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutine
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+mlkit-text-recognition = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "mlkitTextRecognition" }
 guava-android = { module = "com.google.guava:guava", version.ref = "guava" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
@@ -100,6 +127,16 @@ rhino = { module = "org.mozilla:rhino", version.ref = "rhino" }
 bouncycastle-bctls = { module = "org.bouncycastle:bctls-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-bcutil = { module = "org.bouncycastle:bcutil-jdk18on", version.ref = "bouncycastle" }
+# Golden-screenshot stack. Test classpath of the modules that apply the roborazzi plugin --
+# :core:designsystem (14 baselines) and :feature:settings (4 baselines) -- and of nothing else.
+#   roborazzi          - capture/compare engine (JVM, writes PNGs)
+#   roborazzi-compose  - the `captureRoboImage(filePath) { @Composable content }` entry point
+#   robolectric        - the Android runtime the Composable is hosted in
+#   androidx-test-core - ActivityScenario host that the capture launches the theme inside
+roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "testCore" }
 # GenieX is deliberately absent from this catalog. The project does not depend on
 # com.qualcomm.qti:geniex-android from a repository: it builds against a locally patched AAR at
 # vendor/geniex/geniex-android-0.3.12-mca1.aar, referenced as files(...) in core/engine and app,

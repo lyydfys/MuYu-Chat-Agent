@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import com.muyuchat.feature.chat.FileAssetUiItem
 import com.muyuchat.feature.chat.ImageGenerationUiJob
+import com.muyuchat.feature.chat.ImageGenerationUiStatus
 import com.muyuchat.feature.chat.ImageLibraryBackupUiState
 import com.muyuchat.feature.chat.ImageLoraUiItem
 import com.muyuchat.feature.chat.ImageTextualInversionUiItem
@@ -84,6 +85,7 @@ internal fun buildImageGenerationUiJobs(state: MainUiState): List<ImageGeneratio
             id = job.id,
             prompt = job.prompt,
             statusLabel = job.status.label,
+            status = job.status.toImageGenerationUiStatus(),
             modelId = job.modelId,
             modelName = job.modelName,
             modelIsCloud = job.backend == ImageBackend.CLOUD,
@@ -120,3 +122,18 @@ internal fun buildImageGenerationUiJobs(state: MainUiState): List<ImageGeneratio
             startedAtElapsedMs = job.startedAtElapsedMs
         )
     }
+
+/**
+ * 领域状态 → 界面可用的机器可读状态。
+ *
+ * 只做枚举转换，不经过 [ImageGenerationStatusRecord.label]：界面分支（例如终态卡的「已取消」）
+ * 必须读枚举，否则英文界面下按中文标签比较恒不成立。
+ */
+private fun ImageGenerationStatusRecord.toImageGenerationUiStatus(): ImageGenerationUiStatus = when (this) {
+    ImageGenerationStatusRecord.QUEUED -> ImageGenerationUiStatus.QUEUED
+    ImageGenerationStatusRecord.GENERATING -> ImageGenerationUiStatus.GENERATING
+    ImageGenerationStatusRecord.CANCEL_REQUESTED -> ImageGenerationUiStatus.CANCEL_REQUESTED
+    ImageGenerationStatusRecord.DONE -> ImageGenerationUiStatus.DONE
+    ImageGenerationStatusRecord.CANCELLED -> ImageGenerationUiStatus.CANCELLED
+    ImageGenerationStatusRecord.FAILED -> ImageGenerationUiStatus.FAILED
+}

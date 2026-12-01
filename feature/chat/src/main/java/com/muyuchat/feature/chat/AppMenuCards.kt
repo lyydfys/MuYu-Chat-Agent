@@ -1,11 +1,14 @@
 package com.muyuchat.feature.chat
 
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaTonal
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaPlateSize
 import com.muyuchat.core.designsystem.McaIconPlate
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
@@ -272,14 +275,49 @@ private const val APP_MENU_DISABLED_SUBTITLE_ALPHA = 0.62f
 
 @Composable
 internal fun AppMenuCard(content: @Composable ColumnScope.() -> Unit) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val dark = LocalMcaDarkTheme.current
+    val shape = RoundedCornerShape(20.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        modifier = Modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(shape = shape, sampleBackdrop = false),
+        color = if (softGlass && dark) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        shape = shape,
+        border = BorderStroke(
+            0.5.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(
+                alpha = when {
+                    softGlass -> 0.22f
+                    dark -> 0.74f
+                    else -> 0.56f
+                }
+            )
+        )
     ) {
         Column(content = content)
     }
+}
+
+@Composable
+internal fun AppMenuDivider() {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val dark = LocalMcaDarkTheme.current
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 58.dp, end = 14.dp),
+        thickness = McaHairline.Width,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(
+            alpha = when {
+                softGlass -> 0.20f
+                dark -> 0.46f
+                else -> 0.42f
+            }
+        )
+    )
 }
 
 @Composable

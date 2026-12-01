@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendedModelCard.kt 的补充文案（简体中文，默认资源集）。
+
+  本文件只承载「能安全搬进资源」的剩余条目：推荐卡片「后端：%1$s」前缀里的后端路线标签。
+  同名文件的其余条目已在 values/strings_modelh_recommended_model_card.xml（待开发徽标、正文
+  前缀、安装与校验状态行、完整介绍与收起介绍、卡片底部操作行），英文集在本目录旁的
+  values-en/strings_mhub_recommended_model_card.xml，两边名字一一对应、同时增删。
+
+  「天玑」是 MediaTek Dimensity 的中文品牌名，英文集译为 Dimensity NPU。其余路线标签
+  （MNN · CPU / OpenCL GPU、LiteRT-LM · 计算后端名、GenieX QNN · HTP0 / HYBRID、llama.cpp · CPU）
+  不含中文，按既有约定继续留在 Kotlin 里，不进资源。
+
+  未搬走的文案（属于 private/internal 纯函数，已作为缺陷上报）：
+  - deviceFitLabel()：产出「按设备内存选择 / 达到建议内存 / 当前空闲内存较少 / 低于建议内存」，
+    这些值同时流入 recommendationHardwareLine()（RecommendationCatalog.kt）的整句和
+    紧凑卡片的颜色判定（RecommendedModelCompactCard.kt）。
+  - recommendedRouteLabel()：路线标签纯函数，仍含「天玑 NPU」等中文字面量。
+-->
+<resources>
+
+    <!-- 后端路线标签：天玑 NPU（plannedImageAccelerator == MEDIATEK_NPU） -->
+    <string name="recommended_model_card_route_dimensity_npu">天玑 NPU</string>
+
+</resources>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片编辑器「定位绘制」蒙版对话框的文案（简体中文，默认资源集）。
+
+  覆盖对话框标题、光标坐标读数、笔刷模式与大小、步长选项、四个方向键的无障碍描述，
+  以及应用与关闭按钮。
+  英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符，英文语序可能不同：
+  坐标读数用 %1$d%% 和 %2$d%% 表示 X、Y 百分比；
+  笔刷状态行用 %1$s 表示模式名、%2$d%% 表示大小；
+  步长选项用 %1$d%% 表示百分比。百分号要写成两个才能输出字面量。
+
+  模式名单独成条（画笔 / 橡皮），由 currentMode 选择，再拼进状态行。
+
+  不属于文案、未抽取：
+  对话框里 error 字段显示的是上游传入的动态错误文本，没有固定字面量。
+-->
+<resources>
+
+    <!-- 对话框标题 -->
+    <string name="image_editor_mask_overlays_dialog_title">定位绘制</string>
+
+    <!-- 光标坐标读数。%1$d 是 X 百分比，%2$d 是 Y 百分比。 -->
+    <string name="image_editor_mask_overlays_cursor_position">位置 X %1$d%% · Y %2$d%%</string>
+
+    <!-- 笔刷模式名。两种模式二选一，由 currentMode 决定。 -->
+    <string name="image_editor_mask_overlays_mode_brush">画笔（白色重绘）</string>
+    <string name="image_editor_mask_overlays_mode_eraser">橡皮（黑色保留）</string>
+
+    <!-- 模式与大小状态行。%1$s 是模式名，%2$d 是大小百分比（按短边）。 -->
+    <string name="image_editor_mask_overlays_stroke_status">%1$s · 大小 %2$d%% 短边</string>
+
+    <!-- 步长选项。%1$d 是百分比数值。 -->
+    <string name="image_editor_mask_overlays_step_label">步长 %1$d%%</string>
+
+    <!-- 四个方向键的无障碍描述 -->
+    <string name="image_editor_mask_overlays_move_up">光标向上移动</string>
+    <string name="image_editor_mask_overlays_move_left">光标向左移动</string>
+    <string name="image_editor_mask_overlays_move_right">光标向右移动</string>
+    <string name="image_editor_mask_overlays_move_down">光标向下移动</string>
+
+    <!-- 底部按钮 -->
+    <string name="image_editor_mask_overlays_apply_at_cursor">在当前位置应用</string>
+    <string name="image_editor_mask_overlays_close">关闭</string>
+
+</resources>

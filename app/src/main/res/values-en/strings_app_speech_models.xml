@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English pair of values/strings_app_speech_models.xml; keys match one by one. -->
+<resources>
+
+    <string name="speech_models_system_engine">Using the system speech engine</string>
+    <string name="speech_models_offline_asr_prefix">Offline input</string>
+    <string name="speech_models_offline_tts_prefix">Offline speech</string>
+    <string name="speech_models_offline_both_prefix">Offline input / speech</string>
+    <string name="speech_models_installed_prefix">Installed</string>
+    <string name="speech_models_tier_fallback_warning">Selected tier is not installed; using</string>
+    <string name="speech_models_npu_unavailable_note">This NPU model cannot run yet: no usable QNN/HTP runtime is present, or the bundled sherpa-onnx was compiled without the QNN backend; voice input falls back to the system engine.</string>
+    <string name="speech_models_unknown_size">Size unknown</string>
+
+    <string name="speech_models_tier_fast">Fast</string>
+    <string name="speech_models_tier_accurate">High accuracy</string>
+
+    <string name="speech_models_card_title">Speech models</string>
+    <string name="speech_models_empty_hint">No offline model is installed; using the system speech engine.</string>
+    <string name="speech_models_download">Download</string>
+    <string name="speech_models_delete">Delete</string>
+    <string name="speech_models_busy">Downloading</string>
+
+    <string name="speech_models_voice_title">Voice</string>
+    <string name="speech_models_voice_current">Current voice: %1$s %2$s</string>
+    <string name="speech_models_voice_preview">Preview</string>
+    <string name="speech_models_voice_preview_sample">A short preview of the selected offline voice.</string>
+    <string name="speech_models_voice_group_chinese_female">Chinese female</string>
+    <string name="speech_models_voice_group_chinese_male">Chinese male</string>
+    <string name="speech_models_voice_group_english_female">English female</string>
+    <string name="speech_models_voice_group_english_male">English male</string>
+    <string name="speech_models_voice_group_other">Other</string>
+
+    <string name="speech_models_language_title">Recognition language</string>
+    <string name="speech_models_language_auto">Auto</string>
+    <string name="speech_models_language_chinese">Chinese</string>
+    <string name="speech_models_language_english">English</string>
+    <string name="speech_models_language_japanese">Japanese</string>
+    <string name="speech_models_language_korean">Korean</string>
+    <string name="speech_models_language_cantonese">Cantonese</string>
+    <string name="speech_models_language_current">Current language: %1$s</string>
+    <string name="speech_models_language_follow_system">Follow system</string>
+    <string name="speech_models_language_auto_detected">Auto-detected (this model has no language hint)</string>
+
+    <string name="speech_models_streaming_not_installed_hint">No streaming model is installed; this take uses full-segment recognition.</string>
+    <string name="speech_models_streaming_language_mismatch_hint">No streaming model matches the current language; this take uses full-segment recognition.</string>
+
+    <string name="speech_cloud_asr_label">Cloud speech input</string>
+    <string name="speech_cloud_tts_label">Cloud speech output</string>
+    <string name="speech_cloud_current_voice">Current voice: %1$s</string>
+    <string name="speech_cloud_status_line">%1$s: %2$s</string>
+    <string name="speech_cloud_state_ready">ready (%1$s)</string>
+    <string name="speech_cloud_state_disabled">disabled</string>
+    <string name="speech_cloud_state_missing_base_url">address missing</string>
+    <string name="speech_cloud_state_missing_api_key">key missing</string>
+    <string name="speech_cloud_state_invalid_model">model name is invalid; it stays off</string>
+    <string name="speech_cloud_state_invalid_voice">voice is invalid; it stays off</string>
+    <string name="speech_cloud_playback_note">Cloud speech requires the gateway to return wav; if it does not, playback falls back to the offline / system engine.</string>
+
+    <string name="speech_cloud_style_label">Interface style</string>
+    <string name="speech_cloud_style_audio">Audio API</string>
+    <string name="speech_cloud_style_chat">Chat API</string>
+    <string name="speech_cloud_style_hint">The audio API posts to /audio/transcriptions and /audio/speech; the chat API puts both transcription and speech on /chat/completions.</string>
+    <string name="speech_cloud_style_current">Current interface style: %1$s</string>
+    <string name="speech_cloud_voice_note">The voice can be typed directly; “Fetch voices” reads the channel’s /audio/voices, /voices and /models in turn, and only the default suggestions are shown when no catalog is offered.</string>
+    <string name="speech_cloud_fetch_voices">Fetch voices</string>
+    <string name="speech_cloud_voice_catalog_success">Read %2$d voice(s) from %1$s</string>
+    <string name="speech_cloud_voice_catalog_unsupported">This channel does not provide a voice catalog endpoint (tried %1$s).</string>
+    <string name="speech_cloud_voice_catalog_failure">Fetching voices failed: %1$s</string>
+
+    <string name="speech_cloud_settings_title">Cloud speech settings</string>
+    <string name="speech_cloud_settings_subtitle">A voice channel independent of cloud chat and image generation: address, key, interface style and models live only here.</string>
+    <string name="speech_cloud_entry_summary_ready">%1$s · %2$s</string>
+    <string name="speech_cloud_entry_missing_address">No address yet — open to fill it in</string>
+    <string name="speech_cloud_entry_missing_key">Address set; API key not saved yet</string>
+    <string name="speech_cloud_base_url_label">Base URL</string>
+    <string name="speech_cloud_base_url_placeholder">https://gateway.example.com/v1</string>
+    <string name="speech_cloud_base_url_hint">Any absolute http(s) address; whether it includes /v1 is up to your gateway. Empty means not configured.</string>
+    <string name="speech_cloud_base_url_hint_empty">No address yet; no request is sent while the address is empty.</string>
+    <string name="speech_cloud_api_key_label">API key</string>
+    <string name="speech_cloud_api_key_placeholder_empty">Paste the API key (stored encrypted, never shown)</string>
+    <string name="speech_cloud_api_key_placeholder_saved">Saved; type a new value to replace it</string>
+    <string name="speech_cloud_api_key_hint_empty">No key saved yet; once saved only its status is shown, never the plaintext.</string>
+    <string name="speech_cloud_api_key_hint_saved">Saved encrypted (never shown as plaintext)</string>
+    <string name="speech_cloud_clear_key">Clear key</string>
+    <string name="speech_cloud_asr_model_label">Transcription model</string>
+    <string name="speech_cloud_tts_model_label">Speech model</string>
+    <string name="speech_cloud_voice_field_label">Voice (editable)</string>
+    <string name="speech_cloud_test_asr">Test transcription</string>
+    <string name="speech_cloud_test_tts">Test speech</string>
+    <string name="speech_cloud_test_note">The test sends one very short locally generated audio clip / a short test sentence and only checks whether the address, key and model are reachable; it does not record and does not play.</string>
+    <string name="speech_cloud_test_transcribe_success">Transcription endpoint reachable: server returned %1$d characters</string>
+    <string name="speech_cloud_test_transcribe_empty">Transcription endpoint reachable: server returned empty text</string>
+    <string name="speech_cloud_test_speak_success">Speech endpoint reachable: returned %1$s s of WAV audio</string>
+    <string name="speech_cloud_test_failure">Test failed: %1$s</string>
+    <string name="speech_cloud_test_utterance">MCA cloud speech test</string>
+    <string name="speech_cloud_key_save_encryption_unavailable">Save failed: the system keystore is unavailable, so the key was not written.</string>
+    <string name="speech_cloud_key_save_verification_failed">Save failed: the stored value did not read back, so the key is not confirmed.</string>
+    <string name="speech_cloud_reset_defaults">Restore defaults (keeps the saved key)</string>
+
+</resources>

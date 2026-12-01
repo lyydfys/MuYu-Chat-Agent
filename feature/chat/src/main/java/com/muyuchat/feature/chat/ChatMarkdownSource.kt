@@ -60,6 +60,62 @@ internal fun chatSourceLines(content: String): List<String> = sourceLines(conten
     content.substring(it.start, it.end)
 }
 
+/**
+ * Splits a streaming Markdown message at the last guaranteed top-level block boundary so
+ * [parseMarkdownBlocks]`(prefix) + parseMarkdownBlocks(tail) == parseMarkdownBlocks(content)`.
+ *
+ * A split point is accepted only outside fenced code blocks, either right after a closing fence
+ * or right after a blank line that is not embedded inside a plain indented/code run.
+ */
+internal fun splitStableMarkdownPrefix(content: String): Pair<String, String> {
+    if (content.isEmpty()) return "" to ""
+    val lines = sourceLines(content)
+    var openFence: Fence? = null
+    var inPlainCode = false
+    var lastSafeSplit = 0
+    for (line in lines) {
+        val text = line.text
+        val lineTerminated = line.end > line.start && content[line.end - 1] == '\n'
+        if (openFence != null) {
+            if (text.closes(openFence)) {
+                openFence = null
+                inPlainCode = false
+                if (lineTerminated) {
+                    lastSafeSplit = line.end
+                }
+            }
+            continue
+        }
+        val opening = text.openingFence()
+        if (opening != null) {
+            openFence = opening
+            inPlainCode = false
+            continue
+        }
+        if (text.isBlank()) {
+            if (!inPlainCode && lineTerminated) {
+                lastSafeSplit = line.end
+            }
+            continue
+        }
+        val trimmedStart = text.trimStart()
+        inPlainCode = when {
+            text.isMarkdownTableLine() ||
+                text.isMarkdownHorizontalRule() ||
+                trimmedStart.startsWith("#") ||
+                trimmedStart.startsWith(">") ||
+                text.isMarkdownBulletLine() -> false
+            text.isMarkdownLikelyCodeLine(inPlainCode) -> true
+            else -> false
+        }
+    }
+    return when {
+        lastSafeSplit <= 0 -> "" to content
+        lastSafeSplit >= content.length -> content to ""
+        else -> content.substring(0, lastSafeSplit) to content.substring(lastSafeSplit)
+    }
+}
+
 private fun sourceLines(content: String): List<SourceLine> {
     val lines = mutableListOf<SourceLine>()
     var start = 0

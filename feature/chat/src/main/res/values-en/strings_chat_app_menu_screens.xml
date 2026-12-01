@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  App menu page copy (English).
+
+  Same names as values/strings_chat_app_menu_screens.xml, one entry for one entry, and every
+  entry carries the same placeholder set as its Chinese counterpart.
+
+  Translation notes:
+  - The section labels above each card ("本机状态" / "对话" / "历史") sit in a narrow column as a
+    labelMedium caption, so they stay to one or two words instead of full sentences.
+  - "自动压缩阈值 · %1$d%%" becomes "Auto-compress at %1$d%%" so the number stays at the end, which
+    is where a percentage is easiest to scan in an English row title.
+  - The threshold dialog options are an action list, so English reads "Set to 70%" / "Currently 70%";
+    a bare "70%" would read like a status figure rather than something you can pick.
+  - "同 设置 › 隐私与数据" is a breadcrumb pointing at the one canonical affordance (Settings >
+    Privacy and data), not a second entry point, so it is translated as a location, not an action.
+  - "魔塔下载" means the ModelScope download path that the Chinese UI names after the site;
+    translated as "ModelScope downloads" so English users can find the same source.
+-->
+<resources>
+
+    <!-- Header and shared actions -->
+    <string name="app_menu_screens_close">Close</string>
+
+    <!-- Entry cards -->
+    <string name="app_menu_screens_assistants_title">Assistants and characters</string>
+    <!-- %1$s = the currently selected assistant name -->
+    <string name="app_menu_screens_assistants_subtitle_selected">%1$s · character card and capabilities</string>
+    <string name="app_menu_screens_assistants_subtitle_default">Current assistant, character cards, prompts and capabilities</string>
+    <string name="app_menu_screens_models_title">Model management</string>
+    <string name="app_menu_screens_models_subtitle">Local fast/compatible engines and ModelScope downloads</string>
+    <string name="app_menu_screens_presets_title">Preset management</string>
+    <string name="app_menu_screens_presets_subtitle">Tavern preset import and local/cloud chat model binding</string>
+    <string name="app_menu_screens_agent_config_title">Agent settings</string>
+    <string name="app_menu_screens_agent_config_subtitle">MCP servers, skills, tool packages, memory spaces and workflows</string>
+    <string name="app_menu_screens_agent_tuning_title">Auto tuning</string>
+    <string name="app_menu_screens_agent_tuning_subtitle">Speed test, recommendations and advanced parameters</string>
+    <string name="app_menu_screens_local_api_title">Local API</string>
+    <string name="app_menu_screens_local_api_subtitle_enabled">Endpoint, key and API docs · Enabled</string>
+    <string name="app_menu_screens_local_api_subtitle_disabled">Endpoint, key and API docs · Disabled</string>
+    <string name="app_menu_screens_settings_title">Settings</string>
+    <string name="app_menu_screens_settings_subtitle">Runtime, logs, diagnostics and advanced options</string>
+    <string name="app_menu_screens_quick_start_title">Quick start</string>
+    <string name="app_menu_screens_quick_start_subtitle">Chat, image generation and FAQ</string>
+
+    <!-- Device status card -->
+    <string name="app_menu_screens_device_status_section">This device</string>
+    <string name="app_menu_screens_model_not_loaded">No model loaded</string>
+    <!-- %1$s = decode speed (for example 12.3); %2$s = backend name -->
+    <string name="app_menu_screens_performance_subtitle">%1$s token/s · %2$s backend</string>
+    <string name="app_menu_screens_image_tasks_title">Image tasks</string>
+    <string name="app_menu_screens_default_assistant">Default assistant</string>
+    <!-- On/off state words, kept as their own entries so the sentence below can place them -->
+    <string name="app_menu_screens_toggle_on">on</string>
+    <string name="app_menu_screens_toggle_off">off</string>
+    <!-- %1$s = memory switch (on/off); %2$s = retrieval switch (on/off) -->
+    <string name="app_menu_screens_assistant_capabilities">Memory %1$s · Search %2$s</string>
+    <string name="app_menu_screens_assistant_capabilities_unknown">Assistant capability status</string>
+
+    <!-- Conversation card -->
+    <string name="app_menu_screens_conversation_section">Conversation</string>
+    <string name="app_menu_screens_compress_scheduled_title">Compression scheduled</string>
+    <string name="app_menu_screens_compress_next_send_title">Compress on next send</string>
+    <string name="app_menu_screens_compress_scheduled_subtitle">Runs on the next send, keeping the character setup and recent messages</string>
+    <string name="app_menu_screens_compress_next_send_subtitle">Compress earlier turns to reduce long-context usage</string>
+    <!-- %1$d = threshold percentage number, without a percent sign -->
+    <string name="app_menu_screens_compress_threshold_title">Auto-compress at %1$d%%</string>
+    <string name="app_menu_screens_compress_threshold_subtitle">Compress automatically once the context reaches this share of the model window</string>
+    <string name="app_menu_screens_summary_history_title">Summary history</string>
+    <string name="app_menu_screens_summary_history_empty">No summary for this conversation yet</string>
+    <!-- %1$d = number of stored summary versions -->
+    <string name="app_menu_screens_summary_history_versions_active">%1$d versions · summary in effect</string>
+    <string name="app_menu_screens_summary_history_versions_undone">%1$d versions · undone</string>
+    <string name="app_menu_screens_summary_model_title">Summary model</string>
+    <string name="app_menu_screens_summary_model_unavailable">The selected model is currently unavailable</string>
+
+    <!-- History card -->
+    <string name="app_menu_screens_history_section">History</string>
+    <string name="app_menu_screens_clear_history_title">Clear chat history</string>
+    <string name="app_menu_screens_clear_history_subtitle">Settings › Privacy and data</string>
+
+    <!-- Compression threshold dialog -->
+    <string name="app_menu_screens_compress_threshold_dialog_title">Auto-compress threshold</string>
+    <string name="app_menu_screens_compress_threshold_dialog_hint">A lower threshold tidies the context sooner; system messages, the character setup and recent messages are kept.</string>
+    <!-- %1$d = option percentage number, without a percent sign -->
+    <string name="app_menu_screens_compress_threshold_option">Set to %1$d%%</string>
+    <string name="app_menu_screens_compress_threshold_option_current">Currently %1$d%%</string>
+    <string name="app_menu_screens_cancel">Cancel</string>
+
+    <!-- Summary history dialog -->
+    <string name="app_menu_screens_summary_source_search_label">Search summary facts or sources</string>
+    <string name="app_menu_screens_summary_source_no_match">No sources match the current summary.</string>
+    <!-- %1$s = hit kind; %2$s = source message id; %3$d = character offset inside the message -->
+    <string name="app_menu_screens_summary_source_row">%1$s · source %2$s · offset %3$d</string>
+    <string name="app_menu_screens_summary_history_empty_period">No summary for this conversation yet.</string>
+    <!-- %1$d = version number; %2$s = timestamp -->
+    <string name="app_menu_screens_summary_version_active">Version %1$d · active · %2$s</string>
+    <string name="app_menu_screens_summary_version_undone">Version %1$d · undone · %2$s</string>
+    <!-- %1$s = origin label; %2$d = number of source messages -->
+    <string name="app_menu_screens_summary_origin">Source: %1$s · %2$d source messages</string>
+    <string name="app_menu_screens_summary_source_deterministic">Rule-based</string>
+    <string name="app_menu_screens_summary_source_local_model">Local model</string>
+    <string name="app_menu_screens_summary_source_cloud_model">Cloud model</string>
+    <!-- %1$s = model identity -->
+    <string name="app_menu_screens_summary_model_identity">Model: %1$s</string>
+    <!-- %1$s = diagnostic text -->
+    <string name="app_menu_screens_summary_diagnostic">Diagnostic: %1$s</string>
+    <!-- %1$d = excerpts kept; %2$d = excerpts left out; %3$d = characters past the scan limit -->
+    <string name="app_menu_screens_summary_coverage_limited">Limited coverage: %1$d source excerpts kept, %2$d excerpts left out, and %3$d characters beyond the scan limit.</string>
+    <!-- %1$s = list of source message ids -->
+    <string name="app_menu_screens_summary_source_ids">Source message IDs: %1$s</string>
+    <string name="app_menu_screens_summary_undo">Undo</string>
+    <string name="app_menu_screens_summary_rebuild_next_send">Rebuild on next send</string>
+
+</resources>

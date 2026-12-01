@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English copy for the DSH top streaming strip (inline command approval card and strip description). -->
+<resources>
+    <!-- Inline command approval card: title and the two buttons. -->
+    <string name="dsh_overlay_strip_window_approval_title">DSH wants to run a command</string>
+    <string name="dsh_overlay_strip_window_approval_deny">Deny</string>
+    <string name="dsh_overlay_strip_window_approval_allow_once">Allow once</string>
+
+    <!-- Accessibility description for the strip: tap returns to DSH, long press opens settings. -->
+    <string name="dsh_overlay_strip_window_a11y_description">DSH top streaming strip. Tap to return to DSH, long press to open settings.</string>
+</resources>

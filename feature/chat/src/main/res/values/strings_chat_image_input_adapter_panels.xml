@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片输入适配面板的文案（简体中文，默认资源集）。
+
+  覆盖 LoRA 列表、Textual Inversion 列表、生图批次与实时预览面板，
+  以及两个删除确认弹窗。英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$s / %1$d），英文语序可能不同：
+  「单次输出 2 张」在英文里是「Outputs 2 image(s) per run」。
+
+  批次摘要由 Kotlin 侧 buildString 逐段拼接，因此拆成「单次输出」base 与
+  「VAE 分块 / 重叠」「每 N 步预览」各段落分别成条，中间的「 · 」分隔符留在代码里。
+  纯动态数据不属文案，未抽取：适配器名 + 大小 + 校验和、触发词 + 格式 + 大小 +
+  校验和、Textual Inversion 计数「N / 8」与倍率芯片上的数字。
+
+  两处用消息文本里的「失败 / 无效 / 已删除」判定错误样式，那是判据不是文案，
+  已就地标注 i18n-exempt，未抽取。
+-->
+<resources>
+
+    <!-- 负面词开关 -->
+    <string name="image_input_adapter_panels_disable_model_negative_prompt">关闭模型默认负面词</string>
+
+    <!-- LoRA 区块 -->
+    <string name="image_input_adapter_panels_lora_hint">图像页与聊天生图共用选择；最多 8 个，倍率不能为 0。</string>
+    <string name="image_input_adapter_panels_importing_with_ellipsis">导入中…</string>
+    <string name="image_input_adapter_panels_import">导入</string>
+    <string name="image_input_adapter_panels_download_viggle_v021">下载 Viggle v0.2.1</string>
+    <string name="image_input_adapter_panels_no_lora_imported">尚未导入 LoRA。支持 .safetensors 与 .ckpt 文件。</string>
+    <string name="image_input_adapter_panels_lora_in_use_note">当前图片任务正在使用此 LoRA，任务结束后可删除。</string>
+    <string name="image_input_adapter_panels_viggle_recommended_steps">Viggle v0.2.1 · 推荐六步 / CFG 1</string>
+
+    <!-- 选择芯片与删除按钮的可见文案，两个列表共用。%1$s 是适配器名。 -->
+    <string name="image_input_adapter_panels_tag_enabled">已启用</string>
+    <string name="image_input_adapter_panels_tag_limit_reached">已达上限</string>
+    <string name="image_input_adapter_panels_tag_enable">启用</string>
+    <string name="image_input_adapter_panels_tag_format_incompatible">格式不兼容</string>
+    <string name="image_input_adapter_panels_asset_in_use_cannot_delete">当前任务使用中，无法删除 %1$s</string>
+    <string name="image_input_adapter_panels_delete_asset">删除 %1$s</string>
+
+    <!-- 倍率输入 -->
+    <string name="image_input_adapter_panels_multiplier_label">倍率</string>
+    <string name="image_input_adapter_panels_multiplier_range_valid">范围 -4 到 4</string>
+    <string name="image_input_adapter_panels_multiplier_range_invalid">请输入 [-4, -0.01] 或 [0.01, 4]</string>
+
+    <!-- Textual Inversion 区块 -->
+    <string name="image_input_adapter_panels_importing">导入中</string>
+    <string name="image_input_adapter_panels_no_textual_inversion_imported">尚未导入 Textual Inversion</string>
+
+    <!-- 实时预览与批次 -->
+    <string name="image_input_adapter_panels_live_preview">实时预览</string>
+    <string name="image_input_adapter_panels_live_preview_note">仅影响生成过程中的预览帧，不影响最终图片。</string>
+    <string name="image_input_adapter_panels_preview_interval_label">预览间隔（步）</string>
+    <string name="image_input_adapter_panels_vae_preview_cost_warning">每一步预览都会额外执行一次完整 VAE 解码，生成会明显变慢。</string>
+    <string name="image_input_adapter_panels_batch_count_label">输出张数</string>
+
+    <!-- 批次摘要的段落。%1$d 是张数；%1$d / %2$s 是 VAE 分块边长与重叠比；%1$d 是预览步长。 -->
+    <string name="image_input_adapter_panels_batch_summary">单次输出 %1$d 张</string>
+    <string name="image_input_adapter_panels_vae_tiling_summary">VAE 分块 %1$d / 重叠 %2$s</string>
+    <string name="image_input_adapter_panels_preview_every_steps_summary">每 %1$d 步预览</string>
+
+    <!-- 删除确认弹窗。%1$s 是适配器名。 -->
+    <string name="image_input_adapter_panels_delete_lora_title">删除 LoRA</string>
+    <string name="image_input_adapter_panels_delete_textual_inversion_title">删除 Textual Inversion</string>
+    <string name="image_input_adapter_panels_delete_confirm_message">确定删除“%1$s”吗？文件会从本机移除，此操作无法撤销。</string>
+    <string name="image_input_adapter_panels_delete">删除</string>
+    <string name="image_input_adapter_panels_cancel">取消</string>
+
+</resources>

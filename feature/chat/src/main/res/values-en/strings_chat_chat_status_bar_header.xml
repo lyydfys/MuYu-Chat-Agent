@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatStatusBar header copy (English).
+
+  Same names as values/strings_chat_chat_status_bar_header.xml, one entry for one entry.
+
+  Translation notes:
+  - 打开历史 / Open history: the button opens the conversation history drawer, so "history"
+    alone would read as a bare noun next to the menu glyph.
+  - 切换模型 / Switch model: spoken after the capsule's own name, so it stays an imperative
+    phrase with no trailing punctuation.
+  - 选择模型 / Select a model: the empty-state fallback shown where the model name goes, so it
+    must read as a prompt while staying one short line inside the capsule.
+  - 新建聊天 / New chat: the same short label the rest of the chat surfaces use for a fresh
+    conversation.
+  - 打开应用菜单 / Open app menu: the menu glyph next to the new-chat button, so it names the
+    app menu rather than a generic "menu".
+  - The "API" badge stays a hard-coded acronym in code and is not part of this file.
+-->
+<resources>
+
+    <!-- Header buttons and model capsule action labels -->
+    <string name="chat_status_bar_header_open_history">Open history</string>
+    <string name="chat_status_bar_header_switch_model">Switch model</string>
+    <string name="chat_status_bar_header_select_model">Select a model</string>
+    <string name="chat_status_bar_header_new_chat">New chat</string>
+    <string name="chat_status_bar_header_open_app_menu">Open app menu</string>
+
+</resources>

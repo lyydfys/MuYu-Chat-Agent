@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentMemoryScreen.kt 的界面文案（简体中文，默认资源集）。
+  覆盖记忆空间页：页面骨架、空间区标题与计数、管理入口、加载与空态、选择信息区、页尾说明、空间行。
+  英文集在 values-en/strings_agentw_agent_memory_screen.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：
+  - 空间名称、条目数量标签、出口标签、更新时间、空间描述来自数据层投影，不是本页文案；
+  - 页头「刷新」按钮属于 AgentSettingsScaffold.kt；
+  - 测试标签（agent.memory 等）是测试标识，不是用户文案；
+  - 「 · 」是排版分隔符，两种语言写法相同，因此不建资源；
+  - rowMeta 是纯函数，调用方在 composable 顶层取好「更新 %1$s」再作为参数传入。
+-->
+<resources>
+
+    <!-- 页面骨架 -->
+    <string name="agent_memory_screen_title">记忆空间</string>
+    <string name="agent_memory_screen_back_description">返回任务列表</string>
+
+    <!-- 空间区 -->
+    <string name="agent_memory_screen_spaces_trailing">%1$d 个空间 · %2$d 条记忆</string>
+    <string name="agent_memory_screen_action_manage_entries">管理条目（搜索 / 编辑 / 删除 / 恢复）</string>
+    <string name="agent_memory_screen_loading">正在载入记忆空间…</string>
+    <string name="agent_memory_screen_empty_title">尚无记忆空间</string>
+    <string name="agent_memory_screen_empty_body">记忆空间由本机 Agent 存储提供；这里只显示真实存在的空间和条目数量，不展示或编造记忆内容。</string>
+
+    <!-- 选择信息区 -->
+    <string name="agent_memory_screen_selection_header">选择信息</string>
+    <string name="agent_memory_screen_selection_empty_title">尚未选择记忆空间</string>
+    <string name="agent_memory_screen_selection_empty_body">点按上方任一空间，可查看它的条目数量与存储信息。</string>
+
+    <!-- 页尾说明 -->
+    <string name="agent_memory_screen_note">本页只读取空间清单与条目数量，不读取记忆正文。任务实际使用哪些空间由创建任务时的冻结选择决定，不会因这里的选择而改变。</string>
+
+    <!-- 空间行 -->
+    <string name="agent_memory_screen_select_space_a11y">选择记忆空间 %1$s</string>
+    <string name="agent_memory_screen_selected">已选择</string>
+    <string name="agent_memory_screen_meta_updated">更新 %1$s</string>
+
+</resources>

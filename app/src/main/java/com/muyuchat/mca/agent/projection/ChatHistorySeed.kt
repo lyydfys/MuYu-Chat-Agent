@@ -148,6 +148,21 @@ private fun chatHistorySeedBody(content: String): String {
     return builder.toString()
 }
 
+/**
+ * 历史种子里每条消息的角色前缀。
+ *
+ * ## 这不是 UI 文案，**不要**资源化
+ *
+ * 这段文字会进入 `workspace inputs` 的种子文件，最终成为**模型输入的一部分**。它有三条与之
+ * 绑定的性质，说明它不该跟随界面语言变化：
+ *
+ * 1. **语言一致性**：同一个会话在不同界面语言下会产出不同 prompt，同一任务因此不再可复现；
+ * 2. **字节预算**：调用方按 `prefix.utf8Size()` 扣减每条消息的预算（见上方 `bodyBudget`），
+ *    换一套文案就换了预算分配，属于行为变化而不只是翻译；
+ * 3. **模型行为**：角色标注是给模型看的结构信号，不是给人看的标签——人的那半边由聊天气泡负责。
+ *
+ * 所以它和 `AgentStopHandoffWriter` 的停止摘要同类：**写入期固化**的内容，不是漏翻译。
+ */
 private fun chatHistorySeedRoleLabel(role: Role): String = when (role) {
     Role.SYSTEM -> "系统"
     Role.USER -> "用户"

@@ -22,6 +22,10 @@ import java.io.File
  *
  * 为了让断言不是「字符串恰好出现」，凡是涉及分支的断言都用大括号配对先切出 `when` / `if` / `else`
  * 的真实块，再在块内断言；注释与字符串字面量会先被剥掉，所以「注释里写了一句」不会让断言通过。
+ *
+ * 文案已经 i18n 资源化（中文搬进 `res/values`，代码里只剩 `stringResource(R.string.xxx)`），所以
+ * 钉文案的断言改成「按文本反查资源名 → 断言这段代码引用了它」：[assertCopyFromResources]。这比原来
+ * 只钉字面量更强：改词、删资源、引用到隔壁那句、文案与渲染脱钩，四种回归都会失败。
  */
 class OnboardingGateContractTest {
 
@@ -92,6 +96,31 @@ class OnboardingGateContractTest {
             )
         }
         assertFalse("hint() 不能有 else 兜底：新增拒绝原因时必须被迫补一条中文提示", hintBody.contains("else ->"))
+
+        // 文案已经资源化，「分支存在」不再等于「用户看得到那句中文」：逐个分支反查资源，要求该分支
+        // 引用的资源正文仍是原来那句。按分支顺序切片，所以「引用到隔壁那一句」也会失败。
+        // FLOW_COMPLETED 的两种处境由下一条测试单独钉住，这里只作为切片边界参与排序。
+        val branchCopy: Map<String, String?> = linkedMapOf(
+            "PATH_NOT_SELECTED" to "先选择一种运行方式，再继续。",
+            "AT_FIRST_STEP" to "已经是第一步了。",
+            "NOT_ON_MODEL_STEP" to "回到模型这一步才能这样操作。",
+            "FLOW_COMPLETED" to null
+        )
+        val branchOrder = branchCopy.keys.toList()
+        val branchStarts = branchOrder.map { hintBody.indexOf("OnboardingRefusal.$it ->") }
+        assertTrue(
+            "hint() 的分支顺序与预期顺序不一致，无法按分支切片检查文案：$branchStarts",
+            branchStarts.zipWithNext().all { (left, right) -> left >= 0 && right > left }
+        )
+        branchOrder.forEachIndexed { index, refusal ->
+            val expectedText = branchCopy.getValue(refusal) ?: return@forEachIndexed
+            val branchEnd = branchStarts.getOrNull(index + 1) ?: hintBody.length
+            assertCopyFromResources(
+                hintBody.substring(branchStarts[index], branchEnd),
+                expectedText,
+                "OnboardingRefusal.$refusal 的中文提示"
+            )
+        }
     }
 
     @Test
@@ -99,18 +128,32 @@ class OnboardingGateContractTest {
         // FLOW_COMPLETED 是唯一一个「同一种拒绝、两种处境」的情况：控制器在完成页上无论是否已进入
         // 应用都会返回它。若只给一句「引导已经完成，可以在设置里重新查看」，那么对还站在最后一页的
         // 用户来说这句话既不是事实（他没完成），也不可执行（引导内部到不了设置）。
+        //
+        // 文案资源化之后判据没有放松而是变强了：原来只要求这段代码里出现那两句中文，现在要求
+        // 「资源里仍然是这句话」+「就是这个分支引用的那一份」，改词、删资源、引用到隔壁那句话都会失败。
         val source = withoutComments(source(ONBOARDING_HOST))
         val hintBody = blockAfter(source, source.indexOf("private fun OnboardingRefusal.hint("))
-        val completedBranch = hintBody.substringAfter("OnboardingRefusal.FLOW_COMPLETED ->")
+        val completedStart = hintBody.indexOf("OnboardingRefusal.FLOW_COMPLETED ->")
+        assertTrue("hint() 必须为 FLOW_COMPLETED 给出分支", completedStart >= 0)
+        val completedBranch = hintBody.substring(completedStart)
 
-        assertTrue("FLOW_COMPLETED 必须按 completed 区分两种文案", completedBranch.contains("if (completed) {"))
-        assertTrue(
-            "已完成时必须说明可以在设置里重新查看",
-            completedBranch.contains("\"引导已经完成，可以在设置里重新查看。\"")
+        val completedIfStart = completedBranch.indexOf("if (completed) {")
+        assertTrue("FLOW_COMPLETED 必须按 completed 区分两种文案", completedIfStart >= 0)
+        val whenCompleted = blockAfter(completedBranch, completedIfStart)
+
+        val completedElseStart = completedBranch.indexOf("else {", completedIfStart + whenCompleted.length)
+        assertTrue("FLOW_COMPLETED 必须为「还站在最后一页」给出 else 分支", completedElseStart >= 0)
+        val whenStillOnLastPage = blockAfter(completedBranch, completedElseStart)
+
+        assertCopyFromResources(
+            whenCompleted,
+            "引导已经完成，可以在设置里重新查看。",
+            "已完成时必须说明可以在设置里重新查看"
         )
-        assertTrue(
-            "未完成（人还站在最后一页）时必须引导点「进入应用」，不能让他去设置",
-            completedBranch.contains("\"这是最后一步，点下面的「进入应用」继续。\"")
+        assertCopyFromResources(
+            whenStillOnLastPage,
+            "这是最后一步，点下面的「进入应用」继续。",
+            "未完成（人还站在最后一页）时必须引导点「进入应用」，不能让他去设置"
         )
     }
 
@@ -135,10 +178,16 @@ class OnboardingGateContractTest {
     @Test
     fun `写盘失败提示不暴露诊断原因`() {
         // reason 来自 store，是诊断文本（可能含路径/异常名），只能进日志，不能当用户提示。
+        // 原来钉的是 `WRITE_FAILURE_HINT` 常量名；文案进资源后改钉「notice() 引用的资源正文仍然是
+        // 那句面向用户的提示」——常量名可能被别的东西顶替，正文+引用才是用户真正看到的东西。
         val source = codeOnly(source(ONBOARDING_HOST))
         val noticeBody = blockAfter(source, source.indexOf("private fun OnboardingFlowUiState.notice(): String? {"))
 
-        assertTrue("写盘失败必须给一句面向用户的中文提示", noticeBody.contains("WRITE_FAILURE_HINT"))
+        assertCopyFromResources(
+            noticeBody,
+            "这一步没能保存；如果现在关闭应用，可能会回到上一步。",
+            "写盘失败必须给一句面向用户的中文提示"
+        )
         assertFalse("写盘失败的 reason 是诊断文本，不能直接渲染给用户", noticeBody.contains(".reason"))
     }
 
@@ -280,6 +329,85 @@ class OnboardingGateContractTest {
         throw AssertionError("源码的大括号不平衡，无法判定代码块范围")
     }
 
+    /**
+     * 断言「这句用户可见的中文仍然存在，并且 [source] 这段代码确实引用了它」。
+     *
+     * i18n 资源化把中文从 Kotlin 源码搬进了 `res/values`，所以原来「源码里出现了这句中文」的判据
+     * 换成两条必须同时成立的事实：资源里仍然写着这句话（没被删、没被改词），以及这段代码用
+     * `stringResource(R.string.<那份资源>)` 把它取出来渲染。只钉资源 id 会允许文案漂移，只钉资源
+     * 正文会允许「没人用」——两条一起钉比原来只钉字面量更强。
+     *
+     * [source] 是已经剥过注释（必要时连字符串正文一起剥掉）的源码片段，并且是**收窄到**真正负责
+     * 渲染它的分支/函数体：引用出现在文件别的地方不算数。
+     */
+    private fun assertCopyFromResources(source: String, text: String, message: String) {
+        val names = appStringResourceNamesForText(text)
+        assertFalse(
+            "$message：app 模块的 values/*.xml 里已经没有这句文案「$text」，用户可见的提示被删除或改词了",
+            names.isEmpty()
+        )
+        assertTrue(
+            "$message：文案「$text」的资源（${names.joinToString { "R.string.$it" }}）没有被这段代码引用，" +
+                "文案与引用脱钩后用户就看不到这句话",
+            names.any { name -> source.contains("stringResource(R.string.$name") }
+        )
+    }
+
+    /**
+     * 「文案 → 资源名」反查：扫描 app 模块 `src/main/res/values` 下的全部 xml，返回正文恰好等于
+     * [text] 的所有 `string` 资源名。
+     *
+     * 按文本反查而不是按前缀猜名字（`onboarding_flow_host_`、`sett_`、`chat_` 这些前缀只是约定，
+     * 改名就会失效）；同一句中文可能有多份资源（不同页面各一份），所以返回全部候选，由调用方要求
+     * 引用其中任意一份。被 XML 注释掉的条目不计入：那只是备份，用户看不到。
+     */
+    private fun appStringResourceNamesForText(text: String): List<String> {
+        val valuesDirectory = File(projectRoot(), APP_VALUES_DIR)
+        val xmlFiles = valuesDirectory.listFiles()
+            .orEmpty()
+            .filter { it.isFile && it.extension == "xml" }
+            .sortedBy { it.name }
+        assertTrue("找不到 app 模块的默认资源目录：$valuesDirectory", xmlFiles.isNotEmpty())
+
+        val names = linkedSetOf<String>()
+        xmlFiles.forEach { file ->
+            val xml = XML_COMMENT.replace(file.readText(Charsets.UTF_8), "")
+            STRING_RESOURCE.findAll(xml).forEach { match ->
+                val name = match.groupValues[1]
+                val value = decodeResourceValue(match.groupValues[2])
+                if (value == text) names += name
+            }
+        }
+        return names.toList()
+    }
+
+    /**
+     * 把资源正文还原成用户看到的那句话。
+     *
+     * 只处理这份测试实际依赖的两类转义：XML 实体（`&amp;` 等）与 Android 字符串转义（`\'`、`\"`、
+     * `\\`、`\n`、`\t`）。位置占位符（`%1$s` / `%1$d`）保持原样，所以「带变量的句子」不会被误判
+     * 成与某句固定文案相等。
+     */
+    private fun decodeResourceValue(raw: String): String {
+        var value = raw
+        value = value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+        value = NUMERIC_ENTITY.replace(value) { it.groupValues[1].toInt().toChar().toString() }
+        value = HEX_ENTITY.replace(value) { it.groupValues[1].toInt(16).toChar().toString() }
+        // `&amp;` 放最后：否则 `&amp;#39;` 这类「用户真的要看到 &#39;」的值会被多解一层。
+        value = value.replace("&amp;", "&")
+        value = value
+            .replace("\\'", "'")
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+        return value.trim()
+    }
+
     private fun source(relativePath: String): String = File(projectRoot(), relativePath).readText(Charsets.UTF_8)
 
     private fun projectRoot(): File {
@@ -301,5 +429,21 @@ class OnboardingGateContractTest {
         const val ONBOARDING_HOST = "app/src/main/java/com/muyuchat/mca/onboarding/OnboardingFlowHost.kt"
         const val FIRST_RUN_HOST = "app/src/main/java/com/muyuchat/mca/FirstRunHost.kt"
         const val MAIN_ACTIVITY = "app/src/main/java/com/muyuchat/mca/MainActivity.kt"
+
+        /** 默认（中文）资源目录：`values-en` 是译文，中文文案只在 `values` 里。 */
+        const val APP_VALUES_DIR = "app/src/main/res/values"
+
+        /** `<string name="x">正文</string>`；正文可能跨行，所以 `.` 要匹配换行。 */
+        val STRING_RESOURCE = Regex(
+            pattern = """<string\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</string>""",
+            option = RegexOption.DOT_MATCHES_ALL
+        )
+
+        /** XML 注释：注释里的条目只是备份，不参与反查。 */
+        val XML_COMMENT = Regex(pattern = """<!--.*?-->""", option = RegexOption.DOT_MATCHES_ALL)
+
+        val NUMERIC_ENTITY = Regex(pattern = """&#(\d+);""")
+
+        val HEX_ENTITY = Regex(pattern = """&#x([0-9a-fA-F]+);""")
     }
 }

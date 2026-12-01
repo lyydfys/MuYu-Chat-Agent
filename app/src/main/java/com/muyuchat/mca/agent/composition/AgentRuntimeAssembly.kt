@@ -1,4 +1,4 @@
-package com.muyuchat.mca.agent.composition
+﻿package com.muyuchat.mca.agent.composition
 
 import com.muyuchat.mca.agent.reliability.AgentApprovalOutboxLedger
 import com.muyuchat.mca.agent.reliability.AgentOutboxBackgroundLoop
@@ -30,12 +30,14 @@ import com.muyuchat.core.agent.runtime.protocol.AgentPromptedTranscriptSerialize
 import com.muyuchat.core.agent.runtime.protocol.PromptedV1Decoder
 import com.muyuchat.core.agent.runtime.protocol.PromptedV1TurnDecoder
 import com.muyuchat.core.agent.runtime.run.AgentActiveAttemptRegistry
+import com.muyuchat.core.agent.runtime.run.executeSameRootFrame
 import com.muyuchat.core.agent.runtime.run.AgentArtifactVerifier
 import com.muyuchat.core.agent.runtime.run.AgentBudgetPolicy
 import com.muyuchat.core.agent.runtime.run.AgentCommandProcessor
 import com.muyuchat.core.agent.runtime.run.AgentFrozenCommandHook
 import com.muyuchat.core.agent.runtime.run.AgentIdGenerator
 import com.muyuchat.core.agent.runtime.run.AgentMonotonicClock
+import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceKeyResolver
 import com.muyuchat.core.agent.runtime.run.AgentPromptedLoopCoordinator
 import com.muyuchat.core.agent.runtime.run.AgentRunOwner
 import com.muyuchat.core.agent.runtime.run.AgentRunExecutor
@@ -89,6 +91,36 @@ class AgentRuntimeAssembly(
     private val scope: CoroutineScope,
     runObserver: ((AgentRun) -> Unit)? = null,
     private val clock: AgentMonotonicClock = AgentSystemMonotonicClock,
+    /**
+     * 持久化时间戳用的墙钟。
+     *
+     * 与 [clock]（单调钟，用于预算/超时差值）分开：写进数据库的 `createdAt/updatedAt`
+     * 必须与日历一致。默认为真实墙钟；测试可注入固定值。
+     */
+    /**
+     * 生产墙钟。**探针必须挂在这里，不能挂在 `AgentRunOwner.wallClockMillis` 的默认实现上。**
+     *
+     * ## 为什么（2026-11-13，Round 191-219 的教训）
+     *
+     * R191 把 `AgentWallClockSanity.check(value)` 加进了 owner 的**默认实现**：
+     *
+     * ```kotlin
+     * internal val wallClockMillis: () -> Long = { clock.nowMillis().also { check(it) } }
+     * ```
+     *
+     * 但生产装配**显式注入**了 `wallClockMillis = wallClock`，于是默认实现**从不执行**——
+     * 守卫一次都没跑过，真机上 `MCA-CLOCK` 始终零输出。
+     *
+     * 这正是 R194 那条静态测试的盲区：它只断言"源码里有 `wallClockMillis = wallClock` 这一行"，
+     * 却无法发现"检查挂在一条生产根本不走的路径上"。
+     *
+     * 所以探针改为包在**注入给 owner 的那个函数**上，生产路径必然经过它。
+     */
+    private val wallClock: () -> Long = {
+        val value = System.currentTimeMillis()
+        com.muyuchat.core.agent.runtime.run.AgentWallClockSanity.check(value)
+        value
+    },
     private val ids: AgentIdGenerator = UuidAgentIdGenerator(),
     /**
      * App-scope owner of the real native/network resource fence (the local Agent model lease
@@ -162,6 +194,86 @@ class AgentRuntimeAssembly(
     /** Fallback session when the command carries none; tests and single-conversation hosts use it. */
     private val chatSessionIdForNewTask: String? = null
 ) : AgentWorkspaceCommands {
+
+    /**
+     * 从持久层反查某个会话当前该显示的 run（内存里没有时使用）。
+     *
+     * 需要 `journal` 与 binding store 两样都只有本类持有，所以这个查询留在这里而不是拆到 ViewModel：
+     * 它是一次"跨两张持久表"的读取，放在持有它们的装配根最合适。
+     *
+     * 任一步失败返回 null：调用方在每秒轮询的路径上，读失败只应让卡片继续不显示。
+     */
+    internal suspend fun currentRunIdForSession(
+        chatSessionId: String,
+        scanLimit: Int = 20
+    ): String? {
+        if (chatSessionId.isBlank()) return null
+        val store = taskChatBindingStore ?: return null
+        val bindings = runCatching { store.all() }.getOrNull() ?: return null
+        val nonTerminal = runCatching {
+            journal.listNonTerminalRuns(scanLimit).map { snapshot ->
+                com.muyuchat.mca.agent.projection.AgentLiveRunFallback.NonTerminalRun(
+                    runId = snapshot.run.runId,
+                    taskId = snapshot.run.taskId,
+                    updatedAtMillis = snapshot.run.updatedAtMillis,
+                    // 停在等人的 run 不被陈旧过滤排除：它们不是在跑，是在等用户批准/回答。
+                    // 否则重启且审批过期后它们会从界面彻底消失，而启动恢复又刻意不终结带 park token 的 run，
+                    // 用户既批准不了也取消不了。
+                    awaitingUser = snapshot.run.state ==
+                        com.muyuchat.core.agent.contract.AgentRunState.WAITING_APPROVAL ||
+                        snapshot.run.state ==
+                        com.muyuchat.core.agent.contract.AgentRunState.WAITING_USER
+                )
+            }
+        }.getOrNull() ?: return null
+        return com.muyuchat.mca.agent.projection.AgentLiveRunFallback.latestForSession(
+            nonTerminalRuns = nonTerminal,
+            taskToSession = bindings,
+            chatSessionId = chatSessionId,
+            // 排除早已没有写入者的孤儿 run：否则回退会把 18 小时前死掉的那条当成"当前在跑"。
+            //
+            // **必须用墙钟**：这里的 `clock` 是 `AgentMonotonicClock`（约 9 亿毫秒 = 开机后经过的
+            // 时间），而 `updatedAtMillis` 是墙钟（约 1.79 万亿毫秒 = 2026 年）。两者相比必然满足
+            // "now < last"，从而撞进 `AgentRunStaleness` 的时钟倒退保护——陈旧判定永远不会生效。
+            // 2026-11-12 真机验证时正是这样：换了墙钟才让那张 18 小时前的孤儿卡消失。
+            nowMillis = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * 同一会话里**另外还有几条** run 停在等人（不含 [excludeRunId]）。
+     *
+     * 卡片一次只显示一条；没有这个数字，用户处理完手上这条会以为队列空了。
+     * 读失败一律返回 0：这是纯展示信息，不该因为一次读库失败把运行卡拖进异常路径。
+     */
+    internal suspend fun parkedRunCountForSession(
+        chatSessionId: String,
+        excludeRunId: String,
+        scanLimit: Int = 20
+    ): Int {
+        if (chatSessionId.isBlank()) return 0
+        val store = taskChatBindingStore ?: return 0
+        val bindings = runCatching { store.all() }.getOrNull() ?: return 0
+        val nonTerminal = runCatching {
+            journal.listNonTerminalRuns(scanLimit).map { snapshot ->
+                com.muyuchat.mca.agent.projection.AgentLiveRunFallback.NonTerminalRun(
+                    runId = snapshot.run.runId,
+                    taskId = snapshot.run.taskId,
+                    updatedAtMillis = snapshot.run.updatedAtMillis,
+                    awaitingUser = snapshot.run.state ==
+                        com.muyuchat.core.agent.contract.AgentRunState.WAITING_APPROVAL ||
+                        snapshot.run.state ==
+                        com.muyuchat.core.agent.contract.AgentRunState.WAITING_USER
+                )
+            }
+        }.getOrNull() ?: return 0
+        return com.muyuchat.mca.agent.projection.AgentLiveRunFallback.othersAwaitingUser(
+            nonTerminalRuns = nonTerminal,
+            taskToSession = bindings,
+            chatSessionId = chatSessionId,
+            excludeRunId = excludeRunId
+        )
+    }
 
     /**
      * Every committed run transition flows through this journal decorator, which is how the app
@@ -250,9 +362,17 @@ class AgentRuntimeAssembly(
         },
         ids = ids,
         clock = clock,
+        // 事件行与工具调用行同样落库：和 owner 一样注入真实墙钟，
+        // 否则同一行的两列来自两套时钟（DEFECT_AGENT_DUAL_CLOCK）。
+        wallClockMillis = wallClock,
         attemptRegistry = attemptRegistry,
         knowledgePort = knowledgePort,
-        preferencePort = preferencePort
+        preferencePort = preferencePort,
+        // 启用"同一个 App 的屏幕操作串行"。工具名属于 app 层，运行时默认不写死任何键，
+        // 所以启用只能在组合根做；默认（空集合）等于关闭。
+        deviceResourceKeys = AgentDeviceResourceKeyResolver(
+            setOf(com.muyuchat.mca.agent.tools.AgentScreenTool.TOOL_KEY)
+        )
     )
 
     /**
@@ -338,7 +458,18 @@ class AgentRuntimeAssembly(
         )
     }
 
-    private val owner = AgentRunOwner(
+    private val owner = run {
+        // 生产接线把"可疑墙钟"报告到 logcat：漏注入时能在真机日志里立刻看到，
+        // 而不是等数据落库后从 `createdAt` 量级异常里倒推（2026-11-13 的事故就是这样发现的）。
+        com.muyuchat.core.agent.runtime.run.AgentWallClockSanity.installSink { message ->
+            android.util.Log.w("MCA-CLOCK", message)
+        }
+        // 工具执行阶段的探针：开始/结束各一行；只有 begin 没有 end 即为悬挂。
+        // (2026-11-13 真机：有个 run 停在 `tool.started` 15 分钟，且 logcat 里没有任何工具错误。)
+        com.muyuchat.core.agent.runtime.run.AgentToolTraceLog.installSink { message ->
+            android.util.Log.w("MCA-TOOL", message)
+        }
+        AgentRunOwner(
         journal = journal,
         ledger = data.commandLedger,
         taskReader = data.runtimeReaders,
@@ -350,6 +481,7 @@ class AgentRuntimeAssembly(
         executor = executor,
         processor = AgentCommandProcessor(scope),
         clock = clock,
+                wallClockMillis = wallClock,
         ids = ids,
         scope = scope,
         attemptRegistry = attemptRegistry,
@@ -359,7 +491,8 @@ class AgentRuntimeAssembly(
         dispatchHandoff = data.dispatchHandoff,
         dispatchSink = dispatchSink,
         parkTokens = data.parkTokens
-    )
+        )
+    }
 
     private val dispatchDispatcher = AgentDispatchOutboxDispatcher(
         store = data.dispatchOutbox,

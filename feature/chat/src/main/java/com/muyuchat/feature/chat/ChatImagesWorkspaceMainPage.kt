@@ -1,12 +1,42 @@
 package com.muyuchat.feature.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBindings) {
     val notify = rememberMcaNotify()
+    // i18n: these notices are raised from the event lambdas passed to ImagesWorkspaceScreen, and
+    // those lambdas are not composable scopes, so every fixed sentence is resolved here once at the
+    // composable top level and captured as a plain String. The one message that interpolates the
+    // artifact format takes its argument only inside the toggle lambda, so that call formats the
+    // resource there through bindings.context; the resource file stays the only source of copy.
+    val loraSelectionLimitMessage = stringResource(
+        R.string.chat_images_workspace_main_page_lora_selection_limit
+    )
+    val textualInversionMissingMessage = stringResource(
+        R.string.chat_images_workspace_main_page_textual_inversion_missing
+    )
+    val textualInversionSelectionLimitMessage = stringResource(
+        R.string.chat_images_workspace_main_page_textual_inversion_selection_limit
+    )
+    val ultraFixSourceRequiredMessage = stringResource(
+        R.string.chat_images_workspace_main_page_ultrafix_source_missing
+    )
+    val ultraFixProbePendingMessage = stringResource(
+        R.string.chat_images_workspace_main_page_ultrafix_probe_pending
+    )
+    val ultraFixProbeFailedMessage = stringResource(
+        R.string.chat_images_workspace_main_page_ultrafix_probe_failed
+    )
+    val ultraFixSourceSizeUnconfirmedMessage = stringResource(
+        R.string.chat_images_workspace_main_page_ultrafix_source_size_unconfirmed
+    )
+    val ultraFixTargetRangeMessage = stringResource(
+        R.string.chat_images_workspace_main_page_ultrafix_target_range_exceeded
+    )
     with(bindings) {
             SmoothRightToLeftPage(
                 visible = showImages,
@@ -49,12 +79,14 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     onAcceptLoraRestore = { imageLoraRestoreWarning = null },
                     loraImporting = state.imageLoraImporting,
                     loraMessage = state.imageLoraMessage,
+                    loraMessageKind = state.imageLoraMessageKind,
                     textualInversions = imageTextualInversionsForSelectedModel,
                     selectedTextualInversionIds = imageTextualInversionIdsFromJson(
                         imageTextualInversionIdsJson
                     ),
                     textualInversionImporting = state.imageTextualInversionImporting,
                     textualInversionMessage = state.imageTextualInversionMessage,
+                    textualInversionMessageKind = state.imageTextualInversionMessageKind,
                     upscalers = state.imageUpscalers,
                     selectedUpscalerId = state.selectedImageUpscalerId,
                     upscalerImporting = state.imageUpscalerImporting,
@@ -219,7 +251,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                         val current = imageLoraDraftsFromJson(imageLoraDraftJson)
                         val alreadySelected = current.any { it.id == id }
                         if (!alreadySelected && current.size >= 8) {
-                            notify("单次最多选择 8 个 LoRA")
+                            notify(loraSelectionLimitMessage)
                         } else {
                             val next = if (alreadySelected) {
                                 current.filterNot { it.id == id }
@@ -243,7 +275,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     onToggleTextualInversion = onToggleTextualInversion@ { id ->
                         val artifact = state.imageTextualInversions.firstOrNull { it.id == id }
                         if (artifact == null) {
-                            notify("该 Textual Inversion 已不存在")
+                            notify(textualInversionMissingMessage)
                             return@onToggleTextualInversion
                         }
                         val current = imageTextualInversionIdsFromJson(
@@ -252,7 +284,12 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                         if (id !in current &&
                             !artifact.isSupportedBy(supportedImageTextualInversionFormats)
                         ) {
-                            notify("当前模型不支持 ${artifact.format} 格式的 Textual Inversion")
+                            notify(
+                                bindings.context.getString(
+                                    R.string.chat_images_workspace_main_page_textual_inversion_format_unsupported,
+                                    artifact.format,
+                                )
+                            )
                             return@onToggleTextualInversion
                         }
                         val next = if (id in current) {
@@ -274,7 +311,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                             imageTextualInversionTriggerById[id] = artifact.trigger
                             current + id
                         } else {
-                            notify("单次最多选择 8 个 Textual Inversion")
+                            notify(textualInversionSelectionLimitMessage)
                             current
                         }
                         imageTextualInversionIdsJson = imageTextualInversionIdsToJson(next)
@@ -318,11 +355,11 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                         val model = selectedImageModelChoice
                             ?.takeIf(ChatModelChoice::supportsImageUltraFix)
                         if (imageInputUri == null) {
-                            notify("请先选择 UltraFix 源图")
+                            notify(ultraFixSourceRequiredMessage)
                             return@onUltraFixEnabledChange false
                         }
                         if (imageInputDimensionsProbing) {
-                            notify("正在检查源图尺寸，请稍后重试")
+                            notify(ultraFixProbePendingMessage)
                             return@onUltraFixEnabledChange false
                         }
                         if (imageInputDimensionsUri != imageInputUri ||
@@ -330,9 +367,9 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                         ) {
                             notify(
                                 if (imageInputDimensionsProbeFailed) {
-                                    "无法安全读取源图尺寸，请重新选择或先裁剪图片"
+                                    ultraFixProbeFailedMessage
                                 } else {
-                                    "请等待源图尺寸检查完成"
+                                    ultraFixSourceSizeUnconfirmedMessage
                                 },
                             )
                             return@onUltraFixEnabledChange false
@@ -342,7 +379,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                             imageInputSourceHeight
                         )
                         if (model == null || sourceTarget == null) {
-                            notify("源图尺寸超出当前模型的 UltraFix 目标范围，请先裁剪图片")
+                            notify(ultraFixTargetRangeMessage)
                             return@onUltraFixEnabledChange false
                         }
                         if (!imageUltraFixEnabled) {

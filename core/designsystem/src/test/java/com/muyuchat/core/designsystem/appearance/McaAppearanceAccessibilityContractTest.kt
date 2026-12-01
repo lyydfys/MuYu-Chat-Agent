@@ -23,14 +23,14 @@ import org.junit.Test
 class McaAppearanceAccessibilityContractTest {
 
     @Test
-    fun `三个主题选项的 wireName 唯一且稳定`() {
+    fun `四个主题选项的 wireName 唯一且稳定`() {
         val names = McaAppearanceThemeChoice.entries.map { it.wireName }
 
         assertEquals("两个主题选项共用了同一个 wireName，持久化后无法区分", names.size, names.toSet().size)
         // wireName 是落盘键：改名不是文案修改，而是让已保存的外观偏好静默失效（用户会被重置回跟随系统）。
         assertEquals(
             "主题 wireName 是持久化契约，改名会让已保存的外观偏好失效",
-            setOf("system", "light", "dark"),
+            setOf("system", "light", "dark", "soft_glass"),
             names.toSet()
         )
     }
@@ -86,7 +86,8 @@ class McaAppearanceAccessibilityContractTest {
             listOf(
                 McaAppearanceThemeChoice.SYSTEM,
                 McaAppearanceThemeChoice.LIGHT,
-                McaAppearanceThemeChoice.DARK
+                McaAppearanceThemeChoice.DARK,
+                McaAppearanceThemeChoice.SOFT_GLASS
             ),
             McaAppearanceThemeChoice.entries.toList()
         )

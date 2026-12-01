@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role as SemanticsRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -63,6 +64,13 @@ internal fun PagedPlainMessageText(
         content.safePrefix(visibleCharacters)
     }
     val displayContent = remember(visibleContent) { wrapForDisplay(visibleContent) }
+    // i18n: 计数句子交给资源模板，两个数字按位置参数传入；在 composable 顶层取好，
+    // 按钮内容与事件 lambda 里不再现取资源。
+    val showMoreLabel = stringResource(
+        R.string.chat_message_text_renderers_show_more,
+        visibleContent.length,
+        content.length
+    )
     Column {
         Text(
             text = displayContent,
@@ -77,7 +85,7 @@ internal fun PagedPlainMessageText(
                         .coerceAtMost(content.length)
                 }
             ) {
-                Text("显示更多（${visibleContent.length}/${content.length}）")
+                Text(showMoreLabel)
             }
         }
     }
@@ -86,7 +94,7 @@ internal fun PagedPlainMessageText(
 @Composable
 // P9/S9: private→internal（跨文件被 ChatChromeScreens 复合区引用的渲染器入口）
 internal fun CharacterHtmlBlocksContent(blocks: List<CharacterHtmlBlock>) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ChatTextMetrics.blockGap())) {
         blocks.forEachIndexed { index, block ->
             when (block) {
                 is CharacterHtmlBlock.Text -> {
@@ -111,6 +119,18 @@ private fun CharacterHtmlDetails(
     var expanded by rememberSaveable(key, block.title) { mutableStateOf(block.initiallyOpen) }
     val colors = MaterialTheme.colorScheme
     val haptics = rememberMcaHaptics()
+    // i18n: semantics{} 与 clickable(onClickLabel=) 都不是 composable 作用域，
+    // 展开/收起两条分支各占一条独立资源，在这里的 composable 顶层选中后再引用。
+    val expandedStateLabel = if (expanded) {
+        stringResource(R.string.chat_message_text_renderers_state_expanded)
+    } else {
+        stringResource(R.string.chat_message_text_renderers_state_collapsed)
+    }
+    val toggleStatusBarLabel = if (expanded) {
+        stringResource(R.string.chat_message_text_renderers_collapse_status_bar)
+    } else {
+        stringResource(R.string.chat_message_text_renderers_expand_status_bar)
+    }
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = McaMotion.press,
@@ -128,11 +148,11 @@ private fun CharacterHtmlDetails(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .semantics(mergeDescendants = true) {
-                        stateDescription = if (expanded) "已展开" else "已收起"
+                        stateDescription = expandedStateLabel
                     }
                     .clickable(
                         role = SemanticsRole.Button,
-                        onClickLabel = if (expanded) "收起状态栏" else "展开状态栏"
+                        onClickLabel = toggleStatusBarLabel
                     ) {
                         haptics.tick()
                         expanded = !expanded
@@ -149,7 +169,7 @@ private fun CharacterHtmlDetails(
                 )
                 Icon(
                     imageVector = McaIcons.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起状态栏" else "展开状态栏",
+                    contentDescription = toggleStatusBarLabel,
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier
                         .size(McaIconSize.M)

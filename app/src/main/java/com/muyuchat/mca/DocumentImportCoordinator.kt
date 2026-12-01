@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import android.app.Application
 import android.net.Uri
+import com.muyuchat.feature.chat.ContextLibraryStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +24,7 @@ internal class DocumentImportCoordinator(
     private val chatSessionPersistenceState: ChatSessionPersistenceState,
     private val contentImportSelectionRevision: AtomicLong,
     private val stageContentImportPreview: suspend (ContentImportPreview) -> Unit,
-    private val markLocalConversationContextInvalid: () -> Unit,
-    private val showStatus: (String?) -> Unit
+    private val markLocalConversationContextInvalid: () -> Unit
 ) {
     private val viewModelScope: CoroutineScope = scope
 
@@ -55,23 +55,28 @@ internal class DocumentImportCoordinator(
         importOwner: ContentImportOwner? = null
     ) {
         if (uiStateStore.current.isGenerating) {
-            showStatus("请先停止当前生成，再导入知识库文件")
+            val message = "请先停止当前生成，再导入知识库文件"
+            uiStateStore.publishContextLibraryStatus(message, ContextLibraryStatus.info(message))
             return
         }
         if (knowledgeBaseId in uiStateStore.current.knowledgeBaseImportingIds) {
-            showStatus("该知识库正在导入文件，请稍候")
+            val message = "该知识库正在导入文件，请稍候"
+            uiStateStore.publishContextLibraryStatus(message, ContextLibraryStatus.info(message))
             return
         }
         val known = uiStateStore.current.knowledgeBases.any { it.id == knowledgeBaseId }
         if (!known) {
-            showStatus("未找到要导入的知识库")
+            val message = "未找到要导入的知识库"
+            uiStateStore.publishContextLibraryStatus(message, ContextLibraryStatus.failed(message))
             return
         }
         val owner = importOwner ?: captureContentImportOwner()
+        val preparingMessage = "正在准备知识库文档预览…"
         uiStateStore.update { state ->
             state.copy(
                 knowledgeBaseImportingIds = state.knowledgeBaseImportingIds + knowledgeBaseId,
-                statusMessage = "正在准备知识库文档预览…"
+                statusMessage = preparingMessage,
+                contextLibraryStatus = ContextLibraryStatus.info(preparingMessage)
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -86,7 +91,8 @@ internal class DocumentImportCoordinator(
                     knowledgeDocumentPreview(text, name, knowledgeBaseId, uriString, owner)
                 }.getOrElse { error ->
                     if (error is CancellationException) throw error
-                    showStatus("知识库导入失败：${error.message ?: "无法读取文件"}")
+                    val message = "知识库导入失败：${error.message ?: "无法读取文件"}"
+                    uiStateStore.publishContextLibraryStatus(message, ContextLibraryStatus.failed(message))
                     return@launch
                 }
                 stageContentImportPreview(preview)
@@ -100,7 +106,8 @@ internal class DocumentImportCoordinator(
         val baseId = uiStateStore.current.selectedKnowledgeBaseIds.firstOrNull()
             ?: uiStateStore.current.knowledgeBases.firstOrNull()?.id
             ?: run {
-                showStatus("未找到要导入的知识库")
+                val message = "未找到要导入的知识库"
+                uiStateStore.publishContextLibraryStatus(message, ContextLibraryStatus.failed(message))
                 return
             }
         importKnowledgeDocument(baseId, uriString)
@@ -148,13 +155,15 @@ internal class DocumentImportCoordinator(
                 val count = knowledgeBaseStore.documents(baseId).size
                 uiStateStore.update { current ->
                     val ownerIsCurrent = owner.isCurrent(current.snapshot)
+                    val message = "已导入知识库文档：${document.title}（${document.chunkCount} 段）" +
+                        if (ownerIsCurrent) "，已启用" else if (binding != null) "；已绑定原对话" else "；已保存，原对话已不存在"
                     current.copy(
                         knowledgeBases = bases,
                         knowledgeDocumentCounts = current.knowledgeDocumentCounts + (baseId to count),
                         selectedKnowledgeBaseIds = if (ownerIsCurrent) current.selectedKnowledgeBaseIds + baseId
                             else current.selectedKnowledgeBaseIds,
-                        statusMessage = "已导入知识库文档：${document.title}（${document.chunkCount} 段）" +
-                            if (ownerIsCurrent) "，已启用" else if (binding != null) "；已绑定原对话" else "；已保存，原对话已不存在"
+                        statusMessage = message,
+                        contextLibraryStatus = ContextLibraryStatus.info(message)
                     )
                 }
             }

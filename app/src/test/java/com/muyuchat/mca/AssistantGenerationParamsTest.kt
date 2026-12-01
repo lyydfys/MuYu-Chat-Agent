@@ -41,6 +41,28 @@ class AssistantGenerationParamsTest {
     }
 
     @Test
+    fun assistantResolutionPreservesTheModelsHistoryReadLimit() {
+        val modelDefaults = GenerationParams(historyLimit = 12)
+
+        val resolved = assistantGenerationParamsFromJson(
+            """{"temperature":0.5}""",
+            modelDefaults,
+            "角色卡"
+        )
+
+        assertEquals(12, resolved.historyLimit)
+    }
+
+    @Test
+    fun changedFieldCopyCarriesAnExplicitHistoryReadLimit() {
+        val base = GenerationParams(historyLimit = 12)
+        val candidate = base.copy(historyLimit = 20)
+
+        assertEquals(20, base.withChangedFieldsFrom(base, candidate).historyLimit)
+        assertEquals(12, base.withChangedFieldsFrom(base, base).historyLimit)
+    }
+
+    @Test
     fun serializedAssistantJsonContainsGenerationWhitelistOnly() {
         val json = JSONObject(
             GenerationParams(

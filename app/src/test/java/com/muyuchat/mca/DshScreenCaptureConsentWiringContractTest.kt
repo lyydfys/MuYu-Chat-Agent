@@ -18,7 +18,11 @@ import org.junit.Test
  */
 class DshScreenCaptureConsentWiringContractTest {
 
-    private val activity = sourceFile("app/src/main/java/com/muyuchat/mca/MainActivity.kt")
+    /**
+     * The consent launcher's owner. EX-001 moved the `MediaProjection` launcher out of
+     * `MainActivity` into `McaActivityIntents`; it is still registered once, on the Activity.
+     */
+    private val activity = sourceFile("app/src/main/java/com/muyuchat/mca/McaActivityIntents.kt")
     private val viewModel = sourceFile("app/src/main/java/com/muyuchat/mca/MainViewModel.kt")
     private val console = sourceFile("app/src/main/java/com/muyuchat/mca/composition/DshConsoleAssembly.kt")
     private val runtime = sourceFile("app/src/main/java/com/muyuchat/mca/composition/DshHostAssembly.kt")

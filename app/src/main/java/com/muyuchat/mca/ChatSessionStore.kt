@@ -108,6 +108,29 @@ class ChatSessionStore(context: Context) {
         }
     }
 
+    /**
+     * 只读**一个会话**的当前消息（从库里读回 `ChatMessage` 领域对象）。
+     *
+     * ## 为什么需要它
+     *
+     * Agent run 结束时 `RoomAgentTurnSummarySink` 会往 `chat_messages` 追加一行总结，
+     * 并把"哪个会话多了消息"广播出去（见 `AgentHostAssembly.agentMessagesInserted`）。
+     * 订阅方收到通知后要重读那一会话——用 [load] 会**整表读**（`List<ChatSessionRecord>`）
+     * 并且是 `runBlocking`，放在 UI 订阅里会卡主线程。
+     *
+     * ## 为什么是 suspend 而不是 runBlocking
+     *
+     * 调用方本来就在协程里（collect 订阅），没有任何理由阻塞。库里其他方法保留
+     * 同步风格是为了兼容既有调用点，新方法按 `suspend` 写，与本类既有的
+     * `saveGeneratedImageResult` 一致。
+     *
+     * 读失败返回 `null` 而不是空列表：`null` = "读不到"，空列表 = "这个会话确实没有消息"。
+     * 两者对调用方的含义不同，合并会让"读失败"看起来像"消息被清空了"。
+     */
+    suspend fun messagesOf(sessionId: String): List<ChatMessage>? = withContext(Dispatchers.IO) {
+        runCatching { database.chatSessionDao().messages(sessionId).map { it.toChatMessage() } }.getOrNull()
+    }
+
     fun save(sessions: List<ChatSessionRecord>) = runBlocking(Dispatchers.IO) {
         database.chatSessionDao().replaceAll(ChatHistoryPersistenceBounds.bound(sessions))
     }
@@ -462,7 +485,9 @@ class ChatSessionStore(context: Context) {
                 ),
                 pinned = json.optBoolean("pinned", false),
                 contextAssemblyTraceJson = json.optJSONObject("contextAssemblyTrace")?.toString()
-                    ?: json.optString("contextAssemblyTraceJson").takeIf { it.isNotBlank() }
+                    ?: json.optString("contextAssemblyTraceJson").takeIf { it.isNotBlank() },
+                // 没有这一项，读库重建的消息就永远没有 agent 轨迹，气泡入口条件恒为 false。
+                agentTrace = ChatAgentTraceJson.decode(json.optString("agentTraceJson").takeIf { it.isNotBlank() })
             )
         }
     }

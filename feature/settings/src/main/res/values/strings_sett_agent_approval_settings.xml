@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 工具审批卡片的界面文案（简体中文，默认资源集）。
+
+  这些文案来自 AgentApprovalSettings.kt 的渲染层：卡片标题与说明、三档审批各自的 chip 标签与
+  档位说明、选中档位的说明行、chip 的无障碍档位描述，以及选中「全自动」时的额外警告。
+
+  英文集在 values-en 中与这里逐条同名、同序，并使用相同的占位符；改名、增删或调整顺序必须
+  两侧同步，否则英文构建会静默回退到中文。
+
+  未纳入本文件的文案（已知缺陷，见交付报告）：
+  - 枚举 AgentApprovalPresetUi 上仍保留 title / description 两个英文字面量字段。它们是 app
+    模块 AgentApprovalPolicyPresetsTest 直接断言的 String 属性（en 侧档位标签还被断言不超过
+    12 个字符），改成 @StringRes 会同时改坏该测试，而本次切片不允许改其它 .kt。卡片本身已经
+    不再读取它们，只从本文件取 titleRes / descriptionRes。
+-->
+<resources>
+
+    <!-- 卡片标题与说明 -->
+    <string name="agent_approval_settings_card_title">Agent 工具审批</string>
+    <string name="agent_approval_settings_card_summary">决定 Agent 调用工具前是否需要你确认。改动立即生效，下一轮运行就会使用。</string>
+
+    <!-- 三档审批：chip 标签与档位说明 -->
+    <string name="agent_approval_settings_cautious_title">谨慎（默认）</string>
+    <string name="agent_approval_settings_cautious_description">每次工具调用都先询问；只读工具自动放行，因为读没有可批准的动作。</string>
+    <string name="agent_approval_settings_ask_money_only_title">仅确认花钱操作</string>
+    <string name="agent_approval_settings_ask_money_only_description">只读与常规工具直接执行；截图、联网、命令这类可能产生费用或触达外部的动作仍需确认。</string>
+    <string name="agent_approval_settings_autonomous_title">全自动</string>
+    <string name="agent_approval_settings_autonomous_description">除危险操作外不再询问，包括支付与外部动作；只在完全信任的任务里使用。</string>
+
+    <!-- 无障碍：chip 的档位描述，%1$s 是档位名称 -->
+    <string name="agent_approval_settings_tier_content_description">审批档位：%1$s</string>
+
+    <!-- 选中「全自动」档位时的额外警告 -->
+    <string name="agent_approval_settings_autonomous_warning">全自动会跳过所有确认，包括可能产生费用的操作；请确认任务来源可信。</string>
+
+</resources>

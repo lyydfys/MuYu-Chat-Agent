@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Preview copy for WorkflowRunPreviews.kt (English).
+
+  Same names as values/strings_agentw_workflow_run_previews.xml, one entry for one entry.
+
+  Translation notes:
+  - These strings are @Preview fixture data only; they mirror what the workflow run surface shows
+    for a fixed state and never reach a release build path of their own.
+  - "每周回顾" / "Weekly review" is the sample manual-review recipe name, and "简报整理" /
+    "Brief roundup" is the sample brief-tidying recipe; both keep the one-line definition name shape
+    the definitions list renders.
+  - "总结工作区中的记录，并列出三项下周行动。" / "Summarize the records in the workspace and list
+    three actions for next week." is the goal preview of that recipe, so it stays an instruction
+    rather than a label.
+  - "整理 inputs/brief.md 的要点。" / "Pull together the key points in inputs/brief.md." keeps the
+    file path verbatim: it is workspace data, not copy.
+  - "已完成" / "Completed", "失败" / "Failed", "已拒绝" / "Rejected" are run status labels; "手动" /
+    "Manual" is the trigger label, the same axis the holder renders for schedule and external calls.
+  - Time labels stay relative ("2 分钟前" / "2 minutes ago", "1 小时前" / "1 hour ago", "刚刚" /
+    "Just now") because the previews show relative ages, and "今天 09:12" / "Today 09:12" keeps the
+    fixed clock literal in both languages.
+  - "请求的工作流版本不存在。" / "The requested workflow version does not exist." is the receipt
+    safe message for the unparseable-version fixture; the error code next to it stays verbatim.
+-->
+<resources>
+
+    <!-- Definition fixtures: weekly review, brief roundup -->
+    <string name="workflow_run_previews_definition_weekly_review_name">Weekly review</string>
+    <string name="workflow_run_previews_definition_weekly_review_goal">Summarize the records in the workspace and list three actions for next week.</string>
+    <string name="workflow_run_previews_definition_weekly_review_updated">Today 09:12</string>
+    <string name="workflow_run_previews_definition_brief_name">Brief roundup</string>
+    <string name="workflow_run_previews_definition_brief_goal">Pull together the key points in inputs/brief.md.</string>
+
+    <!-- Run status and trigger labels -->
+    <string name="workflow_run_previews_status_completed">Completed</string>
+    <string name="workflow_run_previews_status_failed">Failed</string>
+    <string name="workflow_run_previews_status_rejected">Rejected</string>
+    <string name="workflow_run_previews_trigger_manual">Manual</string>
+
+    <!-- Time labels -->
+    <string name="workflow_run_previews_time_two_minutes_ago">2 minutes ago</string>
+    <string name="workflow_run_previews_time_one_hour_ago">1 hour ago</string>
+    <string name="workflow_run_previews_time_just_now">Just now</string>
+
+    <!-- Receipt safe message -->
+    <string name="workflow_run_previews_receipt_version_not_found">The requested workflow version does not exist.</string>
+
+</resources>

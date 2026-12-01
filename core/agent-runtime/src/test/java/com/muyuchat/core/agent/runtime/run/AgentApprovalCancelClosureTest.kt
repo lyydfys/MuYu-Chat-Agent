@@ -154,7 +154,7 @@ class AgentApprovalCancelClosureTest {
         val gate = CompletableDeferred<Unit>()
         executor.gate = gate
         val ids = SequentialAgentIdGenerator("p0-cancel")
-        val clock = ManualAgentMonotonicClock()
+        val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
         val owner = AgentRunOwner(
             journal = journal,
             ledger = journal,
@@ -212,7 +212,7 @@ class AgentApprovalCancelClosureTest {
             toolVersion = descriptor.version,
             schemaHash = descriptor.schemaHash,
             argumentsHash = command.argumentsHash,
-            proposedAtMillis = 1_100L
+            proposedAtMillis = WALL_SCALE_NOW - 998900
         )
         assertTrue(
             "proposal must be recorded",
@@ -230,7 +230,7 @@ class AgentApprovalCancelClosureTest {
                         expectedOldHash = null,
                         networkDestinations = emptyList()
                     ),
-                    recordedAtMillis = 1_200L
+                    recordedAtMillis = WALL_SCALE_NOW - 998800
                 )
             ) is AgentToolInvocationRecord.Recorded
         )
@@ -247,9 +247,9 @@ class AgentApprovalCancelClosureTest {
             resourceFingerprint = command.resourceFingerprint,
             policyVersion = run.policy.policyVersion,
             runEpoch = run.epoch,
-            expiresAtMillis = 5_000_000L,
+            expiresAtMillis = WALL_SCALE_NOW + 4000000,
             status = AgentApprovalStatus.PENDING,
-            createdAtMillis = 1_000_000L
+            createdAtMillis = WALL_SCALE_NOW + 0
         )
         executor.enqueue(AgentRuntimeFixtures.waitingApproval(run, approval))
         gate.complete(Unit)
@@ -265,3 +265,6 @@ class AgentApprovalCancelClosureTest {
         const val INVOCATION_ID = "invocation-fault-1"
     }
 }
+
+/** 夹具的"现在"，取墙钟量级，使未来/过去的相对关系在任何时钟下都成立。 */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

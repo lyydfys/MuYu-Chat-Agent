@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the in-chat generated image grid (values-en).
+
+  Names and count match values/strings_chat_chat_generated_image_grid_views.xml one to one.
+  Covers ChatGeneratedImageGrid: the accessibility description of each cell in a multi-image
+  grid, the per-image load failure text and the retry action.
+
+  Placeholders keep the same meaning and order as the Chinese default: %1$d is the 1-based
+  position of the image inside the batch, %2$s is the image name.
+
+  Not localised: the small badge in the top start corner of each cell renders a bare number
+  built from data.
+-->
+<resources>
+
+    <!-- Ready state: accessibility description. %1$d is the index, %2$s the image name. -->
+    <string name="chat_generated_image_grid_views_item_content_description">Generated image %1$d: %2$s</string>
+
+    <!-- Per-image load failure -->
+    <string name="chat_generated_image_grid_views_image_load_failed">Failed to load image</string>
+    <string name="chat_generated_image_grid_views_retry">Retry</string>
+
+</resources>

@@ -259,6 +259,7 @@ class WorkflowRunStateHolder(
             status = entry.status,
             statusLabel = statusLabel(entry.status),
             triggerLabel = triggerLabel(entry.trigger),
+            trigger = entry.trigger,
             timeLabel = formatRelativeTime(clock(), entry.finishedAtMillis ?: entry.startedAtMillis),
             detailLabel = "${entry.definitionId} · v${entry.version}",
             errorCode = entry.errorCode

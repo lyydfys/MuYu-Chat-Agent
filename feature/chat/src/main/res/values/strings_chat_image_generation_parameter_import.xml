@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片生成参数导入的字段名（简体中文，默认资源集）。
+
+  这些字段名由参数复用与剪贴板导入两个对话框渲染成可勾选标签。枚举条目在
+  composable 作用域之外构造，不能直接调 stringResource，所以枚举只保存资源
+  id，标签在 composable getter 里解析；渲染调用点因此在英文界面下自动取英文。
+
+  只收需要翻译的字段名。CFG、Seed、CLIP skip、LoRA、Textual Inversion、
+  UltraFix 是语言中立的技术术语，两种语言写法相同，留在 Kotlin 里，不占条目。
+
+  ImageGenerationParameterImportCodec 里的校验消息不在本文件：那是纯函数抛出
+  的异常文本，没有 composable 作用域，属于需要另行改造调用方的独立切片。
+
+  英文集在 values-en 里，名字和条数一一对应；本文件 9 条，无占位符。
+-->
+<resources>
+
+    <!-- 提示词与负向提示词 -->
+    <string name="image_generation_parameter_import_field_prompt">提示词</string>
+    <string name="image_generation_parameter_import_field_negative_prompt">负向提示词</string>
+
+    <!-- 尺寸与采样 -->
+    <string name="image_generation_parameter_import_field_size">尺寸</string>
+    <string name="image_generation_parameter_import_field_steps">步数</string>
+    <string name="image_generation_parameter_import_field_sampler">采样器</string>
+
+    <!-- 批量与 VAE 分块 -->
+    <string name="image_generation_parameter_import_field_batch_count">批次数量</string>
+    <string name="image_generation_parameter_import_field_vae_tiling">VAE 分块</string>
+
+    <!-- 图生图与控制强度 -->
+    <string name="image_generation_parameter_import_field_strength">重绘强度</string>
+    <string name="image_generation_parameter_import_field_control_strength">Control 强度</string>
+
+</resources>

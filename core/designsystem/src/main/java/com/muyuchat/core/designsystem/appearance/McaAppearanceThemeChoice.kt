@@ -16,7 +16,8 @@ public enum class McaAppearanceThemeChoice(
 ) {
     SYSTEM("跟随系统", "system"),
     LIGHT("浅色", "light"),
-    DARK("深色", "dark");
+    DARK("深色", "dark"),
+    SOFT_GLASS("柔光玻璃", "soft_glass");
 
     public companion object {
         /** The mode a fresh install runs in, and the fallback for an unreadable preference. */

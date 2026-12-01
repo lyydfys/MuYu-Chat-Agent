@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowsScreen.kt 的界面文案（简体中文，默认资源集）。
+  覆盖工作流配方页：页面骨架、配方区标题与计数、新建与运行入口、加载与空态、配方行、创建对话框。
+  英文集在 values-en/strings_agentw_agent_workflows_screen.xml，名字一一对应，两边必须同时增删。
+  未抽取的文案：
+  - 配方名称、版本标签、更新时间、目标预览来自数据层投影，不是本页文案；
+  - 页头「刷新」按钮与空态/说明排版属于 AgentSettingsScaffold.kt 与 AgentWorkspaceComponents.kt；
+  - 「 · 」是排版分隔符，两种语言写法相同，因此不建资源；
+  - recipeMeta 是纯函数，调用方在 composable 顶层取好「更新 %1$s」再作为参数传入。
+-->
+<resources>
+
+    <!-- 页面骨架 -->
+    <string name="agent_workflows_screen_title">工作流</string>
+    <string name="agent_workflows_screen_back_description">返回任务列表</string>
+
+    <!-- 配方区 -->
+    <string name="agent_workflows_screen_recipes_header">任务配方</string>
+    <string name="agent_workflows_screen_recipes_trailing">%1$d 个 · 手动 / 定时</string>
+    <string name="agent_workflows_screen_creating">正在创建手动配方…</string>
+    <string name="agent_workflows_screen_loading">正在载入工作流配方…</string>
+    <string name="agent_workflows_screen_empty_title">尚无任务配方</string>
+    <string name="agent_workflows_screen_empty_body">手动创建的任务配方会出现在这里；定时计划在配方行内单独设置。</string>
+    <string name="agent_workflows_screen_note">配方只保存名称与任务目标；手动创建一次任务后由现有任务/运行 owner 执行，正常审批与预算不变。定时计划需在配方行显式打开后保存，由系统唤醒在到期 slot 触发一次；系统可能延迟，页面不承诺具体运行时刻。</string>
+
+    <!-- 入口动作 -->
+    <string name="agent_workflows_screen_action_create">新建配方</string>
+    <string name="agent_workflows_screen_action_open_run">运行图（手动）</string>
+
+    <!-- 配方行 -->
+    <string name="agent_workflows_screen_select_recipe_a11y">选择 %1$s</string>
+    <string name="agent_workflows_screen_state_selected">已选择</string>
+    <string name="agent_workflows_screen_state_preview">预览</string>
+    <string name="agent_workflows_screen_action_schedule">定时</string>
+    <string name="agent_workflows_screen_meta_updated">更新 %1$s</string>
+
+    <!-- 创建对话框 -->
+    <string name="agent_workflows_screen_create_dialog_title">新建手动配方</string>
+    <string name="agent_workflows_screen_create_dialog_body">只保存名称与任务目标；不会创建定时任务，也不会在后台运行。</string>
+    <string name="agent_workflows_screen_label_recipe_name">配方名称</string>
+    <string name="agent_workflows_screen_label_task_goal">任务目标</string>
+    <string name="agent_workflows_screen_action_cancel">取消</string>
+    <string name="agent_workflows_screen_busy_creating">正在创建…</string>
+    <string name="agent_workflows_screen_action_create_confirm">创建</string>
+
+</resources>

@@ -10,6 +10,7 @@ import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.LocalChatExecutionContext
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ReasoningMode
+import com.muyuchat.core.engine.Role
 import com.muyuchat.core.engine.RuntimeStats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,9 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
     offerAssistantImageTool: Boolean,
     chatModelIdOverride: String?,
     continuationRequestId: String?,
-    preflightCompression: ContextCompressionResult?
+    preflightCompression: ContextCompressionResult?,
+    /** Expanded preset prompt prepared once by the UI turn owner; null lets this call resolve it. */
+    presetPromptPlan: TavernPresetPromptPlan? = null
 ) {
     val generationRunId = reservation.runId
     // This coroutine's own Job handle, taken from its own scope receiver. The body used to
@@ -45,6 +48,9 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
         "startGeneration body must run as a launched coroutine"
     }
     var terminalEventSeen = false
+    // Set when a local-tools envelope was intercepted. It must travel through the terminal
+    // settlement (which writes its own statusMessage) or the explanation is overwritten.
+    var suppressedToolStatus: String? = null
     var continuationCompleted = false
     var continuationFailureMessage = "角色回复未完成，可点击继续角色回复重试。"
     val preparedUiVisionFiles = mutableListOf<File>()
@@ -72,6 +78,8 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
     try {
     if (!generationStillOwnsUi()) return
     val initialState = uiState.value
+    val activePresetPromptPlan = presetPromptPlan
+        ?: TavernPromptPipeline.activePresetPromptPlan(initialState)
     if (!canWriteToActiveAssistantSession(initialState)) {
         terminalEventSeen = true
         settleGenerationUi(engine.stats.value, "此对话的角色归属不明确，无法继续生成；请先手动分支。")
@@ -131,6 +139,9 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
         generationUiPublisher.publishNormalizedTurnParams(baseParams)
     }
     val requestParams = assistantSnapshot?.applyTo(baseParams) ?: baseParams
+    // User-selectable read window: applied to the request copy only, before compression and
+    // admission see it. The persisted session keeps every message.
+    val windowedRequestMessages = applyChatHistoryLimit(requestMessages, requestParams.historyLimit)
     val memoryForTurn = if (characterMemoryEnabled) {
         withContext(Dispatchers.IO) {
             chatSessionStore.loadMemories(frozenAssistantId) to
@@ -170,10 +181,10 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
     }
     val summaryRecords = frozenSession.contextSummaries
     val allowSummaryCandidate = manualCompression || summaryRecords.isEmpty() || summaryRecords.any { it.active }
-    val compression = summarizeTurnContextFor(manualCompression, compressionThreshold, preflightCompression, requestMessages, requestParams, characterMemoryContextForTurn, initialState, effectiveChatBackend, chatModelIdOverride, generationRunId, allowSummaryCandidate)
+    val compression = summarizeTurnContextFor(manualCompression, compressionThreshold, preflightCompression, windowedRequestMessages, requestParams, characterMemoryContextForTurn, initialState, effectiveChatBackend, chatModelIdOverride, generationRunId, allowSummaryCandidate)
     if (effectiveChatBackend == ChatBackend.LOCAL && !ensureLocalConversationContextInvalidated()) return
     if (!generationStillOwnsUi()) return
-    val summaryTurn = selectTurnSummaryFor(requestMessages, requestParams, assistantSnapshot, summaryRecords, compression, allowSummaryCandidate, generationUiPublisher)
+    val summaryTurn = selectTurnSummaryFor(windowedRequestMessages, requestParams, assistantSnapshot, summaryRecords, compression, allowSummaryCandidate, generationUiPublisher)
     val imageModelBindingForToolTurn = chatImageModelBinding(initialState)
     // Light local tools (clock / arithmetic / dice) ride the prompted protocol, which is the only
     // tool channel every backend can actually carry: the OpenAI-compatible and Anthropic
@@ -182,15 +193,6 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
     val chatLocalToolsEnabled = initialState.chatLocalToolsEnabled &&
         toolExchanges.isEmpty() &&
         summaryTurn.effectiveMessages.none { it.imageAttachments.isNotEmpty() }
-    val configuredPersonaForTurn = assistantSnapshot
-        ?.systemPrompt
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
-        ?: requestParams.systemPrompt.trim().takeIf { it.isNotBlank() }
-    val persistentLlamaPrefix = configuredPersonaForTurn.takeIf {
-        initialState.persistentPrefixCacheEnabled &&
-            activeRuntimeIdentity?.runtime == LocalChatRuntime.LLAMA_CPP
-    }
     val runtimeContextPlan = withContext(Dispatchers.IO) {
         chatContextComposer.compose(
             messages = summaryTurn.effectiveMessages,
@@ -200,30 +202,72 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
             knowledgeBaseIds = initialState.selectedKnowledgeBaseIds,
             fileContextEnabled = assistantSnapshot?.fileContextEnabled
                 ?: selectedAssistant(initialState)?.fileContextEnabled
-                ?: true
+                ?: true,
+            presetPromptPlan = activePresetPromptPlan
         )
     }
     // The wording decision now lives in ChatContextOperations.turnContextStatus, pinned by tests.
     publishTurnContextStatusFor(initialState, assistantSnapshot, runtimeContextPlan, generationUiPublisher)
-    val webSearchTurn = runWebSearchTurnFor(initialState, generationUiPublisher, summaryTurn.effectiveMessages, requestMessages, assistantSnapshot, generationRunId)
-    val runtimeSystemContextForTurn = listOf(
-        runtimeContextPlan.runtimeSystemContext,
-        characterMemoryContextForTurn,
-        webSearchTurn.promptContext,
+    // Tavern's before/after-character positions are rendered around the role card, not appended to
+    // the generic runtime block. This copy is request-scoped; the persisted card is untouched.
+    val positionedRequestParams = requestParams
+        .withPresetSystemPromptEnabled(runtimeContextPlan.useSysprompt)
+        .withWorldBookPositions(
+        beforeCharacter = listOf(
+            runtimeContextPlan.presetSystemPrompt,
+            runtimeContextPlan.beforeCharacterContext
+        ).filter { it.isNotBlank() }.joinToString("\n\n"),
+        afterCharacter = runtimeContextPlan.afterCharacterContext,
+        beforeExamples = runtimeContextPlan.beforeExamplesContext,
+        afterExamples = runtimeContextPlan.afterExamplesContext,
+        postHistoryAnchor = assistantSnapshot?.postHistoryInstructions.orEmpty()
+    )
+    // The persistent prefix is the exact request system prompt (preset system prompt + role card),
+    // not just the card: a stable preset prompt can still reuse the cached KV. World-book entries
+    // placed around the card/examples change per turn, so those turns keep the optimization off.
+    val positionedSystemPrompt = positionedRequestParams.systemPrompt.trim()
+    val persistentLlamaPrefix = positionedSystemPrompt.takeIf {
+        it.isNotBlank() &&
+            initialState.persistentPrefixCacheEnabled &&
+            activeRuntimeIdentity?.runtime == LocalChatRuntime.LLAMA_CPP &&
+            runtimeContextPlan.beforeCharacterContext.isBlank() &&
+            runtimeContextPlan.afterCharacterContext.isBlank() &&
+            runtimeContextPlan.beforeExamplesContext.isBlank() &&
+            runtimeContextPlan.afterExamplesContext.isBlank()
+    }
+    // A request whose last turn is the assistant is a "continue the previous answer" turn: the
+    // existing partial text already *is* the trailing prefill, so appending the preset prefill
+    // would produce two assistant turns back to back. Tavern's `continue_prefill` only matters
+    // here when the partial answer is still empty (generation stopped before the first token):
+    // true seeds it with the preset prefill so the continuation starts from that text, false
+    // leaves it empty and the model starts the answer itself.
+    val prefillPlan = planAssistantPrefillFor(
+        messages = summaryTurn.effectiveMessages,
+        presetPrefill = runtimeContextPlan.presetAssistantPrefill,
+        continuePrefill = runtimeContextPlan.presetContinuePrefill
+    )
+    val messagesForRequest = applyWorldBookDepthInjections(
+        prefillPlan.messages,
+        runtimeContextPlan.worldBook.depthInjections + runtimeContextPlan.presetDepthInjections
+    )
+        .withPresetUserQuotes(runtimeContextPlan.presetWrapInQuotes)
+        .withAssistantPrefill(prefillPlan.trailingPrefill)
+    val webSearchTurn = runWebSearchTurnFor(initialState, generationUiPublisher, summaryTurn.effectiveMessages, windowedRequestMessages, assistantSnapshot, generationRunId)
+    val runtimeSystemContextForTurn = buildRuntimeSystemContext(
+        plan = runtimeContextPlan,
+        characterMemory = characterMemoryContextForTurn,
+        webSearch = webSearchTurn.promptContext,
         // Request-scoped by design: the persisted prefix cache excludes this text, so offering
         // tools never invalidates the on-disk role prefix.
-        if (chatLocalToolsEnabled) ChatLocalToolCatalog.instruction() else ""
+        toolInstruction = if (chatLocalToolsEnabled) ChatLocalToolCatalog.instruction() else ""
     )
-        .filter { it.isNotBlank() }
-        .distinct()
-        .joinToString("\n\n")
     attachWebSearchEvidenceToPendingAssistant(
         sources = webSearchTurn.sourceReferences,
         trace = webSearchTurn.diagnostic?.toChatWebSearchTrace(),
         generationRunId = generationRunId
     )
     publishWebSearchOutcomeFor(webSearchTurn, generationUiPublisher)
-    val contextAdmission = admitTurnContextFor(summaryTurn.effectiveMessages, requestParams, requestMessages, runtimeSystemContextForTurn)
+    val contextAdmission = admitTurnContextFor(messagesForRequest, positionedRequestParams, windowedRequestMessages, runtimeSystemContextForTurn)
     if (!contextAdmission.isAccepted) {
         appendAssistant(
             "\n${contextAdmission.userMessage ?: "当前请求超过模型上下文窗口，请压缩历史对话或缩短输入后重试。"}",
@@ -235,7 +279,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
         persistChatSessions(generationRunId = generationRunId)
         return
     }
-    publishPromptContextUsageFor(runtimeContextPlan, contextAdmission, requestParams, generationUiPublisher)
+    publishPromptContextUsageFor(runtimeContextPlan, contextAdmission, positionedRequestParams, generationUiPublisher)
     // Admission may deterministically trim older turns after the
     // compression pass.  Use that exact list for every provider; the
     // full list remains in the persisted session for future summaries.
@@ -309,9 +353,9 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
             // Tool results are request-scoped text. Re-admit so a nearly full context window is
             // reported here instead of failing mid-stream after the user already waited.
             val toolAdmission = admitTurnContextFor(
-                summaryTurn.effectiveMessages,
-                requestParams,
-                requestMessages,
+                messagesForRequest,
+                positionedRequestParams,
+                windowedRequestMessages,
                 listOf(runtimeSystemContextForTurn, promptedToolContext)
                     .filter { it.isNotBlank() }
                     .joinToString("\n\n")
@@ -398,7 +442,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
             cloudConfig,
             ChatRequest(
                 messages = cloudMessages,
-                params = requestParams,
+                params = positionedRequestParams,
                 runtimeSystemContext = turnSystemContext,
                 // Stable conversation identity. The local engine uses it as the disk KV key; the
                 // cloud transports use it only to derive an opaque provider prompt-cache key, and
@@ -458,8 +502,8 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
         // Ordinary chat must continue with the committed profile until
         // the explicit reload transaction succeeds.
         val activeRequestParams = engine.activeExecutionProfile()
-            ?.let { profile -> mergeExecutionProfile(requestParams, profile) }
-            ?: requestParams
+            ?.let { profile -> mergeExecutionProfile(positionedRequestParams, profile) }
+            ?: positionedRequestParams
         LocalApiRuntime.streamChat(
             ChatRequest(
                 messages = localMessages,
@@ -540,6 +584,16 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
                     if (toolTurn is ChatLocalToolTurn.Plain && toolTurn.tail.isNotEmpty()) {
                         appendAssistant(delta = toolTurn.tail, generationRunId = generationRunId)
                     }
+                    if (toolTurn is ChatLocalToolTurn.Suppressed) {
+                        // The model produced something shaped like a tool envelope but the parse
+                        // failed, so by design none of it reaches the transcript. Without an
+                        // explanation the user only sees "no visible text" and is told to reload
+                        // the model, which cannot help: the cause is the weak model answering the
+                        // local-tools instruction. The status line names the real cause and the
+                        // one action that fixes it (turn the tools off for this chat).
+                        suppressedToolStatus = "模型输出了无效的本地工具调用块，已按安全规则拦截；" +
+                            "本轮没有可见正文。可在聊天工具设置中关闭本地工具后重试。"
+                    }
                 }
                 // One aggregate per finished turn: a prompted tool round returned above, so a turn
                 // that needed tools is counted once, on its final answer.
@@ -553,7 +607,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
                 // This must happen before diagnostics, persistence, or
                 // any Binder-backed reads. Those operations can be slow
                 // or fail after native generation has already completed.
-                settleGenerationUi(event.stats)
+                settleGenerationUi(event.stats, suppressedToolStatus)
                 if (!generationStillOwnsUi()) return@collect
                 try {
                     flushPendingAssistantOutput(generationRunId)

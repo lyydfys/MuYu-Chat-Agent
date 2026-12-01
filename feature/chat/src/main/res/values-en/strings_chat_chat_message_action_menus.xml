@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  User-message overflow menu copy (English).
+
+  Same names as values/strings_chat_chat_message_action_menus.xml, one entry for one entry.
+
+  Translation notes:
+  - 更多消息操作 = "More message actions": the icon button label opening this menu; it is the
+    accessibility description, so it names the menu rather than the icon.
+  - 编辑并重发 = "Edit and resend". The three variants are separate resources on purpose: the
+    read-only and generating cases each explain why the item cannot run, and a suffix trick would
+    not survive translation.
+  - 只读 = "read-only": the thread cannot be edited in this state at all.
+  - 生成中不可用 = "unavailable while generating": editing would retire later turns, so it is
+    blocked while a reply is streaming.
+  - 引用回复 = "Quote reply": opens the composer quote bar with this message.
+-->
+<resources>
+
+    <!-- Overflow menu entry -->
+    <string name="chat_message_action_menus_more_actions">More message actions</string>
+
+    <!-- Edit and resend: available / read-only / unavailable while generating -->
+    <string name="chat_message_action_menus_edit_resend">Edit and resend</string>
+    <string name="chat_message_action_menus_edit_resend_read_only">Edit and resend (read-only)</string>
+    <string name="chat_message_action_menus_edit_resend_unavailable">Edit and resend (unavailable while generating)</string>
+
+    <!-- Quote reply -->
+    <string name="chat_message_action_menus_quote_reply">Quote reply</string>
+
+</resources>

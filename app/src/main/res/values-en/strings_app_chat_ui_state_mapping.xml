@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the app-level chat UiState mapping (ChatUiStateMapping.kt).
+
+  This file covers only that file's own copy: the "local image generation" / "cloud image
+  generation" category badges of a model picker meta row, and the two fallback forms of the
+  web search provider label.
+
+  Status: translations are prepared, wiring is still pending. buildChatUiState and the other
+  functions in this file are plain non-@Composable functions, so they cannot call
+  stringResource, and the only production call site (MainActivity.kt) belongs to another
+  slice that this one is not allowed to write. Nothing references these entries yet.
+
+  Two things must be fixed before wiring, otherwise behaviour breaks:
+
+  1. Branch predicate conflict. feature/chat/ChatComposerActionMenuViews.kt branches on
+     whether webSearchProviderLabel contains the protocol self-check source name, and that
+     label is exactly what entries 3 and 4 build. Translated text makes the predicate never
+     match in English, so the label falls back to the last branch. The predicate has to
+     become structural first (for example a provider kind), then these entries can be
+     referenced.
+  2. The other half of the same line, the direct link reading label, comes from the constant
+     WEB_SEARCH_DIRECT_READ_LABEL in app/WebSearchConfigModels.kt and reaches the line
+     through triggerMode.label. Translating only this half mixes two languages in one line.
+
+  chat_ui_state_mapping_search_direct_read: the source code appends a direct link reading
+  prefix and then the trigger mode label. It is staged as one format string with a
+  positional placeholder so XML does not trim a trailing space.
+
+  Names and placeholders match values/strings_app_chat_ui_state_mapping.xml one to one.
+-->
+<resources>
+
+    <!-- Category badge at the front of a model picker meta row: local or cloud image model. -->
+    <string name="chat_ui_state_mapping_local_image_badge">Local image generation</string>
+    <string name="chat_ui_state_mapping_cloud_image_badge">Cloud image generation</string>
+
+    <!-- Web search provider label: the whole fallback line for a public protocol self-check source. -->
+    <string name="chat_ui_state_mapping_search_protocol_check_source">Protocol self-check source · Direct link reading</string>
+
+    <!-- Web search provider label when only direct link reading runs; %1$s is the trigger mode label. -->
+    <string name="chat_ui_state_mapping_search_direct_read">Direct link reading · %1$s</string>
+
+</resources>

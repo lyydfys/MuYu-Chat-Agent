@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import com.muyuchat.feature.chat.ImageAdapterNoticeKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,7 +15,8 @@ internal fun downloadOfficialViggleLoraFor(
     store.update {
         it.copy(
             localImageLoraImporting = true,
-            localImageLoraMessage = "正在下载 Viggle v0.2.1 LoRA…"
+            localImageLoraMessage = "正在下载 Viggle v0.2.1 LoRA…",
+            localImageLoraMessageKind = ImageAdapterNoticeKind.NEUTRAL
         )
     }
     scope.launch(Dispatchers.IO) {
@@ -27,7 +29,8 @@ internal fun downloadOfficialViggleLoraFor(
                     store.update {
                         it.copy(
                             localImageLoraMessage =
-                                "正在下载 Viggle v0.2.1 LoRA… ${bytes * 100 / ViggleV021LoraDownloader.EXPECTED_SIZE_BYTES}%"
+                                "正在下载 Viggle v0.2.1 LoRA… ${bytes * 100 / ViggleV021LoraDownloader.EXPECTED_SIZE_BYTES}%",
+                            localImageLoraMessageKind = ImageAdapterNoticeKind.NEUTRAL
                         )
                     }
                 }
@@ -37,7 +40,8 @@ internal fun downloadOfficialViggleLoraFor(
                 it.copy(
                     localImageLoras = localImageLoraStore.load(),
                     localImageLoraImporting = false,
-                    localImageLoraMessage = "已下载并校验 Viggle v0.2.1 LoRA：${record.name}"
+                    localImageLoraMessage = "已下载并校验 Viggle v0.2.1 LoRA：${record.name}",
+                    localImageLoraMessageKind = ImageAdapterNoticeKind.NEUTRAL
                 )
             }
         }.onFailure { error ->
@@ -45,7 +49,8 @@ internal fun downloadOfficialViggleLoraFor(
             store.update {
                 it.copy(
                     localImageLoraImporting = false,
-                    localImageLoraMessage = "Viggle LoRA 下载失败：${error.message ?: "网络或文件校验错误"}"
+                    localImageLoraMessage = "Viggle LoRA 下载失败：${error.message ?: "网络或文件校验错误"}",
+                    localImageLoraMessageKind = ImageAdapterNoticeKind.ERROR
                 )
             }
         }

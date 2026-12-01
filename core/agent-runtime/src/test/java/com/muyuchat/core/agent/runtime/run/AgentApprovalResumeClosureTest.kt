@@ -54,7 +54,7 @@ class AgentApprovalResumeClosureTest {
 
     private val validator = SupportedToolSchemaValidator()
     private val codec = StrictAgentJsonCodec()
-    private val clock = ManualAgentMonotonicClock()
+    private val clock = ManualAgentMonotonicClock(WALL_SCALE_NOW)
     private val ids = SequentialAgentIdGenerator("p0-resume")
     private val descriptor = AgentV1ToolSpecs.descriptor(AgentV1ToolSpecs.WORKSPACE_READ_TEXT, validator)
 
@@ -255,7 +255,7 @@ class AgentApprovalResumeClosureTest {
         resourceFingerprint = RESOURCE_FINGERPRINT,
         runEpoch = harness.run.epoch,
         policyVersion = harness.run.policy.policyVersion,
-        expiresAtMillis = 9_000_000L
+        expiresAtMillis = WALL_SCALE_NOW + 8000000
     )
 
     private suspend fun recordValidatedInvocation(harness: Harness, command: FrozenToolCommand) {
@@ -270,7 +270,7 @@ class AgentApprovalResumeClosureTest {
             toolVersion = descriptor.version,
             schemaHash = descriptor.schemaHash,
             argumentsHash = command.argumentsHash,
-            proposedAtMillis = 1_000L
+            proposedAtMillis = WALL_SCALE_NOW - 999000
         )
         val recorded = harness.journal.recordProposed(proposal)
         assertTrue("proposal must be recorded, got $recorded", recorded is AgentToolInvocationRecord.Recorded)
@@ -284,7 +284,7 @@ class AgentApprovalResumeClosureTest {
                     expectedOldHash = null,
                     networkDestinations = emptyList()
                 ),
-                recordedAtMillis = 1_100L
+                recordedAtMillis = WALL_SCALE_NOW - 998900
             )
         )
         assertTrue("frozen material must be recorded, got $frozen", frozen is AgentToolInvocationRecord.Recorded)
@@ -327,3 +327,6 @@ class AgentApprovalResumeClosureTest {
         const val RESOURCE_FINGERPRINT = "p0-resource-fingerprint"
     }
 }
+
+/** 夹具的"现在"，取墙钟量级，使未来/过去的相对关系在任何时钟下都成立。 */
+private const val WALL_SCALE_NOW: Long = 1_794_000_000_000L

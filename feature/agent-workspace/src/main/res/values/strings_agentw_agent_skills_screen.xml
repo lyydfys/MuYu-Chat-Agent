@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> Skills management screen (Simplified Chinese, the default resource set).
+
+  Covers the whole surface owned by AgentSkillsScreen.kt: page chrome, the pending-uninstall
+  marker row, the installed section header, the three list states, one skill row (the state label,
+  the switch description and the uninstall action), the enable-limit banner, the import actions,
+  the standing note, the five progress lines and the uninstall confirmation.
+
+  The English set lives in values-en with exactly the same names, the same order and the same
+  positional placeholders, so a switch label or a progress line can never be half-translated.
+
+  Language-neutral literals stay in the Kotlin source and are deliberately not duplicated here:
+  the page title "Skills", the bare product term "Skill", the file name SKILL.md, the archive
+  term ZIP and every test tag.
+
+  The LISTING progress line reuses loading_skills instead of a duplicate entry, exactly as the
+  first-load text does.
+-->
+<resources>
+
+    <!-- Page chrome: the back action and the manual refresh action. -->
+    <string name="agent_skills_screen_action_back">返回任务列表</string>
+    <string name="agent_skills_screen_action_refresh">刷新</string>
+
+    <!-- Marker row shown while an uninstall confirmation is pending. -->
+    <string name="agent_skills_screen_pending_uninstall">等待确认卸载 %1$s</string>
+
+    <!-- Installed-skills section header: static title plus the enabled/total counter. -->
+    <string name="agent_skills_screen_section_installed">已安装 Skills</string>
+    <string name="agent_skills_screen_section_enabled_trailing">%1$d/%2$d 已启用</string>
+
+    <!-- List states: first load, empty registry and the enable-limit banner. -->
+    <string name="agent_skills_screen_loading_skills">正在载入 Skills…</string>
+    <string name="agent_skills_screen_empty_title">尚未安装 Skill</string>
+    <string name="agent_skills_screen_empty_body">选择包含根 SKILL.md 的目录或 ZIP。脚本只展示来源，不会执行或安装运行时。</string>
+    <string name="agent_skills_screen_limit_reached">最多同时启用 %1$d 个 Skill；多个 Skill 只会收窄可用工具，不会扩大授权。</string>
+
+    <!-- Standing note under the list: what a skill may and may not do. -->
+    <string name="agent_skills_screen_note_scope">Skill 只能收窄工具授权。停用或卸载会使待审批失效；运行中的任务会保留其 Skill 快照。</string>
+
+    <!-- One skill row: the enabled/disabled state label behind the trailing fact line. -->
+    <string name="agent_skills_screen_state_enabled">已启用</string>
+    <string name="agent_skills_screen_state_disabled">已停用</string>
+
+    <!-- One skill row: the switch action label doubles as the accessible name. -->
+    <string name="agent_skills_screen_toggle_disable">停用 %1$s</string>
+    <string name="agent_skills_screen_toggle_enable">启用 %1$s</string>
+    <string name="agent_skills_screen_action_uninstall">卸载</string>
+
+    <!-- Import block: the section label and the two source pickers. -->
+    <string name="agent_skills_screen_import_section_title">导入 Skill</string>
+    <string name="agent_skills_screen_action_import_zip">导入 ZIP</string>
+    <string name="agent_skills_screen_action_import_tree">导入目录</string>
+
+    <!-- Progress lines, one per AgentSkillOperationKind; LISTING reuses the first-load text. -->
+    <string name="agent_skills_screen_progress_import_zip">正在校验并导入 Skill ZIP…</string>
+    <string name="agent_skills_screen_progress_import_tree">正在校验并导入 Skill 目录…</string>
+    <string name="agent_skills_screen_progress_toggle">正在更新 Skill 状态…</string>
+    <string name="agent_skills_screen_progress_uninstall">正在卸载 Skill…</string>
+
+    <!-- Uninstall confirmation: title, consequence body, busy line and the two footer actions. -->
+    <string name="agent_skills_screen_uninstall_dialog_title">卸载 Skill？</string>
+    <string name="agent_skills_screen_uninstall_dialog_body">卸载后新任务不再使用它；运行中的任务会保留其 Skill 快照，待审批会失效。历史任务不会被删除。</string>
+    <string name="agent_skills_screen_busy_uninstalling">正在卸载…</string>
+    <string name="agent_skills_screen_action_cancel">取消</string>
+
+</resources>

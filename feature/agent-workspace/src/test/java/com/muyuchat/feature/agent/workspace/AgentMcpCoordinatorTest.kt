@@ -296,7 +296,7 @@ class AgentMcpCoordinatorTest {
 
         harness.coordinator.submitAdd()
 
-        assertEquals("MCP_ADMIN_FAILED", harness.coordinator.state.value.error?.code)
+        assertEquals("MCP_ADD_FAILED", harness.coordinator.state.value.error?.code)
         assertEquals(
             "MCP 服务器未能添加，请检查配置后重试。",
             harness.coordinator.state.value.error?.message

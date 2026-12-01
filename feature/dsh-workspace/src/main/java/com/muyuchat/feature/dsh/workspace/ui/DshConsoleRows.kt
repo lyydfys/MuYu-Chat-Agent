@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.mcaSoftGlass
 
 /**
  * Shared row furniture for the DSH console.
@@ -211,7 +212,9 @@ private fun DshConsoleGroupBody(
             )
         }
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .mcaSoftGlass(MaterialTheme.shapes.medium),
             shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(
@@ -408,7 +411,7 @@ fun DshConsoleTile(
             // maxLines 1 keeps a long value from wrapping into a tall block.
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 color = valueColor,
                 textAlign = TextAlign.End,
                 // Two lines, not one. A loopback URL or a binding sentence does not fit on a single line at 60% of the row,
@@ -529,7 +532,7 @@ fun DshConsoleValueChip(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = valueToneColor(tone),
             modifier = Modifier.padding(
                 horizontal = DshConsoleMetrics.chipHorizontal,

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Container section copy (English).
+
+  Same names as values/strings_dshwor_dsh_container_section.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "No-root container" is the shape the Chinese source uses; proot is kept verbatim because it is
+    the executable name and appears in the runtime paths the rows show.
+  - The probe command is quoted exactly as the installer runs it, so the surrounding prose is
+    translated but /bin/sh -c 'echo ok' is not.
+  - The two technical row labels (proot, rootfs) are not translatable and stay as literals in the
+    Kotlin source rather than becoming identical entries in both resource files.
+-->
+<resources>
+
+    <!-- Section heading and runtime note -->
+    <string name="dsh_container_section_title">No-root container (proot)</string>
+    <string name="dsh_container_section_description">proot runs under the app uid; `-0` only fakes root inside the container and never gains privileges. The Ubuntu base rootfs and proot ship with the APK (unpacked into the app private directory on first install) and are staged at build time by scripts/dsh/stage-container.ps1, not committed to Git.</string>
+
+    <!-- Status row and reason row -->
+    <string name="dsh_container_section_row_status">Status</string>
+    <string name="dsh_container_section_status_probing">Checking…</string>
+    <string name="dsh_container_section_row_reason">Reason</string>
+
+    <!-- The three actions -->
+    <string name="dsh_container_section_action_refresh">Re-check</string>
+    <string name="dsh_container_section_action_reinstall">Reinstall</string>
+    <string name="dsh_container_section_action_install">Install bundled Ubuntu</string>
+    <string name="dsh_container_section_action_run_probe">Run fixed probe</string>
+
+    <!-- Six-step install pipeline note -->
+    <string name="dsh_container_section_pipeline_note">The install pipeline has six steps: verify offline assets → prepare directories → unpack rootfs → verify structure → commit atomically → self-check probe. The probe is the only executable container command; it is fixed to /bin/sh -c \'echo ok\' and accepts no input.</string>
+
+    <!-- Fixed probe result row -->
+    <string name="dsh_container_section_probe_not_run">Probe did not run</string>
+    <string name="dsh_container_section_probe_result">Probe result</string>
+    <string name="dsh_container_section_probe_succeeded">Container is usable (echo ok)</string>
+    <string name="dsh_container_section_probe_timeout">Timed out, process was force-stopped</string>
+    <string name="dsh_container_section_probe_exit_code">Exit code %1$d</string>
+
+    <!-- Probe state values -->
+    <string name="dsh_container_section_status_supported">Available</string>
+    <string name="dsh_container_section_status_missing_proot">proot missing</string>
+    <string name="dsh_container_section_status_missing_rootfs">rootfs missing</string>
+    <string name="dsh_container_section_status_not_permitted">proot cannot execute</string>
+
+</resources>

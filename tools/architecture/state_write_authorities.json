@@ -61,7 +61,8 @@
     "pendingProfile",
     "tuningJobState",
     "tuningPhase",
-    "statusMessage"
+    "statusMessage",
+    "assistantImportStatus"
   ],
   "AssistantMemoryFields": [
     "assistantMemories",
@@ -73,7 +74,8 @@
     "knowledgeDocumentCounts",
     "knowledgeBaseImportingIds",
     "selectedKnowledgeBaseIds",
-    "statusMessage"
+    "statusMessage",
+    "contextLibraryStatus"
   ],
   "ChatAppearanceFields": [
     "chatBackgroundImporting",
@@ -100,6 +102,7 @@
     "webSearchConfig",
     "webSearchTurnMode",
     "webSearchResearchModeOverride",
+    "agentModeEnabled",
     "webSearchOneShotEnabled",
     "webSearchStatusMessage",
     "webSearchDiagnostics",
@@ -228,10 +231,12 @@
     "engineLifecycle",
     "localImageTextualInversionLoading",
     "localImageTextualInversionMessage",
+    "localImageTextualInversionMessageKind",
     "localImageTextualInversions",
     "nativeStatsJson",
     "offlineTranslationInstalled",
     "offlineTranslationStatus",
+    "offlineTranslationStatusKind",
     "persistentPrefixCacheBytes",
     "persistentPrefixCacheEntryCount",
     "stats",
@@ -412,15 +417,18 @@
     "deferGenerationImageGrantRelease",
     "localImageLoras",
     "localImageTextualInversionMessage",
+    "localImageTextualInversionMessageKind",
     "statusMessage"
   ],
   "LocalImageAdapterFields": [
     "localImageLoraImporting",
     "localImageLoraMessage",
+    "localImageLoraMessageKind",
     "localImageLoras",
     "deletingLocalImageTextualInversionIds",
     "localImageTextualInversionImporting",
     "localImageTextualInversionMessage",
+    "localImageTextualInversionMessageKind",
     "localImageTextualInversions"
   ],
   "ImageUpscalerCatalogFields": [
@@ -441,6 +449,7 @@
   ],
   "ImageTranslationFields": [
     "offlineTranslationStatus",
+    "offlineTranslationStatusKind",
     "imageJobs",
     "statusMessage"
   ],
@@ -467,6 +476,7 @@
     "input",
     "localImageModels",
     "localImageTextualInversionMessage",
+    "localImageTextualInversionMessageKind",
     "qnnImageVerificationCurrentByModelId",
     "selectedImageBackend",
     "selectedLocalImageModelId",
@@ -495,7 +505,8 @@
     "params",
     "busy",
     "pendingChatImageTranslationDraft",
-    "statusMessage"
+    "statusMessage",
+    "cloudEditorStatus"
   ],
   "DiagnosticsFields": [
     "logs",
@@ -512,6 +523,7 @@
     "offlineTranslationDownloadTotalBytes",
     "offlineTranslationDownloadProgress",
     "offlineTranslationStatus",
+    "offlineTranslationStatusKind",
     "offlineTranslationInstalled",
     "input",
     "statusMessage"

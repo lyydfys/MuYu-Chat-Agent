@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ImageWorkspaceScreens.kt（图片工作区外壳：空态、图库主页、生成画布、预览区、删除与备份对话框的
+  编排层）里仍然由本文件自己渲染的文案：提交前的两条输入校验、Textual Inversion 选择上限、
+  批量保存结果提示、不支持图片输入的提示，以及按钮传给图片提示栏的占位文案。
+
+  英文资源在 values-en 里，名字与条数一一对应；带变量的句子统一用位置占位符（%1$d），
+  因为英文语序与中文不同，调用处按顺序把参数传给资源。
+
+  部分调用点不是 composable 作用域（submitFromImages 这个局部函数、Textual Inversion 激活回调和
+  选图回调、批量保存所在的协程），所以固定文案在本 composable 顶层用 stringResource 解析后捕获；
+  需要运行时计数的模板则在协程里用 context.getString(R.string.x, ...) 按位置填参。
+
+  未抽取（本分片无缺陷）：本文件没有用中文做分支判据的写法，例如
+  message.contains("失败") 这类判断在本文件不存在，因此没有需要加 i18n-exempt 注释的行。
+
+  提示：描述图像 与 image_prompt_bar_screens_prompt_placeholder 取值相同。这里保留独立条目，
+  因为本文件是显式传参的那个调用点，按分片资源命名约定归属 image_workspace_screens_ 前缀。
+-->
+<resources>
+
+    <!-- 提交前的输入校验（ImagesWorkspaceScreen.submitFromImages） -->
+    <string name="image_workspace_screens_generation_mode_unsupported">当前模型不支持此生成方式</string>
+    <string name="image_workspace_screens_mode_image_input_required">请先选择当前模式需要的图片输入</string>
+    <string name="image_workspace_screens_image_input_unsupported">当前模型不支持图片输入</string>
+
+    <!-- 提示词标签补全：选择 Textual Inversion 的数量上限提示 -->
+    <string name="image_workspace_screens_textual_inversion_selection_limit">单次最多选择 8 个 Textual Inversion</string>
+
+    <!-- 多选批量保存后的结果提示；%1$d = 保存成功的张数 -->
+    <string name="image_workspace_screens_batch_save_all_done">已保存 %1$d 张图片</string>
+    <!-- %1$d = 保存成功的张数；%2$d = 保存失败的张数 -->
+    <string name="image_workspace_screens_batch_save_partial_done">已保存 %1$d 张，失败 %2$d 张</string>
+
+    <!-- 图片提示栏的占位文案（ImagePromptBar 的 placeholder 实参） -->
+    <string name="image_workspace_screens_prompt_placeholder">描述图像</string>
+
+</resources>

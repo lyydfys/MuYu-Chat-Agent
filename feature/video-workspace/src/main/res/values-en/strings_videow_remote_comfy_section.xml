@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Remote ComfyUI action surface (English).
+
+  Same names and positional placeholders as values/strings_videow_remote_comfy_section.xml.
+  "ComfyUI", "API Key" and "Endpoint" are product terms and stay as-is; the failed-state code and
+  detail arrive as values, so only the template around them is translated here.
+-->
+<resources>
+
+    <!-- Section title. -->
+    <string name="remote_comfy_section_title">Remote ComfyUI (explicit choice)</string>
+
+    <!-- Section explanation: only imported API-format revisions, no automatic local-to-remote fallback, the key is never persisted. -->
+    <string name="remote_comfy_section_description">Only imported ComfyUI API-format revisions are submitted; a local failure never switches to the remote engine automatically. The API Key is never written to the database, logs or shared files.</string>
+
+    <!-- Endpoint field label; the example address shows the expected shape. -->
+    <string name="remote_comfy_section_endpoint_label">Endpoint (for example http://192.168.1.10:8188)</string>
+
+    <!-- API-key field label: optional, kept in this composition's memory only. -->
+    <string name="remote_comfy_section_api_key_label">API Key (optional, this session only)</string>
+
+    <!-- Idle status: nothing probed yet, and the port itself is not wired. -->
+    <string name="remote_comfy_section_status_idle">Not connected</string>
+    <string name="remote_comfy_section_status_unwired">Remote port is not wired</string>
+
+    <!-- Probing status. -->
+    <string name="remote_comfy_section_status_probing">Probing…</string>
+
+    <!-- Ready status: the capability word below is a positional argument. -->
+    <string name="remote_comfy_section_status_ready">Connected; targeted cancel=%1$s</string>
+
+    <!-- Targeted-cancel capability word, available and unavailable variants. -->
+    <string name="remote_comfy_section_targeted_cancel_available">available</string>
+    <string name="remote_comfy_section_targeted_cancel_unavailable">unavailable (this host can only stop waiting locally)</string>
+
+    <!-- Authentication failure status, HTTP 401/403. -->
+    <string name="remote_comfy_section_status_auth_failed">Authentication failed (401/403)</string>
+
+    <!-- Generic failure status: the owner-reported code and its verbatim detail are arguments. -->
+    <string name="remote_comfy_section_status_failed">Failed: %1$s %2$s</string>
+
+    <!-- Probe action: visible label and spoken name. -->
+    <string name="remote_comfy_section_probe">Test connection</string>
+    <string name="remote_comfy_section_probe_a11y">Test the remote ComfyUI connection</string>
+
+    <!-- Submit action: visible label and spoken name. -->
+    <string name="remote_comfy_section_submit">Submit to remote</string>
+    <string name="remote_comfy_section_submit_a11y">Submit the task to the remote ComfyUI</string>
+
+</resources>

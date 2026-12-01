@@ -240,6 +240,14 @@ data class ChatMessageEntity(
     @ColumnInfo(defaultValue = "0")
     val pinned: Boolean = false,
     val contextAssemblyTraceJson: String? = null,
+    /**
+     * 这一轮属于哪个 agent turn（`ChatAgentTraceJson` 编码的 `AgentTurnTrace`）。
+     *
+     * 2026-11-12 之前没有这一列：`ChatMessage.agentTrace` 只活在内存里，落库即丢，于是聊天里的
+     * Agent 轮次**永远没有轨迹气泡**——入口条件是 `message.agentTrace != null`，读库重建后它
+     * 恒为 null。作为对比，相邻的 webSearch / contextAssembly 两个 trace 早就有各自的一列。
+     */
+    val agentTraceJson: String? = null,
     @ColumnInfo(defaultValue = "''")
     val messageId: String = ""
 )

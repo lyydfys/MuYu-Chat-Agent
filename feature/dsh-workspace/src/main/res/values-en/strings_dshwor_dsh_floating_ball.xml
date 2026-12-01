@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Floating DSH ball copy (English).
+
+  Same names as values/strings_dshwor_dsh_floating_ball.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - "App 外显示" is the app-side name of the switch that draws DSH over other apps, so it reads
+    "Show outside the app" rather than a literal gloss; the two rows still say on and off.
+  - dsh_floating_ball_action_expand and dsh_floating_ball_action_collapse are verbs that fill the
+    %1$s slot of dsh_floating_ball_content_description ("Tap to show the actions"), so they are
+    lowercase fragments on purpose and are not sentences by themselves.
+  - dsh_floating_ball_state_expanded and dsh_floating_ball_state_collapsed are read by TalkBack
+    right after the description, so they stay short noun phrases.
+  - The move directions describe dragging the ball itself, which is why each one names the ball.
+-->
+<resources>
+
+    <!-- Panel row labels: back to MCA, models, DSH console, overlay appearance -->
+    <string name="dsh_floating_ball_action_back_to_mca">Back to MCA</string>
+    <string name="dsh_floating_ball_action_models">Models</string>
+    <string name="dsh_floating_ball_action_console">DSH console</string>
+    <string name="dsh_floating_ball_action_overlay_appearance">Overlay appearance</string>
+
+    <!-- The two states of the show-outside-the-app row, one entry each -->
+    <string name="dsh_floating_ball_action_overlay_on">Show outside the app: on</string>
+    <string name="dsh_floating_ball_action_overlay_off">Show outside the app: off</string>
+
+    <!-- Ball accessibility description; %1$s is the collapse or expand verb below -->
+    <string name="dsh_floating_ball_content_description">DSH floating ball. Tap to %1$s the actions; drag it to move it anywhere.</string>
+    <string name="dsh_floating_ball_action_expand">show</string>
+    <string name="dsh_floating_ball_action_collapse">hide</string>
+
+    <!-- Expanded state of the ball, mirroring the state used in the description -->
+    <string name="dsh_floating_ball_state_expanded">Actions expanded</string>
+    <string name="dsh_floating_ball_state_collapsed">Actions collapsed</string>
+
+    <!-- Names of the four custom accessibility actions -->
+    <string name="dsh_floating_ball_move_left">Move floating ball left</string>
+    <string name="dsh_floating_ball_move_right">Move floating ball right</string>
+    <string name="dsh_floating_ball_move_up">Move floating ball up</string>
+    <string name="dsh_floating_ball_move_down">Move floating ball down</string>
+
+</resources>

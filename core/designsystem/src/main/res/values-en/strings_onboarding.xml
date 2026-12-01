@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  First-run guide copy (English).
+
+  Same names as values/strings_onboarding.xml, one entry for one entry:
+  `McaOnboardingI18nContractTest` compares both sets and fails on a missing name, a stray
+  placeholder, or a placeholder whose type changed. Keep this file alphabetical-order-free
+  (order does not matter) but never leave a name out.
+
+  Translation notes:
+  - 本机运行 = "runs on this phone": the runtime is installed inside the app's own storage and
+    needs no account or server, so "on-device" was chosen over "local" (which could be read as
+    "localhost").
+  - 设置 › DSH 控制台 = "Settings › DSH console": 控制台 is the product's own name for that page,
+    and it is the same word the settings hub uses.
+  - Keep the quoted page names identical to the Chinese ones in meaning; the English build uses
+    English page names elsewhere, but these strings are the guide's own cross-references.
+-->
+<resources>
+
+    <!-- Step progress, read aloud by TalkBack. -->
+    <string name="onboarding_step_progress">Step %1$d of %2$d: %3$s</string>
+
+    <!-- Page titles and subtitles, one pair per step. -->
+    <string name="onboarding_step_welcome_title">Welcome to MCA</string>
+    <string name="onboarding_step_welcome_subtitle">A chat app that runs large models on your phone. The next three screens get the environment ready, and then it stops asking.</string>
+    <string name="onboarding_step_path_title">Choose how to run</string>
+    <string name="onboarding_step_path_subtitle">Both options share the same models and chat history; the only difference is whether the runtime is installed on the phone.</string>
+    <string name="onboarding_step_model_title">Prepare a model</string>
+    <string name="onboarding_step_model_subtitle">A model can be added from Model Management at any time, so this is not required now.</string>
+    <string name="onboarding_step_done_title">Ready to go</string>
+    <string name="onboarding_step_done_subtitle">Settings can be changed in System Settings at any time. When something goes wrong, the chat page tells you what to do next.</string>
+
+    <!-- Welcome page. -->
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_welcome_bullet_local">Models and conversations are processed on this phone</string>
+    <string name="onboarding_welcome_bullet_no_account">No account needed to begin</string>
+    <string name="onboarding_welcome_bullet_settings_later">Every setting can be changed later</string>
+
+    <!-- Shared page actions. -->
+    <string name="onboarding_continue">Continue</string>
+    <string name="onboarding_back">Back</string>
+
+    <!-- Path page. -->
+    <string name="onboarding_path_recommended">Recommended</string>
+    <string name="onboarding_path_experience_title">Run on this phone — full features</string>
+    <string name="onboarding_path_experience_body">Installs the runtime on this phone so chat, image generation and Agent all work offline. Selecting this starts the install immediately: about 1 GB, one or two minutes, and you can cancel or retry from this page.</string>
+    <string name="onboarding_path_production_title">Use what is already here</string>
+    <string name="onboarding_path_production_body">Skips the runtime and uses chat and image features directly. You can add it later from Settings › DSH console.</string>
+
+    <!-- Model page. -->
+    <string name="onboarding_model_skip_later">Download a model later</string>
+    <string name="onboarding_model_retry">Retry download</string>
+    <string name="onboarding_model_downloading_percent">Downloading %1$d%%</string>
+    <string name="onboarding_model_downloading">Downloading…</string>
+    <string name="onboarding_model_download">Download recommended model</string>
+    <string name="onboarding_model_skip">Skip for now</string>
+    <string name="onboarding_model_hint_unavailable">Enter the app first; pick and download a model from Model Management later, and the chat page will keep reminding you.</string>
+    <string name="onboarding_model_hint_failed">You can retry here or skip for now — the part already downloaded will not take extra space twice.</string>
+    <string name="onboarding_model_hint_downloading">The download continues in the background, so you can leave this page.</string>
+    <string name="onboarding_model_hint_skippable">Skipping still works: the chat page will point you to Model Management.</string>
+    <string name="onboarding_model_recommended_named">The recommended model is picked for this device and can be loaded from Model Management once downloaded: %1$s</string>
+    <string name="onboarding_model_recommended_unnamed">The recommended model is picked for this device and can be loaded from Model Management once downloaded.</string>
+
+    <!-- Done page. -->
+    <string name="onboarding_done_enter">Enter the app</string>
+    <string name="onboarding_done_no_model">No model available yet. Pick one from Model Management after entering; the chat page will keep reminding you.</string>
+    <string name="onboarding_done_model_ready">The model is ready — start chatting right away.</string>
+    <string name="onboarding_done_settings_hint">Appearance, privacy and web search all live in System Settings.</string>
+
+</resources>

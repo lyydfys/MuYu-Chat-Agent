@@ -13,9 +13,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +86,8 @@ import kotlin.math.sin
 @Composable
 internal fun AppStartupScreen(state: AppStartupState, onRetry: () -> Unit, onSkipScan: () -> Unit) {
     val context = LocalContext.current
+    // Read here, not inside the click lambda below: stringResource is composable-only.
+    val clipLabel = stringResource(R.string.app_startup_screen_clip_label)
     val colors = MaterialTheme.colorScheme
     val isDark = colors.background.luminance() < 0.5f
     val shimmerHighlight = if (isDark) {
@@ -124,22 +128,26 @@ internal fun AppStartupScreen(state: AppStartupState, onRetry: () -> Unit, onSki
             .background(colors.background),
         contentAlignment = Alignment.Center,
     ) {
-        // Ambient brand glow: one static radial, drawn once per size change.
-        Canvas(Modifier.fillMaxSize()) {
-            val radius = size.width * 0.95f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        colors.primary.copy(alpha = if (isDark) 0.08f else 0.05f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width / 2f, size.height * 0.28f),
-                    radius = radius,
-                ),
-                radius = radius,
-                center = Offset(size.width / 2f, size.height * 0.28f),
-            )
-        }
+        // Ambient brand glow: one static radial, cached once per size change.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width / 2f, size.height * 0.28f)
+                    val radius = size.width * 0.95f
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            colors.primary.copy(alpha = if (isDark) 0.08f else 0.05f),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = radius,
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush, radius = radius, center = center)
+                    }
+                }
+        )
 
         Column(
             modifier = Modifier
@@ -184,15 +192,18 @@ internal fun AppStartupScreen(state: AppStartupState, onRetry: () -> Unit, onSki
                     label = state.phase.label,
                 )
                 Spacer(Modifier.height(6.dp))
-                CaptionLine(reveal = reveal, text = "大型模型的扫描将在后台继续。")
+                CaptionLine(
+                    reveal = reveal,
+                    text = stringResource(R.string.app_startup_screen_scan_continues_in_background),
+                )
 
                 if (state.slow) {
                     Spacer(Modifier.height(22.dp))
                     NoticeCard(
                         reveal = reveal,
                         delay = 0.66f,
-                        text = "启动时间较长，可能正在整理聊天记录、知识库或模型目录。",
-                        primaryLabel = "暂缓模型扫描，先进入应用",
+                        text = stringResource(R.string.app_startup_screen_slow_explanation),
+                        primaryLabel = stringResource(R.string.app_startup_screen_skip_scan_enter_app),
                         onPrimary = onSkipScan,
                     )
                 }
@@ -202,16 +213,16 @@ internal fun AppStartupScreen(state: AppStartupState, onRetry: () -> Unit, onSki
                     reveal = reveal,
                     delay = 0.2f,
                     text = state.problem.orEmpty(),
-                    primaryLabel = "暂缓模型扫描，继续启动",
+                    primaryLabel = stringResource(R.string.app_startup_screen_skip_scan_continue_startup),
                     onPrimary = onSkipScan,
-                    secondaryLabel = "重新启动",
+                    secondaryLabel = stringResource(R.string.app_startup_screen_restart),
                     onSecondary = onRetry,
-                    tertiaryLabel = "复制诊断信息",
+                    tertiaryLabel = stringResource(R.string.app_startup_screen_copy_diagnostics),
                     onTertiary = {
                         context.getSystemService(ClipboardManager::class.java)
-                            .setPrimaryClip(ClipData.newPlainText("MCA 启动诊断", state.diagnostic))
+                            .setPrimaryClip(ClipData.newPlainText(clipLabel, state.diagnostic))
                     },
-                    footnote = "无需卸载或清除应用数据。进入应用后可在模型页刷新本地模型。",
+                    footnote = stringResource(R.string.app_startup_screen_footnote),
                 )
             }
         }
@@ -235,25 +246,28 @@ private fun BrandBlock(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(124.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
-            // Static halo: the launch surface keeps one moving signal (the skeleton sweep) instead
-            // of layering breath, orbit and sweep at the same time.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        colors.primary.copy(alpha = 0.20f),
-                        colors.primary.copy(alpha = 0.06f),
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = radius,
-                ),
-                radius = radius,
-                center = center,
-            )
-        }
+        Box(
+            Modifier
+                .size(124.dp)
+                .drawWithCache {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = size.minDimension / 2f
+                    // Static halo: the launch surface keeps one moving signal (the skeleton sweep)
+                    // instead of layering breath, orbit and sweep at the same time.
+                    val haloBrush = Brush.radialGradient(
+                        colors = listOf(
+                            colors.primary.copy(alpha = 0.20f),
+                            colors.primary.copy(alpha = 0.06f),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = radius,
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = haloBrush, radius = radius, center = center)
+                    }
+                }
+        )
         McaBrandLogo(size = 72.dp, cornerRadius = 18.dp)
     }
 }
@@ -361,13 +375,15 @@ private fun SkeletonBar(
 @Composable
 private fun StartupProgress(progress: () -> Float, reveal: (Float) -> Float) {
     val colors = MaterialTheme.colorScheme
+    // Modifier.semantics is not composable scope, so the resource is read up here.
+    val progressDescription = stringResource(R.string.app_startup_screen_progress_description)
     Box(
         modifier = Modifier
             .fillMaxWidth(0.86f)
             .height(4.dp)
             .graphicsLayer { alpha = reveal(0.42f) }
             .clip(CircleShape)
-            .semantics { contentDescription = "启动进度" },
+            .semantics { contentDescription = progressDescription },
     ) {
         LinearProgressIndicator(
             progress = progress,
@@ -448,9 +464,13 @@ private fun NoticeCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            Row(
+            // 三个文字按钮在窄屏（411dp）放不下一行：Row 会把最后一个挤成「每行一个字」的竖条
+            // （真机 1440x3200 / 560dpi 复现，见 FINAL_DELIVERY 的 BH 节）。FlowRow 让它在必要时换行，
+            // 与 AppMenuScreens / AssistantEditorPage 里同一类大字号问题的修法一致。
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 McaButton(style = McaButtonStyle.Text, onClick = onPrimary, modifier = Modifier.heightIn(min = 44.dp)) {
                     Text(primaryLabel)

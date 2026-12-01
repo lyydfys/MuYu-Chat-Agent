@@ -105,7 +105,9 @@ data class AgentBudget(
         require(callsPerModelResponse == 1) { "V1 executes exactly one tool call per model response" }
         require(protocolRepairs in 0..1) { "V1 allows at most one protocol repair per run" }
         require(modelWallTimeMillis > 0L && runActiveTimeMillis > 0L && toolTimeoutMillis > 0L)
-        require(toolResultToModelBytes in 1..AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES)
+        // 默认仍是 MAX_TOOL_RESULT_TO_MODEL_BYTES(16 KiB)；接受图片的 run 可以申请到
+        // MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES(64 KiB)。
+        require(toolResultToModelBytes in 1..AgentContract.MAX_TOOL_RESULT_TO_MODEL_BYTES_WITH_IMAGES)
         require(toolResultPersistBytes in toolResultToModelBytes..AgentContract.MAX_TOOL_RESULT_PERSIST_BYTES)
         require(textOutputTokens > 0 && totalGeneratedTokens > 0)
     }

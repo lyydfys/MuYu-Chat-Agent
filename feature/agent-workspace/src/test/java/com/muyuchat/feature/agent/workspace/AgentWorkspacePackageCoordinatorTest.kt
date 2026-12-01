@@ -101,7 +101,8 @@ class AgentWorkspacePackageCoordinatorTest {
                     null
                 }
             },
-            onNotice = { notices += it },
+            // 现在是 (码, 兜底文案)：测试关心用户看到的文案，所以收第二个参数。
+            onNotice = { _, message -> notices += message },
             onTasksChanged = { taskRefreshes += Unit },
             onTaskDeleted = { deletedTasks += it }
         )

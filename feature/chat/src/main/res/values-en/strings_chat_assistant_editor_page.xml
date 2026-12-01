@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant editor page copy (English).
+
+  Same names and placeholder sets as values/strings_chat_assistant_editor_page.xml, one entry for
+  one entry.
+
+  Translation notes:
+  - 记忆 = "Memory": the capability chip toggles the assistant's memory feature, not a chat
+    history viewer.
+  - 联网检索 = "Web search": same capability naming already used by the composer menu.
+  - 酒馆预设 = "SillyTavern preset": the import reads a SillyTavern generation-parameter JSON
+    file, so the product name is kept instead of translating "tavern".
+  - 副本 = "copy": the duplicated assistant is named "<original name> copy".
+  - Parameter names and the stop-word JSON example stay in the Kotlin source: they are tokens,
+    not translatable prose.
+  - ReasoningMode labels and the roleplay preset names are not in this page's source (they live in
+    core:inference-contract and RoleplayStylePresets), so they are not handled here.
+  - The former Chinese-only branch predicates are gone: the rejected-save message uses the
+    resource below, and the preset-import notice colours by a PresetImportTone enum instead of
+    matching translated copy.
+-->
+<resources>
+
+    <!-- Top bar -->
+    <string name="assistant_editor_page_back_content_description">Back to assistant list</string>
+    <string name="assistant_editor_page_title_new">New assistant</string>
+    <string name="assistant_editor_page_title_edit">Edit assistant</string>
+    <string name="assistant_editor_page_subtitle">Character card, prompt, default model, and generation parameters</string>
+
+    <!-- Basic info -->
+    <string name="assistant_editor_page_section_basics">Basic info</string>
+    <string name="assistant_editor_page_field_avatar">Avatar</string>
+    <string name="assistant_editor_page_field_name">Assistant name</string>
+    <string name="assistant_editor_page_field_tag">Tag</string>
+
+    <!-- Roleplay style -->
+    <string name="assistant_editor_page_section_roleplay_style">Roleplay style</string>
+    <string name="assistant_editor_page_roleplay_style_hint">The style note is appended to the editable prompt and also sets a shorter output limit for phones.</string>
+    <string name="assistant_editor_page_select_preset">Choose a preset</string>
+    <string name="assistant_editor_page_remove_style_note">Remove style note</string>
+    <string name="assistant_editor_page_field_system_prompt">System prompt</string>
+    <string name="assistant_editor_page_restore_default_prompt">Restore default prompt</string>
+
+    <!-- Default model -->
+    <string name="assistant_editor_page_section_default_model">Default model</string>
+    <string name="assistant_editor_page_chip_follow_current">Follow current</string>
+    <string name="assistant_editor_page_chip_bound_cloud">Cloud bound</string>
+    <string name="assistant_editor_page_chip_bound_local">Local bound</string>
+    <string name="assistant_editor_page_chip_bind_current_cloud">Bind current cloud model</string>
+    <string name="assistant_editor_page_chip_bind_current_local">Bind current local model</string>
+    <string name="assistant_editor_page_model_follow_hint">This assistant keeps using the model that is active on the chat page.</string>
+    <string name="assistant_editor_page_model_missing_hint">The current binding has no model. Choose an available model on the chat page first.</string>
+    <string name="assistant_editor_page_model_bound_hint">This assistant prefers: %1$s</string>
+    <string name="assistant_editor_page_bound_model_fallback">the bound model</string>
+    <string name="assistant_editor_page_pick_from_model_list">Choose a default model from the model list</string>
+    <string name="assistant_editor_page_change_bound_model">Change the bound model</string>
+    <string name="assistant_editor_page_model_picker_title">Choose default model</string>
+    <string name="assistant_editor_page_bound_now">Currently bound</string>
+
+    <!-- Capabilities -->
+    <string name="assistant_editor_page_section_capabilities">Capabilities</string>
+    <string name="assistant_editor_page_chip_memory">Memory</string>
+    <string name="assistant_editor_page_chip_web_search">Web search</string>
+    <string name="assistant_editor_page_chip_file_context">File context</string>
+    <string name="assistant_editor_page_chip_local_tools_reserved">Local tools (reserved)</string>
+    <string name="assistant_editor_page_field_memory_interval">Summarize every N turns</string>
+    <string name="assistant_editor_page_memory_interval_range">2 - 100 turns</string>
+    <string name="assistant_editor_page_manage_memory">Manage memory</string>
+
+    <!-- Generation parameters -->
+    <string name="assistant_editor_page_section_generation">Generation parameters</string>
+    <string name="assistant_editor_page_import_preset">Import SillyTavern preset</string>
+    <string name="assistant_editor_page_import_loading">Reading</string>
+    <string name="assistant_editor_page_generation_overrides_hint">Fields you leave untouched follow the current model preset; fields you change are saved as character card overrides.</string>
+    <string name="assistant_editor_page_use_model_preset">Use model preset</string>
+    <string name="assistant_editor_page_preset_fields_supported">Supports temperature, top_p/top_k, min_p, rep_pen, penalties, max_length/max_tokens and stop; model templates, prompt_order, macros and other unsupported fields are ignored.</string>
+    <string name="assistant_editor_page_field_temperature">Temperature</string>
+    <string name="assistant_editor_page_field_output_length">Max output length</string>
+    <string name="assistant_editor_page_advanced_sampling">Advanced sampling parameters</string>
+    <string name="assistant_editor_page_collapse_advanced_sampling">Hide advanced sampling parameters</string>
+    <string name="assistant_editor_page_field_repeat_penalty">Repetition penalty</string>
+    <string name="assistant_editor_page_field_stop_words">Stop words JSON array</string>
+    <string name="assistant_editor_page_generation_scope_hint">The assistant stores generation parameters only; context, threads, and native load parameters belong to the current model configuration.</string>
+
+    <!-- Runtime messages for the preset import (used in the ActivityResult callback) -->
+    <string name="assistant_editor_page_preset_reading">Reading SillyTavern preset…</string>
+    <string name="assistant_editor_page_preset_file_unreadable">Could not read the selected file.</string>
+    <string name="assistant_editor_page_preset_fallback_name">Tavern preset</string>
+    <string name="assistant_editor_page_preset_imported_plain">Imported SillyTavern sampling parameters: %1$s</string>
+    <string name="assistant_editor_page_preset_imported_merged">Imported SillyTavern sampling parameters: %1$s; merged the plain-text prompt content</string>
+    <string name="assistant_editor_page_preset_imported_template_skipped">Imported SillyTavern sampling parameters: %1$s; template fields skipped, using the native chat template of the model</string>
+    <string name="assistant_editor_page_preset_import_failed">SillyTavern preset import failed: %1$s</string>
+    <string name="assistant_editor_page_preset_import_failed_hint">Make sure you picked a generation-parameter JSON file.</string>
+
+    <!-- Inline error when a save is rejected (submitDraft is not composable; the page resolves it) -->
+    <string name="assistant_editor_page_save_draft_preserved">A character request or image task is still running. Your draft has been kept; try again once it finishes.</string>
+
+    <!-- Character card -->
+    <string name="assistant_editor_page_section_character_card">Character card</string>
+    <string name="assistant_editor_page_copy_as_new">Duplicate as new assistant</string>
+    <string name="assistant_editor_page_copy_name_format">%1$s copy</string>
+    <string name="assistant_editor_page_unnamed_assistant">Unnamed assistant</string>
+    <string name="assistant_editor_page_delete_assistant">Delete assistant</string>
+
+    <!-- Bottom actions -->
+    <string name="assistant_editor_page_cancel">Cancel</string>
+    <string name="assistant_editor_page_save">Save</string>
+
+</resources>

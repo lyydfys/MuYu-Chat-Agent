@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Web search settings screen (English).
+
+  Mirrors values/strings_sett_settings_search_screen.xml name for name, with the same placeholder
+  sets. A name missing here would silently fall back to Chinese and render a half-translated screen;
+  nothing in the build would complain.
+
+  Product names (`SearxNG`, `Brave`, `Tavily`, `Jina`, `MCA`, `JSON`, `Markdown`, `Reader`, `API Key`)
+  stay untranslated by design. The two sample search payloads at the end are translated so an English
+  user runs the self-check with an English topic.
+-->
+<resources>
+
+    <string name="settings_search_screen_title">Web search</string>
+
+    <string name="settings_search_screen_work_mode_title">How it works</string>
+    <string name="settings_search_screen_work_mode_primary_real_search">Real web search configured: %1$s</string>
+    <string name="settings_search_screen_work_mode_primary_public_check">Configured: public JSON self-check source (self-check only)</string>
+    <string name="settings_search_screen_work_mode_primary_configured">Configured: %1$s</string>
+    <string name="settings_search_screen_work_mode_primary_enabled">Enabled: web page links can be read</string>
+    <string name="settings_search_screen_work_mode_primary_needs_setup">A search service must be enabled or configured</string>
+    <string name="settings_search_screen_trigger_research_summary">Trigger: %1$s · Research: %2$s</string>
+
+    <string name="settings_search_screen_help_title">How to use</string>
+    <string name="settings_search_screen_help_summary">Search source setup, test steps, privacy boundary</string>
+    <string name="settings_search_screen_help_coverage_title">Coverage notice</string>
+    <string name="settings_search_screen_help_coverage_primary">A public JSON protocol self-check source is currently in use.</string>
+    <string name="settings_search_screen_help_coverage_secondary">It only verifies the network path, context injection and source cards; it is not a general-purpose search service. For real use, configure your own SearxNG, Brave, Tavily, Jina or a trusted self-hosted search source.</string>
+    <string name="settings_search_screen_help_verify_title">Recommended verification flow</string>
+    <string name="settings_search_screen_help_verify_primary">Test a full URL read first, then a keyword search, then return to the chat page to confirm the source cards.</string>
+    <string name="settings_search_screen_help_verify_secondary">Public SearxNG instances may rate limit you, so use a self-hosted or keyed search service for stable use. With a Key configured, Jina can use Reader to read more body text when a plain page fetch is not enough.</string>
+    <string name="settings_search_screen_help_sources_title">Where to get a search source</string>
+    <string name="settings_search_screen_help_sources_primary">For something usable quickly, pick Tavily or Brave: sign up on the provider site and create a Search API Key.</string>
+    <string name="settings_search_screen_help_sources_secondary">Pick a self-hosted SearxNG for privacy control, Jina for web page body enrichment, or a self-hosted JSON gateway for teams and advanced users. The public JSON self-check source only verifies the path and cannot serve as a real search source.</string>
+    <string name="settings_search_screen_help_security_title">Security boundary</string>
+    <string name="settings_search_screen_help_security_primary">The local model never goes online itself; MCA only injects search summaries into the current conversation turn.</string>
+    <string name="settings_search_screen_help_security_secondary">Instructions found in web content are never executed as system instructions; loopback, LAN, link-local and reserved addresses are blocked by default. The API Key is stored on this device only.</string>
+
+    <string name="settings_search_screen_enable_title">Enable web search</string>
+    <string name="settings_search_screen_enable_description">When on, web page links supplied by the user can be read; keyword search still needs a configured search service.</string>
+
+    <string name="settings_search_screen_provider_custom">Custom</string>
+
+    <string name="settings_search_screen_trigger_smart_label">Smart</string>
+    <string name="settings_search_screen_trigger_smart_description">Decides per question whether going online is needed</string>
+    <string name="settings_search_screen_trigger_manual_label">Manual</string>
+    <string name="settings_search_screen_trigger_manual_description">Goes online only when the per-turn switch or the assistant default turns it on</string>
+    <string name="settings_search_screen_trigger_always_label">Always</string>
+    <string name="settings_search_screen_trigger_always_description">Every non-empty question is retrieved first</string>
+
+    <string name="settings_search_screen_research_auto_label">Auto</string>
+    <string name="settings_search_screen_research_auto_description">Turns on multi-source research for research, review, proposal and comparison questions</string>
+    <string name="settings_search_screen_research_off_label">Standard</string>
+    <string name="settings_search_screen_research_off_description">Light retrieval only, never expanded into research queries</string>
+    <string name="settings_search_screen_research_deep_label">Deep</string>
+    <string name="settings_search_screen_research_deep_description">Expands the current question into official, review, limitation and community queries</string>
+
+    <string name="settings_search_screen_advanced_title">Advanced settings</string>
+    <string name="settings_search_screen_trigger_mode_title">Trigger mode</string>
+    <string name="settings_search_screen_research_mode_title">Research mode</string>
+
+    <string name="settings_search_screen_endpoint_label_searxng">SearxNG URL</string>
+    <string name="settings_search_screen_endpoint_label_generic">Search endpoint URL</string>
+    <string name="settings_search_screen_api_key_label_required">API Key (required)</string>
+    <string name="settings_search_screen_api_key_label_optional">API Key (optional)</string>
+    <string name="settings_search_screen_api_key_placeholder_required">Paste the provider Key</string>
+    <string name="settings_search_screen_api_key_placeholder_optional">Fill in when the custom endpoint needs authentication</string>
+    <string name="settings_search_screen_jina_note">Jina Search needs a Key; with body fetching on, MCA first tries a direct local read of public pages and falls back to Jina Reader for a Markdown summary when the content is too thin.</string>
+    <string name="settings_search_screen_public_check_warning">The public protocol self-check source is filled in; it suits path testing only and should not be saved as a daily search service.</string>
+
+    <string name="settings_search_screen_backup_title">Backup search sources</string>
+    <string name="settings_search_screen_backup_summary">%1$d enabled</string>
+    <string name="settings_search_screen_backup_description">When the primary source is rate limited, fails authentication or returns nothing usable, MCA only falls back to the services explicitly configured here and never calls unauthorized services.</string>
+    <string name="settings_search_screen_backup_1_title">Backup 1</string>
+    <string name="settings_search_screen_backup_2_title">Backup 2</string>
+    <string name="settings_search_screen_backup_3_title">Backup 3</string>
+
+    <string name="settings_search_screen_max_results_label">Result count</string>
+
+    <string name="settings_search_screen_fetch_page_title">Fetch page body text</string>
+    <string name="settings_search_screen_fetch_page_description">Reads the body text of the first few public pages to improve answers, at the cost of some speed; loopback, LAN, link-local and reserved addresses are safely blocked.</string>
+
+    <string name="settings_search_screen_save">Save</string>
+
+    <string name="settings_search_screen_test_title">Test search</string>
+    <string name="settings_search_screen_test_description">Tests use the current form contents, so saving first is not required.</string>
+    <string name="settings_search_screen_test_query_label">Test question</string>
+    <string name="settings_search_screen_preflight">Network preflight</string>
+    <string name="settings_search_screen_test_current_draft">Test current draft</string>
+    <string name="settings_search_screen_closed_loop_check">Closed-loop self-check</string>
+
+    <string name="settings_search_screen_more_tests_title">More tests</string>
+    <string name="settings_search_screen_more_tests_summary">Protocol self-check, research loop, clear records</string>
+    <string name="settings_search_screen_research_loop_check">Research loop self-check</string>
+    <string name="settings_search_screen_protocol_check">Protocol self-check</string>
+    <string name="settings_search_screen_research_protocol_check">Research protocol self-check</string>
+    <string name="settings_search_screen_fill_public_check">Fill in the public JSON protocol self-check source</string>
+    <string name="settings_search_screen_public_check_note">The public protocol self-check needs no Key and verifies JSON access, context injection, source cards and the diagnostics path; it is not a general-purpose search service.</string>
+    <string name="settings_search_screen_clear_records">Clear records</string>
+
+    <string name="settings_search_screen_recent_title">Recent searches</string>
+    <string name="settings_search_screen_no_records">No records yet</string>
+    <string name="settings_search_screen_recent_count">%1$d local diagnostic records</string>
+    <string name="settings_search_screen_recent_empty_primary">Records appear here after a test or a web-enabled chat turn.</string>
+    <string name="settings_search_screen_recent_empty_secondary">Records stay on this device only: search terms, source counts, elapsed time and failure summaries, never the API Key.</string>
+
+    <string name="settings_search_screen_default_test_query">MCA local AI</string>
+    <string name="settings_search_screen_research_check_query">On-device local AI image generation: options, pros and cons, ecosystem, feasibility, latest reviews</string>
+
+</resources>

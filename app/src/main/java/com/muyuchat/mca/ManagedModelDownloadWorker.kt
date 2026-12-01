@@ -67,7 +67,13 @@ class ManagedModelDownloadWorker(context: Context, parameters: WorkerParameters)
             android.util.Log.e("McaModelDownload", "Download/install failed", error)
             val progress = installer?.progress?.value
             Result.failure(workDataOf(
-                "error" to "下载或导入未完成：${error.message.orEmpty().take(900)}。已保留可恢复进度，请检查网络和存储空间后重试。",
+                // 错误消息本身常常已以「。」结尾（如"…稍后重试通常可恢复。"），
+                // 模板再追加一个句号就会得到「。。」。所以按需补句号，而不是无条件加。
+                //
+                // 也不必再说"已保留可恢复进度"：那已经由底层提示说明（"已保留临时文件…
+                // 重新点击下载会从已下载位置续传"），重复一次会让同一条提示里出现两遍
+                // 相同的信息（真机 2026-11-13 看到的就是这种重复）。
+                "error" to "下载或导入未完成：${sentenceOf(error.message)}",
                 "phase" to progress?.phase?.name,
                 "failureSource" to progress?.failureSource?.name,
                 "integrityStatus" to (progress?.integrityStatus ?: "FAILED"),
@@ -123,5 +129,24 @@ class ManagedModelDownloadWorker(context: Context, parameters: WorkerParameters)
             }
             return work.id
         }
+    }
+}
+
+/**
+ * 把一段可能缺失结尾标点的消息补成一个完整句子。
+ *
+ * 只要它已经以句末标点结尾就不再加——这正是真机上出现「。。」的原因：
+ * 底层消息（"…稍后重试通常可恢复。"）已经完整，调用处又拼了一个句号。
+ */
+internal fun sentenceOf(message: CharSequence?): String {
+    val text = message?.toString().orEmpty()
+        .trim()
+        .take(900)
+        .ifBlank { "未知原因" }
+    val tail = text.last()
+    return if (tail == '。' || tail == '.' || tail == '！' || tail == '?' || tail == '？' || tail == '!') {
+        text
+    } else {
+        text + '。'
     }
 }

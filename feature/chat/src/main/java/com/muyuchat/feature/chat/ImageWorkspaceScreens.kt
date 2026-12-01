@@ -22,7 +22,8 @@ package com.muyuchat.feature.chat
 // judgement call about which of roughly 260 imports each declaration still needs.
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.muyuchat.core.designsystem.rememberMcaNotify
@@ -120,10 +122,12 @@ internal fun ImagesWorkspaceScreen(
     onAcceptLoraRestore: () -> Unit,
     loraImporting: Boolean,
     loraMessage: String,
+    loraMessageKind: ImageAdapterNoticeKind,
     textualInversions: List<ImageTextualInversionUiItem>,
     selectedTextualInversionIds: List<String>,
     textualInversionImporting: Boolean,
     textualInversionMessage: String,
+    textualInversionMessageKind: ImageAdapterNoticeKind,
     upscalers: List<ImageUpscalerUiItem>,
     selectedUpscalerId: String?,
     upscalerImporting: Boolean,
@@ -222,7 +226,7 @@ internal fun ImagesWorkspaceScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val notify = rememberMcaNotify()
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     var showGenerationCanvas by rememberSaveable { mutableStateOf(false) }
     var revealParameters by rememberSaveable { mutableStateOf(0) }
     var inputError by rememberSaveable { mutableStateOf<String?>(null) }
@@ -298,13 +302,27 @@ internal fun ImagesWorkspaceScreen(
         if (generationStartSignal > 0L) showGenerationCanvas = true
     }
 
+    // Several call sites below are not composable scopes: the submit helper is a plain local
+    // function, the Textual Inversion activation and the photo picker are event lambdas, and the
+    // batch save runs inside a coroutine. stringResource cannot be called there, so the fixed copy
+    // they show is resolved once here and captured. Template copy that needs runtime counts is
+    // resolved with context.getString at its own call site.
+    val generationModeUnsupportedMessage =
+        stringResource(R.string.image_workspace_screens_generation_mode_unsupported)
+    val imageInputRequiredMessage =
+        stringResource(R.string.image_workspace_screens_mode_image_input_required)
+    val imageInputUnsupportedMessage =
+        stringResource(R.string.image_workspace_screens_image_input_unsupported)
+    val textualInversionLimitMessage =
+        stringResource(R.string.image_workspace_screens_textual_inversion_selection_limit)
+
     fun submitFromImages() {
         inputError = null
         onDismissStatusMessage()
         val cleanPrompt = prompt.trim()
         if (cleanPrompt.isBlank()) return
         if (taskMode !in supportedTaskModes) {
-            inputError = "当前模型不支持此生成方式"
+            inputError = generationModeUnsupportedMessage
             return
         }
         val ready = when (taskMode) {
@@ -315,7 +333,7 @@ internal fun ImagesWorkspaceScreen(
             ImageGenerationUiTaskMode.CONTROL -> controlImageUri != null
         }
         if (!ready) {
-            inputError = "请先选择当前模式需要的图片输入"
+            inputError = imageInputRequiredMessage
             return
         }
         if (selectedImageModelId == null) {
@@ -346,7 +364,7 @@ internal fun ImagesWorkspaceScreen(
             } ?: return@activate false
             if (id in selectedTextualInversionIdsForAutocomplete) return@activate true
             if (selectedTextualInversionIdsForAutocomplete.size >= 8) {
-                notify("单次最多选择 8 个 Textual Inversion")
+                notify(textualInversionLimitMessage)
                 return@activate false
             }
             onToggleTextualInversion(artifact.id)
@@ -356,7 +374,7 @@ internal fun ImagesWorkspaceScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(if (darkTheme) MaterialTheme.colorScheme.background else Color.White)
+                .mcaSoftGlassCanvas()
                 .navigationBarsPadding()
                 .imePadding()
         ) {
@@ -445,10 +463,12 @@ internal fun ImagesWorkspaceScreen(
                 onAcceptLoraRestore = onAcceptLoraRestore,
                 loraImporting = loraImporting,
                 loraMessage = loraMessage,
+                loraMessageKind = loraMessageKind,
                 textualInversions = textualInversions,
                 selectedTextualInversionIds = selectedTextualInversionIds,
                 textualInversionImporting = textualInversionImporting,
                 textualInversionMessage = textualInversionMessage,
+                textualInversionMessageKind = textualInversionMessageKind,
                 batchCount = batchCount,
                 maxBatchCount = maxBatchCount,
                 taskMode = taskMode,
@@ -578,11 +598,20 @@ internal fun ImagesWorkspaceScreen(
                                         downloadImageAssetToGallery(context, image).isFailure
                                     }
                                 }
+                                // This runs outside composition, so the counted copy is formatted
+                                // through the captured context instead of stringResource.
                                 notify(
                                     if (failures == 0) {
-                                        "已保存 ${selected.size} 张图片"
+                                        context.getString(
+                                            R.string.image_workspace_screens_batch_save_all_done,
+                                            selected.size,
+                                        )
                                     } else {
-                                        "已保存 ${selected.size - failures} 张，失败 $failures 张"
+                                        context.getString(
+                                            R.string.image_workspace_screens_batch_save_partial_done,
+                                            selected.size - failures,
+                                            failures,
+                                        )
                                     }
                                 )
                             } finally {
@@ -630,7 +659,7 @@ internal fun ImagesWorkspaceScreen(
                             onTaskModeChange(ImageGenerationUiTaskMode.IMG2IMG)
                             onPickImageRole("input")
                         } else {
-                            notify("当前模型不支持图片输入")
+                            notify(imageInputUnsupportedMessage)
                         }
                     }
                     else -> onPickImageRole("input")
@@ -639,7 +668,7 @@ internal fun ImagesWorkspaceScreen(
             // Local function references compare equal even when captured prompt/model values
             // differ. Use a lambda so Compose refreshes the send action with the current input.
             onSubmit = { submitFromImages() },
-            placeholder = "描述图像",
+            placeholder = stringResource(R.string.image_workspace_screens_prompt_placeholder),
             isGenerating = isImageGenerating,
             onStop = onCancelGeneration,
             modifier = Modifier.fillMaxWidth()

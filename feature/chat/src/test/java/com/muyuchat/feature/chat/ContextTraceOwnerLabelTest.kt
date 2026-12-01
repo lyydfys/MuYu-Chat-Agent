@@ -13,6 +13,10 @@ import org.junit.Test
  * 次，你没有改彻底"), so these cases pin every branch of the id → name resolution: recorded name,
  * live lookup, a book that is no longer in the library, and a trace that predates recorded names.
  * A raw id must never be the title.
+ *
+ * The assertions read the machine readable verdict (enum branch + resource id + shortened id), not
+ * the Chinese copy: control flow in [contextTraceOwnerLabel] must never depend on a localized label,
+ * and pinning the resource id also proves the wording itself moved into `values` / `values-en`.
  */
 class ContextTraceOwnerLabelTest {
 
@@ -25,8 +29,17 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = false, names = liveNames())
 
-        assertEquals("旧名字", label.title)
-        assertTrue(label.detail.startsWith("世界书 · 范围：全局"))
+        // RECORDED, not LIVE_LIBRARY: the branch itself is pinned, which the old string check could
+        // not distinguish once two libraries share a name.
+        assertEquals(ContextTraceNameSource.RECORDED, label.nameSource)
+        assertEquals(ContextTraceOwnerKind.WORLD_BOOK, label.kind)
+        assertEquals("旧名字", label.ownerName)
+        assertNull("a plain recorded name is printed verbatim, not through a template", label.titleRes)
+        assertTrue(label.titleArgs.isEmpty())
+        assertFalse(label.goneFromLibrary)
+        val detail = label.detail as ContextTraceDetailLine.WorldBook
+        assertEquals(R.string.chat_context_trace_detail_world_book, detail.template)
+        assertEquals(R.string.chat_context_trace_scope_global, detail.scopeRes)
     }
 
     @Test
@@ -35,8 +48,11 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = false, names = liveNames())
 
-        assertEquals("雨夜世界书（已不在当前资料库）", label.title)
-        assertFalse(label.title.contains("deleted-book-id"))
+        assertEquals(ContextTraceNameSource.RECORDED, label.nameSource)
+        assertTrue(label.goneFromLibrary)
+        assertEquals(R.string.chat_context_trace_owner_gone, label.titleRes)
+        assertEquals(listOf("雨夜世界书"), label.titleArgs)
+        assertFalse(label.toString(), label.toString().contains("deleted-book-id"))
     }
 
     @Test
@@ -45,8 +61,10 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = false, names = liveNames())
 
-        assertEquals("雨夜世界书", label.title)
-        assertFalse("a live hit is not 'gone'", label.title.contains("已不在"))
+        assertEquals(ContextTraceNameSource.LIVE_LIBRARY, label.nameSource)
+        assertEquals("雨夜世界书", label.ownerName)
+        assertFalse("a live hit is not 'gone'", label.goneFromLibrary)
+        assertNull(label.titleRes)
     }
 
     @Test
@@ -55,11 +73,15 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = false, names = liveNames())
 
-        assertEquals("未命名世界书（记录中无名称）", label.title)
-        assertFalse(label.title.contains("958c34f0"))
+        assertEquals(ContextTraceNameSource.ABSENT, label.nameSource)
+        assertNull(label.ownerName)
+        assertTrue(label.librarySupplied)
+        assertEquals(R.string.chat_context_trace_owner_unnamed_world_book_no_recorded_name, label.titleRes)
         // The ids survive only as short breadcrumbs in the detail line.
-        assertTrue(label.detail, label.detail.contains("#000001"))
-        assertFalse(label.detail.contains("entry-958c34f0-0000"))
+        val detail = label.detail as ContextTraceDetailLine.WorldBook
+        assertEquals("#000001", detail.entryShortId.value)
+        assertFalse(label.toString(), label.toString().contains("958c34f0"))
+        assertFalse(label.toString(), label.toString().contains("entry-958c34f0-0000"))
     }
 
     @Test
@@ -72,12 +94,20 @@ class ContextTraceOwnerLabelTest {
             names = ContextTraceLibraryNames()
         )
 
-        assertEquals("只存在于记录里的书", label.title)
-        assertEquals("未命名世界书", contextTraceOwnerLabel(
+        assertEquals(ContextTraceNameSource.RECORDED, label.nameSource)
+        assertEquals("只存在于记录里的书", label.ownerName)
+        assertFalse(label.librarySupplied)
+        assertFalse("an empty library must not mark the book gone", label.goneFromLibrary)
+        assertNull(label.titleRes)
+
+        val unnamed = contextTraceOwnerLabel(
             worldSource(ownerId = "unknown-id", ownerName = null),
             isKnowledge = false,
             names = ContextTraceLibraryNames()
-        ).title)
+        )
+        assertEquals(ContextTraceOwnerKind.WORLD_BOOK, unnamed.kind)
+        assertEquals(R.string.chat_context_trace_owner_unnamed_world_book, unnamed.titleRes)
+        assertTrue(unnamed.titleArgs.isEmpty())
     }
 
     @Test
@@ -90,28 +120,55 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = true, names = liveNames())
 
-        assertEquals("项目资料库", label.title)
-        assertTrue(label.detail, label.detail.startsWith("知识库 · 文档 #"))
-        assertTrue(label.detail, label.detail.contains("知识块 #"))
-        assertFalse(label.detail.contains("doc-1234567890"))
+        assertEquals(ContextTraceOwnerKind.KNOWLEDGE_BASE, label.kind)
+        assertEquals(ContextTraceNameSource.LIVE_LIBRARY, label.nameSource)
+        assertEquals("项目资料库", label.ownerName)
+        val detail = label.detail as ContextTraceDetailLine.Knowledge
+        assertEquals(R.string.chat_context_trace_detail_knowledge, detail.template)
+        assertNull("the document id is shown as a short id", detail.documentName)
+        assertEquals("#567890", detail.documentShortId.value)
+        assertEquals("#123456", detail.chunkShortId.value)
+        assertFalse(label.toString(), label.toString().contains("doc-1234567890"))
+    }
+
+    @Test
+    fun `a blank owner id never claims a library was searched and missed`() {
+        // The suffix "记录中无名称" used to be reserved for traces that carried an id a library could
+        // have matched; a trace without an id keeps the shorter unnamed title.
+        val label = contextTraceOwnerLabel(
+            worldSource(ownerId = "", ownerName = null),
+            isKnowledge = false,
+            names = liveNames()
+        )
+
+        assertEquals(ContextTraceNameSource.ABSENT, label.nameSource)
+        assertTrue(label.librarySupplied)
+        assertFalse(label.ownerIdKnown)
+        assertEquals(R.string.chat_context_trace_owner_unnamed_world_book, label.titleRes)
     }
 
     @Test
     fun `scope markers stay readable in the detail line`() {
-        assertEquals("全局", contextTraceScopeLabel("global"))
-        assertEquals("角色", contextTraceScopeLabel("assistant"))
-        assertEquals("对话", contextTraceScopeLabel("chat"))
-        assertEquals("未知范围", contextTraceScopeLabel(null))
-        assertEquals("未知范围", contextTraceScopeLabel("   "))
-        assertEquals("其他范围", contextTraceScopeLabel("imported"))
+        val global = R.string.chat_context_trace_scope_global
+        assertEquals(global, contextTraceScopeLabel("global"))
+        assertEquals(R.string.chat_context_trace_scope_assistant, contextTraceScopeLabel("assistant"))
+        assertEquals(R.string.chat_context_trace_scope_chat, contextTraceScopeLabel("chat"))
+        assertEquals(R.string.chat_context_trace_scope_unknown, contextTraceScopeLabel(null))
+        assertEquals(R.string.chat_context_trace_scope_unknown, contextTraceScopeLabel("   "))
+        assertEquals(R.string.chat_context_trace_scope_other, contextTraceScopeLabel("imported"))
+        // The branch key is the upstream wire value, so casing and padding must not matter.
+        assertEquals(global, contextTraceScopeLabel("  GLOBAL "))
     }
 
     @Test
     fun `ids are shortened in detail lines and never printed blank`() {
-        assertEquals("#444444", shortTraceId("958c34f0-1111-2222-3333-444444444444"))
-        assertEquals("#short", shortTraceId("short"))
-        assertEquals("未知", shortTraceId(null))
-        assertEquals("未知", shortTraceId("  "))
+        assertEquals("#444444", shortTraceId("958c34f0-1111-2222-3333-444444444444").value)
+        assertEquals("#short", shortTraceId("short").value)
+        // A missing id is a null value plus a resource id for the renderer; the word "未知" must not
+        // be cooked into the pure function, which is what made it language dependent before.
+        assertNull(shortTraceId(null).value)
+        assertNull(shortTraceId("  ").value)
+        assertEquals(R.string.chat_context_trace_id_unknown, ContextTraceShortId.MISSING_RES)
     }
 
     @Test
@@ -137,13 +194,18 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = true, names = liveNames())
 
-        assertEquals("项目资料库", label.title)
-        assertTrue(label.detail, label.detail.contains("文档 部署说明.md"))
+        assertEquals("项目资料库", label.ownerName)
+        assertEquals(ContextTraceNameSource.RECORDED, label.nameSource)
+        val detail = label.detail as ContextTraceDetailLine.Knowledge
+        assertEquals(R.string.chat_context_trace_detail_knowledge, detail.template)
+        assertEquals("部署说明.md", detail.documentName)
+        // Even when a title exists the fallback id is only ever the 6 character breadcrumb.
+        assertEquals("#567890", detail.documentShortId.value)
         assertFalse(
             "the document id must not be printed when a title exists",
-            label.detail.contains("doc-1234567890")
+            label.toString().contains("doc-1234567890")
         )
-        assertTrue(label.detail, label.detail.contains("知识块 #"))
+        assertEquals("#123456", detail.chunkShortId.value)
     }
 
     @Test
@@ -158,9 +220,13 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = true, names = liveNames())
 
-        assertEquals("旧资料库（已不在当前资料库）", label.title)
-        assertFalse(label.title.contains("deleted-base-id"))
-        assertTrue(label.detail, label.detail.contains("旧文档.md"))
+        assertEquals(ContextTraceOwnerKind.KNOWLEDGE_BASE, label.kind)
+        assertTrue(label.goneFromLibrary)
+        assertEquals(R.string.chat_context_trace_owner_gone, label.titleRes)
+        assertEquals(listOf("旧资料库"), label.titleArgs)
+        assertFalse(label.toString(), label.toString().contains("deleted-base-id"))
+        val detail = label.detail as ContextTraceDetailLine.Knowledge
+        assertEquals("旧文档.md", detail.documentName)
     }
 
     @Test
@@ -175,9 +241,16 @@ class ContextTraceOwnerLabelTest {
 
         val label = contextTraceOwnerLabel(source, isKnowledge = true, names = liveNames())
 
-        assertEquals("项目资料库", label.title)
-        assertFalse("a live hit is not 'gone'", label.title.contains("已不在"))
-        assertTrue("no document title recorded, so a short id stands in", label.detail.contains("文档 #"))
+        assertEquals(ContextTraceNameSource.LIVE_LIBRARY, label.nameSource)
+        assertEquals("项目资料库", label.ownerName)
+        assertFalse("a live hit is not 'gone'", label.goneFromLibrary)
+        assertNull(label.titleRes)
+        val detail = label.detail as ContextTraceDetailLine.Knowledge
+        assertEquals(
+            "no document title recorded, so a short id stands in",
+            "#567890",
+            detail.documentShortId.value
+        )
     }
 
     @Test
@@ -197,14 +270,22 @@ class ContextTraceOwnerLabelTest {
             documentName = null
         )
 
-        assertEquals(
-            "只存在于记录里的资料库",
-            contextTraceOwnerLabel(withRecordedName, isKnowledge = true, names = ContextTraceLibraryNames()).title
+        val named = contextTraceOwnerLabel(
+            withRecordedName,
+            isKnowledge = true,
+            names = ContextTraceLibraryNames()
         )
-        assertEquals(
-            "未命名知识库",
-            contextTraceOwnerLabel(withoutName, isKnowledge = true, names = ContextTraceLibraryNames()).title
+        assertEquals(ContextTraceNameSource.RECORDED, named.nameSource)
+        assertEquals("只存在于记录里的资料库", named.ownerName)
+        assertFalse(named.goneFromLibrary)
+
+        val unnamed = contextTraceOwnerLabel(
+            withoutName,
+            isKnowledge = true,
+            names = ContextTraceLibraryNames()
         )
+        assertEquals(ContextTraceOwnerKind.KNOWLEDGE_BASE, unnamed.kind)
+        assertEquals(R.string.chat_context_trace_owner_unnamed_knowledge_base, unnamed.titleRes)
     }
 
     @Test

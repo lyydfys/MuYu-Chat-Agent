@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  运行卡「成本摘要」一行的文案（简体中文，默认资源集）。
+
+  对应源码：feature/chat/src/main/java/com/muyuchat/feature/chat/AgentLiveRunCard.kt
+  （纯函数 agentCostSummaryOf / agentCostCountText / agentCostElapsedOf / joinAgentCostParts
+  只决定"哪一段有值、数字怎么写"，本文件只提供这些段的措辞，渲染在 AgentLiveRunCard 里）。
+
+  英文集在 values-en/strings_chat_agent_cost.xml：名字一一对应、条数相同、占位符集合一致，
+  两边必须同时增删。缺一条时 Android 会静默回退到中文，构建不报错，所以只能靠比对两个文件抓。
+
+  为什么单独一个文件而不是并进 strings_chat_agent_live_run_card.xml：运行卡头部那条切片
+  （步数、详情开关）和这条成本行由不同任务并行修改，同文件写入会互相覆盖；新文件也方便
+  这个切片的中英对照审查。
+
+  未搬走的文案（刻意不重复搬运）：
+  - 时长单位（不足1秒 / 秒 / 分秒 / 时分秒）复用完成统计行
+    strings_chat_chat_generation_metrics_ui.xml 的 chat_generation_metrics_ui_elapsed_* 条目。
+    同一次运行在两张卡上必须读出同一种时长，另造一套只会让用户怀疑其中一个数字是错的。
+  - statusLabel / reasonLabel 仍由 loader 组装，见 ChatAgentLiveRunUi 的 KDoc。
+
+  「估算」标记的语义：spentBudget.estimated 为 true 时只标在 token 段上，因为三段里只有 token
+  数可能来自估算（模型往返次数是计数、用时是墙钟，都是实测）。标在整行会把准确数字一起说成猜测。
+-->
+<resources>
+
+    <!-- 生成 token 数：%1$s 是已分组的数字（Locale.US，如 1,234）；未知时整段不渲染 -->
+    <string name="agent_live_run_card_cost_tokens">%1$s 个 token</string>
+
+    <!-- 同上，但本次统计含估算值；「（估算）」是可见标注，不允许估算值显示成精确测量 -->
+    <string name="agent_live_run_card_cost_tokens_estimated">%1$s 个 token（估算）</string>
+
+    <!-- 已耗时：%1$s 是时长分解（如 1分12秒），单位文案复用完成统计行的条目 -->
+    <string name="agent_live_run_card_cost_elapsed">已耗时 %1$s</string>
+
+    <!-- 模型往返次数：%1$s 是已分组的数字；一次模型调用算一次往返 -->
+    <string name="agent_live_run_card_cost_model_round_trips">模型往返 %1$s 次</string>
+
+    <!-- 排队位置：%1$d 是前面还没结束的任务数。只在确实排队且前面有人时渲染，
+         null（未知）与 0（轮到它了）都不渲染，避免出现「前面还有 0 个任务」这种自相矛盾 -->
+
+    <plurals name="agent_live_run_card_queue_ahead_p">
+        <item quantity="other">前面还有 %1$d 个任务</item>
+    </plurals>
+</resources>

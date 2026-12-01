@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the content import preview dialog (ContentImportPreviewDialog).
+
+  Covers only this dialog's own text: the title, the conversation/character line, and the two
+  bottom buttons. Format name, SHA-256 value, field names and values, and warning bodies are
+  runtime data and stay out of resources.
+
+  Sentences with variables use positional placeholders (%1$s) because word order differs.
+  Chinese defaults live in values/strings_app_content_import_preview_dialog.xml.
+-->
+<resources>
+
+    <!-- Title: the name of the imported content follows the colon. -->
+    <string name="content_import_preview_dialog_title">Import preview: %1$s</string>
+
+    <!-- Detail line: shows the conversation when there is one, otherwise the character. -->
+    <string name="content_import_preview_dialog_owner_session">Conversation: %1$s</string>
+    <string name="content_import_preview_dialog_owner_assistant">Character: %1$s</string>
+
+    <!-- Bottom buttons: confirm the import, or cancel. -->
+    <string name="content_import_preview_dialog_confirm">Confirm import</string>
+    <string name="content_import_preview_dialog_cancel">Cancel</string>
+
+</resources>

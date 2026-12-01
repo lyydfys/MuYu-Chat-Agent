@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import com.muyuchat.core.designsystem.McaPageMotion
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.SmoothPageMotionState
 import com.muyuchat.core.designsystem.SystemBackMotionHandler
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 
 // Preserve the shell's established curves while sharing the gesture/settle command owner.
 internal val MainShellPageMotion = McaPageMotion(
@@ -113,8 +115,11 @@ fun SwipeBackPage(
             val pageModifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationX = offsetX.value.x.toFloat() }
+                .mcaSoftGlassPageCanvas()
 
-            content(pageModifier, pageMotion::dismiss)
+            McaSoftGlassPageScope(resetBackdrop = true, canvasOwned = false) {
+                content(pageModifier, pageMotion::dismiss)
+            }
         }
     }
 }

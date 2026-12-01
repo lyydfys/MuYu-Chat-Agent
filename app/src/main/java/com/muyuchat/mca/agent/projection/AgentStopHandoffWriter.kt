@@ -52,6 +52,24 @@ internal object AgentStopHandoffWriter {
     private const val FACT_MAX_CHARS = 120
 
     /** Rendered when a fact has no value. Matches `AGENT_STOP_HANDOFF_NONE`. */
+    /**
+     * 这条 summary 是否是**运行时状态标记**而不是模型说的话。
+     *
+     * 判据只看稳定的字段名形态：`terminal=…` / `attemptOrdinal=…` / `step=…` / `epoch=…`，
+     * 以及 `PROTOCOL_*` 错误码。它们都是 wire 值，写进聊天记录对用户没有意义。
+     */
+    private fun isStatusMarkerSummary(summary: String): Boolean {
+        val trimmed = summary.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("PROTOCOL_")) return true
+        val eq = trimmed.indexOf('=')
+        if (eq <= 0) return false
+        return trimmed.substring(0, eq).trim().lowercase() in STATUS_MARKER_KEYS
+    }
+
+    /** 状态标记的键名（小写）。 */
+    private val STATUS_MARKER_KEYS = setOf("terminal", "attemptordinal", "step", "epoch")
+
     private const val NONE = "无"
 
     /**
@@ -98,16 +116,28 @@ internal object AgentStopHandoffWriter {
             ?: NONE
         // What is still owed: the last text the model produced is the best available statement of
         // intent, because nothing after it settled the step.
+        // `MODEL_ATTEMPT_SETTLED` 的 summary 是**运行时状态标记**（`terminal=SUCCEEDED` 这类
+        // wire 值），不是"模型想做什么"。真机 2026-11-13 因此写出过
+        // 「…还差 terminal=SUCCEEDED。」——一句对用户毫无意义的话。
+        // 只接受**不像状态标记**的 summary，否则退回 NONE（"无"）。
         val leftToDo = mine.asReversed()
-            .firstOrNull { it.type == AgentEventTypes.MODEL_ATTEMPT_SETTLED && !it.summary.isNullOrBlank() }
+            .firstOrNull { event ->
+                event.type == AgentEventTypes.MODEL_ATTEMPT_SETTLED &&
+                    !event.summary.isNullOrBlank() &&
+                    !isStatusMarkerSummary(event.summary.orEmpty())
+            }
             ?.summary
             ?.let(::bounded)
             ?: NONE
 
         val rendered = buildString {
-            append("已停止：执行了 ")
+            // `replies` 是 `MODEL_ATTEMPT_SETTLED` 的个数，即**模型往返次数**，不是 `agent_steps`
+            // 的行数。运行卡上的"N 步"读的是 `steps.size`，两者对同一次 run 可以是 0 与 2。
+            // 这里若沿用"步"，用户拿它和运行卡对账就会以为数字错了（2026-11-13 Round 152 真机：
+            // 卡片 `0 步`、交接 `执行了 2 步`）。改用成本行已有的"模型往返"口径。
+            append("已停止：模型往返 ")
             append(replies)
-            append(" 步 / 调用 ")
+            append(" 次 / 调用 ")
             append(toolCalls)
             append(" 次工具。")
             // The typed reason was always on the run and never surfaced: a PAUSED run was described

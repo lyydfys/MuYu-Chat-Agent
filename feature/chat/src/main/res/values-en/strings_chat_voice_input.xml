@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Hold-to-talk voice input copy (English).
+
+  Same names as values/strings_chat_voice_input.xml, one entry for one entry.
+
+  Translation notes:
+  - "按住说话" / "Hold to talk": the accessibility name of the microphone button, phrased as the
+    gesture ("hold"), because a screen reader announcing "Voice input" would not tell a blind user
+    that the press must be held.
+  - "正在听…" / "Listening…": the live caption while a session is running. The ellipsis is part of
+    the copy, not punctuation added in code.
+  - "上滑取消" / "Slide up to cancel": the second line of the live hint; "slide up" names the gesture
+    rather than the outcome, matching the Chinese.
+  - "需要麦克风权限才能语音输入" / "Microphone permission is needed for voice input": shown after the
+    system dialog was raised. It states the requirement, not a failure, because a retry can succeed.
+  - "这台设备没有可用的语音识别" / "This device has no speech recognition available": no recognizer
+    service is installed. Never phrased as "not supported on your device model", because the app
+    makes no per-device admission decision.
+  - "语音识别正忙，请稍后重试" / "Speech recognition is busy, try again in a moment": a transient
+    platform refusal; the wording invites an immediate retry.
+  - "没有听清，请再说一次" / "Didn't catch that, please say it again": "no speech", which is not an
+    error — the session simply produced nothing to insert.
+  - "语音识别失败，请再试一次" / "Speech recognition failed, try again": any other platform failure.
+  - "语音输入被中断" / "Voice input was interrupted": an activity recreation ended a live session;
+    nothing was captured, so the user is not told their words were lost.
+-->
+<resources>
+
+    <!-- The control itself -->
+    <string name="chat_voice_input_hold_to_talk">Hold to talk</string>
+    <string name="chat_voice_input_listening">Listening…</string>
+    <string name="chat_voice_input_slide_to_cancel">Slide up to cancel</string>
+
+    <!-- Failure and interruption reasons (one per ChatVoiceInputNotice) -->
+    <string name="chat_voice_input_permission_required">Microphone permission is needed for voice input</string>
+    <string name="chat_voice_input_unavailable">This device has no speech recognition available</string>
+    <string name="chat_voice_input_busy">Speech recognition is busy, try again in a moment</string>
+    <string name="chat_voice_input_no_speech">Didn\u2019t catch that, please say it again</string>
+    <string name="chat_voice_input_error">Speech recognition failed, try again</string>
+    <string name="chat_voice_input_interrupted">Voice input was interrupted</string>
+
+</resources>

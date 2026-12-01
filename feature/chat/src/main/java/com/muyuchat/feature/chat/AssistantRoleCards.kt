@@ -5,7 +5,7 @@ import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,16 @@ internal fun AssistantCurrentCard(
     val assistantTag = assistant?.tag.orEmpty()
     val editInteraction = remember { MutableInteractionSource() }
     val exportInteraction = remember { MutableInteractionSource() }
+    // i18n: stringResource 只能在本 composable 的作用域里取。卡片里按钮的 content lambda 虽然也是
+    // composable lambda，但把取值统一提到这里，后续若有人把文案搬进 remember 或事件回调也不会失效。
+    val currentTitleLabel = stringResource(R.string.assistant_role_cards_current_title)
+    val defaultAssistantName = stringResource(R.string.assistant_role_cards_default_name)
+    val followCurrentModelLabel = stringResource(R.string.assistant_role_cards_follow_current_model)
+    val memoryChipLabel = stringResource(R.string.assistant_role_cards_chip_memory)
+    val webSearchChipLabel = stringResource(R.string.assistant_role_cards_chip_web_search)
+    val fileContextChipLabel = stringResource(R.string.assistant_role_cards_chip_file_context)
+    val editLabel = stringResource(R.string.assistant_role_cards_action_edit)
+    val exportLabel = stringResource(R.string.assistant_role_cards_action_export)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -48,13 +59,13 @@ internal fun AssistantCurrentCard(
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("当前助手", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(currentTitleLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AssistantAvatar(assistant?.name ?: "MCA", assistant?.avatar.orEmpty(), selected = true)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        assistant?.name ?: "默认助手",
+                        assistant?.name ?: defaultAssistantName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -70,7 +81,7 @@ internal fun AssistantCurrentCard(
                         )
                     }
                     Text(
-                        assistant?.modelSummary?.takeIf { it.isNotBlank() } ?: selectedModelName ?: "跟随当前模型",
+                        assistant?.modelSummary?.takeIf { it.isNotBlank() } ?: selectedModelName ?: followCurrentModelLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -81,9 +92,9 @@ internal fun AssistantCurrentCard(
             // 2.0x font: three chips no longer fit one line; FlowRow keeps the 1.0x single row
             // unchanged and wraps instead of clipping when the type scale grows.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistantCapabilityChip("记忆", assistant?.memoryEnabled == true)
-                AssistantCapabilityChip("联网检索", assistant?.webSearchEnabled == true)
-                AssistantCapabilityChip("文件上下文", assistant?.fileContextEnabled != false)
+                AssistantCapabilityChip(memoryChipLabel, assistant?.memoryEnabled == true)
+                AssistantCapabilityChip(webSearchChipLabel, assistant?.webSearchEnabled == true)
+                AssistantCapabilityChip(fileContextChipLabel, assistant?.fileContextEnabled != false)
             }
             // Same wrapping rule for the two text actions: 1.0x stays one row, 2.0x wraps.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +108,7 @@ internal fun AssistantCurrentCard(
                     enabled = hasAssistant,
                     modifier = Modifier,
                     interactionSource = editInteraction
-                ) { Text("编辑") }
+                ) { Text(editLabel) }
                 AssistantPillButton(
                     onClick = {
                         onExport()
@@ -105,7 +116,7 @@ internal fun AssistantCurrentCard(
                     enabled = hasAssistant,
                     modifier = Modifier,
                     interactionSource = exportInteraction
-                ) { Text("导出") }
+                ) { Text(exportLabel) }
             }
         }
     }
@@ -118,10 +129,16 @@ internal fun AssistantListCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalMcaDarkTheme.current
     val selectInteraction = remember { MutableInteractionSource() }
     val editInteraction = remember { MutableInteractionSource() }
     val deleteInteraction = remember { MutableInteractionSource() }
+    // i18n: 同上 —— 文案在 composable 顶层取一次，卡片内只引用变量。
+    val noPromptLabel = stringResource(R.string.assistant_role_cards_no_prompt)
+    val inUseLabel = stringResource(R.string.assistant_role_cards_state_in_use)
+    val switchLabel = stringResource(R.string.assistant_role_cards_action_switch)
+    val editLabel = stringResource(R.string.assistant_role_cards_action_edit)
+    val deleteLabel = stringResource(R.string.assistant_role_cards_action_delete)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = if (assistant.selected) {
@@ -149,7 +166,7 @@ internal fun AssistantListCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        assistant.tag.ifBlank { assistant.systemPrompt.ifBlank { "未设置提示词" } },
+                        assistant.tag.ifBlank { assistant.systemPrompt.ifBlank { noPromptLabel } },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -173,14 +190,14 @@ internal fun AssistantListCard(
                     enabled = !assistant.selected,
                     modifier = Modifier,
                     interactionSource = selectInteraction
-                ) { Text(if (assistant.selected) "使用中" else "切换") }
+                ) { Text(if (assistant.selected) inUseLabel else switchLabel) }
                 AssistantPillButton(
                     onClick = {
                         onEdit()
                     },
                     modifier = Modifier,
                     interactionSource = editInteraction
-                ) { Text("编辑") }
+                ) { Text(editLabel) }
                 val deletable = assistant.id != "default"
                 AssistantPillButton(
                     onClick = {
@@ -193,7 +210,7 @@ internal fun AssistantListCard(
                     // Disabled delete inherits the Material3 disabled content colour instead of
                     // the normal neutral colour, so it no longer reads as an available action.
                     Text(
-                        "删除",
+                        deleteLabel,
                         color = if (deletable) MaterialTheme.colorScheme.error else LocalContentColor.current
                     )
                 }

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for GenerationPresetManagerSection.kt (English).
+
+  Same names as values/strings_modelh_generation_preset_manager_section.xml, one entry for one
+  entry, and both files must change together. Positional placeholders (%1$s, %1$d) match the
+  default set exactly.
+
+  Translation notes:
+  - The tavern preset is rendered as "SillyTavern preset", matching
+    strings_chat_assistant_editor_page.xml.
+  - The saved count reads "N total" instead of "N presets" so a count of one does not need a
+    separate plural resource; the label above it already says "Saved presets".
+  - Straight double quotes are not used inside values because AAPT2 strips them, so the empty
+    state and the delete dialog name the button and the preset without quoting.
+  - No apostrophes are used, so no escaping is needed.
+  - The timestamp label presetUpdatedAtLabel() and the parameter summary still live in
+    GenerationPresetSummaryRow.kt and other data files, owned by their own files.
+-->
+<resources>
+
+    <!-- Header -->
+    <string name="generation_preset_manager_section_back_to_chat">Back to chat</string>
+    <string name="generation_preset_manager_section_title">Preset management</string>
+    <string name="generation_preset_manager_section_subtitle">Presets store sampling and output settings only</string>
+    <string name="generation_preset_manager_section_header_import_hint">Select several preset files at once (SillyTavern preset JSON or MCA presets). Import SillyTavern prompts, templates and macros from character cards instead; the import result lists ignored and unsupported fields.</string>
+    <string name="generation_preset_manager_section_import_action">Bulk import</string>
+
+    <!-- List header and empty state -->
+    <string name="generation_preset_manager_section_saved_title">Saved presets</string>
+    <string name="generation_preset_manager_section_saved_count">%1$d total</string>
+    <string name="generation_preset_manager_section_empty_title">No presets yet</string>
+    <string name="generation_preset_manager_section_empty_body">Tap Bulk import in the top right corner to select several preset files at once (SillyTavern preset JSON or MCA presets). After importing, manage the bound local and cloud models here.</string>
+
+    <!-- Preset card -->
+    <string name="generation_preset_manager_section_unnamed">Untitled preset</string>
+    <string name="generation_preset_manager_section_manage_bindings">Manage bindings</string>
+    <string name="generation_preset_manager_section_quick_bind">Bind current model</string>
+    <string name="generation_preset_manager_section_manage_bindings_description">Manage bindings for %1$s</string>
+    <string name="generation_preset_manager_section_delete">Delete</string>
+    <string name="generation_preset_manager_section_delete_description">Delete preset %1$s</string>
+
+    <!-- Delete confirmation dialog -->
+    <string name="generation_preset_manager_section_delete_dialog_title">Delete preset</string>
+    <string name="generation_preset_manager_section_delete_dialog_body">Delete %1$s? Parameters already applied to models will not be reverted automatically.</string>
+    <string name="generation_preset_manager_section_cancel">Cancel</string>
+
+    <!-- Binding dialog -->
+    <string name="generation_preset_manager_section_binding_dialog_title">Bind models</string>
+    <string name="generation_preset_manager_section_preset_name_label">Preset name</string>
+    <string name="generation_preset_manager_section_local_models_title">Local models (downloaded)</string>
+    <string name="generation_preset_manager_section_local_models_empty">No downloaded local models yet.</string>
+    <string name="generation_preset_manager_section_cloud_models_title">Cloud chat models</string>
+    <string name="generation_preset_manager_section_cloud_models_empty">No cloud chat models configured yet.</string>
+    <string name="generation_preset_manager_section_save_and_apply">Save and apply</string>
+    <string name="generation_preset_manager_section_binding_hint">Saving applies the preset sampling settings to the selected models; character card overrides still take priority. Canceling does not change model settings.</string>
+
+</resources>

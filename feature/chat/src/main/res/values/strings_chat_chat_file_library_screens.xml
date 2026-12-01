@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ChatFileLibraryScreens.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖文件库页面的全部中文出口：顶部标题与已索引文件数摘要、关闭按钮的
+  contentDescription、搜索框占位、四个筛选 chip 标签、空态与无匹配两组提示，
+  以及列表行的截取后缀、删除与插入当前聊天按钮。
+  英文集在 values-en/strings_chat_chat_file_library_screens.xml，名字一一对应，
+  两边必须同时增删。
+
+  没有搬走的文案：FileLibraryFilter.matchesFilter 的分支判据是 MIME 前缀与文件
+  扩展名，不读中文，本文件内也没有用中文做判据的位置，因此没有 i18n-exempt 项。
+  列表行的 file.sizeText、file.createdAtText、file.preview 由数据层给出，不在本
+  文件的写集内。
+-->
+<resources>
+
+    <!-- 顶部标题栏 -->
+    <string name="chat_file_library_screens_title">文件库</string>
+    <!-- 标题下的摘要；%1$d 为已索引的文件条数 -->
+    <string name="chat_file_library_screens_close_content_description">关闭文件库</string>
+
+    <!-- 搜索与筛选 -->
+    <string name="chat_file_library_screens_search_placeholder">搜索文件名或内容预览</string>
+    <string name="chat_file_library_screens_filter_all">全部</string>
+    <string name="chat_file_library_screens_filter_text">文本</string>
+    <string name="chat_file_library_screens_filter_code">代码</string>
+    <string name="chat_file_library_screens_filter_data">数据</string>
+
+    <!-- 空态与无匹配：两组文案由 files.isEmpty() 选择，不拼接 -->
+    <string name="chat_file_library_screens_empty_title">文件库为空</string>
+    <string name="chat_file_library_screens_empty_hint">从输入框上传文本、Markdown、JSON、代码文件后，会自动出现在这里。</string>
+    <string name="chat_file_library_screens_no_match_title">没有匹配文件</string>
+    <string name="chat_file_library_screens_no_match_hint">换个关键词或切换筛选类型试试。</string>
+
+    <!-- 列表行 -->
+    <string name="chat_file_library_screens_truncated">已截取</string>
+    <string name="chat_file_library_screens_delete">删除</string>
+    <string name="chat_file_library_screens_insert_into_chat">插入当前聊天</string>
+
+    <plurals name="chat_file_library_screens_indexed_count_p">
+        <item quantity="other">已索引 %1$d 个本地文件</item>
+    </plurals>
+</resources>

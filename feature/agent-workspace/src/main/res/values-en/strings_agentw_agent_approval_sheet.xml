@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent workspace -> one-shot tool approval sheet (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_approval_sheet.xml, one entry for one entry. Translation notes:
+  - "Approval" is the one-shot grant; "authorization" in the source line is the broad permission
+    the runner asked for, and the two are kept distinct on purpose.
+  - "Allow once" states the scope of the grant instead of a bare "Allow", because the sheet never
+    offers a persistent grant.
+  - "Bound identity" and "Frozen binding" name the two hash cards: the first is who the approval
+    belongs to, the second is what the approval was frozen against.
+  - "Epoch", "Schema" and the "v" version prefix are protocol labels and stay as written.
+  - Technical literals (test tags, tool names, targets and argument text) stay in the Kotlin
+    source or come from the runner because they are language-neutral data.
+-->
+<resources>
+
+    <!-- Header block: the quiet eyebrow title, the source line and the status/expiry pair. -->
+    <string name="agent_approval_sheet_request_title">Tool approval request</string>
+    <string name="agent_approval_sheet_source">Source: %1$s</string>
+
+    <!-- Warning banner shown when the one-shot approval already expired. -->
+    <string name="agent_approval_sheet_expired">This authorization expired; allowing has no effect.</string>
+
+    <!-- Target group card labels; an empty group renders nothing. -->
+    <string name="agent_approval_sheet_scope_resources">Resource scope</string>
+    <string name="agent_approval_sheet_targets_read">Read targets</string>
+    <string name="agent_approval_sheet_targets_write">Write targets</string>
+    <string name="agent_approval_sheet_targets_network">Network targets</string>
+
+    <!-- Standing note shown when the runner supplied no structured target summary. -->
+    <string name="agent_approval_sheet_no_structured_details">The runner supplied no structured target summary; the frozen hashes below are the exact binding for this authorization.</string>
+
+    <!-- Overwrite card: title, bound path, the two hash line labels and their two fallbacks. -->
+    <string name="agent_approval_sheet_overwrite_title">Overwrite change</string>
+    <string name="agent_approval_sheet_overwrite_path">Path: %1$s</string>
+    <string name="agent_approval_sheet_overwrite_before">Before</string>
+    <string name="agent_approval_sheet_overwrite_after">After</string>
+    <string name="agent_approval_sheet_overwrite_new_file">New file</string>
+    <string name="agent_approval_sheet_value_not_provided">Not provided</string>
+
+    <!-- Argument summary card: title plus the truncation note. -->
+    <string name="agent_approval_sheet_arguments_title">Argument summary</string>
+    <string name="agent_approval_sheet_arguments_truncated">The argument summary is truncated; execution uses only the complete frozen arguments.</string>
+
+    <!-- Bound identity card: title, the identity/approval line and the invocation/run line. -->
+    <string name="agent_approval_sheet_identity_title">Bound identity</string>
+    <string name="agent_approval_sheet_identity_line">Identity %1$s · approval %2$s</string>
+    <string name="agent_approval_sheet_invocation_line">Invocation %1$s · run epoch %2$d · policy v%3$d</string>
+
+    <!-- Frozen binding card: title, the args/schema line and the resource/policy line. -->
+    <string name="agent_approval_sheet_frozen_title">Frozen binding</string>
+    <string name="agent_approval_sheet_frozen_args_schema_line">Arguments %1$s · Schema %2$s</string>
+    <string name="agent_approval_sheet_frozen_resource_line">Resource %1$s · policy v%2$d · run epoch %3$d</string>
+
+    <!-- Pinned footer: the deny and allow-once actions plus the dismiss text action. -->
+    <string name="agent_approval_sheet_action_deny">Deny</string>
+    <string name="agent_approval_sheet_action_allow_once">Allow once</string>
+    <string name="agent_approval_sheet_action_later">Later</string>
+
+</resources>

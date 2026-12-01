@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import com.muyuchat.core.designsystem.rememberMcaNotify
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,10 @@ internal fun ChatImagesWorkspaceOverlay(
     onDismiss: () -> Unit,
     state: ChatUiState,
     actions: ChatScreenActions,
-    offlineTranslationStatus: String = "未安装",
+    // i18n: this label used to be a hardcoded Chinese default argument. A default argument is not
+    // a composable scope, so it stays null here and the localized fallback is resolved in the body;
+    // every existing caller passes a non-blank label already.
+    offlineTranslationStatus: String? = null,
     offlineTranslationInstalled: Boolean = false,
     offlineTranslationInstalling: Boolean = false,
     offlineTranslationDownloading: Boolean = false,
@@ -46,6 +50,25 @@ internal fun ChatImagesWorkspaceOverlay(
     val context = LocalContext.current
     val notify = rememberMcaNotify()
     val scope = rememberCoroutineScope()
+    // i18n: fixed copy is resolved once here, at the composable top level, because the OpenDocument
+    // picker callback below is not a composable scope. Sentences that interpolate a value keep
+    // positional placeholders and pass their arguments at the call site, inside the dialog's
+    // @Composable content lambdas.
+    val offlineTranslationStatusFallback = stringResource(
+        R.string.chat_images_workspace_overlay_offline_translation_status_missing
+    )
+    val resolvedOfflineTranslationStatus = offlineTranslationStatus
+        ?: offlineTranslationStatusFallback
+    val imageReadPermissionMessage = stringResource(
+        R.string.chat_images_workspace_overlay_image_read_permission_denied
+    )
+    val ultraFixConfirmTitle = stringResource(
+        R.string.chat_images_workspace_overlay_ultrafix_confirm_title
+    )
+    val ultraFixConfirmAction = stringResource(
+        R.string.chat_images_workspace_overlay_ultrafix_confirm_action
+    )
+    val dialogCancelLabel = stringResource(R.string.chat_images_workspace_overlay_cancel)
     val imageParameterPreferences = remember(context) {
         context.applicationContext.getSharedPreferences(
             IMAGE_GENERATION_UI_PARAMETER_PREFS,
@@ -198,7 +221,7 @@ internal fun ChatImagesWorkspaceOverlay(
         uri?.let { selectedUri ->
             val selected = persistGenerationImageUri(context, selectedUri)
             if (selected == null) {
-                notify("无法保留该图片的读取权限，请重新选择。")
+                notify(imageReadPermissionMessage)
                 return@rememberLauncherForActivityResult
             }
             when (pendingGenerationImageRole) {
@@ -271,7 +294,7 @@ internal fun ChatImagesWorkspaceOverlay(
         onDownloadOfflineTranslation = onDownloadOfflineTranslation,
         onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
         onOpenRecommendedModels = onOpenRecommendedModels,
-        offlineTranslationStatus = offlineTranslationStatus,
+        offlineTranslationStatus = resolvedOfflineTranslationStatus,
         offlineTranslationInstalled = offlineTranslationInstalled,
         offlineTranslationInstalling = offlineTranslationInstalling,
         offlineTranslationDownloading = offlineTranslationDownloading,
@@ -391,7 +414,7 @@ internal fun ChatImagesWorkspaceOverlay(
                 val ultraFix = requireNotNull(options.ultraFix)
                 McaDialog(
                     onDismissRequest = { pendingUltraFixSubmission = null },
-                    title = { Text("开始 UltraFix 精修？") },
+                    title = { Text(ultraFixConfirmTitle) },
                     text = {
                         // At 2.0x the two warning paragraphs can exceed the dialog height; keep the
                         // warning scrollable so the confirm/dismiss buttons stay reachable. No
@@ -401,12 +424,18 @@ internal fun ChatImagesWorkspaceOverlay(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                "将以 ${ultraFix.targetWidth}×${ultraFix.targetHeight} 分块处理整张图片，" +
-                                    "通常明显慢于普通生成并会增加设备发热。"
+                                stringResource(
+                                    R.string.chat_images_workspace_overlay_ultrafix_confirm_tile_summary,
+                                    ultraFix.targetWidth,
+                                    ultraFix.targetHeight
+                                )
                             )
                             Text(
-                                "当前去噪步数 ${ultraFix.inversionSteps} / 总步数 " +
-                                    "${ultraFix.refinementSteps}。建议该比例不超过 0.5。",
+                                stringResource(
+                                    R.string.chat_images_workspace_overlay_ultrafix_confirm_step_ratio,
+                                    ultraFix.inversionSteps,
+                                    ultraFix.refinementSteps
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -425,11 +454,11 @@ internal fun ChatImagesWorkspaceOverlay(
                                     }
                                 }
                             }
-                        ) { Text("开始精修") }
+                        ) { Text(ultraFixConfirmAction) }
                     },
                     dismissButton = {
                         McaButton(style = McaButtonStyle.Text,onClick = { pendingUltraFixSubmission = null }) {
-                            Text("取消")
+                            Text(dialogCancelLabel)
                         }
                     }
                 )

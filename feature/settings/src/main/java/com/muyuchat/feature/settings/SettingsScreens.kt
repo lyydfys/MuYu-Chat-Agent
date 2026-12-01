@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -16,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,8 +23,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -80,13 +78,19 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
+import com.muyuchat.feature.settings.R
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.appearance.McaAppIconVariant
 import com.muyuchat.core.designsystem.appearance.McaAppearanceSection
 import com.muyuchat.core.designsystem.appearance.McaAppearanceThemeChoice
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundScope
+import com.muyuchat.core.designsystem.appearance.McaChatBackgroundState
 import com.muyuchat.core.designsystem.rememberMcaHaptics
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.RuntimeStats
@@ -125,7 +129,7 @@ data class SettingsUiState(
     val prefixCacheAttempts: Long = 0L,
     val prefixCacheHits: Long = 0L,
     val prefixCacheReusedTokens: Long = 0L,
-    /** Pre-formatted top miss causes, biggest first, e.g. "前缀内容变化 × 3". */
+    /** Pre-formatted top miss causes, biggest first, e.g. `前缀内容变化 × 3`. */
     val prefixCacheTopMissReasons: List<String> = emptyList(),
     val persistentPrefixCacheEntryCount: Int = 0,
     val persistentPrefixCacheBytes: Long = 0L,
@@ -164,6 +168,28 @@ data class AppUpdateSettingsUiState(
     val lastCheckedText: String = "",
     val message: String? = null
 )
+
+/**
+ * Machine-readable classification of the offline translation bundle status sentence.
+ *
+ * The sentence shown on the runtime page is user-facing copy owned by whoever publishes the
+ * translation state; the page must not read it to decide anything. The publisher classifies every
+ * transition it publishes into one of these values, and the runtime card switches on the value, so
+ * its error colour and its retry affordance stay correct in every display language.
+ *
+ * This type is the published contract, not a rendering detail: `:app` stores it next to the status
+ * message it describes, and the settings screens are its only consumer.
+ */
+enum class OfflineTranslationStatusKind {
+    /** Informational: not installed, verified, busy, paused or cancelled. */
+    NEUTRAL,
+
+    /** The published sentence reports an import or translation failure. */
+    FAILED,
+
+    /** The published sentence reports a failed bundle download; the card offers a retry. */
+    DOWNLOAD_FAILED
+}
 
 @Immutable
 data class WebSearchSettingsUiState(
@@ -211,6 +237,11 @@ data class WebSearchDiagnosticUiItem(
     val directUrls: List<String>,
     val healthScore: Int = 0,
     val healthLabel: String = "",
+    /**
+     * Machine-readable health band produced by the app layer; [healthLabel] is display copy only.
+     * This file and `WebSearchDiagnostics.kt` branch on the band, never on the label.
+     */
+    val healthBand: WebSearchHealthBand = WebSearchHealthBand.UNKNOWN,
     val healthReasons: List<String> = emptyList(),
     val qualityScore: Int,
     val qualityLabel: String,
@@ -225,6 +256,15 @@ data class WebSearchDiagnosticUiItem(
     val warnings: List<String>,
     val cacheStatus: String = "",
     val closedLoopChecks: List<String> = emptyList(),
+    /**
+     * Machine-readable class of every [closedLoopChecks] line, aligned by index. Missing entries
+     * (legacy persisted records) are treated as [WebSearchCheckKind.CLOSED_LOOP].
+     */
+    val checkKinds: List<WebSearchCheckKind> = emptyList(),
+    /** Machine-readable diagnostic issue classes; troubleshooting advice branches on these only. */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet(),
+    /** True when the citation audit recorded a warning; never derived from warning text. */
+    val citationAuditWarning: Boolean = false,
     val topSources: List<WebSearchDiagnosticSourceUiItem>
 )
 
@@ -286,22 +326,65 @@ data class WebSearchBackupProviderDraft(
  * renamed, safe to persist in a preference or write to a log.
  */
 internal enum class SettingsSection(
-    val title: String,
-    val summary: String,
+    @StringRes val title: Int,
+    @StringRes val summary: Int,
     val wireName: String
 ) {
     RUNTIME(
-        "模型与运行",
-        "当前模型、性能、内存、实时负载，以及应用更新与离线翻译包。",
+        R.string.settings_section_runtime_title,
+        R.string.settings_section_runtime_summary,
         "runtime"
     ),
-    LOGS("日志与排错", "运行日志、诊断导出与备份恢复。", "logs"),
-    PRIVACY("隐私与数据", "本机数据清理、缓存边界与 DSH 设备能力授权。", "privacy"),
-    SEARCH("联网与检索", "搜索服务、触发策略与来源质量。", "search"),
-    APPEARANCE("外观", "跟随系统，或固定浅色与深色。", "appearance"),
-    EXPERIMENTS("对话与生成", "聊天本地工具、富文本显示与能力说明。", "experiments"),
-    ABOUT("更新与关于", "版本更新、开源许可与项目信息。", "about")
+    LOGS(
+        R.string.settings_section_logs_title,
+        R.string.settings_section_logs_summary,
+        "logs"
+    ),
+    PRIVACY(
+        R.string.settings_section_privacy_title,
+        R.string.settings_section_privacy_summary,
+        "privacy"
+    ),
+    DEVICE(
+        R.string.settings_section_device_title,
+        R.string.settings_section_device_summary,
+        "device"
+    ),
+    SEARCH(
+        R.string.settings_section_search_title,
+        R.string.settings_section_search_summary,
+        "search"
+    ),
+    APPEARANCE(
+        R.string.settings_section_appearance_title,
+        R.string.settings_section_appearance_summary,
+        "appearance"
+    ),
+    EXPERIMENTS(
+        R.string.settings_section_experiments_title,
+        R.string.settings_section_experiments_summary,
+        "experiments"
+    ),
+    ABOUT(
+        R.string.settings_section_about_title,
+        R.string.settings_section_about_summary,
+        "about"
+    )
 }
+
+/**
+ * The section's title as text, resolved from its resource id at the call site.
+ *
+ * The id lives on the enum so the dashboard, the search index and the breadcrumb all read one
+ * declaration; only the resolution is composable, which is why it cannot live on the enum itself
+ * (an enum constructor has no composition).
+ */
+@Composable
+internal fun SettingsSection.titleText(): String = stringResource(title)
+
+/** The section's summary line as text; see [titleText] for why resolution is split out. */
+@Composable
+internal fun SettingsSection.summaryText(): String = stringResource(summary)
 
 private enum class SettingsSectionTone {
     ONLINE,
@@ -319,6 +402,34 @@ private data class SettingsSectionStatus(
 fun SettingsHubScreen(
     state: SettingsUiState,
     onRefreshLogs: () -> Unit,
+    /**
+     * 离线语音模型（ASR/TTS）的状态与动作。
+     *
+     * 默认 `null` + 空动作，保证未接线时（预览、金样测试、其它宿主）这一块完全不出现，
+     * 现有界面对调用方零影响。宿主接上后才会在「运行」分区看到「语音模型」卡片。
+     */
+    speechModels: SettingsSpeechModelsUiState? = null,
+    onSpeechDownload: (String) -> Unit = {},
+    onSpeechDelete: (String) -> Unit = {},
+    /** 档位切换（FAST/ACCURATE）的意图；id 由宿主解释并持久化，设置模块只做转发。 */
+    onSpeechTierSelect: (String) -> Unit = {},
+    /** 识别语言切换意图；id 由宿主解释并持久化，设置模块只做转发。 */
+    onSpeechLanguageSelect: (String) -> Unit = {},
+    /** 音色切换意图；id 是宿主持有的 sid 标识，设置模块不解析、不持久化。 */
+    onSpeechVoiceSelect: (String) -> Unit = {},
+    /** 试听当前音色（走生产朗读端口）；未接线时卡片不出现按钮。 */
+    onSpeechVoicePreview: () -> Unit = {},
+    /**
+     * 独立「云端语音设置」页的行级入口。null = 宿主未接线：运行页不出现这一行，与接线前逐像素一致。
+     *
+     * 云端语音的地址/密钥/协议是**独立**的一份配置（与云端聊天/生图互不覆盖），因此它不再挤在
+     * 「语音模型」卡片里，而是独占一行入口和一整页。
+     */
+    cloudSpeechEntry: SettingsCloudSpeechEntryUiState? = null,
+    /** 独立云端语音设置页的状态；null 表示宿主尚未读回配置（入口点击无效、页面不出现）。 */
+    cloudSpeechState: SettingsCloudSpeechPageState? = null,
+    /** 该页的写入口与测试动作；全部由宿主实现。 */
+    cloudSpeechActions: SettingsCloudSpeechPageActions = SettingsCloudSpeechPageActions(),
     onRefreshDiagnostics: () -> Unit,
     onExportDiagnostics: () -> Unit,
     onClearChatHistory: () -> Unit,
@@ -331,7 +442,17 @@ fun SettingsHubScreen(
     /** Stored Agent approval tier; see [AgentApprovalPresetUi] for why this side owns no storage. */
     agentApprovalPreset: AgentApprovalPresetUi = AgentApprovalPresetUi.DEFAULT,
     onAgentApprovalPresetChanged: (AgentApprovalPresetUi) -> Unit = {},
-    offlineTranslationStatus: String = "未安装",
+    /**
+     * Offline translation bundle status as the runtime page should render it. Blank means "not
+     * resolved here": the runtime screen already substitutes its own localized "not installed"
+     * default for a blank value, so the copy is not duplicated in this file.
+     */
+    offlineTranslationStatus: String = "",
+    /**
+     * The publisher's classification of [offlineTranslationStatus]. The runtime card switches on
+     * this value; the sentence itself is copy and is never used as a decision.
+     */
+    offlineTranslationStatusKind: OfflineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL,
     offlineTranslationInstalled: Boolean = false,
     offlineTranslationInstalling: Boolean = false,
     offlineTranslationDownloading: Boolean = false,
@@ -347,6 +468,13 @@ fun SettingsHubScreen(
     onClearWebSearchDiagnostics: () -> Unit,
     onBack: () -> Unit,
     startInWebSearch: Boolean = false,
+    /**
+     * Debug/verification-only deep start: open the independent cloud-speech page directly inside the
+     * RUNTIME section. Defaulted to `false`, so production entry remains the single visible row on
+     * the runtime page; the debug host uses it because the adb keyboard walk through a 100-voice
+     * chip grid is not a reliable acceptance path.
+     */
+    startInCloudSpeech: Boolean = false,
     modifier: Modifier = Modifier,
     onCheckUpdate: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
@@ -373,11 +501,17 @@ fun SettingsHubScreen(
      * step without breaking this signature: the default is "no wallpaper chosen", which is exactly
      * what a fresh install shows.
      */
-    appearanceWallpaper: SettingsAppearanceWallpaperUiState = SettingsAppearanceWallpaperUiState(),
-    /** Opens the system image picker; the `:app` side owns the SAF launcher. */
-    onPickAppearanceWallpaper: () -> Unit = {},
-    /** Clears the stored wallpaper; the `:app` side owns the store. */
-    onClearAppearanceWallpaper: () -> Unit = {},
+    /** Which launcher icon variant is active, and whether switching is available at all. */
+    appearanceIcon: SettingsAppearanceIconUiState = SettingsAppearanceIconUiState(),
+    onSelectAppearanceIcon: (McaAppIconVariant) -> Unit = {},
+    /**
+     * 聊天背景（A2）：卡片和外页面都在「外观」分区里，数据由 :app 从同一份外观快照投影出来。
+     *
+     * 默认值是接入契约：本模块只画界面，保存与选图都属于 :app；既有调用点不必为了编译先接线。
+     */
+    chatBackground: SettingsChatBackgroundUiState = SettingsChatBackgroundUiState(),
+    onChooseChatBackground: (McaChatBackgroundScope) -> Unit = {},
+    onChatBackgroundChange: (McaChatBackgroundScope, McaChatBackgroundState?) -> Unit = { _, _ -> },
     /**
      * Replay intent only. Resetting the persisted "onboarding seen" flag stays an `:app`
      * responsibility (`OnboardingPreferences.reset()`); this module owns no onboarding state.
@@ -397,16 +531,27 @@ fun SettingsHubScreen(
      */
     onOpenWebSearch: () -> Unit = {}
 ) {
-    val startSection = if (startInWebSearch) SettingsSection.SEARCH else null
+    val startSection = when {
+        startInWebSearch -> SettingsSection.SEARCH
+        startInCloudSpeech -> SettingsSection.RUNTIME
+        else -> null
+    }
     // Null means the dashboard. A section opens as a full-height detail page with a draggable
     // header, so the old chip strip no longer has to compete with six tabs at large font scales.
-    var section by rememberSaveable(startInWebSearch) {
+    var section by rememberSaveable(startInWebSearch, startInCloudSpeech) {
         mutableStateOf<SettingsSection?>(startSection)
     }
     val pageStateHolder = rememberSaveableStateHolder()
+    // The independent cloud-speech page is nested inside the RUNTIME section (not a new section, not
+    // a block in the speech card). Opening it replaces the runtime page body while the detail header
+    // stays; the back arrow and system back both close this page first.
+    var cloudSpeechOpen by rememberSaveable(startInCloudSpeech) {
+        mutableStateOf(startInCloudSpeech)
+    }
     // The dashboard grid owns the single tactile tick for opening a section; coming back out is
     // navigation, not a selection change, so it stays silent and never double-fires.
     val navigateBackToHub = {
+        cloudSpeechOpen = false
         section = null
     }
     // Search is page-local state, deliberately not a SettingsSection: it sits above the card grid
@@ -420,9 +565,16 @@ fun SettingsHubScreen(
     // Row-level reveal channel: the search page requests a spotId, the owning section page scrolls
     // to that row and marks it briefly. Owned here so the request survives the page transition.
     val reveal = rememberSettingsRevealState()
+    val openCloudSpeech = {
+        if (cloudSpeechState != null) cloudSpeechOpen = true
+    }
 
-    BackHandler(enabled = section != null || searchOpen) {
-        if (searchOpen) closeSearch() else navigateBackToHub()
+    BackHandler(enabled = section != null || searchOpen || cloudSpeechOpen) {
+        when {
+            cloudSpeechOpen -> cloudSpeechOpen = false
+            searchOpen -> closeSearch()
+            else -> navigateBackToHub()
+        }
     }
 
     AnimatedContent(
@@ -465,36 +617,64 @@ fun SettingsHubScreen(
                 }
             } else {
                 val detailSection = targetSection
+                // 聊天背景页的展开状态活在这里：它同时决定页面内容与详情页标题是否显示，
+                // 必须由两者的共同父级持有（面板自己持有会让标题永远关不掉）。
+                var appearanceBackgroundPageOpen by rememberSaveable { mutableStateOf(false) }
                 SettingsDetailScreen(
                     section = detailSection,
-                    onNavigateUp = navigateBackToHub,
+                    // Inside the RUNTIME section, a nested cloud-speech page closes back to the
+                    // runtime page instead of skipping straight out of the section.
+                    onNavigateUp = {
+                        if (detailSection == SettingsSection.RUNTIME && cloudSpeechOpen) {
+                            cloudSpeechOpen = false
+                        } else {
+                            navigateBackToHub()
+                        }
+                    },
                     onCloseSettings = onBack,
-                    reveal = reveal
+                    reveal = reveal,
+                    titleOverride = if (detailSection == SettingsSection.RUNTIME && cloudSpeechOpen) {
+                        cloudSpeechState?.title
+                    } else {
+                        null
+                    },
+                    hideHeader = detailSection == SettingsSection.APPEARANCE &&
+                        appearanceBackgroundPageOpen
                 ) {
                     when (detailSection) {
-                        SettingsSection.RUNTIME -> RuntimeScreen(
-                            state = state,
-                            offlineTranslationStatus = offlineTranslationStatus,
-                            offlineTranslationInstalled = offlineTranslationInstalled,
-                            offlineTranslationInstalling = offlineTranslationInstalling,
-                            offlineTranslationDownloading = offlineTranslationDownloading,
-                            offlineTranslationDownloadProgress = offlineTranslationDownloadProgress,
-                            onImportOfflineTranslation = onImportOfflineTranslation,
-                            onCancelOfflineTranslationImport = onCancelOfflineTranslationImport,
-                            onDownloadOfflineTranslation = onDownloadOfflineTranslation,
-                            onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
-                            onCheckUpdate = onCheckUpdate,
-                            onDownloadUpdate = onDownloadUpdate,
-                            onInstallUpdate = onInstallUpdate,
-                            onOpenRelease = onOpenRelease,
-                            onAutoCheckChanged = onAutoCheckChanged,
-                            // D2: the runtime card keeps its compact update summary; the full update
-                            // surface (auto-check, history, skip) lives in the ABOUT section, so the
-                            // card points there instead of growing a second copy of those controls.
-                            onOpenAboutSettings = { section = SettingsSection.ABOUT },
-                            reveal = reveal,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        SettingsSection.RUNTIME -> if (cloudSpeechOpen && cloudSpeechState != null) {
+                            SettingsCloudSpeechScreen(
+                                state = cloudSpeechState,
+                                actions = cloudSpeechActions,
+                                showStandaloneTitle = false,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            RuntimeScreen(
+                                state = state,
+                                speechModels = speechModels,
+                                onSpeechDownload = onSpeechDownload,
+                                onSpeechDelete = onSpeechDelete,
+                                onSpeechTierSelect = onSpeechTierSelect,
+                                onSpeechLanguageSelect = onSpeechLanguageSelect,
+                                onSpeechVoiceSelect = onSpeechVoiceSelect,
+                                onSpeechVoicePreview = onSpeechVoicePreview,
+                                cloudSpeechEntry = cloudSpeechEntry,
+                                onOpenCloudSpeech = openCloudSpeech,
+                                offlineTranslationStatus = offlineTranslationStatus,
+                                offlineTranslationStatusKind = offlineTranslationStatusKind,
+                                offlineTranslationInstalled = offlineTranslationInstalled,
+                                offlineTranslationInstalling = offlineTranslationInstalling,
+                                offlineTranslationDownloading = offlineTranslationDownloading,
+                                offlineTranslationDownloadProgress = offlineTranslationDownloadProgress,
+                                onImportOfflineTranslation = onImportOfflineTranslation,
+                                onCancelOfflineTranslationImport = onCancelOfflineTranslationImport,
+                                onDownloadOfflineTranslation = onDownloadOfflineTranslation,
+                                onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
+                                reveal = reveal,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         SettingsSection.LOGS -> LogsApiScreen(
                             state = state,
                             onRefreshLogs = onRefreshLogs,
@@ -502,7 +682,9 @@ fun SettingsHubScreen(
                             onExportDiagnostics = onExportDiagnostics,
                             modifier = Modifier.fillMaxSize(),
                             onExportBackup = onExportBackup,
-                            onPreviewBackupRestore = onPreviewBackupRestore
+                            onPreviewBackupRestore = onPreviewBackupRestore,
+                            reveal = reveal,
+                            showStandaloneTitle = false
                         )
                         SettingsSection.PRIVACY -> PrivacyDataScreen(
                             state = state,
@@ -514,7 +696,14 @@ fun SettingsHubScreen(
                             // D5: the memory controls live in the assistant editor, not here, so the
                             // privacy placeholder card navigates instead of pretending to own them.
                             onOpenAssistantEditor = onOpenAssistantEditor,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            reveal = reveal,
+                            showStandaloneTitle = false
+                        )
+                        SettingsSection.DEVICE -> SettingsDeviceScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            reveal = reveal,
+                            showStandaloneTitle = false
                         )
                         SettingsSection.SEARCH -> SearchSettingsScreen(
                             state = state.webSearch,
@@ -524,21 +713,25 @@ fun SettingsHubScreen(
                             onTestTurn = onTestWebSearchTurn,
                             onClearDiagnostics = onClearWebSearchDiagnostics,
                             onOpenWebPage = onOpenWebPage,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            reveal = reveal,
+                            showStandaloneTitle = false
                         )
                         SettingsSection.APPEARANCE -> SettingsAppearancePanel(
+                            chatBackgroundPageOpen = appearanceBackgroundPageOpen,
+                            onChatBackgroundPageOpenChange = { open ->
+                                appearanceBackgroundPageOpen = open
+                            },
                             selected = appearanceThemeChoice,
                             onSelect = onAppearanceThemeChoiceChange,
-                            wallpaper = appearanceWallpaper,
-                            onPickWallpaper = onPickAppearanceWallpaper,
-                            onClearWallpaper = onClearAppearanceWallpaper,
-                            // Startup background and launcher icon are not user-selectable in this
-                            // build; the panel renders these as honest statements instead of dead
-                            // switches. See SettingsAppearancePanel's KDoc for the constraints.
-                            launchScreenSummary = "跟随系统的深色/浅色设置显示对应的启动背景色，与应用首帧一致。",
-                            iconSummary = "本版本不提供应用图标切换；图标随安装包发布。",
+                            icon = appearanceIcon,
+                            onSelectIcon = onSelectAppearanceIcon,
                             onReplayOnboarding = onReplayOnboarding,
-                            modifier = Modifier.fillMaxSize()
+                            chatBackground = chatBackground,
+                            onChooseChatBackground = onChooseChatBackground,
+                            onChatBackgroundChange = onChatBackgroundChange,
+                            modifier = Modifier.fillMaxSize(),
+                            reveal = reveal
                         )
                         SettingsSection.EXPERIMENTS -> ExperimentsScreen(
                             state = state,
@@ -547,7 +740,9 @@ fun SettingsHubScreen(
                             agentApprovalPreset = agentApprovalPreset,
                             onAgentApprovalPresetChanged = onAgentApprovalPresetChanged,
                             onOpenWebSearch = onOpenWebSearch,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            reveal = reveal,
+                            showStandaloneTitle = false
                         )
                         SettingsSection.ABOUT -> SettingsAboutScreen(
                             state = state,
@@ -557,6 +752,7 @@ fun SettingsHubScreen(
                             onOpenRelease = onOpenRelease,
                             onOpenWebPage = onOpenWebPage,
                             onReplayOnboarding = onReplayOnboarding,
+                            onAutoCheckChanged = onAutoCheckChanged,
                             reveal = reveal,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -582,7 +778,7 @@ private fun SettingsAppearanceScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassCanvas()
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -605,17 +801,21 @@ private fun SettingsHubContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassPageCanvas()
     ) {
-        SettingsHubBackdrop(Modifier.matchParentSize())
-        Column(Modifier.fillMaxSize()) {
-            SettingsHubTopBar(onClose = onClose)
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+        McaSoftGlassPageScope(resetBackdrop = true, canvasOwned = true) {
+            SettingsHubBackdrop(Modifier.matchParentSize())
+            Column(Modifier.fillMaxSize()) {
+                SettingsHubTopBar(onClose = onClose)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .mcaTopScrollEdgeFade(scrolled = listState.canScrollBackward, fadeHeight = 18.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 item(key = "hero") {
                     SettingsHero(state = state)
                 }
@@ -635,13 +835,16 @@ private fun SettingsHubContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "配置中心",
+                            text = stringResource(R.string.settings_screens_hub_sections_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = "${SettingsSection.entries.size} 个分区",
+                            text = stringResource(
+                                R.string.settings_screens_hub_section_count,
+                                SettingsSection.entries.size
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -672,13 +875,14 @@ private fun SettingsHubContent(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "配置即时生效，敏感数据留在本机。",
+                            text = stringResource(R.string.settings_screens_hub_privacy_note),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
+        }
         }
     }
 }
@@ -713,13 +917,13 @@ private fun SettingsHubTopBar(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "系统设置",
+                text = stringResource(R.string.settings_screens_hub_title),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "模型、数据与联网能力的一站式控制台。",
+                text = stringResource(R.string.settings_screens_hub_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -727,7 +931,7 @@ private fun SettingsHubTopBar(
         McaIconButton(
             // The glyph is a close X, but the action leaves settings and returns to chat; the
             // frozen accessibility contract names what the button does, not which glyph it draws.
-            contentDescription = "返回聊天",
+            contentDescription = stringResource(R.string.settings_screens_hub_back_to_chat),
             onClick = onClose,
             glyphSize = McaIconSize.M
         ) {
@@ -738,44 +942,47 @@ private fun SettingsHubTopBar(
 
 @Composable
 private fun SettingsHubBackdrop(modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalMcaDarkTheme.current
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val dotColor = MaterialTheme.colorScheme.onSurface.copy(
         alpha = if (dark) 0.12f else 0.055f
     )
-    Canvas(modifier) {
-        drawCircle(
-            brush = Brush.radialGradient(
+    Box(
+        modifier = modifier.drawWithCache {
+            val topCenter = Offset(size.width * 0.96f, 0f)
+            val topRadius = size.width * 0.92f
+            val topBrush = Brush.radialGradient(
                 colors = listOf(primary.copy(alpha = if (dark) 0.16f else 0.075f), Color.Transparent),
-                center = Offset(size.width * 0.96f, 0f),
-                radius = size.width * 0.92f
-            ),
-            radius = size.width * 0.92f,
-            center = Offset(size.width * 0.96f, 0f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
+                center = topCenter,
+                radius = topRadius
+            )
+            val bottomCenter = Offset(0f, size.height * 0.86f)
+            val bottomRadius = size.width * 0.74f
+            val bottomBrush = Brush.radialGradient(
                 colors = listOf(secondary.copy(alpha = if (dark) 0.10f else 0.045f), Color.Transparent),
-                center = Offset(0f, size.height * 0.86f),
-                radius = size.width * 0.74f
-            ),
-            radius = size.width * 0.74f,
-            center = Offset(0f, size.height * 0.86f)
-        )
-        val step = 20.dp.toPx()
-        val originX = size.width - 18.dp.toPx()
-        val originY = 58.dp.toPx()
-        for (column in 0 until 6) {
-            for (row in 0 until 4) {
-                drawCircle(
-                    color = dotColor,
-                    radius = 1.dp.toPx(),
-                    center = Offset(originX - column * step, originY + row * step)
-                )
+                center = bottomCenter,
+                radius = bottomRadius
+            )
+            val step = 20.dp.toPx()
+            val originX = size.width - 18.dp.toPx()
+            val originY = 58.dp.toPx()
+            val dotRadius = 1.dp.toPx()
+            onDrawBehind {
+                drawCircle(brush = topBrush, radius = topRadius, center = topCenter)
+                drawCircle(brush = bottomBrush, radius = bottomRadius, center = bottomCenter)
+                for (column in 0 until 6) {
+                    for (row in 0 until 4) {
+                        drawCircle(
+                            color = dotColor,
+                            radius = dotRadius,
+                            center = Offset(originX - column * step, originY + row * step)
+                        )
+                    }
+                }
             }
         }
-    }
+    )
 }
 
 @Composable
@@ -811,54 +1018,68 @@ private fun SettingsHero(
                     )
                 )
             )
-            .border(0.5.dp, primary.copy(alpha = 0.42f), shape)
+            .mcaCrispHairline(primary.copy(alpha = 0.42f), shape)
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            val orbitCenter = Offset(size.width * 0.78f, size.height * 0.47f)
-            val orbitRadius = size.minDimension * 0.40f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF4C8DFF).copy(alpha = 0.26f), Color.Transparent),
-                    center = orbitCenter,
-                    radius = orbitRadius * 1.9f
-                ),
-                radius = orbitRadius * 1.9f,
-                center = orbitCenter
-            )
-            drawCircle(
-                color = Color(0xFF8AB4F8).copy(alpha = 0.25f),
-                radius = orbitRadius,
-                center = orbitCenter,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            drawCircle(
-                color = Color(0xFF8AB4F8).copy(alpha = 0.11f),
-                radius = orbitRadius * 0.62f,
-                center = orbitCenter,
-                style = Stroke(width = 1.dp.toPx())
-            )
-            for (line in 1..3) {
-                val y = size.height * (0.24f + line * 0.17f)
-                drawLine(
-                    color = Color.White.copy(alpha = 0.028f),
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-            val radians = (orbitAngle.value * PI / 180.0)
-            val satellite = Offset(
-                x = orbitCenter.x + cos(radians).toFloat() * orbitRadius,
-                y = orbitCenter.y + sin(radians).toFloat() * orbitRadius
-            )
-            drawCircle(Color(0xFF8AB4F8).copy(alpha = 0.16f), 9.dp.toPx(), satellite)
-            drawCircle(Color(0xFFDCEAFF), 3.dp.toPx(), satellite)
-            val inner = Offset(
-                x = orbitCenter.x + cos(radians + PI * 0.7).toFloat() * orbitRadius * 0.62f,
-                y = orbitCenter.y + sin(radians + PI * 0.7).toFloat() * orbitRadius * 0.62f
-            )
-            drawCircle(Color(0xFF8AB4F8).copy(alpha = 0.82f), 2.dp.toPx(), inner)
-        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val orbitCenter = Offset(size.width * 0.78f, size.height * 0.47f)
+                    val orbitRadius = size.minDimension * 0.40f
+                    val glowRadius = orbitRadius * 1.9f
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF4C8DFF).copy(alpha = 0.26f), Color.Transparent),
+                        center = orbitCenter,
+                        radius = glowRadius
+                    )
+                    val strokePx = 1.dp.toPx()
+                    val ringStroke = Stroke(width = strokePx)
+                    val satGlowRadius = 9.dp.toPx()
+                    val satCoreRadius = 3.dp.toPx()
+                    val innerDotRadius = 2.dp.toPx()
+                    val innerOrbitRadius = orbitRadius * 0.62f
+                    val lineYs = floatArrayOf(
+                        size.height * 0.41f,
+                        size.height * 0.58f,
+                        size.height * 0.75f
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush, radius = glowRadius, center = orbitCenter)
+                        drawCircle(
+                            color = Color(0xFF8AB4F8).copy(alpha = 0.25f),
+                            radius = orbitRadius,
+                            center = orbitCenter,
+                            style = ringStroke
+                        )
+                        drawCircle(
+                            color = Color(0xFF8AB4F8).copy(alpha = 0.11f),
+                            radius = innerOrbitRadius,
+                            center = orbitCenter,
+                            style = ringStroke
+                        )
+                        for (y in lineYs) {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.028f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = strokePx
+                            )
+                        }
+                        val radians = (orbitAngle.value * PI / 180.0)
+                        val satellite = Offset(
+                            x = orbitCenter.x + cos(radians).toFloat() * orbitRadius,
+                            y = orbitCenter.y + sin(radians).toFloat() * orbitRadius
+                        )
+                        drawCircle(Color(0xFF8AB4F8).copy(alpha = 0.16f), satGlowRadius, satellite)
+                        drawCircle(Color(0xFFDCEAFF), satCoreRadius, satellite)
+                        val inner = Offset(
+                            x = orbitCenter.x + cos(radians + PI * 0.7).toFloat() * innerOrbitRadius,
+                            y = orbitCenter.y + sin(radians + PI * 0.7).toFloat() * innerOrbitRadius
+                        )
+                        drawCircle(Color(0xFF8AB4F8).copy(alpha = 0.82f), innerDotRadius, inner)
+                    }
+                }
+        )
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Text(
                 text = "LOCAL INTELLIGENCE",
@@ -869,14 +1090,14 @@ private fun SettingsHero(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "本地智能，一处掌控",
+                text = stringResource(R.string.settings_screens_hero_title),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFFF2F6FF)
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "把模型、数据与联网能力的边界留在设备上。",
+                text = stringResource(R.string.settings_screens_hero_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFA9BDDA)
             )
@@ -886,15 +1107,24 @@ private fun SettingsHero(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 HeroStatusPill(
-                    label = "状态 · ${stats.hubRuntimeLabel()}",
+                    label = stringResource(
+                        R.string.settings_screens_hero_status_pill,
+                        stats.hubRuntimeLabel()
+                    ),
                     tone = stats.hubRuntimeTone()
                 )
                 HeroStatusPill(
-                    label = "模型 · ${stats.hubModelLabel()}",
+                    label = stringResource(
+                        R.string.settings_screens_hero_model_pill,
+                        stats.hubModelLabel()
+                    ),
                     tone = if (stats.loaded) SettingsSectionTone.ONLINE else SettingsSectionTone.NEUTRAL
                 )
                 HeroStatusPill(
-                    label = "检索 · ${search.hubStatusLabel()}",
+                    label = stringResource(
+                        R.string.settings_screens_hero_search_pill,
+                        search.hubStatusLabel()
+                    ),
                     tone = search.hubStatusTone()
                 )
             }
@@ -976,7 +1206,8 @@ private fun SettingsSectionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
     val accent = MaterialTheme.colorScheme.primary
     val surface = if (dark) {
         MaterialTheme.colorScheme.surfaceContainerLow
@@ -985,29 +1216,25 @@ private fun SettingsSectionCard(
     }
     val shape = RoundedCornerShape(24.dp)
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (pressed) 0.62f else if (dark) 0.24f else 0.14f,
-        animationSpec = tween(160),
-        label = "settingsCardBorder"
-    )
+    val borderColor = accent.copy(alpha = if (dark) 0.24f else 0.14f)
 
     Box(
         modifier = modifier
             .heightIn(min = 188.dp)
-            .shadow(
-                elevation = if (dark) 8.dp else 2.dp,
-                shape = shape,
-                clip = false
+            // Dark mode and Soft-Light Glass separate elevated cards optically without muddy
+            // RenderNode interior drop shadows.
+            .then(
+                if (dark || softGlass) Modifier else Modifier.shadow(elevation = 2.dp, shape = shape, clip = false)
             )
+            .mcaSoftGlass(shape)
             .clip(shape)
             .background(surface)
-            .border(0.5.dp, accent.copy(alpha = borderAlpha), shape)
+            .mcaCrispHairline(borderColor, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 role = Role.Button,
-                onClickLabel = "打开${section.title}",
+                onClickLabel = stringResource(R.string.settings_section_open, section.titleText()),
                 onClick = onClick
             )
             .mcaPressScale(interaction)
@@ -1015,20 +1242,25 @@ private fun SettingsSectionCard(
                 stateDescription = status.label
             }
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (dark) 0.15f else 0.075f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width, 0f),
-                    radius = size.width * 0.92f
-                ),
-                radius = size.width * 0.92f,
-                center = Offset(size.width, 0f)
-            )
-        }
+        Box(
+            Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    val glowCenter = Offset(size.width, 0f)
+                    val glowRadius = size.width * 0.92f
+                    val glowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (dark) 0.15f else 0.075f),
+                            Color.Transparent
+                        ),
+                        center = glowCenter,
+                        radius = glowRadius
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = glowBrush, radius = glowRadius, center = glowCenter)
+                    }
+                }
+        )
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1058,13 +1290,13 @@ private fun SettingsSectionCard(
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                text = section.title,
+                text = section.titleText(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                text = section.summary,
+                text = section.summaryText(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp
@@ -1072,7 +1304,7 @@ private fun SettingsSectionCard(
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "进入",
+                    text = stringResource(R.string.settings_screens_section_enter),
                     style = MaterialTheme.typography.labelMedium,
                     color = accent,
                     fontWeight = FontWeight.SemiBold
@@ -1129,6 +1361,13 @@ private fun SettingsDetailScreen(
     onCloseSettings: () -> Unit,
     modifier: Modifier = Modifier,
     reveal: SettingsRevealState? = null,
+    /** 展开聊天背景页时关掉详情页标题，避免双层标题与两条不同的返回路径（见 `SettingsDetailHeader`）。 */
+    hideHeader: Boolean = false,
+    /**
+     * Nested page title (e.g. the independent cloud-speech page): replaces the big title while the
+     * breadcrumb keeps naming the owning section, so the user always knows where "back" goes.
+     */
+    titleOverride: String? = null,
     content: @Composable () -> Unit
 ) {
     var dragY by remember(section) { mutableFloatStateOf(0f) }
@@ -1146,45 +1385,49 @@ private fun SettingsDetailScreen(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(MaterialTheme.colorScheme.background)
+            .mcaSoftGlassPageCanvas()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { translationY = dragY }
-        ) {
-            SettingsDetailHeader(
-                section = section,
-                onNavigateUp = onNavigateUp,
-                onCloseSettings = onCloseSettings,
-                modifier = Modifier.draggable(
-                    state = dragState,
-                    orientation = Orientation.Vertical,
-                    onDragStarted = {
-                        scope.launch { settleAnimation.stop() }
-                    },
-                    onDragStopped = { velocity ->
-                        val flicked = velocity > flickThreshold && dragY > minFlickDistance
-                        if (dragY > dismissThreshold || flicked) {
-                            dragY = 0f
-                            onNavigateUp()
-                        } else {
-                            scope.launch {
-                                settleAnimation.snapTo(dragY)
-                                settleAnimation.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(220)
-                                ) {
-                                    dragY = value
+        McaSoftGlassPageScope(resetBackdrop = true, canvasOwned = true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = dragY }
+            ) {
+                SettingsDetailHeader(
+                    section = section,
+                    titleOverride = titleOverride,
+                    onNavigateUp = onNavigateUp,
+                    onCloseSettings = onCloseSettings,
+                    visible = !hideHeader,
+                    modifier = Modifier.draggable(
+                        state = dragState,
+                        orientation = Orientation.Vertical,
+                        onDragStarted = {
+                            scope.launch { settleAnimation.stop() }
+                        },
+                        onDragStopped = { velocity ->
+                            val flicked = velocity > flickThreshold && dragY > minFlickDistance
+                            if (dragY > dismissThreshold || flicked) {
+                                dragY = 0f
+                                onNavigateUp()
+                            } else {
+                                scope.launch {
+                                    settleAnimation.snapTo(dragY)
+                                    settleAnimation.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(220)
+                                    ) {
+                                        dragY = value
+                                    }
                                 }
                             }
                         }
-                    }
+                    )
                 )
-            )
-            SettingsRevealBanner(reveal = reveal)
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                content()
+                SettingsRevealBanner(reveal = reveal)
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    content()
+                }
             }
         }
     }
@@ -1195,12 +1438,27 @@ private fun SettingsDetailHeader(
     section: SettingsSection,
     onNavigateUp: () -> Unit,
     onCloseSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * 为 false 时整条标题栏不渲染。
+     *
+     * A2：聊天背景页嵌在外观分区里，但它自带「← 聊天背景」标题。两层标题同时出现时，详情页的返回
+     * 箭头会跳过外观面板直接退出分区，与页面自己的返回不一致；所以展开背景页时由调用方把这里关掉，
+     * 只留页面自己的标题与返回。
+     */
+    visible: Boolean = true,
+    /**
+     * Nested page title; null keeps the section title. The breadcrumb above always names the owning
+     * section, so an embedded page never looks like a brand-new top-level destination.
+     */
+    titleOverride: String? = null
 ) {
+    if (!visible) return
+    val softGlass = LocalMcaSoftGlassTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (softGlass) Color.Transparent else MaterialTheme.colorScheme.background)
     ) {
         // The handle is decorative; the whole header row below is the drag target so the sheet
         // can be pulled down from either the indicator or the title area.
@@ -1221,7 +1479,7 @@ private fun SettingsDetailHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             McaIconButton(
-                contentDescription = "返回设置中心",
+                contentDescription = stringResource(R.string.settings_screens_detail_back_to_hub),
                 onClick = onNavigateUp,
                 glyphSize = McaIconSize.L
             ) {
@@ -1229,7 +1487,7 @@ private fun SettingsDetailHeader(
             }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
-                    text = "设置中心 / ${section.title}",
+                    text = stringResource(R.string.settings_section_breadcrumb, section.titleText()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontFamily = FontFamily.Monospace,
@@ -1238,7 +1496,7 @@ private fun SettingsDetailHeader(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = section.title,
+                    text = titleOverride ?: section.titleText(),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -1246,7 +1504,7 @@ private fun SettingsDetailHeader(
                 )
             }
             McaIconButton(
-                contentDescription = "关闭设置",
+                contentDescription = stringResource(R.string.settings_screens_detail_close),
                 onClick = onCloseSettings
             ) {
                 Icon(McaIcons.Close, contentDescription = null)
@@ -1266,6 +1524,9 @@ private fun SettingsSection.icon(): ImageVector = when (this) {
     SettingsSection.RUNTIME -> McaIcons.Speed
     SettingsSection.LOGS -> McaIcons.Description
     SettingsSection.PRIVACY -> McaIcons.Shield
+    // Storage is the closest available glyph to "what of this phone may be used"; it is not used by
+    // any other section card.
+    SettingsSection.DEVICE -> McaIcons.Storage
     SettingsSection.SEARCH -> McaIcons.Search
     // Tune is unoccupied in this mapping and is the same glyph the appearance page uses for its
     // "follow system" row, so the card and its content read as one control family.
@@ -1274,6 +1535,14 @@ private fun SettingsSection.icon(): ImageVector = when (this) {
     SettingsSection.ABOUT -> McaIcons.Info
 }
 
+/**
+ * The compact badge of one dashboard card.
+ *
+ * Composable on purpose: each label is a `stringResource`, and the log badge carries a positional
+ * count. Both call sites (the grid and the card) are composable, so resolution stays there instead of
+ * pulling a Context into the state model.
+ */
+@Composable
 private fun SettingsSection.hubStatus(state: SettingsUiState): SettingsSectionStatus {
     val stats = state.stats
     return when (this) {
@@ -1283,15 +1552,21 @@ private fun SettingsSection.hubStatus(state: SettingsUiState): SettingsSectionSt
         )
         SettingsSection.LOGS -> SettingsSectionStatus(
             label = when {
-                state.logs.isEmpty() -> "暂无"
-                state.logs.size > 99 -> "99+ 条"
-                else -> "${state.logs.size} 条"
+                state.logs.isEmpty() -> stringResource(R.string.settings_screens_status_unavailable)
+                state.logs.size > 99 ->
+                    stringResource(R.string.settings_screens_status_log_count_capped)
+                else -> stringResource(R.string.settings_screens_status_log_count, state.logs.size)
             },
             tone = if (state.logs.isEmpty()) SettingsSectionTone.NEUTRAL else SettingsSectionTone.INFO
         )
         SettingsSection.PRIVACY -> SettingsSectionStatus(
-            label = "本机",
+            label = stringResource(R.string.settings_screens_status_on_device),
             tone = SettingsSectionTone.ONLINE
+        )
+        // 设备授权全部默认关闭，且没有后台状态可读，所以这里只报"默认关闭"。
+        SettingsSection.DEVICE -> SettingsSectionStatus(
+            label = stringResource(R.string.settings_screens_status_off_by_default),
+            tone = SettingsSectionTone.NEUTRAL
         )
         SettingsSection.SEARCH -> SettingsSectionStatus(
             label = state.webSearch.hubStatusLabel(),
@@ -1300,29 +1575,29 @@ private fun SettingsSection.hubStatus(state: SettingsUiState): SettingsSectionSt
         // Purely device-local and applied the moment it is chosen, so it has no failure or busy
         // state to report: "本机" mirrors the privacy card's device-local wording.
         SettingsSection.APPEARANCE -> SettingsSectionStatus(
-            label = "本机",
+            label = stringResource(R.string.settings_screens_status_on_device),
             tone = SettingsSectionTone.ONLINE
         )
         SettingsSection.EXPERIMENTS -> SettingsSectionStatus(
-            label = "预览",
+            label = stringResource(R.string.settings_screens_status_preview),
             tone = SettingsSectionTone.INFO
         )
         SettingsSection.ABOUT -> {
             val update = state.appUpdate
             val rawVersion = update.currentVersionName.trim()
             val versionLabel = when {
-                rawVersion.isBlank() -> "版本"
+                rawVersion.isBlank() -> stringResource(R.string.settings_screens_version_fallback)
                 rawVersion.startsWith("v", ignoreCase = true) -> rawVersion
                 else -> "v$rawVersion"
             }
             when {
                 update.status.contains("DOWNLOAD", ignoreCase = true) -> SettingsSectionStatus(
-                    label = "更新中",
+                    label = stringResource(R.string.settings_screens_status_updating),
                     tone = SettingsSectionTone.INFO
                 )
                 update.status.contains("READY", ignoreCase = true) ||
                     update.status.contains("DOWNLOADED", ignoreCase = true) -> SettingsSectionStatus(
-                    label = "待安装",
+                    label = stringResource(R.string.settings_screens_status_pending_install),
                     tone = SettingsSectionTone.WARNING
                 )
                 else -> SettingsSectionStatus(
@@ -1334,10 +1609,11 @@ private fun SettingsSection.hubStatus(state: SettingsUiState): SettingsSectionSt
     }
 }
 
+@Composable
 private fun RuntimeStats.hubRuntimeLabel(): String = when {
-    loaded -> "在线"
-    !modelPath.isNullOrBlank() -> "加载中"
-    else -> "待机"
+    loaded -> stringResource(R.string.settings_screens_runtime_online)
+    !modelPath.isNullOrBlank() -> stringResource(R.string.settings_screens_runtime_loading)
+    else -> stringResource(R.string.settings_screens_runtime_idle)
 }
 
 private fun RuntimeStats.hubRuntimeTone(): SettingsSectionTone = when {
@@ -1346,22 +1622,26 @@ private fun RuntimeStats.hubRuntimeTone(): SettingsSectionTone = when {
     else -> SettingsSectionTone.NEUTRAL
 }
 
+@Composable
 private fun RuntimeStats.hubModelLabel(): String {
-    if (!loaded && modelPath.isNullOrBlank()) return "未加载"
+    if (!loaded && modelPath.isNullOrBlank()) {
+        return stringResource(R.string.settings_screens_model_not_loaded)
+    }
     val fileName = modelPath
         ?.substringAfterLast('/')
         ?.substringAfterLast('\\')
         ?.takeIf { it.isNotBlank() }
-        ?: return "本地模型"
+        ?: return stringResource(R.string.settings_screens_model_local)
     val base = fileName.substringBeforeLast('.', fileName).ifBlank { fileName }
     return if (base.length <= 22) base else base.take(21) + "…"
 }
 
+@Composable
 private fun WebSearchSettingsUiState.hubStatusLabel(): String = when {
-    !enabled -> "已停用"
-    realSearchConfigured -> "已配置"
-    configured -> "链接可用"
-    else -> "待配置"
+    !enabled -> stringResource(R.string.settings_screens_search_disabled)
+    realSearchConfigured -> stringResource(R.string.settings_screens_search_configured)
+    configured -> stringResource(R.string.settings_screens_search_endpoint_ready)
+    else -> stringResource(R.string.settings_screens_search_pending)
 }
 
 private fun WebSearchSettingsUiState.hubStatusTone(): SettingsSectionTone = when {
@@ -1373,7 +1653,7 @@ private fun WebSearchSettingsUiState.hubStatusTone(): SettingsSectionTone = when
 
 @Composable
 private fun toneColor(tone: SettingsSectionTone): Color {
-    val dark = isSystemInDarkTheme()
+    val dark = LocalMcaDarkTheme.current
     return when (tone) {
         SettingsSectionTone.ONLINE -> if (dark) Color(0xFF81C995) else Color(0xFF188038)
         SettingsSectionTone.INFO -> MaterialTheme.colorScheme.primary
@@ -1388,3 +1668,5 @@ private fun heroToneColor(tone: SettingsSectionTone): Color = when (tone) {
     SettingsSectionTone.WARNING -> Color(0xFFFDD663)
     SettingsSectionTone.NEUTRAL -> Color(0xFF9AA0A6)
 }
+
+internal fun SettingsSection.sectionIcon(): ImageVector = icon()

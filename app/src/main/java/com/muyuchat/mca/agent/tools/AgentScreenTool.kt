@@ -188,7 +188,7 @@ class AgentScreenTool(
          * and the envelope adds its own keys, so a value near the cap would truncate the whole
          * observation instead of just the image.
          */
-        const val MAX_IMAGE_DATA_URL_BYTES: Int = 8_000
+        const val MAX_IMAGE_DATA_URL_BYTES: Int = 56_000
 
         private val SCHEMA_JSON: String = AgentToolJson.canonical(JSONObject()
             .put("type", "object")

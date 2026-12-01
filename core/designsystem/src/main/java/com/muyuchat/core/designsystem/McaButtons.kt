@@ -69,6 +69,12 @@ public fun McaIconButton(
     pressScaleEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
+    /**
+     * When true, delegates the bounded ripple to an inner [McaIconPlate] via
+     * [LocalMcaIconPlateInteraction] so the ripple clips strictly to the plate. Set `false` for
+     * bare non-plate icons >= 28dp (e.g. brand logo buttons) so they keep a circular bounded ripple.
+     */
+    delegateRippleToPlate: Boolean = glyphSize >= McaPlateSize.Small && size > glyphSize,
     content: @Composable () -> Unit,
 ) {
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
@@ -93,10 +99,7 @@ public fun McaIconButton(
         animationSpec = McaColorMotion.state,
         label = "mcaIconButtonContent"
     )
-    // When the slot is a visual plate (e.g. McaPlateSize.Medium = 32.dp) inside a 48.dp touch
-    // target, delegate the bounded ripple to the inner McaIconPlate so the ripple never forms a
-    // 48.dp circular halo outside the 32.dp plate border.
-    val delegatesRippleToPlate = glyphSize >= McaPlateSize.Small && size > glyphSize
+    val delegatesRippleToPlate = delegateRippleToPlate
     Box(
         modifier = modifier
             .size(size)

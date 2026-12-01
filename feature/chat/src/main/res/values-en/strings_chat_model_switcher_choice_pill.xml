@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Model choice pill copy (English).
+
+  Same names as values/strings_chat_model_switcher_choice_pill.xml, one entry for one entry.
+
+  Translation notes:
+  - 自定义 GPU 层数 / Custom GPU layer count: the dialog edits how many layers of the current model
+    are offloaded to the GPU, so it is a "layer count", not a "number of layers" phrase.
+  - 保存并加载 / Save and load: both verbs matter here, because the dialog writes the choice and then
+    immediately reloads the model with it.
+  - 当前 / Current: a short status fragment that is joined with the rest of the subtitle by " · ",
+    so it must stay a single lowercase-less noun-ish word that reads well mid-line.
+  - 云端模型 / Cloud model: already the wording used elsewhere in the app.
+  - 本地推理 / On-device inference: the counterpart of the cloud fallback; "on-device" is what the
+    rest of the app uses for work that runs on the phone itself.
+  - The en dash in the range label is kept so the range reads the same in both locales.
+-->
+<resources>
+
+    <!-- Custom GPU layer dialog -->
+    <string name="model_switcher_choice_pill_custom_gpu_dialog_title">Custom GPU layer count</string>
+    <string name="model_switcher_choice_pill_custom_gpu_dialog_message">Applies only to the current GGUF model. Higher values try to offload more layers to the GPU; 0 means CPU. If the device or its video memory cannot take them, loading reports the specific error instead of silently pretending the GPU is in use.</string>
+    <string name="model_switcher_choice_pill_custom_gpu_layers_label">GPU layers (0–4096)</string>
+    <string name="model_switcher_choice_pill_custom_gpu_layers_error">Enter a whole number between 0 and 4096.</string>
+    <string name="model_switcher_choice_pill_custom_gpu_save_and_load">Save and load</string>
+    <string name="model_switcher_choice_pill_cancel">Cancel</string>
+
+    <!-- Subtitle row: load state and source fallback -->
+    <string name="model_switcher_choice_pill_current">Current</string>
+    <string name="model_switcher_choice_pill_cloud_model">Cloud model</string>
+    <string name="model_switcher_choice_pill_local_inference">On-device inference</string>
+
+</resources>

@@ -11,7 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -205,28 +209,66 @@ private fun ImagePromptTokenStatus(
         ?.takeIf(ImagePromptTokenMeasurement::overflows)
         ?.let { it.count - it.maxTokens }
     val label = when {
-        state == ImagePromptTokenUiState.Measuring -> "正在计算 Token…"
-        unavailable -> "Token 统计暂不可用 · 生成前仍会检查模型和提示词"
+        state == ImagePromptTokenUiState.Measuring ->
+            stringResource(R.string.image_prompt_bar_screens_token_measuring)
+        unavailable ->
+            stringResource(R.string.image_prompt_bar_screens_token_unavailable)
         measurement == null -> null
         overflowCount != null && !measurement.exact ->
-            "约 ${measurement.count} / ${measurement.maxTokens} Token · 可能超出"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_estimated_overflow,
+                measurement.count,
+                measurement.maxTokens,
+            )
         overflowCount != null ->
-            "超出 $overflowCount 个 Token · ${measurement.count} / ${measurement.maxTokens}"
-        !measurement.exact -> "约 ${measurement.count} / ${measurement.maxTokens} Token"
-        else -> "${measurement.count} / ${measurement.maxTokens} Token"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_overflow_detail,
+                overflowCount,
+                measurement.count,
+                measurement.maxTokens,
+            )
+        !measurement.exact ->
+            stringResource(
+                R.string.image_prompt_bar_screens_token_estimated,
+                measurement.count,
+                measurement.maxTokens,
+            )
+        else ->
+            stringResource(
+                R.string.image_prompt_bar_screens_token_exact,
+                measurement.count,
+                measurement.maxTokens,
+            )
     } ?: return
     val accessibilityLabel = when {
         state == ImagePromptTokenUiState.Unavailable ->
-            "当前模型暂时无法统计 Token；生成前仍会检查模型完整性和提示词语言"
+            stringResource(R.string.image_prompt_bar_screens_token_a11y_unavailable)
         overflowCount != null && measurement.exact == false ->
-            "提示词估算为 ${measurement.count} 个 Token，模型声明上限 ${measurement.maxTokens}，可能超出"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_a11y_estimated_overflow,
+                measurement.count,
+                measurement.maxTokens,
+            )
         overflowCount != null ->
-            "提示词超出模型上限 $overflowCount 个 Token，当前 ${measurement.count}，上限 ${measurement.maxTokens}"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_a11y_overflow,
+                overflowCount,
+                measurement.count,
+                measurement.maxTokens,
+            )
         measurement?.exact == false ->
-            "提示词估算 Token 数 ${measurement.count}，模型声明上限 ${measurement.maxTokens}"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_a11y_estimated,
+                measurement.count,
+                measurement.maxTokens,
+            )
         measurement != null ->
-            "提示词 Token 数 ${measurement.count}，上限 ${measurement.maxTokens}"
-        else -> "正在使用模型 Tokenizer 精确计算提示词长度"
+            stringResource(
+                R.string.image_prompt_bar_screens_token_a11y_exact,
+                measurement.count,
+                measurement.maxTokens,
+            )
+        else -> stringResource(R.string.image_prompt_bar_screens_token_a11y_measuring)
     }
 
     Text(
@@ -294,8 +336,10 @@ internal fun ImageNegativePromptTagField(
         OutlinedTextField(
             value = fieldValue,
             onValueChange = ::applyFieldValue,
-            label = { Text("负面提示词") },
-            placeholder = { Text("留空使用模型默认") },
+            label = { Text(stringResource(R.string.image_prompt_bar_screens_negative_prompt)) },
+            placeholder = {
+                Text(stringResource(R.string.image_prompt_bar_screens_negative_prompt_placeholder))
+            },
             minLines = 2,
             maxLines = 4,
             isError = tokenOverflow,
@@ -326,7 +370,7 @@ internal fun ImagePromptBar(
     ) -> ImagePromptTokenMeasurement?)?,
     onOpenPhoto: () -> Unit,
     onSubmit: () -> Unit,
-    placeholder: String = "描述图像",
+    placeholder: String = "",
     isGenerating: Boolean = false,
     onStop: () -> Unit = {},
     onTranslatePrompt: (suspend (String) -> String)? = null,
@@ -335,12 +379,13 @@ internal fun ImagePromptBar(
     onTranslateNegativePrompt: (suspend (String) -> String)? = null,
     modifier: Modifier = Modifier
 ) {
-    val darkTheme = isSystemInDarkTheme()
-    val inputShellColor = if (darkTheme) MaterialTheme.colorScheme.surface else McaInputShell
-    val inputFieldColor = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else McaInputField
-    val inputIconSurfaceColor = if (darkTheme) MaterialTheme.colorScheme.surfaceVariant else McaInputIconSurface
-    val inputTextColor = if (darkTheme) MaterialTheme.colorScheme.onSurface else McaInputText
-    val inputPlaceholderColor = if (darkTheme) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
+    val darkTheme = LocalMcaDarkTheme.current
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val inputShellColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surface else McaInputShell
+    val inputFieldColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant else McaInputField
+    val inputIconSurfaceColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.surfaceVariant else McaInputIconSurface
+    val inputTextColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else McaInputText
+    val inputPlaceholderColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
     val editHistory = remember { ImagePromptEditHistory() }
     var fieldValue by remember {
         mutableStateOf(TextFieldValue(prompt, TextRange(prompt.length)))
@@ -377,15 +422,30 @@ internal fun ImagePromptBar(
     }
 
     val haptics = rememberMcaHaptics()
+    // 默认参数值不是 composable 作用域，取不到 stringResource；这里把空串当成
+    // 「未指定」，在 composable 顶层解析资源，显式传入的文案仍然优先。
+    val placeholderText = if (placeholder.isBlank()) {
+        stringResource(R.string.image_prompt_bar_screens_prompt_placeholder)
+    } else {
+        placeholder
+    }
+    val addImageLabel = stringResource(R.string.image_prompt_bar_screens_add_image)
+    val stopGenerationLabel = stringResource(R.string.image_prompt_bar_screens_stop_generation)
+    val generateImageLabel = stringResource(R.string.image_prompt_bar_screens_generate_image)
+    val barShape = RoundedCornerShape(36.dp)
     Column(modifier = modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .mcaSoftGlass(barShape, McaSoftGlassTier.Elevated, sampleBackdrop = false),
             color = inputShellColor,
-            shape = RoundedCornerShape(36.dp),
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-            shadowElevation = 4.dp
+            shape = barShape,
+            border = BorderStroke(
+                0.5.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.55f)
+            ),
+            shadowElevation = if (softGlass) 0.dp else 4.dp
         ) {
             Row(
                 modifier = Modifier.padding(7.dp),
@@ -408,11 +468,12 @@ internal fun ImagePromptBar(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
+                    val promptAccent = mcaChatAccent()
                     Icon(
                         McaIcons.Image,
-                        contentDescription = "添加图片",
+                        contentDescription = addImageLabel,
                         modifier = Modifier.size(McaIconSize.M),
-                        tint = McaPrimaryBlue
+                        tint = promptAccent
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -447,7 +508,7 @@ internal fun ImagePromptBar(
                             ) {
                                 if (fieldValue.text.isBlank()) {
                                     Text(
-                                        placeholder,
+                                        placeholderText,
                                         color = inputPlaceholderColor,
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontSize = 15.sp,
@@ -465,7 +526,7 @@ internal fun ImagePromptBar(
                                         fontSize = 15.sp,
                                         lineHeight = 20.sp
                                     ),
-                                    cursorBrush = SolidColor(McaPrimaryBlue),
+                                    cursorBrush = SolidColor(mcaChatAccent()),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("image.prompt.editor")
@@ -485,6 +546,8 @@ internal fun ImagePromptBar(
                 // 翻译动作不再占据输入框宽度：提示词输入区始终是完整的可编辑宽度，
                 // 翻译入口与译文结果区都排在输入框下方（见 ImagePromptTranslationPanel.kt）。
                 Spacer(modifier = Modifier.width(10.dp))
+                val submitAccent = mcaChatAccent()
+                val submitOnAccent = mcaChatOnAccent()
                 val submitInteraction = remember { MutableInteractionSource() }
                 FloatingActionButton(
                     onClick = {
@@ -507,13 +570,13 @@ internal fun ImagePromptBar(
                         }
                     },
                     containerColor = when {
-                        isGenerating -> McaPrimaryBlue
+                        isGenerating -> submitAccent
                         prompt.isBlank() -> if (darkTheme) {
                             MaterialTheme.colorScheme.surfaceVariant
                         } else {
                             Color(0xFFE5ECF8)
                         }
-                        else -> McaPrimaryBlue
+                        else -> submitAccent
                     },
                     elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp),
                     shape = CircleShape,
@@ -529,13 +592,18 @@ internal fun ImagePromptBar(
                         label = "imagePromptPrimaryAction"
                     ) { generating ->
                         if (generating) {
-                            Icon(McaIcons.Stop, contentDescription = "停止生成", tint = Color.White)
+                            Icon(
+                                McaIcons.Stop,
+                                contentDescription = stopGenerationLabel,
+                                modifier = Modifier.size(McaIconSize.M),
+                                tint = submitOnAccent
+                            )
                         } else {
                             Icon(
                                 McaIcons.Send,
-                                contentDescription = "生成图片",
-                                modifier = Modifier.offset(x = 2.dp),
-                                tint = if (prompt.isBlank()) inputPlaceholderColor else Color.White
+                                contentDescription = generateImageLabel,
+                                modifier = Modifier.size(McaIconSize.M),
+                                tint = if (prompt.isBlank()) inputPlaceholderColor else submitOnAccent
                             )
                         }
                     }
@@ -562,7 +630,7 @@ internal fun ImagePromptBar(
         if (negativePrompt.containsHanScriptForTranslationUi() && onTranslateNegativePrompt != null) {
             ImagePromptTranslationDraft(
                 source = negativePrompt,
-                label = "负面提示词",
+                label = stringResource(R.string.image_prompt_bar_screens_negative_prompt_inline),
                 translatingOtherField = translationBusy,
                 enabled = !isGenerating,
                 onTranslate = onTranslateNegativePrompt,
@@ -594,6 +662,32 @@ private fun ImagePromptTranslationDraft(
     var translatedSource by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    // 协程与事件回调里取不到 stringResource，统一在 composable 顶层解析；
+    // label 由调用方传入，已本地化，这里只做位置占位符填空。
+    val cancelledMessage = stringResource(
+        R.string.image_prompt_bar_screens_translate_cancelled,
+        label,
+    )
+    val failedMessage = stringResource(
+        R.string.image_prompt_bar_screens_translate_failed,
+        label,
+    )
+    val cancelActionLabel = stringResource(
+        R.string.image_prompt_bar_screens_translate_cancel_action,
+        label,
+    )
+    val translateActionLabel = stringResource(
+        R.string.image_prompt_bar_screens_translate_action,
+        label,
+    )
+    val draftTitle = stringResource(
+        R.string.image_prompt_bar_screens_translation_draft_title,
+        label,
+    )
+    val useEnglishActionLabel = stringResource(
+        R.string.image_prompt_bar_screens_use_english,
+        label,
+    )
     LaunchedEffect(source) {
         if (translatedSource != source) {
             job?.cancel()
@@ -620,10 +714,10 @@ private fun ImagePromptTranslationDraft(
                             val translated = onTranslate(requestedSource)
                             if (currentSource == requestedSource) draft = translated
                         } catch (cancelled: CancellationException) {
-                            if (currentSource == requestedSource) error = "翻译已取消，原始$label 已保留。"
+                            if (currentSource == requestedSource) error = cancelledMessage
                             throw cancelled
                         } catch (failure: Exception) {
-                            if (currentSource == requestedSource) error = failure.message ?: "翻译失败，原始$label 已保留。"
+                            if (currentSource == requestedSource) error = failure.message ?: failedMessage
                         } finally {
                             busy = false
                             onBusyChange(false)
@@ -631,14 +725,14 @@ private fun ImagePromptTranslationDraft(
                     }
                 }
             }
-        ) { Text(if (busy) "取消$label 翻译" else "翻译$label 为英文") }
+        ) { Text(if (busy) cancelActionLabel else translateActionLabel) }
         error?.let {
             Text(it, color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.testTag("$testTagPrefix.error"))
         }
         if (translatedSource == source && draft != null) {
-            Text("$label 英文草稿（可编辑）", style = MaterialTheme.typography.labelSmall)
+            Text(draftTitle, style = MaterialTheme.typography.labelSmall)
             McaTextField(
                 value = draft.orEmpty(), onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth().testTag("$testTagPrefix.draft"),
@@ -648,7 +742,7 @@ private fun ImagePromptTranslationDraft(
                 enabled = enabled && !busy && draft?.isNotBlank() == true,
                 modifier = Modifier.testTag("$testTagPrefix.apply"),
                 onClick = { draft?.takeIf(String::isNotBlank)?.let(onApply) }
-            ) { Text("使用英文$label") }
+            ) { Text(useEnglishActionLabel) }
         }
     }
 }

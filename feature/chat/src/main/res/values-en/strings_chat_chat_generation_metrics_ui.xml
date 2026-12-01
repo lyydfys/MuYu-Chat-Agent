@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy resources for the generation metrics line under an assistant reply (English).
+
+  Paired with values/strings_chat_chat_generation_metrics_ui.xml and with
+  feature/chat/src/main/java/com/muyuchat/feature/chat/ChatGenerationMetricsUi.kt
+  (structured fields generationMetricsFields, unit breakdown generationElapsedOf; the composable
+  GenerationMetricsRow resolves these entries).
+
+  Same names as the default resource set, one entry for one entry, same placeholder set, so both
+  files must still be changed together.
+
+  The judgement is no longer made on copy: the Kotlin side only produces machine-readable
+  GenerationMetricField values (direction enum + numbers + estimated flags) and GenerationElapsed
+  values (seconds / minutes plus seconds / hours plus minutes plus seconds), and never reads or
+  builds a sentence. These entries are only that data rendered at the Compose edge, which is what
+  makes translating them safe.
+
+  Placeholders: positional only (%1$s, %1$d, %2$d, %3$d), passed in order to
+  stringResource(id, arg...), never an if branch glued into a template. %1$s receives either an
+  already formatted number (Locale.US grouping, e.g. 1,245) or the missing-value placeholder
+  "—"; both are formatted by the caller, never decided by the resource.
+
+  Translation notes:
+  - 上行 / 下行 are the prompt and completion side of the exchange, so they read as Input / Output
+    of the turn rather than a direction.
+  - 约 is an estimate marker; "about" matches the wording used by the token counters elsewhere.
+  - 用时 is a duration, so it becomes "%1$s elapsed" and the unit forms are the compact clock
+    forms below.
+-->
+<resources>
+
+    <!-- Prompt / completion token counts: %1$s is a number or the missing-value "—" -->
+    <string name="chat_generation_metrics_ui_prompt_tokens">Input %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_prompt_tokens_estimated">Input about %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_completion_tokens">Output %1$s tokens</string>
+    <string name="chat_generation_metrics_ui_completion_tokens_estimated">Output about %1$s tokens</string>
+
+    <!-- Decode rate: %1$s is a number with one decimal or the missing-value "—" -->
+    <string name="chat_generation_metrics_ui_speed">%1$s tok/s</string>
+    <string name="chat_generation_metrics_ui_speed_estimated">about %1$s tok/s</string>
+
+    <!-- Elapsed: %1$s is one of the four durations below; the estimate marker is its own entry -->
+    <string name="chat_generation_metrics_ui_elapsed">%1$s elapsed</string>
+    <string name="chat_generation_metrics_ui_elapsed_estimated">%1$s elapsed (with estimates)</string>
+
+    <!-- Duration forms: under a second / seconds / minutes plus seconds / hours plus minutes plus seconds -->
+    <string name="chat_generation_metrics_ui_elapsed_under_one_second">under 1s</string>
+    <string name="chat_generation_metrics_ui_elapsed_seconds">%1$ds</string>
+    <string name="chat_generation_metrics_ui_elapsed_minutes_seconds">%1$dm %2$ds</string>
+    <string name="chat_generation_metrics_ui_elapsed_hours_minutes_seconds">%1$dh %2$dm %3$ds</string>
+
+</resources>

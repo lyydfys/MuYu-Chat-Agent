@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentWorkflowLaunchSection.kt copy (English).
+
+  Same names, same order and identical positional placeholders as
+  values/strings_agentw_agent_workflow_launch_section.xml, one entry for one entry.
+
+  Translation notes:
+  - "Manual create" is the verb phrase of this section title; the button below it uses the shorter
+    imperative "Create task", so the two labels are not the same string.
+  - "仅手动" is translated as "Manual only" because the sentence contrasts this surface with
+    schedules, background plans and external triggers rather than with automatic execution.
+  - The " · " separators of the model line stay inside the resource: the label order may differ per
+    language, so the whole line is translated as one unit with one positional placeholder.
+  - "通过 / 未通过" are the preflight verdict labels; "Passed / Failed" keeps the same terse tone.
+  - The "v" version prefix stays in the Kotlin template: it is a version-string format, not copy.
+  - Preview title, goal, model label, input labels, path hints, check titles and details, and the
+    blocked message all come from the data layer, not from this file.
+-->
+<resources>
+
+    <!-- Empty state shown before a recipe is selected -->
+    <string name="agent_workflow_launch_section_select_recipe_hint">Select a task recipe above to preview it and create a task by hand.</string>
+
+    <!-- Section headers -->
+    <string name="agent_workflow_launch_section_title_manual_create">Create task manually</string>
+    <string name="agent_workflow_launch_section_header_inputs">Inputs</string>
+    <string name="agent_workflow_launch_section_header_checks">Pre-create checks</string>
+
+    <!-- Status lines -->
+    <string name="agent_workflow_launch_section_status_validating">Validating the task recipe…</string>
+    <string name="agent_workflow_launch_section_status_preview_unavailable">Task recipe preview unavailable.</string>
+    <string name="agent_workflow_launch_section_model_line">Model · %1$s · local only</string>
+
+    <!-- Action and explanation -->
+    <string name="agent_workflow_launch_section_action_creating">Creating…</string>
+    <string name="agent_workflow_launch_section_action_create_task">Create task</string>
+    <string name="agent_workflow_launch_section_note_manual_only">Manual only: one click creates one task and starts one run. There is no schedule, no background plan and no external trigger, and the usual approvals and budget stay unchanged.</string>
+
+    <!-- Required-input suffix -->
+    <string name="agent_workflow_launch_section_input_required">%1$s (required)</string>
+
+    <!-- Preflight verdicts -->
+    <string name="agent_workflow_launch_section_check_passed">Passed</string>
+    <string name="agent_workflow_launch_section_check_failed">Failed</string>
+
+</resources>

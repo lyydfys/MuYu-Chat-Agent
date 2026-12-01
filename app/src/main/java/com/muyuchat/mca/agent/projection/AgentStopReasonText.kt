@@ -19,13 +19,57 @@ package com.muyuchat.mca.agent.projection
  */
 internal object AgentStopReasonText {
 
+    /**
+     * 暂停原因的**稳定 token**（`reason:RESOURCE_BUSY` 这类），或空表示"无需解释"。
+     *
+     * ## 为什么运行卡用 token、交接摘要用文案
+     *
+     * 两者的生命周期不同，不能用同一套做法：
+     *
+     * - **运行卡**（`ChatAgentLiveRunUi.reasonLabel`）是瞬时 UI 投影，每秒轮询重建、从不落库，
+     *   所以它可以只带 token，由渲染层按当前语言翻译——这正是 i18n 的正确形态；
+     * - **停止交接摘要**（`AgentStopHandoffWriter`）会被**写进 `ChatMessage.content` 并存库**，
+     *   那段文字一旦写定就固化为当时的语言。想让它跟随语言切换，必须把消息改成"结构化字段 +
+     *   渲染期拼装"，那是消息格式演进（要版本边界与旧消息兼容），不属于本切片。
+     *
+     * 因此 [of] 保留：它服务的是"写入期固化"的那条路径，不是漏改。
+     */
+    fun tokenOf(reason: String): String = when (reason) {
+        "NONE" -> ""
+        "RESOURCE_BUSY", "APPROVAL_EXPIRED", "APPROVAL_STALE", "MODEL_PROTOCOL_ERROR",
+        "MODEL_BINDING_CHANGED", "CONTEXT_LIMIT", "PERMISSION_DENIED_LOOP", "BUDGET_LIMIT",
+        "FOREGROUND_SERVICE_UNAVAILABLE", "USER_REQUESTED", "INTERRUPTED", "UNKNOWN" ->
+            "reason:$reason"
+        // 未映射的码原样暴露（前面加前缀表明这是未知原因），绝不替换成猜测。
+        else -> "reason_raw:$reason"
+    }
+
+    /**
+     * 工具错误的**稳定 token**（`tool_error:TOOL_TIMEOUT` 这类），或空表示"不是用户可读的失败"。
+     *
+     * 与 [tokenOf] 同一理由：运行卡瞬时投影走 token。返回空表示这个码不该出现在一句话提示里
+     * （内部诊断码留给任务详情页），这个判据同时被 [isUserFacing] 使用。
+     */
+    fun toolErrorTokenOf(code: String): String = when (code) {
+        "TOOL_TIMEOUT", "TOOL_FAILED", "TOOL_RESULT_UNKNOWN", "TOOL_INPUT_INVALID", "TOOL_NOT_FOUND",
+        "PERMISSION_DENIED", "PERMISSION_EXPIRED", "PERMISSION_ARGUMENTS_CHANGED",
+        "PERMISSION_SCOPE_REVOKED", "SCREEN_SERVICE_DISABLED", "SCREEN_UNAVAILABLE",
+        "BUDGET_STEP_LIMIT", "BUDGET_STEP_TIMEOUT", "BUDGET_TOKEN_LIMIT", "BUDGET_TIME_LIMIT",
+        "MODEL_PROTOCOL_ERROR", "MODEL_NOT_LOADED", "MODEL_CONTEXT_LIMIT", "RESOURCE_BUSY",
+        "POLICY_OFFLINE", "POLICY_EGRESS_DENIED" -> "tool_error:$code"
+        "" -> ""
+        else -> ""
+    }
+
     /** One line for a run's [reason]. [AgentPauseReason.NONE] means there is nothing to explain. */
     fun of(reason: String): String = when (reason) {
         "NONE" -> ""
         "RESOURCE_BUSY" -> "模型正被其他任务占用"
         "APPROVAL_EXPIRED" -> "授权已超时，请重新发起"
         "APPROVAL_STALE" -> "授权已失效，请重新发起"
-        "MODEL_PROTOCOL_ERROR" -> "模型返回的格式无法识别，换个模型再试"
+        // 真机取证（FINAL_DELIVERY CH/CL）：本地 4B 模型最常见的失败就是「没能按约定输出 JSON」，
+        // 且与提示体积强相关。这里同时给出「可重试」和「换模型」两条可行动作，不再只甩一句「格式无法识别」。
+        "MODEL_PROTOCOL_ERROR" -> "模型没能按约定输出格式（本地小模型常见），可重试或换更强的模型"
         "MODEL_BINDING_CHANGED" -> "模型已切换，需要重新发起"
         "CONTEXT_LIMIT" -> "对话内容超出模型上限，建议新开一个会话"
         "PERMISSION_DENIED_LOOP" -> "连续拒绝授权，任务已停止"
@@ -53,7 +97,12 @@ internal object AgentStopReasonText {
         "PERMISSION_EXPIRED" -> "授权已过期"
         "PERMISSION_ARGUMENTS_CHANGED" -> "授权的内容和实际执行的不一致"
         "PERMISSION_SCOPE_REVOKED" -> "所需权限已被收回"
-        "SCREEN_SERVICE_DISABLED" -> "MCA 无障碍服务未开启，无法读屏或点击"
+        "SCREEN_SERVICE_DISABLED" ->
+    // 名字必须与「设置 → 无障碍 → 已下载的应用」里显示的一致，否则用户永远找不到。
+    // 本应用只声明一个无障碍服务：`DshA11yService`，显示名是「DeepSeek Harness 屏幕助手」。
+    // 曾经这里写"MCA 无障碍服务"，但设置里没有这个名字（那个同名服务早已删除，见
+    // `AndroidManifest.xml` 的说明），用户会被引到错的条目上。
+    "「DeepSeek Harness 屏幕助手」未开启，无法读屏或点击；可在 设置→无障碍→已下载的应用 中开启"
         "SCREEN_UNAVAILABLE" -> "当前屏幕无法读取"
         "BUDGET_STEP_LIMIT" -> "步数用完了"
         "BUDGET_STEP_TIMEOUT" -> "单步超时"

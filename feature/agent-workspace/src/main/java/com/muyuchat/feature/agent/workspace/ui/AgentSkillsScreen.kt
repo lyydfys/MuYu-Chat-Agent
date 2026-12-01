@@ -2,10 +2,12 @@ package com.muyuchat.feature.agent.workspace.ui
 
 import com.muyuchat.core.designsystem.McaIcons
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -25,9 +28,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,12 +45,16 @@ import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.McaSwitch
+import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.feature.agent.workspace.AgentSkillAdminLimits
 import com.muyuchat.feature.agent.workspace.AgentSkillOperationKind
 import com.muyuchat.feature.agent.workspace.AgentSkillUiItem
 import com.muyuchat.feature.agent.workspace.AgentSkillsUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
+import com.muyuchat.feature.agent.workspace.R
 
 /**
  * Skills management surface: one quiet LazyColumn, static progress text (no animation loop),
@@ -58,56 +70,93 @@ internal fun AgentSkillsScreen(
     actions: AgentWorkspaceActions,
     modifier: Modifier = Modifier
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Skills", style = MaterialTheme.typography.titleMedium) },
-                navigationIcon = {
-                    McaIconButton(
-                        contentDescription = "返回任务列表",
-                        onClick = actions.onCloseSkills
-                    ) {
-                        Icon(McaIcons.Back, contentDescription = null)
-                    }
-                },
-                actions = {
-                    McaButton(
-                        style = McaButtonStyle.Text,
-                        shape = ButtonDefaults.textShape,
-                        onClick = actions.onRefreshSkills,
-                        enabled = state.busy == null && !state.loading,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text("刷新")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .testTag("agent.skills"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
-        ) {
+    val backDescription = stringResource(R.string.agent_skills_screen_action_back)
+    val refreshLabel = stringResource(R.string.agent_skills_screen_action_refresh)
+    val confirmationMarker = state.uninstallConfirmation
+    val pendingUninstallText = if (confirmationMarker == null) {
+        ""
+    } else {
+        stringResource(R.string.agent_skills_screen_pending_uninstall, confirmationMarker.name)
+    }
+    val installedTitle = stringResource(R.string.agent_skills_screen_section_installed)
+    val enabledTrailing = stringResource(
+        R.string.agent_skills_screen_section_enabled_trailing,
+        state.enabledCount,
+        AgentSkillAdminLimits.MAX_ENABLED_SKILLS
+    )
+    val loadingLabel = stringResource(R.string.agent_skills_screen_loading_skills)
+    val emptyTitle = stringResource(R.string.agent_skills_screen_empty_title)
+    val emptyBody = stringResource(R.string.agent_skills_screen_empty_body)
+    val limitReachedMessage = stringResource(
+        R.string.agent_skills_screen_limit_reached,
+        AgentSkillAdminLimits.MAX_ENABLED_SKILLS
+    )
+    val scopeNote = stringResource(R.string.agent_skills_screen_note_scope)
+    val listState = rememberLazyListState()
+    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+
+    McaSoftGlassPageScope {
+        Box(modifier = modifier.fillMaxSize().mcaSoftGlassPageCanvas()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    TopAppBar(
+                        expandedHeight = 52.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        title = { Text("Skills", style = MaterialTheme.typography.titleMedium) },
+                        navigationIcon = {
+                            McaIconButton(
+                                contentDescription = backDescription,
+                                onClick = actions.onCloseSkills
+                            ) {
+                                Icon(McaIcons.Back, contentDescription = null)
+                            }
+                        },
+                        actions = {
+                            McaButton(
+                                style = McaButtonStyle.Text,
+                                shape = ButtonDefaults.textShape,
+                                onClick = actions.onRefreshSkills,
+                                enabled = state.busy == null && !state.loading,
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(refreshLabel)
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+            ) { innerPadding ->
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp)
+                        .testTag("agent.skills"),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                ) {
             val notice = state.notice
             if (notice != null) {
                 item("skills.notice") {
-                    AgentInlineBanner(notice, onDismiss = actions.onDismissSkillStatus)
+                    // 有通知码时按码翻译（名称走占位符）；否则显示原文。
+                    AgentInlineBanner(
+                        agentAdminNoticeText(state.noticeCode, state.noticeArg, notice),
+                        onDismiss = actions.onDismissSkillStatus
+                    )
                 }
             }
             val error = state.error
             if (error != null) {
                 item("skills.error") {
                     AgentInlineBanner(
-                        message = error.message,
+                        // 按错误码翻译；码未登记时才显示原始 message。
+                        message = agentAdminErrorText(error.code, error.message),
                         isError = true,
                         onDismiss = actions.onDismissSkillStatus
                     )
@@ -117,12 +166,11 @@ internal fun AgentSkillsScreen(
             if (busyKind != null) {
                 item("skills.busy") { SkillsProgress(busyKind) }
             }
-            val confirmationMarker = state.uninstallConfirmation
             if (confirmationMarker != null) {
                 // The dialog owns its own focus; this row is intentionally not a focus target.
                 item("skills.confirmation.marker") {
                     Text(
-                        text = "等待确认卸载 ${confirmationMarker.name}",
+                        text = pendingUninstallText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -131,26 +179,26 @@ internal fun AgentSkillsScreen(
 
             item("skills.header") {
                 AgentSectionHeader(
-                    title = "已安装 Skills",
-                    trailing = "${state.enabledCount}/${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 已启用"
+                    title = installedTitle,
+                    trailing = enabledTrailing
                 )
             }
 
             when {
                 state.loading && state.items.isEmpty() -> item("skills.loading") {
-                    AgentStaticLoading("正在载入 Skills…")
+                    AgentStaticLoading(loadingLabel)
                 }
 
                 state.empty -> item("skills.empty") {
                     Column(modifier = Modifier.padding(vertical = 8.dp)) {
                         Text(
-                            text = "尚未安装 Skill",
+                            text = emptyTitle,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "选择包含根 SKILL.md 的目录或 ZIP。脚本只展示来源，不会执行或安装运行时。",
+                            text = emptyBody,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -164,10 +212,7 @@ internal fun AgentSkillsScreen(
 
             if (state.limitReached) {
                 item("skills.limit") {
-                    AgentInlineBanner(
-                        message = "最多同时启用 ${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 个 Skill；" +
-                            "多个 Skill 只会收窄可用工具，不会扩大授权。"
-                    )
+                    AgentInlineBanner(message = limitReachedMessage)
                 }
             }
 
@@ -176,12 +221,13 @@ internal fun AgentSkillsScreen(
             }
             item("skills.note") {
                 Text(
-                    text = "Skill 只能收窄工具授权。停用或卸载会使待审批失效；运行中的任务会保留" +
-                        "其 Skill 快照。",
+                    text = scopeNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
                 )
+            }
+                }
             }
         }
     }
@@ -202,6 +248,16 @@ private fun SkillsRow(
     state: AgentSkillsUiState,
     actions: AgentWorkspaceActions
 ) {
+    val enabledStateLabel = stringResource(R.string.agent_skills_screen_state_enabled)
+    val disabledStateLabel = stringResource(R.string.agent_skills_screen_state_disabled)
+    val stateLabel = if (item.enabled) enabledStateLabel else disabledStateLabel
+    val toggleDescription = if (item.enabled) {
+        stringResource(R.string.agent_skills_screen_toggle_disable, item.name)
+    } else {
+        stringResource(R.string.agent_skills_screen_toggle_enable, item.name)
+    }
+    val uninstallLabel = stringResource(R.string.agent_skills_screen_action_uninstall)
+
     Column(modifier = Modifier.testTag("skills.item.${item.skillId}")) {
         Row(
             modifier = Modifier
@@ -229,7 +285,7 @@ private fun SkillsRow(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${if (item.enabled) "已启用" else "已停用"} · ${item.allowedToolsLabel}",
+                    text = "$stateLabel · ${item.allowedToolsLabel}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -251,7 +307,7 @@ private fun SkillsRow(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .testTag("skills.toggle.${item.skillId}")
-                    .semantics { contentDescription = "${if (item.enabled) "停用" else "启用"} ${item.name}" }
+                    .semantics { contentDescription = toggleDescription }
             )
         }
         Row(
@@ -270,7 +326,7 @@ private fun SkillsRow(
                     contentColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("卸载")
+                Text(uninstallLabel)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -279,9 +335,13 @@ private fun SkillsRow(
 
 @Composable
 private fun ImportActions(state: AgentSkillsUiState, actions: AgentWorkspaceActions) {
+    val importSectionTitle = stringResource(R.string.agent_skills_screen_import_section_title)
+    val importZipLabel = stringResource(R.string.agent_skills_screen_action_import_zip)
+    val importTreeLabel = stringResource(R.string.agent_skills_screen_action_import_tree)
+
     Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
         Text(
-            text = "导入 Skill",
+            text = importSectionTitle,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -297,7 +357,7 @@ private fun ImportActions(state: AgentSkillsUiState, actions: AgentWorkspaceActi
                     .heightIn(min = 48.dp)
                     .testTag("skills.import.zip")
             ) {
-                Text("导入 ZIP")
+                Text(importZipLabel)
             }
             McaButton(
                 style = McaButtonStyle.Outlined,
@@ -309,7 +369,7 @@ private fun ImportActions(state: AgentSkillsUiState, actions: AgentWorkspaceActi
                     .heightIn(min = 48.dp)
                     .testTag("skills.import.tree")
             ) {
-                Text("导入目录")
+                Text(importTreeLabel)
             }
         }
     }
@@ -318,11 +378,15 @@ private fun ImportActions(state: AgentSkillsUiState, actions: AgentWorkspaceActi
 @Composable
 private fun SkillsProgress(kind: AgentSkillOperationKind) {
     val text = when (kind) {
-        AgentSkillOperationKind.LISTING -> "正在载入 Skills…"
-        AgentSkillOperationKind.IMPORT_ZIP -> "正在校验并导入 Skill ZIP…"
-        AgentSkillOperationKind.IMPORT_TREE -> "正在校验并导入 Skill 目录…"
-        AgentSkillOperationKind.TOGGLE -> "正在更新 Skill 状态…"
-        AgentSkillOperationKind.UNINSTALL -> "正在卸载 Skill…"
+        AgentSkillOperationKind.LISTING -> stringResource(R.string.agent_skills_screen_loading_skills)
+        AgentSkillOperationKind.IMPORT_ZIP ->
+            stringResource(R.string.agent_skills_screen_progress_import_zip)
+        AgentSkillOperationKind.IMPORT_TREE ->
+            stringResource(R.string.agent_skills_screen_progress_import_tree)
+        AgentSkillOperationKind.TOGGLE ->
+            stringResource(R.string.agent_skills_screen_progress_toggle)
+        AgentSkillOperationKind.UNINSTALL ->
+            stringResource(R.string.agent_skills_screen_progress_uninstall)
     }
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -349,9 +413,15 @@ private fun AgentSkillUninstallDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val dialogTitle = stringResource(R.string.agent_skills_screen_uninstall_dialog_title)
+    val dialogBody = stringResource(R.string.agent_skills_screen_uninstall_dialog_body)
+    val busyLabel = stringResource(R.string.agent_skills_screen_busy_uninstalling)
+    val cancelLabel = stringResource(R.string.agent_skills_screen_action_cancel)
+    val confirmUninstallLabel = stringResource(R.string.agent_skills_screen_action_uninstall)
+
     McaDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text("卸载 Skill？") },
+        title = { Text(dialogTitle) },
         text = {
             Column {
                 Text(
@@ -364,15 +434,14 @@ private fun AgentSkillUninstallDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "卸载后新任务不再使用它；运行中的任务会保留其 Skill 快照，待审批会失效。" +
-                        "历史任务不会被删除。",
+                    text = dialogBody,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (busy) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "正在卸载…",
+                        text = busyLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -389,7 +458,7 @@ private fun AgentSkillUninstallDialog(
                     .heightIn(min = 48.dp)
                     .testTag("skills.cancel.uninstall")
             ) {
-                Text("取消")
+                Text(cancelLabel)
             }
         },
         confirmButton = {
@@ -405,7 +474,7 @@ private fun AgentSkillUninstallDialog(
                     contentColor = MaterialTheme.colorScheme.error
                 )
             ) {
-                Text("卸载")
+                Text(confirmUninstallLabel)
             }
         }
     )

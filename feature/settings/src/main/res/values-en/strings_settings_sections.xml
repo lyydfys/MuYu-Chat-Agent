@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings hub section titles and summaries (English).
+
+  Same names as values/strings_settings_sections.xml, one entry for one entry; the contract test
+  compares both sets and fails on a missing name or a stray placeholder.
+
+  Translation notes:
+  - 模型与运行 = "Models & runtime": the card holds the loaded model, throughput, memory and load,
+    plus the offline translation bundle.
+  - 设备与外设 = "Device & peripherals": sensor/location/torch/read-only-SMS grants, each off by
+    default. "Peripherals" matches the product's own grouping, not a hardware class.
+  - 对话与生成 = "Chat & generation": local tools, rich rendering, and capability notes - not
+    "conversation and generation", which reads like a pipeline.
+  - 更新与关于 = "Updates & about".
+-->
+<resources>
+
+    <string name="settings_section_runtime_title">Models &amp; runtime</string>
+    <string name="settings_section_runtime_summary">The current model, throughput, memory and live load, plus the offline translation bundle.</string>
+
+    <string name="settings_section_logs_title">Logs &amp; troubleshooting</string>
+    <string name="settings_section_logs_summary">Runtime logs, diagnostics export and backup restore.</string>
+
+    <string name="settings_section_privacy_title">Privacy &amp; data</string>
+    <string name="settings_section_privacy_summary">On-device cleanup and cache boundaries.</string>
+
+    <string name="settings_section_device_title">Device &amp; peripherals</string>
+    <string name="settings_section_device_summary">Per-item grants for sensors, location, torch and read-only SMS.</string>
+
+    <string name="settings_section_search_title">Web search</string>
+    <string name="settings_section_search_summary">Search providers, trigger policy and source quality.</string>
+
+    <string name="settings_section_appearance_title">Appearance</string>
+    <string name="settings_section_appearance_summary">Follow the system, or pin light or dark.</string>
+
+    <string name="settings_section_experiments_title">Chat &amp; generation</string>
+    <string name="settings_section_experiments_summary">Local chat tools, rich rendering and capability notes.</string>
+
+    <string name="settings_section_about_title">Updates &amp; about</string>
+    <string name="settings_section_about_summary">Version updates, open-source licences and project information.</string>
+
+    <!-- Interpolated labels that embed a section title. Positional tokens because word order
+         differs between languages: English must be able to put the title after "Open". -->
+    <string name="settings_section_open">Open %1$s</string>
+    <string name="settings_section_breadcrumb">Settings / %1$s</string>
+
+    <!-- Reveal banner: names the row the search jumped to. -->
+    <string name="settings_reveal_located">Jumped to %1$s</string>
+
+</resources>

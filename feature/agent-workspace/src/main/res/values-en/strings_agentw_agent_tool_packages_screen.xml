@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tool packages page under Agent settings (AgentToolPackagesScreen.kt), English.
+
+  Same names and the same positional placeholders as values/strings_agentw_agent_tool_packages_screen.xml.
+  Covers the page title and back label, the read-only preview block (header, loading, empty state,
+  preview button and hints), the executable package block (header, not-wired note, loading, empty
+  state, install button and hints), the row labels for side effects, source, host operation and
+  parameters, the six lifecycle action buttons, their accessibility description and the confirm
+  dialog cancel button.
+
+  Package ids, version strings, tool name joins and the "· " bullet in front of an error detail are
+  deliberate non-resource formatting; they carry no translatable text.
+-->
+<resources>
+
+    <!-- Top bar title and the back button accessibility label. -->
+    <string name="agent_tool_packages_screen_title">Tool packages</string>
+    <string name="agent_tool_packages_screen_back">Back to the task list</string>
+
+    <!-- Approval closure footnote: the v1 preview is read only, executable packages are per package. -->
+    <string name="agent_tool_packages_screen_gate_footnote">The approval closure is complete. The v1 preview is read only, so executable packages have to be installed below and enabled one by one.</string>
+
+    <!-- Read-only preview block header: title plus the "%1$d · %2$d tools" counter. -->
+    <string name="agent_tool_packages_screen_preview_section_title">Installed previews</string>
+    <string name="agent_tool_packages_screen_preview_section_trailing">%1$d total · %2$d tools</string>
+
+    <!-- Read-only preview block loading and empty state. -->
+    <string name="agent_tool_packages_screen_preview_loading">Loading tool package previews…</string>
+    <string name="agent_tool_packages_screen_preview_empty_title">No tool package preview installed yet</string>
+    <string name="agent_tool_packages_screen_preview_empty_body">An imported ZIP only produces a private read only preview; it never enables anything and never joins the run catalog.</string>
+
+    <!-- Read-only preview block actions: section label, both buttons and the two hints. -->
+    <string name="agent_tool_packages_screen_read_only_label">Read only preview</string>
+    <string name="agent_tool_packages_screen_preview_busy">Validating…</string>
+    <string name="agent_tool_packages_screen_preview_action">Preview ZIP</string>
+    <string name="agent_tool_packages_screen_import_action">Import package</string>
+    <string name="agent_tool_packages_screen_preview_hint">A read only preview never enters the run catalog; use the executable packages below for real tools.</string>
+    <string name="agent_tool_packages_screen_preview_progress_note">Validating the manifest, the resources and the hashes; no tool will be enabled.</string>
+
+    <!-- Executable package block header, not-wired note and loading / empty state. -->
+    <string name="agent_tool_packages_screen_executable_title">Executable packages</string>
+    <string name="agent_tool_packages_screen_executable_not_wired">Not wired</string>
+    <string name="agent_tool_packages_screen_executable_unavailable">Executable package management is not wired yet; install, enable, disable, roll back, revoke and uninstall are unavailable for now.</string>
+    <string name="agent_tool_packages_screen_executable_loading">Loading executable tool packages…</string>
+    <string name="agent_tool_packages_screen_executable_empty_title">No executable package installed yet</string>
+    <string name="agent_tool_packages_screen_executable_empty_body">Pick a ZIP with the button below: it is validated after installation and never enabled automatically.</string>
+
+    <!-- Executable package block install button and hint. -->
+    <string name="agent_tool_packages_screen_executable_installing">Installing…</string>
+    <string name="agent_tool_packages_screen_executable_install_action">Install executable package (.zip)</string>
+    <string name="agent_tool_packages_screen_executable_install_hint">Installation only writes and validates the content; the package stays out of the run catalog until you enable it manually.</string>
+
+    <!-- Footnote under the action matrix at the bottom of the page. -->
+    <string name="agent_tool_packages_screen_executable_note">After installation an executable package has to be enabled manually in the list; enable, disable, roll back, revoke and uninstall each require a second confirmation. A tool package can never carry a network client or a second tool executor.</string>
+
+    <!-- Row metadata labels: side effect and source (shared by the list rows and the preview card). -->
+    <string name="agent_tool_packages_screen_side_effect">Side effects: %1$s</string>
+    <string name="agent_tool_packages_screen_source">Source: %1$s</string>
+
+    <!-- Preview card tag, its own footnote, and the three labels of a preview tool row. -->
+    <string name="agent_tool_packages_screen_preview_tag">Preview only</string>
+    <string name="agent_tool_packages_screen_preview_card_note">A preview never enables a tool and never writes to the run catalog.</string>
+    <string name="agent_tool_packages_screen_host_operation">Host operation: %1$s</string>
+    <string name="agent_tool_packages_screen_tool_side_effect_line">Side effects: %1$s · %2$s · %3$s</string>
+    <string name="agent_tool_packages_screen_tool_parameters">Parameters: %1$s</string>
+
+    <!-- Executable package row: busy tag and rollback-available tag. -->
+    <string name="agent_tool_packages_screen_executable_busy">Working…</string>
+    <string name="agent_tool_packages_screen_executable_rollback_available">Rollback available</string>
+
+    <!-- The six lifecycle action button labels. -->
+    <string name="agent_tool_packages_screen_action_enable">Enable</string>
+    <string name="agent_tool_packages_screen_action_disable">Disable</string>
+    <string name="agent_tool_packages_screen_action_rollback">Roll back</string>
+    <string name="agent_tool_packages_screen_action_revoke">Revoke</string>
+    <string name="agent_tool_packages_screen_action_clear_revocation">Clear revocation</string>
+    <string name="agent_tool_packages_screen_action_uninstall">Uninstall</string>
+
+    <!-- Accessibility description of an action button: package display name plus action label. -->
+    <string name="agent_tool_packages_screen_action_content_description">%1$s: %2$s</string>
+
+    <!-- Cancel button of the confirmation dialog. -->
+    <string name="agent_tool_packages_screen_dialog_cancel">Cancel</string>
+
+</resources>

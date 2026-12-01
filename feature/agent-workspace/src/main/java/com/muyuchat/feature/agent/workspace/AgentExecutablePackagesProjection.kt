@@ -10,11 +10,15 @@ data class AgentExecutablePackageUiItem(
     /** 已开启 / 已停用 / 已撤销 / 校验失败 */
     val statusLabel: String,
     val problemLabel: String?,
+    /** 校验问题的原始码；渲染层用它拼前缀，而非依赖中文 label。 */
+    val problemCode: String?,
     val enabled: Boolean,
     val revoked: Boolean,
     val rollbackAvailable: Boolean,
     val contentVerified: Boolean,
     val toolCountLabel: String,
+    /** 工具数量原值，供渲染层按语言拼装（`toolCountLabel` 是中文兜底）。 */
+    val toolCount: Int,
     val busy: Boolean
 ) {
     val rowKey: String get() = packageId
@@ -112,11 +116,15 @@ internal fun projectExecutablePackageItem(
             ?.takeIf { !item.contentVerified }
             ?.take(AgentToolPackageLimits.MAX_SIDE_EFFECT_CHARS)
             ?.let { "校验问题：$it" },
+        problemCode = item.problemCode
+            ?.takeIf { !item.contentVerified }
+            ?.take(AgentToolPackageLimits.MAX_SIDE_EFFECT_CHARS),
         enabled = item.enabled && item.contentVerified && !item.revoked,
         revoked = item.revoked,
         rollbackAvailable = item.rollbackAvailable,
         contentVerified = item.contentVerified,
         toolCountLabel = toolPackageToolCountLabel(item.toolCount),
+        toolCount = item.toolCount,
         busy = busyPackageId != null && busyPackageId == item.packageId
     )
 }

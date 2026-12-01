@@ -122,11 +122,13 @@ internal class AgentToolPackagesCoordinator(
                 versionLabel = "",
                 statusLabel = "",
                 problemLabel = null,
+                problemCode = null,
                 enabled = false,
                 revoked = false,
                 rollbackAvailable = false,
                 contentVerified = false,
                 toolCountLabel = "",
+                toolCount = 0,
                 busy = false
             )
         val confirmation = executablePackageConfirmation(item.packageId, item.displayName, action)

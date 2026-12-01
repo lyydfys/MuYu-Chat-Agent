@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for RecommendedModelCard.kt (English).
+
+  Same names as values/strings_modelh_recommended_model_card.xml, one entry for one entry,
+  and both files must change together. Every sentence that takes a variable uses the same
+  positional placeholder (%1$s) in both files.
+
+  Translation notes:
+  - The " · " separator is part of the sentence in local_status_*, so it stays inside the
+    resource and the size text follows it directly, exactly like the Chinese copy.
+  - "本机诊断" is diagnostics run on this device, translated as "On-device diagnostics";
+    the retry variant "重新诊断" becomes "Run diagnostics again".
+  - "完整介绍" opens the model description and "收起介绍" closes it again, so the pair is
+    "Full description" / "Collapse description".
+  - "后端" is the inference backend, so the prefix stays short: "Backend: %1$s".
+  - Product and runtime names are left untouched: QNN, LiteRT-LM, GenieX, HTP0, HYBRID,
+    MNN, OpenCL, CPU, GPU, Anima, MCA.
+  - The copy that still lives in Kotlin (device fit labels, route labels and the
+    presentation helpers) is owned by other files; see the Chinese file header.
+-->
+<resources>
+
+    <!-- In-development badge (IN_DEVELOPMENT status) -->
+    <string name="recommended_model_card_status_in_development">In development</string>
+
+    <!-- Card body prefixes -->
+    <string name="recommended_model_card_backend_line">Backend: %1$s</string>
+    <string name="recommended_model_card_capability_line">Features: %1$s</string>
+
+    <!-- Installed / verification status lines -->
+    <string name="recommended_model_card_local_status_installed">Installed · %1$s</string>
+    <string name="recommended_model_card_local_status_verify_failed">Verification failed · %1$s</string>
+    <string name="recommended_model_card_local_status_reverify_hint">Verify again</string>
+    <string name="recommended_model_card_local_status_qnn_pending">Installed · awaiting on-device QNN diagnostics · %1$s</string>
+
+    <!-- Full description / collapse description -->
+    <string name="recommended_model_card_expand_details">Full description</string>
+    <string name="recommended_model_card_collapse_details">Collapse description</string>
+
+    <!-- Action row -->
+    <string name="recommended_model_card_open_local_model">Open local model</string>
+    <string name="recommended_model_card_import_local_package">Import local package</string>
+    <string name="recommended_model_card_files">Files</string>
+    <string name="recommended_model_card_open_page">Open page</string>
+    <string name="recommended_model_card_verify_local">On-device diagnostics</string>
+    <string name="recommended_model_card_verify_again">Run diagnostics again</string>
+
+</resources>

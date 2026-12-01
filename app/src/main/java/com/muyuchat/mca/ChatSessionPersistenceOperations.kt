@@ -211,7 +211,10 @@ internal fun runPersistConversationMutation(
                         port.localConversationContextNeedsInvalidation = false
                     }
                 } else {
-                    runCatching { engine.invalidateConversationContext() }
+                    retryLocalContextInvalidation(
+                        attempts = 3,
+                        invalidate = { runCatching { engine.invalidateConversationContext() } }
+                    )
                         .onSuccess {
                             if (port.localConversationContextInvalidationSequence.get() == invalidationSequence) {
                                 port.localConversationContextNeedsInvalidation = false

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image editor "draw mask" tools (values-en).
+
+  Names and count match values/strings_chat_image_editor_mask_tools.xml one to one.
+  Covers the top bar title, subtitle and confirm button, the interaction mode and
+  stroke chips, canvas zoom, undo/redo/clear, brush size, the canvas accessibility
+  descriptions and the drawing failure messages.
+
+  Placeholders keep the same meaning and order as the Chinese default:
+  %1$s in the subtitle is the size and safe-scale note; in the canvas state lines
+  %1$d is the zoom percentage and %2$d the number of drawn strokes. The percent
+  sign is doubled so it is rendered literally.
+
+  Not localised here: the "<percent>%" zoom readout in the canvas corner contains
+  only dynamic values.
+-->
+<resources>
+
+    <!-- Top bar -->
+    <string name="image_editor_mask_tools_title">Draw mask</string>
+    <string name="image_editor_mask_tools_subtitle">White repaints, black keeps · %1$s</string>
+    <string name="image_editor_mask_tools_confirm_use_mask">Use mask</string>
+
+    <!-- Interaction mode -->
+    <string name="image_editor_mask_tools_mode_draw">Draw</string>
+    <string name="image_editor_mask_tools_mode_pan">Move canvas</string>
+
+    <!-- Canvas zoom -->
+    <string name="image_editor_mask_tools_canvas_zoom">Canvas zoom</string>
+    <string name="image_editor_mask_tools_zoom_out">Zoom canvas out</string>
+    <string name="image_editor_mask_tools_zoom_in">Zoom canvas in</string>
+    <string name="image_editor_mask_tools_reset_viewport">Reset</string>
+
+    <!-- Stroke type, positioned drawing and whole-image actions -->
+    <string name="image_editor_mask_tools_stroke_brush">Brush</string>
+    <string name="image_editor_mask_tools_stroke_eraser">Eraser</string>
+    <string name="image_editor_mask_tools_positioned_drawing">Positioned drawing</string>
+    <string name="image_editor_mask_tools_full_repaint">Repaint whole image</string>
+    <string name="image_editor_mask_tools_undo">Undo last stroke</string>
+    <string name="image_editor_mask_tools_redo">Redo next stroke</string>
+    <string name="image_editor_mask_tools_clear_mask">Clear mask</string>
+    <string name="image_editor_mask_tools_brush_size_label">Brush</string>
+    <string name="image_editor_mask_tools_brush_size_description">Mask brush size</string>
+
+    <!-- Canvas description. Exactly one of the two modes applies, chosen by interactionMode. -->
+    <string name="image_editor_mask_tools_canvas_pan_mode_description">Mask canvas, move canvas mode. Pinch to zoom and pan, or use the zoom buttons below.</string>
+    <string name="image_editor_mask_tools_canvas_draw_mode_description">Mask canvas, draw mode. Freehand drawing needs touch coordinates; screen reader or keyboard users can use positioned drawing below.</string>
+
+    <!-- Canvas state. %1$d is the zoom percentage, %2$d the number of drawn strokes. -->
+    <string name="image_editor_mask_tools_canvas_state_full_repaint">%1$d%% zoom, whole-image repaint base, %2$d strokes drawn</string>
+    <string name="image_editor_mask_tools_canvas_state_preserve_base">%1$d%% zoom, black keeps base, %2$d strokes drawn</string>
+
+    <!-- Save and drawing failure messages -->
+    <string name="image_editor_mask_tools_save_failed">Could not save the original image and mask.</string>
+    <string name="image_editor_mask_tools_too_many_strokes">Too many mask strokes. Undo or clear the mask, then try again.</string>
+    <string name="image_editor_mask_tools_stroke_too_long">This stroke is too long. Lift your finger and continue drawing.</string>
+    <string name="image_editor_mask_tools_too_many_strokes_positioned">Too many mask strokes. Close this, then undo or clear the mask.</string>
+
+</resources>

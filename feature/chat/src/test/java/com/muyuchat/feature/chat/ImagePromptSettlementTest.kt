@@ -80,8 +80,16 @@ class ImagePromptSettlementTest {
         )
         assertEquals(listOf(ImageInputRole.INPUT, ImageInputRole.CONTROL), stale)
         assertNull(staleGenerationInputWarning(emptyList()))
-        val message = staleGenerationInputWarning(listOf(ImageInputRole.INPUT))!!
-        assertTrue(message.contains("输入图片"))
-        assertTrue(message.contains("请重新选择"))
+        // 提示是「资源 id + 角色列表」的结构化结果：判据钉在资源 id 与角色枚举上，不再依赖
+        // 某一种语言的句子，英文界面下同样成立。
+        val warning = staleGenerationInputWarning(listOf(ImageInputRole.INPUT))!!
+        assertEquals(R.string.chat_image_input_role_stale_cleared, warning.messageRes)
+        assertEquals(listOf(ImageInputRole.INPUT), warning.roles)
+        // 多角色必须全部保留，不能被折叠成一个：提示要逐个点名失效的字段。
+        val multi = staleGenerationInputWarning(
+            listOf(ImageInputRole.INPUT, ImageInputRole.CONTROL),
+        )!!
+        assertEquals(R.string.chat_image_input_role_stale_cleared, multi.messageRes)
+        assertEquals(listOf(ImageInputRole.INPUT, ImageInputRole.CONTROL), multi.roles)
     }
 }

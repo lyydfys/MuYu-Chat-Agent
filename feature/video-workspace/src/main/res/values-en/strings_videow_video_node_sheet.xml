@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace node parameter sheet (English).
+
+  Same names and positional placeholders as values/strings_videow_video_node_sheet.xml. Node ids,
+  port names, node labels, field labels/hints and the validator's issue text stay as data; only
+  the surrounding prose is translated here.
+-->
+<resources>
+
+    <!-- Destructive action at the bottom of the sheet: spoken name and visible label. -->
+    <string name="video_node_sheet_delete_node">Delete this node</string>
+
+    <!-- Delete confirmation dialog: title, the two alternative bodies and the trailing clauses. -->
+    <string name="video_node_sheet_delete_dialog_title">Delete node</string>
+    <string name="video_node_sheet_delete_no_edges">This node has no connections, so deleting it removes only the node itself.</string>
+    <string name="video_node_sheet_delete_edges_header">Deleting also removes %1$d connection(s):\n</string>
+    <string name="video_node_sheet_delete_edges_overflow">… %1$d in total\n</string>
+    <string name="video_node_sheet_delete_downstream_note">Downstream nodes are flagged for the missing input; they are not deleted automatically.</string>
+
+    <!-- Delete confirmation dialog: confirm and dismiss actions, each with its spoken name. -->
+    <string name="video_node_sheet_delete_confirm">Delete</string>
+    <string name="video_node_sheet_delete_confirm_description">Confirm deleting this node</string>
+    <string name="video_node_sheet_delete_cancel">Cancel</string>
+    <string name="video_node_sheet_delete_cancel_description">Cancel the deletion</string>
+
+    <!-- Inline validation issues: the overflow line shown when more than five issues exist. -->
+    <string name="video_node_sheet_issues_more">… %1$d more issue(s)</string>
+
+    <!-- Numeric field parse errors, shown as the field's supporting text. -->
+    <string name="video_node_sheet_require_integer">Enter a whole number</string>
+    <string name="video_node_sheet_require_decimal">Enter a decimal number (for example 6.0)</string>
+
+    <!-- Connections block: header, the per-edge disconnect description and its button label. -->
+    <string name="video_node_sheet_connections_title">Connections</string>
+    <string name="video_node_sheet_disconnect_description">Disconnect %1$s.%2$s → %3$s.%4$s</string>
+    <string name="video_node_sheet_disconnect">Disconnect</string>
+
+</resources>

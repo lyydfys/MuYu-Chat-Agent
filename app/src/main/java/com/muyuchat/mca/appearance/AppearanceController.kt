@@ -1,6 +1,8 @@
 package com.muyuchat.mca.appearance
 
 import com.muyuchat.core.designsystem.appearance.McaAppearanceThemeChoice
+import com.muyuchat.core.designsystem.McaChatReading
+import com.muyuchat.core.designsystem.appearance.McaChatTextAppearance
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -83,6 +85,16 @@ internal class AppearanceController(
      */
     val themeMode: StateFlow<AppearanceThemeMode>
 
+    /** 聊天正文外观的当前值；只读，供组合层收集后注入 `LocalMcaChatTextAppearance`。 */
+    val chatTextAppearance: StateFlow<McaChatTextAppearance>
+
+    private val mutableChatText: MutableStateFlow<McaChatTextAppearance>
+
+    /** 朗读偏好（自动朗读 + 语速）；只读，供组合层收集后注入 `LocalMcaChatReading`。 */
+    val chatReading: StateFlow<McaChatReading>
+
+    private val mutableChatReading: MutableStateFlow<McaChatReading>
+
     init {
         // An unreadable store must not take the first frame down with it: this is a cosmetic
         // preference, and a throwing read is the same situation as "nothing was ever saved". The
@@ -95,6 +107,21 @@ internal class AppearanceController(
         }
         mutableThemeMode = MutableStateFlow(initial)
         themeMode = mutableThemeMode.asStateFlow()
+        // 同一套回落策略：读不出来就等于"从未设置"，也就是默认外观。
+        val initialChatText = try {
+            preferences.loadChatTextAppearance()
+        } catch (error: Exception) {
+            McaChatTextAppearance.Default
+        }
+        mutableChatText = MutableStateFlow(initialChatText)
+        chatTextAppearance = mutableChatText.asStateFlow()
+        val initialReading = try {
+            preferences.loadChatReading()
+        } catch (error: Exception) {
+            McaChatReading.Default
+        }
+        mutableChatReading = MutableStateFlow(initialReading)
+        chatReading = mutableChatReading.asStateFlow()
     }
 
     /**
@@ -123,6 +150,68 @@ internal class AppearanceController(
 
     private fun Exception.describeForDiagnostics(): String =
         "${javaClass.simpleName}: ${message ?: "no message"}"
+
+
+    /**
+     * 设置正文倍数。与 [select] 同样先内存后磁盘：滑杆要即时跟手，写盘失败也不能把预览弹回去。
+     *
+     * 传入值先经 `clampScale` 归一，所以越界或 NaN 不会进入内存和磁盘。
+     */
+    fun setChatTextScale(scale: Float): AppearanceSelectionOutcome =
+        updateChatText { current -> current.copy(scale = McaChatTextAppearance.clampScale(scale)) }
+
+    /**
+     * 设置正文颜色；`null` 表示回到跟随主题。
+     *
+     * 传 `null` 而不是"某个代表默认的颜色"：正文默认色在浅/深色下不同，用一个固定值当默认会让
+     * 用户一旦点过"默认"就再也回不到真正跟随主题的状态。
+     */
+    fun setChatTextColor(argb: Int?): AppearanceSelectionOutcome =
+        updateChatText { current -> current.copy(textColorArgb = argb) }
+
+    /** 打开/关闭自动朗读。 */
+    fun setAutoReadAloud(enabled: Boolean): AppearanceSelectionOutcome =
+        updateChatReading { current -> current.copy(autoReadAloud = enabled) }
+
+    /** 设置朗读语速；越界值在这里归一，引擎永远拿到合法速率。 */
+    fun setSpeechRate(rate: Float): AppearanceSelectionOutcome =
+        updateChatReading { current ->
+            current.copy(speechRate = McaChatReading.clampSpeechRate(rate))
+        }
+
+    private fun updateChatReading(
+        transform: (McaChatReading) -> McaChatReading
+    ): AppearanceSelectionOutcome = synchronized(lock) {
+        val next = transform(mutableChatReading.value)
+        mutableChatReading.value = next
+        try {
+            preferences.saveChatReading(next)
+            AppearanceSelectionOutcome.Persisted
+        } catch (error: Exception) {
+            AppearanceSelectionOutcome.KeptInMemoryOnly(
+                mode = mutableThemeMode.value,
+                userMessage = "朗读设置未能保存，本次运行仍会按所选执行；重启后会回到上次保存的设置。",
+                diagnostic = error.describeForDiagnostics()
+            )
+        }
+    }
+
+    private fun updateChatText(
+        transform: (McaChatTextAppearance) -> McaChatTextAppearance
+    ): AppearanceSelectionOutcome = synchronized(lock) {
+        val next = transform(mutableChatText.value)
+        mutableChatText.value = next
+        try {
+            preferences.saveChatTextAppearance(next)
+            AppearanceSelectionOutcome.Persisted
+        } catch (error: Exception) {
+            AppearanceSelectionOutcome.KeptInMemoryOnly(
+                mode = mutableThemeMode.value,
+                userMessage = "正文字号/颜色未能保存，本次运行仍会按所选显示；重启后会回到上次保存的设置。",
+                diagnostic = error.describeForDiagnostics()
+            )
+        }
+    }
 }
 
 /**
@@ -140,6 +229,7 @@ internal fun AppearanceThemeMode.toMcaChoice(): McaAppearanceThemeChoice = when 
     AppearanceThemeMode.SYSTEM -> McaAppearanceThemeChoice.SYSTEM
     AppearanceThemeMode.LIGHT -> McaAppearanceThemeChoice.LIGHT
     AppearanceThemeMode.DARK -> McaAppearanceThemeChoice.DARK
+    AppearanceThemeMode.SOFT_GLASS -> McaAppearanceThemeChoice.SOFT_GLASS
 }
 
 /** Design-system choice back to the persisted preference; see [toMcaChoice]. */
@@ -147,4 +237,5 @@ internal fun McaAppearanceThemeChoice.toThemeMode(): AppearanceThemeMode = when 
     McaAppearanceThemeChoice.SYSTEM -> AppearanceThemeMode.SYSTEM
     McaAppearanceThemeChoice.LIGHT -> AppearanceThemeMode.LIGHT
     McaAppearanceThemeChoice.DARK -> AppearanceThemeMode.DARK
+    McaAppearanceThemeChoice.SOFT_GLASS -> AppearanceThemeMode.SOFT_GLASS
 }

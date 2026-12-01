@@ -4,12 +4,16 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,9 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,18 +42,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaDialog
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.mcaPressScale
+import com.muyuchat.core.designsystem.mcaSoftGlassCanvas
+import com.muyuchat.core.designsystem.mcaTabularNumbers
+import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.core.designsystem.rememberMcaNotify
 
 private const val ABOUT_AUTHOR = "lyydfys"
@@ -83,6 +94,8 @@ internal fun SettingsAboutScreen(
      * compile; the tap reports intent only and never resets persisted state from the UI layer.
      */
     onReplayOnboarding: () -> Unit = {},
+    /** G8: the update card moved here, so this page owns its auto-check switch as well. */
+    onAutoCheckChanged: (Boolean) -> Unit = {},
     /** Row-level reveal channel owned by the settings host; null keeps the page unchanged. */
     reveal: SettingsRevealState? = null
 ) {
@@ -101,12 +114,18 @@ internal fun SettingsAboutScreen(
     var showStarGuide by rememberSaveable { mutableStateOf(false) }
 
     val update = state.appUpdate
-    val currentVersion = update.currentVersionName.ifBlank { "未知" }
+    val unknownVersion = stringResource(R.string.settings_about_screen_unknown)
+    val currentVersion = update.currentVersionName.ifBlank { unknownVersion }
     val latestVersion = update.latestVersionName
-    val status = update.status.uppercase()
-    val hasUpdate = aboutHasUpdate(status)
-    val readyToInstall = aboutReadyToInstall(status)
-    val busy = aboutBusy(status)
+    // `update.status` is the update owner's ASCII status code (the wire name of its own
+    // `AppUpdateStatus` enum), not the sentence shown to the user: it is the stable, language
+    // independent signal this page is allowed to branch on. [aboutUpdatePhaseOf] parses it once
+    // here, and every decision below reads the parsed phase -- the localised `message` sentence is
+    // only ever rendered, never compared.
+    val phase = aboutUpdatePhaseOf(update.status)
+    val hasUpdate = aboutHasUpdate(phase)
+    val readyToInstall = aboutReadyToInstall(phase)
+    val busy = aboutBusy(phase)
     val skipped = hasUpdate && !latestVersion.isNullOrBlank() && skippedVersion == latestVersion
 
     fun dismissStar() {
@@ -120,11 +139,14 @@ internal fun SettingsAboutScreen(
         preferences.edit().putString(ABOUT_SKIPPED_VERSION_KEY, latest).apply()
     }
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .mcaSoftGlassCanvas()
+            .mcaTopScrollEdgeFade(scrolled = scrollState.canScrollBackward, fadeHeight = 16.dp)
+            .verticalScroll(scrollState)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         AboutHero(
@@ -152,8 +174,9 @@ internal fun SettingsAboutScreen(
             )
         } else if (skipped) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(McaHairline.Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -161,20 +184,21 @@ internal fun SettingsAboutScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "已跳过 v${latestVersion.orEmpty()}，可在检查更新后重新查看。",
+                        stringResource(R.string.settings_about_screen_update_skipped, latestVersion.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     McaButton(style = McaButtonStyle.Text, onClick = onCheckUpdate) {
-                        Text("检查更新")
+                        Text(stringResource(R.string.settings_about_screen_check_update))
                     }
                 }
             }
-        } else if (status == "ERROR") {
+        } else if (phase == AboutUpdatePhase.ERROR) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(McaHairline.Width, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -182,12 +206,13 @@ internal fun SettingsAboutScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        update.message?.takeIf { it.isNotBlank() } ?: "检查更新失败，请稍后重试。",
+                        update.message?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.settings_about_screen_check_failed_retry),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
                     McaButton(style = McaButtonStyle.Text, onClick = onCheckUpdate) {
-                        Text("重试")
+                        Text(stringResource(R.string.settings_about_screen_retry))
                     }
                 }
             }
@@ -199,14 +224,14 @@ internal fun SettingsAboutScreen(
         ) {
             AboutLinkCard(
                 icon = McaIcons.Person,
-                title = "主作者",
+                title = stringResource(R.string.settings_about_screen_author),
                 subtitle = ABOUT_AUTHOR,
                 modifier = Modifier.weight(1f).settingsRevealSpot("about.author", reveal),
                 onClick = { onOpenWebPage(ABOUT_AUTHOR_URL) }
             )
             AboutLinkCard(
                 icon = McaIcons.Code,
-                title = "开源仓库",
+                title = stringResource(R.string.settings_about_screen_repository),
                 subtitle = ABOUT_REPOSITORY,
                 modifier = Modifier.weight(1f).settingsRevealSpot("about.repository", reveal),
                 onClick = { onOpenWebPage(ABOUT_REPOSITORY_URL) }
@@ -218,15 +243,15 @@ internal fun SettingsAboutScreen(
         ) {
             AboutLinkCard(
                 icon = McaIcons.Favorite,
-                title = "赞助支持",
-                subtitle = "支持项目持续开发",
+                title = stringResource(R.string.settings_about_screen_sponsor),
+                subtitle = stringResource(R.string.settings_about_screen_sponsor_subtitle),
                 modifier = Modifier.weight(1f).settingsRevealSpot("about.sponsor", reveal),
                 onClick = { showSponsor = true }
             )
             AboutLinkCard(
                 icon = McaIcons.Feedback,
-                title = "意见反馈",
-                subtitle = "报告问题或提交建议",
+                title = stringResource(R.string.settings_about_screen_feedback),
+                subtitle = stringResource(R.string.settings_about_screen_feedback_subtitle),
                 modifier = Modifier.weight(1f).settingsRevealSpot("about.feedback", reveal),
                 onClick = { onOpenWebPage(ABOUT_ISSUES_URL) }
             )
@@ -239,6 +264,21 @@ internal fun SettingsAboutScreen(
                 onDismiss = ::dismissStar
             )
         }
+
+        // G8: the update capability now has exactly one home, on this page; the runtime page no longer
+        // renders a second copy of these controls.
+        AppUpdateCard(
+            state = update,
+            onCheckUpdate = onCheckUpdate,
+            onDownloadUpdate = onDownloadUpdate,
+            onInstallUpdate = onInstallUpdate,
+            onOpenRelease = onOpenRelease,
+            onAutoCheckChanged = onAutoCheckChanged,
+            // The card moved here from the runtime page, so the index entry
+            // `runtime.app_update` reveals this row; the id keeps its original prefix because it is
+            // a stable identifier that persisted logs and search results may already reference.
+            modifier = Modifier.settingsRevealSpot("runtime.app_update", reveal)
+        )
 
         AboutBuildInfo(
             currentVersion = currentVersion,
@@ -299,16 +339,12 @@ private fun AboutHero(
     onOpenRelease: () -> Unit,
     reveal: SettingsRevealState? = null
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(12.dp)
+    RuntimeSurfaceCard(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp),
+        verticalSpacing = 8.dp
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 22.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -323,32 +359,29 @@ private fun AboutHero(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "MuYu Chat Agent · 本地优先 · 模型与算力由你掌控",
+                stringResource(R.string.settings_about_screen_tagline),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Text(
-                        "v$currentVersion",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+                RuntimeStatusPill(
+                    label = "v$currentVersion",
+                    tone = RuntimeTone.ACCENT,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
                 McaButton(
                     style = McaButtonStyle.Outlined,
                     onClick = onCheckUpdate,
                     modifier = Modifier.settingsRevealSpot("about.check_update", reveal)
                 ) {
                     Icon(McaIcons.Refresh, contentDescription = null)
-                    Text("检查更新", modifier = Modifier.padding(start = 6.dp))
+                    Text(
+                        stringResource(R.string.settings_about_screen_check_update),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
                 }
                 McaButton(
                     style = McaButtonStyle.Text,
@@ -356,14 +389,17 @@ private fun AboutHero(
                     modifier = Modifier.settingsRevealSpot("about.update_history", reveal)
                 ) {
                     Icon(McaIcons.History, contentDescription = null)
-                    Text("更新记录", modifier = Modifier.padding(start = 6.dp))
+                    Text(
+                        stringResource(R.string.settings_about_screen_update_history),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
                 }
             }
             if (!latestVersion.isNullOrBlank() && latestVersion != currentVersion) {
                 Text(
-                    "最新版本 v$latestVersion",
+                    stringResource(R.string.settings_about_screen_latest_version, latestVersion),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
             Text(
@@ -388,105 +424,134 @@ private fun AboutUpdateCard(
     onSkip: () -> Unit,
     onOpenRelease: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
+    // The progress line is assembled from independently translatable segments. The "·" separators
+    // stay in code so the optional speed and ETA parts can appear in any language-specific order,
+    // and the ETA units are resolved here because this composable owns the only call site.
+    val downloadLine = stringResource(
+        R.string.settings_about_screen_download_progress,
+        formatUpdateBytes(update.downloadedBytes),
+        formatUpdateBytes(update.downloadTotalBytes)
+    )
+    val speedLine = if (update.downloadSpeedBytesPerSecond > 0L) {
+        " · " + stringResource(
+            R.string.settings_about_screen_download_speed,
+            formatUpdateSpeed(update.downloadSpeedBytesPerSecond)
+        )
+    } else {
+        ""
+    }
+    val remainingSeconds = update.downloadRemainingSeconds
+    val etaLine = if (remainingSeconds == null) {
+        ""
+    } else {
+        val safe = remainingSeconds.coerceAtLeast(0L)
+        val hours = safe / 3600L
+        val minutes = (safe % 3600L) / 60L
+        " · " + when {
+            hours > 0L -> stringResource(
+                R.string.settings_about_screen_eta_hours_minutes,
+                hours,
+                minutes
+            )
+            minutes > 0L -> stringResource(R.string.settings_about_screen_eta_minutes, minutes)
+            else -> stringResource(
+                R.string.settings_about_screen_eta_seconds,
+                safe.coerceAtLeast(1L)
+            )
+        }
+    }
+    RuntimeSurfaceCard(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalSpacing = 10.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        RuntimeCardHeader(
+            icon = McaIcons.Download,
+            title = stringResource(R.string.settings_about_screen_update_found, latestVersion.orEmpty()),
+            tone = RuntimeTone.ONLINE
+        )
+        Text(
+            stringResource(
+                R.string.settings_about_screen_version_compare,
+                currentVersion,
+                latestVersion.orEmpty()
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        update.latestTitle?.takeIf { it.isNotBlank() }?.let { title ->
+            Text(title, fontWeight = FontWeight.SemiBold)
+        }
+        update.apkSizeText.takeIf { it.isNotBlank() }?.let { size ->
+            val apkSizeLine = stringResource(R.string.settings_about_screen_apk_size, size)
             Text(
-                "发现新版本 v${latestVersion.orEmpty()}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                apkSizeLine,
+                style = MaterialTheme.typography.bodySmall.mcaTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (update.downloadedBytes > 0L && update.downloadTotalBytes > 0L) {
+            LinearProgressIndicator(
+                progress = {
+                    (update.downloadedBytes.toDouble() / update.downloadTotalBytes.toDouble())
+                        .toFloat()
+                        .coerceIn(0f, 1f)
+                },
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "当前 v$currentVersion · 最新 v${latestVersion.orEmpty()}",
+                downloadLine + speedLine + etaLine,
+                style = MaterialTheme.typography.bodySmall.mcaTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        update.message?.takeIf { it.isNotBlank() }?.let { message ->
+            Text(
+                message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            update.latestTitle?.takeIf { it.isNotBlank() }?.let { title ->
-                Text(title, fontWeight = FontWeight.SemiBold)
-            }
-            update.apkSizeText.takeIf { it.isNotBlank() }?.let { size ->
-                Text(
-                    "安装包：$size",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (update.downloadedBytes > 0L && update.downloadTotalBytes > 0L) {
-                LinearProgressIndicator(
-                    progress = {
-                        (update.downloadedBytes.toDouble() / update.downloadTotalBytes.toDouble())
-                            .toFloat()
-                            .coerceIn(0f, 1f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    buildString {
-                        append("已下载 ${formatUpdateBytes(update.downloadedBytes)} / ")
-                        append(formatUpdateBytes(update.downloadTotalBytes))
-                        update.downloadSpeedBytesPerSecond.takeIf { it > 0L }?.let {
-                            append(" · ${formatUpdateSpeed(it)}")
-                        }
-                        update.downloadRemainingSeconds?.let {
-                            append(" · 预计剩余 ${formatUpdateEta(it)}")
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            update.message?.takeIf { it.isNotBlank() }?.let { message ->
-                Text(
-                    message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (update.releaseNotes.isNotBlank()) {
-                ReleaseNotes(update.releaseNotes)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        }
+        if (update.releaseNotes.isNotBlank()) {
+            ReleaseNotes(update.releaseNotes)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            McaButton(
+                style = McaButtonStyle.Primary,
+                onClick = if (readyToInstall) onInstallUpdate else onDownloadUpdate,
+                enabled = !busy,
+                modifier = Modifier.weight(1f)
             ) {
-                McaButton(
-                    style = McaButtonStyle.Primary,
-                    onClick = if (readyToInstall) onInstallUpdate else onDownloadUpdate,
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            if (readyToInstall) McaIcons.InstallMobile else McaIcons.Download,
-                            contentDescription = null
-                        )
-                    }
-                    Text(
-                        when {
-                            readyToInstall -> "安装更新"
-                            busy -> "处理中…"
-                            else -> "立即更新"
-                        },
-                        modifier = Modifier.padding(start = 6.dp)
+                if (busy) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        if (readyToInstall) McaIcons.InstallMobile else McaIcons.Download,
+                        contentDescription = null
                     )
                 }
-                McaButton(style = McaButtonStyle.Outlined, onClick = onSkip, enabled = !busy) {
-                    Text("跳过此版本")
-                }
+                Text(
+                    when {
+                        readyToInstall -> stringResource(R.string.settings_about_screen_install)
+                        busy -> stringResource(R.string.settings_about_screen_processing)
+                        else -> stringResource(R.string.settings_about_screen_update_now)
+                    },
+                    modifier = Modifier.padding(start = 6.dp)
+                )
             }
-            McaButton(style = McaButtonStyle.Text, onClick = onOpenRelease) {
-                Icon(McaIcons.OpenInNew, contentDescription = null)
-                Text("打开 GitHub Release", modifier = Modifier.padding(start = 6.dp))
+            McaButton(style = McaButtonStyle.Outlined, onClick = onSkip, enabled = !busy) {
+                Text(stringResource(R.string.settings_about_screen_skip_version))
             }
+        }
+        McaButton(style = McaButtonStyle.Text, onClick = onOpenRelease) {
+            Icon(McaIcons.OpenInNew, contentDescription = null)
+            Text(
+                stringResource(R.string.settings_about_screen_open_release),
+                modifier = Modifier.padding(start = 6.dp)
+            )
         }
     }
 }
@@ -499,28 +564,27 @@ private fun AboutLinkCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Card(
+    val interaction = remember { MutableInteractionSource() }
+    RuntimeSurfaceCard(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 116.dp)
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(12.dp)
+            .heightIn(min = 120.dp)
+            .mcaPressScale(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 16.dp),
+        verticalSpacing = 6.dp
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Text(title, fontWeight = FontWeight.SemiBold)
+            RuntimeIconPlate(icon = icon)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -538,12 +602,13 @@ private fun AboutStarBanner(
     onDismiss: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.88f),
+        border = BorderStroke(McaHairline.Width, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -557,18 +622,18 @@ private fun AboutStarBanner(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "如果 MCA 帮到了你",
+                        stringResource(R.string.settings_about_screen_star_banner_title),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     Text(
-                        "请在 GitHub 点个 Star，这对我们意义重大",
+                        stringResource(R.string.settings_about_screen_star_banner_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
                 McaIconButton(
-                    contentDescription = "关闭 Star 提示",
+                    contentDescription = stringResource(R.string.settings_about_screen_dismiss_star),
                     onClick = onDismiss
                 ) {
                     Icon(McaIcons.Close, contentDescription = null)
@@ -580,10 +645,10 @@ private fun AboutStarBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 McaButton(style = McaButtonStyle.Text, onClick = onShowGuide) {
-                    Text("怎么点 Star？")
+                    Text(stringResource(R.string.settings_about_screen_how_to_star))
                 }
                 McaButton(style = McaButtonStyle.Outlined, onClick = onOpenGithub) {
-                    Text("去点 Star")
+                    Text(stringResource(R.string.settings_about_screen_go_star))
                 }
             }
         }
@@ -598,23 +663,45 @@ private fun AboutBuildInfo(
     autoCheckEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
+    // Info-row labels and the two switch states are resolved once here: AboutInfoRow is a plain
+    // composable that takes finished strings, and the row values are chosen with an if-expression,
+    // which is a conditional group rather than a lambda.
+    val notChecked = stringResource(R.string.settings_about_screen_not_checked)
+    val autoCheckOn = stringResource(R.string.settings_about_screen_auto_check_on)
+    val autoCheckOff = stringResource(R.string.settings_about_screen_auto_check_off)
+    RuntimeSurfaceCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalSpacing = 8.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("版本信息", fontWeight = FontWeight.SemiBold)
-            AboutInfoRow("当前版本", "v$currentVersion")
-            AboutInfoRow("最新版本", latestVersion?.let { "v$it" } ?: "尚未检查")
-            AboutInfoRow("上次检查", lastCheckedText.ifBlank { "—" })
-            AboutInfoRow("自动检查", if (autoCheckEnabled) "已开启" else "已关闭")
-            AboutInfoRow("开源许可", "Apache-2.0")
-        }
+        RuntimeCardHeader(
+            icon = McaIcons.Info,
+            title = stringResource(R.string.settings_about_screen_version_info)
+        )
+        HorizontalDivider(
+            thickness = McaHairline.Width,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+        )
+        AboutInfoRow(
+            stringResource(R.string.settings_about_screen_current_version),
+            "v$currentVersion"
+        )
+        AboutInfoRow(
+            stringResource(R.string.settings_about_screen_latest_label),
+            latestVersion?.let { "v$it" } ?: notChecked
+        )
+        AboutInfoRow(
+            stringResource(R.string.settings_about_screen_last_checked),
+            lastCheckedText.ifBlank { "—" }
+        )
+        AboutInfoRow(
+            stringResource(R.string.settings_about_screen_auto_check),
+            if (autoCheckEnabled) autoCheckOn else autoCheckOff
+        )
+        AboutInfoRow(
+            stringResource(R.string.settings_about_screen_license),
+            "Apache-2.0"
+        )
     }
 }
 
@@ -627,26 +714,25 @@ private fun AboutBuildInfo(
  */
 @Composable
 private fun AboutReplayOnboardingCard(onReplayOnboarding: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(8.dp)
+    RuntimeSurfaceCard(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalSpacing = 8.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("新手引导", fontWeight = FontWeight.SemiBold)
+        RuntimeCardHeader(
+            icon = McaIcons.Replay,
+            title = stringResource(R.string.settings_about_screen_onboarding)
+        )
+        Text(
+            stringResource(R.string.settings_about_screen_onboarding_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        McaButton(style = McaButtonStyle.Outlined, onClick = onReplayOnboarding) {
+            Icon(McaIcons.Replay, contentDescription = null)
             Text(
-                "重新走一遍首次启动时的功能说明；不会清除聊天记录、模型或已保存的设置。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                stringResource(R.string.settings_about_screen_onboarding_action),
+                modifier = Modifier.padding(start = 6.dp)
             )
-            McaButton(style = McaButtonStyle.Outlined, onClick = onReplayOnboarding) {
-                Icon(McaIcons.Replay, contentDescription = null)
-                Text("重新查看新手引导", modifier = Modifier.padding(start = 6.dp))
-            }
         }
     }
 }
@@ -680,7 +766,11 @@ private fun AboutSponsorDialog(
     var showQr by rememberSaveable { mutableStateOf(false) }
     // In-app feedback instead of a platform Toast: the design-system ratchet keeps the workspace
     // at zero Toast calls, and the app already installs one McaFeedbackLayer for every surface.
+    // shareProject() runs from a click callback, so the chooser title and the clipboard fallback
+    // message are resolved here in the composable body instead of inside the callback.
     val notify = rememberMcaNotify()
+    val shareChooserTitle = stringResource(R.string.settings_about_screen_share_chooser)
+    val linkCopied = stringResource(R.string.settings_about_screen_link_copied)
 
     fun shareProject() {
         val url = ABOUT_REPOSITORY_URL
@@ -688,13 +778,13 @@ private fun AboutSponsorDialog(
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, "MCA — MuYu Chat Agent\n$url")
         }
-        val chooser = Intent.createChooser(send, "分享 MCA").apply {
+        val chooser = Intent.createChooser(send, shareChooserTitle).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(chooser) }.onFailure {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("MCA", url))
-            notify("链接已复制")
+            notify(linkCopied)
         }
     }
 
@@ -712,14 +802,20 @@ private fun AboutSponsorDialog(
                     modifier = Modifier.size(40.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("赞助支持", fontWeight = FontWeight.Bold)
                     Text(
-                        "如果 MCA 帮到了你",
+                        stringResource(R.string.settings_about_screen_sponsor),
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        stringResource(R.string.settings_about_screen_star_banner_title),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                McaIconButton(contentDescription = "关闭赞助支持", onClick = onDismiss) {
+                McaIconButton(
+                    contentDescription = stringResource(R.string.settings_about_screen_dismiss_sponsor),
+                    onClick = onDismiss
+                ) {
                     Icon(McaIcons.Close, contentDescription = null)
                 }
             }
@@ -732,7 +828,7 @@ private fun AboutSponsorDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "开源项目的持续维护离不开每一份支持。可以点 Star、分享项目，或前往 GitHub 赞助页支持持续开发。",
+                    stringResource(R.string.settings_about_screen_sponsor_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -742,50 +838,72 @@ private fun AboutSponsorDialog(
                 ) {
                     McaButton(style = McaButtonStyle.Primary, onClick = onOpenDonatePage) {
                         Icon(McaIcons.Favorite, contentDescription = null)
-                        Text("去赞助", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.settings_about_screen_donate),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                     McaButton(style = McaButtonStyle.Outlined, onClick = onOpenGithub) {
                         Icon(McaIcons.Star, contentDescription = null)
-                        Text("去点 Star", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.settings_about_screen_go_star),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                     McaButton(style = McaButtonStyle.Outlined, onClick = ::shareProject) {
                         Icon(McaIcons.Share, contentDescription = null)
-                        Text("分享项目", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.settings_about_screen_share_project),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                     McaButton(style = McaButtonStyle.Outlined, onClick = onOpenIssues) {
                         Icon(McaIcons.Feedback, contentDescription = null)
-                        Text("意见反馈", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.settings_about_screen_feedback),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                 }
                 Text(
-                    "赞助完全自愿，不影响任何功能。感谢每一份支持！",
+                    stringResource(R.string.settings_about_screen_sponsor_footer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 McaButton(style = McaButtonStyle.Text, onClick = onOpenStarGuide) {
-                    Text("不知道怎么点 Star？查看教程")
+                    Text(stringResource(R.string.settings_about_screen_star_guide_hint))
                 }
                 McaButton(style = McaButtonStyle.Text, onClick = { showQr = !showQr }) {
-                    Text(if (showQr) "收起离线赞赏码" else "扫码赞助（国内可直连）")
+                    Text(
+                        if (showQr) {
+                            stringResource(R.string.settings_about_screen_offline_qr_hide)
+                        } else {
+                            stringResource(R.string.settings_about_screen_offline_qr_show)
+                        }
+                    )
                 }
                 if (showQr) {
+                    // QR labels feed both the visible caption and the accessible description built by
+                    // AboutQrCode, so they are resolved here rather than inside that child composable.
+                    val alipayLabel = stringResource(R.string.settings_about_screen_alipay)
+                    val wechatPayLabel = stringResource(R.string.settings_about_screen_wechat_pay)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         AboutQrCode(
                             drawable = R.drawable.about_alipay_qr,
-                            label = "支付宝",
+                            label = alipayLabel,
                             modifier = Modifier.weight(1f)
                         )
                         AboutQrCode(
                             drawable = R.drawable.about_wechat_qr,
-                            label = "微信支付",
+                            label = wechatPayLabel,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Text(
-                        "GitHub 访问不稳定时，可直接使用上方离线赞赏码。",
+                        stringResource(R.string.settings_about_screen_offline_qr_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -795,7 +913,7 @@ private fun AboutSponsorDialog(
         confirmButton = {},
         dismissButton = {
             McaButton(style = McaButtonStyle.Outlined, onClick = onDismiss) {
-                Text("关闭")
+                Text(stringResource(R.string.settings_about_screen_close))
             }
         }
     )
@@ -808,11 +926,13 @@ private fun AboutStarGuideDialog(
 ) {
     val context = LocalContext.current
     val notify = rememberMcaNotify()
+    // copyRepositoryLink() is a click callback, so the confirmation text is hoisted here.
+    val repositoryCopied = stringResource(R.string.settings_about_screen_repository_copied)
 
     fun copyRepositoryLink() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText("MCA GitHub", ABOUT_REPOSITORY_URL))
-        notify("仓库链接已复制")
+        notify(repositoryCopied)
     }
 
     McaDialog(
@@ -827,7 +947,7 @@ private fun AboutStarGuideDialog(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text("给 MCA 点个 Star", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_about_screen_star_guide_title), fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -838,27 +958,27 @@ private fun AboutStarGuideDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    "Star 完全免费，只需要一个 GitHub 账号。三步即可完成：",
+                    stringResource(R.string.settings_about_screen_star_guide_intro),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 AboutStarStep(
                     index = 1,
-                    title = "打开项目主页",
-                    detail = "下方按钮打开 GitHub 官方仓库；如果加载较慢，请稍等或稍后重试。"
+                    title = stringResource(R.string.settings_about_screen_star_step1_title),
+                    detail = stringResource(R.string.settings_about_screen_star_step1_detail)
                 )
                 AboutStarStep(
                     index = 2,
-                    title = "登录或注册 GitHub",
-                    detail = "没有账号可以现场注册，只需一个邮箱。"
+                    title = stringResource(R.string.settings_about_screen_star_step2_title),
+                    detail = stringResource(R.string.settings_about_screen_star_step2_detail)
                 )
                 AboutStarStep(
                     index = 3,
-                    title = "点击右上角的 Star",
-                    detail = "按钮变成 Starred 就表示点 Star 成功。"
+                    title = stringResource(R.string.settings_about_screen_star_step3_title),
+                    detail = stringResource(R.string.settings_about_screen_star_step3_detail)
                 )
                 Text(
-                    "点 Star 只需要登录 GitHub，不会修改代码，也不会产生任何费用。",
+                    stringResource(R.string.settings_about_screen_star_guide_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -867,16 +987,19 @@ private fun AboutStarGuideDialog(
         confirmButton = {
             McaButton(style = McaButtonStyle.Primary, onClick = onOpenRepository) {
                 Icon(McaIcons.Star, contentDescription = null)
-                Text("打开仓库并点 Star", modifier = Modifier.padding(start = 6.dp))
+                Text(
+                    stringResource(R.string.settings_about_screen_star_guide_open),
+                    modifier = Modifier.padding(start = 6.dp)
+                )
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 McaButton(style = McaButtonStyle.Text, onClick = ::copyRepositoryLink) {
-                    Text("复制链接")
+                    Text(stringResource(R.string.settings_about_screen_copy_link))
                 }
                 McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                    Text("关闭")
+                    Text(stringResource(R.string.settings_about_screen_close))
                 }
             }
         }
@@ -922,7 +1045,10 @@ private fun AboutQrCode(drawable: Int, label: String, modifier: Modifier = Modif
     ) {
         Image(
             painter = painterResource(drawable),
-            contentDescription = "${label}收款码",
+            contentDescription = stringResource(
+                R.string.settings_about_screen_qr_content_description,
+                label
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -946,7 +1072,12 @@ private fun AboutReleaseNotesDialog(
 ) {
     McaDialog(
         onDismissRequest = onDismiss,
-        title = { Text("更新记录 · v$version", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                stringResource(R.string.settings_about_screen_release_notes_title, version),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -954,7 +1085,10 @@ private fun AboutReleaseNotesDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 if (notes.isBlank()) {
-                    Text("该版本没有填写发布说明。", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(R.string.settings_about_screen_release_notes_empty),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 } else {
                     ReleaseNotes(notes)
                 }
@@ -962,12 +1096,12 @@ private fun AboutReleaseNotesDialog(
         },
         confirmButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onOpenRelease) {
-                Text("打开 GitHub Release")
+                Text(stringResource(R.string.settings_about_screen_open_release))
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                Text("关闭")
+                Text(stringResource(R.string.settings_about_screen_close))
             }
         }
     )
@@ -986,40 +1120,89 @@ private fun formatUpdateBytes(bytes: Long): String = when {
 private fun formatUpdateSpeed(bytesPerSecond: Long): String =
     formatUpdateBytes(bytesPerSecond) + "/s"
 
-private fun formatUpdateEta(seconds: Long): String {
-    val safe = seconds.coerceAtLeast(0L)
-    val hours = safe / 3600L
-    val minutes = (safe % 3600L) / 60L
-    return when {
-        hours > 0L -> "${hours}小时${minutes}分"
-        minutes > 0L -> "${minutes}分"
-        else -> "${safe.coerceAtLeast(1L)}秒"
-    }
+/**
+ * The update lifecycle as a closed set.
+ *
+ * `AppUpdateSettingsUiState.status` carries the update owner's ASCII status code -- the wire name of
+ * its own `AppUpdateStatus` enum, published from `:app` -- so it is machine readable and does not
+ * change with the display language. This enum is the single place this page parses that code; the
+ * three predicates below and the error surface switch on the parsed value, so the page never tests a
+ * human readable sentence to decide what it may do. [UNKNOWN] keeps an unseen code from being
+ * silently treated as a known state: it is neither update-available nor busy, and the hero still
+ * shows the raw code.
+ */
+private enum class AboutUpdatePhase {
+    IDLE,
+    CHECKING,
+    UP_TO_DATE,
+    AVAILABLE,
+    DOWNLOADING,
+    VERIFYING,
+    READY_TO_INSTALL,
+    ERROR,
+    UNKNOWN
 }
 
-private fun aboutHasUpdate(status: String): Boolean =
-    status == "AVAILABLE" || status == "DOWNLOADING" || status == "VERIFYING" ||
-        status == "READY_TO_INSTALL" || status == "READY" || status.contains("可更新")
+/**
+ * Parses the owner's status code. Case and surrounding whitespace are ignored; `READY` stays an
+ * accepted alias for `READY_TO_INSTALL` because some publisher paths still emit it. Anything else is
+ * [AboutUpdatePhase.UNKNOWN] rather than being guessed from the accompanying message text.
+ */
+private fun aboutUpdatePhaseOf(status: String): AboutUpdatePhase =
+    when (status.trim().uppercase()) {
+        "IDLE" -> AboutUpdatePhase.IDLE
+        "CHECKING" -> AboutUpdatePhase.CHECKING
+        "UP_TO_DATE" -> AboutUpdatePhase.UP_TO_DATE
+        "AVAILABLE" -> AboutUpdatePhase.AVAILABLE
+        "DOWNLOADING" -> AboutUpdatePhase.DOWNLOADING
+        "VERIFYING" -> AboutUpdatePhase.VERIFYING
+        "READY_TO_INSTALL", "READY" -> AboutUpdatePhase.READY_TO_INSTALL
+        "ERROR" -> AboutUpdatePhase.ERROR
+        else -> AboutUpdatePhase.UNKNOWN
+    }
 
-private fun aboutReadyToInstall(status: String): Boolean =
-    status == "READY_TO_INSTALL" || status == "READY" || status.contains("可安装")
+private fun aboutHasUpdate(phase: AboutUpdatePhase): Boolean =
+    phase == AboutUpdatePhase.AVAILABLE ||
+        phase == AboutUpdatePhase.DOWNLOADING ||
+        phase == AboutUpdatePhase.VERIFYING ||
+        phase == AboutUpdatePhase.READY_TO_INSTALL
 
-private fun aboutBusy(status: String): Boolean =
-    status == "CHECKING" || status == "DOWNLOADING" || status == "VERIFYING" ||
-        status.contains("检查中") || status.contains("下载中") || status.contains("校验中")
+private fun aboutReadyToInstall(phase: AboutUpdatePhase): Boolean =
+    phase == AboutUpdatePhase.READY_TO_INSTALL
 
+private fun aboutBusy(phase: AboutUpdatePhase): Boolean =
+    phase == AboutUpdatePhase.CHECKING ||
+        phase == AboutUpdatePhase.DOWNLOADING ||
+        phase == AboutUpdatePhase.VERIFYING
+
+/**
+ * Presentation text for the update state shown in the hero. Composable because every branch is a
+ * translated string; the branches are keyed off the ASCII status codes the update owner emits, so
+ * the mapping itself stays locale-independent.
+ */
+@Composable
 private fun aboutStatusLabel(update: AppUpdateSettingsUiState): String {
     val status = update.status.uppercase()
     val latest = update.latestVersionName
     return when {
-        status == "IDLE" || status.isBlank() -> "尚未检查更新"
-        status == "CHECKING" -> "正在检查 GitHub Releases…"
-        status == "UP_TO_DATE" -> "已是最新版本 v${latest ?: update.currentVersionName.ifBlank { "—" }}"
-        status == "AVAILABLE" -> "发现新版本 v${latest.orEmpty()}"
-        status == "DOWNLOADING" -> "正在下载更新…"
-        status == "VERIFYING" -> "正在校验更新包…"
-        status == "READY_TO_INSTALL" || status == "READY" -> "更新包已就绪，可安装"
-        status == "ERROR" -> update.message?.takeIf { it.isNotBlank() } ?: "检查更新失败"
+        status == "IDLE" || status.isBlank() ->
+            stringResource(R.string.settings_about_screen_status_not_checked)
+        status == "CHECKING" ->
+            stringResource(R.string.settings_about_screen_status_checking)
+        status == "UP_TO_DATE" -> stringResource(
+            R.string.settings_about_screen_status_up_to_date,
+            latest ?: update.currentVersionName.ifBlank { "—" }
+        )
+        status == "AVAILABLE" ->
+            stringResource(R.string.settings_about_screen_update_found, latest.orEmpty())
+        status == "DOWNLOADING" ->
+            stringResource(R.string.settings_about_screen_status_downloading)
+        status == "VERIFYING" ->
+            stringResource(R.string.settings_about_screen_status_verifying)
+        status == "READY_TO_INSTALL" || status == "READY" ->
+            stringResource(R.string.settings_about_screen_status_ready)
+        status == "ERROR" -> update.message?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.settings_about_screen_status_error)
         else -> update.message?.takeIf { it.isNotBlank() } ?: update.status
     }
 }

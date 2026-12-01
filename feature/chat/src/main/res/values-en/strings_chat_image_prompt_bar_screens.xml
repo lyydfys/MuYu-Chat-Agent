@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt bar screens (values-en).
+
+  Covers the prompt-token status line and its screen-reader descriptions, the
+  negative prompt field, the accessibility descriptions of the prompt bar
+  buttons, and the negative prompt translation draft (title plus buttons).
+  Names and count match values/strings_chat_image_prompt_bar_screens.xml one to
+  one; no entry here is a verbatim copy of its Chinese default.
+
+  Sentences with variables use positional placeholders (%1$d / %1$s) because the
+  English word order differs, and the call sites pass the arguments in order.
+
+  "Negative prompt" has two forms on purpose: ..._negative_prompt is the label
+  of the input field, while ..._negative_prompt_inline is used inside sentences
+  so the noun is lowercase there. Both Chinese values are identical by design.
+
+  Not localised: this file has no branch that tests Chinese text; the Han code
+  point check lives in containsHanScriptForTranslationUi() in another file and
+  is a criterion rather than copy. The placeholder default of ImagePromptBar is
+  now empty and filled from a resource, but its only call site
+  (ImageWorkspaceScreens.kt) still passes a Chinese literal, which belongs to a
+  different extraction shard.
+-->
+<resources>
+
+    <!-- Prompt-token status line (ImagePromptTokenStatus) -->
+    <string name="image_prompt_bar_screens_token_measuring">Calculating tokens…</string>
+    <string name="image_prompt_bar_screens_token_unavailable">Token stats are temporarily unavailable · the model and prompt are still checked before generating</string>
+    <!-- %1$d = current token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_estimated_overflow">About %1$d / %2$d tokens · may exceed the limit</string>
+    <!-- %1$d = overflow amount; %2$d = current token count; %3$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_overflow_detail">%1$d tokens over the limit · %2$d / %3$d</string>
+    <!-- %1$d = current token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_estimated">About %1$d / %2$d tokens</string>
+    <!-- %1$d = current token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_exact">%1$d / %2$d tokens</string>
+
+    <!-- Screen-reader descriptions of the prompt-token status (the other branch chain) -->
+    <string name="image_prompt_bar_screens_token_a11y_unavailable">This model cannot count tokens right now; model integrity and prompt language are still checked before generating</string>
+    <!-- %1$d = estimated token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_a11y_estimated_overflow">The prompt is estimated at %1$d tokens while the model declares a limit of %2$d, so it may exceed it</string>
+    <!-- %1$d = overflow amount; %2$d = current token count; %3$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_a11y_overflow">The prompt exceeds the model limit by %1$d tokens: %2$d now against a limit of %3$d</string>
+    <!-- %1$d = estimated token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_a11y_estimated">The prompt is estimated at %1$d tokens and the model declares a limit of %2$d</string>
+    <!-- %1$d = current token count; %2$d = limit declared by the model -->
+    <string name="image_prompt_bar_screens_token_a11y_exact">The prompt is %1$d tokens against a limit of %2$d</string>
+    <string name="image_prompt_bar_screens_token_a11y_measuring">Measuring the prompt length with the model tokenizer</string>
+
+    <!-- Negative prompt field -->
+    <string name="image_prompt_bar_screens_negative_prompt">Negative prompt</string>
+    <!-- Lowercase form used inside sentences by the translation draft below -->
+    <string name="image_prompt_bar_screens_negative_prompt_inline">negative prompt</string>
+    <string name="image_prompt_bar_screens_negative_prompt_placeholder">Leave empty to use the model default</string>
+
+    <!-- Prompt bar itself -->
+    <string name="image_prompt_bar_screens_prompt_placeholder">Describe the image</string>
+    <string name="image_prompt_bar_screens_add_image">Add image</string>
+    <string name="image_prompt_bar_screens_stop_generation">Stop generating</string>
+    <string name="image_prompt_bar_screens_generate_image">Generate image</string>
+
+    <!-- Negative prompt translation draft (ImagePromptTranslationDraft); %1$s = field name -->
+    <string name="image_prompt_bar_screens_translate_cancelled">Translation cancelled; the original %1$s was kept.</string>
+    <string name="image_prompt_bar_screens_translate_failed">Translation failed; the original %1$s was kept.</string>
+    <string name="image_prompt_bar_screens_translate_cancel_action">Cancel %1$s translation</string>
+    <string name="image_prompt_bar_screens_translate_action">Translate %1$s to English</string>
+    <string name="image_prompt_bar_screens_translation_draft_title">English draft of the %1$s (editable)</string>
+    <string name="image_prompt_bar_screens_use_english">Use the English %1$s</string>
+
+</resources>

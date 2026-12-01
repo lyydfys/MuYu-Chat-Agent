@@ -2,6 +2,9 @@ package com.muyuchat.mca
 
 import com.muyuchat.core.engine.ChatMessage
 import com.muyuchat.core.engine.ChatSourceReference
+import com.muyuchat.feature.settings.WebSearchCheckKind
+import com.muyuchat.feature.settings.WebSearchHealthBand
+import com.muyuchat.feature.settings.WebSearchIssueKind
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -80,8 +83,25 @@ data class WebSearchDiagnosticRecord(
     val triggerReasons: List<String> = emptyList(),
     val warnings: List<String> = emptyList(),
     val cacheStatus: String = "",
-    val closedLoopChecks: List<String> = emptyList()
+    val closedLoopChecks: List<String> = emptyList(),
+    /**
+     * Machine-readable class of every [closedLoopChecks] line, aligned by index. Produced together
+     * with the lines so the settings card can group citation-audit evidence without matching text.
+     */
+    val closedLoopCheckKinds: List<WebSearchCheckKind> = emptyList(),
+    /** Machine-readable health band; [healthLabel] is display copy only. */
+    val healthBand: WebSearchHealthBand = WebSearchHealthBand.UNKNOWN,
+    /** Machine-readable diagnostic issue classes used by troubleshooting advice. */
+    val issueKinds: Set<WebSearchIssueKind> = emptySet(),
+    /** True when the citation audit recorded at least one warning. */
+    val citationAuditWarning: Boolean = false
 ) {
+    /** Closed-loop evidence lines paired with their machine-readable class. */
+    fun closedLoopCheckEntries(): List<Pair<WebSearchCheckKind, String>> =
+        closedLoopChecks.mapIndexed { index, text ->
+            (closedLoopCheckKinds.getOrNull(index) ?: WebSearchCheckKind.CLOSED_LOOP) to text
+        }
+
     fun toJson(): JSONObject =
         JSONObject()
             .put("id", id)
@@ -111,6 +131,10 @@ data class WebSearchDiagnosticRecord(
             .put("warnings", warnings.toJsonArray())
             .put("cacheStatus", cacheStatus)
             .put("closedLoopChecks", closedLoopChecks.toJsonArray())
+            .put("closedLoopCheckKinds", closedLoopCheckKinds.map { it.name }.toJsonArray())
+            .put("healthBand", healthBand.name)
+            .put("issueKinds", issueKinds.map { it.name }.toJsonArray())
+            .put("citationAuditWarning", citationAuditWarning)
             .put(
                 "topSources",
                 JSONArray().also { array ->
@@ -160,7 +184,16 @@ data class WebSearchDiagnosticRecord(
                 triggerReasons = json.optJSONArray("triggerReasons")?.toStringList().orEmpty(),
                 warnings = json.optJSONArray("warnings")?.toStringList().orEmpty(),
                 cacheStatus = json.optString("cacheStatus"),
-                closedLoopChecks = json.optJSONArray("closedLoopChecks")?.toStringList().orEmpty()
+                closedLoopChecks = json.optJSONArray("closedLoopChecks")?.toStringList().orEmpty(),
+                closedLoopCheckKinds = json.optJSONArray("closedLoopCheckKinds")
+                    ?.toStringList()
+                    .orEmpty()
+                    .map { WebSearchCheckKind.fromWireName(it) ?: WebSearchCheckKind.CLOSED_LOOP },
+                healthBand = health.band,
+                issueKinds = WebSearchIssueKind.fromWireNames(
+                    json.optJSONArray("issueKinds")?.toStringList().orEmpty()
+                ),
+                citationAuditWarning = json.optBoolean("citationAuditWarning", false)
             )
         }
     }
@@ -181,5 +214,10 @@ data class WebSearchTurnOutcome(
 data class WebSearchPreflightReport(
     val ok: Boolean,
     val checks: List<String>,
-    val message: String
+    val message: String,
+    /**
+     * Machine-readable issue classes found by the preflight. The checks themselves stay display
+     * copy; the settings panel decides whether to offer the network shortcuts from these kinds.
+     */
+    val issues: Set<WebSearchIssueKind> = emptySet()
 )

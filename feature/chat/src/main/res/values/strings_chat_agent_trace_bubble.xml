@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentTraceBubble.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖一条 Agent 轮次的三个部分：折叠头部的展开/收起开关与空结论兜底句、等待用户的提问与
+  单次授权两个内联提示、以及展开后的步骤时间线。英文集在
+  values-en/strings_chat_agent_trace_bubble.xml，名字一一对应，两边必须同时增删。
+
+  未搬走的文案：agentTraceLabel() 的 else 分支返回产品名 "Agent"，两种语言写法相同，
+  因此不做资源化；KDoc 与行内注释里的中文按抽取规则保持原样。
+-->
+<resources>
+
+    <!-- 折叠头部：展开 / 收起轨迹 -->
+    <string name="agent_trace_bubble_expand_trace">查看轨迹</string>
+    <string name="agent_trace_bubble_collapse_trace">收起轨迹</string>
+
+    <!-- 本轮结论为空时的兜底句 -->
+    <string name="agent_trace_bubble_summary_empty">Agent 本轮没有产出可读的结论。</string>
+
+    <!-- AgentQuestionPrompt：等待用户答复 -->
+    <string name="agent_trace_bubble_question_title">Agent 需要你的答复</string>
+    <string name="agent_trace_bubble_question_placeholder">输入答复…</string>
+    <string name="agent_trace_bubble_question_send">发送答复</string>
+
+    <!-- AgentApprovalPrompt：单次授权 -->
+    <string name="agent_trace_bubble_approval_title">Agent 请求授权</string>
+    <string name="agent_trace_bubble_approval_title_with_action">Agent 请求授权：%1$s</string>
+    <string name="agent_trace_bubble_approval_overwrites">这会覆盖已有内容。</string>
+    <string name="agent_trace_bubble_approval_allow_once">允许一次</string>
+    <string name="agent_trace_bubble_approval_deny">拒绝</string>
+    <string name="agent_trace_bubble_approval_expired">这个授权已经失效。</string>
+
+    <!-- AgentTurnTimeline：展开后的步骤时间线 -->
+    <string name="agent_trace_bubble_trace_loading">正在读取轨迹…</string>
+    <string name="agent_trace_bubble_trace_empty">这一轮没有可显示的步骤。</string>
+    <string name="agent_trace_bubble_trace_artifacts">产物</string>
+    <string name="agent_trace_bubble_trace_truncated">仅显示最近的步骤。</string>
+
+    <!-- 列表前缀行：授权目标与产物文件名共用同一行样式 -->
+    <string name="agent_trace_bubble_bullet_item">· %1$s</string>
+
+    <!-- agentTraceLabel：轮次类型标签 -->
+    <string name="agent_trace_bubble_label_step">Agent 步骤</string>
+    <string name="agent_trace_bubble_label_approval">Agent 待审批</string>
+    <string name="agent_trace_bubble_label_question">Agent 提问</string>
+    <string name="agent_trace_bubble_label_artifact">Agent 产物</string>
+    <string name="agent_trace_bubble_label_summary">Agent 总结</string>
+
+</resources>

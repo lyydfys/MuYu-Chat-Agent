@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +31,7 @@ import com.muyuchat.feature.agent.workspace.AgentMemorySelectionUi
 import com.muyuchat.feature.agent.workspace.AgentMemorySpaceUiItem
 import com.muyuchat.feature.agent.workspace.AgentMemoryUiState
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
+import com.muyuchat.feature.agent.workspace.R
 import com.muyuchat.core.designsystem.McaIconSize
 
 /**
@@ -45,10 +47,26 @@ internal fun AgentMemoryScreen(
     actions: AgentWorkspaceActions,
     modifier: Modifier = Modifier
 ) {
+    val titleText = stringResource(R.string.agent_memory_screen_title)
+    val backDescription = stringResource(R.string.agent_memory_screen_back_description)
+    val spacesTrailing = stringResource(
+        R.string.agent_memory_screen_spaces_trailing,
+        state.spaces.size,
+        state.totalItemCount
+    )
+    val manageEntriesLabel = stringResource(R.string.agent_memory_screen_action_manage_entries)
+    val loadingLabel = stringResource(R.string.agent_memory_screen_loading)
+    val emptyTitle = stringResource(R.string.agent_memory_screen_empty_title)
+    val emptyBody = stringResource(R.string.agent_memory_screen_empty_body)
+    val selectionHeader = stringResource(R.string.agent_memory_screen_selection_header)
+    val selectionEmptyTitle = stringResource(R.string.agent_memory_screen_selection_empty_title)
+    val selectionEmptyBody = stringResource(R.string.agent_memory_screen_selection_empty_body)
+    val scopeNote = stringResource(R.string.agent_memory_screen_note)
+
     AgentSettingsScaffold(
-        title = "记忆空间",
+        title = titleText,
         listTestTag = "agent.memory",
-        backDescription = "返回任务列表",
+        backDescription = backDescription,
         onBack = actions.settings.onCloseMemory,
         onRefresh = actions.settings.onRefreshMemory,
         refreshEnabled = state.canRefresh,
@@ -76,8 +94,8 @@ internal fun AgentMemoryScreen(
 
         item("memory.header") {
             AgentSectionHeader(
-                title = "记忆空间",
-                trailing = "${state.spaces.size} 个空间 · ${state.totalItemCount} 条记忆"
+                title = titleText,
+                trailing = spacesTrailing
             )
         }
 
@@ -91,20 +109,19 @@ internal fun AgentMemoryScreen(
                     .heightIn(min = 48.dp)
                     .testTag("agent.memory.openManagement")
             ) {
-                Text("管理条目（搜索 / 编辑 / 删除 / 恢复）")
+                Text(manageEntriesLabel)
             }
         }
 
         when {
             state.loading && state.spaces.isEmpty() -> item("memory.loading") {
-                AgentStaticLoading("正在载入记忆空间…")
+                AgentStaticLoading(loadingLabel)
             }
 
             state.empty -> item("memory.empty") {
                 AgentSettingsEmptyState(
-                    title = "尚无记忆空间",
-                    body = "记忆空间由本机 Agent 存储提供；这里只显示真实存在的空间和条目" +
-                        "数量，不展示或编造记忆内容。"
+                    title = emptyTitle,
+                    body = emptyBody
                 )
             }
 
@@ -114,12 +131,12 @@ internal fun AgentMemoryScreen(
         }
 
         item("memory.selection") {
-            AgentSectionHeader(title = "选择信息")
+            AgentSectionHeader(title = selectionHeader)
             val selected = state.selectedSpace
             if (selected == null) {
                 AgentSettingsEmptyState(
-                    title = "尚未选择记忆空间",
-                    body = "点按上方任一空间，可查看它的条目数量与存储信息。"
+                    title = selectionEmptyTitle,
+                    body = selectionEmptyBody
                 )
             } else {
                 Column(modifier = Modifier.testTag("memory.selection.info")) {
@@ -148,10 +165,7 @@ internal fun AgentMemoryScreen(
         }
 
         item("memory.note") {
-            AgentSettingsNote(
-                text = "本页只读取空间清单与条目数量，不读取记忆正文。任务实际使用哪些空间" +
-                    "由创建任务时的冻结选择决定，不会因这里的选择而改变。"
-            )
+            AgentSettingsNote(text = scopeNote)
         }
     }
 }
@@ -163,12 +177,23 @@ private fun MemorySpaceRow(
     actions: AgentWorkspaceActions
 ) {
     val selected = state.isSelected(space)
+    val selectDescription = stringResource(
+        R.string.agent_memory_screen_select_space_a11y,
+        space.displayName
+    )
+    val selectedTag = stringResource(R.string.agent_memory_screen_selected)
+    val storedUpdatedLabel = space.updatedLabel
+    val updatedSuffix = if (storedUpdatedLabel != null) {
+        stringResource(R.string.agent_memory_screen_meta_updated, storedUpdatedLabel)
+    } else {
+        null
+    }
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(
-                    onClickLabel = "选择记忆空间 ${space.displayName}"
+                    onClickLabel = selectDescription
                 ) { actions.settings.onSelectMemorySpace(space.spaceId) }
                 .heightIn(min = 56.dp)
                 .testTag("memory.item.${space.spaceId}")
@@ -187,12 +212,12 @@ private fun MemorySpaceRow(
                     )
                     if (selected) {
                         Spacer(Modifier.width(8.dp))
-                        AgentTag(text = "已选择")
+                        AgentTag(text = selectedTag)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = rowMeta(space),
+                    text = rowMeta(space, updatedSuffix),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -219,10 +244,19 @@ private fun MemorySpaceRow(
     }
 }
 
-private fun rowMeta(space: AgentMemorySpaceUiItem): String = buildString {
+/**
+ * Item-count / egress / update labels of one space row.
+ *
+ * Pure on purpose: the localized update label (a resource with one %1$s placeholder) is resolved
+ * by the caller in its composable scope and passed in as [updatedSuffix], because stringResource
+ * cannot be called here.
+ */
+private fun rowMeta(space: AgentMemorySpaceUiItem, updatedSuffix: String?): String = buildString {
     append(space.itemsLabel)
     space.egressLabel?.let { append(" · ").append(it) }
-    space.updatedLabel?.let { append(" · 更新 ").append(it) }
+    if (updatedSuffix != null) {
+        append(" · ").append(updatedSuffix)
+    }
 }
 
 private fun selectionMeta(selection: AgentMemorySelectionUi): String =

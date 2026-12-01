@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ComfyUI import dialog (English).
+
+  Same names and positional placeholders as values/strings_videow_video_import_dialog.xml.
+  ComfyUI and API are product / format names and stay as-is.
+-->
+<resources>
+
+    <!-- Dialog title per import state. The rejected state picks a code-specific title. -->
+    <string name="video_import_dialog_title_previewing">Reading the ComfyUI workflow</string>
+    <string name="video_import_dialog_title_preview">ComfyUI import preview</string>
+    <string name="video_import_dialog_title_rejected">Import rejected</string>
+    <string name="video_import_dialog_title_failed">Import failed</string>
+    <string name="video_import_dialog_title_saved">Import saved</string>
+
+    <!-- File row: the file name is a runtime value. -->
+    <string name="video_import_dialog_file_name">File: %1$s</string>
+
+    <!-- Dismiss action: visible label and the spoken name of the clickable container. -->
+    <string name="video_import_dialog_cancel">Cancel</string>
+    <string name="video_import_dialog_cancel_a11y">Cancel import</string>
+
+    <!-- Confirm action: the button label, the spoken name, and the saving title reuse. -->
+    <string name="video_import_dialog_save_action">Save the imported revision</string>
+    <string name="video_import_dialog_save">Save revision</string>
+
+    <!-- Saving state: visible line, its spoken name and the spoken state description. -->
+    <string name="video_import_dialog_saving">Saving revision…</string>
+    <string name="video_import_dialog_saving_a11y">Saving revision</string>
+
+    <!-- Saving a non-runnable document is allowed but explicitly not executable. -->
+    <string name="video_import_dialog_saved_not_runnable_note">This revision is not runnable, so saving it does not execute it.</string>
+
+    <!-- Close action: visible label and the spoken name of the clickable container. -->
+    <string name="video_import_dialog_close">Close</string>
+    <string name="video_import_dialog_close_a11y">Close the import preview</string>
+
+    <!-- Previewing state body. -->
+    <string name="video_import_dialog_previewing_body">Parsing the API format and checking whether it can run…</string>
+
+    <!-- Preview state: runnable status, its spoken name and the honest explanation. -->
+    <string name="video_import_dialog_runnable">Runnable</string>
+    <string name="video_import_dialog_not_runnable">Not runnable: it can be saved but will not run</string>
+    <string name="video_import_dialog_runnable_a11y">This workflow is runnable</string>
+    <string name="video_import_dialog_not_runnable_a11y">This workflow is not runnable; it can be saved but will not run</string>
+    <string name="video_import_dialog_runnable_detail">The port reports it runnable: every executable node maps to a fixed baseline. It can be submitted after saving, but real execution still depends on the local models and resources.</string>
+    <string name="video_import_dialog_not_runnable_detail">The port reports it not runnable. After saving it is only a revision record, and submission is still refused.</string>
+
+    <!-- Rejected state: the port's rejection code is a runtime value; detail text stays verbatim. -->
+    <string name="video_import_dialog_error_code">Error code: %1$s</string>
+    <string name="video_import_dialog_read_failed">Failed to read or parse the file</string>
+
+    <!-- Saved state: the revision id is a runtime value; the id is also the spoken name. -->
+    <string name="video_import_dialog_saved_revision">Saved as revision %1$s</string>
+    <string name="video_import_dialog_saved_detail">The workflow is loaded into the editor; no node runs until a generation is submitted.</string>
+    <string name="video_import_dialog_saved_not_runnable_detail">This revision is not runnable and is kept as a record only; submission is refused.</string>
+
+    <!-- Empty diagnostics line. -->
+    <string name="video_import_dialog_no_diagnostics">No diagnostics need attention.</string>
+
+    <!-- Severity label of one diagnostic line; chosen from the VideoImportSeverity enum. -->
+    <string name="video_import_dialog_severity_error">Error</string>
+    <string name="video_import_dialog_severity_warning">Warning</string>
+    <string name="video_import_dialog_severity_info">Note</string>
+
+    <!-- Node/path anchors: the values are the contract fields, never the localized message.
+         The double quotes around the separator only preserve its edge spaces; aapt strips them
+         and the rendered text is a plain " · ". -->
+    <string name="video_import_dialog_anchor_node">node %1$s</string>
+    <string name="video_import_dialog_anchor_path">path %1$s</string>
+    <string name="video_import_dialog_anchor_separator">" · "</string>
+    <string name="video_import_dialog_line_bare">[%1$s] %2$s</string>
+    <string name="video_import_dialog_line_anchored">[%1$s] %2$s: %3$s</string>
+
+    <!-- Summary line: total plus one part per severity that is actually present. -->
+    <string name="video_import_dialog_summary_none">No diagnostics</string>
+    <string name="video_import_dialog_summary_total">Diagnostics (%1$d): %2$s</string>
+    <string name="video_import_dialog_summary_separator">", "</string>
+    <string name="video_import_dialog_summary_error_one">%1$d error</string>
+    <string name="video_import_dialog_summary_error_many">%1$d errors</string>
+    <string name="video_import_dialog_summary_warning_one">%1$d warning</string>
+    <string name="video_import_dialog_summary_warning_many">%1$d warnings</string>
+    <string name="video_import_dialog_summary_info_one">%1$d note</string>
+    <string name="video_import_dialog_summary_info_many">%1$d notes</string>
+
+</resources>

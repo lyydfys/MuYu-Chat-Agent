@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
@@ -35,11 +36,26 @@ internal fun ChatMessageEditDialog(
 ) {
     var text by remember(initialText) { mutableStateOf(initialText) }
     val tooLong = text.length > CHAT_MESSAGE_EDIT_MAX_CHARS
+    // 字数计数的两条模板都带位置占位符（%1$d 当前字数、%2$d 上限），在 composable 顶层按分支
+    // 取一次字符串，supportingText 里只做渲染。
+    val lengthCounterText = if (tooLong) {
+        stringResource(
+            R.string.chat_message_edit_dialog_counter_over_limit,
+            text.length,
+            CHAT_MESSAGE_EDIT_MAX_CHARS
+        )
+    } else {
+        stringResource(
+            R.string.chat_message_edit_dialog_counter,
+            text.length,
+            CHAT_MESSAGE_EDIT_MAX_CHARS
+        )
+    }
     McaDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "编辑并重发",
+                text = stringResource(R.string.chat_message_edit_dialog_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -47,7 +63,7 @@ internal fun ChatMessageEditDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "保存后会作废这条消息及之后的所有内容，并用编辑后的文本重新生成。助手回复不会被单独修改。",
+                    text = stringResource(R.string.chat_message_edit_dialog_description),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -57,18 +73,12 @@ internal fun ChatMessageEditDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 128.dp),
-                    label = { Text("消息内容") },
+                    label = { Text(stringResource(R.string.chat_message_edit_dialog_message_label)) },
                     minLines = 4,
                     maxLines = 10,
                     isError = tooLong,
                     supportingText = {
-                        Text(
-                            text = if (tooLong) {
-                                "超出上限：${text.length} / $CHAT_MESSAGE_EDIT_MAX_CHARS"
-                            } else {
-                                "${text.length} / $CHAT_MESSAGE_EDIT_MAX_CHARS"
-                            }
-                        )
+                        Text(text = lengthCounterText)
                     }
                 )
             }
@@ -79,12 +89,12 @@ internal fun ChatMessageEditDialog(
                 enabled = text.isNotBlank() && !tooLong,
                 onClick = { onConfirm(text.trim()) }
             ) {
-                Text("保存并重发")
+                Text(stringResource(R.string.chat_message_edit_dialog_confirm))
             }
         },
         dismissButton = {
             McaButton(style = McaButtonStyle.Text, onClick = onDismiss) {
-                Text("取消")
+                Text(stringResource(R.string.chat_message_edit_dialog_cancel))
             }
         }
     )

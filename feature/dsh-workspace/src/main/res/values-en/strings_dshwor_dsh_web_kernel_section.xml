@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DshWebKernelSection.kt screen copy (English).
+
+  Same names as values/strings_dshwor_dsh_web_kernel_section.xml, one entry for one entry.
+  Both files must grow and shrink together and must keep the same placeholder set.
+
+  Translation notes:
+  - dsh_web_kernel_section_title keeps the "DSH" product prefix, like the other dsh-workspace
+    section titles; "web kernel" is the wording the console already uses for the rendering engine.
+  - dsh_web_kernel_section_description is one sentence chain in Chinese with three clauses
+    separated by 。 The English keeps the same three clauses in the same order: the shared signed
+    URL, the unchanged DSH runtime, and the separate GeckoView cookie jar that forces a new sign-in.
+  - dsh_web_kernel_section_effective_label labels the row that names the kernel actually rendering
+    the page, which can differ from the stored preference when GeckoView cannot run here.
+  - dsh_web_kernel_section_kernel_selected keeps %1$s exactly where the Chinese file has it: the
+    argument is DshWebKernel.label of the enabled kernel button.
+  - dsh_web_kernel_section_switch_note is the footer; it says the switch applies on the next visit
+    and that a session already signed in on the page is not carried across kernels.
+  - DshWebKernel.label / summary and DshWebKernelPolicy.unavailableReason carry their own copy in
+    the web layer, so this section renders them as-is and does not duplicate them here.
+-->
+<resources>
+
+    <!-- Section title -->
+    <string name="dsh_web_kernel_section_title">DSH web kernel</string>
+
+    <!-- Section description: both kernels share the same signed URL, switching only swaps the engine -->
+    <string name="dsh_web_kernel_section_description">Both kernels load the same signed URL and leave the DSH runtime untouched. Switching only changes the rendering engine: GeckoView keeps a separate cookie jar, so you have to sign in once after a switch.</string>
+
+    <!-- Label of the row that names the kernel actually in effect -->
+    <string name="dsh_web_kernel_section_effective_label">Currently in effect</string>
+
+    <!-- Label of the selected kernel button; %1$s is DshWebKernel.label -->
+    <string name="dsh_web_kernel_section_kernel_selected">%1$s (selected)</string>
+
+    <!-- Footer note about when the switch applies -->
+    <string name="dsh_web_kernel_section_switch_note">The switch applies the next time you open the DSH page. A session already signed in on the page is not carried over to the other kernel.</string>
+
+</resources>

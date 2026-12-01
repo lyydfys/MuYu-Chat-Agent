@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图库工具栏的文案（简体中文，默认资源集）。
+
+  覆盖搜索框、收藏/模型/模式/操作/日期/尺寸/Scheduler/Runtime/执行设备等筛选 chip、
+  排序与批量选择行、结果计数和「备份与恢复」入口。英文集在 values-en 里，名字和条数一一对应。
+
+  带变量的句子一律用位置占位符（%1$d / %2$d）；同一句在两种语言里的参数顺序保持相同，
+  这样 stringResource 的实参顺序不需要分语言处理。
+
+  「UltraFix」「Scheduler」「Runtime」是产品名或技术名词，与语言无关，仍留在 Kotlin 里，
+  不在这两个资源集中重复定义——中英文都显示同一个词，抽出来只会得到两条逐字相同的条目。
+-->
+<resources>
+
+    <!-- 搜索框 -->
+    <string name="image_library_toolbar_search_hint">搜索图片、提示词或模型</string>
+    <string name="image_library_toolbar_clear_search">清空搜索</string>
+
+    <!-- 筛选 chip 的默认值（未选中任何值时显示） -->
+    <string name="image_library_toolbar_favorites">收藏</string>
+    <string name="image_library_toolbar_model_fallback">模型</string>
+    <string name="image_library_toolbar_mode_fallback">模式</string>
+    <string name="image_library_toolbar_operation_fallback">操作</string>
+    <string name="image_library_toolbar_date_fallback">日期</string>
+    <string name="image_library_toolbar_dimensions_fallback">尺寸</string>
+    <string name="image_library_toolbar_device_fallback">执行设备</string>
+
+    <!-- 各筛选菜单的「全部…」重置项 -->
+    <string name="image_library_toolbar_all_models">全部模型</string>
+    <string name="image_library_toolbar_all_modes">全部模式</string>
+    <string name="image_library_toolbar_all_operations">全部操作</string>
+    <string name="image_library_toolbar_all_dimensions">全部尺寸</string>
+    <string name="image_library_toolbar_all_schedulers">全部 Scheduler</string>
+    <string name="image_library_toolbar_all_runtimes">全部 Runtime</string>
+    <string name="image_library_toolbar_all_devices">全部执行设备</string>
+
+    <!-- 排序 -->
+    <string name="image_library_toolbar_newest_first">最新优先</string>
+    <string name="image_library_toolbar_oldest_first">最早优先</string>
+
+    <!-- 清除筛选。%1$d 是生效中的筛选条件数。 -->
+    <string name="image_library_toolbar_clear_filters">清除筛选 (%1$d)</string>
+
+    <!-- 批量选择 -->
+    <string name="image_library_toolbar_finish_selection">完成选择</string>
+    <string name="image_library_toolbar_enter_selection">选择</string>
+    <!-- %1$d 是已勾选的图片数。 -->
+    <string name="image_library_toolbar_deselect_all">取消全选</string>
+    <string name="image_library_toolbar_select_all_results">全选结果</string>
+    <string name="image_library_toolbar_saving">保存中…</string>
+    <string name="image_library_toolbar_save">保存</string>
+    <string name="image_library_toolbar_delete">删除</string>
+
+    <!-- 结果计数。%1$d 是总数；筛选生效时用两条数字的那一条。 -->
+    <string name="image_library_toolbar_filtered_image_count">%1$d / %2$d 张图片</string>
+
+    <!-- 右侧入口 -->
+    <string name="image_library_toolbar_backup_and_restore">备份与恢复</string>
+
+    <plurals name="image_library_toolbar_selected_count_p">
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
+    <plurals name="image_library_toolbar_total_image_count_p">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
+</resources>

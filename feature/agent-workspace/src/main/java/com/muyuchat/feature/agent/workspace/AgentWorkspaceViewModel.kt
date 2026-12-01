@@ -112,7 +112,7 @@ class AgentWorkspaceViewModel(
             taskFeed.value.tasks.firstOrNull { it.taskId == taskId }
                 ?: selectedTask.value?.takeIf { it.taskId == taskId }
         },
-        onNotice = ::setNotice,
+        onNotice = { code, message -> setNotice(code, message) },
         onTasksChanged = ::retryTasks,
         onTaskDeleted = { taskId ->
             if (selectedTaskId.value == taskId) backToHome()
@@ -530,24 +530,27 @@ class AgentWorkspaceViewModel(
         if (ephemeral.value.commandInFlight != null) return
         val goal = goalDraft.value.trim()
         if (goal.isEmpty()) {
-            setNotice("先写下要完成的目标")
+            setNotice(code = "goal_required", message = "先写下要完成的目标")
             return
         }
         val choice = resolveSelectedModel(modelFeed.value.choices, selectedModelKey.value)
         if (choice == null) {
-            setNotice("没有可用模型；请先在模型管理中下载或导入模型")
+            setNotice(
+            code = "no_model",
+            message = "没有可用模型；请先在模型管理中下载或导入模型"
+        )
             return
         }
         if (choice.protocolMode == AgentProtocolMode.NONE) {
-            setNotice("当前模型不支持 Agent 工具协议")
+            setNotice(code = "protocol_unsupported", message = "当前模型不支持 Agent 工具协议")
             return
         }
         if (choice.loadState != AgentModelLoadState.LOADED) {
-            setNotice("当前模型尚未加载；请先去聊天页加载模型")
+            setNotice(code = "model_unloaded", message = "当前模型尚未加载；请先去聊天页加载模型")
             return
         }
         if (!networkEnabled.value && !choice.availableOffline) {
-            setNotice("当前为离线模式，所选模型需要联网")
+            setNotice(code = "offline_needs_network", message = "当前为离线模式，所选模型需要联网")
             return
         }
         val binding = choice.toBinding()
@@ -632,7 +635,7 @@ class AgentWorkspaceViewModel(
         if (ephemeral.value.commandInFlight != null) return
         val answer = questionAnswerDraft.value.trim()
         if (answer.isEmpty()) {
-            setNotice("请选择或输入回答")
+            setNotice(code = "answer_required", message = "请选择或输入回答")
             return
         }
         val snapshot = (runFeed.value as? AgentRunFeed.Loaded)?.snapshot ?: return
@@ -746,8 +749,13 @@ class AgentWorkspaceViewModel(
         }
     }
 
-    private fun setNotice(message: String) {
-        ephemeral.update { it.copy(notice = message, error = null) }
+    /**
+     * 写入一条页面级通知。
+     *
+     * [code] 是渲染层翻译用的稳定码；[message] 保留为中文兜底（码未登记时才会显示）。
+     */
+    private fun setNotice(code: String?, message: String) {
+        ephemeral.update { it.copy(notice = message, noticeCode = code, error = null) }
     }
 
     private fun AgentModelChoice.toBinding(): AgentModelBinding = AgentModelBinding(

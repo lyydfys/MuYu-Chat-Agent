@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings -> Local API tool screen (English).
+
+  Same names and same order as values/strings_sett_local_api_tool_screen.xml, one entry for one
+  entry, with identical positional placeholders. Translation notes:
+  - The two service switches read "Local access" and "Open port", so those labels double as
+    readable accessible names for the switches.
+  - Base URL / Key / API Key are product terms and stay untranslated in both sets.
+  - "Same-device" means on the same Android device and "same-network" means on the same local
+    network, never "identical device" or "subnet segment".
+  - The vision self-test is named after the image-understanding capability, hence "Test vision
+    endpoint".
+  - "Reverse proxy" stands for the Chinese shorthand for an HTTPS reverse proxy, and "plaintext
+    HTTP" means HTTP without TLS.
+  Technical literals that are already language-neutral (HTTP verbs, paths, "API Key", request
+  bodies such as GET /v1/models) stay in the Kotlin source and are not duplicated here.
+-->
+<resources>
+
+    <!-- Page chrome: back action, title/subtitle pair, docs toggle and clipboard labels. -->
+    <string name="local_api_tool_screen_action_back">Back</string>
+    <string name="local_api_tool_screen_title_docs">API usage docs</string>
+    <string name="local_api_tool_screen_title_api">Local API</string>
+    <string name="local_api_tool_screen_subtitle_docs">Connection settings, endpoints, streaming and troubleshooting</string>
+    <string name="local_api_tool_screen_subtitle_api">OpenAI-compatible API and web chat</string>
+    <string name="local_api_tool_screen_action_interface_info">Interface info</string>
+    <string name="local_api_tool_screen_default_lan_base_url">http://LAN-IP:11435/v1</string>
+    <string name="local_api_tool_screen_clip_label_local_base">MCA local base URL</string>
+    <string name="local_api_tool_screen_clip_label_lan_base">MCA LAN base URL</string>
+
+    <!-- Service switches card. -->
+    <string name="local_api_tool_screen_section_service_switches">Service switches</string>
+    <string name="local_api_tool_screen_label_local_access">Local access</string>
+    <string name="local_api_tool_screen_hint_local_access">For clients, browsers or local components running on this same device.</string>
+    <string name="local_api_tool_screen_label_open_port">Open port</string>
+    <string name="local_api_tool_screen_hint_open_port">When on, devices on the same network can reach the local model service over HTTP.</string>
+    <string name="local_api_tool_screen_status_open_port_on">Open port is on. Use it only on trusted networks.</string>
+    <string name="local_api_tool_screen_status_local_access_only">Local access is on. On-device clients should prefer the 127.0.0.1 address.</string>
+    <string name="local_api_tool_screen_status_api_off">The local API is off. Turn on Local access first, then turn on Open port when a computer needs to connect.</string>
+
+    <!-- Request example card. The primary line is built from the live address and the key. -->
+    <string name="local_api_tool_screen_section_request_example">Request example</string>
+    <string name="local_api_tool_screen_request_example_secondary">The JSON request body uses the OpenAI Chat Completions format; with stream=true the response is SSE streamed output.</string>
+
+    <!-- Self-test card initial results: rendered inside rememberSaveable, so they are hoisted in Kotlin. -->
+    <string name="local_api_tool_screen_self_test_init_models">/v1/models has not been tested yet.</string>
+    <string name="local_api_tool_screen_self_test_init_chat">/v1/chat/completions has not been tested yet.</string>
+    <string name="local_api_tool_screen_self_test_init_vision">The image input endpoint has not been tested yet.</string>
+
+    <!-- Endpoint status card. -->
+    <string name="local_api_tool_screen_section_api_status">Endpoint status</string>
+    <string name="local_api_tool_screen_label_service_status">Service status</string>
+    <string name="local_api_tool_screen_value_running">Running</string>
+    <string name="local_api_tool_screen_value_not_enabled">Off</string>
+    <string name="local_api_tool_screen_label_local_base_url">Local base URL</string>
+    <string name="local_api_tool_screen_label_lan_base_url">LAN base URL</string>
+    <string name="local_api_tool_screen_value_lan_base_needs_open_port">%1$s (Open port not enabled)</string>
+    <string name="local_api_tool_screen_value_api_key_missing">Not generated</string>
+    <string name="local_api_tool_screen_value_api_key_ready">Generated; copy it into the client\'s Key/Token field</string>
+    <string name="local_api_tool_screen_action_copy_local">Local</string>
+    <string name="local_api_tool_screen_action_copy_lan">LAN</string>
+    <string name="local_api_tool_screen_action_copy_api_key">Copy API Key</string>
+
+    <!-- Connection self-test card: header, hint pair, three actions and result hints. -->
+    <string name="local_api_tool_screen_section_self_test">Connection self-test</string>
+    <string name="local_api_tool_screen_self_test_hint_enabled">Test results appear here instead of a notification at the top.</string>
+    <string name="local_api_tool_screen_self_test_hint_disabled">Turn on Local access first and make sure the API Key has been generated.</string>
+    <string name="local_api_tool_screen_action_test_models">Test model list</string>
+    <string name="local_api_tool_screen_action_test_chat">Test chat endpoint</string>
+    <string name="local_api_tool_screen_action_test_vision">Test vision endpoint</string>
+    <string name="local_api_tool_screen_value_testing">Testing...</string>
+    <string name="local_api_tool_screen_hint_test_models">Confirms that the base URL, the key and the model-list path are correct.</string>
+    <string name="local_api_tool_screen_hint_test_chat">Sends one short SSE streamed output and checks the [DONE] terminal frame; returns 503 when no local model is loaded.</string>
+    <string name="local_api_tool_screen_hint_test_vision">Sends a tiny base64 test image; local vision requires vision_ready=true.</string>
+
+    <!-- API usage document, card 1-3: purpose, preparation and recommended client setup. -->
+    <string name="local_api_tool_screen_docs_usage_title">Purpose</string>
+    <string name="local_api_tool_screen_docs_usage_primary">Lets generic third-party OpenAI-compatible clients call the local chat model already loaded by MCA.</string>
+    <string name="local_api_tool_screen_docs_usage_secondary">Works for the same device, a local browser, a computer on the same network or other trusted devices; the model still runs locally on the phone.</string>
+    <string name="local_api_tool_screen_docs_prepare_title">Before connecting</string>
+    <string name="local_api_tool_screen_docs_prepare_primary">1. First select and load a local chat model at the top of MCA.\n2. Turn on Local access.\n3. Turn on Open port only when another device needs to connect.</string>
+    <string name="local_api_tool_screen_docs_prepare_secondary">The chat endpoint returns 503 when no model is loaded; turn Open port on only temporarily, on trusted Wi-Fi or a hotspot.</string>
+    <string name="local_api_tool_screen_docs_recommended_title">Recommended setup</string>
+    <string name="local_api_tool_screen_docs_recommended_primary">Protocol: OpenAI-compatible\nBase URL: up to /v1\nAPI Key: the key listed below\nModel: prefer auto-selection from /v1/models</string>
+    <string name="local_api_tool_screen_docs_recommended_secondary">Do not point the base URL at the full /v1/chat/completions unless the client explicitly requires a complete request URL.</string>
+
+    <!-- API usage document, card 4-6: same-device address, same-network address and the key. -->
+    <string name="local_api_tool_screen_docs_same_device_title">Same-device connection</string>
+    <string name="local_api_tool_screen_docs_same_device_secondary">Preferred when the client and MCA run on the same Android device. If the client cannot reach 127.0.0.1, turn on Open port and use the same-network address instead.</string>
+    <string name="local_api_tool_screen_docs_same_lan_title">Same-network connection</string>
+    <string name="local_api_tool_screen_docs_same_lan_secondary">Used when another device connects to MCA; turn on Open port and keep both devices on the same trusted network.</string>
+    <string name="local_api_tool_screen_docs_api_key_secondary">Put this value in the client\'s Key, Token or Authorization field. Header format: Authorization: Bearer &lt;api-key&gt;.</string>
+
+    <!-- API usage document, card 7-9: compatible endpoints, streaming and role setup. -->
+    <string name="local_api_tool_screen_docs_endpoints_title">Compatible endpoints</string>
+    <string name="local_api_tool_screen_docs_endpoints_secondary">/v1/models lists models; /health checks connectivity; / is the built-in web chat entry.</string>
+    <string name="local_api_tool_screen_docs_streaming_title">Streaming output</string>
+    <string name="local_api_tool_screen_docs_streaming_primary">The chat endpoint accepts plain JSON and SSE streaming with stream=true.\nResponse format: data: {...}\ndata: [DONE]</string>
+    <string name="local_api_tool_screen_docs_streaming_secondary">MCA also accepts common connectivity-test requests, including multiple system messages, probe messages without a user message, and Accept: text/event-stream.</string>
+    <string name="local_api_tool_screen_docs_role_title">Role setup</string>
+    <string name="local_api_tool_screen_docs_role_primary">When the client sends no system message, MCA inherits the current system prompt of its assistants and characters.\nWhen the client does send a system message, the client\'s own role setup takes priority.</string>
+    <string name="local_api_tool_screen_docs_role_secondary">This keeps character cards from generic third-party OpenAI-compatible clients working, and avoids losing the current MCA assistant after a model reload.</string>
+
+    <!-- API usage document, card 10-12: image input, full chat URL and the web chat entry. -->
+    <string name="local_api_tool_screen_docs_image_title">Image input</string>
+    <string name="local_api_tool_screen_docs_image_primary">Accepts image_url inside messages and also Responses-style input_image. Supports data:image base64, locally readable paths, file: URLs and reachable http(s) images.</string>
+    <string name="local_api_tool_screen_docs_image_secondary">Android content:// URIs cannot be passed reliably across apps to the local HTTP API, so convert them to base64 or a file path. Local vision needs an MNN multimodal package loaded, or a multimodal GGUF with a matching mmproj bound; /v1/models reports vision_ready, and the Test vision endpoint button on this page works too. Cloud vision needs image input enabled in the matching cloud inference engine, and the actual result depends on the chosen model and provider.</string>
+    <string name="local_api_tool_screen_docs_full_chat_title">Full chat endpoint</string>
+    <string name="local_api_tool_screen_docs_full_chat_secondary">Use this only when the client requires a complete request URL, or when you send HTTP requests manually.</string>
+    <string name="local_api_tool_screen_docs_web_chat_title">Web chat</string>
+    <string name="local_api_tool_screen_docs_web_chat_secondary">Open it in a browser to use the web interface directly; it supports text chat and image attachments. Same-network access also requires Open port.</string>
+
+    <!-- API usage document, card 13-15: setup steps and the common-error checklist. -->
+    <string name="local_api_tool_screen_docs_steps_title">Setup steps</string>
+    <string name="local_api_tool_screen_docs_steps_primary">1. In the client choose the OpenAI-compatible or custom OpenAI endpoint.\n2. Fill in the base URL and the API Key.\n3. Refresh the model list and pick the model MCA returns.\n4. Send a short message to verify chat.</string>
+    <string name="local_api_tool_screen_docs_steps_secondary">If the client requires a manually typed model name, copy the id returned by /v1/models.</string>
+    <string name="local_api_tool_screen_docs_errors_title">Common errors</string>
+    <string name="local_api_tool_screen_docs_errors_primary">Cannot fetch the model list: check that the base URL ends at /v1.\n401: the API Key is missing or incorrect.\n404: the client joined a wrong path; re-check the base URL.\n503: MCA has not loaded a local model yet.\nConnection timeout: check Open port, the same network, VPN or network isolation.\nAndroid client sends no request: make sure the client allows plaintext HTTP, or connect through a trusted HTTPS reverse proxy.</string>
+    <string name="local_api_tool_screen_docs_errors_secondary">If 127.0.0.1 fails on the same device, using the same-network address instead usually pinpoints the problem. Turn Open port off when you are done.</string>
+
+</resources>

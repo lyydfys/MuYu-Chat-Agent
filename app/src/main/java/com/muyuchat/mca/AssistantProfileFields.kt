@@ -41,6 +41,7 @@ data class AssistantProfileFields(
     val tuningJobState: AgentTuningJobState = snapshot.tuningJobState,
     val tuningPhase: String? = snapshot.tuningPhase,
     val statusMessage: String? = snapshot.statusMessage,
+    val assistantImportStatus: com.muyuchat.feature.chat.AssistantImportStatus? = snapshot.assistantImportStatus,
 ) : UiStateFields
 
 fun MainUiState.toAssistantProfileFields(): AssistantProfileFields = AssistantProfileFields(this)
@@ -57,4 +58,5 @@ fun AssistantProfileFields.mergeInto(current: MainUiState): MainUiState = curren
     tuningJobState = tuningJobState,
     tuningPhase = tuningPhase,
     statusMessage = statusMessage,
+    assistantImportStatus = assistantImportStatus,
 )

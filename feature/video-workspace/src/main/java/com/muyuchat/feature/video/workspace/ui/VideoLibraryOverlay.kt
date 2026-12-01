@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.video.contract.VideoDeleteResult
 import com.muyuchat.core.video.contract.VideoMediaProjection
+import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -66,6 +69,11 @@ import kotlinx.coroutines.launch
  * placeholder; playback opens the platform player; share/save-as only use the opaque content
  * URI. Deleting is confirmed first and only the port's Deleted result closes the confirmation —
  * failed/unknown results are shown with their real code and detail.
+ *
+ * Every user-visible string of this overlay lives in
+ * values/strings_videow_video_library_overlay.xml and is read through `stringResource` at
+ * composable scope. The SAF launcher callback and the port's delete result callback run outside
+ * composition, so they format the same resources through `context.getString` instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,19 +83,25 @@ internal fun VideoLibraryHost(
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
-    val media by viewModel.media.collectAsState()
-    val loaded by viewModel.mediaLoaded.collectAsState()
-    val loadError by viewModel.mediaError.collectAsState()
+    val media by viewModel.media.collectAsStateWithLifecycle()
+    val loaded by viewModel.mediaLoaded.collectAsStateWithLifecycle()
+    val loadError by viewModel.mediaError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var notice by remember { mutableStateOf<String?>(null) }
+    // 提示自带严重度：配色只看这个布尔值，不再从文案里猜「失败 / 已阻止」。
+    var notice by remember { mutableStateOf<VideoLibraryNotice?>(null) }
     var playingMediaId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteMediaId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteBusy by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     var savingMediaId by remember { mutableStateOf<String?>(null) }
     var pendingSave by remember { mutableStateOf<VideoMediaProjection?>(null) }
+
+    // Fixed notices the non-composable callbacks below cannot read themselves; the parameterised
+    // receipts are formatted from the same resource file through `context.getString`.
+    val shareOpenedNotice = stringResource(R.string.video_library_overlay_share_opened)
+    val deletedNotice = stringResource(R.string.video_library_overlay_deleted)
 
     val saveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(VIDEO_SAVE_MIME_TYPE),
@@ -103,10 +117,22 @@ internal fun VideoLibraryHost(
             }
             savingMediaId = null
             outcome.onSuccess { copied ->
-                notice = "已另存 ${formatVideoBytes(copied)} 到所选位置。"
+                notice = VideoLibraryNotice(
+                    text = context.getString(
+                        R.string.video_library_overlay_saved,
+                        formatVideoBytes(copied),
+                    ),
+                    isError = false,
+                )
             }.onFailure { failure ->
                 if (failure is CancellationException) throw failure
-                notice = "另存失败：${failure.message ?: failure.javaClass.simpleName}"
+                notice = VideoLibraryNotice(
+                    text = context.getString(
+                        R.string.video_library_overlay_save_failed,
+                        failure.message ?: failure.javaClass.simpleName,
+                    ),
+                    isError = true,
+                )
             }
         }
     }
@@ -127,7 +153,14 @@ internal fun VideoLibraryHost(
         canRetry = viewModel.executionWired,
         onRetry = viewModel::refreshMedia,
         onPlay = { item -> playingMediaId = item.mediaId.value },
-        onShare = { item -> notice = shareVideo(context, item) ?: "已打开分享面板。" },
+        onShare = { item ->
+            // shareVideo 非 null 表示分享被阻止（失败）；null 表示已打开分享面板。
+            val blocked = shareVideo(context, item)
+            notice = VideoLibraryNotice(
+                text = blocked ?: shareOpenedNotice,
+                isError = blocked != null,
+            )
+        },
         onSave = { item ->
             if (savingMediaId == null) {
                 pendingSave = item
@@ -135,7 +168,13 @@ internal fun VideoLibraryHost(
                     saveLauncher.launch(defaultVideoExportName())
                 } catch (failure: Throwable) {
                     pendingSave = null
-                    notice = "另存失败：${failure.message ?: failure.javaClass.simpleName}"
+                    notice = VideoLibraryNotice(
+                        text = context.getString(
+                            R.string.video_library_overlay_save_failed,
+                            failure.message ?: failure.javaClass.simpleName,
+                        ),
+                        isError = true,
+                    )
                 }
             }
         },
@@ -167,15 +206,25 @@ internal fun VideoLibraryHost(
                             is VideoDeleteResult.Deleted -> {
                                 deleteMediaId = null
                                 deleteError = null
-                                notice = "已删除 MCA 私有副本，不影响已导出副本或原始输入。"
+                                notice = VideoLibraryNotice(
+                                    text = deletedNotice,
+                                    isError = false,
+                                )
                             }
 
                             is VideoDeleteResult.Unknown -> {
-                                deleteError = "媒体记录不存在或已被移除（${result.mediaId.value}），列表以端口返回为准。"
+                                deleteError = context.getString(
+                                    R.string.video_library_overlay_delete_unknown,
+                                    result.mediaId.value,
+                                )
                             }
 
                             is VideoDeleteResult.Failed -> {
-                                deleteError = "删除失败：${result.code.name} — ${result.detail}"
+                                deleteError = context.getString(
+                                    R.string.video_library_overlay_delete_failed,
+                                    result.code.name,
+                                    result.detail,
+                                )
                             }
                         }
                     }
@@ -191,13 +240,21 @@ internal fun VideoLibraryHost(
     }
 }
 
+/**
+ * 一条作品库提示：文案 + 严重度。
+ *
+ * 严重度必须由产生它的地方显式给出。之前用「提示里是否含『失败』」判断，
+ * 英文界面上恒不成立，错误提示不会标红 —— 那是语言绑定缺陷。
+ */
+private data class VideoLibraryNotice(val text: String, val isError: Boolean)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VideoLibraryDialog(
     media: List<VideoMediaProjection>,
     loaded: Boolean,
     loadError: String?,
-    notice: String?,
+    notice: VideoLibraryNotice?,
     savingMediaId: String?,
     canRetry: Boolean,
     onRetry: () -> Unit,
@@ -221,12 +278,22 @@ private fun VideoLibraryDialog(
         ) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     TopAppBar(
-                        title = { Text("作品", style = MaterialTheme.typography.titleMedium) },
+                        expandedHeight = 52.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                        title = {
+                            Text(
+                                stringResource(R.string.video_library_overlay_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        },
                         navigationIcon = {
                             McaIconButton(
-                                contentDescription = "关闭作品库",
+                                contentDescription = stringResource(
+                                    R.string.video_library_overlay_close_a11y,
+                                ),
                                 onClick = onDismiss,
                                 glyphSize = McaIconSize.M,
                                 modifier = Modifier.testTag("video.library_close"),
@@ -237,7 +304,10 @@ private fun VideoLibraryDialog(
                         actions = {
                             if (loaded && loadError == null && media.isNotEmpty()) {
                                 Text(
-                                    "${media.size} 个视频",
+                                    stringResource(
+                                        R.string.video_library_overlay_count,
+                                        media.size,
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(end = 16.dp),
@@ -254,9 +324,10 @@ private fun VideoLibraryDialog(
                 Column(Modifier.fillMaxSize().padding(innerPadding)) {
                     if (notice != null) {
                         Text(
-                            notice,
+                            notice.text,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (notice.contains("失败") || notice.contains("已阻止")) {
+                            // 配色读严重度，不读文案：英文界面下同样会标红。
+                            color = if (notice.isError) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -305,7 +376,7 @@ private fun LibraryLoadingState() {
         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
         Spacer(Modifier.height(12.dp))
         Text(
-            "正在读取作品…",
+            stringResource(R.string.video_library_overlay_loading),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -326,10 +397,13 @@ private fun LibraryEmptyState() {
             modifier = Modifier.size(40.dp),
         )
         Spacer(Modifier.height(12.dp))
-        Text("还没有已发布的视频", style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.video_library_overlay_empty_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
         Spacer(Modifier.height(6.dp))
         Text(
-            "完成一次视频生成并成功发布后，成片会出现在这里。",
+            stringResource(R.string.video_library_overlay_empty_body),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -351,7 +425,10 @@ private fun LibraryErrorState(message: String, canRetry: Boolean, onRetry: () ->
             modifier = Modifier.size(32.dp),
         )
         Spacer(Modifier.height(10.dp))
-        Text("作品读取失败", style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.video_library_overlay_load_failed),
+            style = MaterialTheme.typography.titleSmall,
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             message,
@@ -362,7 +439,7 @@ private fun LibraryErrorState(message: String, canRetry: Boolean, onRetry: () ->
         Spacer(Modifier.height(12.dp))
         if (canRetry) {
             A11yLabeledControl(
-                contentDescription = "重新读取作品库",
+                contentDescription = stringResource(R.string.video_library_overlay_retry_a11y),
                 onClick = onRetry,
             ) {
                 McaButton(
@@ -370,12 +447,12 @@ private fun LibraryErrorState(message: String, canRetry: Boolean, onRetry: () ->
                     style = McaButtonStyle.Outlined,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("video.library_retry"),
                 ) {
-                    Text("重试")
+                    Text(stringResource(R.string.video_library_overlay_retry))
                 }
             }
         } else {
             Text(
-                "接入视频端口后可重新读取。",
+                stringResource(R.string.video_library_overlay_retry_unwired),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -393,6 +470,33 @@ private fun VideoMediaCard(
     onSave: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    // The creation stamp feeds both the metadata line and the spoken identity of every action, so
+    // it is resolved once per card and never re-parsed per button.
+    val createdAtStamp = formatVideoCreatedAt(media.createdAtMs)
+    val createdAtLine = stringResource(R.string.video_library_overlay_created_at, createdAtStamp)
+    val mediaIdentity = stringResource(
+        R.string.video_library_overlay_identity,
+        formatVideoResolution(media.width, media.height),
+        createdAtStamp,
+    )
+    val playLabel = stringResource(R.string.video_library_overlay_play)
+    val playDescription = stringResource(R.string.video_library_overlay_play_a11y, mediaIdentity)
+    val shareLabel = stringResource(R.string.video_library_overlay_share)
+    val shareDescription = stringResource(R.string.video_library_overlay_share_a11y, mediaIdentity)
+    val saveLabel = stringResource(R.string.video_library_overlay_save)
+    val savingLabel = stringResource(R.string.video_library_overlay_saving_short)
+    val saveDescription = stringResource(R.string.video_library_overlay_save_a11y, mediaIdentity)
+    val savingDescription = stringResource(
+        R.string.video_library_overlay_saving_a11y,
+        mediaIdentity,
+    )
+    val deleteLabel = stringResource(R.string.video_library_overlay_delete)
+    val deleteDescription = stringResource(
+        R.string.video_library_overlay_delete_a11y,
+        mediaIdentity,
+    )
+    val savingReceipt = stringResource(R.string.video_library_overlay_saving)
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = McaShape.Card,
@@ -423,7 +527,7 @@ private fun VideoMediaCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "创建于 ${formatVideoCreatedAt(media.createdAtMs)}",
+                        createdAtLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -433,8 +537,6 @@ private fun VideoMediaCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 modifier = Modifier.padding(top = 8.dp),
             )
-            val mediaIdentity =
-                "${formatVideoResolution(media.width, media.height)}，创建于 ${formatVideoCreatedAt(media.createdAtMs)}"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -442,38 +544,38 @@ private fun VideoMediaCard(
             ) {
                 if (saving) {
                     Text(
-                        "正在另存…",
+                        savingReceipt,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
                 MediaAction(
-                    label = "播放",
+                    label = playLabel,
                     icon = McaIcons.PlayArrow,
-                    contentDescription = "播放视频，$mediaIdentity",
+                    contentDescription = playDescription,
                     testTag = "video.media_play",
                     onClick = onPlay,
                 )
                 MediaAction(
-                    label = "分享",
+                    label = shareLabel,
                     icon = McaIcons.Share,
-                    contentDescription = "分享视频，$mediaIdentity",
+                    contentDescription = shareDescription,
                     testTag = "video.media_share",
                     onClick = onShare,
                 )
                 MediaAction(
-                    label = if (saving) "另存中" else "另存",
+                    label = if (saving) savingLabel else saveLabel,
                     icon = McaIcons.FileDownload,
-                    contentDescription = if (saving) "正在另存视频，$mediaIdentity" else "另存视频，$mediaIdentity",
+                    contentDescription = if (saving) savingDescription else saveDescription,
                     testTag = "video.media_save",
                     onClick = onSave,
                     enabled = !saving,
                 )
                 MediaAction(
-                    label = "删除",
+                    label = deleteLabel,
                     icon = McaIcons.Delete,
-                    contentDescription = "删除视频，$mediaIdentity",
+                    contentDescription = deleteDescription,
                     testTag = "video.media_delete",
                     onClick = onDelete,
                     enabled = deleteEnabled,

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the first-run guide host (OnboardingFlowHost).
+
+  This file covers only the host's own two surfaces: the single notice line at the top and the
+  runtime install strip above the path page. The guide pages themselves live in
+  core:designsystem's strings_onboarding.xml, not here.
+
+  Same names as values/strings_app_onboarding_flow_host.xml, one entry for one entry; the
+  positional placeholders are identical. Terminology follows that file: 运行环境 = "the runtime",
+  「本机运行」 = "Run on this phone", 「进入应用」 = "Enter the app", 设置 = "Settings".
+-->
+<resources>
+
+    <!-- The single notice line for a refused tap or a failed write, one per reason. -->
+    <string name="onboarding_flow_host_notice_path_not_selected">Pick a way to run first, then continue.</string>
+    <string name="onboarding_flow_host_notice_at_first_step">You are already on the first step.</string>
+    <string name="onboarding_flow_host_notice_not_on_model_step">Go back to the model step to do that.</string>
+    <string name="onboarding_flow_host_notice_flow_completed">Setup is already complete. You can review it again in Settings.</string>
+    <string name="onboarding_flow_host_notice_last_step">This is the last step — tap “Enter the app” below to continue.</string>
+    <string name="onboarding_flow_host_notice_write_failure">This step could not be saved. If you close the app now, you may end up back on the previous step.</string>
+
+    <!-- Install strip headline: running (with and without a percentage), succeeded, cancelled, failed, not started. -->
+    <string name="onboarding_flow_host_install_running_percent">Installing the runtime %1$d%%</string>
+    <string name="onboarding_flow_host_install_running">Installing the runtime…</string>
+    <string name="onboarding_flow_host_install_succeeded">The runtime is ready.</string>
+    <string name="onboarding_flow_host_install_cancelled">Install cancelled. Unpacked content is kept, so retrying will not download it again.</string>
+    <string name="onboarding_flow_host_install_failed">The install did not finish.</string>
+    <string name="onboarding_flow_host_install_preparing">Preparing to install the runtime…</string>
+    <string name="onboarding_flow_host_install_idle_hint">Choosing “Run on this phone” above starts the runtime install.</string>
+
+    <!-- The install strip's actions, offered while running and after a failure or cancellation. -->
+    <string name="onboarding_flow_host_install_cancel_action">Cancel install</string>
+    <string name="onboarding_flow_host_install_retry_action">Retry install</string>
+
+</resources>

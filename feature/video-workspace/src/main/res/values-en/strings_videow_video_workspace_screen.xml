@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace screen (English).
+
+  Same names and positional placeholders as values/strings_videow_video_workspace_screen.xml.
+  Engine names such as sdcpp_external, Wan VAE, TAE and ComfyUI are product names and stay as-is.
+-->
+<resources>
+
+    <!-- Top bar: page title, back action and the published-video library entry. -->
+    <string name="video_workspace_screen_title">Video</string>
+    <string name="video_workspace_screen_back_to_chat">Back to chat</string>
+    <string name="video_workspace_screen_library">Works library</string>
+    <string name="video_workspace_screen_library_open">Open the list of published videos</string>
+
+    <!-- Advanced-canvas actions that only exist in the advanced view. -->
+    <string name="video_workspace_screen_undo">Undo</string>
+    <string name="video_workspace_screen_redo">Redo</string>
+
+    <!-- Template mode chips and the "selected" suffix used by the chip semantics. -->
+    <string name="video_workspace_screen_mode_text_to_video">Text to video</string>
+    <string name="video_workspace_screen_mode_image_to_video">Image to video</string>
+    <string name="video_workspace_screen_mode_chip_selected">%1$s (selected)</string>
+
+    <!-- View-mode switch: button text, action name and current-state name. -->
+    <string name="video_workspace_screen_view_advanced">Advanced</string>
+    <string name="video_workspace_screen_view_simplified">Simplified</string>
+    <string name="video_workspace_screen_switch_to_advanced">Switch to advanced view</string>
+    <string name="video_workspace_screen_switch_to_simplified">Switch to simplified view</string>
+    <string name="video_workspace_screen_state_advanced">Advanced view is active</string>
+    <string name="video_workspace_screen_state_simplified">Simplified view is active</string>
+
+    <!-- Primary generate action, its unwired variant and the submit notices. -->
+    <string name="video_workspace_screen_generate_video">Generate video</string>
+    <string name="video_workspace_screen_generate_video_unwired">Generate video (execution not wired)</string>
+    <string name="video_workspace_screen_execution_unwired_state">Execution is not wired yet, so submission is explicitly refused</string>
+    <string name="video_workspace_screen_generate">Generate</string>
+    <string name="video_workspace_screen_generate_unwired">Generate (not wired)</string>
+    <string name="video_workspace_screen_submit_admitted">Task submitted</string>
+    <string name="video_workspace_screen_submit_rejected">Cannot submit: %1$s — %2$s</string>
+    <string name="video_workspace_screen_remote_submit_admitted">Remote task submitted</string>
+    <string name="video_workspace_screen_remote_submit_rejected">Cannot submit to the remote engine: %1$s %2$s</string>
+
+    <!-- Chain section title and the connection rejection line. -->
+    <string name="video_workspace_screen_chain_title">Generation flow</string>
+    <string name="video_workspace_screen_connect_rejected">Connection rejected: %1$s</string>
+
+    <!-- Engine and decode settings card. -->
+    <string name="video_workspace_screen_engine_section_title">Engine and decoding</string>
+    <string name="video_workspace_screen_engine_change_scope">Changes apply only to later submissions</string>
+    <string name="video_workspace_screen_engine_default_notice">Runs on the high-performance engine (sdcpp_external) by default; the built-in MCA fallback measured roughly 4–6 minutes at 64×64×9×1 and more than 20 minutes at 480×832.</string>
+    <string name="video_workspace_screen_external_engine_title">High-performance video engine</string>
+    <string name="video_workspace_screen_external_engine_description">High-performance video engine (sdcpp_external)</string>
+    <string name="video_workspace_screen_external_engine_on_hint">sdcpp_external (stable-diffusion.cpp)</string>
+    <string name="video_workspace_screen_external_engine_off_hint">Uses the built-in MCA engine (fallback)</string>
+    <string name="video_workspace_screen_full_vae_title">Full Wan VAE decoding</string>
+    <string name="video_workspace_screen_full_vae_description">Full Wan VAE decoding (spatial tiling)</string>
+    <string name="video_workspace_screen_full_vae_on_hint">Quality first · about 30–40 minutes at 480p</string>
+    <string name="video_workspace_screen_full_vae_off_hint">TAE decoding · about 6 minutes</string>
+    <string name="video_workspace_screen_switch_on_default">On (default)</string>
+    <string name="video_workspace_screen_switch_off">Off</string>
+
+    <!-- ComfyUI API-format import row. -->
+    <string name="video_workspace_screen_comfy_import">Import ComfyUI (API format)</string>
+    <string name="video_workspace_screen_comfy_import_unwired_state">The import port is not wired yet</string>
+    <string name="video_workspace_screen_comfy_import_unwired_hint">ComfyUI import is not wired yet: preview and save need an injected import port.</string>
+
+    <!-- Input-image row for the image-to-video template. -->
+    <string name="video_workspace_screen_pick_input_image">Choose an input image</string>
+    <string name="video_workspace_screen_change_input_image">Change the input image</string>
+    <string name="video_workspace_screen_remove_input_image">Remove the selected input image</string>
+    <string name="video_workspace_screen_remove">Remove</string>
+    <string name="video_workspace_screen_input_image_required_hint">Image to video needs one local image; without one the submission is explicitly refused.</string>
+    <string name="video_workspace_screen_input_image_selected_hint">Input image selected (the image is copied into the private staging area of this task when you submit).</string>
+
+    <!-- Example-prompt fill notices. -->
+    <string name="video_workspace_screen_prompt_filled">Prompt filled in</string>
+    <string name="video_workspace_screen_prompt_no_text_node">The current draft has no "Text input" node, so the prompt was not filled in</string>
+    <string name="video_workspace_screen_prompt_filled_editable">Prompt filled in; you can edit it in the "Text input" node</string>
+
+    <!-- Import picker failures. -->
+    <string name="video_workspace_screen_import_cannot_open">Cannot open the selected file</string>
+    <string name="video_workspace_screen_import_read_failed">Failed to read the imported file: %1$s</string>
+
+    <!-- Simplified chain row: "label, summary" plus the optional issue count. -->
+    <string name="video_workspace_screen_chain_row_description">%1$s, %2$s</string>
+    <string name="video_workspace_screen_chain_row_issues">, with %1$d issue(s)</string>
+
+</resources>

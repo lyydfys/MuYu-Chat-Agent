@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendedModelsSection.kt 的界面文案（简体中文，默认资源集）。
+
+  覆盖推荐页的顶部设备说明、空态、各条推荐分组标题与说明、分组展开/收起按钮、
+  筛选零结果卡片。英文集在 values-en/strings_modelh_recommended_models_section.xml，
+  名字一一对应，两边必须同时增删。带变量的句子统一用位置占位符（%1$s / %1$d）。
+
+  由代码拼接、不进资源的排版分隔符：「 · 」以及设备行里的 GB 单位（见 device_line_with_ram）。
+  技术名与产品名保持原样、不进资源：LiteRT-LM 分组标题、SD1.5 QNN、SDXL QNN、CPU、GPU、
+  Qualcomm NPU、E2B / E4B / 12B、DiT、OpenCL、VAE、MNN 等。
+
+  未搬走的文案（都定义在本模块的其他文件里，不属于本文件的写集）：
+  - recommendationNpuImageSectionDescription()（RecommendationPresentation.kt）：纯函数，返回
+    NPU 生图分组说明，评估由那个文件自己的抽取范围处理。
+  - recommendationNpuImageSectionDescription 之外，平铺排序摘要 recommendationSortSummaryLine()
+    在 RecommendationQuery.kt，路线标签 entry.routeLabel 来自 recommendedRouteLabel()
+    （RecommendedModelCard.kt），同样是跨文件纯函数文案。
+  - recommendationDeviceLabel(chipsetCode) 的芯片名来自 DeviceAccelerationAnalyzer，属于数据源；
+    空芯片代号的分支文案已改为调用方传入本文件的 device_generic_cpu。
+-->
+<resources>
+
+    <!-- 顶部设备说明 -->
+    <string name="recommended_models_section_device_line">当前设备：%1$s。请选择适合用途与内存的模型，下载后可在本地页管理。</string>
+    <string name="recommended_models_section_device_line_with_ram">当前设备：%1$s · %2$dGB。请选择适合用途与内存的模型，下载后可在本地页管理。</string>
+    <string name="recommended_models_section_device_generic_cpu">通用 CPU</string>
+
+    <!-- 推荐目录空态 -->
+    <string name="recommended_models_section_empty_title">暂无推荐模型</string>
+    <string name="recommended_models_section_empty_body">稍后刷新推荐列表，或到广场搜索公开模型。</string>
+
+    <!-- CPU 图文聊天分组 -->
+    <string name="recommended_models_section_cpu_chat_title">CPU 图文聊天</string>
+    <string name="recommended_models_section_cpu_chat_body">本机通用路线，按内存分档；每档默认展示首选模型。</string>
+    <string name="recommended_models_section_cpu_chat_group_light">轻量档 · 4–8GB</string>
+    <string name="recommended_models_section_cpu_chat_group_main">主力档 · 8–16GB</string>
+    <string name="recommended_models_section_cpu_chat_group_quality">高质量档 · 12–24GB</string>
+
+    <!-- NPU 图文聊天分组 -->
+    <string name="recommended_models_section_npu_chat_title">NPU 图文聊天</string>
+    <string name="recommended_models_section_npu_chat_body">使用 Qualcomm NPU 运行聊天模型，默认展示首选，可展开更多模型。</string>
+
+    <!-- LiteRT-LM 分组说明（标题 LiteRT-LM 是产品名，留在代码里） -->
+    <string name="recommended_models_section_litert_body">LiteRT-LM 大类；下面按 CPU、GPU、Qualcomm NPU 分组，每组包含 E2B、E4B、12B。</string>
+
+    <!-- CPU 生图分组 -->
+    <string name="recommended_models_section_cpu_image_title">CPU 生图</string>
+    <string name="recommended_models_section_cpu_image_body">在手机上生成或编辑图片，默认展示首选，可展开更多模型。</string>
+    <string name="recommended_models_section_cpu_image_empty">暂无可展示的 CPU 生图模型。</string>
+
+    <!-- GPU 生图分组 -->
+    <string name="recommended_models_section_gpu_image_title">GPU 生图</string>
+    <string name="recommended_models_section_gpu_image_body">DiT 使用 OpenCL GPU；文本编码器和 VAE 可由 CPU 执行。</string>
+
+    <!-- NPU 生图分组 -->
+    <string name="recommended_models_section_npu_image_title">NPU 生图</string>
+    <string name="recommended_models_section_npu_image_group_gen5">骁龙 8 Elite Gen 5 官方模型</string>
+    <string name="recommended_models_section_npu_image_group_mediatek">天玑 NPU</string>
+
+    <!-- 筛选零结果卡片 -->
+    <string name="recommended_models_section_no_match_title">没有匹配模型</string>
+    <string name="recommended_models_section_no_match_body">当前筛选条件（%1$d 个）没有命中推荐目录里的模型。可以调整条件，或清除筛选回到完整目录。</string>
+    <string name="recommended_models_section_clear_filters">清除筛选</string>
+
+    <!-- 分组展开 / 收起 -->
+    <string name="recommended_models_section_expand_more">展开其他 %1$d 个</string>
+    <string name="recommended_models_section_collapse">收起</string>
+    <string name="recommended_models_section_expand_remaining">查看其余模型（%1$d）</string>
+    <string name="recommended_models_section_collapse_remaining">收起其余模型</string>
+    <string name="recommended_models_section_expand_more_models">查看更多模型（%1$d）</string>
+    <string name="recommended_models_section_collapse_models">收起模型</string>
+
+</resources>

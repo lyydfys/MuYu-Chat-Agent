@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  标签联想词典管理对话框的文案（简体中文，默认资源集）。
+
+  覆盖对话框标题、启用开关、两个词典分区标题，以及导入、替换、清除、完成
+  四个按钮。英文集在 values-en 里，名字和条数一一对应。
+
+  本组没有带变量的句子，因此不出现位置占位符。
+
+  未抽取：两个分区的状态描述（「未导入」「N 条」等）由
+  ImagePromptTagPreferencesAndLabels.kt 里的非 @Composable 纯函数
+  imagePromptTagDictionaryStateText 直接返回中文字面量，不在本文件范围内，
+  需要在该文件里另行处理。
+-->
+<resources>
+
+    <!-- 对话框标题 -->
+    <string name="image_prompt_tag_dictionary_manager_dialog_title">标签联想词典</string>
+
+    <!-- 启用开关 -->
+    <string name="image_prompt_tag_dictionary_manager_enable_autocomplete">启用标签联想</string>
+    <string name="image_prompt_tag_dictionary_manager_shared_dictionary_hint">正向与负向提示词共用同一份词典。</string>
+
+    <!-- 词典分区标题 -->
+    <string name="image_prompt_tag_dictionary_manager_main_dictionary_title">主标签词典</string>
+    <string name="image_prompt_tag_dictionary_manager_translation_dictionary_title">翻译词典（可选）</string>
+
+    <!-- 按钮 -->
+    <string name="image_prompt_tag_dictionary_manager_import_csv">导入 CSV</string>
+    <string name="image_prompt_tag_dictionary_manager_replace_csv">替换 CSV</string>
+    <string name="image_prompt_tag_dictionary_manager_clear">清除</string>
+    <string name="image_prompt_tag_dictionary_manager_done">完成</string>
+
+</resources>

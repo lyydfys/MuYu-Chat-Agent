@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Agent 任务详情页 -> 时间线标签（中文）。
+
+  这些标签过去硬编码在 AgentTimelineProjection 里（纯 Kotlin 投影层，没有 Context），
+  所以英文界面下会显示中文。现在投影层只产出稳定的 token，由 UI 层翻译。
+
+  命名：agent_timeline_label_<token>
+  三组取值：
+  - activity  : 折叠后的活动标题（一行活动的名字）
+  - tool      : 工具活动标题（工具事件折叠时用）
+  - detail    : 展开详情里每行的前缀（比 activity 更短）
+-->
+<resources>
+    <!-- 活动标题（折叠行） -->
+    <string name="agent_timeline_label_activity_model_started">模型生成</string>
+    <string name="agent_timeline_label_activity_model_settled">模型回复完成</string>
+    <string name="agent_timeline_label_activity_protocol_error">协议错误</string>
+    <string name="agent_timeline_label_activity_question_asked">向你提问</string>
+    <string name="agent_timeline_label_activity_question_answered">问题已回答</string>
+    <string name="agent_timeline_label_activity_artifact_committed">产物已保存</string>
+    <string name="agent_timeline_label_activity_budget_paused">运行达到上限</string>
+    <string name="agent_timeline_label_activity_run_interrupted">运行中断</string>
+    <string name="agent_timeline_label_activity_run_superseded">运行被继续运行替代</string>
+    <string name="agent_timeline_label_activity_run_terminal">运行结束</string>
+    <string name="agent_timeline_label_activity_other">运行活动</string>
+
+    <!-- 工具活动标题 -->
+    <string name="agent_timeline_label_tool_proposed">准备工具调用</string>
+    <string name="agent_timeline_label_tool_approval_requested">请求工具授权</string>
+    <string name="agent_timeline_label_tool_approval_resolved">授权已处理</string>
+    <string name="agent_timeline_label_tool_started">工具调用</string>
+    <string name="agent_timeline_label_tool_result">工具结果</string>
+    <string name="agent_timeline_label_tool_other">工具活动</string>
+
+    <!-- 展开详情前缀（更短，因为后面跟着序号与时间） -->
+    <string name="agent_timeline_label_detail_model_started">模型开始</string>
+    <string name="agent_timeline_label_detail_model_settled">模型结束</string>
+    <string name="agent_timeline_label_detail_protocol_error">协议错误</string>
+    <string name="agent_timeline_label_detail_tool_proposed">工具提案</string>
+    <string name="agent_timeline_label_detail_tool_approval_requested">申请授权</string>
+    <string name="agent_timeline_label_detail_tool_approval_resolved">授权结果</string>
+    <string name="agent_timeline_label_detail_tool_started">工具开始</string>
+    <string name="agent_timeline_label_detail_tool_result">工具结果</string>
+    <string name="agent_timeline_label_detail_question_asked">模型提问</string>
+    <string name="agent_timeline_label_detail_question_answered">用户回答</string>
+    <string name="agent_timeline_label_detail_artifact_committed">产物提交</string>
+    <string name="agent_timeline_label_detail_budget_paused">预算暂停</string>
+    <string name="agent_timeline_label_detail_run_interrupted">运行中断</string>
+    <string name="agent_timeline_label_detail_run_superseded">运行替代</string>
+    <string name="agent_timeline_label_detail_run_terminal">运行终态</string>
+
+    <!-- 归档页的标志：折叠行没有可归类的类型时兜底 -->
+    <string name="agent_timeline_label_kind_other">其他活动</string>
+</resources>

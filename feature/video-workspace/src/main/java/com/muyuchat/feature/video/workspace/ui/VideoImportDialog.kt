@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +34,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.video.contract.VideoImportDiagnostic
 import com.muyuchat.core.video.contract.VideoImportSeverity
 import com.muyuchat.feature.video.workspace.ImportUiState
+import com.muyuchat.feature.video.workspace.R
 
 /**
  * ComfyUI API-format import preview/save surface (V1-05).
@@ -41,6 +43,18 @@ import com.muyuchat.feature.video.workspace.ImportUiState
  * node/path anchors, a non-runnable document is explicitly "savable but not executable", and a
  * rejection keeps the port's code/detail visible. Only a [ImportUiState.Saved] carries a
  * revision id.
+ *
+ * All user-visible copy of this surface is owned by
+ * `res/values/strings_videow_video_import_dialog.xml` with its `res/values-en` twin. Resources are
+ * read through `stringResource` at the top of a composable and then handed to the dialog slots,
+ * the event lambdas and the `Modifier.semantics` blocks, because none of those scopes can read a
+ * resource by itself.
+ *
+ * The diagnostic list follows the same rule: its severity label, node/path anchors and summary
+ * counts are rendered here from the contract's [VideoImportSeverity] enum plus the diagnostic's
+ * `nodeId` / `path` / `message` fields. No branch of this surface reads displayed text, so an
+ * English build keeps the anchors, the counts and the per-severity colour, and the port's own
+ * `message` stays verbatim in whatever language it reported.
  */
 @Composable
 internal fun VideoImportDialog(
@@ -58,10 +72,35 @@ internal fun VideoImportDialog(
         is ImportUiState.Saved -> state.fileName
     }
     val saving = state is ImportUiState.Saving
+
+    // Every string is resolved here, in the composable scope, and only referenced afterwards:
+    // the confirm/dismiss slots and the semantics lambdas below are plain lambdas.
+    val titleText = when (state) {
+        is ImportUiState.Previewing -> stringResource(R.string.video_import_dialog_title_previewing)
+        is ImportUiState.Preview -> stringResource(R.string.video_import_dialog_title_preview)
+        is ImportUiState.Rejected -> if (state.code != null) {
+            stringResource(R.string.video_import_dialog_title_rejected)
+        } else {
+            stringResource(R.string.video_import_dialog_title_failed)
+        }
+        is ImportUiState.Saving -> stringResource(R.string.video_import_dialog_save_action)
+        is ImportUiState.Saved -> stringResource(R.string.video_import_dialog_title_saved)
+        is ImportUiState.Idle -> ""
+    }
+    val cancelLabel = stringResource(R.string.video_import_dialog_cancel)
+    val cancelDescription = stringResource(R.string.video_import_dialog_cancel_a11y)
+    val saveLabel = stringResource(R.string.video_import_dialog_save)
+    val saveDescription = stringResource(R.string.video_import_dialog_save_action)
+    val savingLabel = stringResource(R.string.video_import_dialog_saving)
+    val savingDescription = stringResource(R.string.video_import_dialog_saving_a11y)
+    val closeLabel = stringResource(R.string.video_import_dialog_close)
+    val closeDescription = stringResource(R.string.video_import_dialog_close_a11y)
+    val savingNotRunnableNote = stringResource(R.string.video_import_dialog_saved_not_runnable_note)
+
     val dismissAction: (@Composable () -> Unit)? = if (state is ImportUiState.Preview) {
         {
             A11yLabeledControl(
-                contentDescription = "取消导入",
+                contentDescription = cancelDescription,
                 onClick = onDismiss,
             ) {
                 McaButton(
@@ -69,7 +108,7 @@ internal fun VideoImportDialog(
                     style = McaButtonStyle.Text,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text("取消")
+                    Text(cancelLabel)
                 }
             }
         }
@@ -79,16 +118,16 @@ internal fun VideoImportDialog(
     McaDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = Modifier.testTag("video.import_dialog"),
-        title = { Text(importDialogTitle(state)) },
+        title = { Text(titleText) },
         text = {
             Column(
                 modifier = Modifier
                     .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                fileName?.let { name ->
+                if (fileName != null) {
                     Text(
-                        "文件：$name",
+                        stringResource(R.string.video_import_dialog_file_name, fileName),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -109,9 +148,9 @@ internal fun VideoImportDialog(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "正在保存修订…",
+                                savingLabel,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.semantics { contentDescription = "正在保存修订" },
+                                modifier = Modifier.semantics { contentDescription = savingDescription },
                             )
                         }
                         state.diagnostics.takeIf { it.isNotEmpty() }?.let { diagnostics ->
@@ -121,7 +160,7 @@ internal fun VideoImportDialog(
                         if (!state.runnable) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "该修订不可运行，保存后不会执行。",
+                                savingNotRunnableNote,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -140,7 +179,7 @@ internal fun VideoImportDialog(
         confirmButton = {
             when (state) {
                 is ImportUiState.Preview -> A11yLabeledControl(
-                    contentDescription = "保存导入修订",
+                    contentDescription = saveDescription,
                     onClick = onSave,
                 ) {
                     McaButton(
@@ -148,13 +187,13 @@ internal fun VideoImportDialog(
                         style = McaButtonStyle.Primary,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("video.import_save"),
                     ) {
-                        Text("保存修订")
+                        Text(saveLabel)
                     }
                 }
 
                 is ImportUiState.Saving -> A11yLabeledControl(
-                    contentDescription = "保存导入修订",
-                    stateDescription = "正在保存修订…",
+                    contentDescription = saveDescription,
+                    stateDescription = savingLabel,
                     enabled = false,
                     onClick = {},
                 ) {
@@ -165,12 +204,12 @@ internal fun VideoImportDialog(
                         loading = true,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("保存修订")
+                        Text(saveLabel)
                     }
                 }
 
                 is ImportUiState.Saved, is ImportUiState.Rejected -> A11yLabeledControl(
-                    contentDescription = "关闭导入预览",
+                    contentDescription = closeDescription,
                     onClick = onDismiss,
                 ) {
                     McaButton(
@@ -178,12 +217,12 @@ internal fun VideoImportDialog(
                         style = McaButtonStyle.Text,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("关闭")
+                        Text(closeLabel)
                     }
                 }
 
                 is ImportUiState.Previewing -> A11yLabeledControl(
-                    contentDescription = "取消导入",
+                    contentDescription = cancelDescription,
                     onClick = onDismiss,
                 ) {
                     McaButton(
@@ -191,7 +230,7 @@ internal fun VideoImportDialog(
                         style = McaButtonStyle.Text,
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("取消")
+                        Text(cancelLabel)
                     }
                 }
 
@@ -202,22 +241,14 @@ internal fun VideoImportDialog(
     )
 }
 
-private fun importDialogTitle(state: ImportUiState): String = when (state) {
-    is ImportUiState.Previewing -> "正在读取 ComfyUI 工作流"
-    is ImportUiState.Preview -> "ComfyUI 导入预览"
-    is ImportUiState.Rejected -> if (state.code != null) "导入被拒绝" else "导入失败"
-    is ImportUiState.Saving -> "保存导入修订"
-    is ImportUiState.Saved -> "导入已保存"
-    is ImportUiState.Idle -> ""
-}
-
 @Composable
 private fun PreviewingBody() {
+    val message = stringResource(R.string.video_import_dialog_previewing_body)
     Row(verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(10.dp))
         Text(
-            "正在解析 API 格式并校验可执行性…",
+            message,
             style = MaterialTheme.typography.bodyMedium,
         )
     }
@@ -228,6 +259,23 @@ private fun PreviewBody(
     runnable: Boolean,
     diagnostics: List<VideoImportDiagnostic>,
 ) {
+    val statusLabel = stringResource(
+        if (runnable) R.string.video_import_dialog_runnable else R.string.video_import_dialog_not_runnable,
+    )
+    val statusDescription = stringResource(
+        if (runnable) {
+            R.string.video_import_dialog_runnable_a11y
+        } else {
+            R.string.video_import_dialog_not_runnable_a11y
+        },
+    )
+    val detail = stringResource(
+        if (runnable) {
+            R.string.video_import_dialog_runnable_detail
+        } else {
+            R.string.video_import_dialog_not_runnable_detail
+        },
+    )
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -238,24 +286,19 @@ private fun PreviewBody(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                if (runnable) "可运行" else "不可运行，可保存，但不会执行",
+                statusLabel,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .testTag("video.import_runnable")
                     .semantics {
-                        contentDescription =
-                            if (runnable) "此工作流可运行" else "此工作流不可运行，可保存但不会执行"
+                        contentDescription = statusDescription
                     },
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            if (runnable) {
-                "端口判定可运行：可执行节点已映射到固定基线。保存后可提交，实际执行仍取决于本机模型与资源。"
-            } else {
-                "端口判定不可运行。保存后仅作为修订记录，提交时仍会被拒绝。"
-            },
+            detail,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -268,6 +311,12 @@ private fun PreviewBody(
 
 @Composable
 private fun RejectedBody(state: ImportUiState.Rejected) {
+    val errorCode = state.code?.name
+    val header = if (errorCode != null) {
+        stringResource(R.string.video_import_dialog_error_code, errorCode)
+    } else {
+        stringResource(R.string.video_import_dialog_read_failed)
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -278,7 +327,7 @@ private fun RejectedBody(state: ImportUiState.Rejected) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                state.code?.let { "错误码：${it.name}" } ?: "文件读取/解析失败",
+                header,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -305,6 +354,9 @@ private fun SavedBody(
     runnable: Boolean,
     diagnostics: List<VideoImportDiagnostic>,
 ) {
+    val savedLine = stringResource(R.string.video_import_dialog_saved_revision, revisionId)
+    val loadedDetail = stringResource(R.string.video_import_dialog_saved_detail)
+    val notRunnableDetail = stringResource(R.string.video_import_dialog_saved_not_runnable_detail)
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -315,24 +367,24 @@ private fun SavedBody(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "已保存为修订 $revisionId",
+                savedLine,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .testTag("video.import_saved")
-                    .semantics { contentDescription = "已保存为修订 $revisionId" },
+                    .semantics { contentDescription = savedLine },
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "工作流已载入编辑器；在提交生成之前不会执行任何节点。",
+            loadedDetail,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!runnable) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "此修订不可运行，仅作为记录保存；提交时会被拒绝。",
+                notRunnableDetail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -346,9 +398,11 @@ private fun SavedBody(
 
 @Composable
 private fun DiagnosticList(diagnostics: List<VideoImportDiagnostic>) {
+    val emptyText = stringResource(R.string.video_import_dialog_no_diagnostics)
+    val summary = diagnosticSummary(diagnostics)
     Column(Modifier.fillMaxWidth()) {
         Text(
-            importDiagnosticSummary(diagnostics),
+            summary,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("video.import_summary"),
@@ -356,7 +410,7 @@ private fun DiagnosticList(diagnostics: List<VideoImportDiagnostic>) {
         if (diagnostics.isEmpty()) {
             Spacer(Modifier.height(4.dp))
             Text(
-                "没有需要处理的诊断。",
+                emptyText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -365,7 +419,7 @@ private fun DiagnosticList(diagnostics: List<VideoImportDiagnostic>) {
         diagnostics.forEach { diagnostic ->
             Spacer(Modifier.height(6.dp))
             Text(
-                importDiagnosticLine(diagnostic),
+                diagnosticLine(diagnostic),
                 style = MaterialTheme.typography.bodySmall,
                 color = when (diagnostic.severity) {
                     VideoImportSeverity.ERROR -> MaterialTheme.colorScheme.error
@@ -374,5 +428,113 @@ private fun DiagnosticList(diagnostics: List<VideoImportDiagnostic>) {
                 },
             )
         }
+    }
+}
+
+/**
+ * Summary line of the diagnostics block.
+ *
+ * The counts are taken from the contract's [VideoImportSeverity] enum and from the list length,
+ * never from the localized [VideoImportDiagnostic.message], so the same numbers are reported in
+ * every language. Only the surrounding copy is a resource.
+ */
+@Composable
+private fun diagnosticSummary(diagnostics: List<VideoImportDiagnostic>): String {
+    val separator = stringResource(R.string.video_import_dialog_summary_separator)
+    val errorCount = diagnostics.count { it.severity == VideoImportSeverity.ERROR }
+    val warningCount = diagnostics.count { it.severity == VideoImportSeverity.WARNING }
+    val infoCount = diagnostics.count { it.severity == VideoImportSeverity.INFO }
+    val parts = listOfNotNull(
+        severityCountPart(VideoImportSeverity.ERROR, errorCount),
+        severityCountPart(VideoImportSeverity.WARNING, warningCount),
+        severityCountPart(VideoImportSeverity.INFO, infoCount),
+    )
+    return if (diagnostics.isEmpty()) {
+        stringResource(R.string.video_import_dialog_summary_none)
+    } else {
+        stringResource(
+            R.string.video_import_dialog_summary_total,
+            diagnostics.size,
+            parts.joinToString(separator),
+        )
+    }
+}
+
+/**
+ * One `"N errors"`-shaped summary part, or null when that severity is absent.
+ *
+ * The presence check and the singular/plural choice are both driven by [count], a real number, so a
+ * translation can own its own plural rule without changing this branch.
+ */
+@Composable
+private fun severityCountPart(severity: VideoImportSeverity, count: Int): String? {
+    if (count <= 0) return null
+    val single = count == 1
+    val resource = when (severity) {
+        VideoImportSeverity.ERROR ->
+            if (single) {
+                R.string.video_import_dialog_summary_error_one
+            } else {
+                R.string.video_import_dialog_summary_error_many
+            }
+
+        VideoImportSeverity.WARNING ->
+            if (single) {
+                R.string.video_import_dialog_summary_warning_one
+            } else {
+                R.string.video_import_dialog_summary_warning_many
+            }
+
+        VideoImportSeverity.INFO ->
+            if (single) {
+                R.string.video_import_dialog_summary_info_one
+            } else {
+                R.string.video_import_dialog_summary_info_many
+            }
+    }
+    return stringResource(resource, count)
+}
+
+/**
+ * One diagnostic line: the severity label, the node/path anchors the contract carries, and the
+ * port's message verbatim.
+ *
+ * The line shape is decided by the presence of the typed `nodeId` / `path` fields (and by the
+ * [VideoImportSeverity] enum), never by matching words in the message, so a translated message
+ * cannot change which line layout is used.
+ */
+@Composable
+private fun diagnosticLine(diagnostic: VideoImportDiagnostic): String {
+    val severityLabel = stringResource(
+        when (diagnostic.severity) {
+            VideoImportSeverity.ERROR -> R.string.video_import_dialog_severity_error
+            VideoImportSeverity.WARNING -> R.string.video_import_dialog_severity_warning
+            VideoImportSeverity.INFO -> R.string.video_import_dialog_severity_info
+        },
+    )
+    val nodeId = diagnostic.nodeId
+    val path = diagnostic.path
+    val nodeAnchor = if (nodeId != null && nodeId.isNotBlank()) {
+        stringResource(R.string.video_import_dialog_anchor_node, nodeId)
+    } else {
+        null
+    }
+    val pathAnchor = if (path != null && path.isNotBlank()) {
+        stringResource(R.string.video_import_dialog_anchor_path, path)
+    } else {
+        null
+    }
+    val anchors = listOfNotNull(nodeAnchor, pathAnchor)
+    val message = diagnostic.message
+    return if (anchors.isEmpty()) {
+        stringResource(R.string.video_import_dialog_line_bare, severityLabel, message)
+    } else {
+        val anchorSeparator = stringResource(R.string.video_import_dialog_anchor_separator)
+        stringResource(
+            R.string.video_import_dialog_line_anchored,
+            severityLabel,
+            anchors.joinToString(anchorSeparator),
+            message,
+        )
     }
 }

@@ -1,7 +1,19 @@
 package com.muyuchat.mca.agent.workflow
 
 import com.muyuchat.core.agent.runtime.workflow.WorkflowScheduleCalculator
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
+
+/**
+ * 条件门控的观测源。
+ *
+ * 为什么是"注入的端口"而不是直接读某个具体来源：观测值（例如某文件的指纹、某个计数）属于
+ * 调用方拥有的领域数据，调度器不应当知道它从哪来；没有接入观测源时返回 null，
+ * 门控会给出明确的 NO_OBSERVATION 不可触发原因，而不是静默按"没变化"放行。
+ */
+fun interface WorkflowScheduleObservationSource {
+    suspend fun observedValue(record: WorkflowScheduleRecord): Double?
+}
 
 sealed interface WorkflowTriggerOutcome {
     val definitionId: String
@@ -57,7 +69,14 @@ class WorkflowScheduleTrigger(
      * already guarantee a safe definition id.
      */
     private val runIdFactory: (definitionId: String, version: Long, slotMillis: Long) -> String =
-        { definitionId, _, slotMillis -> "wfrun-" + definitionId + "-" + slotMillis }
+        { definitionId, _, slotMillis -> "wfrun-" + definitionId + "-" + slotMillis },
+    /**
+     * 门控观测源；null 表示调用方没有接入观测（此时仍按记录的 gate 配置判定，
+     * 但阈值门控会因为"无观测值"明确判为不可触发）。
+     */
+    private val observations: WorkflowScheduleObservationSource? = null,
+    /** 区间型计划本身不带时区，"每天最多一次"的自然日边界用它切分。 */
+    private val zoneProvider: () -> ZoneId = { ZoneId.systemDefault() }
 ) {
     suspend fun runDue(): List<WorkflowTriggerOutcome> {
         val now = clock()
@@ -83,6 +102,34 @@ class WorkflowScheduleTrigger(
                 outcomes += WorkflowTriggerOutcome.Idle(record.definitionId, record.version)
                 continue
             }
+            // 门控先于认领：被拦下时不消耗时段，下一个 tick 还能重新判定。
+            // 若先认领再判断，被门控拦下的时段会被永久消费，计划会悄悄停止执行。
+            val gate = record.gate
+            val gateActive = gate != null && gate.enabled
+            val observed: Double? = if (gateActive) observeValue(record) else null
+            // 播种不是一次真正的触发：否则"每天最多一次"会把播种当天判成已触发，
+            // 新计划在创建当天永远等不到第一次执行。
+            val lastFiredForGate = last.takeIf { record.lastSlotKey != SEED_SLOT_KEY }
+            val gateDecision = if (gateActive && gate != null) {
+                WorkflowScheduleGateEvaluator.evaluate(
+                    gate = gate,
+                    candidateMillis = slot,
+                    zone = WorkflowScheduleGateEvaluator.zoneOf(record.schedule, zoneProvider()),
+                    observedValue = observed,
+                    lastFiredMillis = lastFiredForGate,
+                    lastObservedAtFire = record.lastGateObserved
+                )
+            } else {
+                WorkflowScheduleGateDecision.Allow()
+            }
+            if (gateDecision is WorkflowScheduleGateDecision.Block) {
+                outcomes += WorkflowTriggerOutcome.Skipped(
+                    record.definitionId,
+                    record.version,
+                    "gate:" + gateDecision.reason.code
+                )
+                continue
+            }
             val slotKey = slot.toString()
             when (store.claim(record.definitionId, record.version, slotKey, slot)) {
                 WorkflowScheduleClaim.Stale -> outcomes += WorkflowTriggerOutcome.Skipped(
@@ -96,6 +143,9 @@ class WorkflowScheduleTrigger(
                     "schedule disappeared"
                 )
                 WorkflowScheduleClaim.Claimed -> {
+                    // 认领成功后立刻记下本次的观测基准：这正是刚才"允许触发"的判断依据。
+                    // 放到执行之后才写，进程若在执行中死亡，基准会停留在更早一次，阈值比较被放大。
+                    persistGateBaseline(record, observed, gate)
                     val result = try {
                         executor(
                             WorkflowExecutionRequest(
@@ -128,5 +178,44 @@ class WorkflowScheduleTrigger(
             }
         }
         return outcomes
+    }
+
+    /** 观测源缺失或抛错时按"没有观测值"处理，让门控给出明确的不可触发原因。 */
+    private suspend fun observeValue(record: WorkflowScheduleRecord): Double? {
+        val source = observations ?: return null
+        return try {
+            source.observedValue(record)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 把本次触发时的观测值写成下一次的阈值基准。
+     *
+     * 必须重新读取该行再写回：认领刚刚改写过 lastDeliveredMillis/lastSlotKey，
+     * 用 tick 开始时的旧快照回写会把认领结果抹掉，导致时段被重复执行。
+     * 基准写入失败不回滚已完成的触发（时段已经认领、执行已经发生），
+     * 只是下一次比较仍用更早的基准——宁可少触发一次，也不重复执行。
+     */
+    private suspend fun persistGateBaseline(
+        record: WorkflowScheduleRecord,
+        observed: Double?,
+        gate: WorkflowScheduleGate?
+    ) {
+        if (gate?.deltaThreshold == null || observed == null || !observed.isFinite()) return
+        try {
+            val fresh = store.load().firstOrNull {
+                it.definitionId == record.definitionId && it.version == record.version
+            } ?: return
+            if (fresh.lastGateObserved == observed) return
+            store.put(fresh.copy(lastGateObserved = observed))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 已见文档：基准写入失败只降低下一次比较的精度，不影响 at-most-once 认领权威。
+        }
     }
 }

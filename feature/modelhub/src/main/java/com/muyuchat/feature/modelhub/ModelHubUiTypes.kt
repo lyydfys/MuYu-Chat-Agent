@@ -129,6 +129,26 @@ data class LocalImageModelUiItem(
     val verificationMessage: String = ""
 )
 
+/**
+ * Machine-readable severity of the cloud editor status line.
+ *
+ * The editor never infers this from the sentence: status copy is localizable, so parsing it fails
+ * as soon as the UI language changes. The cloud configuration flow publishes this value next to
+ * the sentence it describes.
+ */
+enum class CloudEditorStatusKind { NEUTRAL, SUCCESS, ERROR }
+
+/**
+ * One cloud-editor status line plus its severity, published by the flow that produced it.
+ *
+ * [message] is the same copy stored in [ModelHubUiState.statusMessage]; the editor only renders
+ * the card while the two still match, so a later unrelated status can never inherit this severity.
+ */
+data class CloudEditorStatus(
+    val kind: CloudEditorStatusKind,
+    val message: String
+)
+
 @Immutable
 data class CloudApiUiState(
     val enabled: Boolean = false,
@@ -164,7 +184,12 @@ data class CloudApiUiState(
     val selected: Boolean = false,
     val configured: Boolean = false,
     val imageConfigured: Boolean = false,
-    val imageSupported: Boolean = true
+    val imageSupported: Boolean = true,
+    /**
+     * Latest status published by the cloud configuration flow, with its machine-readable severity.
+     * Null until that flow runs; never derived from the localized status copy.
+     */
+    val editorStatus: CloudEditorStatus? = null
 )
 
 @Immutable

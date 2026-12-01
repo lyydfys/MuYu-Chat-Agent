@@ -49,6 +49,14 @@ data class MainUiState(
     val offlineTranslationDownloadTotalBytes: Long = 0L,
     val offlineTranslationDownloadProgress: Float? = null,
     val offlineTranslationStatus: String = "未安装",
+    /**
+     * Machine-readable class of [offlineTranslationStatus], published by whoever writes the status.
+     *
+     * The sentence is user-facing copy and is never parsed: the settings runtime card switches on
+     * this value for its error colour and its retry affordance. It sits next to the sentence so both
+     * are written atomically in one `copy(...)` and cannot describe different transitions.
+     */
+    val offlineTranslationStatusKind: com.muyuchat.feature.settings.OfflineTranslationStatusKind = com.muyuchat.feature.settings.OfflineTranslationStatusKind.NEUTRAL,
     val offlineTranslationInstalled: Boolean = false,
     val pendingChatImageTranslationDraft: com.muyuchat.feature.chat.ChatImageTranslationDraftUi? = null,
     val pendingChatImageActionDraft: com.muyuchat.feature.chat.ChatImageActionDraftUi? = null,
@@ -70,12 +78,25 @@ data class MainUiState(
     val activeLocalImageLoraIds: Set<String> = emptySet(),
     val localImageLoraImporting: Boolean = false,
     val localImageLoraMessage: String = "",
+    /**
+     * Machine-readable tone of [localImageLoraMessage], written by whoever writes the sentence.
+     *
+     * The sentence is user-facing copy and is never parsed: the image-adapter panel switches on this
+     * value for its error colour. It sits next to the sentence so both are written atomically in one
+     * `copy(...)` and cannot describe different transitions.
+     */
+    val localImageLoraMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind = com.muyuchat.feature.chat.ImageAdapterNoticeKind.NEUTRAL,
     val localImageTextualInversions: List<TextualInversionArtifact> = emptyList(),
     val activeLocalImageTextualInversionIds: Set<String> = emptySet(),
     val deletingLocalImageTextualInversionIds: Set<String> = emptySet(),
     val localImageTextualInversionLoading: Boolean = false,
     val localImageTextualInversionImporting: Boolean = false,
     val localImageTextualInversionMessage: String = "",
+    /**
+     * Machine-readable tone of [localImageTextualInversionMessage]; same contract as
+     * [localImageLoraMessageKind]. Written together with the sentence, never parsed back from it.
+     */
+    val localImageTextualInversionMessageKind: com.muyuchat.feature.chat.ImageAdapterNoticeKind = com.muyuchat.feature.chat.ImageAdapterNoticeKind.NEUTRAL,
     val localImageUpscalers: List<LocalImageUpscalerRecord> = emptyList(),
     val selectedLocalImageUpscalerId: String? = null,
     val activeLocalImageUpscalerId: String? = null,
@@ -99,6 +120,12 @@ data class MainUiState(
     val selectedCloudChatModelId: String? = null,
     val selectedCloudImageModelId: String? = null,
     val editingCloudModelId: String? = null,
+    /**
+     * Severity and copy of the latest cloud-editor status, published atomically with
+     * [statusMessage] by the cloud configuration flow. Consumers switch on the kind; they never
+     * parse the localized sentence.
+     */
+    val cloudEditorStatus: com.muyuchat.feature.modelhub.CloudEditorStatus? = null,
     val selectedChatBackend: ChatBackend = ChatBackend.LOCAL,
     val assistants: List<AssistantRecord> = emptyList(),
     val assistantMemories: List<MemoryRecord> = emptyList(),
@@ -181,6 +208,20 @@ data class MainUiState(
     val loadedModelId: String? = null,
     val loadedModelName: String? = null,
     val statusMessage: String? = null,
+    /**
+     * 角色卡导入结果（展示文案 + 机器可读 outcome），由导入流程与 [statusMessage] 在同一次
+     * `copy(...)` 里原子发布。导入页按 outcome 分支，绝不解析本地化文案；其他状态写入方不动
+     * 本字段，所以它不会指向别人的文案。
+     */
+    val assistantImportStatus: com.muyuchat.feature.chat.AssistantImportStatus? = null,
+    /**
+     * Structured result of a context-library operation (world book / knowledge base), published in
+     * the same `copy(...)` as its [statusMessage].
+     *
+     * The context-library page decides whether to show a status line and whether it is an error from
+     * this object alone; the sentence is localized copy and is never parsed for keywords.
+     */
+    val contextLibraryStatus: com.muyuchat.feature.chat.ContextLibraryStatus? = null,
     val params: GenerationParams = GenerationParams(),
     val stats: RuntimeStats = RuntimeStats(),
     val logs: List<com.muyuchat.core.telemetry.RuntimeMetrics> = emptyList(),

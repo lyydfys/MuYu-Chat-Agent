@@ -40,7 +40,7 @@ class WebSearchDiagnosticEvidenceTest {
             )
         )
 
-        val text = item.toEvidenceText()
+        val text = item.toEvidenceText(chineseEvidenceCopy())
 
         assertTrue(text.contains("MCA 联网检索诊断"))
         assertTrue(text.contains("服务: Jina Search"))
@@ -90,7 +90,7 @@ class WebSearchDiagnosticEvidenceTest {
             topSources = emptyList()
         )
 
-        val text = item.toEvidenceText()
+        val text = item.toEvidenceText(chineseEvidenceCopy())
 
         assertTrue(text.contains("研究置信度: 中高 (72/100)"))
         assertTrue(text.contains("证据分组: 多角度检索 4 组"))
@@ -101,24 +101,43 @@ class WebSearchDiagnosticEvidenceTest {
     @Test
     fun networkTroubleshootingActionsOnlyShowForNetworkPreflightProblems() {
         assertTrue(
-            "网络预检需检查：手机当前没有活动网络，请先连接 Wi-Fi 或移动数据。"
-                .shouldShowWebSearchNetworkTroubleshootingActions()
+            "a preflight that found no usable network offers the network shortcuts",
+            networkPreflight(WebSearchIssueKind.NETWORK_UNAVAILABLE).needsNetworkTroubleshootingActions
         )
         assertTrue(
-            "网络预检需检查：请检查系统设置或安全中心是否禁止 MCA 使用 WLAN/移动数据，并排查 VPN、私人 DNS、代理或省电策略。"
-                .shouldShowWebSearchNetworkTroubleshootingActions()
+            "a preflight whose DNS lookups failed offers the network shortcuts",
+            networkPreflight(WebSearchIssueKind.NETWORK_DNS).needsNetworkTroubleshootingActions
         )
         assertTrue(
-            "网络预检需检查：设备无法解析公网域名 example.com，请检查手机网络、DNS、VPN 或代理设置。"
-                .shouldShowWebSearchNetworkTroubleshootingActions()
+            "structured issues still decide when the copy is English",
+            preflightDiagnostic(
+                success = false,
+                issueKinds = setOf(
+                    WebSearchIssueKind.PREFLIGHT_ATTENTION,
+                    WebSearchIssueKind.NETWORK_DNS
+                ),
+                message = "Network preflight needs attention: the device cannot resolve the host."
+            ).needsNetworkTroubleshootingActions
         )
         assertTrue(
-            !"网络预检需检查：Brave Search 需要 API Key，当前未填写。"
-                .shouldShowWebSearchNetworkTroubleshootingActions()
+            "a missing API key must not offer the network shortcuts",
+            !networkPreflight(WebSearchIssueKind.API_KEY_MISSING).needsNetworkTroubleshootingActions
         )
         assertTrue(
-            !"网络预检通过：手机网络、DNS、接口地址和必要 Key 初步可用。"
-                .shouldShowWebSearchNetworkTroubleshootingActions()
+            "a passing preflight must not offer the network shortcuts",
+            !preflightDiagnostic(
+                success = true,
+                issueKinds = emptySet(),
+                message = "Network preflight passed."
+            ).needsNetworkTroubleshootingActions
+        )
+        assertTrue(
+            "localised copy alone must never decide the shortcuts",
+            !preflightDiagnostic(
+                success = false,
+                issueKinds = setOf(WebSearchIssueKind.PREFLIGHT_ATTENTION),
+                message = "网络预检需检查：手机当前没有活动网络，请先连接 Wi-Fi 或移动数据。"
+            ).needsNetworkTroubleshootingActions
         )
     }
 
@@ -167,6 +186,44 @@ class WebSearchDiagnosticEvidenceTest {
             directUrls = emptyList(),
             healthScore = 12,
             healthLabel = "失败",
+            healthBand = WebSearchHealthBand.FAILED,
+            healthReasons = listOf("接口路径需要检查"),
+            qualityScore = 0,
+            qualityLabel = "无资料",
+            qualityReasons = listOf("没有可用来源"),
+            triggerReasons = listOf("触发方式为智能判断"),
+            warnings = listOf("Android AI latest：搜索接口返回 401：鉴权失败"),
+            issueKinds = setOf(WebSearchIssueKind.AUTH, WebSearchIssueKind.ENDPOINT_PATH),
+            topSources = emptyList()
+        )
+
+        val advice = item.webSearchTroubleshootingAdvice()
+        val evidence = item.toEvidenceText(chineseEvidenceCopy())
+
+        assertTrue(advice.any { it.contains("Web Search API") })
+        assertTrue(advice.any { it.contains("API Key") })
+        assertTrue(evidence.contains("处理建议:"))
+        assertTrue(evidence.contains("X-Subscription-Token"))
+    }
+
+    @Test
+    fun troubleshootingAdviceIgnoresLocalisedCopyWithoutStructuredIssues() {
+        // The defect being fixed: the same Chinese sentence used to select the advice. Advice must
+        // now be driven by recorded issue kinds only, in either language.
+        val localisedOnly = WebSearchDiagnosticUiItem(
+            createdAtText = "2026-07-06 12:00",
+            providerLabel = "Brave Search",
+            triggerModeLabel = "智能",
+            query = "Android AI latest",
+            success = false,
+            message = "搜索服务全部失败：搜索接口返回 404：接口路径不存在",
+            sourceCount = 0,
+            elapsedMs = 300,
+            searchedQueries = listOf("Android AI latest"),
+            directUrls = emptyList(),
+            healthScore = 12,
+            healthLabel = "失败",
+            healthBand = WebSearchHealthBand.FAILED,
             healthReasons = listOf("接口路径需要检查"),
             qualityScore = 0,
             qualityLabel = "无资料",
@@ -176,12 +233,78 @@ class WebSearchDiagnosticEvidenceTest {
             topSources = emptyList()
         )
 
-        val advice = item.webSearchTroubleshootingAdvice()
-        val evidence = item.toEvidenceText()
-
-        assertTrue(advice.any { it.contains("Web Search API") })
-        assertTrue(advice.any { it.contains("API Key") })
-        assertTrue(evidence.contains("处理建议:"))
-        assertTrue(evidence.contains("X-Subscription-Token"))
+        assertTrue(localisedOnly.webSearchTroubleshootingAdvice().isEmpty())
     }
+
+    /** Resolved labels for the default (Chinese) locale; the production values come from resources. */
+    private fun chineseEvidenceCopy(): WebSearchEvidenceCopy =
+        WebSearchEvidenceCopy(
+            title = "MCA 联网检索诊断",
+            status = "状态",
+            statusSuccess = "成功",
+            statusIncomplete = "未完成",
+            service = "服务",
+            trigger = "触发",
+            time = "时间",
+            elapsed = "耗时",
+            sourceCount = "来源数",
+            cache = "缓存",
+            closedLoopEvidence = "闭环证据",
+            triggerReasons = "触发依据",
+            warnings = "检索警告",
+            health = "检索健康",
+            healthReasons = "健康依据",
+            advice = "处理建议",
+            quality = "资料质量",
+            sourceTypes = "来源类型",
+            qualityReasons = "质量依据",
+            researchConfidence = "研究置信度",
+            evidenceGroups = "证据分组",
+            conflicts = "冲突/不确定性",
+            synthesis = "综合建议",
+            question = "问题",
+            emptyQuestion = "空问题",
+            result = "结果",
+            searchedQueries = "检索词",
+            directUrls = "网页",
+            sources = "来源",
+            sourceKind = "类型",
+            snippet = "摘要",
+            listSeparator = "；"
+        )
+
+    private fun networkPreflight(issueKind: WebSearchIssueKind): WebSearchDiagnosticUiItem =
+        preflightDiagnostic(
+            success = false,
+            issueKinds = setOf(WebSearchIssueKind.PREFLIGHT_ATTENTION, issueKind),
+            message = "网络预检需检查"
+        )
+
+    private fun preflightDiagnostic(
+        success: Boolean,
+        issueKinds: Set<WebSearchIssueKind>,
+        message: String
+    ): WebSearchDiagnosticUiItem =
+        WebSearchDiagnosticUiItem(
+            createdAtText = "2026-07-06 12:00",
+            providerLabel = "Brave Search",
+            triggerModeLabel = "智能",
+            query = "网络预检",
+            success = success,
+            message = message,
+            sourceCount = 0,
+            elapsedMs = 12,
+            searchedQueries = emptyList(),
+            directUrls = emptyList(),
+            healthScore = if (success) 86 else 35,
+            healthLabel = if (success) "健康" else "需检查",
+            healthBand = WebSearchHealthBand.fromScore(if (success) 86 else 35),
+            qualityScore = if (success) 80 else 20,
+            qualityLabel = if (success) "配置可用" else "配置需检查",
+            qualityReasons = emptyList(),
+            triggerReasons = emptyList(),
+            warnings = emptyList(),
+            issueKinds = issueKinds,
+            topSources = emptyList()
+        )
 }

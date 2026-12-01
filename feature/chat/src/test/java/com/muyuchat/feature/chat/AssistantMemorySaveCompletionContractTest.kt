@@ -52,7 +52,10 @@ class AssistantMemorySaveCompletionContractTest {
         assertEquals(original.scope, state.scope)
         assertEquals(original.content, state.content)
         assertFalse(state.isSaving)
-        assertEquals(ASSISTANT_MEMORY_SAVE_FAILED_MESSAGE, state.saveError)
+        assertEquals(
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.SUBMIT_REJECTED),
+            state.saveError
+        )
     }
 
     @Test
@@ -106,7 +109,10 @@ class AssistantMemorySaveCompletionContractTest {
         assertEquals(original.scope, state.scope)
         assertEquals(original.content, state.content)
         assertFalse(state.isSaving)
-        assertEquals(ASSISTANT_MEMORY_SAVE_CANCELLED_MESSAGE, state.saveError)
+        assertEquals(
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.CANCELLED),
+            state.saveError
+        )
     }
 
     @Test
@@ -123,8 +129,35 @@ class AssistantMemorySaveCompletionContractTest {
         assertEquals(original.scope, state.scope)
         assertEquals(original.content, state.content)
         assertFalse(state.isSaving)
-        assertTrue(state.saveError.orEmpty().contains("disk full"))
-        assertTrue(state.saveError.orEmpty().contains("草稿已保留"))
+        assertEquals(
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.THROWN, "disk full"),
+            state.saveError
+        )
+        assertEquals(
+            R.string.assistant_memory_manager_dialog_save_failed_with_detail,
+            state.saveError?.messageRes()
+        )
+    }
+
+    @Test
+    fun failureKindsCarryAStableSignalAndMapToResourcesInsteadOfLanguageText() {
+        // 判据是枚举 + 资源 id：换语言只换文案，失败分类与标红行为不会跟着失效。
+        assertEquals(
+            R.string.assistant_memory_manager_dialog_save_failed,
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.SUBMIT_REJECTED).messageRes()
+        )
+        assertEquals(
+            R.string.assistant_memory_manager_dialog_save_cancelled,
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.CANCELLED).messageRes()
+        )
+        assertEquals(
+            R.string.assistant_memory_manager_dialog_save_failed,
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.THROWN).messageRes()
+        )
+        assertEquals(
+            R.string.assistant_memory_manager_dialog_save_failed_with_detail,
+            AssistantMemorySaveFailure(AssistantMemorySaveFailureKind.THROWN, "disk full").messageRes()
+        )
     }
 
     private fun editor() = AssistantMemoryEditorState(

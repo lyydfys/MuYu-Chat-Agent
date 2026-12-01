@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image prompt tag dictionary manager dialog (values-en).
+
+  Covers the dialog title, the enable switch, both dictionary section titles,
+  and the import, replace, clear and done buttons. Names and count match
+  values/strings_chat_image_prompt_tag_dictionary_manager.xml one to one, and
+  no entry here is a verbatim copy of its Chinese default.
+
+  This group has no variable sentences, so no positional placeholders appear.
+  "CSV" is a file format name and stays identical in both locales.
+
+  Not localised: the per-section state description ("Not imported", the entry
+  counter and so on) is returned as a Chinese literal by the non-@Composable
+  pure function imagePromptTagDictionaryStateText in
+  ImagePromptTagPreferencesAndLabels.kt, which is out of scope here.
+-->
+<resources>
+
+    <!-- Dialog title -->
+    <string name="image_prompt_tag_dictionary_manager_dialog_title">Tag suggestion dictionaries</string>
+
+    <!-- Enable switch -->
+    <string name="image_prompt_tag_dictionary_manager_enable_autocomplete">Enable tag suggestions</string>
+    <string name="image_prompt_tag_dictionary_manager_shared_dictionary_hint">Positive and negative prompts share the same dictionary.</string>
+
+    <!-- Dictionary section titles -->
+    <string name="image_prompt_tag_dictionary_manager_main_dictionary_title">Main tag dictionary</string>
+    <string name="image_prompt_tag_dictionary_manager_translation_dictionary_title">Translation dictionary (optional)</string>
+
+    <!-- Buttons -->
+    <string name="image_prompt_tag_dictionary_manager_import_csv">Import CSV</string>
+    <string name="image_prompt_tag_dictionary_manager_replace_csv">Replace CSV</string>
+    <string name="image_prompt_tag_dictionary_manager_clear">Clear</string>
+    <string name="image_prompt_tag_dictionary_manager_done">Done</string>
+
+</resources>

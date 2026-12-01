@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Video workspace node canvas (English).
+
+  Same names and positional placeholders as values/strings_videow_video_graph_canvas.xml.
+  Node labels, port names and the zoom glyphs stay as data; only the surrounding prose is
+  translated here.
+-->
+<resources>
+
+    <!-- Canvas header row: title, node-list entry and add-node entry. -->
+    <string name="video_graph_canvas_title">Node graph</string>
+    <string name="video_graph_canvas_node_list_open_description">Node list: open the list of nodes and connections</string>
+    <string name="video_graph_canvas_node_list">Node list</string>
+    <string name="video_graph_canvas_add_node_description">Add a node</string>
+    <string name="video_graph_canvas_add_node">Add node</string>
+
+    <!-- Canvas surface semantics and the pending-connection banner. -->
+    <string name="video_graph_canvas_canvas_description">Node graph canvas</string>
+    <string name="video_graph_canvas_pending_output_hint">Output port selected; tap a target input port to finish the connection</string>
+
+    <!-- Zoom toolbar: live zoom readout and the three tool actions. -->
+    <string name="video_graph_canvas_zoom_state">Zoom %1$d%%</string>
+    <string name="video_graph_canvas_zoom_in">Zoom in on the canvas</string>
+    <string name="video_graph_canvas_zoom_out">Zoom out of the canvas</string>
+    <string name="video_graph_canvas_zoom_reset">Reset the canvas</string>
+
+    <!-- Gesture hint below the canvas. -->
+    <string name="video_graph_canvas_gesture_hint">Pinch to zoom and pan; drag nodes; tap an output dot then an input dot to connect them. The node list offers a button-based alternative.</string>
+
+    <!-- Node card semantics: "label, summary" plus the state and action names. -->
+    <string name="video_graph_canvas_node_description">%1$s, %2$s</string>
+    <string name="video_graph_canvas_state_output_selected">Output port selected</string>
+    <string name="video_graph_canvas_state_selected">Selected</string>
+    <string name="video_graph_canvas_state_has_issues">Has validation issues</string>
+    <string name="video_graph_canvas_open_node_params">Open the node parameters</string>
+
+    <!-- Port dot semantics: "node label output/input port port name". -->
+    <string name="video_graph_canvas_output_port_description">%1$s output port %2$s</string>
+    <string name="video_graph_canvas_input_port_description">%1$s input port %2$s</string>
+    <string name="video_graph_canvas_port_state_selected">Selected</string>
+    <string name="video_graph_canvas_connect_port">Connect port</string>
+
+    <!-- Accessible node list sheet. -->
+    <string name="video_graph_canvas_node_list_title">Nodes and connections</string>
+    <string name="video_graph_canvas_node_params_description">%1$s parameters</string>
+    <string name="video_graph_canvas_params">Parameters</string>
+    <string name="video_graph_canvas_pick_target_input_hint">Choose any input port of a node below to finish the connection</string>
+    <string name="video_graph_canvas_connect_from_description">%1$s, connect out from %2$s</string>
+    <string name="video_graph_canvas_state_this_output_selected">This output port is selected</string>
+    <string name="video_graph_canvas_connect_from">Connect from %1$s</string>
+    <string name="video_graph_canvas_target_input_ports">Target node input ports:</string>
+    <string name="video_graph_canvas_connect_to_description">Connect the %2$s input port of %1$s</string>
+
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片提示词翻译面板的文案（简体中文，默认资源集）。
+  覆盖四种状态：空闲态触发行、翻译中状态行、已就绪结果卡片、失败行，
+  以及触发行与取消按钮的无障碍描述。英文集在 values-en 里，名字和条数一一对应。
+
+  本组没有带变量的句子，因此不出现位置占位符。失败原因优先取异常消息本身，
+  本文件只放异常消息为空时的兜底句。「译文已就绪」右侧的 EN 标签是代码里固定的
+  目标语言标记，不随界面语言变化，留在源码常量里，未抽取。
+-->
+<resources>
+
+    <!-- 翻译失败兜底 -->
+    <string name="image_prompt_translation_panel_fallback_failure">Hy-MT2 翻译失败，请重试；原提示词已保留。</string>
+
+    <!-- 空闲态触发行 -->
+    <string name="image_prompt_translation_panel_translate_action_description">翻译为英文</string>
+    <string name="image_prompt_translation_panel_translate_action">译成英文</string>
+    <string name="image_prompt_translation_panel_preview_notice">译文单独预览，不替换原文</string>
+
+    <!-- 翻译中状态行 -->
+    <string name="image_prompt_translation_panel_translating">正在翻译…</string>
+    <string name="image_prompt_translation_panel_cancel_action_description">取消翻译</string>
+    <string name="image_prompt_translation_panel_cancel">取消</string>
+
+    <!-- 已就绪结果卡片 -->
+    <string name="image_prompt_translation_panel_ready_title">译文已就绪</string>
+    <string name="image_prompt_translation_panel_discard">撤销</string>
+    <string name="image_prompt_translation_panel_apply">使用英文</string>
+
+    <!-- 失败行 -->
+    <string name="image_prompt_translation_panel_retry">重试</string>
+    <string name="image_prompt_translation_panel_close">关闭</string>
+
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  图片输入选项面板（「更多参数」折叠行及其展开内容）的文案（简体中文，默认资源集）。
+
+  覆盖折叠行标题、参数摘要各段、可访问性状态与动作标签、剪贴板导入入口与提示，
+  以及参数导入在非 composable 位置给出的通知文案。
+  英文集在 values-en 里，名字和条数一一对应，占位符集合一致。
+
+  带变量的句子一律用位置占位符（%1$s / %1$d），英文语序与中文不同：
+  「已从 X 应用 N 项参数」在英文里把两个占位符的语序调换了。
+
+  参数摘要由 Kotlin 侧 buildString 逐段拼接，「 · 」分隔符留在代码里，
+  因此「模型固定尺寸」「嵌入 N」「N 张」分别成条。
+
+  纯动态数据不属文案，未抽取：参数导入来源枚举的显示名（MCA / Local Dream 是
+  产品名），以及 LoRA、UltraFix 这两个中英文同形的技术专名（留在代码里拼接）。
+-->
+<resources>
+
+    <!-- 折叠行与参数摘要 -->
+    <string name="image_input_options_panel_more_parameters">更多参数</string>
+    <string name="image_input_options_panel_parameter_summary_model_fixed_size">模型固定尺寸</string>
+    <string name="image_input_options_panel_parameter_summary_cloud">负面提示词、批量与高级控制</string>
+
+    <!-- 折叠行的可访问性状态与动作标签 -->
+    <string name="image_input_options_panel_state_expanded">已展开</string>
+    <string name="image_input_options_panel_state_collapsed">已收起</string>
+    <string name="image_input_options_panel_action_collapse_parameters">收起生成参数</string>
+    <string name="image_input_options_panel_action_expand_parameters">展开生成参数</string>
+
+    <!-- 剪贴板参数导入 -->
+    <string name="image_input_options_panel_import_from_clipboard">从剪贴板导入</string>
+    <string name="image_input_options_panel_import_from_clipboard_hint">支持 MCA JSON / MCAPARAMS 与 Local Dream LDPARAMS；仅应用当前模型兼容字段。</string>
+
+    <!-- 参数导入结果通知 -->
+    <string name="image_input_options_panel_clipboard_unrecognized_error">无法识别剪贴板图片参数。</string>
+    <string name="image_input_options_panel_ultrafix_source_changed_error">源图或目标尺寸已变化，无法安全应用 UltraFix 参数</string>
+    <string name="image_input_options_panel_parameter_import_applied">已从 %1$s 应用 %2$d 项参数。</string>
+
+    <plurals name="image_input_options_panel_parameter_summary_embedding_count_p">
+        <item quantity="other">%1$d 个嵌入</item>
+    </plurals>
+    <plurals name="image_input_options_panel_parameter_summary_batch_count_p">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
+</resources>

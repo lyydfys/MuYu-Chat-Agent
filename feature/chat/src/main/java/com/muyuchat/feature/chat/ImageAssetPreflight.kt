@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import java.io.File
 import java.io.InputStream
 import java.util.Locale
@@ -14,8 +15,9 @@ import java.util.Locale
  * 失败链路（用户可见 `image_assets/... open failed: ENOENT`）的真实原因是：用户选中/历史恢复的
  * 输入图在真正读取前就已经被删除或权限失效，任务却照常入队，最终以一条原生异常收尾；重试再次读取
  * 同一个失效引用，于是永远失败。这里把「引用是否存在、可读、非空、未超限、格式可解码、尺寸有效」
- * 做成一次纯函数判定，并给出可操作的中文原因；调用方在入队/重试之前执行它，而不是等 worker 打开
- * 文件时才失败。
+ * 做成一次纯函数判定，并给出可操作原因；调用方在入队/重试之前执行它，而不是等 worker 打开
+ * 文件时才失败。原因本身是「资源 id + 角色」的结构化结果（见 [ImageAssetPreflightMessage]），
+ * 文案只存在于 `res/values` 与 `res/values-en`，纯函数不产出任何语言的句子。
  *
  * 纯函数部分不依赖 Android：文件系统/ContentProvider 由 [ImageAssetProbe] 适配进来，因此 JVM 测试
  * 可以覆盖每个分支；[preflightGenerationImageReference] 只是把 File / ContentResolver 探针接上去。
@@ -54,26 +56,74 @@ internal data class ImageAssetProbe(
     val dimensionsKnown: Boolean = true,
 )
 
-/** 输入引用在 UI 上的角色，用于把原因写进对应字段。 */
-internal enum class ImageInputRole(val label: String, val fieldLabel: String) {
-    INPUT("原图", "输入图片"),
-    MASK("蒙版", "蒙版图片"),
-    CONTROL("控制图", "控制图片"),
+/**
+ * 输入引用在 UI 上的角色，用于把原因写进对应字段。
+ *
+ * 两个标签都是 `@StringRes`：控制流只依赖枚举值本身（角色 → 资源 id），任何语言的文案都在
+ * `values` / `values-en` 的同名条目里。纯函数因此不再产出可翻译文本。
+ */
+internal enum class ImageInputRole(
+    @StringRes val labelRes: Int,
+    @StringRes val fieldLabelRes: Int,
+) {
+    INPUT(R.string.chat_image_input_role_label_input, R.string.chat_image_input_role_field_input),
+    MASK(R.string.chat_image_input_role_label_mask, R.string.chat_image_input_role_field_mask),
+    CONTROL(
+        R.string.chat_image_input_role_label_control,
+        R.string.chat_image_input_role_field_control,
+    ),
 }
+
+/**
+ * 体检结论对应的用户可行动提示：资源 id + 需要写进句子的角色。
+ *
+ * 返回结构而不是文案：这是非 @Composable 纯函数，取不到 `stringResource`。调用方在 UI 边缘用
+ * `context.getString(messageRes, context.getString(role.fieldLabelRes))` 渲染，因此英文界面下
+ * 显示的就是英文。
+ */
+internal data class ImageAssetPreflightMessage(
+    @StringRes val messageRes: Int,
+    val role: ImageInputRole,
+)
+
+/** 把角色列表渲染成当前语言的角色名，用语言对应的连接符拼接（提示里的 %1$s 位置参数）。 */
+internal fun imageInputRoleLabelsText(context: Context, roles: List<ImageInputRole>): String =
+    roles.joinToString(context.getString(R.string.chat_image_input_role_separator)) { role ->
+        context.getString(role.fieldLabelRes)
+    }
+
+/**
+ * 在 UI 边缘把「失效输入」结构化提示渲染成当前语言的一句话。
+ *
+ * [ImageInputRolesWarning] 本身只有资源 id 与角色列表（纯数据），渲染放在这里，效果层与入队前
+ * 校验都调它，因此两种语言共用同一份拼接规则。
+ */
+internal fun ImageInputRolesWarning.localizedText(context: Context): String =
+    context.getString(messageRes, imageInputRoleLabelsText(context, roles))
 
 internal fun imageAssetPreflightReasonMessage(
     reason: ImageAssetPreflightReason,
     role: ImageInputRole = ImageInputRole.INPUT,
-): String? = when (reason) {
+): ImageAssetPreflightMessage? = when (reason) {
     ImageAssetPreflightReason.OK -> null
-    ImageAssetPreflightReason.MISSING -> "${role.fieldLabel}已丢失，请重新选择图片。"
-    ImageAssetPreflightReason.NOT_READABLE -> "${role.fieldLabel}无法读取，请重新选择图片。"
-    ImageAssetPreflightReason.EMPTY -> "${role.fieldLabel}是空文件，请重新选择图片。"
-    ImageAssetPreflightReason.TOO_LARGE -> "${role.fieldLabel}超过 32 MiB，请换一张较小的图片。"
+    ImageAssetPreflightReason.MISSING ->
+        ImageAssetPreflightMessage(R.string.chat_image_input_role_preflight_missing, role)
+    ImageAssetPreflightReason.NOT_READABLE ->
+        ImageAssetPreflightMessage(R.string.chat_image_input_role_preflight_not_readable, role)
+    ImageAssetPreflightReason.EMPTY ->
+        ImageAssetPreflightMessage(R.string.chat_image_input_role_preflight_empty, role)
+    ImageAssetPreflightReason.TOO_LARGE ->
+        ImageAssetPreflightMessage(R.string.chat_image_input_role_preflight_too_large, role)
     ImageAssetPreflightReason.UNSUPPORTED_FORMAT ->
-        "${role.fieldLabel}格式不受支持，请选择 JPG、PNG 或 WebP 图片。"
+        ImageAssetPreflightMessage(
+            R.string.chat_image_input_role_preflight_unsupported_format,
+            role,
+        )
     ImageAssetPreflightReason.INVALID_DIMENSIONS ->
-        "${role.fieldLabel}尺寸无效或超出支持范围，请重新选择图片。"
+        ImageAssetPreflightMessage(
+            R.string.chat_image_input_role_preflight_invalid_dimensions,
+            role,
+        )
 }
 
 /** 体检核心：顺序固定，先回答“有没有文件”，再回答“能不能读/是否可用”。 */

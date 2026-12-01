@@ -102,11 +102,24 @@ class ChatImageLoraSelectionFallbackTest {
     fun theWritersStillProduceANullSelectionOnPurpose() {
         // Guards the premise of the fix: if these writers stopped storing null, the fallback would be
         // dead code and should be revisited rather than silently kept.
-        val source = sourceFile("app/src/main/java/com/muyuchat/mca/MainViewModel.kt")
-        assertTrue(source.contains("it.copy(chatImageLoraSelections = null)"))
-        assertTrue(source.contains("frozen.takeIf { valid }"))
+        //
+        // The "missing LoRA" writer moved verbatim into MainViewModelImageDelegates.kt so the
+        // ViewModel body stays under its hard LOC ceiling; the contract therefore scans both owner
+        // files instead of only the ViewModel. The markers are the same three as before:
+        // the null write, the takeIf guard of the other writer, and the user-facing sentence.
+        val viewModel = sourceFile("app/src/main/java/com/muyuchat/mca/MainViewModel.kt")
+        val imageDelegates = sourceFile(
+            "app/src/main/java/com/muyuchat/mca/MainViewModelImageDelegates.kt"
+        )
+        assertTrue(
+            "the invalid-selection writer must still store null",
+            (viewModel + imageDelegates).contains("it.copy(chatImageLoraSelections = null)")
+        )
+        assertTrue(viewModel.contains("frozen.takeIf { valid }"))
         // The user-facing explanation must survive, otherwise we would trade a crash for a silent no-op.
-        assertTrue(source.contains("所选 LoRA 已删除，请重新选择。"))
+        assertTrue(
+            (viewModel + imageDelegates).contains("所选 LoRA 已删除，请重新选择。")
+        )
     }
 
     private fun sourceFile(relativePath: String): String {

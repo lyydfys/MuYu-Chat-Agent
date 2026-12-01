@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the image page engine switcher and prompt template cluster (values-en).
+
+  Names and count match values/strings_chat_image_engine_template_screens.xml one to one.
+  The Chinese default has no variable sentences, so this set carries no placeholders either.
+
+  Deliberately not localised:
+  1. Each template prompt / negativePrompt is English prompt text sent straight to the model,
+     not interface copy; translating it would change the generated image.
+
+  The model dropdown empty state is localised in this set: imageEngineMenuEmptyTextRes is a pure
+  function that returns a @StringRes id as a language-independent signal and the composition
+  resolves it with stringResource. The terminal card switches on the ImageGenerationUiStatus
+  enum instead of comparing the status label text.
+-->
+<resources>
+
+    <!-- Engine sources: switcher pill title, also reused as the dropdown row label -->
+    <string name="image_engine_template_screens_source_local">Local image</string>
+    <string name="image_engine_template_screens_source_local_summary">On-device image engine</string>
+    <string name="image_engine_template_screens_source_cloud">Cloud image</string>
+    <string name="image_engine_template_screens_source_cloud_summary">API image engine</string>
+
+    <!-- Model pill placeholder while no model is selected -->
+    <string name="image_engine_template_screens_model_placeholder">Select model</string>
+
+    <!-- Model dropdown empty state: local catalog still loading / no local model / no cloud model -->
+    <string name="image_engine_template_screens_empty_local_models_loading">Preparing local image models…</string>
+    <string name="image_engine_template_screens_empty_local_models">No local image models</string>
+    <string name="image_engine_template_screens_empty_cloud_models">No cloud image models</string>
+
+    <!-- Image generation terminal card: status, message and retry button -->
+    <string name="image_engine_template_screens_status_cancelled">Cancelled</string>
+    <string name="image_engine_template_screens_generation_cancelled">Image generation cancelled</string>
+    <string name="image_engine_template_screens_retry">Retry</string>
+    <string name="image_engine_template_screens_regenerate_with_original_parameters">Regenerate with original parameters</string>
+
+    <!-- Prompt template titles: caption under the card, also the image contentDescription -->
+    <string name="image_engine_template_screens_template_liquid_garden">Liquid Metal Garden</string>
+    <string name="image_engine_template_screens_template_work_island">Morning Light Desk</string>
+    <string name="image_engine_template_screens_template_mountain_memo">Mountain and Sea Memo</string>
+    <string name="image_engine_template_screens_template_paper_avatar">Paper-cut Avatar</string>
+    <string name="image_engine_template_screens_template_travel_journal">Travel Journal</string>
+    <string name="image_engine_template_screens_template_mono_comic">Monochrome Comic Style</string>
+    <string name="image_engine_template_screens_template_future_city">Future City</string>
+    <string name="image_engine_template_screens_template_ceramic_dessert">Ceramic Dessert</string>
+
+</resources>

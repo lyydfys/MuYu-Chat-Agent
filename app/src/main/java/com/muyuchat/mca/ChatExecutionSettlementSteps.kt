@@ -150,8 +150,12 @@ internal fun ChatGenerationExecutionPort.appendErrorOutcomeFor(
                         // (stage/runtime/model/memory) stays in the status message and its
                         // "错误详情" entry, and history/export therefore no longer show raw logs as
                         // if the assistant had answered with them.
+                        //
+                        // The typed envelope travels next to the text: it is the producer-side,
+                        // non-localized cause, so the guidance summary is classified from the shared
+                        // StableErrorCode instead of from the (localized) message wording.
                         appendAssistant(
-                            "\n${failureSummaryLine(event.message)}",
+                            "\n${failureSummaryLine(event.message, event.errorEnvelope?.code)}",
                             generationRunId = generationRunId
                         )
                     }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  English copy for the launch surface (AppStartupScreen).
+
+  This file covers only the surface's own copy: the static caption under the skeleton, the
+  slow-start notice, the failed-start notice actions and footnote, the clipboard entry name,
+  and the progress bar's accessibility description. The phase labels (AppStartupPhase.label)
+  and the startup failure reason (AppStartupState.problem) come from AppStartupViewModel.kt,
+  not from here.
+
+  No sentence in this file takes a variable, so there are no positional placeholders.
+  One entry for one entry with values/strings_app_app_startup_screen.xml.
+-->
+<resources>
+
+    <!-- Static caption under the skeleton, shown while the launch is still loading. -->
+    <string name="app_startup_screen_scan_continues_in_background">Scanning for large models continues in the background.</string>
+
+    <!-- The notice shown once startup passes the slow threshold: the cause, plus the primary action that skips scanning. -->
+    <string name="app_startup_screen_slow_explanation">This is taking a while. The app may be tidying up chat history, the knowledge base, or the model directory.</string>
+    <string name="app_startup_screen_skip_scan_enter_app">Skip model scanning for now and enter the app</string>
+
+    <!-- The failed-start notice: its body is the runtime failure reason, so only the actions and footnote live here. -->
+    <string name="app_startup_screen_skip_scan_continue_startup">Skip model scanning for now and keep starting</string>
+    <string name="app_startup_screen_restart">Restart</string>
+    <string name="app_startup_screen_copy_diagnostics">Copy diagnostics</string>
+    <string name="app_startup_screen_footnote">You do not need to uninstall the app or clear its data. Once you are in the app, you can refresh local models on the model page.</string>
+
+    <!-- Clipboard entry name; the system clipboard toast surfaces it. -->
+    <string name="app_startup_screen_clip_label">MCA startup diagnostics</string>
+
+    <!-- Accessibility description for the progress bar. -->
+    <string name="app_startup_screen_progress_description">Startup progress</string>
+
+</resources>
