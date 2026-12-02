@@ -6,3 +6,4 @@ fun MainViewModel.setAppUpdateAutoCheckEnabled(enabled: Boolean) = appUpdateOwne
 fun MainViewModel.downloadAppUpdate() = appUpdateOwner.downloadAppUpdate()
 fun MainViewModel.installAppUpdate() = appUpdateOwner.installAppUpdate()
 fun MainViewModel.openAppUpdateRelease() = appUpdateOwner.openAppUpdateRelease()
+fun MainViewModel.recheckUpdateAccelerators() = appUpdateOwner.recheckUpdateAccelerators()

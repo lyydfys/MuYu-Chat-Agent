@@ -112,4 +112,14 @@
     <string name="settings_about_screen_status_ready">Update package ready to install</string>
     <string name="settings_about_screen_status_error">Update check failed</string>
 
+    <!-- SP-UPDATE-ACCEL: which accelerated line the update flow currently uses, and its action. -->
+    <string name="settings_about_screen_accelerator_line">Update line: %1$s · %2$s</string>
+    <string name="settings_about_screen_accelerator_line_short">Update line: %1$s</string>
+    <string name="settings_about_screen_accelerator_not_measured">Not measured</string>
+    <string name="settings_about_screen_accelerator_direct">Direct</string>
+    <string name="settings_about_screen_recheck_accelerator">Re-measure</string>
+    <string name="settings_about_screen_recheck_accelerator_busy">Measuring…</string>
+    <!-- SP-UPDATE-COLD: cold lines are paused, not removed; they retry after the cooldown. -->
+    <string name="settings_about_screen_accelerator_cold">Paused probing: %1$d cold line(s); retried automatically after cooldown</string>
+
 </resources>

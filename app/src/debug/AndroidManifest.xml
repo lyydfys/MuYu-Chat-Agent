@@ -134,5 +134,16 @@
             android:name=".debug.SettingsHubDebugActivity"
             android:exported="true"
             android:theme="@style/Theme.MuYuChatAgent" />
+        <!--
+          SP-UPDATE-ACCEL device evidence host: measures the 19 accelerator lines for both channels
+          with the production GitHubAcceleratorProber, writes the report under
+          /sdcard/Android/data/com.muyuchat.mca/files/update-accelerator-probe.json and then renders
+          the production Settings -> 更新与关于 page. Debug-only, explicit component only:
+            adb shell am start -n com.muyuchat.mca/.debug.UpdateAcceleratorProbeActivity
+        -->
+        <activity
+            android:name=".debug.UpdateAcceleratorProbeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

@@ -83,7 +83,13 @@ internal fun MainUiState.settingsUiState(): SettingsUiState = SettingsUiState(
             java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
                 .format(java.util.Date(it))
         }.orEmpty(),
-        message = appUpdate.message
+        message = appUpdate.message,
+        acceleratorLabel = appUpdate.acceleratorLabel,
+        acceleratorIsDirect = appUpdate.acceleratorIsDirect,
+        acceleratorSpeedBytesPerSecond = appUpdate.acceleratorSpeedBytesPerSecond,
+        acceleratorProbing = appUpdate.acceleratorProbing,
+        acceleratorFailure = appUpdate.acceleratorFailure,
+        acceleratorColdCount = appUpdate.acceleratorColdCount
     ),
     webSearch = WebSearchSettingsUiState(
         enabled = webSearchConfig.enabled,

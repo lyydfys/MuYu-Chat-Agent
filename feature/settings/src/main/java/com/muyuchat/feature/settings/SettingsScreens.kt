@@ -166,6 +166,22 @@ data class AppUpdateSettingsUiState(
     val downloadSpeedBytesPerSecond: Long = 0L,
     val downloadRemainingSeconds: Long? = null,
     val lastCheckedText: String = "",
+    /**
+     * SP-UPDATE-ACCEL: which accelerated line the update flow currently uses.
+     *
+     * [acceleratorLabel] is the host of the measured line; blank means "no measurement yet" unless
+     * [acceleratorIsDirect] is true, in which case the flow is using the direct connection.
+     * [acceleratorSpeedBytesPerSecond] is the measured asset throughput; [acceleratorFailure]
+     * explains why a sweep produced no usable line. All four are the owner's published state --
+     * this module only renders them.
+     */
+    val acceleratorLabel: String = "",
+    val acceleratorIsDirect: Boolean = false,
+    val acceleratorSpeedBytesPerSecond: Long = 0L,
+    val acceleratorProbing: Boolean = false,
+    val acceleratorFailure: String? = null,
+    /** SP-UPDATE-COLD: catalog lines currently skipped by normal sweeps (cold list size). */
+    val acceleratorColdCount: Int = 0,
     val message: String? = null
 )
 
@@ -475,8 +491,16 @@ fun SettingsHubScreen(
      * chip grid is not a reliable acceptance path.
      */
     startInCloudSpeech: Boolean = false,
+    /**
+     * Debug/verification-only deep start: open Settings -> 更新与关于 directly. Defaulted to `false`,
+     * so the production entry stays the menu -> settings -> 更新与关于 path; the device-evidence host
+     * uses it to reach the page without an unreliable adb gesture walk.
+     */
+    startInAbout: Boolean = false,
     modifier: Modifier = Modifier,
     onCheckUpdate: () -> Unit = {},
+    /** SP-UPDATE-ACCEL: 「重新测速」; the owner runs one full measured sweep. */
+    onRecheckAccelerator: () -> Unit = {},
     onDownloadUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
     onOpenRelease: () -> Unit = {},
@@ -534,11 +558,12 @@ fun SettingsHubScreen(
     val startSection = when {
         startInWebSearch -> SettingsSection.SEARCH
         startInCloudSpeech -> SettingsSection.RUNTIME
+        startInAbout -> SettingsSection.ABOUT
         else -> null
     }
     // Null means the dashboard. A section opens as a full-height detail page with a draggable
     // header, so the old chip strip no longer has to compete with six tabs at large font scales.
-    var section by rememberSaveable(startInWebSearch, startInCloudSpeech) {
+    var section by rememberSaveable(startInWebSearch, startInCloudSpeech, startInAbout) {
         mutableStateOf<SettingsSection?>(startSection)
     }
     val pageStateHolder = rememberSaveableStateHolder()
@@ -753,6 +778,7 @@ fun SettingsHubScreen(
                             onOpenWebPage = onOpenWebPage,
                             onReplayOnboarding = onReplayOnboarding,
                             onAutoCheckChanged = onAutoCheckChanged,
+                            onRecheckAccelerator = onRecheckAccelerator,
                             reveal = reveal,
                             modifier = Modifier.fillMaxSize()
                         )

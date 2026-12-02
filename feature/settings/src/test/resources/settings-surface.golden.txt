@@ -622,3 +622,12 @@ http://本机局域网IP:11435/v1
 语音模型
 尚未安装任何离线模型，正在使用系统语音。
 删除
+# SP-UPDATE-ACCEL: the About page now reports the measured update line and offers 重新测速.
+加速线路：%1$s · %2$s
+加速线路：%1$s
+未测速
+直连
+重新测速
+正在测速…
+# SP-UPDATE-COLD: the About page shows how many lines the cold list paused.
+已暂停探测：%1$d 条冷线路（冷却到期会自动复活）

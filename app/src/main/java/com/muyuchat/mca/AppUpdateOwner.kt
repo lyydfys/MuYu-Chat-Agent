@@ -2,14 +2,13 @@ package com.muyuchat.mca
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import com.muyuchat.core.download.DownloadStatus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +28,9 @@ internal const val APP_UPDATE_VERIFIED_SHA256_KEY = "verified_sha256"
 internal const val APP_UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
 internal const val APP_UPDATE_FAILURE_BACKOFF_MS = 15L * 60L * 1000L
 internal const val APP_UPDATE_DIRECTORY = "updates"
+
+/** Log tag of the accelerator sweep; only label / code / elapsed / speed are ever written. */
+internal const val APP_UPDATE_ACCEL_LOG_TAG = "MCA-AppUpdate-Accel"
 
 /**
  * The owner seam for the in-app update flow.
@@ -56,6 +58,9 @@ internal interface AppUpdatePort {
  * private to this class means no other ViewModel code can cancel or join them, which is what the
  * previous arrangement allowed.
  *
+ * The accelerator selection and fallback order that the check/download paths call live in
+ * `AppUpdateAcceleratorFallback.kt`; this file keeps the lifecycle jobs and their state writes.
+ *
  * The user-visible strings are reproduced verbatim; the update flow is one of the few places where a
  * wrong word changes what the user believes about an installation.
  */
@@ -71,12 +76,32 @@ internal class AppUpdateOwner(
     private val scope: CoroutineScope
 ) {
 
-    val appUpdatePreferences = port.context.getSharedPreferences(
+    private val appUpdatePreferences = port.context.getSharedPreferences(
         APP_UPDATE_PREFERENCES,
         Context.MODE_PRIVATE
     )
-    val appUpdateClient = GitHubReleaseClient()
-    val appUpdateDownloader = AppUpdateDownloader()
+    private val appUpdateClient = GitHubReleaseClient()
+    private val appUpdateDownloader = AppUpdateDownloader()
+
+    /**
+     * SP-UPDATE-ACCEL: the single measuring/selecting authority of the update flow. It writes its
+     * sweeps into the same preferences file as the rest of the update state, under its own
+     * `accelerator_probe_v1_*` keys, so no second store is introduced.
+     */
+    private val appUpdateProber = GitHubAcceleratorProber(
+        cache = SharedPreferencesGitHubAcceleratorProbeCache(appUpdatePreferences),
+        log = { message -> Log.i(APP_UPDATE_ACCEL_LOG_TAG, message) }
+    )
+
+    /** The check API order, asset order and runtime downgrade policy of the update flow. */
+    private val acceleratorFallback = AppUpdateAcceleratorFallback(
+        port = port,
+        client = appUpdateClient,
+        downloader = appUpdateDownloader,
+        prober = appUpdateProber,
+        preferences = appUpdatePreferences
+    )
+
     val currentAppVersion = runCatching { readCurrentAppVersion(port.context) }
         .getOrElse { CurrentAppVersion("0.0.0", 0L) }
     @Volatile
@@ -87,81 +112,17 @@ internal class AppUpdateOwner(
     var appUpdateDownloadJob: Job? = null
     var appUpdateInstallJob: Job? = null
 
-    fun loadInitialAppUpdateState(): AppUpdateState {
-        val base = AppUpdateState(
-            currentVersionName = currentAppVersion.versionName,
-            currentVersionCode = currentAppVersion.versionCode,
-            autoCheckEnabled = appUpdatePreferences.getBoolean(APP_UPDATE_AUTO_CHECK_KEY, true),
-            lastCheckedAtMillis = appUpdatePreferences.getLong(APP_UPDATE_LAST_CHECKED_KEY, 0L)
-        )
-        val raw = appUpdatePreferences.getString(APP_UPDATE_RELEASE_JSON_KEY, null)
-            ?.takeIf { it.isNotBlank() }
-            ?: return base
-        return runCatching {
-            val resolution = resolveAppUpdate(parseGitHubReleaseJson(raw), base.lastCheckedAtMillis)
-            appUpdateCandidate = resolution.candidate
-            val candidate = resolution.candidate
-            val verifiedKey = appUpdatePreferences.getString(APP_UPDATE_VERIFIED_ASSET_KEY, null)
-            val expectedKey = candidate?.let { "${it.release.tagName}|${it.apkAsset?.name.orEmpty()}" }
-            if (candidate?.expectedSha256 == null && expectedKey != null && verifiedKey == expectedKey) {
-                resolution.state.copy(
-                    apkSha256 = appUpdatePreferences.getString(APP_UPDATE_VERIFIED_SHA256_KEY, null)
-                )
-            } else {
-                resolution.state
-            }
-        }.getOrElse { error ->
-            base.copy(status = AppUpdateStatus.ERROR, message = "读取缓存的更新信息失败：${error.message.orEmpty()}")
-        }
-    }
+    /** Remeasure job; separate from the three flow jobs so it cannot supersede a download. */
+    var appUpdateRecheckJob: Job? = null
 
-    fun resolveAppUpdate(release: GitHubRelease, checkedAt: Long): AppUpdateResolution {
-        val version = parseReleaseVersionOrNull(release.tagName)
-        val candidate = buildAppUpdateCandidate(
-            release = release,
-            currentVersionName = currentAppVersion.versionName,
-            supportedAbis = Build.SUPPORTED_ABIS.toList()
+    fun loadInitialAppUpdateState(): AppUpdateState {
+        val initial = readInitialAppUpdateState(
+            preferences = appUpdatePreferences,
+            currentAppVersion = currentAppVersion,
+            prober = appUpdateProber
         )
-        val newer = version != null && version > (parseReleaseVersionOrNull(currentAppVersion.versionName) ?: ReleaseVersion(0, 0, 0))
-        val status = when {
-            release.draft || release.prerelease || version?.preRelease?.isNotEmpty() == true -> AppUpdateStatus.UP_TO_DATE
-            version == null -> AppUpdateStatus.ERROR
-            newer -> AppUpdateStatus.AVAILABLE
-            else -> AppUpdateStatus.UP_TO_DATE
-        }
-        val releaseUrl = release.htmlUrl
-            .takeIf(::isTrustedGitHubDownloadUrl)
-            ?: GITHUB_RELEASE_PAGE_URL
-        val apk = candidate?.apkAsset
-        val canDownload = candidate?.let { value ->
-            value.installable &&
-                (value.expectedSha256 != null || value.checksumAsset != null)
-        } == true
-        val message = when {
-            status == AppUpdateStatus.ERROR -> "GitHub Release 版本号无法识别。"
-            status == AppUpdateStatus.AVAILABLE && apk == null -> "当前设备暂无兼容的 APK 资产，可打开 Release 页面手动查看。"
-            status == AppUpdateStatus.AVAILABLE && !canDownload -> "GitHub Release 没有提供可验证的 APK SHA-256。"
-            release.draft || release.prerelease || version?.preRelease?.isNotEmpty() == true -> "当前最新发布不是正式稳定版。"
-            else -> null
-        }
-        return AppUpdateResolution(
-            state = AppUpdateState(
-                currentVersionName = currentAppVersion.versionName,
-                currentVersionCode = currentAppVersion.versionCode,
-                autoCheckEnabled = appUpdatePreferences.getBoolean(APP_UPDATE_AUTO_CHECK_KEY, true),
-                status = status,
-                latestVersionName = version?.toString() ?: release.tagName,
-                latestTitle = release.name,
-                releaseNotes = release.body,
-                releaseUrl = releaseUrl,
-                apkSizeBytes = apk?.sizeBytes ?: 0L,
-                apkSha256 = candidate?.expectedSha256,
-                canDownload = canDownload,
-                lastCheckedAtMillis = checkedAt,
-                message = message
-            ),
-            candidate = candidate
-        )
+        appUpdateCandidate = initial.candidate
+        return initial.state
     }
 
     fun maybeCheckForAppUpdate() {
@@ -181,6 +142,12 @@ internal class AppUpdateOwner(
     fun checkForAppUpdate(force: Boolean) {
         if (!force && !port.uiState().appUpdate.autoCheckEnabled) return
         if (appUpdateDownloadJob?.isActive == true || appUpdateInstallJob?.isActive == true) return
+        if (appUpdateRecheckJob?.isActive == true) {
+            port.updateUiState { state ->
+                state.copy(appUpdate = state.appUpdate.copy(message = "正在测速，请稍候。"))
+            }
+            return
+        }
         if (appUpdateCheckJob?.isActive == true) return
         val job = scope.launch(Dispatchers.IO) {
             port.updateUiState { state ->
@@ -189,7 +156,7 @@ internal class AppUpdateOwner(
             try {
                 val now = System.currentTimeMillis()
                 val etag = appUpdatePreferences.getString(APP_UPDATE_ETAG_KEY, null)
-                val resolution = when (val result = appUpdateClient.fetchLatest(etag)) {
+                val resolution = when (val result = acceleratorFallback.fetchRelease(etag)) {
                     is GitHubReleaseFetchResult.Fetched -> {
                         appUpdatePreferences.edit()
                             .putString(APP_UPDATE_RELEASE_JSON_KEY, result.rawJson)
@@ -197,7 +164,15 @@ internal class AppUpdateOwner(
                             .putLong(APP_UPDATE_LAST_CHECKED_KEY, now)
                             .remove(APP_UPDATE_LAST_FAILURE_KEY)
                             .apply()
-                        resolveAppUpdate(result.release, now)
+                        resolveAppUpdate(
+                            release = result.release,
+                            checkedAt = now,
+                            currentAppVersion = currentAppVersion,
+                            autoCheckEnabled = appUpdatePreferences.getBoolean(
+                                APP_UPDATE_AUTO_CHECK_KEY,
+                                true
+                            )
+                        )
                     }
                     is GitHubReleaseFetchResult.NotModified -> {
                         val cached = appUpdatePreferences.getString(APP_UPDATE_RELEASE_JSON_KEY, null)
@@ -207,11 +182,24 @@ internal class AppUpdateOwner(
                             .putString(APP_UPDATE_ETAG_KEY, result.etag ?: etag)
                             .remove(APP_UPDATE_LAST_FAILURE_KEY)
                             .apply()
-                        resolveAppUpdate(parseGitHubReleaseJson(cached), now)
+                        resolveAppUpdate(
+                            release = parseGitHubReleaseJson(cached),
+                            checkedAt = now,
+                            currentAppVersion = currentAppVersion,
+                            autoCheckEnabled = appUpdatePreferences.getBoolean(
+                                APP_UPDATE_AUTO_CHECK_KEY,
+                                true
+                            )
+                        )
                     }
                 }
                 appUpdateCandidate = resolution.candidate
-                port.updateUiState { state -> state.copy(appUpdate = resolution.state) }
+                val resolvedState = resolution.state.withCachedAcceleratorAssetLine(
+                    prober = appUpdateProber,
+                    assetUrl = resolution.candidate?.apkAsset?.downloadUrl,
+                    checkedAt = now
+                )
+                port.updateUiState { state -> state.copy(appUpdate = resolvedState) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
@@ -223,7 +211,8 @@ internal class AppUpdateOwner(
                         appUpdate = state.appUpdate.copy(
                             status = AppUpdateStatus.ERROR,
                             canDownload = false,
-                            message = error.message ?: "更新检查失败。"
+                            message = error.message ?: "更新检查失败。",
+                            acceleratorColdCount = appUpdateProber.coldSet().size
                         )
                     )
                 }
@@ -248,6 +237,12 @@ internal class AppUpdateOwner(
             }
             return
         }
+        if (appUpdateRecheckJob?.isActive == true) {
+            port.updateUiState { state ->
+                state.copy(appUpdate = state.appUpdate.copy(message = "正在测速，请稍候。"))
+            }
+            return
+        }
         if (appUpdateInstallJob?.isActive == true) return
         val candidate = appUpdateCandidate
         val asset = candidate?.apkAsset
@@ -263,26 +258,40 @@ internal class AppUpdateOwner(
             try {
                 val expectedSha = candidate.expectedSha256
                     ?: candidate.checksumAsset?.let { checksum ->
-                        parseSha256Sidecar(appUpdateClient.fetchText(checksum.downloadUrl), asset.name)
+                        // The checksum file is a few hundred bytes: route it through the same measured
+                        // line when that keeps the URL trusted, otherwise keep the direct address.
+                        val line = appUpdateProber.cachedAssetRanking(asset.downloadUrl)
+                            .firstOrNull { probe -> probe.ok }
+                        val accelerated = line
+                            ?.let { probe -> accelerate(checksum.downloadUrl, probe.accelerator) }
+                            ?.takeIf(::isTrustedGitHubDownloadUrl)
+                        val content = runCatching {
+                            appUpdateClient.fetchText(accelerated ?: checksum.downloadUrl)
+                        }.getOrElse {
+                            appUpdateClient.fetchText(checksum.downloadUrl)
+                        }
+                        parseSha256Sidecar(content, asset.name)
                     }
                     ?: error("GitHub Release 没有提供可验证的 APK SHA-256。")
                 val app = port.context
-                val file = appUpdateDownloader.download(
+                val file = acceleratorFallback.downloadApk(
                     candidate = candidate,
+                    asset = asset,
                     expectedSha256 = expectedSha,
-                    updatesDirectory = File(app.filesDir, APP_UPDATE_DIRECTORY)
-                ) { snapshot ->
-                    port.updateUiState { state ->
-                        state.copy(appUpdate = state.appUpdate.copy(
-                            status = if (snapshot.status == DownloadStatus.DONE) AppUpdateStatus.READY_TO_INSTALL else AppUpdateStatus.DOWNLOADING,
-                            downloadedBytes = snapshot.downloadedBytes,
-                            downloadTotalBytes = snapshot.expectedLength.takeIf { it > 0L } ?: asset.sizeBytes,
-                            downloadSpeedBytesPerSecond = snapshot.speedBytesPerSecond,
-                            downloadRemainingSeconds = snapshot.remainingSeconds,
-                            message = snapshot.errorMessage
-                        ))
+                    updatesDirectory = File(app.filesDir, APP_UPDATE_DIRECTORY),
+                    onProgress = { snapshot ->
+                        port.updateUiState { state ->
+                            state.copy(appUpdate = state.appUpdate.copy(
+                                status = if (snapshot.status == DownloadStatus.DONE) AppUpdateStatus.READY_TO_INSTALL else AppUpdateStatus.DOWNLOADING,
+                                downloadedBytes = snapshot.downloadedBytes,
+                                downloadTotalBytes = snapshot.expectedLength.takeIf { it > 0L } ?: asset.sizeBytes,
+                                downloadSpeedBytesPerSecond = snapshot.speedBytesPerSecond,
+                                downloadRemainingSeconds = snapshot.remainingSeconds,
+                                message = snapshot.errorMessage
+                            ))
+                        }
                     }
-                }
+                )
                 val validationError = ApkUpdateInstaller.validateArchive(
                     context = app,
                     apkFile = file,
@@ -316,6 +325,31 @@ internal class AppUpdateOwner(
         appUpdateDownloadJob = job
         job.invokeOnCompletion {
             if (appUpdateDownloadJob === job) appUpdateDownloadJob = null
+        }
+    }
+
+    /**
+     * Settings -> 更新与关于 "重新测速". The job lifecycle stays in this owner; the measurement,
+     * selection and publish of the accelerator fields live in
+     * [AppUpdateAcceleratorFallback.recheck].
+     */
+    fun recheckUpdateAccelerators() {
+        if (appUpdateCheckJob?.isActive == true ||
+            appUpdateDownloadJob?.isActive == true ||
+            appUpdateInstallJob?.isActive == true
+        ) {
+            port.updateUiState { state ->
+                state.copy(appUpdate = state.appUpdate.copy(message = "更新任务进行中，请稍后再测速。"))
+            }
+            return
+        }
+        if (appUpdateRecheckJob?.isActive == true) return
+        val job = scope.launch(Dispatchers.IO) {
+            acceleratorFallback.recheck { appUpdateCandidate }
+        }
+        appUpdateRecheckJob = job
+        job.invokeOnCompletion {
+            if (appUpdateRecheckJob === job) appUpdateRecheckJob = null
         }
     }
 

@@ -96,6 +96,8 @@ internal fun SettingsAboutScreen(
     onReplayOnboarding: () -> Unit = {},
     /** G8: the update card moved here, so this page owns its auto-check switch as well. */
     onAutoCheckChanged: (Boolean) -> Unit = {},
+    /** SP-UPDATE-ACCEL: 「重新测速」; the update owner runs one measured sweep over all lines. */
+    onRecheckAccelerator: () -> Unit = {},
     /** Row-level reveal channel owned by the settings host; null keeps the page unchanged. */
     reveal: SettingsRevealState? = null
 ) {
@@ -281,10 +283,10 @@ internal fun SettingsAboutScreen(
         )
 
         AboutBuildInfo(
+            update = update,
             currentVersion = currentVersion,
             latestVersion = latestVersion,
-            lastCheckedText = update.lastCheckedText,
-            autoCheckEnabled = update.autoCheckEnabled,
+            onRecheckAccelerator = onRecheckAccelerator,
             modifier = Modifier.settingsRevealSpot("about.version_info", reveal)
         )
 
@@ -657,10 +659,10 @@ private fun AboutStarBanner(
 
 @Composable
 private fun AboutBuildInfo(
+    update: AppUpdateSettingsUiState,
     currentVersion: String,
     latestVersion: String?,
-    lastCheckedText: String,
-    autoCheckEnabled: Boolean,
+    onRecheckAccelerator: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Info-row labels and the two switch states are resolved once here: AboutInfoRow is a plain
@@ -669,6 +671,29 @@ private fun AboutBuildInfo(
     val notChecked = stringResource(R.string.settings_about_screen_not_checked)
     val autoCheckOn = stringResource(R.string.settings_about_screen_auto_check_on)
     val autoCheckOff = stringResource(R.string.settings_about_screen_auto_check_off)
+    val acceleratorNotMeasured = stringResource(R.string.settings_about_screen_accelerator_not_measured)
+    val acceleratorDirect = stringResource(R.string.settings_about_screen_accelerator_direct)
+    val acceleratorName = when {
+        update.acceleratorIsDirect -> acceleratorDirect
+        update.acceleratorLabel.isNotBlank() -> update.acceleratorLabel
+        else -> acceleratorNotMeasured
+    }
+    val acceleratorLine = if (update.acceleratorSpeedBytesPerSecond > 0L) {
+        stringResource(
+            R.string.settings_about_screen_accelerator_line,
+            acceleratorName,
+            formatUpdateSpeed(update.acceleratorSpeedBytesPerSecond)
+        )
+    } else {
+        stringResource(R.string.settings_about_screen_accelerator_line_short, acceleratorName)
+    }
+    val recheckLabel = stringResource(
+        if (update.acceleratorProbing) {
+            R.string.settings_about_screen_recheck_accelerator_busy
+        } else {
+            R.string.settings_about_screen_recheck_accelerator
+        }
+    )
     RuntimeSurfaceCard(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -692,12 +717,51 @@ private fun AboutBuildInfo(
         )
         AboutInfoRow(
             stringResource(R.string.settings_about_screen_last_checked),
-            lastCheckedText.ifBlank { "—" }
+            update.lastCheckedText.ifBlank { "—" }
         )
         AboutInfoRow(
             stringResource(R.string.settings_about_screen_auto_check),
-            if (autoCheckEnabled) autoCheckOn else autoCheckOff
+            if (update.autoCheckEnabled) autoCheckOn else autoCheckOff
         )
+        // SP-UPDATE-ACCEL: which line the update flow actually uses, and how fast it measured.
+        // The row is informational; 「重新测速」 is the only action, and it is disabled while
+        // another sweep is running so two sweeps cannot race the same cache keys.
+        Text(
+            acceleratorLine,
+            style = MaterialTheme.typography.bodySmall.mcaTabularNumbers(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        // SP-UPDATE-COLD: cold lines are not deleted, only paused. Showing the count keeps the
+        // shortened sweep explainable and tells the user 「重新测速」 can still test them.
+        if (update.acceleratorColdCount > 0) {
+            Text(
+                stringResource(
+                    R.string.settings_about_screen_accelerator_cold,
+                    update.acceleratorColdCount
+                ),
+                style = MaterialTheme.typography.bodySmall.mcaTabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        update.acceleratorFailure?.takeIf { it.isNotBlank() }?.let { failure ->
+            Text(
+                failure,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        McaButton(
+            style = McaButtonStyle.Text,
+            onClick = onRecheckAccelerator,
+            enabled = !update.acceleratorProbing
+        ) {
+            if (update.acceleratorProbing) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(McaIcons.Speed, contentDescription = null)
+            }
+            Text(recheckLabel, modifier = Modifier.padding(start = 6.dp))
+        }
         AboutInfoRow(
             stringResource(R.string.settings_about_screen_license),
             "Apache-2.0"

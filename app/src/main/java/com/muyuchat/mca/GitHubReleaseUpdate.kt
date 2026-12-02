@@ -20,7 +20,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -30,37 +29,10 @@ internal const val GITHUB_RELEASE_API_URL =
 internal const val GITHUB_RELEASE_PAGE_URL =
     "https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest"
 internal const val GITHUB_RELEASE_REPOSITORY = "lyydfys/MuYu-Chat-Agent"
-internal const val GITHUB_DOMESTIC_PROXY = "https://gh-proxy.com/"
-internal const val GITHUB_ASSET_DOMESTIC_PROXY = "https://ghproxy.net/"
-internal const val GITHUB_RELEASE_API_DOMESTIC_URL = GITHUB_DOMESTIC_PROXY + GITHUB_RELEASE_API_URL
-private const val GITHUB_REPOSITORY_WEB_PREFIX = "https://github.com/$GITHUB_RELEASE_REPOSITORY"
-private const val GITHUB_REPOSITORY_API_PREFIX = "https://api.github.com/repos/$GITHUB_RELEASE_REPOSITORY"
-private const val GITHUB_REPOSITORY_RAW_PREFIX = "https://raw.githubusercontent.com/$GITHUB_RELEASE_REPOSITORY"
-
-private fun isTrustedRepositoryTarget(target: String): Boolean =
-    target == GITHUB_REPOSITORY_WEB_PREFIX ||
-        target.startsWith("$GITHUB_REPOSITORY_WEB_PREFIX/") ||
-        target.startsWith("$GITHUB_REPOSITORY_API_PREFIX/") ||
-        target.startsWith("$GITHUB_REPOSITORY_RAW_PREFIX/")
-
-/** Routes only this repository's GitHub URLs through the domestic mirror; other URLs stay intact. */
-internal fun domesticGitHubUrl(raw: String): String {
-    val value = raw.trim()
-    if (value.startsWith(GITHUB_DOMESTIC_PROXY) || value.startsWith(GITHUB_ASSET_DOMESTIC_PROXY)) return value
-    return if (isTrustedRepositoryTarget(value)) GITHUB_ASSET_DOMESTIC_PROXY + value else value
-}
-
-internal fun isDomesticGitHubProxyUrl(raw: String): Boolean {
-    val proxy = when {
-        raw.startsWith(GITHUB_DOMESTIC_PROXY) -> GITHUB_DOMESTIC_PROXY
-        raw.startsWith(GITHUB_ASSET_DOMESTIC_PROXY) -> GITHUB_ASSET_DOMESTIC_PROXY
-        else -> return false
-    }
-    return isTrustedRepositoryTarget(raw.removePrefix(proxy))
-}
-
-private fun isSupportedReleaseEndpoint(value: String): Boolean =
-    value == GITHUB_RELEASE_API_URL || value == GITHUB_RELEASE_API_DOMESTIC_URL
+// Multi-line acceleration lives in GitHubAccelerators.kt (catalog + trust) and
+// GitHubAcceleratorProber.kt (runtime measurement + selection). This file keeps the release
+// parsing, validation and download machinery: its trust decisions come from those two files, so a
+// new line is declared once instead of being hard-coded per call site.
 
 private val GITHUB_ASSET_API_PREFIX =
     "https://api.github.com/repos/$GITHUB_RELEASE_REPOSITORY/releases/assets/"
@@ -134,6 +106,23 @@ data class AppUpdateState(
     val downloadSpeedBytesPerSecond: Long = 0L,
     val downloadRemainingSeconds: Long? = null,
     val lastCheckedAtMillis: Long = 0L,
+    /**
+     * SP-UPDATE-ACCEL: the line the update flow is currently using. Blank + [acceleratorIsDirect]
+     * false means "not measured yet", which the About page renders as 未测速 instead of pretending
+     * a line is known. [acceleratorSpeedBytesPerSecond] is the measured asset throughput of the
+     * chosen line; [acceleratorFailure] carries the concrete reason when every line failed.
+     */
+    val acceleratorLabel: String = "",
+    val acceleratorIsDirect: Boolean = false,
+    val acceleratorSpeedBytesPerSecond: Long = 0L,
+    val acceleratorProbing: Boolean = false,
+    val acceleratorCheckedAtMillis: Long = 0L,
+    val acceleratorFailure: String? = null,
+    /**
+     * SP-UPDATE-COLD: how many catalog lines are currently paused by the cold list. The About page
+     * renders this next to the measured line so the user can see why a sweep is shorter than 19.
+     */
+    val acceleratorColdCount: Int = 0,
     val message: String? = null
 )
 
@@ -218,8 +207,10 @@ internal fun parseGitHubReleaseJson(raw: String): GitHubRelease {
             if (name.isBlank() || url.isBlank()) continue
             add(
                 GitHubReleaseAsset(
+                    // Keep the upstream URL: which line serves it is decided per device at request
+                    // time (GitHubAcceleratorProber), never baked into the release payload.
                     name = name,
-                    downloadUrl = domesticGitHubUrl(url),
+                    downloadUrl = url,
                     sizeBytes = asset.optLong("size", 0L).coerceAtLeast(0L),
                     digest = normalizeSha256OrNull(asset.optString("digest").takeIf { it.isNotBlank() }),
                     apiUrl = asset.optString("url").trim().takeIf(::isTrustedGitHubAssetApiUrl)
@@ -238,23 +229,6 @@ internal fun parseGitHubReleaseJson(raw: String): GitHubRelease {
         assets = assets
     )
 }
-
-internal fun isTrustedGitHubDownloadUrl(raw: String): Boolean {
-    if (isDomesticGitHubProxyUrl(raw)) return true
-    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-    if (!uri.scheme.equals("https", ignoreCase = true)) return false
-    if (!uri.userInfo.isNullOrBlank() || (uri.port != -1 && uri.port != 443)) return false
-    val host = uri.host?.lowercase(Locale.US) ?: return false
-    return host == "github.com" ||
-        host == "objects.githubusercontent.com" ||
-        host == "release-assets.githubusercontent.com" ||
-        host == "github-releases.githubusercontent.com"
-}
-
-private fun isTrustedGitHubReleaseNetworkUrl(raw: String): Boolean =
-    raw == GITHUB_RELEASE_API_URL ||
-        raw == GITHUB_RELEASE_API_DOMESTIC_URL ||
-        isTrustedGitHubDownloadUrl(raw)
 
 private val SAFE_ASSET_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
 private val EXPLICIT_ABI_MARKER = Regex(
@@ -358,21 +332,26 @@ internal sealed interface GitHubReleaseFetchResult {
 }
 
 internal class GitHubReleaseClient(
-    private val client: OkHttpClient = defaultGitHubHttpClient(),
-    private val endpoint: String = GITHUB_RELEASE_API_DOMESTIC_URL,
-    private val fallbackEndpoint: String? = GITHUB_RELEASE_API_URL
+    private val client: OkHttpClient = defaultGitHubHttpClient()
 ) {
-    init {
-        require(
-            isSupportedReleaseEndpoint(endpoint) &&
-                (fallbackEndpoint == null || isSupportedReleaseEndpoint(fallbackEndpoint))
-        ) { "GitHub Release endpoint is fixed to the official repository." }
-    }
-
-    fun fetchLatest(etag: String? = null): GitHubReleaseFetchResult {
-        val endpoints = listOfNotNull(endpoint, fallbackEndpoint).distinct()
+    /**
+     * Fetches the latest release from the first endpoint that answers.
+     *
+     * The caller orders the list: the app first tries the direct GitHub API, and only then the
+     * fastest accelerated endpoint (see [apiEndpointOrder]). Every element must still be the
+     * official API URL or that exact URL wrapped by a catalog line, so an injected endpoint cannot
+     * redirect the update check to another repository or host.
+     */
+    fun fetchLatest(
+        etag: String? = null,
+        endpoints: List<String> = listOf(GITHUB_RELEASE_API_URL)
+    ): GitHubReleaseFetchResult {
+        require(endpoints.isNotEmpty()) { "GitHub Release endpoint is fixed to the official repository." }
+        require(endpoints.all(::isSupportedReleaseEndpoint)) {
+            "GitHub Release endpoint is fixed to the official repository."
+        }
         var lastError: Exception? = null
-        for (target in endpoints) {
+        for (target in endpoints.distinct()) {
             try {
                 return fetchLatestFrom(target, etag)
             } catch (error: Exception) {
@@ -469,10 +448,19 @@ internal class AppUpdateDownloader(
     private val cdnResolver: GitHubAssetCdnResolver = GitHubAssetCdnResolver(),
     private val parallelDownloader: AppUpdateParallelDownloader = AppUpdateParallelDownloader()
 ) {
+    /**
+     * Downloads and verifies the release APK.
+     *
+     * [downloadUrls] is the ordered line plan produced by `GitHubAcceleratorProber`
+     * (`assetDownloadUrlOrder`: best measured line, second line, then the direct URL). Each entry
+     * must still be a trusted GitHub URL; the first one that finishes is verified with the same
+     * SHA-256 / size checks as before, so a failed line can only cost time, never integrity.
+     */
     suspend fun download(
         candidate: AppUpdateCandidate,
         expectedSha256: String,
         updatesDirectory: File,
+        downloadUrls: List<String> = emptyList(),
         onProgress: (DownloadTaskSnapshot) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
         val asset = requireNotNull(candidate.apkAsset) { "当前设备没有可用的 APK 资产。" }
@@ -486,42 +474,64 @@ internal class AppUpdateDownloader(
             return@withContext finalFile
         }
         val tempFile = File(updatesDirectory, ".${asset.name}.part").canonicalFile
-        val downloadUrl = runCatching { cdnResolver.resolve(asset) }
-            .getOrNull()
-            ?: asset.downloadUrl
-        require(isTrustedGitHubDownloadUrl(downloadUrl)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
-        val remote = RemoteModelFile(
-            repoId = GITHUB_RELEASE_REPOSITORY,
-            revision = candidate.release.tagName,
-            path = asset.name,
-            name = asset.name,
-            sizeBytes = asset.sizeBytes.takeIf { it > 0L },
-            sha256 = sha256,
-            downloadUrl = downloadUrl,
-            provider = ModelRepositoryProvider.HUGGING_FACE
-        )
-        downloadAppUpdateFile(
-            asset = asset,
-            remote = remote,
-            tempFile = tempFile,
-            finalFile = finalFile,
-            onProgress = onProgress
-        )
-        require(finalFile.isFile && sha256File(finalFile) == sha256) { "更新 APK 校验失败。" }
-        finalFile
+        val requested = (downloadUrls.ifEmpty { listOf(asset.downloadUrl) })
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+        require(requested.isNotEmpty()) { "更新 APK 没有可用的下载线路。" }
+        require(requested.all(::isTrustedGitHubDownloadUrl)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
+        var lastError: Throwable? = null
+        for (url in requested) {
+            // The API -> signed CDN redirect is an alternative route to the same upstream file, not a
+            // separate accelerator line, so it is only resolved for the direct URL.
+            val primary = if (url == asset.downloadUrl) {
+                runCatching { cdnResolver.resolve(asset) }.getOrNull() ?: url
+            } else {
+                url
+            }
+            require(isTrustedGitHubDownloadUrl(primary)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
+            val remote = RemoteModelFile(
+                repoId = GITHUB_RELEASE_REPOSITORY,
+                revision = candidate.release.tagName,
+                path = asset.name,
+                name = asset.name,
+                sizeBytes = asset.sizeBytes.takeIf { it > 0L },
+                sha256 = sha256,
+                downloadUrl = primary,
+                provider = ModelRepositoryProvider.HUGGING_FACE
+            )
+            try {
+                downloadAppUpdateFile(
+                    urls = listOf(primary),
+                    remote = remote,
+                    asset = asset,
+                    tempFile = tempFile,
+                    finalFile = finalFile,
+                    onProgress = onProgress
+                )
+                require(finalFile.isFile && sha256File(finalFile) == sha256) { "更新 APK 校验失败。" }
+                return@withContext finalFile
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                lastError = error
+                // A later line must never continue a partial file written by another origin: the
+                // bytes would not be a contiguous object. Size/SHA checks still guard the result.
+                parallelDownloader.discard(tempFile)
+                tempFile.delete()
+            }
+        }
+        throw lastError ?: IllegalStateException("更新 APK 下载失败。")
     }
 
     private suspend fun downloadAppUpdateFile(
-        asset: GitHubReleaseAsset,
+        urls: List<String>,
         remote: RemoteModelFile,
+        asset: GitHubReleaseAsset,
         tempFile: File,
         finalFile: File,
         onProgress: (DownloadTaskSnapshot) -> Unit
     ) {
-        val urls = buildList {
-            add(remote.downloadUrl)
-            if (asset.downloadUrl != remote.downloadUrl) add(asset.downloadUrl)
-        }
         var lastError: Throwable? = null
         for (url in urls) {
             if (asset.sizeBytes >= PARALLEL_DOWNLOAD_MIN_BYTES) {
@@ -657,9 +667,11 @@ private fun defaultGitHubHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .followRedirects(true)
     .followSslRedirects(true)
     .retryOnConnectionFailure(true)
-    .connectTimeout(20, TimeUnit.SECONDS)
-    .readTimeout(30, TimeUnit.SECONDS)
-    .callTimeout(45, TimeUnit.SECONDS)
+    // The direct attempt is one of two attempts (direct, then the fastest measured line), so it
+    // must fail fast enough to leave room for the fallback instead of parking the check for 45 s.
+    .connectTimeout(8, TimeUnit.SECONDS)
+    .readTimeout(12, TimeUnit.SECONDS)
+    .callTimeout(15, TimeUnit.SECONDS)
     .addNetworkInterceptor { chain ->
         require(isTrustedGitHubReleaseNetworkUrl(chain.request().url.toString())) {
             "GitHub 更新请求重定向到了不受信任的地址。"

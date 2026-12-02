@@ -150,6 +150,7 @@ internal fun McaSettingsTab(
             },
             onClearWebSearchDiagnostics = viewModel::clearWebSearchDiagnostics,
             onCheckUpdate = viewModel::checkForAppUpdate,
+            onRecheckAccelerator = viewModel::recheckUpdateAccelerators,
             onDownloadUpdate = viewModel::downloadAppUpdate,
             onInstallUpdate = viewModel::installAppUpdate,
             onOpenRelease = viewModel::openAppUpdateRelease,

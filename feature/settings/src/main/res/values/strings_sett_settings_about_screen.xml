@@ -115,4 +115,14 @@
     <string name="settings_about_screen_status_ready">更新包已就绪，可安装</string>
     <string name="settings_about_screen_status_error">检查更新失败</string>
 
+    <!-- SP-UPDATE-ACCEL: which accelerated line the update flow currently uses, and its action. -->
+    <string name="settings_about_screen_accelerator_line">加速线路：%1$s · %2$s</string>
+    <string name="settings_about_screen_accelerator_line_short">加速线路：%1$s</string>
+    <string name="settings_about_screen_accelerator_not_measured">未测速</string>
+    <string name="settings_about_screen_accelerator_direct">直连</string>
+    <string name="settings_about_screen_recheck_accelerator">重新测速</string>
+    <string name="settings_about_screen_recheck_accelerator_busy">正在测速…</string>
+    <!-- SP-UPDATE-COLD: cold lines are paused, not removed; they retry after the cooldown. -->
+    <string name="settings_about_screen_accelerator_cold">已暂停探测：%1$d 条冷线路（冷却到期会自动复活）</string>
+
 </resources>

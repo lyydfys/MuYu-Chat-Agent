@@ -98,9 +98,10 @@ class GitHubReleaseUpdateTest {
             "https://github.com/lyydfys/MuYu-Chat-Agent/releases/tag/v0.3.0",
             release.htmlUrl
         )
+        // The parsed payload keeps the upstream URL: the line is chosen at request time, not while
+        // reading the release JSON.
         assertEquals(
-            GITHUB_ASSET_DOMESTIC_PROXY +
-                "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.3.0/mca-arm64-v8a.apk",
+            "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.3.0/mca-arm64-v8a.apk",
             release.assets[0].downloadUrl
         )
         assertEquals(
@@ -215,21 +216,19 @@ class GitHubReleaseUpdateTest {
 
     @Test
     fun githubUrlsAreRestrictedToHttpsGithubHosts() {
-        assertTrue(isTrustedGitHubDownloadUrl("https://github.com/owner/repo/releases/download/v1/app.apk"))
+        val repositoryAsset =
+            "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v1/app.apk"
+        assertTrue(isTrustedGitHubDownloadUrl(repositoryAsset))
         assertTrue(isTrustedGitHubDownloadUrl("https://objects.githubusercontent.com/a"))
         assertTrue(isTrustedGitHubDownloadUrl("https://release-assets.githubusercontent.com/a"))
         assertTrue(isTrustedGitHubDownloadUrl("https://github-releases.githubusercontent.com/a"))
-        assertTrue(
+        assertTrue(isTrustedGitHubDownloadUrl(accelerate(repositoryAsset, GITHUB_ACCELERATORS[6])))
+        assertTrue(isTrustedGitHubDownloadUrl(accelerate(repositoryAsset, GITHUB_ACCELERATORS[7])))
+        assertFalse(
             isTrustedGitHubDownloadUrl(
-                "https://gh-proxy.com/https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.3.0/app.apk"
+                "https://gh-proxy.com/https://example.com/app.apk"
             )
         )
-        assertTrue(
-            isTrustedGitHubDownloadUrl(
-                "https://ghproxy.net/https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.3.0/app.apk"
-            )
-        )
-        assertFalse(isTrustedGitHubDownloadUrl("https://gh-proxy.com/https://example.com/app.apk"))
         assertFalse(
             isTrustedGitHubDownloadUrl(
                 "https://gh-proxy.com/https://github.com/other/repo/releases/download/v1/app.apk"
@@ -243,19 +242,22 @@ class GitHubReleaseUpdateTest {
     }
 
     @Test
-    fun domesticGithubUrlsOnlyRewriteThisRepositoryAndNeverDoublePrefix() {
+    fun accelerationIsPrefixOnlyAndNeverRewritesForeignHosts() {
         val releasePage =
             "https://github.com/lyydfys/MuYu-Chat-Agent/releases/tag/v0.3.0"
-        assertEquals(GITHUB_ASSET_DOMESTIC_PROXY + releasePage, domesticGitHubUrl(releasePage))
-        assertEquals(
-            GITHUB_ASSET_DOMESTIC_PROXY + releasePage,
-            domesticGitHubUrl(GITHUB_ASSET_DOMESTIC_PROXY + releasePage)
-        )
-        assertEquals("https://example.com/asset.apk", domesticGitHubUrl("https://example.com/asset.apk"))
-        assertTrue(isDomesticGitHubProxyUrl(GITHUB_RELEASE_API_DOMESTIC_URL))
-        assertTrue(isDomesticGitHubProxyUrl(GITHUB_ASSET_DOMESTIC_PROXY + releasePage))
-        assertFalse(isDomesticGitHubProxyUrl("https://gh-proxy.com/https://example.com/x"))
+        val line = GITHUB_ACCELERATORS.first()
+        assertEquals("https://${line.host}/$releasePage", accelerate(releasePage, line))
+        // Re-wrapping is a no-op for every catalog line.
+        GITHUB_ACCELERATORS.forEach { accelerator ->
+            val once = accelerate(releasePage, accelerator)
+            assertEquals(once, accelerate(once, line))
+            assertTrue(isDomesticGitHubProxyUrl(once))
+        }
+        assertEquals("https://example.com/asset.apk", accelerate("https://example.com/asset.apk", line))
         assertFalse(isDomesticGitHubProxyUrl(GITHUB_RELEASE_API_URL))
+        assertFalse(
+            isDomesticGitHubProxyUrl("https://gh-proxy.com/https://example.com/x")
+        )
     }
 
     @Test
@@ -334,10 +336,11 @@ class GitHubReleaseUpdateTest {
     }
 
     @Test
-    fun githubClientFallsBackFromDomesticProxyToOfficialEndpoint() {
+    fun githubClientTriesTheProvidedEndpointOrderAndFallsBack() {
         val body = """
             {"tag_name":"v0.3.0","name":"MCA 0.3.0","assets":[]}
         """.trimIndent()
+        val accelerated = accelerate(GITHUB_RELEASE_API_URL, GITHUB_ACCELERATORS.first())
         val requested = mutableListOf<String>()
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
@@ -362,19 +365,21 @@ class GitHubReleaseUpdateTest {
             })
             .build()
 
-        val result = GitHubReleaseClient(client).fetchLatest()
+        val result = GitHubReleaseClient(client).fetchLatest(
+            etag = null,
+            endpoints = listOf(GITHUB_RELEASE_API_URL, accelerated)
+        )
 
         assertTrue(result is GitHubReleaseFetchResult.Fetched)
-        assertEquals(
-            listOf(GITHUB_RELEASE_API_DOMESTIC_URL, GITHUB_RELEASE_API_URL),
-            requested
-        )
+        assertEquals(listOf(GITHUB_RELEASE_API_URL, accelerated), requested)
     }
 
     @Test
     fun githubClientDoesNotPermitAnAlternateReleaseEndpoint() {
         val error = assertThrows(IllegalArgumentException::class.java) {
-            GitHubReleaseClient(OkHttpClient(), "https://example.com/releases/latest").fetchLatest()
+            GitHubReleaseClient(OkHttpClient()).fetchLatest(
+                endpoints = listOf("https://example.com/releases/latest")
+            )
         }
 
         assertTrue(error.message.orEmpty().contains("official repository"))
