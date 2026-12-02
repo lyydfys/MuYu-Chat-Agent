@@ -9,7 +9,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,8 +108,18 @@ class GitHubAcceleratorProberTest {
         assertEquals(GitHubAcceleratorFailure.INCOMPLETE_RANGE, short.failure)
 
         assertEquals("cdn.akaere.online", rankAcceleratorProbes(results).first().label)
-        // Range is part of the asset measurement contract: every probe asked for the first 64 KB.
-        assertTrue(server.ranges.all { it == "bytes=0-65535" })
+        // Two-phase contract (SP-FAST-UPDATE): every catalog line paid one 64 KB liveness request,
+        // then only the two survivors (cdn.akaere.online and gh.chjina.com) paid a 4 MB sample.
+        assertEquals(
+            GITHUB_ACCELERATORS.size,
+            server.ranges.count { it == "bytes=0-65535" }
+        )
+        assertEquals(2, server.ranges.count { it == "bytes=0-4194303" })
+        // Phase 1 never ranks: its row keeps throughput 0 and the phase-2 row carries the value.
+        assertTrue(partial.phase == GitHubAcceleratorProbePhase.THROUGHPUT)
+        assertTrue(ignoredRange.phase == GitHubAcceleratorProbePhase.THROUGHPUT)
+        assertFalse(ignoredRange.supportsRange)
+        assertTrue(ignoredRange.ttfbMs >= 80L)
     }
 
     @Test
@@ -183,7 +199,7 @@ class GitHubAcceleratorProberTest {
         val server = FakeServer { request ->
             when (request.url.host) {
                 "cdn.akaere.online" -> response(request, 206, ByteArray(65_536) { 1 })
-                else -> response(request, 200, ByteArray(256) { 2 })
+                else -> response(request, 200, ByteArray(65_536) { 2 })
             }
         }
         val prober = GitHubAcceleratorProber(
@@ -327,7 +343,6 @@ class GitHubAcceleratorProberTest {
         assertTrue(assetOrder[0].startsWith("https://fast.example/"))
         assertTrue(assetOrder[1].startsWith("https://slow.example/"))
         assertEquals(assetUrl, assetOrder.last())
-
         // No accepted line at all: the API order is the direct endpoint and the download is direct.
         assertEquals(
             listOf(GITHUB_RELEASE_API_URL),
@@ -621,6 +636,252 @@ class GitHubAcceleratorProberTest {
         )
     }
 
+    // ---------------------------------------------------------------------------------------
+    // SP-FAST-UPDATE: two-phase measurement, TTFB-corrected throughput, mobile downgrade.
+    // ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `phase one only filters while phase two throughput decides the ranking`() = runBlocking {
+        val assetSize = 826_058_439L
+        val sample = GITHUB_ACCELERATOR_PHASE2_SAMPLE_BYTES
+        val small = GITHUB_ACCELERATOR_ASSET_PROBE_BYTES
+        val bytes4Mb = ByteArray(sample.toInt()) { 3 }
+        val bytes64Kb = ByteArray(small.toInt()) { 4 }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val host = chain.request().url.host
+                if (host != "cdn.akaere.online" && host != "gh-proxy.com") {
+                    return@Interceptor Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(403)
+                        .message("forbidden")
+                        .body("no".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                }
+                val range = chain.request().header("Range").orEmpty()
+                val phase2 = range.startsWith("bytes=0-4194303")
+                // Premise: cdn.akaere.online wins the 64 KB sample (low latency), gh-proxy.com
+                // loses it, yet gh-proxy.com has the higher bandwidth once TTFB is removed.
+                val headerDelayMs = if (phase2) {
+                    if (host == "gh-proxy.com") 150L else 10L
+                } else {
+                    if (host == "cdn.akaere.online") 10L else 150L
+                }
+                if (headerDelayMs > 0L) Thread.sleep(headerDelayMs)
+                val bodyDelayMs = if (phase2) {
+                    if (host == "gh-proxy.com") 100L else 600L
+                } else {
+                    0L
+                }
+                val payload = if (phase2) bytes4Mb else bytes64Kb
+                val end = if (phase2) sample - 1L else small - 1L
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("partial")
+                    .header("Content-Range", "bytes 0-$end/$assetSize")
+                    .body(DelayedBody(payload, bodyDelayMs))
+                    .build()
+            })
+            .build()
+        val prober = GitHubAcceleratorProber(client = client, phase2TimeoutMs = 10_000L)
+
+        // Phase-1 premise, measured directly: the 64 KB sample alone ranks cdn.akaere.online first.
+        val livenessCdn = probeGitHubAcceleratorLiveness(
+            client, GitHubAccelerator("cdn.akaere.online"), assetUrl, 5_000L
+        )
+        val livenessProxy = probeGitHubAcceleratorLiveness(
+            client, GitHubAccelerator("gh-proxy.com"), assetUrl, 5_000L
+        )
+        assertTrue(livenessCdn.ok)
+        assertTrue(livenessProxy.ok)
+        assertEquals(GitHubAcceleratorProbePhase.LIVENESS, livenessCdn.phase)
+        assertEquals(0L, livenessCdn.throughputBytesPerSecond)
+        assertEquals(0L, livenessProxy.throughputBytesPerSecond)
+        assertTrue(
+            "64 KB sample must favour the low-latency line, saw cdn=" +
+                "${livenessCdn.speedBytesPerSecond} proxy=${livenessProxy.speedBytesPerSecond}",
+            livenessCdn.speedBytesPerSecond > livenessProxy.speedBytesPerSecond * 2
+        )
+
+        val results = prober.probeAsset(assetUrl)
+
+        val cdnPhase2 = results.single { it.label == "cdn.akaere.online" }
+        val ghProxyPhase2 = results.single { it.label == "gh-proxy.com" }
+        assertTrue(cdnPhase2.ok)
+        assertTrue(ghProxyPhase2.ok)
+        assertEquals(GitHubAcceleratorProbePhase.THROUGHPUT, ghProxyPhase2.phase)
+        // ...but the TTFB-corrected 4 MB throughput ranks gh-proxy.com first.
+        assertTrue(
+            "expected ${ghProxyPhase2.throughputBytesPerSecond} > " +
+                "${cdnPhase2.throughputBytesPerSecond}",
+            ghProxyPhase2.throughputBytesPerSecond > cdnPhase2.throughputBytesPerSecond
+        )
+        assertEquals("gh-proxy.com", rankAcceleratorProbes(results).first().label)
+        // Only the two survivors paid phase 2 (all other lines were filtered by phase 1).
+        assertEquals(2, results.count { it.phase == GitHubAcceleratorProbePhase.THROUGHPUT })
+    }
+
+    @Test
+    fun `a metered network shrinks phase two to two one-megabyte samples`() = runBlocking {
+        val sample1Mb = GITHUB_ACCELERATOR_PHASE2_METERED_SAMPLE_BYTES
+        val phase2Ranges = CopyOnWriteArrayList<String>()
+        val logs = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val range = requireNotNull(chain.request().header("Range"))
+                val end = Regex("bytes=0-(\\d+)").matchEntire(range)?.groupValues?.get(1)?.toLong()
+                val body = if (end == sample1Mb - 1L) {
+                    phase2Ranges += range
+                    ByteArray(sample1Mb.toInt()) { 5 }
+                } else {
+                    ByteArray(GITHUB_ACCELERATOR_ASSET_PROBE_BYTES.toInt()) { 6 }
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(206)
+                    .message("partial")
+                    .header("Content-Range", "bytes 0-${body.size - 1}/${body.size}")
+                    .body(body.toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            })
+            .build()
+        val prober = GitHubAcceleratorProber(
+            client = client,
+            networkCost = { UpdateNetworkCost.METERED },
+            log = { message -> logs += message }
+        )
+
+        val results = prober.probeAsset(assetUrl)
+
+        assertEquals(2, phase2Ranges.size)
+        assertTrue(phase2Ranges.all { it == "bytes=0-1048575" })
+        assertEquals(2, results.count { it.phase == GitHubAcceleratorProbePhase.THROUGHPUT })
+        assertTrue(
+            results.filter { it.phase == GitHubAcceleratorProbePhase.THROUGHPUT }
+                .all { it.bytes == sample1Mb }
+        )
+        assertTrue(logs.any { it.contains("phase=phase2") && it.contains("network=metered") })
+    }
+
+    @Test
+    fun `phase two shortlist uses connection health and never the 64 KB speed`() {
+        fun liveness(label: String, ttfb: Long, bytes: Long, elapsed: Long) =
+            GitHubAcceleratorProbeResult(
+                accelerator = GitHubAccelerator(label),
+                channel = GitHubAcceleratorChannel.ASSET,
+                ok = true,
+                httpCode = 206,
+                elapsedMs = elapsed,
+                ttfbMs = ttfb,
+                bytes = bytes,
+                speedBytesPerSecond = bytes * 1000L / elapsed,
+                throughputBytesPerSecond = 0L,
+                supportsRange = true,
+                phase = GitHubAcceleratorProbePhase.LIVENESS
+            )
+
+        val candidates = listOf(
+            // 64 KB "speed" is fastest here, but it is the highest-latency line.
+            liveness("slow-latency", ttfb = 2_000L, bytes = 65_536L, elapsed = 2_050L),
+            liveness("healthy-1", ttfb = 100L, bytes = 65_536L, elapsed = 150L),
+            liveness("healthy-2", ttfb = 120L, bytes = 65_536L, elapsed = 180L),
+            // Below the liveness threshold: never a phase-2 candidate.
+            liveness("short-sample", ttfb = 10L, bytes = 1_024L, elapsed = 20L)
+        )
+
+        val selected = phase2Candidates(candidates, maxLines = 2)
+        assertEquals(listOf("healthy-1", "healthy-2"), selected.map { it.label })
+        assertEquals(
+            "the shortlist must not be raw 64 KB speed order",
+            listOf("healthy-1", "healthy-2", "slow-latency"),
+            phase2Candidates(candidates, maxLines = 3).map { it.label }
+        )
+    }
+
+    @Test
+    fun `throughput subtracts ttfb and floors the divisor at one millisecond`() {
+        val bytes = 4L * 1024L * 1024L
+        // 4 MB over 2 s of transfer after a 1 s TTFB.
+        assertEquals(2_097_152L, acceleratorThroughputBytesPerSecond(bytes, 3_000L, 1_000L))
+        // Headers never arrive before the end: denominator floor, never a divide-by-zero.
+        assertEquals(bytes * 1_000L, acceleratorThroughputBytesPerSecond(bytes, 500L, 500L))
+        assertEquals(bytes * 1_000L, acceleratorThroughputBytesPerSecond(bytes, 400L, 600L))
+        assertEquals(0L, acceleratorThroughputBytesPerSecond(0L, 1_000L, 100L))
+    }
+
+    @Test
+    fun `range capable lines rank before faster single stream lines`() {
+        val ranked = rankAcceleratorProbes(
+            listOf(
+                httpProbe("fast-single", ok = true, throughput = 900, supportsRange = false),
+                httpProbe("slow-range", ok = true, throughput = 100, supportsRange = true, ttfb = 50),
+                httpProbe("fast-range", ok = true, throughput = 200, supportsRange = true, ttfb = 80),
+                httpProbe("dead", ok = false)
+            )
+        )
+
+        assertEquals(
+            listOf("fast-range", "slow-range", "fast-single", "dead"),
+            ranked.map { it.label }
+        )
+        // Same throughput: lower TTFB wins among Range lines.
+        val tied = rankAcceleratorProbes(
+            listOf(
+                httpProbe("high-ttfb", ok = true, throughput = 500, supportsRange = true, ttfb = 200),
+                httpProbe("low-ttfb", ok = true, throughput = 500, supportsRange = true, ttfb = 20)
+            )
+        )
+        assertEquals("low-ttfb", tied.first().label)
+    }
+
+    @Test
+    fun `legacy cache without throughput still decodes and ranks below phase two rows`() {
+        val now = 10_000L
+        val legacy = """
+            {"version":1,"channel":"asset","assetUrl":"$assetUrl","entries":{
+              "gh-proxy.com":{"ok":true,"code":206,"elapsedMs":1200,"bytes":65536,
+                "speedBps":6553600,"failure":"","testedAtMs":9000},
+              "gh.acmsz.top":{"ok":true,"code":200,"elapsedMs":900,"bytes":65536,
+                "speedBps":4369066,"failure":"","testedAtMs":9000}
+            }}
+        """.trimIndent()
+        val decoded = decodeProbeCache(legacy, GitHubAcceleratorChannel.ASSET, assetUrl, now)
+        assertEquals(2, decoded?.size)
+        // Old entries stay readable (no crash, no dropped host) but carry no ranking throughput.
+        val legacyRows = requireNotNull(decoded)
+        assertTrue(legacyRows.all { it.throughputBytesPerSecond == 0L })
+        assertTrue(legacyRows.all { it.phase == GitHubAcceleratorProbePhase.LIVENESS })
+        assertEquals(6553600L, legacyRows.single { it.label == "gh-proxy.com" }.speedBytesPerSecond)
+        // TTL is still 6 h regardless of schema.
+        assertNull(
+            decodeProbeCache(
+                legacy,
+                GitHubAcceleratorChannel.ASSET,
+                assetUrl,
+                now + GITHUB_ACCELERATOR_PROBE_CACHE_TTL_MS
+            )
+        )
+        // A real phase-2 row always outranks a legacy row even at a low throughput.
+        val mixed = legacyRows + GitHubAcceleratorProbeResult(
+            accelerator = GitHubAccelerator("cdn.akaere.online"),
+            channel = GitHubAcceleratorChannel.ASSET,
+            ok = true,
+            httpCode = 206,
+            elapsedMs = 5_000L,
+            ttfbMs = 500L,
+            bytes = 4_194_304L,
+            speedBytesPerSecond = 838_861L,
+            throughputBytesPerSecond = 931_000L,
+            supportsRange = true,
+            phase = GitHubAcceleratorProbePhase.THROUGHPUT
+        )
+        assertEquals("cdn.akaere.online", rankAcceleratorProbes(mixed).first().label)
+    }
+
     private fun coldRecords(
         hosts: List<String>,
         lastFailAtMillis: Long,
@@ -635,14 +896,20 @@ class GitHubAcceleratorProberTest {
         host: String,
         ok: Boolean,
         speed: Long = 0L,
-        elapsed: Long = 0L
+        elapsed: Long = 0L,
+        throughput: Long = speed,
+        supportsRange: Boolean = false,
+        ttfb: Long = 0L
     ) = GitHubAcceleratorProbeResult(
         accelerator = GitHubAccelerator(host),
         channel = GitHubAcceleratorChannel.API,
         ok = ok,
         elapsedMs = elapsed,
+        ttfbMs = ttfb,
         bytes = if (ok) 65_536L else 0L,
         speedBytesPerSecond = speed,
+        throughputBytesPerSecond = throughput,
+        supportsRange = supportsRange,
         failure = if (ok) null else GitHubAcceleratorFailure.HTTP_PREFIX + 403
     )
 }
@@ -650,8 +917,7 @@ class GitHubAcceleratorProberTest {
 private class FakeServer(
     private val sleepMs: Long = 0L,
     private val handler: (Request) -> Response
-) {
-    val requests = CopyOnWriteArrayList<String>()
+) {    val requests = CopyOnWriteArrayList<String>()
     val ranges = CopyOnWriteArrayList<String?>()
     val active = AtomicInteger()
     val maxActive = AtomicInteger()
@@ -700,3 +966,41 @@ private fun response(request: Request, code: Int, body: ByteArray): Response =
         .header("Content-Range", "bytes 0-${body.size - 1}/${body.size}")
         .body(body.toResponseBody("application/octet-stream".toMediaType()))
         .build()
+
+/**
+ * A body whose transfer phase costs [transferDelayMs]: the first read sleeps once (the headers
+ * already arrived, so this is body transfer time, not TTFB), then the bytes are delivered in 64 KB
+ * chunks. Used to prove the phase-2 throughput formula and the TTFB subtraction.
+ */
+private class DelayedBody(
+    private val payload: ByteArray,
+    private val transferDelayMs: Long
+) : ResponseBody() {
+    override fun contentType() = "application/octet-stream".toMediaType()
+
+    override fun contentLength(): Long = payload.size.toLong()
+
+    override fun source(): BufferedSource {
+        val source = object : Source {
+            private var offset = 0
+            private var delayDone = false
+
+            override fun timeout(): Timeout = Timeout.NONE
+
+            override fun close() = Unit
+
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (offset >= payload.size) return -1L
+                if (!delayDone) {
+                    if (transferDelayMs > 0L) Thread.sleep(transferDelayMs)
+                    delayDone = true
+                }
+                val count = minOf(byteCount, 65_536L, (payload.size - offset).toLong()).toInt()
+                sink.write(payload, offset, count)
+                offset += count
+                return count.toLong()
+            }
+        }
+        return source.buffer()
+    }
+}

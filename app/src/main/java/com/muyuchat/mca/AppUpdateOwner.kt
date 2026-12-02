@@ -90,6 +90,7 @@ internal class AppUpdateOwner(
      */
     private val appUpdateProber = GitHubAcceleratorProber(
         cache = SharedPreferencesGitHubAcceleratorProbeCache(appUpdatePreferences),
+        networkCost = { updateNetworkCost(port.context) },
         log = { message -> Log.i(APP_UPDATE_ACCEL_LOG_TAG, message) }
     )
 

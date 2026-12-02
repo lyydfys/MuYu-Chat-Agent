@@ -3,14 +3,19 @@ package com.muyuchat.mca
 import org.json.JSONObject
 
 /**
- * Serialization of one accelerator sweep (SP-UPDATE-ACCEL), split out of the prober so the
- * execution/scheduling owner stays inside its file budget and the cache format stays pure and
- * unit-testable.
+ * Serialization of one accelerator sweep (SP-UPDATE-ACCEL / SP-FAST-UPDATE), split out of the
+ * prober so the execution/scheduling owner stays inside its file budget and the cache format stays
+ * pure and unit-testable.
  *
  * `assetUrl` makes an asset sweep self-invalidating: a new release has a new asset URL, so old
  * measured numbers are never ranked against a file that no longer exists. Decoding drops unknown
  * hosts, stale entries and a mismatched asset URL; an unreadable value yields `null` and a fresh
  * measurement instead of an exception.
+ *
+ * SP-FAST-UPDATE adds `phase`, `ttfbMs`, `throughputBps` and `supportsRange`. The schema version
+ * stays 1 because the new fields are additive and an **old cache without throughput must still
+ * decode**: such entries are read as throughput 0 / phase 1 (legacy) so they remain usable as last-resort *lines* but
+ * never outrank a line with a real phase-2 throughput. TTL is still 6 h.
  */
 internal fun encodeProbeCache(
     channel: GitHubAcceleratorChannel,
@@ -26,8 +31,12 @@ internal fun encodeProbeCache(
                 .put("ok", result.ok)
                 .put("code", result.httpCode ?: 0)
                 .put("elapsedMs", result.elapsedMs)
+                .put("ttfbMs", result.ttfbMs)
                 .put("bytes", result.bytes)
                 .put("speedBps", result.speedBytesPerSecond)
+                .put("throughputBps", result.throughputBytesPerSecond)
+                .put("supportsRange", result.supportsRange)
+                .put("phase", result.phase.wireName)
                 .put("failure", result.failure ?: "")
                 .put("testedAtMs", testedAtMs)
         )
@@ -67,6 +76,8 @@ internal fun decodeProbeCache(
                 val testedAtMs = entry.optLong("testedAtMs", 0L)
                 if (nowMs - testedAtMs > GITHUB_ACCELERATOR_PROBE_CACHE_TTL_MS) continue
                 if (testedAtMs > nowMs) continue
+                val throughput = entry.optLong("throughputBps", -1L)
+                val ttfb = entry.optLong("ttfbMs", -1L)
                 add(
                     GitHubAcceleratorProbeResult(
                         accelerator = accelerator,
@@ -74,8 +85,14 @@ internal fun decodeProbeCache(
                         ok = entry.optBoolean("ok", false),
                         httpCode = entry.optInt("code", 0).takeIf { it > 0 },
                         elapsedMs = entry.optLong("elapsedMs", 0L),
+                        ttfbMs = ttfb.coerceAtLeast(0L),
                         bytes = entry.optLong("bytes", 0L),
                         speedBytesPerSecond = entry.optLong("speedBps", 0L),
+                        // Legacy cache (no throughputBps): 0 means "no bandwidth measurement"; the
+                        // ranking fallback below keeps it below every real phase-2 throughput.
+                        throughputBytesPerSecond = throughput.coerceAtLeast(0L),
+                        supportsRange = entry.optBoolean("supportsRange", false),
+                        phase = cachedPhase(entry.optString("phase"), channel),
                         failure = entry.optString("failure").takeIf(String::isNotBlank)
                     )
                 )
@@ -83,6 +100,21 @@ internal fun decodeProbeCache(
         }
         results.ifEmpty { null }
     }.getOrNull()
+}
+
+/*** Legacy entries have no `phase`: the API channel is API, an asset entry was a 64 KB phase 1. */
+private fun cachedPhase(
+    raw: String,
+    channel: GitHubAcceleratorChannel
+): GitHubAcceleratorProbePhase = when (raw) {
+    GitHubAcceleratorProbePhase.API.wireName -> GitHubAcceleratorProbePhase.API
+    GitHubAcceleratorProbePhase.LIVENESS.wireName -> GitHubAcceleratorProbePhase.LIVENESS
+    GitHubAcceleratorProbePhase.THROUGHPUT.wireName -> GitHubAcceleratorProbePhase.THROUGHPUT
+    else -> if (channel == GitHubAcceleratorChannel.API) {
+        GitHubAcceleratorProbePhase.API
+    } else {
+        GitHubAcceleratorProbePhase.LIVENESS
+    }
 }
 
 private fun githubAcceleratorOf(host: String): GitHubAccelerator? =

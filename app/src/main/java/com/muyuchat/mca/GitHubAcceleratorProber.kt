@@ -22,6 +22,19 @@ import org.json.JSONObject
  * stream APK bytes at a useful rate?). The host facts prove the channels are independent, so a line
  * that is fastest for metadata is not assumed to be usable for the binary, and vice versa.
  *
+ * ## Two-phase asset measurement (SP-FAST-UPDATE)
+ *
+ * A 64 KB sample is dominated by cross-border connection/TLS/first-byte latency (~700-1000 ms),
+ * so `bytes / elapsed` under-reported real bandwidth by 70-370x and ranked the lowest-latency line
+ * instead of the highest-bandwidth one. The asset channel is now measured in two phases:
+ *
+ * 1. **Phase 1** -- 19 lines x 64 KB. Only a liveness filter: status 200/206 and at least
+ *    [GITHUB_ACCELERATOR_LIVENESS_MIN_BYTES]. Its speed is diagnostic and never ranks.
+ * 2. **Phase 2** -- up to 6 phase-1 survivors each pull [GITHUB_ACCELERATOR_PHASE2_SAMPLE_BYTES]
+ *    (4 MB). Throughput excludes the measured TTFB and is the only ranking input. On a metered
+ *    (non-Wi-Fi) connection [throughputSamplePlan] shrinks this to 2 lines x 1 MB, so one mobile
+ *    sweep costs a few MB instead of ~25 MB.
+ *
  * ## Cache
  *
  * Results live in the existing update preferences file (`mca_app_updates_v1`) under
@@ -66,6 +79,18 @@ internal class GitHubAcceleratorProber(
     private val assetTimeoutMs: Long = GITHUB_ACCELERATOR_ASSET_TIMEOUT_MS,
     /** Budget ceiling of an explicit DEEP sweep; production uses 20 s, tests may shrink it. */
     private val deepTimeoutMs: Long = GITHUB_ACCELERATOR_DEEP_TIMEOUT_MS,
+    /** Phase-2 per-line deadline; a constructor parameter so tests can shrink a 4 MB sample wait. */
+    private val phase2TimeoutMs: Long = GITHUB_ACCELERATOR_PHASE2_TIMEOUT_MS,
+    /**
+     * Network class of the current connection. Production injects a ConnectivityManager check
+     * (`UpdateNetworkCostProvider.kt`); the JVM default is unmetered so unit tests never touch
+     * Android APIs, and tests can inject METERED to assert the 2x1 MB downgrade.
+     */
+    private val networkCost: () -> UpdateNetworkCost = { UpdateNetworkCost.UNMETERED },
+    /** Pure phase-2 sample plan for the current network class; injectable for cost assertions. */
+    private val phase2Plan: (UpdateNetworkCost) -> GitHubAcceleratorThroughputPlan = { cost ->
+        throughputSamplePlan(cost)
+    },
     /** Consecutive failures that make a line cold; a constructor parameter so tests can lower it. */
     private val coldStreakThreshold: Int = GITHUB_ACCELERATOR_COLD_STREAK_THRESHOLD,
     /** Cold-line cooldown; a constructor parameter so tests can expire it deterministically. */
@@ -241,7 +266,7 @@ internal class GitHubAcceleratorProber(
     ): List<GitHubAcceleratorProbeResult> {
         val plan = plan(mode, clock())
         logPlan(plan)
-        val first = sweep(channel, targetUrl, plan.probeLines, budgetFor(mode))
+        val first = measurePlanned(channel, targetUrl, plan.probeLines, budgetFor(mode))
         val hotAnswered = excludeRuntimeFailures(first).any { it.ok }
         val final = if (allowDeepFallback &&
             mode == GitHubAcceleratorProbeMode.QUICK &&
@@ -253,7 +278,12 @@ internal class GitHubAcceleratorProber(
             log("MCA-ACCEL-DEEP reason=hot_all_failed cold=${plan.cold.size} 自动深度扫描")
             val deepPlan = plan(GitHubAcceleratorProbeMode.DEEP, clock())
             logPlan(deepPlan)
-            sweep(channel, targetUrl, deepPlan.probeLines, budgetFor(GitHubAcceleratorProbeMode.DEEP))
+            measurePlanned(
+                channel,
+                targetUrl,
+                deepPlan.probeLines,
+                budgetFor(GitHubAcceleratorProbeMode.DEEP)
+            )
         } else {
             first
         }
@@ -262,13 +292,73 @@ internal class GitHubAcceleratorProber(
         return rankAcceleratorProbes(excludeRuntimeFailures(final))
     }
 
+    /**
+     * Runs the channel-appropriate measurement for one planned line set.
+     *
+     * `API` remains one 64 KB request per line. `ASSET` is the two-phase sweep: phase 1 liveness for
+     * every planned line, then phase 2 throughput for the capped shortlist. Phase 1's budget is the
+     * sweep budget (15 s QUICK); phase 2 is bounded structurally by [phase2TimeoutMs] and the plan's
+     * line cap, so it cannot park the update flow on 19 x 4 MB samples.
+     */
+    private suspend fun measurePlanned(
+        channel: GitHubAcceleratorChannel,
+        targetUrl: String,
+        lines: List<GitHubAccelerator>,
+        budgetMs: Long
+    ): List<GitHubAcceleratorProbeResult> = when (channel) {
+        GitHubAcceleratorChannel.API -> sweep(channel, targetUrl, lines, budgetMs)
+        GitHubAcceleratorChannel.ASSET -> measureAssetThroughput(targetUrl, lines, budgetMs)
+    }
+
+    /**
+     * Two-phase asset sweep. The returned list always contains one row per phase-1 line; phase-2
+     * rows replace their phase-1 row, and phase-1-only survivors keep `ok=true` with throughput 0
+     * (usable as last-resort download lines, never ranked above a measured line).
+     */
+    private suspend fun measureAssetThroughput(
+        targetUrl: String,
+        lines: List<GitHubAccelerator>,
+        budgetMs: Long
+    ): List<GitHubAcceleratorProbeResult> {
+        val liveness = sweep(GitHubAcceleratorChannel.ASSET, targetUrl, lines, budgetMs)
+        val plan = phase2Plan(networkCost())
+        val shortlist = phase2Candidates(liveness, plan.maxLines)
+        if (shortlist.isEmpty()) {
+            log(
+                "MCA-ACCEL-PHASE2 phase=phase2 lines=0 reason=no_liveness_survivor " +
+                    "network=${plan.networkCost.wireName}"
+            )
+            return liveness
+        }
+        log(
+            "MCA-ACCEL-PHASE2 phase=phase2 lines=${shortlist.size} " +
+                "network=${plan.networkCost.wireName} sampleBytes=${plan.sampleBytes} " +
+                "selected=${shortlist.joinToString(",") { it.label }}"
+        )
+        // Sequential on purpose: six concurrent 4 MB samples would share one radio and each would
+        // measure a fraction of the line's real bandwidth, which is exactly the ranking bug this
+        // task removes. The sample plan bounds the cost; phase2TimeoutMs bounds one line.
+        val throughput = shortlist.map { candidate ->
+            val result = probeGitHubAcceleratorThroughput(
+                client = client,
+                accelerator = candidate.accelerator,
+                targetUrl = targetUrl,
+                sampleBytes = plan.sampleBytes,
+                timeoutMs = phase2TimeoutMs
+            )
+            logProbe(result)
+            result
+        }
+        return mergeLivenessAndThroughput(liveness, throughput)
+    }
+
     /** Debug/full measurement: every catalog line, no cold-list filtering. */
     private suspend fun measureUnconditional(
         channel: GitHubAcceleratorChannel,
         targetUrl: String,
         assetUrl: String?
     ): List<GitHubAcceleratorProbeResult> {
-        val results = sweep(channel, targetUrl, GITHUB_ACCELERATORS, overallTimeoutMs)
+        val results = measurePlanned(channel, targetUrl, GITHUB_ACCELERATORS, overallTimeoutMs)
         recordSweepOutcomes(results, channel)
         writeCache(channel, assetUrl, results)
         return rankAcceleratorProbes(excludeRuntimeFailures(results))
@@ -296,13 +386,7 @@ internal class GitHubAcceleratorProber(
                             if (remaining <= 0L) {
                                 skipped(channel, accelerator)
                             } else {
-                                probeGitHubAcceleratorChannel(
-                                    client = client,
-                                    channel = channel,
-                                    targetUrl = targetUrl,
-                                    accelerator = accelerator,
-                                    timeoutMs = minOf(channelTimeout(channel), remaining)
-                                )
+                                measuredLine(channel, targetUrl, accelerator, remaining)
                             }
                         logProbe(result)
                         result
@@ -422,10 +506,34 @@ internal class GitHubAcceleratorProber(
 
     private fun logProbe(result: GitHubAcceleratorProbeResult) {
         log(
-            "MCA-ACCEL-PROBE channel=${result.channel.wireName} label=${result.label} " +
-                "code=${result.httpCode ?: 0} ok=${result.ok} elapsedMs=${result.elapsedMs} " +
-                "bytes=${result.bytes} speedBps=${result.speedBytesPerSecond} " +
-                "failure=${result.failure ?: "-"}"
+            "MCA-ACCEL-PROBE phase=${result.phase.wireName} channel=${result.channel.wireName} " +
+                "label=${result.label} code=${result.httpCode ?: 0} ok=${result.ok} " +
+                "elapsedMs=${result.elapsedMs} ttfbMs=${result.ttfbMs} bytes=${result.bytes} " +
+                "speedBps=${result.speedBytesPerSecond} throughputBps=${result.throughputBytesPerSecond} " +
+                "range=${result.supportsRange} failure=${result.failure ?: "-"}"
+        )
+    }
+
+    /** One measured request per channel: the metadata probe or the phase-1 liveness sample. */
+    private suspend fun measuredLine(
+        channel: GitHubAcceleratorChannel,
+        targetUrl: String,
+        accelerator: GitHubAccelerator,
+        timeoutMs: Long
+    ): GitHubAcceleratorProbeResult = when (channel) {
+        GitHubAcceleratorChannel.API -> probeGitHubAcceleratorChannel(
+            client = client,
+            channel = channel,
+            targetUrl = targetUrl,
+            accelerator = accelerator,
+            timeoutMs = minOf(channelTimeout(channel), timeoutMs)
+        )
+
+        GitHubAcceleratorChannel.ASSET -> probeGitHubAcceleratorLiveness(
+            client = client,
+            accelerator = accelerator,
+            targetUrl = targetUrl,
+            timeoutMs = minOf(channelTimeout(channel), timeoutMs)
         )
     }
 }

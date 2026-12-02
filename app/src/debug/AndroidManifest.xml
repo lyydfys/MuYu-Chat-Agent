@@ -144,6 +144,10 @@
         <activity
             android:name=".debug.UpdateAcceleratorProbeActivity"
             android:exported="true"
+            android:theme="@style/Theme.MuYuChatAgent" />        <!-- SP-FAST-UPDATE device evidence host: two-phase probe + sharded 826 MB production download. -->
+        <activity
+            android:name=".debug.UpdateDownloadProbeActivity"
+            android:exported="true"
             android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

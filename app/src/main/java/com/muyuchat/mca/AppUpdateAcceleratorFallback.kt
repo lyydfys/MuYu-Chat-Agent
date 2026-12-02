@@ -86,11 +86,13 @@ internal class AppUpdateAcceleratorFallback(
     }
 
     /**
-     * APK download order required by SP-UPDATE-ACCEL: **best measured asset line -> second line ->
-     * direct**. A line that fails mid-download is downgraded ([GitHubAcceleratorProber.markRuntimeFailure])
-     * and the remaining lines are re-measured before the next attempt, so the fallback never repeats
-     * the line that just failed. Size / SHA-256 are re-checked inside
-     * [AppUpdateDownloader.download], so a line change cannot weaken verification.
+     * APK download (SP-FAST-UPDATE): the downloader receives the **ordered line plan** built from
+     * the phase-2 throughput ranking, not one URL per attempt. Every Range-capable line can source
+     * a chunk, so one call already aggregates several lines; a typed failure from the sharded
+     * downloader names the lines/chunks that failed and only those lines are downgraded before one
+     * re-measure and retry. The final attempt uses the direct URL alone, so the fallback can never
+     * pin the update on a dead accelerator. Size / SHA-256 are re-checked inside
+     * [AppUpdateDownloader.download].
      */
     internal suspend fun downloadApk(
         candidate: AppUpdateCandidate,
@@ -102,36 +104,86 @@ internal class AppUpdateAcceleratorFallback(
         val directUrl = asset.downloadUrl
         var ranking = prober.rankedAsset(directUrl)
         var lastError: Throwable? = null
-        var acceleratedAttempts = 0
+        var attempt = 0
         while (true) {
-            val line = if (acceleratedAttempts < GITHUB_ACCELERATOR_ASSET_PROBE_ATTEMPTS) {
-                ranking.firstOrNull { probe -> probe.ok }
+            val accelerated = attempt < GITHUB_ACCELERATOR_ASSET_PROBE_ATTEMPTS
+            val lines = if (accelerated) {
+                assetDownloadLines(directUrl, ranking)
             } else {
-                null
+                assetDownloadLines(directUrl, emptyList())
             }
-            if (line != null) acceleratedAttempts++
-            publishLine(line)
-            val url = line?.let { probe -> accelerate(directUrl, probe.accelerator) } ?: directUrl
+            val firstLine = lines.firstOrNull { it.accelerator != null }
+            publishLine(firstLine?.let { line -> ranking.firstOrNull { it.label == line.label } })
             try {
                 val file = downloader.download(
                     candidate = candidate,
                     expectedSha256 = expectedSha256,
                     updatesDirectory = updatesDirectory,
-                    downloadUrls = listOf(url),
-                    onProgress = onProgress
+                    lines = lines,
+                    onProgress = onProgress,
+                    onStats = ::publishDownloadStats,
+                    onNotice = ::publishNotice
                 )
-                if (line != null) prober.markRuntimeSuccess(line)
+                firstLine?.let { line ->
+                    ranking.firstOrNull { it.label == line.label }?.let(prober::markRuntimeSuccess)
+                }
                 return file
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
                 lastError = error
-                if (line == null) break
-                prober.markRuntimeFailure(line)
-                ranking = prober.rankedAsset(directUrl, forceRefresh = true)
+                downgradeFailedLines(error, ranking)
+                if (attempt >= GITHUB_ACCELERATOR_ASSET_PROBE_ATTEMPTS) break
+                attempt++
+                if (accelerated && attempt < GITHUB_ACCELERATOR_ASSET_PROBE_ATTEMPTS) {
+                    ranking = prober.rankedAsset(directUrl, forceRefresh = true)
+                }
             }
         }
         throw checkNotNull(lastError) { "更新 APK 下载失败。" }
+    }
+
+    /** Downgrades exactly the accelerator lines the sharded downloader named as failed. */
+    private fun downgradeFailedLines(
+        error: Throwable,
+        ranking: List<GitHubAcceleratorProbeResult>
+    ) {
+        val failed = (error as? AppUpdateDownloadException)?.failedLineLabels.orEmpty()
+        if (failed.isEmpty()) {
+            Log.i(APP_UPDATE_ACCEL_LOG_TAG, "apk download failed without a line attribution: " +
+                "${error.javaClass.simpleName}")
+            return
+        }
+        val hosts = failed.map { note -> note.substringBefore(':').trim() }
+            .filter(String::isNotBlank)
+            .toSet()
+        ranking.filter { probe -> probe.ok && probe.label in hosts }
+            .forEach { probe ->
+                Log.i(
+                    APP_UPDATE_ACCEL_LOG_TAG,
+                    "apk line downgraded label=${probe.label} reason=download_failure"
+                )
+                prober.markRuntimeFailure(probe)
+            }
+    }
+
+    /** Logs the per-line byte contribution of one download; the device host and logcat read this. */
+    private fun publishDownloadStats(stats: AppUpdateDownloadStats) {
+        Log.i(
+            APP_UPDATE_ACCEL_LOG_TAG,
+            "download stats mode=${stats.mode.wireName} bytes=${stats.totalBytes} " +
+                "elapsedMs=${stats.elapsedMs} avgBps=${stats.averageBytesPerSecond} " +
+                "retries=${stats.retries} " +
+                "perLine=${stats.perLineBytes.entries.joinToString(",") { "${it.key}=${it.value}" }}"
+        )
+    }
+
+    /** Keeps the single-stream fallback explanation visible in the update UI, not only in logs. */
+    private fun publishNotice(notice: String) {
+        Log.i(APP_UPDATE_ACCEL_LOG_TAG, "download notice: $notice")
+        port.updateUiState { state ->
+            state.copy(appUpdate = state.appUpdate.copy(message = notice))
+        }
     }
 
     /**

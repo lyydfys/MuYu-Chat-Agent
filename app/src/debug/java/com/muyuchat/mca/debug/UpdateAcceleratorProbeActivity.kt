@@ -31,6 +31,7 @@ import com.muyuchat.mca.GitHubAccelerator
 import com.muyuchat.mca.GitHubAcceleratorChannel
 import com.muyuchat.mca.GitHubAcceleratorPoolSelection
 import com.muyuchat.mca.GitHubAcceleratorProbeMode
+import com.muyuchat.mca.GitHubAcceleratorProbePhase
 import com.muyuchat.mca.GitHubAcceleratorProbeResult
 import com.muyuchat.mca.GitHubAcceleratorProber
 import com.muyuchat.mca.SharedPreferencesGitHubAcceleratorProbeCache
@@ -38,6 +39,7 @@ import com.muyuchat.mca.GitHubReleaseClient
 import com.muyuchat.mca.GitHubReleaseFetchResult
 import com.muyuchat.mca.apiEndpointOrder
 import com.muyuchat.mca.rankAcceleratorProbes
+import com.muyuchat.mca.updateNetworkCost
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,8 +57,10 @@ import org.json.JSONObject
  * Two jobs in one explicit-component launch:
  *
  * 1. Run the **production** [GitHubAcceleratorProber] against all 19 catalog lines for both
- *    channels, using the published v0.4.3 asset URL, and print one log line per measurement
- *    (`MCA-ACCEL-PROBE channel=… label=… code=… elapsedMs=… speedBps=…`). The same sweep is written
+ *    channels, using the published v0.4.4 asset URL, and print one log line per measurement
+ *    (`MCA-ACCEL-PROBE phase=… label=… ttfbMs=… throughputBps=…`). SP-FAST-UPDATE: the asset
+ *    channel is two-phase (64 KB liveness filter, then 6 x 4 MB throughput), so the log carries
+ *    both the phase-1 raw speed and the phase-2 TTFB-corrected throughput. The same sweep is written
  *    to a JSON artifact under the app's external files directory so it can be pulled off the device
  *    without `run-as`. The prober also writes its normal 6 h cache into `mca_app_updates_v1`, so the
  *    production About page reads the very same measurement afterwards.
@@ -114,8 +118,8 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                         ) {
                             Text("加速线路真机测速中…", style = MaterialTheme.typography.titleLarge)
                             Text(
-                                "正在对 19 条线路逐一测 API 与资源 64 KB；结果看 logcat " +
-                                    "MCA-ACCEL-PROBE-DEVICE，结束后自动进入「更新与关于」。",
+                                "正在对 19 条线路做两阶段测速：64 KB 只筛活线路，随后 6 条 × 4 MB " +
+                                    "测真实吞吐；结果看 logcat MCA-ACCEL-PROBE-DEVICE，结束后自动进入「更新与关于」。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -156,6 +160,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                     "apiResults=${probed.apiResults} assetResults=${probed.assetResults} " +
                     "bestAsset=${probed.bestAssetLabel ?: "<none>"} " +
                     "bestAssetSpeedBps=${probed.bestAssetSpeed ?: 0L} " +
+                    "bestAssetThroughputBps=${probed.bestAssetThroughput ?: 0L} " +
                     "deepFallback=${probed.deepFallback} coldAfter=${probed.coldAfter}"
             )
         }
@@ -204,6 +209,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
             val preferences = getSharedPreferences(APP_UPDATE_PREFERENCES, MODE_PRIVATE)
             val prober = GitHubAcceleratorProber(
                 cache = SharedPreferencesGitHubAcceleratorProbeCache(preferences),
+                networkCost = { updateNetworkCost(this@UpdateAcceleratorProbeActivity) },
                 clock = { System.currentTimeMillis() },
                 overallTimeoutMs = DEVICE_SWEEP_BUDGET_MS,
                 deepTimeoutMs = DEVICE_SWEEP_BUDGET_MS,
@@ -248,6 +254,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                 coldAfter = coldAfter.size,
                 bestAssetLabel = bestAsset?.label,
                 bestAssetSpeed = bestAsset?.speedBytesPerSecond,
+                bestAssetThroughput = bestAsset?.throughputBytesPerSecond,
                 artifactPath = artifact.absolutePath,
                 aboutState = SettingsUiState(
                     appUpdate = AppUpdateSettingsUiState(
@@ -255,7 +262,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                         currentVersionName = BuildConfig.VERSION_NAME,
                         latestVersionName = BuildConfig.VERSION_NAME,
                         acceleratorLabel = bestAsset?.label.orEmpty(),
-                        acceleratorSpeedBytesPerSecond = bestAsset?.speedBytesPerSecond ?: 0L,
+                        acceleratorSpeedBytesPerSecond = bestAsset?.throughputBytesPerSecond ?: 0L,
                         acceleratorProbing = false,
                         acceleratorColdCount = coldAfter.size
                     )
@@ -274,8 +281,8 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
         val directory = getExternalFilesDir(null) ?: filesDir
         val file = File(directory, artifactName(mode))
         val root = JSONObject()
-            .put("schemaVersion", 2)
-            .put("probeId", "sp-update-cold")
+            .put("schemaVersion", 3)
+            .put("probeId", "sp-fast-update")
             .put("mode", mode.name)
             .put("generatedAtUtc", utcNow())
             .put("device", JSONObject()
@@ -296,6 +303,10 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
             .put("deepFallback", deepFallback)
             .put("coldAfter", coldAfter.size)
             .put("coldHostsAfter", JSONArray(coldAfter.map { it.host }))
+            .put("phases", JSONObject()
+                .put("livenessRows", assetResults.count { it.phase == GitHubAcceleratorProbePhase.LIVENESS })
+                .put("throughputRows", assetResults.count { it.phase == GitHubAcceleratorProbePhase.THROUGHPUT })
+            )
             .put("channels", JSONObject()
                 .put("api", rows(apiResults))
                 .put("asset", rows(assetResults))
@@ -310,12 +321,16 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
             put(
                 JSONObject()
                     .put("channel", result.channel.wireName)
+                    .put("phase", result.phase.wireName)
                     .put("label", result.label)
                     .put("ok", result.ok)
                     .put("httpCode", result.httpCode ?: 0)
                     .put("elapsedMs", result.elapsedMs)
+                    .put("ttfbMs", result.ttfbMs)
                     .put("bytes", result.bytes)
                     .put("speedBytesPerSecond", result.speedBytesPerSecond)
+                    .put("throughputBytesPerSecond", result.throughputBytesPerSecond)
+                    .put("supportsRange", result.supportsRange)
                     .put("failure", result.failure ?: "")
             )
         }
@@ -335,6 +350,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
         val coldAfter: Int,
         val bestAssetLabel: String?,
         val bestAssetSpeed: Long?,
+        val bestAssetThroughput: Long?,
         val artifactPath: String,
         val aboutState: SettingsUiState
     )
@@ -347,7 +363,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
 
         /** The published release the task measured; kept explicit so the report is reproducible. */
         const val DEVICE_ASSET_URL =
-            "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.4.3/MCA-v0.4.3-arm64-v8a.apk"
+            "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/v0.4.4/MCA-v0.4.4-arm64-v8a.apk"
 
         /** Debug sweep only: the production prober keeps its 15 s / 20 s bounds. */
         const val DEVICE_SWEEP_BUDGET_MS = 120_000L

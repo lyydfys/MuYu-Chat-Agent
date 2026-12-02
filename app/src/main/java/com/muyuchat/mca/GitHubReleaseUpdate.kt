@@ -6,13 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
-import com.muyuchat.core.download.ModelRepositoryProvider
-import com.muyuchat.core.download.RemoteModelFile
-import com.muyuchat.core.download.ResumableDownloader
-import com.muyuchat.core.download.DownloadTaskSnapshot
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
@@ -230,7 +223,7 @@ internal fun parseGitHubReleaseJson(raw: String): GitHubRelease {
     )
 }
 
-private val SAFE_ASSET_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
+internal val SAFE_ASSET_NAME = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
 private val EXPLICIT_ABI_MARKER = Regex(
     "(?:^|[-_.])(arm64-v8a|arm64|aarch64|armeabi-v7a|armeabi|armv7|armv7a|" +
         "x86_64|x86|amd64|x64|riscv64|mips64|mips|loongarch64)(?:[-_.]|$)"
@@ -443,136 +436,6 @@ private fun defaultGitHubAssetResolverClient(): OkHttpClient = OkHttpClient.Buil
     .callTimeout(15, TimeUnit.SECONDS)
     .build()
 
-internal class AppUpdateDownloader(
-    private val downloader: ResumableDownloader = ResumableDownloader(defaultGitHubAssetHttpClient()),
-    private val cdnResolver: GitHubAssetCdnResolver = GitHubAssetCdnResolver(),
-    private val parallelDownloader: AppUpdateParallelDownloader = AppUpdateParallelDownloader()
-) {
-    /**
-     * Downloads and verifies the release APK.
-     *
-     * [downloadUrls] is the ordered line plan produced by `GitHubAcceleratorProber`
-     * (`assetDownloadUrlOrder`: best measured line, second line, then the direct URL). Each entry
-     * must still be a trusted GitHub URL; the first one that finishes is verified with the same
-     * SHA-256 / size checks as before, so a failed line can only cost time, never integrity.
-     */
-    suspend fun download(
-        candidate: AppUpdateCandidate,
-        expectedSha256: String,
-        updatesDirectory: File,
-        downloadUrls: List<String> = emptyList(),
-        onProgress: (DownloadTaskSnapshot) -> Unit = {}
-    ): File = withContext(Dispatchers.IO) {
-        val asset = requireNotNull(candidate.apkAsset) { "当前设备没有可用的 APK 资产。" }
-        require(SAFE_ASSET_NAME.matches(asset.name)) { "更新 APK 文件名不安全。" }
-        require(isTrustedGitHubDownloadUrl(asset.downloadUrl)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
-        val sha256 = requireNotNull(normalizeSha256OrNull(expectedSha256)) { "更新 APK 缺少有效 SHA-256。" }
-        require(updatesDirectory.isDirectory || updatesDirectory.mkdirs()) { "无法创建更新目录。" }
-        val finalFile = File(updatesDirectory, asset.name).canonicalFile
-        require(finalFile.parentFile == updatesDirectory.canonicalFile) { "更新 APK 路径越界。" }
-        if (finalFile.isFile && finalFile.length() == asset.sizeBytes && sha256File(finalFile) == sha256) {
-            return@withContext finalFile
-        }
-        val tempFile = File(updatesDirectory, ".${asset.name}.part").canonicalFile
-        val requested = (downloadUrls.ifEmpty { listOf(asset.downloadUrl) })
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .distinct()
-        require(requested.isNotEmpty()) { "更新 APK 没有可用的下载线路。" }
-        require(requested.all(::isTrustedGitHubDownloadUrl)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
-        var lastError: Throwable? = null
-        for (url in requested) {
-            // The API -> signed CDN redirect is an alternative route to the same upstream file, not a
-            // separate accelerator line, so it is only resolved for the direct URL.
-            val primary = if (url == asset.downloadUrl) {
-                runCatching { cdnResolver.resolve(asset) }.getOrNull() ?: url
-            } else {
-                url
-            }
-            require(isTrustedGitHubDownloadUrl(primary)) { "更新 APK 地址不是受信任的 GitHub 地址。" }
-            val remote = RemoteModelFile(
-                repoId = GITHUB_RELEASE_REPOSITORY,
-                revision = candidate.release.tagName,
-                path = asset.name,
-                name = asset.name,
-                sizeBytes = asset.sizeBytes.takeIf { it > 0L },
-                sha256 = sha256,
-                downloadUrl = primary,
-                provider = ModelRepositoryProvider.HUGGING_FACE
-            )
-            try {
-                downloadAppUpdateFile(
-                    urls = listOf(primary),
-                    remote = remote,
-                    asset = asset,
-                    tempFile = tempFile,
-                    finalFile = finalFile,
-                    onProgress = onProgress
-                )
-                require(finalFile.isFile && sha256File(finalFile) == sha256) { "更新 APK 校验失败。" }
-                return@withContext finalFile
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                lastError = error
-                // A later line must never continue a partial file written by another origin: the
-                // bytes would not be a contiguous object. Size/SHA checks still guard the result.
-                parallelDownloader.discard(tempFile)
-                tempFile.delete()
-            }
-        }
-        throw lastError ?: IllegalStateException("更新 APK 下载失败。")
-    }
-
-    private suspend fun downloadAppUpdateFile(
-        urls: List<String>,
-        remote: RemoteModelFile,
-        asset: GitHubReleaseAsset,
-        tempFile: File,
-        finalFile: File,
-        onProgress: (DownloadTaskSnapshot) -> Unit
-    ) {
-        var lastError: Throwable? = null
-        for (url in urls) {
-            if (asset.sizeBytes >= PARALLEL_DOWNLOAD_MIN_BYTES) {
-                try {
-                    parallelDownloader.download(
-                        url = url,
-                        expectedBytes = asset.sizeBytes,
-                        tempFile = tempFile,
-                        finalFile = finalFile,
-                        onProgress = onProgress
-                    )
-                    return
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    lastError = error
-                    parallelDownloader.discard(tempFile)
-                }
-            }
-            try {
-                downloader.download(
-                    remote.copy(downloadUrl = url),
-                    tempFile,
-                    finalFile,
-                    onProgress
-                )
-                return
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                lastError = error
-            }
-        }
-        throw lastError ?: IllegalStateException("更新 APK 下载失败。")
-    }
-
-    private companion object {
-        private const val PARALLEL_DOWNLOAD_MIN_BYTES = 32L * 1024L * 1024L
-    }
-}
-
 internal object ApkUpdateInstaller {
     const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 
@@ -675,24 +538,6 @@ private fun defaultGitHubHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .addNetworkInterceptor { chain ->
         require(isTrustedGitHubReleaseNetworkUrl(chain.request().url.toString())) {
             "GitHub 更新请求重定向到了不受信任的地址。"
-        }
-        chain.proceed(chain.request())
-    }
-    .build()
-
-private fun defaultGitHubAssetHttpClient(): OkHttpClient = OkHttpClient.Builder()
-    .followRedirects(true)
-    .followSslRedirects(true)
-    .retryOnConnectionFailure(true)
-    .connectTimeout(20, TimeUnit.SECONDS)
-    .readTimeout(30, TimeUnit.SECONDS)
-    // APK downloads can legitimately outlast several minutes on mobile networks.
-    // ResumableDownloader handles retries and cancellation; an overall call timeout
-    // would abort an otherwise healthy long-running transfer.
-    .callTimeout(0, TimeUnit.SECONDS)
-    .addNetworkInterceptor { chain ->
-        require(isTrustedGitHubDownloadUrl(chain.request().url.toString())) {
-            "更新 APK 重定向到了不受信任的地址。"
         }
         chain.proceed(chain.request())
     }
