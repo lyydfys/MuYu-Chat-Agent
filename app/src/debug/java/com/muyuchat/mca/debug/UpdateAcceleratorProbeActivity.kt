@@ -34,6 +34,9 @@ import com.muyuchat.mca.GitHubAcceleratorProbeMode
 import com.muyuchat.mca.GitHubAcceleratorProbeResult
 import com.muyuchat.mca.GitHubAcceleratorProber
 import com.muyuchat.mca.SharedPreferencesGitHubAcceleratorProbeCache
+import com.muyuchat.mca.GitHubReleaseClient
+import com.muyuchat.mca.GitHubReleaseFetchResult
+import com.muyuchat.mca.apiEndpointOrder
 import com.muyuchat.mca.rankAcceleratorProbes
 import java.io.File
 import java.text.SimpleDateFormat
@@ -81,6 +84,15 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
 
     private var report by mutableStateOf<DeviceProbeReport?>(null)
 
+    /**
+     * 最近一次测速得到的 API 通道排名：供「检查更新」用生产客户端的真实回退顺序。
+     *
+     * 这个探针页此前把 `onCheckUpdate` 留空，所以点「检查」什么都不发生 —— 那不是按钮坏了，
+     * 是宿主没接线。这里补上，让真机上的「检查」走生产 [GitHubReleaseClient]
+     * 与 [apiEndpointOrder]（直连优先，随后才是最快的加速线路）。
+     */
+    private var apiRanked: List<GitHubAcceleratorProbeResult> = emptyList()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val mode = requestedMode()
@@ -126,7 +138,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                             onClearWebSearchDiagnostics = {},
                             onBack = { finish() },
                             startInAbout = true,
-                            onCheckUpdate = {},
+                            onCheckUpdate = { checkUpdateThroughProductionClient() },
                             onRecheckAccelerator = {}
                         )
                     }
@@ -149,6 +161,37 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 真机「检查更新」：走**生产**客户端与生产端点顺序（直连 → 最快加速线路）。
+     *
+     * 只读操作：不写偏好、不改状态；结果打进 logcat，用来证明设备上确实能发现 v0.4.4。
+     */
+    private fun checkUpdateThroughProductionClient() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                val endpoints = apiEndpointOrder(GITHUB_RELEASE_API_URL, apiRanked)
+                Log.i(TAG, "release check endpoints=${endpoints.joinToString(" | ")}")
+                runCatching {
+                    GitHubReleaseClient().fetchLatest(endpoints = endpoints)
+                }.onSuccess { result ->
+                    when (result) {
+                        is GitHubReleaseFetchResult.Fetched -> {
+                            val release = result.release
+                            Log.i(
+                                TAG,
+                                "release check OK tag=${release.tagName} name=${release.name} " +
+                                    "assets=${release.assets.joinToString(";") { a -> "${a.name}:${a.sizeBytes}" }}"
+                            )
+                        }
+                        is GitHubReleaseFetchResult.NotModified ->
+                            Log.i(TAG, "release check NOT_MODIFIED etag=${result.etag}")
+                    }
+                }.onFailure { error ->
+                    Log.e(TAG, "release check FAILED ${error.javaClass.simpleName}: ${error.message}")
+                }
+            }
+        }
+    }
     private fun requestedMode(): GitHubAcceleratorProbeMode =
         if (intent?.getStringExtra(EXTRA_MODE)?.trim()?.equals("deep", ignoreCase = true) == true) {
             GitHubAcceleratorProbeMode.DEEP
@@ -192,6 +235,7 @@ class UpdateAcceleratorProbeActivity : ComponentActivity() {
                     "assetRequests=${assetResults.size} deepFallback=$deepFallback " +
                     "coldAfter=${coldAfter.size} coldHostsAfter=${coldAfter.joinToString(",")}"
             )
+            apiRanked = rankAcceleratorProbes(apiResults)
             val rankedAsset = rankAcceleratorProbes(assetResults)
             val bestAsset = rankedAsset.firstOrNull { it.ok }
             val artifact = writeArtifact(mode, plan, coldAfter, deepFallback, apiResults, assetResults)
