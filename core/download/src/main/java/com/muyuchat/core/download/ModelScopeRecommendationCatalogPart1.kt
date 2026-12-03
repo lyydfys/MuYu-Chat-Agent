@@ -172,6 +172,17 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         status = RecommendedModelStatus.EXPERIMENTAL,
         group = ModelScopeRecommendedGroup.QUALITY_CHAT,
         provider = ModelRepositoryProvider.MODELSCOPE,
+        // The single artifact this card downloads is mirrored under an immutable commit that was
+        // byte-verified against the catalog file (6,195,740,192 B / SHA-256 ee487447…). hf-mirror
+        // normally answers at ~2.2 MB/s from mainland networks while the provider host throttles
+        // large anonymous downloads. A mirror hit only changes the transfer URL: the provider
+        // listing still owns the size/SHA-256 contract this file must match.
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-gemma4_12b_litertlm_gpu",
+                revision = "e1037233e9eab9ae491beeb1599157225389179d"
+            )
+        ),
         downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
         chatRuntime = RecommendedChatRuntime.LITERT_LM,
         computeBackend = RecommendedComputeBackend.GPU

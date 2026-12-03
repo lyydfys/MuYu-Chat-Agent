@@ -84,6 +84,13 @@ data class ModelScopeRecommendedModel(
         ModelScopeRecommendedKind.IMAGE -> ModelScopeRecommendedGroup.LOCAL_IMAGE
     },
     val provider: ModelRepositoryProvider = ModelRepositoryProvider.MODELSCOPE,
+    /**
+     * Ordered byte-identical mirrors for the artifacts this entry downloads. An empty list (the
+     * default) keeps the provider-only resolution path untouched. Mirrors never participate in
+     * download eligibility, device ranking or the size/SHA-256 contract: they only add a transfer
+     * origin, and every artifact still has to match the catalog bytes exactly.
+     */
+    val mirrorSources: List<MirrorSource> = emptyList(),
     val downloadable: Boolean = true,
     val downloadBlockReason: String? = null,
     /** The card leads to the local bundle importer instead of a managed download. */

@@ -112,6 +112,22 @@ class ModelScopeClient(
             override val huggingFaceEndpoints get() = this@ModelScopeClient.huggingFaceEndpoints
         }
 
+    private val modelScopeMirrorPort: ModelScopeMirrorPort =
+        object : ModelScopeMirrorPort {
+            override val client get() = this@ModelScopeClient.client
+            override val huggingFaceEndpoints get() = this@ModelScopeClient.huggingFaceEndpoints
+        }
+
+    /**
+     * Lists the configured mirrors before the provider is asked for its file set, so the mirror
+     * is the preferred transfer origin rather than a retry after the provider download fails.
+     * Callers resolve everything through the provider as before; the mirror only replaces the
+     * transfer URL of the files it serves with the same bytes. Without mirror sources this adds
+     * no request and changes nothing.
+     */
+    private fun mirrorListingsFor(model: ModelScopeRecommendedModel): List<MirrorSourceListing> =
+        mirrorSourceListingsFor(modelScopeMirrorPort, model.mirrorSources)
+
     private fun listModelScopeFiles(repoId: String, revision: String, extensions: Set<String>): List<RemoteModelFile> =
         listModelScopeFilesVia(modelScopeNetworkPort, repoId, revision, extensions)
 
@@ -151,35 +167,56 @@ class ModelScopeClient(
                 this@ModelScopeClient.pinnedQairtImageReleaseAssetIntegrity(modelId, resolvedName, recommendedName)
         }
 
+    /**
+     * Resolves the provider's artifact set and then swaps in mirror transfer URLs. Mirror trees
+     * are listed first as the preferred source; the provider result still owns the size/SHA-256
+     * contract, so a mirror may only change where the identical bytes are transferred from.
+     */
+    private fun resolveWithMirrors(
+        model: ModelScopeRecommendedModel,
+        resolveProvider: () -> List<RemoteModelFile>
+    ): List<RemoteModelFile> {
+        val mirrorListings = mirrorListingsFor(model)
+        return applyMirrorDownloadSources(modelScopeMirrorPort, mirrorListings, resolveProvider())
+    }
+
     fun listRecommendedFiles(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
-    ): List<RemoteModelFile> =
+    ): List<RemoteModelFile> = resolveWithMirrors(model) {
         listRecommendedFilesVia(modelScopeRecommendedPort, model, preferredQairtChipsets)
+    }
 
     fun recommendedFile(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
-    ): RemoteModelFile =
-        recommendedFileVia(modelScopeRecommendedPort, model, preferredQairtChipsets)
+    ): RemoteModelFile = resolveWithMirrors(model) {
+        listOf(recommendedFileVia(modelScopeRecommendedPort, model, preferredQairtChipsets))
+    }.single()
 
     fun recommendedMnnBundleFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
-        recommendedMnnBundleFilesVia(modelScopeRecommendedPort, model)
+        resolveWithMirrors(model) {
+            recommendedMnnBundleFilesVia(modelScopeRecommendedPort, model)
+        }
 
     fun recommendedImageBundleFiles(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
-    ): List<RemoteModelFile> =
+    ): List<RemoteModelFile> = resolveWithMirrors(model) {
         recommendedImageBundleFilesVia(modelScopeRecommendedPort, model, preferredQairtChipsets)
+    }
 
     fun recommendedVisionBundleFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
-        recommendedVisionBundleFilesVia(modelScopeRecommendedPort, model)
+        resolveWithMirrors(model) {
+            recommendedVisionBundleFilesVia(modelScopeRecommendedPort, model)
+        }
 
     fun recommendedQairtChatFile(
         model: ModelScopeRecommendedModel,
         preferredChipsets: List<String> = emptyList()
-    ): RemoteModelFile =
-        recommendedQairtChatFileVia(modelScopeRecommendedPort, model, preferredChipsets)
+    ): RemoteModelFile = resolveWithMirrors(model) {
+        listOf(recommendedQairtChatFileVia(modelScopeRecommendedPort, model, preferredChipsets))
+    }.single()
 
 
     fun searchModels(

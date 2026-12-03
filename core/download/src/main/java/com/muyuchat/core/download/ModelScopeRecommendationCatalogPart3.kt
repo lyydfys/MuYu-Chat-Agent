@@ -445,6 +445,16 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
         id = "longcat_image_q4",
         title = "LongCat-Image · Q4_0 GGUF",
         repoId = "vantagewithai/LongCat-Image-GGUF",
+        // The whole three-component download (diffusion main model, VAE and Qwen2.5-VL text
+        // encoder) is mirrored under one immutable commit with the upstream paths and filenames
+        // preserved byte-for-byte. A mirror hit only changes where those bytes are transferred
+        // from; every component still has to match the pinned size/SHA-256 below.
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-longcat_image_q4",
+                revision = "c07daa7b899ed78258b2425555849c982573afec"
+            )
+        ),
         description = "LongCat-Image 图片生成模型，使用 Q4_0 量化。下载包含主模型、图像解码器和文本编码器，默认 1024×1024、20 步。",
         recommendedFileName = "LongCat-Image-Q4_0.gguf",
         parameterScale = "Image",
