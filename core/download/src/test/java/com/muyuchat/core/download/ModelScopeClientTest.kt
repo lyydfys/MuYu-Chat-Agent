@@ -200,7 +200,7 @@ class ModelScopeClientTest {
         val gemmaE2bNpu = recommendations.first { it.id == "gemma4_e2b_litertlm_npu" }
         assertEquals(RecommendedComputeBackend.NPU, gemmaE2bNpu.computeBackend)
         assertEquals(ModelRepositoryProvider.MODELSCOPE, gemmaE2bNpu.provider)
-        assertEquals("gemma-4-E2B-it_qualcomm_sm8750.litertlm", gemmaE2bNpu.recommendedFileName)
+        assertEquals("gemma-4-E2B-it_Qualcomm_QCS8275.litertlm", gemmaE2bNpu.recommendedFileName)
         assertEquals(setOf("SM8750", "SM8750P"), gemmaE2bNpu.supportedChipsetCodes)
         assertTrue(gemmaE2bNpu.downloadable)
         val gemma12bNpu = recommendations.first { it.id == "gemma4_12b_litertlm_npu" }

@@ -49,17 +49,19 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
     ModelScopeRecommendedModel(
         id = "gemma4_e2b_litertlm_npu",
         title = "Gemma 4 E2B · LiteRT-LM Qualcomm NPU",
-        // The official catalog contains a real Qualcomm LiteRT-LM
-        // artifact for SM8750. Other Snapdragon devices remain free to
-        // try it; the chipset match only ranks the recommendation.
+        // The repository publishes exactly one Qualcomm NPU LiteRT-LM
+        // container (a QCS8275 compile target). There is no SM8750-named
+        // file, so the catalog must not advertise one. The chipset codes
+        // below stay advisory ranking hints: every device keeps the
+        // download, and the real native load decides compatibility.
         repoId = "litert-community/gemma-4-E2B-it-litert-lm",
         revision = "master",
-        description = "使用 Qualcomm NPU 加速的轻量文本聊天模型。此 LiteRT-LM 模型包面向骁龙 8 Elite（SM8750）。",
-        recommendedFileName = "gemma-4-E2B-it_qualcomm_sm8750.litertlm",
+        description = "使用 Qualcomm NPU 加速的轻量文本聊天模型。官方 LiteRT-LM 仓库只发布 Qualcomm QCS8275 编译目标，没有 SM8750 命名的专版文件；骁龙设备可下载，实际兼容性由原生加载与执行确认。",
+        recommendedFileName = "gemma-4-E2B-it_Qualcomm_QCS8275.litertlm",
         parameterScale = "E2B",
         quant = "Qualcomm",
         minRamGb = 8,
-        tags = listOf("Gemma 4", "E2B", "LiteRT-LM", "Qualcomm NPU", "SM8750 专版"),
+        tags = listOf("Gemma 4", "E2B", "LiteRT-LM", "Qualcomm NPU", "QCS8275 编译目标"),
         priority = 7,
         status = RecommendedModelStatus.EXPERIMENTAL,
         group = ModelScopeRecommendedGroup.MAIN_CHAT,
@@ -129,7 +131,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         group = ModelScopeRecommendedGroup.QUALITY_CHAT,
         provider = ModelRepositoryProvider.HUGGING_FACE,
         downloadable = false,
-        downloadBlockReason = "当前仓库没有可确认的 E4B LiteRT-LM Qualcomm .litertlm 专版；请使用 CPU/GPU 官方包或单独接入 GenieX QAIRT。",
+        downloadBlockReason = "当前仓库没有可确认的 E4B LiteRT-LM Qualcomm 专版：qualcomm/Gemma-4-E4B-it 只有 README、LICENSE 和 release_assets.json，其中 release_assets.json 仅列出 q4_0 通用 geniex_llamacpp GGUF，没有 w4a16 芯片包或 .litertlm 文件；请使用 CPU/GPU 官方包或单独接入 GenieX QAIRT。",
         downloadPolicy = RecommendedModelDownloadPolicy.ANY_SNAPDRAGON,
         chatRuntime = RecommendedChatRuntime.LITERT_LM,
         computeBackend = RecommendedComputeBackend.NPU
@@ -179,7 +181,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         title = "Gemma 4 12B · LiteRT-LM Qualcomm NPU（暂无专版）",
         repoId = "litert-community/gemma-4-12B-it-litert-lm",
         revision = "master",
-        description = "Gemma 4 12B 的 Qualcomm NPU 类别。当前仓库未提供对应的 LiteRT-LM 文件，可选择同系列 CPU 或 GPU 版本。",
+        description = "Gemma 4 12B 的 Qualcomm NPU 类别。当前官方仓库只发布一张 Intel NPU（PTL）容器，没有 Qualcomm LiteRT-LM 文件；可选择同系列 CPU 或 GPU 版本。",
         recommendedFileName = "",
         parameterScale = "12B",
         quant = "暂无 LiteRT-LM 专版",
@@ -190,7 +192,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         group = ModelScopeRecommendedGroup.QUALITY_CHAT,
         provider = ModelRepositoryProvider.MODELSCOPE,
         downloadable = false,
-        downloadBlockReason = "当前官方 12B 仓库没有可确认的 Qualcomm LiteRT-LM .litertlm 专版；请使用 CPU/GPU 文件。",
+        downloadBlockReason = "当前官方 12B 仓库只有 gemma4-12B-it-Intel_PTL_NPU.litertlm（Intel NPU），没有可确认的 Qualcomm LiteRT-LM .litertlm 专版；请使用 CPU/GPU 文件。",
         downloadPolicy = RecommendedModelDownloadPolicy.ANY_SNAPDRAGON,
         chatRuntime = RecommendedChatRuntime.LITERT_LM,
         computeBackend = RecommendedComputeBackend.NPU
@@ -378,10 +380,17 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
     ModelScopeRecommendedModel(
         id = "qwen3_vl_4b_qairt_w4a16",
         title = "Qwen3-VL-4B-Instruct",
+        // GenieX QAIRT chat entries resolve through the publisher's
+        // release_assets.json at this pinned revision, not through a
+        // repository file. `recommendedFileName` therefore records the exact
+        // geniex_qairt w4a16 asset that release_assets.json publishes for the
+        // catalog's declared Snapdragon family (the Elite "-for-galaxy" build,
+        // because no generic Elite key is published). The per-device asset is
+        // still chosen at download time from the same pinned metadata.
         repoId = "qualcomm/Qwen3-VL-4B-Instruct",
         revision = "main",
         description = "旗舰 NPU 图文首选，同一模型直接完成聊天和图片理解。",
-        recommendedFileName = "qwen3_vl_4b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_gen5.zip",
+        recommendedFileName = "qwen3_vl_4b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
         parameterScale = "4B",
         quant = "w4a16 QAIRT",
         minRamGb = 12,
@@ -399,7 +408,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         repoId = "qualcomm/Qwen3-0.6B",
         revision = "f0864d635cfbd6f5e43f29d19ce0a01a5fa3f1e4",
         description = "Qualcomm 官方轻量 NPU 文本模型。适合较低内存设备；与 4B 模型独立提供，不支持图片输入。实际兼容性由原生加载和执行确认。",
-        recommendedFileName = "qwen3_0_6b-geniex_qairt-w4a16.zip",
+        recommendedFileName = "qwen3_0_6b-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
         parameterScale = "0.6B",
         quant = "w4a16 QAIRT",
         minRamGb = 6,
@@ -418,7 +427,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         repoId = "qualcomm/Qwen3-4B-Instruct-2507",
         revision = "main",
         description = "使用 Qualcomm NPU 加速的文本聊天模型。支持中文问答与写作，不支持图片输入。",
-        recommendedFileName = "qwen3_4b_instruct_2507-geniex_qairt-w4a16.zip",
+        recommendedFileName = "qwen3_4b_instruct_2507-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
         parameterScale = "4B",
         quant = "w4a16 QAIRT",
         minRamGb = 16,
