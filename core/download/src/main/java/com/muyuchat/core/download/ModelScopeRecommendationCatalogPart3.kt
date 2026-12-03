@@ -415,8 +415,8 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
                     revision = "master",
                     provider = ModelRepositoryProvider.MODELSCOPE,
                     fileName = "qwen-image-2512-Q2_K.gguf",
-                    expectedSizeBytes = 7_333_837_344L,
-                    sha256 = "176678f0d4e6c613c5a318014f16d829438b8feec9454bde7b3070a520bf1728"
+                    expectedSizeBytes = 7_737_166_368L,
+                    sha256 = "2d50776a528ad3e29e01441f36fe97467652b09f2c3ddb5c342cee678ab55f34"
                 ),
                 ImageEngineBundleComponentSpec(
                     role = ImageEngineBundleComponentRole.VAE,

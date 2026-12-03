@@ -79,8 +79,27 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 function Resolve-HuggingFaceFile {
     param([string] $RepoId, [string] $Revision, [string] $Path)
     $encodedRevision = [uri]::EscapeDataString($Revision)
-    $api = "https://huggingface.co/api/models/$RepoId/tree/$encodedRevision?recursive=true"
-    $tree = @(Invoke-RestMethod -Uri $api -Method Get -TimeoutSec 60 -ErrorAction Stop)
+    # huggingface.co is not reachable from every build host; try the mirror front door first
+    # and only fall back to the canonical host. This mirrors the resolver policy the app uses.
+    # curl is used instead of Invoke-RestMethod: the mirror answers with a 308 redirect and
+    # Windows PowerShell 5.1 does not follow 308, so Invoke-RestMethod fails on a reachable URL.
+    $endpoints = @('https://hf-mirror.com', 'https://huggingface.co')
+    $tree = $null
+    $lastError = $null
+    foreach ($endpoint in $endpoints) {
+        $api = "$endpoint/api/models/$RepoId/tree/${encodedRevision}?recursive=true"
+        $tmp = Join-Path $env:TEMP ("mca-tree-" + [guid]::NewGuid().ToString('N') + ".json")
+        & curl.exe -s -L --noproxy '*' -m 60 -o $tmp $api 2>$null
+        $ok = (Test-Path $tmp) -and ((Get-Item $tmp).Length -gt 0)
+        $text = if ($ok) { [System.IO.File]::ReadAllText($tmp) } else { '' }
+        Remove-Item $tmp -Force -ErrorAction SilentlyContinue
+                        if ($text) {
+            $parsed = $text | ConvertFrom-Json -ErrorAction SilentlyContinue
+            if ($parsed) { $tree = @($parsed); break }
+        }
+        $lastError = "empty response from $endpoint"
+    }
+    if ($null -eq $tree) { throw "hugging face tree unavailable: $lastError" }
     $basename = ($Path -split '/')[-1]
     $match = $tree | Where-Object { $_.type -eq 'file' -and $_.path -eq $Path } | Select-Object -First 1
     if (-not $match) {
@@ -109,7 +128,7 @@ function Resolve-HuggingFaceFile {
 function Resolve-ModelScopeFile {
     param([string] $RepoId, [string] $Revision, [string] $Path)
     $encodedRevision = [uri]::EscapeDataString($Revision)
-    $api = "https://www.modelscope.cn/api/v1/models/$RepoId/repo/files?Recursive=true&Revision=$encodedRevision"
+    $api = "https://www.modelscope.cn/api/v1/models/$RepoId/repo/files?Recursive=true&Revision=${encodedRevision}"
     $response = Invoke-RestMethod -Uri $api -Method Get -TimeoutSec 90 -ErrorAction Stop
     $files = @($response.Data.Files)
     $basename = ($Path -split '/')[-1]
