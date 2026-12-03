@@ -32,6 +32,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         // silently downloading a CPU/general bundle for a GPU card.
         repoId = "litert-community/gemma-4-E2B-it-litert-lm",
         revision = "master",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-gemma4_e2b_litertlm_gpu",
+                revision = "653b1e81973cfe85eee0604454f65278b85b733a"
+            )
+        ),
         description = "面向手机 GPU 的轻量多语种聊天模型。使用官方 LiteRT-LM GPU 模型包，INT4 量化。",
         recommendedFileName = "gemma-4-E2B-it-gpu.litertlm",
         parameterScale = "E2B",
@@ -56,6 +62,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         // download, and the real native load decides compatibility.
         repoId = "litert-community/gemma-4-E2B-it-litert-lm",
         revision = "master",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-gemma4_e2b_litertlm_npu",
+                revision = "c0142154595e10cc108a8e6162aea626f23f1100"
+            )
+        ),
         description = "使用 Qualcomm NPU 加速的轻量文本聊天模型。官方 LiteRT-LM 仓库只发布 Qualcomm QCS8275 编译目标，没有 SM8750 命名的专版文件；骁龙设备可下载，实际兼容性由原生加载与执行确认。",
         recommendedFileName = "gemma-4-E2B-it_Qualcomm_QCS8275.litertlm",
         parameterScale = "E2B",
@@ -95,6 +107,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         title = "Gemma 4 E4B · LiteRT-LM GPU",
         repoId = "litert-community/gemma-4-E4B-it-litert-lm",
         revision = "master",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-gemma4_e4b_litertlm_gpu",
+                revision = "46829de4e30ff08544d1a6a8811b44e045aa2175"
+            )
+        ),
         description = "面向手机 GPU 的多语种聊天模型。使用官方 LiteRT-LM GPU 模型包。",
         recommendedFileName = "gemma-4-E4B-it-gpu.litertlm",
         parameterScale = "E4B",
@@ -143,6 +161,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         // ModelScope exposes this repository on `master`; `main`
         // responds with HTTP 200 but an empty Files list.
         revision = "master",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-gemma4_12b_litertlm_cpu",
+                revision = "e171ab3b05c8d828a7c137249a1c6eb1597fff68"
+            )
+        ),
         description = "12B 多语种文本聊天模型，适合大内存设备。使用 CPU 运行，模型文件约 6.5 GB。",
         recommendedFileName = "gemma-4-12B-it.litertlm",
         parameterScale = "12B",
@@ -364,6 +388,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         id = "bitcpm4_cann_3b_tq2",
         title = "BitCPM4-CANN 3B TQ2",
         repoId = "OpenBMB/BitCPM-CANN-3B-gguf",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-bitcpm4_cann_3b_tq2",
+                revision = "d8bb47d25f6a53a02cd610f0f119d4972b30e235"
+            )
+        ),
         description = "面向移动端的中文聊天模型。使用 TQ2_0 量化降低模型存储与运行内存需求。",
         recommendedFileName = "bitcpm4-3b-tq2_0.gguf",
         parameterScale = "3B",
@@ -378,6 +408,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         id = "bitcpm4_cann_1b_tq2",
         title = "BitCPM4-CANN 1B TQ2",
         repoId = "OpenBMB/BitCPM-CANN-1B-gguf",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-bitcpm4_cann_1b_tq2",
+                revision = "fd937cf46d84eac8b05bdc5bb27c5ac0443afa2d"
+            )
+        ),
         description = "小体积中文聊天模型，适合内存较少的设备。使用 TQ2_0 量化。",
         recommendedFileName = "bitcpm4-1b-tq2_0.gguf",
         parameterScale = "1B",
@@ -481,6 +517,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         id = "bitcpm4_cann_8b_tq2",
         title = "BitCPM4-CANN 8B TQ2",
         repoId = "OpenBMB/BitCPM-CANN-8B-gguf",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-bitcpm4_cann_8b_tq2",
+                revision = "5de49b9c0304e1c4774a5c32bff28e013d7e4754"
+            )
+        ),
         description = "面向移动端的中文聊天模型。8B 规模、TQ2_0 量化，适合内存较充裕的设备。",
         recommendedFileName = "bitcpm4-8b-tq2_0.gguf",
         parameterScale = "8B",
@@ -495,6 +537,12 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         id = "minicpm_v46_q4",
         title = "MiniCPM-V 4.6 Q4_K_M + mmproj",
         repoId = "OpenBMB/MiniCPM-V-4.6-gguf",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-minicpm_v46_q4",
+                revision = "8f463e70fce1f7038dba286bcbf10d69a687ea3a"
+            )
+        ),
         description = "支持文本聊天与图片理解的多模态模型。下载包含主模型和视觉组件，可在聊天页发送图片提问。",
         recommendedFileName = "MiniCPM-V-4_6-Q4_K_M.gguf",
         parameterScale = "V-4.6",

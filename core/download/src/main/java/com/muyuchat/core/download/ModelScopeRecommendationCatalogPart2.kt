@@ -138,6 +138,12 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         id = "glm47_flash_tq1",
         title = "GLM-4.7-Flash TQ1",
         repoId = "unsloth/GLM-4.7-Flash-GGUF",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-glm47_flash_tq1",
+                revision = "3b4561ffb1fd0c129ceea35acd1f2cd35a8258d3"
+            )
+        ),
         description = "面向中文与通用聊天的低精度量化模型。TQ1_0 减少存储和内存占用，生成质量相较 IQ4/Q4 量化有所降低。",
         recommendedFileName = "GLM-4.7-Flash-UD-TQ1_0.gguf",
         parameterScale = "Flash",
@@ -153,6 +159,12 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         title = "Qwen3.6-35B-A3B-Claude-4.7-Opus-Reasoning-Distilled-APEX-MTP-I-Nano.gguf",
         repoId = "mudler/Qwen3.6-35B-A3B-Claude-4.7-Opus-Reasoning-Distilled-APEX-MTP-GGUF",
         revision = "cc768c55deb10d6d08727cf66b856e9950ef0720",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-qwen35_35b_a3b_iq2_xxs",
+                revision = "f26864085630d50c03375d4a8f797c88d4369167"
+            )
+        ),
         description = "第三方推理蒸馏 MoE 文本模型，使用 GGUF 格式。适合内存充裕的设备，APEX MTP 是上游文件规格，不代表应用会启用该加速功能。",
         recommendedFileName = "Qwen3.6-35B-A3B-Claude-4.7-Opus-Reasoning-Distilled-APEX-MTP-I-Nano.gguf",
         parameterScale = "35B-A3B",
@@ -171,6 +183,12 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         title = "google_gemma-4-26B-A4B-it-IQ2_XXS.gguf",
         repoId = "bartowski/google_gemma-4-26B-A4B-it-GGUF",
         revision = "fabed3e586120477355eea23b92644540a79ce2f",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-google_gemma4_26b_a4b_iq2_xxs",
+                revision = "18b13e883f7e25398348dcfd5ac5d7a464c91fd2"
+            )
+        ),
         description = "Gemma 4 MoE 模型，使用 IQ2_XXS 量化减少内存占用。主模型可独立用于聊天，图片理解需另外安装匹配的视觉组件。",
         recommendedFileName = "google_gemma-4-26B-A4B-it-IQ2_XXS.gguf",
         parameterScale = "26B-A4B",

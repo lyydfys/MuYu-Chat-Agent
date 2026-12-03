@@ -34,6 +34,45 @@ class MirrorSourceResolutionTest {
     private val longCatMirrorRepo = "lyydfys/mca-longcat_image_q4"
     private val longCatMirrorRevision = "c07daa7b899ed78258b2425555849c982573afec"
 
+    /**
+     * The 14 catalog entries wired to their own byte-verified mirror repositories in addition to
+     * the two pre-existing mirrors above. Each revision is the immutable commit the mirror was
+     * uploaded and byte-checked at (mirror LFS oid == catalog SHA-256), so a hit can only change
+     * where the identical bytes are transferred from.
+     */
+    private val newlyMirroredEntries = mapOf(
+        "bitcpm4_cann_1b_tq2" to
+            ("lyydfys/mca-bitcpm4_cann_1b_tq2" to "fd937cf46d84eac8b05bdc5bb27c5ac0443afa2d"),
+        "bitcpm4_cann_3b_tq2" to
+            ("lyydfys/mca-bitcpm4_cann_3b_tq2" to "d8bb47d25f6a53a02cd610f0f119d4972b30e235"),
+        "bitcpm4_cann_8b_tq2" to
+            ("lyydfys/mca-bitcpm4_cann_8b_tq2" to "5de49b9c0304e1c4774a5c32bff28e013d7e4754"),
+        "flux2_klein_4b_q4" to
+            ("lyydfys/mca-flux2_klein_4b_q4" to "eb3050f7d01a83d238d5541d71cfeb73e7b34a31"),
+        "gemma4_12b_litertlm_cpu" to
+            ("lyydfys/mca-gemma4_12b_litertlm_cpu" to "e171ab3b05c8d828a7c137249a1c6eb1597fff68"),
+        "gemma4_e2b_litertlm_gpu" to
+            ("lyydfys/mca-gemma4_e2b_litertlm_gpu" to "653b1e81973cfe85eee0604454f65278b85b733a"),
+        "gemma4_e2b_litertlm_npu" to
+            ("lyydfys/mca-gemma4_e2b_litertlm_npu" to "c0142154595e10cc108a8e6162aea626f23f1100"),
+        "gemma4_e4b_litertlm_gpu" to
+            ("lyydfys/mca-gemma4_e4b_litertlm_gpu" to "46829de4e30ff08544d1a6a8811b44e045aa2175"),
+        "glm47_flash_tq1" to
+            ("lyydfys/mca-glm47_flash_tq1" to "3b4561ffb1fd0c129ceea35acd1f2cd35a8258d3"),
+        "google_gemma4_26b_a4b_iq2_xxs" to
+            ("lyydfys/mca-google_gemma4_26b_a4b_iq2_xxs" to
+                "18b13e883f7e25398348dcfd5ac5d7a464c91fd2"),
+        "minicpm_v46_q4" to
+            ("lyydfys/mca-minicpm_v46_q4" to "8f463e70fce1f7038dba286bcbf10d69a687ea3a"),
+        "qwen35_35b_a3b_iq2_xxs" to
+            ("lyydfys/mca-qwen35_35b_a3b_iq2_xxs" to "f26864085630d50c03375d4a8f797c88d4369167"),
+        "qwen_image_2512_q2" to
+            ("lyydfys/mca-qwen_image_2512_q2" to "3c471f4b32dfab64916023dfa1eac2cbe3c096ff"),
+        "z_image_turbo_q4" to
+            ("lyydfys/mca-z_image_turbo_q4" to "ac91ccab6e7d6601d175a9d9d142f61fc487234d")
+    )
+    private val immutableCommit = Regex("^[0-9a-f]{40}$")
+
     private val gemmaUpstreamRepo = "litert-community/gemma-4-12B-it-litert-lm"
     private val gemmaGpuName = "gemma-4-12B-it-gpu.litertlm"
     private val gemmaGpuSize = 6_195_740_192L
@@ -44,6 +83,16 @@ class MirrorSourceResolutionTest {
     private val gemmaWebName = "gemma-4-12B-it-web.litertlm"
     private val gemmaWebSize = 5_986_074_624L
     private val gemmaWebSha = "d37f9392b4f093b470b50b72624c9a752cc0b288ed549b769037cbbd04024449"
+    private val gemmaE2bUpstreamRepo = "litert-community/gemma-4-E2B-it-litert-lm"
+    private val gemmaE2bGpuName = "gemma-4-E2B-it-gpu.litertlm"
+    private val gemmaE2bGpuSize = 2_340_870_772L
+    private val gemmaE2bGpuSha = "d3cfec6ae2e027a994e51366d44dbf522ec7531a4a35fbbfcd3e9cc9b927afc1"
+
+    private val sdTurboRepo = "AI-ModelScope/sd-turbo"
+    private val sdTurboRevision = "dc8a205ed5961a45a1b99c2913a194e616bd284b"
+    private val sdTurboName = "sd_turbo.safetensors"
+    private val sdTurboSize = 5_214_561_328L
+    private val sdTurboSha = "3f067a1b943cf162f2b8f8588f6cf5824bd5b4c7d1d88d87164b9ca123616549"
 
     @Test
     fun mirrorSourceMustPinAnImmutableCommit() {
@@ -459,9 +508,9 @@ class MirrorSourceResolutionTest {
             client = listingClient { request ->
                 requests += request.url.toString()
                 when {
-                    request.isModelScopeListing(gemmaUpstreamRepo) -> okResponse(
+                    request.isModelScopeListing(sdTurboRepo) -> okResponse(
                         request,
-                        modelScopeListing(gemmaCpuName to Pair(gemmaCpuSize, gemmaCpuSha))
+                        modelScopeListing(sdTurboName to Pair(sdTurboSize, sdTurboSha))
                     )
 
                     else -> null
@@ -470,7 +519,7 @@ class MirrorSourceResolutionTest {
             endpoints = listOf(modelScopeEndpoint),
             huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
         )
-        val model = client.recommendedModels().single { it.id == "gemma4_12b_litertlm_cpu" }
+        val model = client.recommendedModels().single { it.id == "sd_turbo_512_experimental" }
         assertEquals(emptyList<MirrorSource>(), model.mirrorSources)
 
         val primary = client.recommendedFile(model)
@@ -478,41 +527,61 @@ class MirrorSourceResolutionTest {
         // Exactly the pre-existing request set: one ModelScope listing, no mirror probe.
         assertEquals(
             listOf(
-                "$modelScopeEndpoint/api/v1/models/$gemmaUpstreamRepo/repo/files?Revision=master&Recursive=true"
+                "$modelScopeEndpoint/api/v1/models/$sdTurboRepo/repo/files" +
+                    "?Revision=$sdTurboRevision&Recursive=true"
             ),
             requests
         )
         assertEquals(
-            "$modelScopeEndpoint/models/$gemmaUpstreamRepo/resolve/master/$gemmaCpuName",
+            "$modelScopeEndpoint/models/$sdTurboRepo/resolve/$sdTurboRevision/$sdTurboName",
             primary.downloadUrl
         )
-        assertEquals(gemmaCpuSize, primary.sizeBytes)
-        assertEquals(gemmaCpuSha, primary.sha256)
+        assertEquals(sdTurboSize, primary.sizeBytes)
+        assertEquals(sdTurboSha, primary.sha256)
     }
 
     @Test
-    fun onlyTheTwoMirroredEntriesDeclareMirrorSources() {
+    fun exactlySixteenMirroredEntriesDeclareOnlyByteVerifiedMirrorSources() {
         val models = ModelScopeClient().recommendedModels()
-        val expected = mapOf(
+        val expected = newlyMirroredEntries + mapOf(
             "gemma4_12b_litertlm_gpu" to (gemmaMirrorRepo to gemmaMirrorRevision),
             "longcat_image_q4" to (longCatMirrorRepo to longCatMirrorRevision)
         )
+        assertEquals(16, expected.size)
 
-        assertEquals(expected.keys, models.filter { it.mirrorSources.isNotEmpty() }.map { it.id }.toSet())
-        expected.forEach { (id, repoAndRevision) ->
-            val source = models.single { it.id == id }.mirrorSources.single()
+        val mirrored = models.filter { it.mirrorSources.isNotEmpty() }
+        assertEquals(expected.keys, mirrored.map { it.id }.toSet())
+        // 14 newly wired entries plus the 2 pre-existing mirrors; no other card gained one.
+        assertEquals(16, mirrored.size)
+        assertEquals(39, models.count { it.mirrorSources.isEmpty() })
+        assertEquals(55, models.size)
+
+        mirrored.forEach { model ->
+            val source = model.mirrorSources.single()
+            val expectedSource = expected.getValue(model.id)
             assertEquals(MirrorSourceProvider.HUGGING_FACE, source.provider)
-            assertEquals(repoAndRevision.first, source.repoId)
-            assertEquals(repoAndRevision.second, source.revision)
-            assertNull(source.pathPrefix)
-        }
-        assertEquals(53, models.count { it.mirrorSources.isEmpty() })
-        // Mirrors change the transfer origin only; they never become an admission rule.
-        expected.keys.forEach { id ->
+            assertEquals(expectedSource.first, source.repoId)
+            assertEquals(expectedSource.second, source.revision)
             assertTrue(
-                models.single { it.id == id }.downloadEligibilityFor("", deviceIsSnapdragon = false).canDownload
+                "${model.id} 的镜像仓库必须位于 mca 自建命名空间：" + source.repoId,
+                source.repoId.startsWith("lyydfys/mca-")
+            )
+            assertTrue(
+                "${model.id} 的镜像 revision 必须是 40 位小写十六进制 commit：" + source.revision,
+                immutableCommit.matches(source.revision)
+            )
+            assertNull(source.pathPrefix)
+            // Mirrors change the transfer origin only; they never become an admission rule.
+            assertTrue(
+                "${model.id} 的镜像不得改变下载准入",
+                model.downloadEligibilityFor("", deviceIsSnapdragon = false).canDownload
             )
         }
+
+        // The Qwen-Image-2.1 Q4_K_M archive mirror is gated: anonymous listing/download is
+        // rejected, so the entry keeps an empty list and stays on the provider path.
+        val gatedImage = models.single { it.id == "qwen_image_21_q4_k_m" }
+        assertEquals(emptyList<MirrorSource>(), gatedImage.mirrorSources)
     }
 
     @Test
@@ -583,6 +652,275 @@ class MirrorSourceResolutionTest {
             "$mirrorEndpoint/$gemmaMirrorRepo/resolve/$gemmaMirrorRevision/$gemmaGpuName",
             primary.downloadUrl
         )
+    }
+
+    @Test
+    fun newlyMirroredBitCpmOneBillionEntryPrefersItsMirrorCommit() {
+        assertNewlyMirroredEntryResolvesThroughItsMirror(
+            entryId = "bitcpm4_cann_1b_tq2",
+            mirrorRepo = "lyydfys/mca-bitcpm4_cann_1b_tq2",
+            mirrorRevision = "fd937cf46d84eac8b05bdc5bb27c5ac0443afa2d",
+            upstreamRepo = "OpenBMB/BitCPM-CANN-1B-gguf",
+            fileName = "bitcpm4-1b-tq2_0.gguf",
+            sizeBytes = 550_787_264L,
+            sha256 = "2394c15cbea2181b72bfb4215d8417d8d1f2f6214069da2d01fde32ce3b13fce"
+        )
+    }
+
+    @Test
+    fun newlyMirroredGlm47FlashEntryPrefersItsMirrorCommit() {
+        assertNewlyMirroredEntryResolvesThroughItsMirror(
+            entryId = "glm47_flash_tq1",
+            mirrorRepo = "lyydfys/mca-glm47_flash_tq1",
+            mirrorRevision = "3b4561ffb1fd0c129ceea35acd1f2cd35a8258d3",
+            upstreamRepo = "unsloth/GLM-4.7-Flash-GGUF",
+            fileName = "GLM-4.7-Flash-UD-TQ1_0.gguf",
+            sizeBytes = 8_331_004_256L,
+            sha256 = "a68a7af6b8b7620eb3367668be8c4b2dc3988aeed409d864ce2781bc4f5844c8"
+        )
+    }
+
+    @Test
+    fun newlyMirroredGemma12bCpuEntryPrefersItsMirrorCommit() {
+        assertNewlyMirroredEntryResolvesThroughItsMirror(
+            entryId = "gemma4_12b_litertlm_cpu",
+            mirrorRepo = "lyydfys/mca-gemma4_12b_litertlm_cpu",
+            mirrorRevision = "e171ab3b05c8d828a7c137249a1c6eb1597fff68",
+            upstreamRepo = gemmaUpstreamRepo,
+            fileName = gemmaCpuName,
+            sizeBytes = gemmaCpuSize,
+            sha256 = gemmaCpuSha
+        )
+    }
+
+    @Test
+    fun newlyMirroredMiniCpmVisionBundleDownloadsBothComponentsFromTheMirrorCommit() {
+        val requests = mutableListOf<String>()
+        val mirrorRepo = "lyydfys/mca-minicpm_v46_q4"
+        val mirrorRevision = "8f463e70fce1f7038dba286bcbf10d69a687ea3a"
+        val main = "MiniCPM-V-4_6-Q4_K_M.gguf" to
+            Pair(529_101_504L, "6b0c74962c44bc6bf4b655b9b02c13eda9d5a0491543ae976d1ac18e4b7892e2")
+        val projector = "mmproj-model-f16.gguf" to
+            Pair(1_108_746_944L, "ca931d861d0801d9003e50697cd764721a334107c0e0415a51168ee1938462de")
+        val client = ModelScopeClient(
+            client = listingClient { request ->
+                requests += request.url.toString()
+                when {
+                    request.isMirrorTree(mirrorRepo) -> okResponse(
+                        request,
+                        huggingFaceTree(main, projector)
+                    )
+
+                    request.isModelScopeListing("OpenBMB/MiniCPM-V-4.6-gguf") -> okResponse(
+                        request,
+                        modelScopeListing(main, projector)
+                    )
+
+                    else -> null
+                }
+            },
+            endpoints = listOf(modelScopeEndpoint),
+            huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
+        )
+        val model = client.recommendedModels().single { it.id == "minicpm_v46_q4" }
+
+        val files = client.recommendedVisionBundleFiles(model)
+
+        assertTrue(requests.first().startsWith("$mirrorEndpoint/api/models/$mirrorRepo/tree/"))
+        assertTrue(requests.first().contains(mirrorRevision))
+        assertEquals(
+            listOf(
+                VisionModelBundleComponentRole.MAIN_MODEL,
+                VisionModelBundleComponentRole.PROJECTOR
+            ),
+            files.map { it.visionBundleRole }
+        )
+        assertEquals(
+            listOf(main.first, projector.first).map {
+                "$mirrorEndpoint/$mirrorRepo/resolve/$mirrorRevision/$it"
+            },
+            files.map { it.downloadUrl }
+        )
+        assertEquals(listOf(main.second.first, projector.second.first), files.map { it.sizeBytes })
+        assertEquals(listOf(main.second.second, projector.second.second), files.map { it.sha256 })
+        // Provenance stays on the upstream repository the catalog pins.
+        assertEquals(
+            listOf("OpenBMB/MiniCPM-V-4.6-gguf", "OpenBMB/MiniCPM-V-4.6-gguf"),
+            files.map { it.repoId }
+        )
+        assertEquals(listOf("master", "master"), files.map { it.revision })
+    }
+
+    @Test
+    fun newlyMirroredQwenImage2512BundleDownloadsEveryComponentFromTheMirrorCommit() {
+        val requests = mutableListOf<String>()
+        val mirrorRepo = "lyydfys/mca-qwen_image_2512_q2"
+        val mirrorRevision = "3c471f4b32dfab64916023dfa1eac2cbe3c096ff"
+        val diffusion = "qwen-image-2512-Q2_K.gguf" to
+            Pair(7_737_166_368L, "2d50776a528ad3e29e01441f36fe97467652b09f2c3ddb5c342cee678ab55f34")
+        val vae = "split_files/vae/qwen_image_vae.safetensors" to
+            Pair(253_806_246L, "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f")
+        val textEncoder = "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf" to
+            Pair(4_683_072_384L, "d16776dcd9a28d42758c2958ed3a752aabf20a305252cd64ff2be72b4a78c503")
+        val client = ModelScopeClient(
+            client = listingClient { request ->
+                requests += request.url.toString()
+                when {
+                    request.isMirrorTree(mirrorRepo) -> okResponse(
+                        request,
+                        huggingFaceTree(diffusion, vae, textEncoder)
+                    )
+
+                    request.isModelScopeListing("unsloth/Qwen-Image-2512-GGUF") -> okResponse(
+                        request,
+                        modelScopeListing(diffusion)
+                    )
+
+                    request.isModelScopeListing("Comfy-Org/Qwen-Image_ComfyUI") -> okResponse(
+                        request,
+                        modelScopeListing(vae)
+                    )
+
+                    request.isModelScopeListing("unsloth/Qwen2.5-VL-7B-Instruct-GGUF") -> okResponse(
+                        request,
+                        modelScopeListing(textEncoder)
+                    )
+
+                    else -> null
+                }
+            },
+            endpoints = listOf(modelScopeEndpoint),
+            huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
+        )
+        val model = client.recommendedModels().single { it.id == "qwen_image_2512_q2" }
+
+        val files = client.recommendedImageBundleFiles(model)
+
+        assertTrue(requests.first().startsWith("$mirrorEndpoint/api/models/$mirrorRepo/tree/"))
+        assertTrue(requests.first().contains(mirrorRevision))
+        assertEquals(
+            listOf(
+                ImageEngineBundleComponentRole.DIFFUSION,
+                ImageEngineBundleComponentRole.VAE,
+                ImageEngineBundleComponentRole.TEXT_ENCODER
+            ),
+            files.map { it.bundleRole }
+        )
+        assertEquals(
+            listOf(diffusion.first, vae.first, textEncoder.first).map {
+                "$mirrorEndpoint/$mirrorRepo/resolve/$mirrorRevision/$it"
+            },
+            files.map { it.downloadUrl }
+        )
+        assertEquals(
+            listOf(diffusion.second.first, vae.second.first, textEncoder.second.first),
+            files.map { it.sizeBytes }
+        )
+        assertEquals(
+            listOf(diffusion.second.second, vae.second.second, textEncoder.second.second),
+            files.map { it.sha256 }
+        )
+        assertEquals(
+            listOf(
+                "unsloth/Qwen-Image-2512-GGUF",
+                "Comfy-Org/Qwen-Image_ComfyUI",
+                "unsloth/Qwen2.5-VL-7B-Instruct-GGUF"
+            ),
+            files.map { it.repoId }
+        )
+    }
+
+    @Test
+    fun newlyMirroredEntryFallsBackToTheProviderWhenTheMirrorReturns404() {
+        val requests = mutableListOf<String>()
+        val client = ModelScopeClient(
+            client = listingClient { request ->
+                requests += request.url.toString()
+                when {
+                    request.isMirrorTree("lyydfys/mca-gemma4_e2b_litertlm_gpu") ->
+                        emptyResponse(request, 404)
+
+                    request.isModelScopeListing(gemmaE2bUpstreamRepo) -> okResponse(
+                        request,
+                        modelScopeListing(gemmaE2bGpuName to Pair(gemmaE2bGpuSize, gemmaE2bGpuSha))
+                    )
+
+                    else -> null
+                }
+            },
+            endpoints = listOf(modelScopeEndpoint),
+            huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
+        )
+        val model = client.recommendedModels().single { it.id == "gemma4_e2b_litertlm_gpu" }
+        val primary = client.recommendedFile(model)
+
+        assertTrue(
+            requests.any {
+                it.startsWith("$mirrorEndpoint/api/models/lyydfys/mca-gemma4_e2b_litertlm_gpu/tree/")
+            }
+        )
+        assertEquals(
+            "$modelScopeEndpoint/models/$gemmaE2bUpstreamRepo/resolve/master/$gemmaE2bGpuName",
+            primary.downloadUrl
+        )
+        assertEquals(gemmaE2bGpuSize, primary.sizeBytes)
+        assertEquals(gemmaE2bGpuSha, primary.sha256)
+    }
+
+    /**
+     * Resolves one newly wired single-file catalog entry through the same fake transport the other
+     * mirror tests use: the mirror tree answers first and the provider listing second. A hit may
+     * only move the transfer URL to the mirror commit; provenance and the byte contract stay on
+     * the provider.
+     */
+    private fun assertNewlyMirroredEntryResolvesThroughItsMirror(
+        entryId: String,
+        mirrorRepo: String,
+        mirrorRevision: String,
+        upstreamRepo: String,
+        fileName: String,
+        sizeBytes: Long,
+        sha256: String
+    ) {
+        val requests = mutableListOf<String>()
+        val client = ModelScopeClient(
+            client = listingClient { request ->
+                requests += request.url.toString()
+                when {
+                    request.isMirrorTree(mirrorRepo) -> okResponse(
+                        request,
+                        huggingFaceTree(fileName to Pair(sizeBytes, sha256))
+                    )
+
+                    request.isModelScopeListing(upstreamRepo) -> okResponse(
+                        request,
+                        modelScopeListing(fileName to Pair(sizeBytes, sha256))
+                    )
+
+                    else -> null
+                }
+            },
+            endpoints = listOf(modelScopeEndpoint),
+            huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
+        )
+        val model = client.recommendedModels().single { it.id == entryId }
+        val source = model.mirrorSources.single()
+        assertEquals(mirrorRepo, source.repoId)
+        assertEquals(mirrorRevision, source.revision)
+
+        val primary = client.recommendedFile(model)
+
+        assertTrue(requests.first().startsWith("$mirrorEndpoint/api/models/$mirrorRepo/tree/"))
+        assertTrue(requests.first().contains(mirrorRevision))
+        assertEquals(
+            "$mirrorEndpoint/$mirrorRepo/resolve/$mirrorRevision/$fileName",
+            primary.downloadUrl
+        )
+        assertEquals(sizeBytes, primary.sizeBytes)
+        assertEquals(sha256, primary.sha256)
+        assertEquals(upstreamRepo, primary.repoId)
+        assertEquals("master", primary.revision)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, primary.provider)
     }
 
     private fun gemmaGpuModel(client: ModelScopeClient): ModelScopeRecommendedModel =

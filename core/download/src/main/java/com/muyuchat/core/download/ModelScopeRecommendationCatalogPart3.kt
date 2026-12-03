@@ -177,6 +177,12 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
         id = "z_image_turbo_q4",
         title = "Z-Image Turbo · Q2_K GGUF",
         repoId = "hf/leejet-Z-Image-Turbo-GGUF",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-z_image_turbo_q4",
+                revision = "ac91ccab6e7d6601d175a9d9d142f61fc487234d"
+            )
+        ),
         description = "使用少步数生成图片的模型，Q2_K 量化降低存储占用。下载包含主模型、图像解码器和文本编码器，默认 8 步。",
         recommendedFileName = "z_image_turbo-Q2_K.gguf",
         parameterScale = "6B",
@@ -235,6 +241,12 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
         id = "flux2_klein_4b_q4",
         title = "FLUX.2 Klein 4B",
         repoId = "hf/leejet-FLUX.2-klein-4B-GGUF",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-flux2_klein_4b_q4",
+                revision = "eb3050f7d01a83d238d5541d71cfeb73e7b34a31"
+            )
+        ),
         description = "4B 蒸馏图片生成模型，适合少步数出图。下载包含主模型、图像解码器和文本编码器，默认 1024×1024、4 步。",
         recommendedFileName = "flux-2-klein-4b-Q4_0.gguf",
         parameterScale = "4B",
@@ -327,6 +339,7 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
         id = "qwen_image_21_q4_k_m",
         title = "Qwen-Image-2.1 · Q4_K_M GGUF",
         repoId = "unsloth/Qwen-Image-2.1-GGUF",
+        // 镜像为 gated 存档，匿名下载回退上游；本条目保持 mirrorSources 空列表。
         description = "Qwen-Image-2.1 文生图的 stable-diffusion.cpp CPU 实验路径。完整包约 10.024 GB，包含 Q4_K_M 主模型、Qwen3-VL-8B 文本编码器和 BF16 VAE；下载大小不代表运行内存需求。移动端默认 512×512、20 步、CFG 6，使用 Euler Flow 和按分辨率自动选择的 flow shift；宽高可在 256–1536 内按 32 的倍数选择，保留用户指定尺寸。仅文生图，不包含图像编辑或 mmproj。所有兼容设备均可下载试运行，实际结果由原生加载和执行决定。Qwen 图像权重遵循 Qwen Research License（研究用途，非商业使用限制适用）；文本编码器遵循 Apache-2.0，后者不改变图像权重许可。模型来源：https://modelscope.cn/models/unsloth/Qwen-Image-2.1-GGUF；使用前请阅读许可：https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
         recommendedFileName = "qwen-image-2.1-Q4_K_M.gguf",
         parameterScale = "7B",
@@ -387,6 +400,12 @@ internal val RECOMMENDED_MODELS_PART_3 = listOf(
         id = "qwen_image_2512_q2",
         title = "Qwen-Image 2512 · Q2_K GGUF",
         repoId = "unsloth/Qwen-Image-2512-GGUF",
+        mirrorSources = listOf(
+            MirrorSource(
+                repoId = "lyydfys/mca-qwen_image_2512_q2",
+                revision = "3c471f4b32dfab64916023dfa1eac2cbe3c096ff"
+            )
+        ),
         description = "Qwen-Image 2512 图片生成模型，使用 Q2_K 量化减少存储占用。下载包含完整生成组件，默认 1024×1024、40 步。",
         recommendedFileName = "qwen-image-2512-Q2_K.gguf",
         parameterScale = "Image",

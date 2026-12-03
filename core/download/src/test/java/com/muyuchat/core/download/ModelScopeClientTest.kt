@@ -666,12 +666,21 @@ class ModelScopeClientTest {
             .addInterceptor { chain ->
                 val request = chain.request()
                 requestedUrls += request.url.toString()
+                // The catalog card now declares a mirror, so its tree is probed first. This
+                // fixture has no mirror, and a 404 miss must keep the provider resolution.
+                val status = if (request.url.toString().contains(
+                        "/api/models/lyydfys/mca-gemma4_12b_litertlm_cpu/tree/"
+                    )
+                ) 404 else 200
                 Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .code(status)
+                    .message(if (status == 200) "OK" else "Not Found")
+                    .body(
+                        (if (status == 200) body else "")
+                            .toResponseBody("application/json".toMediaType())
+                    )
                     .build()
             }
             .build()
@@ -691,8 +700,16 @@ class ModelScopeClientTest {
             "74fc29a10c20eb5b3ced6c389471a7994a0ffd657255b2a1c764262fb9054aef",
             files.single().sha256
         )
-        assertEquals(1, requestedUrls.size)
-        assertTrue(requestedUrls.single().contains("Revision=master"))
+        // The mirror is probed through both Hugging Face front doors (both 404) and the provider
+        // listing is still the recorded resolution.
+        val mirrorProbes = requestedUrls.filter { "lyydfys/mca-gemma4_12b_litertlm_cpu/tree/" in it }
+        assertEquals(2, mirrorProbes.size)
+        assertTrue(mirrorProbes.all { "hf-mirror.com" in it || "huggingface.co" in it })
+        val providerListings = requestedUrls.filter { it.startsWith("https://modelscope.test/") }
+        assertEquals(1, providerListings.size)
+        assertTrue(providerListings.single().contains("Revision=master"))
+        assertEquals(3, requestedUrls.size)
+        assertTrue(files.single().downloadUrl.startsWith("https://modelscope.test/"))
     }
 
     @Test
@@ -1973,14 +1990,27 @@ class ModelScopeClientTest {
         )
         assertTrue(files.all { it.provider == ModelRepositoryProvider.HUGGING_FACE })
         assertTrue(files.all { it.downloadUrl.startsWith("https://hf-mirror.com/bartowski/") })
-        assertEquals(2, requestedUrls.size)
-        assertTrue(requestedUrls.all {
+        // Each resolution call probes the card's mirror (no LFS SHA-256 here, so it must be a
+        // miss) and then lists the provider repository through the same Hugging Face front door.
+        val providerTrees = requestedUrls.filter { "/api/models/bartowski/" in it }
+        val mirrorProbes = requestedUrls.filter { "/api/models/lyydfys/" in it }
+        assertEquals(2, providerTrees.size)
+        assertTrue(providerTrees.all {
             it.startsWith(
                 "https://hf-mirror.com/api/models/" +
                     "bartowski/google_gemma-4-26B-A4B-it-GGUF/tree/" +
                     "fabed3e586120477355eea23b92644540a79ce2f"
             )
         })
+        assertEquals(2, mirrorProbes.size)
+        assertTrue(mirrorProbes.all {
+            it.startsWith(
+                "https://hf-mirror.com/api/models/" +
+                    "lyydfys/mca-google_gemma4_26b_a4b_iq2_xxs/tree/" +
+                    "18b13e883f7e25398348dcfd5ac5d7a464c91fd2"
+            )
+        })
+        assertEquals(4, requestedUrls.size)
         assertTrue(requestedUrls.none { "modelscope" in it })
     }
 
