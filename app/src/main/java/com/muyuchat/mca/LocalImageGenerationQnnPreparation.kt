@@ -64,7 +64,75 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
                 qnnHealth.message
             }
             val fallbackSeed = (System.currentTimeMillis() and Int.MAX_VALUE.toLong()).toInt()
-            val effectiveOptions = if (options.seed == null) options.copy(seed = fallbackSeed) else options
+            val baseSeededOptions = if (options.seed == null) options.copy(seed = fallbackSeed) else options
+            val aspectPadDiscovery = discoverLocalImageExecutionCapabilities(
+                root = bundleRoot,
+                runtime = LocalImageRuntime.QNN_HTP,
+                family = model.family
+            )
+            val aspectPadGeometry = if (baseSeededOptions.ultraFix == null &&
+                aspectPadDiscovery?.graph?.vaeEncoder != null &&
+                aspectPadDiscovery.family in setOf(LocalImageModelFamily.SDXL, LocalImageModelFamily.ANIMA) &&
+                baseSeededOptions.taskMode in setOf(
+                    LocalImageTaskMode.TEXT_TO_IMAGE,
+                    LocalImageTaskMode.IMG2IMG,
+                    LocalImageTaskMode.INPAINT
+                )
+            ) {
+                LocalImageQnnAspectPadAdapter.computeGeometryOrNull(
+                    canvasSize = LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE,
+                    requestedWidth = baseSeededOptions.width ?: LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE,
+                    requestedHeight = baseSeededOptions.height ?: LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE
+                )
+            } else {
+                null
+            }
+            val aspectPadFiles = aspectPadGeometry?.let { geometry ->
+                val padDir = canonicalLocalImageOutputDirectory(
+                    appContext.cacheDir,
+                    "qnn_aspect_pad"
+                )
+                LocalImageQnnAspectPadAdapter.preparePaddedInpaintFiles(
+                    outputDir = padDir,
+                    requestToken = "pad-${UUID.randomUUID()}",
+                    geometry = geometry,
+                    existingSourceFile = baseSeededOptions.inputImage?.path?.let(::File),
+                    existingMaskFile = baseSeededOptions.maskImage?.path?.let(::File)
+                )
+            }
+            val effectiveOptions = if (aspectPadFiles != null) {
+                val canvasSize = aspectPadFiles.geometry.canvasSize
+                val paddedSourceInput = LocalImagePreparedInput(
+                    path = aspectPadFiles.paddedSourceFile.canonicalPath,
+                    mimeType = "image/png",
+                    sha256 = aspectPadFiles.paddedSourceFile.sha256Contents(),
+                    sizeBytes = aspectPadFiles.paddedSourceFile.length(),
+                    width = canvasSize,
+                    height = canvasSize
+                )
+                val paddedMaskInput = LocalImagePreparedInput(
+                    path = aspectPadFiles.paddedMaskFile.canonicalPath,
+                    mimeType = "image/png",
+                    sha256 = aspectPadFiles.paddedMaskFile.sha256Contents(),
+                    sizeBytes = aspectPadFiles.paddedMaskFile.length(),
+                    width = canvasSize,
+                    height = canvasSize
+                )
+                baseSeededOptions.copy(
+                    taskMode = LocalImageTaskMode.INPAINT,
+                    width = canvasSize,
+                    height = canvasSize,
+                    inputImage = paddedSourceInput,
+                    maskImage = paddedMaskInput,
+                    strength = if (baseSeededOptions.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE) {
+                        1.0
+                    } else {
+                        baseSeededOptions.strength ?: 0.75
+                    }
+                )
+            } else {
+                baseSeededOptions
+            }
             val profileResolution = resolveLocalImageExecutionProfile(
                 model = model,
                 options = effectiveOptions,
@@ -73,6 +141,15 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
             ).withQnnProductSchedule(effectiveOptions)
                 .withQnnInpaintProductSchedule(effectiveOptions)
             val profile = profileResolution.profile
+            val callerBindingProfile = if (aspectPadFiles != null) {
+                resolveLocalImageExecutionProfile(
+                    model = model,
+                    options = baseSeededOptions.normalizedForPromptExecutionProfile(model.runtime),
+                    bundleRoot = bundleRoot
+                ).profile
+            } else {
+                profile
+            }
             validateLocalImageProfileProductOptions(profile, effectiveOptions)
             textualInversionLease = effectiveOptions.textualInversionIds
                 .takeIf(List<String>::isNotEmpty)
@@ -286,6 +363,34 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
                     bundleRoot = bundleRoot,
                     profile = profile
                 )
+            val patchInventory = scanCommunityQnnPatchInventory(
+                bundleRoot = bundleRoot,
+                artifactDirectory = profile.graph.unet?.relativePath
+                    ?.let { rel -> bundleRoot.safeDescendantOrNull(rel)?.parentFile }
+                    ?: bundleRoot,
+                family = effectiveFamily
+            )
+            val resolvedResolutionPatch = patchInventory.patchForResolution(width, height)
+            if (resolvedResolutionPatch != null) {
+                params.put("unetPatchBinary", resolvedResolutionPatch)
+            } else if (isSdxlQnn && patchInventory.tokenChunkPatches.isNotEmpty()) {
+                val estimatedTokens = maxOf(
+                    prompt.trim().split(Regex("\\s+|,")).count { it.isNotBlank() } + 2,
+                    executedNegativePrompt.trim().split(Regex("\\s+|,")).count { it.isNotBlank() } + 2
+                )
+                val tokenPatch = patchInventory.patchForTokenCount(estimatedTokens)
+                if (tokenPatch != null) {
+                    params.put("unetPatchBinary", tokenPatch)
+                    val chunkTarget = patchInventory.tokenChunkPatches.entries
+                        .firstOrNull { it.value == tokenPatch }
+                        ?.key ?: 154
+                    params.put("sdxlTokenChunkCount", (chunkTarget / 77).coerceIn(2, 4))
+                }
+            }
+            if (aspectPadFiles != null) {
+                params.put("aspectPadTargetWidth", aspectPadFiles.geometry.targetWidth)
+                params.put("aspectPadTargetHeight", aspectPadFiles.geometry.targetHeight)
+            }
             if (profile.graph.workerStrategy == ImageWorkerStrategy.SHARED_UNET_VAE) {
                 params.put("conditioningContractMode", "shared_unet_vae")
             }
@@ -398,7 +503,9 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
         usesQnnInpaint = usesQnnInpaint,
         usesSharedQnnImg2Img = usesSharedQnnImg2Img,
         splitRequestLease = splitRequestLease,
-        splitRequestTerminal = splitRequestTerminal
+        splitRequestTerminal = splitRequestTerminal,
+        aspectPadFiles = aspectPadFiles,
+        callerBindingProfile = callerBindingProfile
     )
 }
 
@@ -458,7 +565,9 @@ internal class QnnHtpExecutionContext(
     val usesQnnInpaint: Boolean,
     val usesSharedQnnImg2Img: Boolean,
     val splitRequestLease: SdxlTwoPhaseRequestLease?,
-    val splitRequestTerminal: SplitSdxlRequestTerminalArbiter?
+    val splitRequestTerminal: SplitSdxlRequestTerminalArbiter?,
+    val aspectPadFiles: QnnAspectPaddedFiles? = null,
+    val callerBindingProfile: ImageExecutionProfile = profile
 ) : CoroutineScope by scope {
     val textualInversionStore: TextualInversionStore get() = textualInversionStoreRef()
     val qnnBridge: NativeQnnBridge get() = qnnBridgeRef()

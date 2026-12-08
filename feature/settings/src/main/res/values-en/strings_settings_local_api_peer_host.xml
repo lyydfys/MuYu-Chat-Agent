@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_api_peer_host_title">LAN Image Compute Sharing</string>
+    <string name="local_api_peer_host_subtitle">Share this device\'s NPU/GPU image generation over an authenticated SD WebUI API with another MCA device or client on your LAN.</string>
+    <string name="local_api_peer_host_status_lan_ready">LAN sharing ready</string>
+    <string name="local_api_peer_host_status_local_only">Loopback only (enable LAN access so peer devices can connect)</string>
+    <string name="local_api_peer_host_status_off">Inactive (enable Local API and LAN access first)</string>
+    <string name="local_api_peer_host_endpoint_label">SD WebUI Peer URL</string>
+    <string name="local_api_peer_host_endpoints_value">GET /sdapi/v1/sd-models · POST /sdapi/v1/txt2img · POST /sdapi/v1/img2img</string>
+    <string name="local_api_peer_host_pairing_guide">On the second device: Model Hub → Cloud Connectors → choose \"SD WebUI\" → enter the peer URL above and this device\'s API Key, then fetch models to offload image generation here.</string>
+    <string name="local_api_peer_host_copy_endpoint">Copy Peer URL</string>
+    <string name="local_api_peer_host_clip_label">MCA LAN Image Peer URL</string>
+    <string name="local_api_peer_host_test_action">Test /sdapi/v1/sd-models</string>
+    <string name="local_api_peer_host_test_init">Test the authenticated SD WebUI peer model catalog endpoint (requires Bearer API Key).</string>
+    <string name="local_api_peer_host_testing">Testing peer image endpoint…</string>
+</resources>

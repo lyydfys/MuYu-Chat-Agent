@@ -403,28 +403,64 @@ bool parse_mnn_scheduler_execution_contract(
 
     scheduler = normalize_mnn_contract_enum(std::move(scheduler));
     sampleMethod = normalize_mnn_contract_enum(std::move(sampleMethod));
-    if (scheduler == "euler" || scheduler == "euler_discrete") {
+    const auto strip_karras = [](const std::string& raw, bool& flag) {
+        const std::string suffix = "_karras";
+        if (raw.size() > suffix.size() &&
+            raw.compare(raw.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            flag = true;
+            return raw.substr(0, raw.size() - suffix.size());
+        }
+        return raw;
+    };
+    bool useKarras = params.contains("useKarrasSigmas") &&
+            params["useKarrasSigmas"].is_boolean() &&
+            params["useKarrasSigmas"].get<bool>();
+    const std::string baseScheduler = strip_karras(scheduler, useKarras);
+    const std::string baseSampleMethod = strip_karras(sampleMethod, useKarras);
+    contract.config.use_karras_sigmas = useKarras;
+    if (baseScheduler == "euler" || baseScheduler == "euler_discrete") {
         contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::EulerDiscrete;
-        if (sampleMethod != "euler" && sampleMethod != "euler_discrete") {
+        if (baseSampleMethod != "euler" && baseSampleMethod != "euler_discrete") {
             error = "sampleMethod conflicts with scheduler=EULER.";
             return false;
         }
-    } else if (scheduler == "ddim") {
+    } else if (baseScheduler == "euler_a" || baseScheduler == "euler_ancestral" ||
+               baseScheduler == "euler_ancestral_discrete") {
+        contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::EulerAncestral;
+        if (baseSampleMethod != "euler_a" && baseSampleMethod != "euler_ancestral" &&
+            baseSampleMethod != "euler_ancestral_discrete") {
+            error = "sampleMethod conflicts with scheduler=EULER_A.";
+            return false;
+        }
+    } else if (baseScheduler == "ddim") {
         contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Ddim;
-        if (sampleMethod != "ddim") {
+        if (baseSampleMethod != "ddim") {
             error = "sampleMethod conflicts with scheduler=DDIM.";
             return false;
         }
-    } else if (scheduler == "pndm" || scheduler == "pndm_plms") {
+    } else if (baseScheduler == "pndm" || baseScheduler == "pndm_plms") {
         contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Pndm;
-        if (sampleMethod != "pndm" && sampleMethod != "pndm_plms" && sampleMethod != "plms") {
+        if (baseSampleMethod != "pndm" && baseSampleMethod != "pndm_plms" && baseSampleMethod != "plms") {
             error = "sampleMethod conflicts with scheduler=PNDM_PLMS.";
             return false;
         }
-    } else if (scheduler == "dpmpp_2m" || scheduler == "dpmpp2m") {
+    } else if (baseScheduler == "dpmpp_2m" || baseScheduler == "dpmpp2m") {
         contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Dpmpp2m;
-        if (sampleMethod != "dpmpp_2m" && sampleMethod != "dpmpp2m") {
+        if (baseSampleMethod != "dpmpp_2m" && baseSampleMethod != "dpmpp2m") {
             error = "sampleMethod conflicts with scheduler=DPMPP_2M.";
+            return false;
+        }
+    } else if (baseScheduler == "lcm") {
+        contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Lcm;
+        if (baseSampleMethod != "lcm") {
+            error = "sampleMethod conflicts with scheduler=LCM.";
+            return false;
+        }
+    } else if (baseScheduler == "flow_match" || baseScheduler == "flow") {
+        contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::FlowMatchEuler;
+        if (baseSampleMethod != "flow_match" && baseSampleMethod != "euler" &&
+            baseSampleMethod != "euler_a") {
+            error = "sampleMethod conflicts with scheduler=FLOW_MATCH.";
             return false;
         }
     } else {
@@ -480,7 +516,8 @@ bool parse_mnn_scheduler_execution_contract(
     }
 
     const bool schedulerScalesInput =
-            contract.config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete;
+            contract.config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete ||
+            contract.config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerAncestral;
     if (contract.scale_model_input != schedulerScalesInput) {
         error = "scaleModelInput conflicts with the selected scheduler's actual native behavior.";
         return false;
@@ -815,9 +852,12 @@ std::string mnn_consumed_text_encoder_closure_sha256(
 const char* mnn_scheduler_wire_name(mca::diffusion::SchedulerAlgorithm algorithm) {
     switch (algorithm) {
         case mca::diffusion::SchedulerAlgorithm::EulerDiscrete: return "EULER";
+        case mca::diffusion::SchedulerAlgorithm::EulerAncestral: return "EULER_A";
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "DDIM";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "PNDM_PLMS";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "DPMPP_2M";
+        case mca::diffusion::SchedulerAlgorithm::Lcm: return "LCM";
+        case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "FLOW_MATCH";
     }
     return "UNKNOWN";
 }
@@ -825,9 +865,12 @@ const char* mnn_scheduler_wire_name(mca::diffusion::SchedulerAlgorithm algorithm
 const char* mnn_scheduler_product_name(mca::diffusion::SchedulerAlgorithm algorithm) {
     switch (algorithm) {
         case mca::diffusion::SchedulerAlgorithm::EulerDiscrete: return "euler";
+        case mca::diffusion::SchedulerAlgorithm::EulerAncestral: return "euler_a";
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "ddim";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "pndm";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "dpmpp_2m";
+        case mca::diffusion::SchedulerAlgorithm::Lcm: return "lcm";
+        case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "flow_match";
     }
     return "unknown";
 }

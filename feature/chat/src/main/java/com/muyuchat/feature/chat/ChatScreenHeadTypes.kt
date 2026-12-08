@@ -202,6 +202,7 @@ data class ChatModelChoice(
     val loaded: Boolean = false,
     val subtitle: String = "",
     val cloud: Boolean = false,
+    val supportsCloudImageGenerationParameters: Boolean = false,
     val supportedImageTaskModes: Set<ImageGenerationUiTaskMode> =
         setOf(ImageGenerationUiTaskMode.TEXT_TO_IMAGE),
     val supportsImageNegativePrompt: Boolean = false,
@@ -253,6 +254,10 @@ data class ChatModelChoice(
     /** Last persisted positive llama.cpp GPU layer count for custom mode. */
     val customGpuLayers: Int? = null
 ) {
+    /** True for every local image engine and for cloud engines (e.g. SD WebUI) that expose full parameter controls. */
+    val supportsImageGenerationParameters: Boolean
+        get() = !cloud || supportsCloudImageGenerationParameters
+
     init {
         require(supportsImageLivePreview == (imagePreviewMode != null)) {
             "Image live-preview support must match its concrete preview mode."

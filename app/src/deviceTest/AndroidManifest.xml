@@ -6,5 +6,10 @@
         <activity
             android:name="com.muyuchat.mca.debug.LocalChatSmokeActivity"
             android:exported="true" />
+        <activity
+            android:name="com.muyuchat.mca.debug.LocalDreamParityProbeActivity"
+            android:exported="true"
+            android:process=":parity_probe"
+            android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

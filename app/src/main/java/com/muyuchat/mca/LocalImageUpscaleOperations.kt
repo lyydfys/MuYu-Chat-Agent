@@ -85,6 +85,15 @@ internal suspend fun runLocalImageUpscale(
     onProgress: (LocalImageProgress) -> Unit = {}
 ): LocalImageResult {
     val appContext = port.appContext
+    if (upscaler.path.endsWith(".bin", ignoreCase = true)) {
+        return runQnnLocalImageUpscale(
+            port = port,
+            input = input,
+            upscaler = upscaler,
+            targetScale = targetScale,
+            onProgress = onProgress
+        )
+    }
     val bridge by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { port.bridge }
     val cancellationRequested = port.cancellationRequested
     return withContext(Dispatchers.IO) {
@@ -159,7 +168,7 @@ internal suspend fun runLocalImageUpscale(
                 !nativeEffective.optBoolean("fallback", true) &&
                 nativeEffective.optString("operation") == "ESRGAN_UPSCALE" &&
                 nativeEffective.optString("runtime") == LocalImageRuntime.STABLE_DIFFUSION_CPP.name &&
-                nativeEffective.optString("backendMode") == "cpu"
+                nativeEffective.optString("backendMode").trim().lowercase() in setOf("cpu", "opencl")
             ) { "ESRGAN upscale did not prove direct stable-diffusion.cpp execution." }
             require(nativeEffective.optString("upscalerId") == upscaler.id &&
                 nativeEffective.optString("upscalerFileName") == File(upscaler.path).name &&

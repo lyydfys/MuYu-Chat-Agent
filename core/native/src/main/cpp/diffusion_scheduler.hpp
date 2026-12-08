@@ -16,6 +16,7 @@ struct SchedulerStepOptions {
     float eta = 0.0f;
     bool use_clipped_model_output = false;
     const SchedulerTensor* variance_noise = nullptr;
+    uint64_t seed = 0;
 };
 
 struct SchedulerStepResult {
@@ -89,9 +90,16 @@ public:
 private:
     bool build_training_schedule(std::string* error);
     bool build_euler_schedule(int num_inference_steps, std::string* error);
+    bool build_euler_ancestral_schedule(int num_inference_steps, std::string* error);
     bool build_discrete_schedule(int num_inference_steps, std::string* error);
     bool build_pndm_schedule(int num_inference_steps, std::string* error);
     bool build_dpmpp_2m_schedule(int num_inference_steps, std::string* error);
+    bool build_lcm_schedule(int num_inference_steps, std::string* error);
+    bool build_flow_match_schedule(int num_inference_steps, std::string* error);
+    bool apply_karras_sigmas_if_enabled(
+            int num_inference_steps,
+            const std::vector<float>& training_sigmas,
+            std::string* error);
 
     bool step_euler(
             const SchedulerTensor& model_output,
@@ -99,6 +107,13 @@ private:
             const SchedulerTensor& sample,
             SchedulerStepResult* result,
             std::string* error);
+    bool step_euler_ancestral(
+            const SchedulerTensor& model_output,
+            size_t schedule_index,
+            const SchedulerTensor& sample,
+            SchedulerStepResult* result,
+            std::string* error,
+            const SchedulerStepOptions& options);
     bool step_ddim(
             const SchedulerTensor& model_output,
             size_t schedule_index,
@@ -118,6 +133,20 @@ private:
             const SchedulerTensor& sample,
             SchedulerStepResult* result,
             std::string* error);
+    bool step_lcm(
+            const SchedulerTensor& model_output,
+            size_t schedule_index,
+            const SchedulerTensor& sample,
+            SchedulerStepResult* result,
+            std::string* error,
+            const SchedulerStepOptions& options);
+    bool step_flow_match(
+            const SchedulerTensor& model_output,
+            size_t schedule_index,
+            const SchedulerTensor& sample,
+            SchedulerStepResult* result,
+            std::string* error,
+            const SchedulerStepOptions& options);
     bool step_pndm_prk(
             const SchedulerTensor& model_output,
             int64_t timestep,

@@ -70,7 +70,9 @@ fun RemoteModelFile.kindLabel(): String = when (fileKind()) {
 
 private fun looksLikeImageGenerationModel(lowerPath: String, lowerName: String): Boolean {
     val value = "$lowerPath/$lowerName"
-    return listOf(
+    val excludedComponent = listOf("clip", "t5", "text_encoder", "vae", "mmproj", "projector").any { it in lowerName }
+    if (excludedComponent) return false
+    val matchesKnownImageStem = listOf(
         "z-image",
         "z_image",
         "zimage",
@@ -86,13 +88,41 @@ private fun looksLikeImageGenerationModel(lowerPath: String, lowerName: String):
         "meinamix",
         "majicmix",
         "sdxl",
+        "sd-qnn",
+        "sd_qnn",
+        "sdxl-qnn",
+        "sdxl_qnn",
+        "pony",
+        "illustrious",
+        "noobai",
+        "animagine",
+        "chilloutmix",
+        "anythingv",
+        "anything_v",
+        "anything-v",
+        "counterfeit",
+        "revanimated",
+        "rev_animated",
+        "cyberrealistic",
+        "cyber_realistic",
+        "realisticvision",
+        "realistic_vision",
+        "juggernaut",
+        "realvis",
+        "sana",
+        "anima",
         "stable-diffusion",
         "stable_diffusion",
         "diffusion",
         "text-to-image",
         "image-generation"
-    ).any { it in value } &&
-        listOf("clip", "t5", "text_encoder", "vae", "mmproj", "projector").none { it in lowerName }
+    ).any { it in value }
+    if (matchesKnownImageStem) return true
+    val isGenericQnnZip = (lowerName.contains("_qnn") || lowerName.contains("-qnn")) &&
+        lowerName.endsWith(".zip") &&
+        listOf("qwen2", "qwen3", "llama", "gemma", "deepseek", "mistral", "phi-", "minicpm", "internlm")
+            .none { it in lowerName }
+    return isGenericQnnZip
 }
 
 private fun String.hasModelFileExtension(): Boolean =

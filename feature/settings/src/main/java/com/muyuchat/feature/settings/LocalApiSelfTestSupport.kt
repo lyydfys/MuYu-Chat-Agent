@@ -23,6 +23,25 @@ internal suspend fun runLocalApiModelsSelfTest(baseUrl: String, apiKey: String):
         }
     }
 
+internal suspend fun runLocalApiPeerSdModelsSelfTest(baseUrl: String, apiKey: String): String =
+    withContext(Dispatchers.IO) {
+        val peerRoot = baseUrl.normalizedApiBase().removeSuffix("/v1").trimEnd('/')
+        val url = "$peerRoot/sdapi/v1/sd-models"
+        runCatching {
+            val response = httpRequest(
+                method = "GET",
+                url = url,
+                apiKey = apiKey
+            )
+            response.toSelfTestMessage(
+                successPrefix = "对等生图模型目录请求成功",
+                knownFailureHint = "请确认本地 API 已开启且携带有效 Bearer API Key。"
+            )
+        }.getOrElse { error ->
+            "请求失败：${error.message ?: error.javaClass.simpleName}\n$url"
+        }
+    }
+
 internal suspend fun runLocalApiChatSelfTest(
     baseUrl: String,
     apiKey: String,

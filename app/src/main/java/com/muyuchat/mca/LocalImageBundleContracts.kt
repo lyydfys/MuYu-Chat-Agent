@@ -97,9 +97,15 @@ enum class LocalImageModelFamily(val label: String) {
                 "sana" in lower -> SANA
                 "flux" in lower -> FLUX
                 "sd-turbo" in lower || "sd_turbo" in lower -> SD_TURBO
-                "sdxl" in lower || "stable-diffusion-xl" in lower -> SDXL
+                "sdxl" in lower || "stable-diffusion-xl" in lower ||
+                    "pony" in lower || "illustrious" in lower || "noobai" in lower ||
+                    "animagine" in lower || "juggernaut-xl" in lower || "juggernaut_xl" in lower ||
+                    "dreamshaperxl" in lower || "realvisxl" in lower -> SDXL
                 "sd-2.1" in lower || "sd2.1" in lower || "sd21" in lower || "v2-1" in lower || "stable-diffusion-2-1" in lower -> SD21
-                "sd-1.5" in lower || "sd1.5" in lower || "sd15" in lower || "v1-5" in lower || "stable-diffusion-v1-5" in lower -> SD15
+                "sd-1.5" in lower || "sd1.5" in lower || "sd15" in lower || "v1-5" in lower || "stable-diffusion-v1-5" in lower ||
+                    "chilloutmix" in lower || "anything-v" in lower || "anythingv" in lower ||
+                    "counterfeit" in lower || "rev-animated" in lower || "revanimated" in lower ||
+                    "meinamix" in lower -> SD15
                 "wan" in lower -> WAN
                 else -> CUSTOM
             }

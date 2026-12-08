@@ -447,7 +447,9 @@ android {
                 // proot's DT_NEEDED is `libtalloc.so.2`; APK packaging only accepts `*.so`, so
                 // the installer copies this file to that SONAME name on device.
                 "**/libtalloc.so",
-                "**/libandroid-shmem.so"
+                "**/libandroid-shmem.so",
+                // Hexagon DSP ELF (EM_HEXAGON) skeletons for ggml-hexagon; never strip with ARM64 llvm-strip.
+                "**/libggml-htp-*.so"
             )
             // These native libraries come from the local llama.cpp/CMake stack or
             // AndroidX native graphics dependency. Some NDK strip toolchains cannot

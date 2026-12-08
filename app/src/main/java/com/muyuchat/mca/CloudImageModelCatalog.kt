@@ -55,6 +55,13 @@ internal suspend fun listCloudImageModels(config: CloudApiConfig): Result<List<S
 internal fun cloudImageModelsUrl(config: CloudApiConfig): String? {
     val base = config.baseUrl.trim().trimEnd('/')
     if (base.isBlank()) return null
+    if (config.imageApiFormat == CloudImageApiFormat.SD_WEBUI) {
+        return when {
+            base.endsWith("/sdapi/v1/sd-models") -> base
+            base.endsWith("/sdapi/v1") -> "$base/sd-models"
+            else -> "$base/sdapi/v1/sd-models"
+        }
+    }
     if (base.endsWith("/models")) return base
     val dashScopeCompat = config.imageApiFormat == CloudImageApiFormat.DASHSCOPE_IMAGE &&
         base.contains("dashscope", ignoreCase = true) &&
@@ -63,26 +70,37 @@ internal fun cloudImageModelsUrl(config: CloudApiConfig): String? {
     return "$base/models"
 }
 
-/** Accepts `data[].id` (OpenAI) plus the lenient `models[]`/plain-string shapes gateways return. */
+/**
+ * Accepts `data[].id` (OpenAI), lenient `models[]`/plain-string gateway shapes, and
+ * root JSON arrays returned by Automatic1111 / Forge `GET /sdapi/v1/sd-models`.
+ */
 internal fun parseCloudImageModelsResponse(body: String): List<String> {
     if (body.isBlank()) error("接口没有返回模型列表。")
-    val root = runCatching { JSONObject(body) }
-        .getOrElse { JSONObject().put("data", JSONArray().put(body.trim())) }
+    val trimmed = body.trim()
     val models = mutableListOf<String>()
     fun collect(array: JSONArray?) {
         if (array == null) return
         for (index in 0 until array.length()) {
             when (val item = array.opt(index)) {
-                is JSONObject -> item.optString("id")
-                    .takeIf { it.isNotBlank() && it != "null" }
-                    ?.let(models::add)
+                is JSONObject -> {
+                    val candidate = item.optString("id").takeIf { it.isNotBlank() && it != "null" }
+                        ?: item.optString("model_name").takeIf { it.isNotBlank() && it != "null" }
+                        ?: item.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                    candidate?.let(models::add)
+                }
 
                 is String -> item.trim().takeIf { it.isNotBlank() }?.let(models::add)
             }
         }
     }
-    collect(root.optJSONArray("data"))
-    collect(root.optJSONArray("models"))
+    if (trimmed.startsWith("[")) {
+        runCatching { JSONArray(trimmed) }.getOrNull()?.let(::collect)
+    } else {
+        val root = runCatching { JSONObject(trimmed) }
+            .getOrElse { JSONObject().put("data", JSONArray().put(trimmed)) }
+        collect(root.optJSONArray("data"))
+        collect(root.optJSONArray("models"))
+    }
     val unique = models.distinct().take(MAX_LISTED_IMAGE_MODELS)
     if (unique.isEmpty()) {
         error("接口返回的模型列表为空，请手动填写图像模型名。")

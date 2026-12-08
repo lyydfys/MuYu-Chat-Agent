@@ -81,6 +81,8 @@ struct QnnCoherentRuntimeSession {
     bool device_created = false;
     bool context_default_device = false;
     uint32_t context_soc_model = 0;
+    Qnn_ContextHandle_t spill_fill_group_head = nullptr;
+    uint64_t spill_fill_group_bytes = 0;
     const QnnImageGenerationScope* generation = nullptr;
     std::string device_message;
     std::string message;
@@ -97,6 +99,10 @@ struct QnnCoherentRuntimeSession {
             const QnnImageGenerationScope* generation_scope);
 
     bool accepts_context(const RuntimeProbe& runtime, const ScopedReadOnlyMmap& binary);
+    bool accepts_context_bytes(const RuntimeProbe& runtime, const uint8_t* data, size_t size);
+    void enable_spill_fill_sharing(uint64_t max_spill_fill_bytes) {
+        spill_fill_group_bytes = max_spill_fill_bytes;
+    }
     void mark_poisoned();
     bool close_checked(std::string* error);
     void close();
@@ -143,7 +149,8 @@ struct QnnExecutableGraph {
             const std::string& expected_context_sha256 = "",
             long long expected_context_size_bytes = 0,
             dev_t expected_context_device = 0,
-            ino_t expected_context_inode = 0);
+            ino_t expected_context_inode = 0,
+            const std::string& patch_path = "");
 
     bool load(
             const RuntimeProbe& runtime,
@@ -153,7 +160,8 @@ struct QnnExecutableGraph {
             bool is_vae = false,
             bool is_encoder = false,
             const std::string& expected_context_sha256 = "",
-            int preferred_htp_arch = 0);
+            int preferred_htp_arch = 0,
+            const std::string& patch_path = "");
 
     bool bind_tensors(
             const QNN_SYSTEM_INTERFACE_VER_TYPE& sys_api,

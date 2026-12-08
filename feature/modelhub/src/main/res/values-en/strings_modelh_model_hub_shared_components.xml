@@ -49,12 +49,15 @@
 
     <!-- Cloud model field placeholders: image protocols (CloudModelsSection.kt) -->
     <string name="model_hub_shared_components_image_base_url_placeholder_dashscope">e.g. https://dashscope.aliyuncs.com</string>
+    <string name="model_hub_shared_components_image_base_url_placeholder_sd_webui">e.g. http://192.168.1.100:7860</string>
     <string name="model_hub_shared_components_image_base_url_placeholder_custom_path">e.g. https://api.example.com/v1</string>
     <string name="model_hub_shared_components_image_base_url_placeholder_default">e.g. https://api.example.com/v1</string>
     <string name="model_hub_shared_components_image_endpoint_placeholder_custom_path">e.g. images/generations, or your own image path</string>
     <string name="model_hub_shared_components_image_model_placeholder_dashscope">Enter an image model name, e.g. your-image-model</string>
+    <string name="model_hub_shared_components_image_model_placeholder_sd_webui">Leave blank to use active checkpoint, or enter checkpoint name</string>
     <string name="model_hub_shared_components_image_model_placeholder_default">Enter an image model name, e.g. your-image-model</string>
     <string name="model_hub_shared_components_image_size_placeholder_dashscope">e.g. 1024*1024 or 1024x1024</string>
+    <string name="model_hub_shared_components_image_size_placeholder_sd_webui">e.g. 512x768 or 1024x1024</string>
     <string name="model_hub_shared_components_image_size_placeholder_default">e.g. 1024x1024</string>
 
     <!-- Local model card: local vision status copy (LocalModelsSection.kt, %1$s is the mmproj file name) -->

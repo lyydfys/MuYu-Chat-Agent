@@ -123,4 +123,27 @@
     <string name="market_and_downloads_diagnostics_note">说明: %1$s</string>
     <string name="market_and_downloads_unknown">未知</string>
 
+    <!-- 社区 QNN 生图仓库浏览器（CommunityQnnRepoExplorer） -->
+    <string name="community_qnn_shelf_title">社区 QNN 生图仓库</string>
+    <string name="community_qnn_shelf_subtitle">直连 Local Dream 同源 Hugging Face 仓库，下载后自动解压并识别拓扑。</string>
+    <string name="community_qnn_preset_sdxl_desc">Pony / Illustrious / NoobAI / 写实等 1024 高清 SDXL 合集</string>
+    <string name="community_qnn_preset_sd15_desc">ChilloutMix / Anything / 轻量经典 512 极速出图合集</string>
+    <string name="community_qnn_preset_animagine_desc">Animagine XL · QNN 2.28 二次元精选直装包</string>
+    <string name="community_qnn_preset_anima_desc">Anima Split-DiT · Wan 2.1 16 通道 VAE 1024 高清 QNN 架构包</string>
+    <string name="community_qnn_preset_upscaler_desc">RealESRGAN 4x · 骁龙 NPU HTP 硬件超分模型包</string>
+    <string name="community_qnn_open_repo_page">打开 %1$s 仓库主页</string>
+    <string name="community_qnn_advisory_footnote">标星项按当前芯片优先推荐，所有芯片构建包均可自由切换与下载。</string>
+    <string name="community_qnn_group_summary">已智能归组 %1$d 个社区 QNN 模型 · 共 %2$d 个芯片构建包</string>
+    <string name="community_qnn_other_files_header">仓库其他文件</string>
+    <string name="community_qnn_variant_count">%1$d 个版本</string>
+    <string name="community_qnn_variant_section_label">选择芯片构建包</string>
+    <string name="community_qnn_recommended_chip_tag">推荐匹配本机</string>
+    <string name="community_qnn_soc_universal_min">通用 Min</string>
+    <string name="community_qnn_installed_badge">已安装</string>
+    <string name="community_qnn_auto_import_hint">%1$s · 断点续传，完成后自动解压并注册到本地生图引擎</string>
+    <string name="community_qnn_download_and_import_with_size">下载并自动导入 · %1$s</string>
+    <string name="community_qnn_download_and_import">下载并自动导入</string>
+    <string name="community_qnn_redownload_with_size">重新下载此版本 · %1$s</string>
+    <string name="community_qnn_redownload">重新下载此版本</string>
+
 </resources>

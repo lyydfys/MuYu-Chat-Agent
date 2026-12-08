@@ -111,6 +111,7 @@ internal fun chatModelPlaceholder(format: String): String =
 internal fun imageBaseUrlPlaceholder(format: String): String =
     when (format) {
         "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_dashscope)
+        "SD_WEBUI" -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_sd_webui)
         "CUSTOM_PATH" -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_custom_path)
         else -> stringResource(R.string.model_hub_shared_components_image_base_url_placeholder_default)
     }
@@ -119,6 +120,7 @@ internal fun imageBaseUrlPlaceholder(format: String): String =
 internal fun imageEndpointPlaceholder(format: String): String =
     when (format) {
         "DASHSCOPE_IMAGE" -> "api/v1/services/aigc/multimodal-generation/generation"
+        "SD_WEBUI" -> "sdapi/v1/txt2img"
         "CUSTOM_PATH" -> stringResource(R.string.model_hub_shared_components_image_endpoint_placeholder_custom_path)
         else -> "images/generations"
     }
@@ -127,6 +129,7 @@ internal fun imageEndpointPlaceholder(format: String): String =
 internal fun imageModelPlaceholder(format: String): String =
     when (format) {
         "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_model_placeholder_dashscope)
+        "SD_WEBUI" -> stringResource(R.string.model_hub_shared_components_image_model_placeholder_sd_webui)
         else -> stringResource(R.string.model_hub_shared_components_image_model_placeholder_default)
     }
 
@@ -134,6 +137,7 @@ internal fun imageModelPlaceholder(format: String): String =
 internal fun imageSizePlaceholder(format: String): String =
     when (format) {
         "DASHSCOPE_IMAGE" -> stringResource(R.string.model_hub_shared_components_image_size_placeholder_dashscope)
+        "SD_WEBUI" -> stringResource(R.string.model_hub_shared_components_image_size_placeholder_sd_webui)
         else -> stringResource(R.string.model_hub_shared_components_image_size_placeholder_default)
     }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_api_peer_host_title">局域网生图算力共享</string>
+    <string name="local_api_peer_host_subtitle">将本机 NPU / GPU 生图能力以认证 SD WebUI 接口共享给同局域网内的另一台 MCA 或 WebUI 客户端。</string>
+    <string name="local_api_peer_host_status_lan_ready">局域网共享已就绪</string>
+    <string name="local_api_peer_host_status_local_only">仅本机回环（开启局域网访问后可供其他设备连接）</string>
+    <string name="local_api_peer_host_status_off">未启动（请先开启本地 API 与局域网访问）</string>
+    <string name="local_api_peer_host_endpoint_label">SD WebUI 对等地址</string>
+    <string name="local_api_peer_host_endpoints_value">GET /sdapi/v1/sd-models · POST /sdapi/v1/txt2img · POST /sdapi/v1/img2img</string>
+    <string name="local_api_peer_host_pairing_guide">在另一台设备打开：模型中心 → 云端连接器 → 选择「SD WebUI」→ 填入上方对等地址与本机 API Key，点击读取模型列表即可共享本机生图算力。</string>
+    <string name="local_api_peer_host_copy_endpoint">复制对等地址</string>
+    <string name="local_api_peer_host_clip_label">MCA 局域网生图对等地址</string>
+    <string name="local_api_peer_host_test_action">测试 /sdapi/v1/sd-models</string>
+    <string name="local_api_peer_host_test_init">点击测试本机 SD WebUI 对等生图模型目录接口（需 Bearer API Key）。</string>
+    <string name="local_api_peer_host_testing">正在测试对等生图接口…</string>
+</resources>

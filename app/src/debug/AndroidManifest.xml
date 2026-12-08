@@ -149,5 +149,11 @@
             android:name=".debug.UpdateDownloadProbeActivity"
             android:exported="true"
             android:theme="@style/Theme.MuYuChatAgent" />
+        <!-- Debug-only Local Dream parity verification probe (isolated :parity_probe process). -->
+        <activity
+            android:name=".debug.LocalDreamParityProbeActivity"
+            android:exported="true"
+            android:process=":parity_probe"
+            android:theme="@style/Theme.MuYuChatAgent" />
     </application>
 </manifest>

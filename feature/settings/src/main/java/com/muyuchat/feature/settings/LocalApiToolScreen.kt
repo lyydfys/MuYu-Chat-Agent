@@ -56,6 +56,7 @@ fun LocalApiToolScreen(
     val selfTestModelsInitial = stringResource(R.string.local_api_tool_screen_self_test_init_models)
     val selfTestChatInitial = stringResource(R.string.local_api_tool_screen_self_test_init_chat)
     val selfTestVisionInitial = stringResource(R.string.local_api_tool_screen_self_test_init_vision)
+    val peerEndpointClipLabel = stringResource(R.string.local_api_peer_host_clip_label)
     val defaultOpenBaseAddress = stringResource(R.string.local_api_tool_screen_default_lan_base_url)
     val copyLocalBaseLabel = stringResource(R.string.local_api_tool_screen_clip_label_local_base)
     val copyOpenBaseLabel = stringResource(R.string.local_api_tool_screen_clip_label_lan_base)
@@ -223,6 +224,22 @@ fun LocalApiToolScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+            item {
+                LocalApiPeerImageHostCard(
+                    apiEnabled = state.apiEnabled,
+                    restEnabled = state.restEnabled,
+                    localBaseAddress = localBaseAddress,
+                    peerBaseAddress = webChatAddress,
+                    apiKey = state.apiKey,
+                    onCopyPeerBase = {
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipEntry(ClipData.newPlainText(peerEndpointClipLabel, webChatAddress))
+                            )
+                        }
+                    }
+                )
             }
             item {
                 ApiSelfTestCard(

@@ -118,10 +118,20 @@ class ImageExecutionProfileResolverTest {
 
     @Test
     fun `every fixed recommended image profile fixes capabilities to its configured default size`() {
+        val dynamicRecommendedIds = setOf(
+            "qwen_image_21_mnn_opencl",
+            "qwen_image_21_q4_k_m",
+            "anima_preview_q4",
+            "sd_turbo_512_experimental",
+            "z_image_turbo_q4",
+            "flux2_klein_4b_q4",
+            "qwen_image_2512_q2",
+            "longcat_image_q4"
+        )
         ModelScopeClient().recommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
-            .filterNot { it.id in setOf("qwen_image_21_mnn_opencl", "qwen_image_21_q4_k_m", "anima_preview_q4") }
+            .filterNot { it.id in dynamicRecommendedIds }
             .forEach { model ->
                 val profile = resolve(model.id).profile
                 assertEquals("${model.id} fixed width", profile.defaults.width, profile.capabilities.minWidth)
@@ -129,6 +139,47 @@ class ImageExecutionProfileResolverTest {
                 assertEquals("${model.id} fixed height", profile.defaults.height, profile.capabilities.minHeight)
                 assertEquals("${model.id} fixed height max", profile.defaults.height, profile.capabilities.maxHeight)
             }
+    }
+
+    @Test
+    fun `every stable diffusion cpp recommended profile unlocks dynamic multi aspect ratio bounds`() {
+        val sdcppIds = listOf(
+            "sd_turbo_512_experimental",
+            "z_image_turbo_q4",
+            "flux2_klein_4b_q4",
+            "qwen_image_2512_q2",
+            "longcat_image_q4",
+            "anima_preview_q4",
+            "qwen_image_21_q4_k_m"
+        )
+        sdcppIds.forEach { id ->
+            val defaultProfile = resolve(id).profile
+            val expectedMax = if (id == "anima_preview_q4") 1_024 else 1_536
+            assertEquals("$id minWidth", 256, defaultProfile.capabilities.minWidth)
+            assertEquals("$id maxWidth", expectedMax, defaultProfile.capabilities.maxWidth)
+            assertEquals("$id minHeight", 256, defaultProfile.capabilities.minHeight)
+            assertEquals("$id maxHeight", expectedMax, defaultProfile.capabilities.maxHeight)
+            val expectedMultiple = if (id == "qwen_image_21_q4_k_m") 32 else 64
+            assertEquals("$id widthMultiple", expectedMultiple, defaultProfile.capabilities.widthMultiple)
+            assertEquals("$id heightMultiple", expectedMultiple, defaultProfile.capabilities.heightMultiple)
+
+            val portrait = ImageExecutionProfileResolver.resolve(
+                input(
+                    recommendationId = id,
+                    userOverrides = ImageGenerationOverrides(width = 768, height = 1_024)
+                )
+            )
+            assertTrue("$id portrait resolution should be valid", portrait.validation.valid)
+            assertEquals(768, portrait.profile.defaults.width)
+            assertEquals(1_024, portrait.profile.defaults.height)
+            assertEquals(
+                listOf(1, portrait.profile.latent.channels, 1_024 / portrait.profile.latent.downsampleFactor, 768 / portrait.profile.latent.downsampleFactor),
+                portrait.profile.latent.initialShape
+            )
+            if (portrait.profile.vae.outputLayout in setOf(ImageTensorLayout.NCHW, ImageTensorLayout.BCHW)) {
+                assertEquals(listOf(1, 3, 1_024, 768), portrait.profile.vae.outputShape)
+            }
+        }
     }
 
     @Test

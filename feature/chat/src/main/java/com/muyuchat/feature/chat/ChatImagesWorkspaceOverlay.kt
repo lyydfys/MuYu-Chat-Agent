@@ -279,6 +279,9 @@ internal fun ChatImagesWorkspaceOverlay(
         onDeleteImageLora = onDeleteImageLora,
         onDeleteImageTextualInversion = onDeleteImageTextualInversion,
         onSelectImageUpscaler = onSelectImageUpscaler,
+        onDownloadRecommendedUpscaler = { presetId ->
+            onImportImageUpscaler("mca-upscaler-preset://$presetId")
+        },
         onDeleteImageUpscaler = onDeleteImageUpscaler,
         onUpscaleImageAsset = onUpscaleImageAsset,
         onCancelImageUpscale = onCancelImageUpscale,

@@ -1,4 +1,5 @@
 #include "mca/qnn/qnn_semantic_pipeline.hpp"
+#include "mca/qnn/qnn_anima_pipeline.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -661,6 +662,15 @@ std::string QnnSemanticRun::run() {
     if (!bundle.root_present) {
         return "{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"bundle_missing\",\"message\":\"QNN bundle root is missing.\"}";
     }
+    if (normalized_contract_enum(string_field(params_json, "family")) == "anima" &&
+        is_qnn_anima_bundle(bundle_root)) {
+        return qnn_anima_generate_json(
+            bundle_root,
+            runtime_dirs_json,
+            params_json,
+            embeddings_path,
+            output_path);
+    }
 
     conditioning_format = string_field(params_json, "conditioningFormat");
     if (conditioning_format.empty()) {
@@ -862,7 +872,26 @@ std::string QnnSemanticRun::run() {
         return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"runtime_session_load_failed\",\"message\":") +
             quote(primary_error) + "}";
     }
-    if (!unet.load_in_session(&runtime_session, runtime, unet_path, graph_name, false)) {
+    const long long requested_spill_fill_bytes = long_field(params_json, "spillFillBufferBytes");
+    if (requested_spill_fill_bytes > 0) {
+        runtime_session.enable_spill_fill_sharing(static_cast<uint64_t>(requested_spill_fill_bytes));
+    }
+    const std::string unet_patch_binary = string_field(params_json, "unetPatchBinary");
+    const std::string unet_patch_path = unet_patch_binary.empty()
+        ? ""
+        : join_path(bundle_root, unet_patch_binary);
+    if (!unet.load_in_session(
+            &runtime_session,
+            runtime,
+            unet_path,
+            graph_name,
+            false,
+            false,
+            "",
+            0,
+            0,
+            0,
+            unet_patch_path)) {
         const std::string primary_error = unet.message;
         return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"unet_load_failed\",\"message\":") +
             quote(primary_error) + "}";

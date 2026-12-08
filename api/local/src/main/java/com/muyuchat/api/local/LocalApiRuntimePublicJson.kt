@@ -234,7 +234,7 @@ private fun LocalApiRuntime.activeContextLength(loaded: JSONObject?): Int? {
         return null
     }
 
-    private fun JSONObject.isImageGenerationCatalogEntry(): Boolean =
+    internal fun JSONObject.isImageGenerationCatalogEntry(): Boolean =
         optString("type").equals("image_generation", ignoreCase = true) ||
             optJSONObject("capabilities")?.optBoolean("image_generation", false) == true
 

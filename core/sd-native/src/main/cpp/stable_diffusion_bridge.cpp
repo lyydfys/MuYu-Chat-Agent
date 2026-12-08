@@ -194,10 +194,6 @@ void reset_generation_evidence() {
     mca::sd::reset_generation_evidence(PREDICTION_COUNT);
 }
 
-const char *sd_runtime_backend_label() {
-    return "cpu";
-}
-
 void reset_progress_state() {
     mca::sd::reset_progress_state();
 }
@@ -354,13 +350,22 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
                          const std::string &ctx_key,
                          int threads,
                          bool unload_after_stages,
-                         sd_qwen_image_21_phase_t qwen_phase) {
-    if (g_ctx != nullptr && g_ctx_key == ctx_key) return g_ctx;
+                         sd_qwen_image_21_phase_t qwen_phase,
+                         const std::string &requested_backend_mode,
+                         std::string *effective_backend_mode) {
+    static std::string g_ctx_effective_backend = "cpu";
+    if (g_ctx != nullptr && g_ctx_key == ctx_key) {
+        if (effective_backend_mode != nullptr) {
+            *effective_backend_mode = g_ctx_effective_backend;
+        }
+        return g_ctx;
+    }
     g_last_sd_error.clear();
     if (g_ctx != nullptr) {
         free_sd_ctx(g_ctx);
         g_ctx = nullptr;
         g_ctx_key.clear();
+        g_ctx_effective_backend = "cpu";
     }
 
     sd_ctx_params_t params;
@@ -392,8 +397,6 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
     params.keep_vae_on_cpu = true;
     params.diffusion_flash_attn = true;
     params.flash_attn = true;
-    params.backend = "cpu";
-    params.params_backend = "cpu";
     params.max_vram = 0.0f;
     std::vector<sd_embedding_t> native_embeddings;
     native_embeddings.reserve(textual_inversions.size());
@@ -406,7 +409,71 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
     params.embeddings = native_embeddings.empty() ? nullptr : native_embeddings.data();
     params.embedding_count = static_cast<uint32_t>(native_embeddings.size());
 
-    g_ctx = new_sd_ctx(&params);
+    const bool hexagon_available = mca::sd::sd_hexagon_runtime_available();
+    const bool opencl_available = mca::sd::sd_opencl_runtime_available();
+    const bool explicit_hexagon = requested_backend_mode == "hexagon";
+    const bool explicit_opencl = requested_backend_mode == "opencl";
+    const bool auto_backend = requested_backend_mode == "auto" || requested_backend_mode.empty();
+    const bool try_hexagon =
+            (qwen_phase != SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER) &&
+            hexagon_available &&
+            (explicit_hexagon || auto_backend);
+    const bool try_opencl =
+            (qwen_phase != SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER) &&
+            (explicit_opencl || ((auto_backend || explicit_hexagon) && opencl_available));
+
+    if (explicit_opencl && !opencl_available) {
+        set_last_error("OpenCL GPU backend is unavailable on this device");
+        return nullptr;
+    }
+
+    std::string active_backend = "cpu";
+    if (try_hexagon) {
+        params.backend = "default=htp0,te=cpu,vae=cpu,controlnet=cpu";
+        params.params_backend = nullptr;
+        params.offload_params_to_cpu = false;
+        g_ctx = new_sd_ctx(&params);
+        if (g_ctx != nullptr) {
+            active_backend = "hexagon";
+        } else {
+            __android_log_print(
+                    ANDROID_LOG_WARN,
+                    "MCA-SD",
+                    "Hexagon HTP context creation failed; falling back to OpenCL/CPU: %s",
+                    g_last_sd_error.c_str());
+            g_last_sd_error.clear();
+        }
+    }
+    if (g_ctx == nullptr && try_opencl) {
+        // Keep text encoders, VAE, and ControlNet on host RAM while accelerating UNet/DiT on OpenCL.
+        params.backend = "default=opencl,te=cpu,vae=cpu,controlnet=cpu";
+        params.params_backend = nullptr;
+        params.offload_params_to_cpu = false;
+        g_ctx = new_sd_ctx(&params);
+        if (g_ctx == nullptr && (auto_backend || explicit_hexagon)) {
+            g_last_sd_error.clear();
+            params.offload_params_to_cpu = true;
+            g_ctx = new_sd_ctx(&params);
+        }
+        if (g_ctx != nullptr) {
+            active_backend = "opencl";
+        } else if (auto_backend || explicit_hexagon) {
+            __android_log_print(
+                    ANDROID_LOG_WARN,
+                    "MCA-SD",
+                    "OpenCL context creation failed; falling back to CPU: %s",
+                    g_last_sd_error.c_str());
+            g_last_sd_error.clear();
+        }
+    }
+
+    if (g_ctx == nullptr && !explicit_opencl) {
+        params.offload_params_to_cpu = false;
+        params.backend = "cpu";
+        params.params_backend = "cpu";
+        g_ctx = new_sd_ctx(&params);
+        active_backend = "cpu";
+    }
     if (g_ctx == nullptr) {
         set_last_error(g_last_sd_error.empty()
                        ? "stable-diffusion.cpp failed to create context"
@@ -428,6 +495,10 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
         return nullptr;
     }
     g_ctx_key = ctx_key;
+    g_ctx_effective_backend = active_backend;
+    if (effective_backend_mode != nullptr) {
+        *effective_backend_mode = active_backend;
+    }
     return g_ctx;
 }
 // R7-C6: the optimize-off region keeps the member destructors (and their baseline weak

@@ -32,7 +32,25 @@ import java.util.UUID
             )
             return
         }
+        val response = executeValidatedImageRequest(
+            socket = socket,
+            request = request,
+            clientRequestId = clientRequestId,
+            cancellationEpoch = cancellationEpoch
+        ) ?: return
+        writeJson(socket, response.rawBody, extraHeaders = mapOf("X-MCA-Request-Id" to response.requestId))
+    }
 
+    /**
+     * Single authoritative execution path for authenticated local image generation requests
+     * (used by both OpenAI `/v1/images/generations` and SD-WebUI `/sdapi/v1/{txt2img,img2img}`).
+     */
+    internal suspend fun McaLoopbackServer.executeValidatedImageRequest(
+        socket: Socket,
+        request: ImageGenerationApiRequest,
+        clientRequestId: String?,
+        cancellationEpoch: Long
+    ): ImageGenerationApiResponse? {
         val busy = try {
             LocalApiRuntime.busyState()
         } catch (_: Throwable) {
@@ -42,7 +60,7 @@ import java.util.UUID
                 "image_control_plane_failed",
                 "The local runtime could not report image generation availability."
             )
-            return
+            return null
         }
         if (busy.busy) {
             writeError(
@@ -53,7 +71,7 @@ import java.util.UUID
                 detailsJson = busy.detailsJson,
                 retryAfterMs = busy.retryAfterMs.coerceAtLeast(0L)
             )
-            return
+            return null
         }
 
         val requestId = clientRequestId ?: "img-${UUID.randomUUID()}"
@@ -67,7 +85,7 @@ import java.util.UUID
                 "image_generation_cancelled",
                 "Local image generation was cancelled before provider admission."
             )
-            return
+            return null
         }
         val providerResponse = try {
             withImageClientDisconnectCancellation(socket, requestId, requestJob) {
@@ -80,7 +98,7 @@ import java.util.UUID
                 "image_generation_cancelled",
                 cancelled.message ?: "Local image generation was cancelled."
             )
-            return
+            return null
         } catch (error: ImageGenerationProviderException) {
             writeError(
                 socket,
@@ -90,7 +108,7 @@ import java.util.UUID
                 detailsJson = error.detailsJson,
                 retryAfterMs = error.retryAfterMs
             )
-            return
+            return null
         } catch (error: Throwable) {
             val mapped = mapImageProviderFailure(error)
             writeError(
@@ -99,7 +117,7 @@ import java.util.UUID
                 mapped.code,
                 mapped.message
             )
-            return
+            return null
         } finally {
             unregisterImageRequest(requestId, requestJob)
         }
@@ -110,10 +128,10 @@ import java.util.UUID
                 "image_runtime_unavailable",
                 "The local image runtime is not attached."
             )
-            return
+            return null
         }
 
-        val response = try {
+        return try {
             ImageGenerationApiContract.parseResponse(requestId, request, providerResponse)
         } catch (error: ImageGenerationContractException) {
             writeError(
@@ -122,9 +140,8 @@ import java.util.UUID
                 error.code,
                 error.message
             )
-            return
+            null
         }
-        writeJson(socket, response.rawBody, extraHeaders = mapOf("X-MCA-Request-Id" to requestId))
     }
 
     internal fun McaLoopbackServer.validatedClientRequestId(headers: Map<String, String>): String? {

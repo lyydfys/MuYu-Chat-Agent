@@ -168,6 +168,7 @@ internal fun RemoteFilesSection(
     onRepoInputChange: (String) -> Unit,
     onFetchRemoteFiles: () -> Unit,
     onDownload: (RemoteModelFile) -> Unit,
+    onOpenPage: (String) -> Unit = {},
     modifier: Modifier
 ) {
     var fileFilter by rememberSaveable { mutableStateOf("") }
@@ -179,6 +180,9 @@ internal fun RemoteFilesSection(
     // list and the filter, so a download-progress recomposition must not redo it.
     val visibleFiles = remember(state.remoteFiles, fileFilter) {
         filterRemoteModelFiles(state.remoteFiles, fileFilter)
+    }
+    val communityQnnPartition = remember(visibleFiles, state.deviceChipsetCode) {
+        partitionCommunityQnnFiles(visibleFiles, state.deviceChipsetCode)
     }
     LazyColumn(
         state = listState,
@@ -220,6 +224,30 @@ internal fun RemoteFilesSection(
                     glyphSize = McaIconSize.L,
                 ) {
                     Icon(McaIcons.Search, contentDescription = null)
+                }
+            }
+        }
+        item(key = "community-qnn-preset-shelf") {
+            CommunityQnnPresetShelf(
+                repoInput = state.repoInput,
+                deviceChipsetCode = state.deviceChipsetCode,
+                enabled = !state.isBusy,
+                onSelectPreset = { preset ->
+                    onRepoInputChange(preset.fetchUrl)
+                    onFetchRemoteFiles()
+                },
+                onOpenPage = onOpenPage
+            )
+        }
+        if (state.isBusy && state.remoteFiles.isNotEmpty()) {
+            item(key = "remote-files-refreshing") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(R.string.market_and_downloads_reading_file_list),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -273,7 +301,43 @@ internal fun RemoteFilesSection(
                 )
             }
         } else {
-            items(visibleFiles, key = { it.path }) { file ->
+            if (communityQnnPartition.groups.isNotEmpty()) {
+                val totalCommunityVariants = communityQnnPartition.groups.sumOf { it.variants.size }
+                item(key = "community-qnn-group-summary") {
+                    Text(
+                        text = stringResource(
+                            R.string.community_qnn_group_summary,
+                            communityQnnPartition.groups.size,
+                            totalCommunityVariants
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(communityQnnPartition.groups, key = { "qnn-group-${it.key}" }) { group ->
+                    Box(
+                        modifier = Modifier.animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
+                    ) {
+                        CommunityQnnModelGroupCard(
+                            group = group,
+                            installedImageModels = state.localImageModels,
+                            enabled = !state.isBusy,
+                            onDownload = onDownload
+                        )
+                    }
+                }
+                if (communityQnnPartition.remainingFiles.isNotEmpty()) {
+                    item(key = "community-qnn-other-files-header") {
+                        Text(
+                            text = stringResource(R.string.community_qnn_other_files_header),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            }
+            items(communityQnnPartition.remainingFiles, key = { it.path }) { file ->
                 Box(
                     modifier = Modifier.animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
                 ) {

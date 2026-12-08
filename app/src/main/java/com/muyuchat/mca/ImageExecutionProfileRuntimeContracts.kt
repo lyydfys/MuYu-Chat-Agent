@@ -40,7 +40,8 @@ internal data class ImageSchedulerContract(
     val minSteps: Int,
     val maxSteps: Int,
     val rng: ImageRngContract = ImageRngContract.MT19937,
-    val seedBits: Int = 32
+    val seedBits: Int = 32,
+    val useKarrasSigmas: Boolean = false
 ) {
     fun expectedTimestepCount(steps: Int): Int = when {
         algorithm != ImageSchedulerAlgorithm.PNDM_PLMS -> steps

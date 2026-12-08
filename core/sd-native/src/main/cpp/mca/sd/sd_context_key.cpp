@@ -25,7 +25,10 @@ std::string make_context_key(
         const std::vector<ContractTextualInversion> &textual_inversions,
         int threads,
         const std::string &execution_asset_composite,
-        sd_qwen_image_21_phase_t qwen_phase) {
+        sd_qwen_image_21_phase_t qwen_phase,
+        const std::string &backend_mode) {
+    const std::string effective_backend =
+            backend_mode.empty() ? std::string(sd_runtime_backend_label()) : lower_copy(backend_mode);
     std::ostringstream key;
     key << paths.model << "|"
         << paths.diffusion << "|"
@@ -43,7 +46,7 @@ std::string make_context_key(
         << paths.tokenizer_path << "|"
         << "qwenPhase:" << static_cast<int>(qwen_phase) << "|"
         << threads << "|"
-        << sd_runtime_backend_label() << "|assets:"
+        << effective_backend << "|assets:"
         << execution_asset_composite;
     for (const auto &artifact: textual_inversions) {
         key << "|ti:" << lower_copy(artifact.trigger)

@@ -298,29 +298,68 @@ bool parse_qnn_scheduler_contract(
     }
 
     scheduler = normalized_contract_enum(scheduler);
-    if (scheduler == "euler" || scheduler == "euler_discrete") {
+    const auto strip_karras_suffix = [](const std::string& raw, bool* karras_flag) {
+        const std::string suffix = "_karras";
+        if (raw.size() > suffix.size() &&
+            raw.compare(raw.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            *karras_flag = true;
+            return raw.substr(0, raw.size() - suffix.size());
+        }
+        return raw;
+    };
+    bool karras_from_name = false;
+    const std::string base_scheduler = strip_karras_suffix(scheduler, &karras_from_name);
+    bool explicit_karras = false;
+    std::string karras_ignore_error;
+    if (qnn_required_bool_field(json, "useKarrasSigmas", &explicit_karras, &karras_ignore_error)) {
+        contract->config.use_karras_sigmas = explicit_karras || karras_from_name;
+    } else {
+        contract->config.use_karras_sigmas = karras_from_name;
+    }
+    if (base_scheduler == "euler" || base_scheduler == "euler_discrete") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::EulerDiscrete;
-    } else if (scheduler == "ddim") {
+    } else if (base_scheduler == "euler_a" || base_scheduler == "euler_ancestral" ||
+               base_scheduler == "euler_ancestral_discrete") {
+        contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::EulerAncestral;
+    } else if (base_scheduler == "ddim") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Ddim;
-    } else if (scheduler == "pndm" || scheduler == "pndm_plms") {
+    } else if (base_scheduler == "pndm" || base_scheduler == "pndm_plms") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Pndm;
-    } else if (scheduler == "dpmpp_2m" || scheduler == "dpm++_2m") {
+    } else if (base_scheduler == "dpmpp_2m" || base_scheduler == "dpm++_2m" ||
+               base_scheduler == "dpm++2m") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Dpmpp2m;
+    } else if (base_scheduler == "lcm") {
+        contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Lcm;
+    } else if (base_scheduler == "flow_match" || base_scheduler == "flow") {
+        contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::FlowMatchEuler;
     } else {
         *error = "Unsupported QNN scheduler contract value: " + scheduler;
         return false;
     }
     sample_method = normalized_contract_enum(sample_method);
+    bool sample_method_karras = false;
+    const std::string base_sample_method = strip_karras_suffix(sample_method, &sample_method_karras);
+    if (sample_method_karras) {
+        contract->config.use_karras_sigmas = true;
+    }
     const bool sample_method_matches =
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete &&
-         (sample_method == "euler" || sample_method == "euler_discrete")) ||
+         (base_sample_method == "euler" || base_sample_method == "euler_discrete")) ||
+        (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerAncestral &&
+         (base_sample_method == "euler_a" || base_sample_method == "euler_ancestral" ||
+          base_sample_method == "euler_ancestral_discrete")) ||
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Ddim &&
-         sample_method == "ddim") ||
+         base_sample_method == "ddim") ||
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Pndm &&
-         (sample_method == "pndm" || sample_method == "pndm_plms")) ||
+         (base_sample_method == "pndm" || base_sample_method == "pndm_plms")) ||
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2m &&
-         (sample_method == "dpmpp_2m" || sample_method == "dpm++2m" ||
-          sample_method == "dpm_plus_plus_2m"));
+         (base_sample_method == "dpmpp_2m" || base_sample_method == "dpm++2m" ||
+          base_sample_method == "dpm_plus_plus_2m")) ||
+        (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Lcm &&
+         base_sample_method == "lcm") ||
+        (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::FlowMatchEuler &&
+         (base_sample_method == "flow_match" || base_sample_method == "euler" ||
+          base_sample_method == "euler_a"));
     if (!sample_method_matches) {
         *error = "sampleMethod conflicts with scheduler: sampleMethod=" + sample_method +
             ", scheduler=" + scheduler + ".";
@@ -375,7 +414,8 @@ bool parse_qnn_scheduler_contract(
     }
 
     const bool scheduler_scales_input =
-        contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete;
+        contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete ||
+        contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::EulerAncestral;
     if (contract->scale_model_input != scheduler_scales_input) {
         *error = "scaleModelInput conflicts with the selected scheduler's actual native behavior.";
         return false;
@@ -648,9 +688,12 @@ bool parse_qnn_semantic_execution_contract(
 const char* qnn_scheduler_wire_name(mca::diffusion::SchedulerAlgorithm algorithm) {
     switch (algorithm) {
         case mca::diffusion::SchedulerAlgorithm::EulerDiscrete: return "EULER";
+        case mca::diffusion::SchedulerAlgorithm::EulerAncestral: return "EULER_A";
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "DDIM";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "PNDM_PLMS";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "DPMPP_2M";
+        case mca::diffusion::SchedulerAlgorithm::Lcm: return "LCM";
+        case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "FLOW_MATCH";
     }
     return "UNKNOWN";
 }

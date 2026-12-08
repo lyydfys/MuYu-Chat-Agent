@@ -75,6 +75,35 @@ internal fun localImageManifestRecommendationEvidence(
 
 private val PRIMARY_IMAGE_COMPONENT_ROLES = setOf("DIFFUSION", "MODEL", "UNET", "TRANSFORMER")
 
+internal fun inferLocalImageFamilyFromBundleTopology(
+    bundleRoot: File,
+    fallbackName: String
+): LocalImageModelFamily {
+    val nameHint = LocalImageModelFamily.infer(fallbackName)
+    if (!bundleRoot.isDirectory) return nameHint
+    val fileNames = runCatching {
+        bundleRoot.walkTopDown()
+            .maxDepth(3)
+            .filter(File::isFile)
+            .map { file -> file.relativeTo(bundleRoot).invariantSeparatorsPath.lowercase() }
+            .toList()
+    }.getOrDefault(emptyList())
+    fun hasFile(name: String): Boolean = fileNames.any { it == name || it.endsWith("/$name") }
+    return when {
+        (hasFile("unet_part1.bin") && hasFile("unet_part2.bin")) && (hasFile("anima") || hasFile("clip.bin")) ->
+            LocalImageModelFamily.ANIMA
+        hasFile("clip.mnn") && (hasFile("clip_2.mnn") || hasFile("token_emb_2.bin") || hasFile("pos_emb_2.bin")) ->
+            LocalImageModelFamily.SDXL
+        hasFile("transformer.mnn") && (hasFile("llm/meta_queries.mnn") || hasFile("meta_queries.mnn")) ->
+            LocalImageModelFamily.SANA
+        hasFile("dit.mnn") && hasFile("txt_in.mnn") ->
+            LocalImageModelFamily.QWEN_IMAGE
+        hasFile("clip_v2.mnn") && hasFile("token_emb.bin") ->
+            if (nameHint == LocalImageModelFamily.SD21) LocalImageModelFamily.SD21 else LocalImageModelFamily.SD15
+        else -> nameHint
+    }
+}
+
 internal fun discoverLocalImageExecutionCapabilities(
     root: File,
     runtime: LocalImageRuntime,
@@ -85,8 +114,13 @@ internal fun discoverLocalImageExecutionCapabilities(
     val artifactDirectory = artifactSet.directory
     val tokenizerJson = artifactDirectory.findDirectExecutionArtifact("tokenizer.json")
     val tokenEmbedding = artifactDirectory.findDirectExecutionArtifact("token_emb.bin")
+    val clip2 = artifactDirectory.findDirectExecutionArtifact("clip_2.mnn")
+    val tokenEmbedding2 = artifactDirectory.findDirectExecutionArtifact("token_emb_2.bin")
+    val isAnimaQnn = runtime == LocalImageRuntime.QNN_HTP && isQnnSplitDitAnimaDirectory(artifactDirectory)
     val textEncoder = artifactDirectory.findDirectExecutionArtifact(*artifactSet.textEncoderNames)
+        ?: if (isAnimaQnn) artifactDirectory.findDirectExecutionArtifact("clip.bin") else null
     val unet = artifactDirectory.findDirectExecutionArtifact("unet.bin", "unet.mnn")
+        ?: if (isAnimaQnn) artifactDirectory.findDirectExecutionArtifact("unet_part1.bin") else null
     val vae = artifactDirectory.findDirectExecutionArtifact(
         "vae.bin",
         "vae_decoder.bin",
@@ -98,8 +132,61 @@ internal fun discoverLocalImageExecutionCapabilities(
         "vae_encoder.mnn"
     )
     if (tokenizerJson == null && textEncoder == null && unet == null && vae == null) return null
-    val maxLength = 77
-    val padId = 49_407
+    val textEncoderName = textEncoder?.name?.lowercase()
+    val discoveredFamily = when {
+        isAnimaQnn -> LocalImageModelFamily.ANIMA
+        clip2 != null && tokenEmbedding2 != null -> LocalImageModelFamily.SDXL
+        textEncoderName == "clip_v2.mnn" ->
+            if (family == LocalImageModelFamily.SD21) LocalImageModelFamily.SD21 else LocalImageModelFamily.SD15
+        family != LocalImageModelFamily.CUSTOM -> family
+        else -> inferLocalImageFamilyFromBundleTopology(root, root.name)
+            .takeUnless { it == LocalImageModelFamily.CUSTOM }
+            ?: LocalImageModelFamily.SD15
+    }
+    val bundleConfig = readCommunityBundleConfigDefaults(root, artifactDirectory)
+    val patchInventory = if (runtime == LocalImageRuntime.QNN_HTP) {
+        scanCommunityQnnPatchInventory(root, artifactDirectory, discoveredFamily)
+    } else {
+        CommunityQnnPatchInventory()
+    }
+    val bundleHints = "${root.name}/${artifactDirectory.name}".lowercase()
+    val isDmd2 = "dmd2" in bundleHints
+    val isHyper = !isDmd2 && "hyper" in bundleHints
+    val discoveredVariant = when {
+        isDmd2 -> ImageModelVariant.DMD2_ALT
+        isHyper -> ImageModelVariant.HYPER
+        discoveredFamily == LocalImageModelFamily.SDXL -> ImageModelVariant.SDXL_BASE
+        else -> ImageModelVariant.STANDARD
+    }
+    val heuristicDefaultSteps = when {
+        isDmd2 -> 4
+        isHyper -> 8
+        isAnimaQnn -> 20
+        discoveredFamily == LocalImageModelFamily.SDXL -> 30
+        else -> 20
+    }
+    val heuristicDefaultCfg = when {
+        isDmd2 -> 1.0
+        isHyper -> 2.0
+        isAnimaQnn -> 4.5
+        else -> 7.0
+    }
+    val defaultSteps = bundleConfig?.defaultSteps ?: heuristicDefaultSteps
+    val defaultCfg = bundleConfig?.defaultCfg ?: heuristicDefaultCfg
+    val useCfg = if (bundleConfig?.defaultCfg != null) defaultCfg > 1.0 else !isDmd2
+    val supportsNegativePrompt = useCfg || !isDmd2
+    val minSteps = if (isDmd2 || isHyper || defaultSteps < 10) 1 else 10
+    val isSdxl = discoveredFamily == LocalImageModelFamily.SDXL
+    val maxLength = when {
+        isAnimaQnn -> 512
+        isSdxl -> patchInventory.maxSupportedTokens
+        else -> 77
+    }
+    val padId = if (isSdxl) 0 else 49_407
+    val supportsTextualInversion = runtime == LocalImageRuntime.QNN_HTP &&
+        tokenizerJson != null &&
+        tokenEmbedding != null &&
+        textEncoderName in setOf("clip.mnn", "clip_v2.mnn")
     val tokenizer = ImageTokenizerContract(
         backend = if (tokenizerJson != null) ImageTokenizerBackend.TOKENIZERS_CPP else ImageTokenizerBackend.MNN_MTOK,
         assets = tokenizerJson?.let { file ->
@@ -110,16 +197,16 @@ internal fun discoverLocalImageExecutionCapabilities(
         padId = padId,
         maxLength = maxLength,
         clip1PadRule = ImageClipPadRule.EOS,
-        clip2PadRule = if (family == LocalImageModelFamily.SDXL) ImageClipPadRule.ZERO else null,
+        clip2PadRule = if (isSdxl) ImageClipPadRule.ZERO else null,
         supportsPromptWeighting = tokenizerJson != null,
-        separateNegativePrompt = true
+        supportsTextualInversion = supportsTextualInversion,
+        separateNegativePrompt = supportsNegativePrompt
     )
-    val width = when (family) {
+    val width = when (discoveredFamily) {
         LocalImageModelFamily.SD21 -> 1_024
         LocalImageModelFamily.SDXL -> 2_048
         else -> 768
     }
-    val textEncoderName = textEncoder?.name?.lowercase()
     val qnnGraphInternalVae = runtime == LocalImageRuntime.QNN_HTP &&
         textEncoderName == "text_encoder.bin" &&
         vae?.name.equals("vae.bin", ignoreCase = true)
@@ -148,8 +235,161 @@ internal fun discoverLocalImageExecutionCapabilities(
         ImageEmbeddingDiskDataType.GRAPH_INTERNAL -> ImageEmbeddingConversionStrategy.GRAPH_EXECUTION
         else -> ImageEmbeddingConversionStrategy.RUNTIME_NATIVE
     }
+    val workerStrategy = when {
+        runtime == LocalImageRuntime.QNN_HTP &&
+            isSdxl &&
+            textEncoderName == "clip.mnn" -> ImageWorkerStrategy.SPLIT_UNET_VAE
+        runtime == LocalImageRuntime.QNN_HTP &&
+            textEncoderName == "clip_v2.mnn" -> ImageWorkerStrategy.SHARED_UNET_VAE
+        qnnGraphInternalVae -> ImageWorkerStrategy.SHARED_TEXT_UNET_VAE
+        else -> ImageWorkerStrategy.IN_PROCESS
+    }
+    val sidecarFiles = buildList {
+        listOf(
+            "clip_2.mnn",
+            "clip_2.mnn.weight",
+            "clip_v2.mnn.weight",
+            "clip.mnn.weight",
+            "unet_part2.bin",
+            "tokenizer.json",
+            "token_emb.bin",
+            "token_emb_2.bin",
+            "pos_emb.bin",
+            "pos_emb_2.bin",
+            "config.json"
+        ).forEach { fileName ->
+            artifactDirectory.findDirectExecutionArtifact(fileName)
+                ?.relativeTo(root)
+                ?.invariantSeparatorsPath
+                ?.let(::add)
+        }
+        patchInventory.resolutionPatches.values.forEach(::add)
+        patchInventory.tokenChunkPatches.values.forEach(::add)
+    }.distinct()
+    val imageSize = if (isSdxl || isAnimaQnn) 1_024 else 512
+    val defaultAlgorithm = when {
+        isAnimaQnn -> ImageSchedulerAlgorithm.FLOW_MATCH
+        bundleConfig?.defaultScheduler != null -> bundleConfig.defaultScheduler
+        isSdxl -> ImageSchedulerAlgorithm.EULER
+        else -> ImageSchedulerAlgorithm.DPMPP_2M
+    }
+    val scheduler = when {
+        isAnimaQnn -> imageExecutionProfileSchedulerContract(
+            algorithm = ImageSchedulerAlgorithm.FLOW_MATCH,
+            prediction = ImagePredictionType.FLOW,
+            defaultSteps = defaultSteps,
+            minSteps = minSteps,
+            maxSteps = 50,
+            timestepSpacing = ImageTimestepSpacing.LINSPACE,
+            scaleModelInput = false,
+            order = 1
+        )
+        defaultAlgorithm == ImageSchedulerAlgorithm.EULER ||
+            defaultAlgorithm == ImageSchedulerAlgorithm.EULER_A ->
+            imageExecutionProfileSchedulerContract(
+                algorithm = defaultAlgorithm,
+                prediction = ImagePredictionType.EPSILON,
+                defaultSteps = defaultSteps,
+                minSteps = minSteps,
+                maxSteps = 50,
+                timestepSpacing = if (isDmd2) ImageTimestepSpacing.LINSPACE else ImageTimestepSpacing.TRAILING,
+                scaleModelInput = true,
+                order = 1
+            ).copy(useKarrasSigmas = bundleConfig?.useKarrasSigmas == true)
+        defaultAlgorithm == ImageSchedulerAlgorithm.LCM ->
+            imageExecutionProfileSchedulerContract(
+                algorithm = ImageSchedulerAlgorithm.LCM,
+                prediction = ImagePredictionType.EPSILON,
+                defaultSteps = defaultSteps,
+                minSteps = 1,
+                maxSteps = 50,
+                timestepSpacing = ImageTimestepSpacing.LEADING,
+                scaleModelInput = false,
+                order = 1
+            )
+        else -> imageExecutionProfileSchedulerContract(
+            algorithm = defaultAlgorithm,
+            prediction = ImagePredictionType.EPSILON,
+            defaultSteps = defaultSteps,
+            minSteps = minSteps,
+            maxSteps = 50,
+            timestepSpacing = ImageTimestepSpacing.LEADING,
+            order = if (defaultAlgorithm == ImageSchedulerAlgorithm.DPMPP_2M) 2 else 1
+        ).copy(useKarrasSigmas = bundleConfig?.useKarrasSigmas == true)
+    }
+    val supportedSchedulers = when {
+        isAnimaQnn -> setOf(ImageSchedulerAlgorithm.FLOW_MATCH, ImageSchedulerAlgorithm.EULER)
+        isSdxl -> setOf(
+            ImageSchedulerAlgorithm.EULER,
+            ImageSchedulerAlgorithm.EULER_A,
+            ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.LCM
+        )
+        else -> setOf(
+            ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.EULER,
+            ImageSchedulerAlgorithm.EULER_A,
+            ImageSchedulerAlgorithm.DDIM,
+            ImageSchedulerAlgorithm.LCM,
+            ImageSchedulerAlgorithm.PNDM_PLMS
+        )
+    }
+    val supportsLivePreview = runtime == LocalImageRuntime.QNN_HTP &&
+        workerStrategy in setOf(
+            ImageWorkerStrategy.SHARED_UNET_VAE,
+            ImageWorkerStrategy.SHARED_TEXT_UNET_VAE
+        )
+    val supportsUltraFix = runtime == LocalImageRuntime.QNN_HTP && vaeEncoder != null && !isAnimaQnn
+    val supportsAspectPadInpaint = runtime == LocalImageRuntime.QNN_HTP &&
+        (isSdxl || isAnimaQnn) &&
+        vaeEncoder != null
+    val patchedDims = patchInventory.supportedPatchedDimensions
+    val minWidth = when {
+        supportsAspectPadInpaint -> 512
+        patchedDims.isNotEmpty() -> minOf(imageSize, patchedDims.minOf { it.first })
+        else -> imageSize
+    }
+    val maxWidth = when {
+        supportsAspectPadInpaint -> imageSize
+        patchedDims.isNotEmpty() -> maxOf(imageSize, patchedDims.maxOf { it.first })
+        else -> imageSize
+    }
+    val minHeight = when {
+        supportsAspectPadInpaint -> 512
+        patchedDims.isNotEmpty() -> minOf(imageSize, patchedDims.minOf { it.second })
+        else -> imageSize
+    }
+    val maxHeight = when {
+        supportsAspectPadInpaint -> imageSize
+        patchedDims.isNotEmpty() -> maxOf(imageSize, patchedDims.maxOf { it.second })
+        else -> imageSize
+    }
+    val capabilities = imageExecutionProfileCapabilities(
+        size = imageSize,
+        schedulers = supportedSchedulers,
+        supportsPromptWeighting = tokenizer.supportsPromptWeighting,
+        supportsTextualInversion = supportsTextualInversion,
+        supportsNegativePrompt = supportsNegativePrompt,
+        supportsLivePreview = supportsLivePreview
+    ).copy(
+        minWidth = minWidth,
+        maxWidth = maxWidth,
+        minHeight = minHeight,
+        maxHeight = maxHeight,
+        widthMultiple = 64,
+        heightMultiple = 64,
+        supportsUltraFix = supportsUltraFix,
+        ultraFixMinWidth = if (supportsUltraFix) imageSize else 0,
+        ultraFixMaxWidth = if (supportsUltraFix) 2_048 else 0,
+        ultraFixMinHeight = if (supportsUltraFix) imageSize else 0,
+        ultraFixMaxHeight = if (supportsUltraFix) 2_048 else 0,
+        ultraFixWidthMultiple = if (supportsUltraFix) 64 else 0,
+        ultraFixHeightMultiple = if (supportsUltraFix) 64 else 0,
+        ultraFixRequiredTileSize = if (supportsUltraFix) imageSize else 0
+    )
     return ImageCapabilityDiscovery(
-        family = family,
+        family = discoveredFamily,
+        variant = discoveredVariant,
         tokenizer = tokenizer,
         conditioning = ImageConditioningContract(
             diskDataType = conditioningDataType,
@@ -158,29 +398,37 @@ internal fun discoverLocalImageExecutionCapabilities(
                     conditioningDataType == ImageEmbeddingDiskDataType.FP32
             },
             textEncoderInputShape = listOf(1, maxLength),
-            textEncoderOutputShapes = if (family == LocalImageModelFamily.SDXL) {
+            textEncoderOutputShapes = if (isSdxl) {
                 listOf(listOf(1, maxLength, 768), listOf(1, maxLength, 1_280))
             } else {
                 listOf(listOf(1, maxLength, width))
             },
             conversionStrategy = conditioningConversion,
-            dualEncoder = family == LocalImageModelFamily.SDXL,
-            pooledOutput = family == LocalImageModelFamily.SDXL,
-            concatenationOrder = if (family == LocalImageModelFamily.SDXL) {
-                listOf("clip1_hidden", "clip2_hidden", "clip2_pooled")
-            } else {
-                listOf("negative", "positive")
+            dualEncoder = isSdxl,
+            pooledOutput = isSdxl,
+            concatenationOrder = when {
+                isSdxl -> listOf("clip1_hidden", "clip2_hidden", "clip2_pooled")
+                supportsNegativePrompt -> listOf("negative", "positive")
+                else -> listOf("positive")
             }
         ),
+        scheduler = scheduler,
+        latent = ImageLatentContract(
+            channels = if (isAnimaQnn) 16 else 4,
+            downsampleFactor = 8,
+            schedulerLayout = ImageTensorLayout.NCHW,
+            graphLayout = ImageTensorLayout.NCHW,
+            initialShape = listOf(1, if (isAnimaQnn) 16 else 4, imageSize / 8, imageSize / 8)
+        ),
         vae = ImageVaeContract(
-            scalingLocation = if (qnnGraphInternalVae) {
+            scalingLocation = if (qnnGraphInternalVae || isAnimaQnn) {
                 ImageVaeScalingLocation.GRAPH_INTERNAL
             } else {
                 ImageVaeScalingLocation.HOST_BEFORE_GRAPH
             },
-            scalingFactor = if (family == LocalImageModelFamily.SDXL) 0.13025 else 0.18215,
-            inputShape = if (family == LocalImageModelFamily.SDXL) listOf(1, 4, 128, 128) else listOf(1, 4, 64, 64),
-            outputShape = if (family == LocalImageModelFamily.SDXL) listOf(1, 3, 1024, 1024) else listOf(1, 3, 512, 512),
+            scalingFactor = if (isAnimaQnn) 1.0 else if (isSdxl) 0.13025 else 0.18215,
+            inputShape = listOf(1, if (isAnimaQnn) 16 else 4, imageSize / 8, imageSize / 8),
+            outputShape = listOf(1, 3, imageSize, imageSize),
             inputLayout = ImageTensorLayout.NCHW,
             outputLayout = ImageTensorLayout.NCHW,
             outputRange = ImagePixelRange.NEGATIVE_ONE_TO_ONE,
@@ -199,16 +447,17 @@ internal fun discoverLocalImageExecutionCapabilities(
                 .takeIf(File::isFile)
                 ?.relativeTo(root)
                 ?.invariantSeparatorsPath,
-            workerStrategy = when {
-                runtime == LocalImageRuntime.QNN_HTP &&
-                    family == LocalImageModelFamily.SDXL &&
-                    textEncoderName == "clip.mnn" -> ImageWorkerStrategy.SPLIT_UNET_VAE
-                runtime == LocalImageRuntime.QNN_HTP &&
-                    textEncoderName == "clip_v2.mnn" -> ImageWorkerStrategy.SHARED_UNET_VAE
-                qnnGraphInternalVae -> ImageWorkerStrategy.SHARED_TEXT_UNET_VAE
-                else -> ImageWorkerStrategy.IN_PROCESS
-            }
-        )
+            configSidecars = sidecarFiles,
+            workerStrategy = workerStrategy
+        ),
+        defaults = imageExecutionProfileDefaults(
+            size = imageSize,
+            steps = defaultSteps,
+            cfg = defaultCfg,
+            useCfg = useCfg,
+            defaultNegativePrompt = bundleConfig?.defaultNegativePrompt
+        ),
+        capabilities = capabilities
     )
 }
 
@@ -226,42 +475,68 @@ private fun File.selectImageCapabilityArtifactSet(
     runtime: LocalImageRuntime,
     family: LocalImageModelFamily
 ): ImageCapabilityArtifactSet? {
-    val completeClipBundle = when {
-        runtime == LocalImageRuntime.QNN_HTP && family == LocalImageModelFamily.SDXL ->
-            findCompleteExecutionArtifactDirectory(
-                requiredNames = arrayOf(
-                    "clip.mnn",
-                    "clip_2.mnn",
-                    "clip_2.mnn.weight",
-                    "tokenizer.json",
-                    "token_emb.bin",
-                    "token_emb_2.bin",
-                    "pos_emb.bin",
-                    "pos_emb_2.bin"
-                ),
-                additionalRequirement = { directory ->
-                    directory.hasCompleteDirectDiffusionGraph(runtime)
-                }
-            )?.let { directory ->
-                ImageCapabilityArtifactSet(directory, arrayOf("clip.mnn"))
-            }
-        family in setOf(LocalImageModelFamily.SD15, LocalImageModelFamily.SD21) ->
-            findCompleteExecutionArtifactDirectory(
-                requiredNames = arrayOf(
-                    "clip_v2.mnn",
-                    "tokenizer.json",
-                    "token_emb.bin",
-                    "pos_emb.bin"
-                ),
-                additionalRequirement = { directory ->
-                    directory.hasCompleteDirectDiffusionGraph(runtime)
-                }
-            )?.let { directory ->
-                ImageCapabilityArtifactSet(directory, arrayOf("clip_v2.mnn"))
-            }
-        else -> null
+    val animaQnnBundle = if (runtime == LocalImageRuntime.QNN_HTP &&
+        family in setOf(LocalImageModelFamily.ANIMA, LocalImageModelFamily.CUSTOM)
+    ) {
+        findCompleteExecutionArtifactDirectory(
+            requiredNames = arrayOf("unet_part1.bin", "unet_part2.bin"),
+            additionalRequirement = { directory -> isQnnSplitDitAnimaDirectory(directory) }
+        )?.let { directory ->
+            ImageCapabilityArtifactSet(directory, arrayOf("clip.bin"))
+        }
+    } else {
+        null
     }
-    if (completeClipBundle != null) return completeClipBundle
+    if (animaQnnBundle != null) return animaQnnBundle
+
+    val sdxlClipBundle = if (runtime == LocalImageRuntime.QNN_HTP &&
+        family !in setOf(LocalImageModelFamily.SD15, LocalImageModelFamily.SD21)
+    ) {
+        findCompleteExecutionArtifactDirectory(
+            requiredNames = arrayOf(
+                "clip.mnn",
+                "clip_2.mnn",
+                "clip_2.mnn.weight",
+                "tokenizer.json",
+                "token_emb.bin",
+                "token_emb_2.bin",
+                "pos_emb.bin",
+                "pos_emb_2.bin"
+            ),
+            additionalRequirement = { directory ->
+                directory.hasCompleteDirectDiffusionGraph(runtime)
+            }
+        )?.let { directory ->
+            ImageCapabilityArtifactSet(directory, arrayOf("clip.mnn"))
+        }
+    } else {
+        null
+    }
+    if (sdxlClipBundle != null) return sdxlClipBundle
+
+    val singleClipBundle = if (family in setOf(
+            LocalImageModelFamily.SD15,
+            LocalImageModelFamily.SD21,
+            LocalImageModelFamily.CUSTOM
+        )
+    ) {
+        findCompleteExecutionArtifactDirectory(
+            requiredNames = arrayOf(
+                "clip_v2.mnn",
+                "tokenizer.json",
+                "token_emb.bin",
+                "pos_emb.bin"
+            ),
+            additionalRequirement = { directory ->
+                directory.hasCompleteDirectDiffusionGraph(runtime)
+            }
+        )?.let { directory ->
+            ImageCapabilityArtifactSet(directory, arrayOf("clip_v2.mnn"))
+        }
+    } else {
+        null
+    }
+    if (singleClipBundle != null) return singleClipBundle
 
     val fallbackTextEncoderNames = if (runtime == LocalImageRuntime.QNN_HTP) {
         arrayOf("text_encoder.bin", "text_encoder.mnn")

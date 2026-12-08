@@ -489,5 +489,76 @@ internal val mcaLocalApiCapabilityEntries: List<LocalApiEndpointCapability> = li
             "image_generation_busy", "image_worker_unavailable", "image_native_execution_failed",
             "unauthorized"
         )
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/sdapi/v1/sd-models",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated Automatic1111/SD-WebUI compatible installed image model catalog for LAN peer compute sharing.",
+        notes = listOf(
+            "Returns installed image-generation entries from /v1/models in SD-WebUI array format."
+        ),
+        errorCodes = listOf("unauthorized", "runtime_unavailable")
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/sdapi/v1/samplers",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible sampler catalog.",
+        errorCodes = listOf("unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/sdapi/v1/options",
+        support = LocalApiCapabilitySupport.PARTIAL,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible peer host options summary.",
+        errorCodes = listOf("unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/sdapi/v1/txt2img",
+        support = LocalApiCapabilitySupport.PARTIAL,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible text-to-image endpoint backed by the single local image generation owner.",
+        acceptedFields = listOf(
+            "prompt", "negative_prompt", "width", "height", "steps", "cfg_scale",
+            "sampler_name", "sampler_index", "seed", "batch_size", "override_settings"
+        ),
+        notes = listOf(
+            "Translates SD-WebUI payloads into /v1/images/generations and executes through the same busy-state, cancellation and evidence pipeline."
+        ),
+        errorCodes = listOf(
+            "invalid_json", "invalid_prompt", "unsupported_sampler", "image_model_not_ready",
+            "image_generation_busy", "image_worker_unavailable", "image_native_execution_failed",
+            "unauthorized"
+        )
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/sdapi/v1/img2img",
+        support = LocalApiCapabilitySupport.PARTIAL,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible image-to-image and inpaint endpoint backed by the single local image generation owner.",
+        acceptedFields = listOf(
+            "prompt", "negative_prompt", "width", "height", "steps", "cfg_scale",
+            "sampler_name", "sampler_index", "seed", "batch_size", "denoising_strength",
+            "init_images", "mask", "override_settings"
+        ),
+        notes = listOf(
+            "Translates SD-WebUI img2img/inpaint payloads into /v1/images/generations and executes through the same busy-state, cancellation and evidence pipeline."
+        ),
+        errorCodes = listOf(
+            "invalid_json", "invalid_prompt", "invalid_input_image", "unsupported_sampler",
+            "image_model_not_ready", "image_generation_busy", "image_worker_unavailable",
+            "image_native_execution_failed", "unauthorized"
+        )
     )
 )

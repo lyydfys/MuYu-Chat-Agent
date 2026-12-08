@@ -302,7 +302,9 @@ internal class ImageGenerationOwner(private val host: ImageGenerationHost) {
         val queuedInputDraft = jobSnapshot?.inputDraft ?: inputDraft
         // 生成前的资产存在性检查：缺失/不可读的输入图在这里就被拦下，并给出可操作原因，
         // 而不是让任务入队后以 worker 的原始 ENOENT 失败收场（也不留下悬空引用）。
-        if (requestedBackend == ImageBackend.LOCAL) {
+        if (requestedBackend == ImageBackend.LOCAL ||
+            queuedInputDraft.taskMode != LocalImageTaskMode.TEXT_TO_IMAGE
+        ) {
             val missingInputs = missingGenerationImageInputRoles(
                 references = localImageInputReferences(queuedInputDraft),
                 isReadable = { reference -> generationImageReferenceReadable(host.application, reference) },

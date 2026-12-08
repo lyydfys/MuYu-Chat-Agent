@@ -10,6 +10,10 @@
 #include "mca/common/logging.hpp"
 #include "mca/qnn/qnn_device_support.hpp"
 #include "mca/qnn/qnn_preview_manager.hpp"
+#include "mca/qnn/qnn_zstd_patch.hpp"
+#if MCA_QNN_SYSTEM_LOADER_HAS_SDK
+#include <QNN/HTP/QnnHtpContext.h>
+#endif
 #include <android/log.h>
 #include <dirent.h>
 #include "qnn_soc_htp_mapping.hpp"
@@ -30,7 +34,8 @@ bool QnnExecutableGraph::load_in_session(
         const std::string& expected_context_sha256,
         long long expected_context_size_bytes,
         dev_t expected_context_device,
-        ino_t expected_context_inode) {
+        ino_t expected_context_inode,
+        const std::string& patch_path) {
     shared_session = session;
     generation = session != nullptr ? session->generation : nullptr;
     vae_graph = is_vae;
@@ -51,26 +56,43 @@ bool QnnExecutableGraph::load_in_session(
             kQnnImageContextBinaryMmap);
     }
     if (!context_binary.open_file(context_path, &message)) return false;
+    PatchedQnnContextBuffer patched_buffer;
+    const uint8_t* active_bytes = context_binary.data();
+    size_t active_size = context_binary.size();
+    if (!patch_path.empty()) {
+        if (!apply_zstd_patch_to_buffer(
+                context_binary.data(),
+                context_binary.size(),
+                patch_path,
+                &patched_buffer,
+                &message)) {
+            return false;
+        }
+        active_bytes = patched_buffer.data.get();
+        active_size = patched_buffer.size;
+    }
     if (!expected_context_sha256.empty()) {
-        const bool expected_identity = expected_context_size_bytes > 0 &&
-            static_cast<uint64_t>(context_binary.size()) ==
-                static_cast<uint64_t>(expected_context_size_bytes);
+        const bool expected_identity = patch_path.empty()
+            ? (expected_context_size_bytes > 0 &&
+                static_cast<uint64_t>(context_binary.size()) ==
+                    static_cast<uint64_t>(expected_context_size_bytes))
+            : true;
 #if !defined(_WIN32)
-        const bool dev_ino_match =
-            context_binary.device() == expected_context_device &&
-            context_binary.inode() == expected_context_inode;
+        const bool dev_ino_match = !patch_path.empty() ||
+            (context_binary.device() == expected_context_device &&
+             context_binary.inode() == expected_context_inode);
 #else
         const bool dev_ino_match = true;
 #endif
         context_binary_sha256 = mca::qnn::controlnet::sha256_hex_bytes(
-            context_binary.data(), context_binary.size());
+            active_bytes, active_size);
         if (!expected_identity || !dev_ino_match || context_binary_sha256.empty() ||
             context_binary_sha256 != expected_context_sha256) {
             message = "Mapped QNN context identity differs from the verified asset.";
             return false;
         }
     }
-    if (!session->accepts_context(runtime, context_binary)) {
+    if (!session->accepts_context_bytes(runtime, active_bytes, active_size)) {
         message = session->message;
         return false;
     }
@@ -86,14 +108,40 @@ bool QnnExecutableGraph::load_in_session(
             kQnnImageContextCreate);
     }
     const auto context_start = std::chrono::steady_clock::now();
-    const Qnn_ErrorHandle_t context_status = api.contextCreateFromBinary(
-        session->backend,
-        session->device,
-        nullptr,
-        context_binary.data(),
-        static_cast<Qnn_ContextBinarySize_t>(context_binary.size()),
-        &context,
-        nullptr);
+    Qnn_ErrorHandle_t context_status = QNN_COMMON_ERROR_GENERAL;
+    bool used_spill_fill = false;
+    if (session->spill_fill_group_bytes > 0) {
+        QnnHtpContext_CustomConfig_t htp_cfg = QNN_HTP_CONTEXT_CUSTOM_CONFIG_INIT;
+        htp_cfg.option = QNN_HTP_CONTEXT_CONFIG_OPTION_REGISTER_MULTI_CONTEXTS;
+        htp_cfg.groupRegistration.firstGroupHandle = session->spill_fill_group_head;
+        htp_cfg.groupRegistration.maxSpillFillBuffer = session->spill_fill_group_bytes;
+        QnnContext_Config_t ctx_cfg = QNN_CONTEXT_CONFIG_INIT;
+        ctx_cfg.option = QNN_CONTEXT_CONFIG_OPTION_CUSTOM;
+        ctx_cfg.customConfig = &htp_cfg;
+        const QnnContext_Config_t* cfg_list[] = { &ctx_cfg, nullptr };
+        context_status = api.contextCreateFromBinary(
+            session->backend,
+            session->device,
+            cfg_list,
+            active_bytes,
+            static_cast<Qnn_ContextBinarySize_t>(active_size),
+            &context,
+            nullptr);
+        used_spill_fill = (context_status == QNN_SUCCESS && context != nullptr);
+    }
+    if (!used_spill_fill) {
+        context = nullptr;
+        context_status = api.contextCreateFromBinary(
+            session->backend,
+            session->device,
+            nullptr,
+            active_bytes,
+            static_cast<Qnn_ContextBinarySize_t>(active_size),
+            &context,
+            nullptr);
+    } else if (session->spill_fill_group_head == nullptr) {
+        session->spill_fill_group_head = context;
+    }
     if (context_status != QNN_SUCCESS || context == nullptr) {
         message = append_diagnostic_note(
             qnn_context_load_failure_message(api, context_status),
@@ -124,15 +172,15 @@ bool QnnExecutableGraph::load_in_session(
     if (sys_api.systemContextGetMetaData != nullptr) {
         system_status = sys_api.systemContextGetMetaData(
             system_context,
-            context_binary.data(),
-            static_cast<uint64_t>(context_binary.size()),
+            active_bytes,
+            static_cast<uint64_t>(active_size),
             &binary_info);
     } else {
         Qnn_ContextBinarySize_t binary_info_size = 0;
         system_status = sys_api.systemContextGetBinaryInfo(
             system_context,
-            const_cast<uint8_t*>(context_binary.data()),
-            static_cast<uint64_t>(context_binary.size()),
+            const_cast<uint8_t*>(active_bytes),
+            static_cast<uint64_t>(active_size),
             &binary_info,
             &binary_info_size);
     }
@@ -220,7 +268,8 @@ bool QnnExecutableGraph::load(
         bool is_vae,
         bool is_encoder,
         const std::string& expected_context_sha256,
-        int preferred_htp_arch) {
+        int preferred_htp_arch,
+        const std::string& patch_path) {
     generation = generation_scope;
     vae_graph = is_vae;
     encoder_graph = is_encoder;
@@ -236,9 +285,24 @@ bool QnnExecutableGraph::load(
     if (!context_binary.open_file(context_path, &message)) {
         return false;
     }
+    PatchedQnnContextBuffer patched_buffer;
+    const uint8_t* active_bytes = context_binary.data();
+    size_t active_size = context_binary.size();
+    if (!patch_path.empty()) {
+        if (!apply_zstd_patch_to_buffer(
+                context_binary.data(),
+                context_binary.size(),
+                patch_path,
+                &patched_buffer,
+                &message)) {
+            return false;
+        }
+        active_bytes = patched_buffer.data.get();
+        active_size = patched_buffer.size;
+    }
     if (!expected_context_sha256.empty()) {
         context_binary_sha256 = mca::qnn::controlnet::sha256_hex_bytes(
-            context_binary.data(), context_binary.size());
+            active_bytes, active_size);
         if (context_binary_sha256.empty() ||
             context_binary_sha256 != expected_context_sha256) {
             message = "Mapped QNN context bytes differ from the Provider-bound SHA-256.";
@@ -250,8 +314,8 @@ bool QnnExecutableGraph::load(
     if (runtime.system_present) {
         const QnnBinaryMetadata metadata = inspect_qnn_context_binary_metadata(
             runtime,
-            context_binary.data(),
-            context_binary.size()
+            active_bytes,
+            active_size
         );
         if (metadata.release_failed) {
             message = metadata.message;
@@ -317,8 +381,8 @@ bool QnnExecutableGraph::load(
         backend,
         device,
         nullptr,
-        context_binary.data(),
-        static_cast<Qnn_ContextBinarySize_t>(context_binary.size()),
+        active_bytes,
+        static_cast<Qnn_ContextBinarySize_t>(active_size),
         &context,
         nullptr
     );
@@ -372,16 +436,16 @@ bool QnnExecutableGraph::load(
     if (sys_api.systemContextGetMetaData != nullptr) {
         system_status = sys_api.systemContextGetMetaData(
             system_context,
-            context_binary.data(),
-            static_cast<uint64_t>(context_binary.size()),
+            active_bytes,
+            static_cast<uint64_t>(active_size),
             &binary_info
         );
     } else {
         Qnn_ContextBinarySize_t binary_info_size = 0;
         system_status = sys_api.systemContextGetBinaryInfo(
             system_context,
-            const_cast<uint8_t*>(context_binary.data()),
-            static_cast<uint64_t>(context_binary.size()),
+            const_cast<uint8_t*>(active_bytes),
+            static_cast<uint64_t>(active_size),
             &binary_info,
             &binary_info_size
         );

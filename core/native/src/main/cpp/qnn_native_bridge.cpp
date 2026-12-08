@@ -70,6 +70,7 @@
 #include "mca/qnn/qnn_graph_executor_helper.hpp"
 #include "mca/qnn/qnn_tensor_quantizer.hpp"
 #include "mca/qnn/qnn_bridge_payloads.hpp"
+#include "mca/qnn/qnn_upscaler_execution.hpp"
 // The isolated-phase fragment header below defines its entry points unqualified, so the namespace
 // import has to precede it.  (qnn_native_bridge.cpp previously listed this after every include,
 // which left the fragment expanding without the mca::qnn names in scope.)
@@ -230,6 +231,15 @@ std::string qnn_sdxl_vae_phase_json(
         const std::string&,
         const std::string&) {
     return "{\"ok\":false,\"phase\":\"vae\",\"executionStage\":\"sdk_headers_missing\",\"message\":\"QNN SDK headers were not available at build time.\"}";
+}
+
+std::string qnn_upscale_image_json(
+        const std::string&,
+        const std::string&,
+        const std::string&,
+        const std::string&,
+        const std::string&) {
+    return "{\"ok\":false,\"backend\":\"qnn_htp\",\"executionStage\":\"sdk_headers_missing\",\"message\":\"QNN SDK headers were not available at build time.\"}";
 }
 
 #endif
@@ -427,6 +437,25 @@ Java_com_muyuchat_core_nativebridge_NativeQnnBridge_runSdxlVaePhase(
             jstring_to_std(env, paramsJson),
             jstring_to_std(env, latentPath),
             jstring_to_std(env, outputPath));
+    });
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_muyuchat_core_nativebridge_NativeQnnBridge_runUpscaleImage(
+        JNIEnv* env,
+        jobject,
+        jstring upscalerPath,
+        jstring runtimeDirsJson,
+        jstring inputPath,
+        jstring paramsJson,
+        jstring outputPath) noexcept {
+    return qnn_jni_json_guard(env, "runUpscaleImage", [&]() {
+        const std::string upscaler = jstring_to_std(env, upscalerPath);
+        const std::string runtime_dirs = jstring_to_std(env, runtimeDirsJson);
+        const std::string input = jstring_to_std(env, inputPath);
+        const std::string params = jstring_to_std(env, paramsJson);
+        const std::string output = jstring_to_std(env, outputPath);
+        return qnn_upscale_image_json(upscaler, runtime_dirs, input, params, output);
     });
 }
 

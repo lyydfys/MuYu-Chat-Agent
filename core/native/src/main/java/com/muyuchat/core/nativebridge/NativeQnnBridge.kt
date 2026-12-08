@@ -55,6 +55,13 @@ class NativeQnnBridge {
         latentPath: String,
         outputPath: String
     ): String
+    external fun runUpscaleImage(
+        upscalerPath: String,
+        runtimeDirsJson: String,
+        inputPath: String,
+        paramsJson: String,
+        outputPath: String
+    ): String
     external fun cancelImageGeneration(): Boolean
     external fun getImageGenerationProgressJson(): String
     external fun runVisionSmoke(bundleRoot: String, runtimeDirsJson: String, smokeSpecJson: String): String

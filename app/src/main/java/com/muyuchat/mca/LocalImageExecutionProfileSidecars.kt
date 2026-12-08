@@ -52,17 +52,20 @@ private val NON_BEHAVIOR_RUNTIME_JSON_FILES = setOf(
     "scheduler_config.json"
 )
 
-internal fun imageSchedulerAlgorithmFromProductName(value: String): ImageSchedulerAlgorithm =
-    when (value.trim().lowercase().replace('-', '_').replace(' ', '_')) {
+internal fun imageSchedulerAlgorithmFromProductName(value: String): ImageSchedulerAlgorithm {
+    val normalized = value.trim().lowercase().replace('-', '_').replace(' ', '_')
+    val base = if (normalized.endsWith("_karras")) normalized.removeSuffix("_karras") else normalized
+    return when (base) {
         "euler", "euler_discrete" -> ImageSchedulerAlgorithm.EULER
         "euler_a", "euler_ancestral", "euler_ancestral_discrete" -> ImageSchedulerAlgorithm.EULER_A
         "ddim", "ddim_trailing" -> ImageSchedulerAlgorithm.DDIM
         "pndm", "pndm_plms", "plms" -> ImageSchedulerAlgorithm.PNDM_PLMS
-        "dpm++2m", "dpmpp_2m", "dpm_plus_plus_2m" -> ImageSchedulerAlgorithm.DPMPP_2M
+        "dpm", "dpmpp", "dpm++2m", "dpmpp_2m", "dpm_plus_plus_2m" -> ImageSchedulerAlgorithm.DPMPP_2M
         "lcm" -> ImageSchedulerAlgorithm.LCM
         "flow", "flow_match", "flowmatch" -> ImageSchedulerAlgorithm.FLOW_MATCH
         else -> throw IllegalArgumentException("Unsupported image scheduler: $value")
     }
+}
 
 internal fun imageSchedulerProductName(value: ImageSchedulerAlgorithm): String = when (value) {
     ImageSchedulerAlgorithm.EULER -> "euler"

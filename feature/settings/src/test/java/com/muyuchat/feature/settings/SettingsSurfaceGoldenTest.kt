@@ -369,6 +369,7 @@ class SettingsSurfaceGoldenTest {
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsAboutScreen.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/WebSearchDiagnostics.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiToolScreen.kt",
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiPeerImageHostCard.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiSelfTestSupport.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiSelfTestImage.kt",
             // Agent 工具审批卡（三个审批档位 + 说明）：与 AgentApprovalSettings.kt 同时新增的

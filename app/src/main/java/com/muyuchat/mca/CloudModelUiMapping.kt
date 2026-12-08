@@ -10,10 +10,16 @@ internal fun MainUiState.cloudModelUiItems(): List<CloudModelUiItem> = cloudMode
     CloudModelUiItem(
         id = model.id,
         kind = model.kind.name,
-        displayName = model.displayName.ifBlank { model.modelName },
+        displayName = model.displayName.ifBlank { model.modelName.ifBlank { model.protocolLabel } },
         providerName = model.providerName,
         protocolLabel = model.protocolLabel,
-        modelName = model.modelName,
+        modelName = model.modelName.ifBlank {
+            if (model.kind == CloudModelKind.IMAGE && model.imageApiFormat == CloudImageApiFormat.SD_WEBUI) {
+                model.displayName.ifBlank { model.protocolLabel }
+            } else {
+                ""
+            }
+        },
         baseUrl = model.baseUrl,
         supportsVision = model.supportsVision,
         supportsTools = model.supportsTools,

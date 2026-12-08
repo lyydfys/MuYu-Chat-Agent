@@ -42,7 +42,8 @@ json build_generation_effective_json(
     const sd_image_execution_evidence_t &execution_evidence,
     const std::vector<ContractTextualInversion> &validated_textual_inversions,
     bool has_execution_asset_binding,
-    const mca::image::execution_assets::Binding &execution_asset_binding) {
+    const mca::image::execution_assets::Binding &execution_asset_binding,
+    const std::string &effective_backend_mode) {
 
     const double actual_cfg_scale =
             static_cast<double>(gen.sample_params.guidance.txt_cfg);
@@ -257,8 +258,11 @@ json build_generation_effective_json(
     native_effective["imageInputConsumption"] = {
             {"input", input_image_wired ? "init_latent" : "none"},
             {"mask", mask_image_wired ? "denoise_mask" : "none"},
-            {"control", evidence.actual_control_image_consumed ? "controlnet_residual" : "none"}
+            {"control", evidence.actual_control_image_consumed ? "controlnet_residual" : "none"},
+            {"referenceCount", static_cast<int>(contract.reference_images.size())}
     };
+    native_effective["referenceImageCount"] = static_cast<int>(contract.reference_images.size());
+    native_effective["requestedBackendMode"] = contract.backend_mode;
     native_effective["loras"] =
             mca::sd::format_lora_effective_json(contract.loras, native_loras);
     native_effective["loraEvidence"] =
@@ -307,6 +311,8 @@ json build_generation_effective_json(
             {"bindingStage", validated_textual_inversions.empty()
                     ? "none" : "conditioning_consumed"}
     };
+    native_effective["backendMode"] = effective_backend_mode.empty()
+            ? std::string("cpu") : effective_backend_mode;
     if (has_execution_asset_binding) {
         mca::image::execution_assets::append_evidence(
                 native_effective,
@@ -396,7 +402,8 @@ json build_generation_success_response(
     bool control_image_wired,
     const LoadedInputImage &control_image,
     const std::string &selected_components_json,
-    uint64_t sequence) {
+    uint64_t sequence,
+    const std::string &effective_backend_mode) {
 
     json out = native_effective;
     out["ok"] = true;
@@ -492,9 +499,11 @@ json build_generation_success_response(
     out["loraEvidence"] = native_effective["loraEvidence"];
     out["textualInversions"] = native_effective["textualInversions"];
     out["textualInversionEvidence"] = native_effective["textualInversionEvidence"];
-    out["backendMode"] = "cpu";
+    const std::string resolved_backend = effective_backend_mode.empty()
+            ? std::string("cpu") : effective_backend_mode;
+    out["backendMode"] = resolved_backend;
     out["backend"] = "stable-diffusion.cpp";
-    out["runtimeBackend"] = sd_runtime_backend_label();
+    out["runtimeBackend"] = resolved_backend;
     out["componentSelection"] = json::parse(selected_components_json);
     out["systemInfo"] = sd_get_system_info();
     out["nativeEffective"] = native_effective;

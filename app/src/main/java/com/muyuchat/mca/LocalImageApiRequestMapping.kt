@@ -107,6 +107,7 @@ internal fun ImageGenerationApiRequest.toLocalImageApiDispatch(): LocalImageApiD
             sampleMethod = sampler,
             clipSkip = clipSkip,
             batchCount = imageCount,
+            inpaintCropStitch = false,
             strength = effectiveStrength,
             vaeTiling = vaeTiling?.let { tiling ->
                 LocalImageVaeTilingOptions(tiling.tileSize, tiling.overlap)

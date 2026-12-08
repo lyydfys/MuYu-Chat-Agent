@@ -2,8 +2,11 @@ package com.muyuchat.feature.chat
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaChip
+import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaTextField
+import com.muyuchat.core.designsystem.McaTonal
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +74,8 @@ internal fun ImageInputTaskModePanel(
     taskMode: ImageGenerationUiTaskMode,
     selectedModelIsCloud: Boolean,
     supportedTaskModes: Set<ImageGenerationUiTaskMode>,
+    supportsClipSkip: Boolean = false,
+    supportsVaeTiling: Boolean = false,
     supportsLora: Boolean,
     loraRestoreWarning: String?,
     onAcceptLoraRestore: () -> Unit,
@@ -86,6 +91,7 @@ internal fun ImageInputTaskModePanel(
     onPickImageRole: (String) -> Unit,
     onCropImageRole: (String) -> Unit,
     onDrawImageMask: () -> Unit,
+    onSketchImage: () -> Unit = {},
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
@@ -144,8 +150,9 @@ internal fun ImageInputTaskModePanel(
                 }
             }
             if (selectedModelIsCloud && (
-                    taskMode != ImageGenerationUiTaskMode.TEXT_TO_IMAGE ||
-                        clipSkipText.isNotBlank() || vaeTilingEnabled
+                    taskMode !in supportedTaskModes ||
+                        (!supportsClipSkip && clipSkipText.isNotBlank()) ||
+                        (!supportsVaeTiling && vaeTilingEnabled)
                     )
             ) {
                 Text(
@@ -165,6 +172,29 @@ internal fun ImageInputTaskModePanel(
                         onClearImageRole,
                         onEdit = onCropImageRole
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = onSketchImage,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                McaIcons.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(McaIconSize.S)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (inputImageUri == null) {
+                                        R.string.image_editor_sketch_open_blank_action
+                                    } else {
+                                        R.string.image_editor_sketch_edit_action
+                                    }
+                                )
+                            )
+                        }
+                    }
                     ImageStrengthField(redrawStrengthLabel, strengthText, onStrengthTextChange)
                 }
                 ImageGenerationUiTaskMode.EDIT -> {
@@ -176,6 +206,29 @@ internal fun ImageInputTaskModePanel(
                         onClearImageRole,
                         onEdit = onCropImageRole
                     )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = onSketchImage,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                McaIcons.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(McaIconSize.S)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (inputImageUri == null) {
+                                        R.string.image_editor_sketch_open_blank_action
+                                    } else {
+                                        R.string.image_editor_sketch_edit_action
+                                    }
+                                )
+                            )
+                        }
+                    }
                 }
                 ImageGenerationUiTaskMode.INPAINT -> {
                     ImageInputRoleRow(
@@ -187,7 +240,31 @@ internal fun ImageInputTaskModePanel(
                         onEdit = onCropImageRole
                     )
                     ImageInputRoleRow(maskLabel, "mask", maskImageUri, onPickImageRole, onClearImageRole)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) {
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = onSketchImage,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                McaIcons.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(McaIconSize.S)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    if (inputImageUri == null) {
+                                        R.string.image_editor_sketch_open_blank_action
+                                    } else {
+                                        R.string.image_editor_sketch_edit_action
+                                    }
+                                )
+                            )
+                        }
                         McaButton(style = McaButtonStyle.Text,
                             onClick = onDrawImageMask,
                             enabled = inputImageUri != null,
@@ -243,7 +320,35 @@ internal fun ImageInputGenerationParametersPanel(
     val runtimeSizeCombinationHint =
         stringResource(R.string.image_input_generation_panels_runtime_size_combination_hint)
     val modelFixedSizeHint = stringResource(R.string.image_input_generation_panels_model_fixed_size_hint)
-            if (!selectedModelIsCloud && executionModel != null) {
+            if (executionModel?.supportsImageGenerationParameters == true) {
+                if (executionModel.cloud) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = McaTonal.fill(),
+                        shape = McaShape.CardAction,
+                        border = McaHairline.stroke()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = McaIcons.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(McaIconSize.Xs)
+                            )
+                            Text(
+                                text = stringResource(R.string.image_input_generation_panels_remote_full_controls_badge),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
                 val isQwenImage21Model = executionModel.isQwenImage21Model()
                 val displayedMinWidth = if (ultraFixEnabled) {
                     executionModel.imageUltraFixMinWidth
@@ -282,6 +387,24 @@ internal fun ImageInputGenerationParametersPanel(
                         stringResource(R.string.image_input_generation_panels_qwen_image_21_preset_sizes_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!fixedWidth && !fixedHeight && !isQwenImage21Model && !ultraFixEnabled) {
+                    ImageAspectRatioPresetsRow(
+                        defaultWidth = executionModel.imageDefaultWidth,
+                        defaultHeight = executionModel.imageDefaultHeight,
+                        minWidth = displayedMinWidth,
+                        maxWidth = displayedMaxWidth,
+                        minHeight = displayedMinHeight,
+                        maxHeight = displayedMaxHeight,
+                        widthMultiple = displayedWidthMultiple,
+                        heightMultiple = displayedHeightMultiple,
+                        currentWidth = widthText.toIntOrNull(),
+                        currentHeight = heightText.toIntOrNull(),
+                        onSelectSize = { width, height ->
+                            onWidthTextChange(width.toString())
+                            onHeightTextChange(height.toString())
+                        }
                     )
                 }
                 Row(

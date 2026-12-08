@@ -8,9 +8,12 @@ namespace mca::diffusion {
 
 enum class SchedulerAlgorithm {
     EulerDiscrete,
+    EulerAncestral,
     Ddim,
     Pndm,
     Dpmpp2m,
+    Lcm,
+    FlowMatchEuler,
 };
 
 enum class PredictionType {
@@ -57,6 +60,10 @@ struct DiffusionSchedulerConfig {
     float clip_sample_range = 1.0f;
     bool thresholding = false;
     bool lower_order_final = true;
+    bool use_karras_sigmas = false;
+    float flow_shift = 3.0f;
+    float ancestral_eta = 1.0f;
+    int lcm_origin_steps = 50;
 
     static DiffusionSchedulerConfig stable_diffusion_pndm() {
         return DiffusionSchedulerConfig{};
@@ -92,14 +99,47 @@ struct DiffusionSchedulerConfig {
         config.lower_order_final = true;
         return config;
     }
+
+    static DiffusionSchedulerConfig stable_diffusion_euler_ancestral(bool karras = false) {
+        DiffusionSchedulerConfig config = stable_diffusion_euler();
+        config.algorithm = SchedulerAlgorithm::EulerAncestral;
+        config.use_karras_sigmas = karras;
+        config.ancestral_eta = 1.0f;
+        return config;
+    }
+
+    static DiffusionSchedulerConfig stable_diffusion_lcm() {
+        DiffusionSchedulerConfig config;
+        config.algorithm = SchedulerAlgorithm::Lcm;
+        config.prediction_type = PredictionType::Epsilon;
+        config.timestep_spacing = TimestepSpacing::Leading;
+        config.steps_offset = 1;
+        config.set_alpha_to_one = true;
+        config.lcm_origin_steps = 50;
+        return config;
+    }
+
+    static DiffusionSchedulerConfig anima_flow_match(float shift = 3.0f, float eta = 1.0f) {
+        DiffusionSchedulerConfig config;
+        config.algorithm = SchedulerAlgorithm::FlowMatchEuler;
+        config.prediction_type = PredictionType::Sample;
+        config.timestep_spacing = TimestepSpacing::Linspace;
+        config.steps_offset = 0;
+        config.flow_shift = shift;
+        config.ancestral_eta = eta;
+        return config;
+    }
 };
 
 constexpr std::string_view scheduler_algorithm_name(SchedulerAlgorithm algorithm) {
     switch (algorithm) {
         case SchedulerAlgorithm::EulerDiscrete: return "euler_discrete";
+        case SchedulerAlgorithm::EulerAncestral: return "euler_ancestral";
         case SchedulerAlgorithm::Ddim: return "ddim";
         case SchedulerAlgorithm::Pndm: return "pndm_plms";
         case SchedulerAlgorithm::Dpmpp2m: return "dpmpp_2m";
+        case SchedulerAlgorithm::Lcm: return "lcm";
+        case SchedulerAlgorithm::FlowMatchEuler: return "flow_match";
     }
     return "unknown";
 }

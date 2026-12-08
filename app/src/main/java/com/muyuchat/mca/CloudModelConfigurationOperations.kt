@@ -285,7 +285,8 @@ internal fun CloudApiConfig.normalized(): CloudApiConfig =
             port.showStatus("请先选择支持生图的协议，并填写生图模型、Base URL 和必要的 API Key。")
             return
         }
-        val displayName = config.displayName.trim().ifBlank { "${config.providerName} · ${config.imageModel}" }
+        val modelSuffix = config.imageModel.ifBlank { "默认挂载模型" }
+        val displayName = config.displayName.trim().ifBlank { "${config.providerName} · $modelSuffix" }
         val editing = port.uiState().cloudModels.firstOrNull {
             it.id == port.uiState().editingCloudModelId && it.kind == CloudModelKind.IMAGE
         }
@@ -340,7 +341,7 @@ internal fun CloudApiConfig.normalized(): CloudApiConfig =
                 selectedCloudImageModelId = selectedImageId,
                 selectedImageBackend = ImageBackend.CLOUD,
                 editingCloudModelId = null,
-                statusMessage = "已保存并设为当前图像生成模型：${record.modelName}"
+                statusMessage = "已保存并设为当前图像生成模型：${record.modelName.ifBlank { record.displayName }}"
             )
         }
     }
@@ -605,7 +606,7 @@ internal fun selectCloudImageModelFor(
             selectedCloudImageModelId = model.id,
             selectedImageBackend = ImageBackend.CLOUD,
             cloudApiConfig = model.toImageConfig(),
-            statusMessage = "图片页已切换到：${model.modelName}"
+            statusMessage = "图片页已切换到：${model.modelName.ifBlank { model.displayName }}"
         )
     }
 }

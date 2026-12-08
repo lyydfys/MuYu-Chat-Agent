@@ -353,14 +353,57 @@ internal fun buildChatUiState(
                                     .filter { it.kind == CloudModelKind.IMAGE && it.configured }
                                     .sortedByDescending { it.updatedAt }
                                     .map { model ->
-                                        ChatModelChoice(
-                                            id = MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + model.id,
-                                            displayName = model.displayName.ifBlank { model.modelName },
-                                            quant = copy.cloudImageBadge,
-                                            loaded = state.selectedImageBackend == ImageBackend.CLOUD && model.id == state.selectedCloudImageModelId,
-                                            subtitle = model.protocolLabel,
-                                            cloud = true
-                                        )
+                                        val isSdWebUi = model.imageApiFormat == CloudImageApiFormat.SD_WEBUI
+                                        if (isSdWebUi) {
+                                            val (defaultWidth, defaultHeight) = parseSdWebUiChoiceDimensions(model.imageSize)
+                                            ChatModelChoice(
+                                                id = MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + model.id,
+                                                displayName = model.displayName.ifBlank {
+                                                    model.modelName.ifBlank { model.protocolLabel }
+                                                },
+                                                quant = copy.cloudImageBadge,
+                                                loaded = state.selectedImageBackend == ImageBackend.CLOUD && model.id == state.selectedCloudImageModelId,
+                                                subtitle = model.protocolLabel,
+                                                cloud = true,
+                                                supportsCloudImageGenerationParameters = true,
+                                                supportedImageTaskModes = setOf(
+                                                    ImageGenerationUiTaskMode.TEXT_TO_IMAGE,
+                                                    ImageGenerationUiTaskMode.IMG2IMG,
+                                                    ImageGenerationUiTaskMode.INPAINT
+                                                ),
+                                                supportsImageNegativePrompt = true,
+                                                supportsImageClipSkip = true,
+                                                maxImageBatchCount = 8,
+                                                imageDefaultWidth = defaultWidth,
+                                                imageDefaultHeight = defaultHeight,
+                                                imageMinWidth = 256,
+                                                imageMaxWidth = 2_048,
+                                                imageMinHeight = 256,
+                                                imageMaxHeight = 2_048,
+                                                imageWidthMultiple = 8,
+                                                imageHeightMultiple = 8,
+                                                imageDefaultSteps = 24,
+                                                imageMinSteps = 1,
+                                                imageMaxSteps = 150,
+                                                imageDefaultCfgScale = 7.0,
+                                                imageMinCfgScale = 1.0,
+                                                imageMaxCfgScale = 30.0,
+                                                imageDefaultSampler = "dpm++2m_karras",
+                                                imageSupportedSamplers = SD_WEBUI_SUPPORTED_SAMPLERS,
+                                                imageImg2ImgSupportedSamplers = SD_WEBUI_SUPPORTED_SAMPLERS
+                                            )
+                                        } else {
+                                            ChatModelChoice(
+                                                id = MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + model.id,
+                                                displayName = model.displayName.ifBlank {
+                                                    model.modelName.ifBlank { model.protocolLabel }
+                                                },
+                                                quant = copy.cloudImageBadge,
+                                                loaded = state.selectedImageBackend == ImageBackend.CLOUD && model.id == state.selectedCloudImageModelId,
+                                                subtitle = model.protocolLabel,
+                                                cloud = true
+                                            )
+                                        }
                                     }
                             )
                         }
@@ -599,4 +642,39 @@ private fun projectImageAssetItems(
             canRecreate = sourceGeneration?.canRecreate() == true
         )
     }
+}
+
+private val SD_WEBUI_SUPPORTED_SAMPLERS = listOf(
+    "euler_a",
+    "euler",
+    "dpm++2m_karras",
+    "dpm++2m",
+    "dpm++2mv2",
+    "dpm++2s_a",
+    "ddim",
+    "uni_pc",
+    "lcm",
+    "heun"
+)
+
+private val SD_WEBUI_CHOICE_SIZE_PATTERN = Regex("""(\d{2,4})\s*[x*]\s*(\d{2,4})""", RegexOption.IGNORE_CASE)
+
+internal fun parseSdWebUiChoiceDimensions(rawSize: String): Pair<Int, Int> {
+    val cleaned = rawSize.trim()
+    val raw = when (cleaned.lowercase()) {
+        "16:9" -> 1_024 to 576
+        "9:16" -> 576 to 1_024
+        "1:1" -> 512 to 512
+        else -> {
+            val match = SD_WEBUI_CHOICE_SIZE_PATTERN.matchEntire(cleaned)
+            if (match != null) {
+                match.groupValues[1].toInt() to match.groupValues[2].toInt()
+            } else {
+                512 to 512
+            }
+        }
+    }
+    val width = (raw.first.coerceIn(256, 2_048) / 8) * 8
+    val height = (raw.second.coerceIn(256, 2_048) / 8) * 8
+    return width to height
 }

@@ -254,6 +254,8 @@ std::string sd_generate_context(SdGenerateContext &state) {
             diffusion_vae_paths.llm.clear(); diffusion_vae_paths.llm_vision.clear();
             diffusion_vae_paths.embeddings_connectors.clear(); diffusion_vae_paths.control_net.clear();
         }
+        const std::string phase_one_backend =
+                split_qwen_image_21 ? "cpu" : contract.backend_mode;
         std::string ctx_key = make_context_key(
                 split_qwen_image_21 ? text_encoder_paths : paths,
                 validated_textual_inversions,
@@ -263,7 +265,8 @@ std::string sd_generate_context(SdGenerateContext &state) {
                     : std::string(),
                 split_qwen_image_21
                     ? SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER
-                    : SD_QWEN_IMAGE_21_PHASE_FULL);
+                    : SD_QWEN_IMAGE_21_PHASE_FULL,
+                phase_one_backend);
         set_progress("loading", "loading stable-diffusion.cpp context", 0, contract.steps, 0.0f, contract.width, contract.height, contract.threads);
         ctx = ensure_context(
                 split_qwen_image_21 ? text_encoder_paths : paths,
@@ -273,7 +276,9 @@ std::string sd_generate_context(SdGenerateContext &state) {
                 split_qwen_image_21,
                 split_qwen_image_21
                     ? SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER
-                    : SD_QWEN_IMAGE_21_PHASE_FULL);
+                    : SD_QWEN_IMAGE_21_PHASE_FULL,
+                phase_one_backend,
+                &state.effective_backend_mode);
         if (ctx == nullptr) {
             set_progress("failed", g_last_error, 0, contract.steps, 0.0f, contract.width, contract.height, contract.threads);
             return runtime_failure("NATIVE_CONTEXT_LOAD_FAILED", g_last_error).dump();
@@ -346,7 +351,8 @@ std::string sd_generate_context(SdGenerateContext &state) {
                     has_execution_asset_binding
                         ? execution_asset_binding.composite_sha256
                         : std::string(),
-                    SD_QWEN_IMAGE_21_PHASE_DIFFUSION_VAE);
+                    SD_QWEN_IMAGE_21_PHASE_DIFFUSION_VAE,
+                    contract.backend_mode);
             set_progress("loading", "loading Qwen Image DiT and VAE context", 0, contract.steps, 0.0f, contract.width, contract.height, contract.threads);
             ctx = ensure_context(
                     diffusion_vae_paths,
@@ -354,7 +360,9 @@ std::string sd_generate_context(SdGenerateContext &state) {
                     ctx_key,
                     contract.threads,
                     true,
-                    SD_QWEN_IMAGE_21_PHASE_DIFFUSION_VAE);
+                    SD_QWEN_IMAGE_21_PHASE_DIFFUSION_VAE,
+                    contract.backend_mode,
+                    &state.effective_backend_mode);
             if (ctx == nullptr) {
                 return runtime_failure("NATIVE_CONTEXT_LOAD_FAILED", g_last_error).dump();
             }

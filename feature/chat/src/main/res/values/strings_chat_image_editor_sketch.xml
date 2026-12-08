@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_editor_sketch_title">创意涂鸦画板</string>
+    <string name="image_editor_sketch_subtitle">画布 %1$dx%2$d · 涂鸦结果将作为图生图/重绘原图</string>
+    <string name="image_editor_sketch_confirm">应用画板</string>
+    <string name="image_editor_sketch_save_failed">无法保存画板图像</string>
+    <string name="image_editor_sketch_tool_brush">画笔</string>
+    <string name="image_editor_sketch_tool_eyedropper">吸色</string>
+    <string name="image_editor_sketch_tool_blur">模糊</string>
+    <string name="image_editor_sketch_tool_clone">图章</string>
+    <string name="image_editor_sketch_touchpad_toggle">触控板游标</string>
+    <string name="image_editor_sketch_touchpad_hint">相对拖动游标，避免手指遮挡细节</string>
+    <string name="image_editor_sketch_clone_anchor_hint">点击画布设置图章采样源点，再拖动复制纹理</string>
+    <string name="image_editor_sketch_eyedropper_hint">点击或拖动吸取画布颜色</string>
+    <string name="image_editor_sketch_brush_size">笔刷大小 %1$d px</string>
+    <string name="image_editor_sketch_brush_opacity">不透明度 %1$d%%</string>
+    <string name="image_editor_sketch_hue_label">色相</string>
+    <string name="image_editor_sketch_undo">撤销</string>
+    <string name="image_editor_sketch_redo">重做</string>
+    <string name="image_editor_sketch_reset">重置</string>
+    <string name="image_editor_sketch_open_blank_action">画板起稿</string>
+    <string name="image_editor_sketch_edit_action">涂鸦精修</string>
+    <string name="image_editor_sketch_canvas_description">创意涂鸦画布</string>
+</resources>

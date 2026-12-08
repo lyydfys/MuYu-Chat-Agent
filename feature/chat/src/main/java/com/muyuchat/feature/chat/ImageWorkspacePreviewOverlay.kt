@@ -68,6 +68,7 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
     onUltraFixTileSizeTextChange: (String) -> Unit,
     onUltraFixOverlapTextChange: (String) -> Unit,
     onImportUpscaler: () -> Unit,
+    onDownloadRecommendedUpscaler: (String) -> Unit = {},
     onDeleteUpscaler: (String) -> Unit,
     onSelectUpscaler: (String) -> Unit,
     onUpscaleImage: (String, Int) -> Unit,
@@ -175,6 +176,7 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
             onDismissPreview()
         },
         onImportUpscaler = onImportUpscaler,
+        onDownloadRecommendedUpscaler = onDownloadRecommendedUpscaler,
         onDeleteUpscaler = onDeleteUpscaler,
         onSelectUpscaler = onSelectUpscaler,
         onUpscale = { scale -> onUpscaleImage(image.id, scale) },

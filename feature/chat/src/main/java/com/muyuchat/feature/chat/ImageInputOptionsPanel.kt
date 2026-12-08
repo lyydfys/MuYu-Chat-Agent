@@ -112,6 +112,7 @@ internal fun ImageInputOptionsPanel(
     onPickImageRole: (String) -> Unit,
     onCropImageRole: (String) -> Unit,
     onDrawImageMask: () -> Unit,
+    onSketchImage: () -> Unit = {},
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
@@ -405,6 +406,8 @@ internal fun ImageInputOptionsPanel(
                 taskMode = taskMode,
                 selectedModelIsCloud = selectedModelIsCloud,
                 supportedTaskModes = supportedTaskModes,
+                supportsClipSkip = supportsClipSkip,
+                supportsVaeTiling = supportsVaeTiling,
                 supportsLora = supportsLora,
                 loraRestoreWarning = loraRestoreWarning,
                 onAcceptLoraRestore = onAcceptLoraRestore,
@@ -420,11 +423,12 @@ internal fun ImageInputOptionsPanel(
                 onPickImageRole = onPickImageRole,
                 onCropImageRole = onCropImageRole,
                 onDrawImageMask = onDrawImageMask,
+                onSketchImage = onSketchImage,
                 onClearImageRole = onClearImageRole,
                 onStrengthTextChange = onStrengthTextChange,
                 onControlStrengthTextChange = onControlStrengthTextChange,
             )
-            val parameterSummary = if (!selectedModelIsCloud && executionModel != null) {
+            val parameterSummary = if (executionModel?.supportsImageGenerationParameters == true) {
                 buildString {
                     append(widthText)
                     append('×')
@@ -433,6 +437,8 @@ internal fun ImageInputOptionsPanel(
                         executionModel.imageMinHeight == executionModel.imageMaxHeight && !ultraFixEnabled) {
                         append(" · $parameterSummaryModelFixedSize")
                     }
+                    if (stepsText.isNotBlank()) append(" · ${stepsText}S")
+                    if (cfgScaleText.isNotBlank()) append(" · CFG $cfgScaleText")
                     if (selectedLoras.isNotEmpty()) append(" · LoRA ${selectedLoras.size}")
                     if (selectedTextualInversionIds.isNotEmpty()) append(" · $parameterSummaryEmbeddingCount")
                     if (ultraFixEnabled) append(" · UltraFix")
@@ -474,7 +480,7 @@ internal fun ImageInputOptionsPanel(
                     )
                     Text(
                         parameterSummary,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

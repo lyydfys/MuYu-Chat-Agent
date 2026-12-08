@@ -204,6 +204,12 @@ extern "C" cl_context clCreateContext(const cl_context_properties * p, cl_uint n
     return fn(p, n, d, cb, u, e);
 }
 
+extern "C" cl_int clReleaseContext(cl_context c) {
+    using Fn = cl_int (*)(cl_context);
+    static Fn fn = opencl_symbol<Fn>("clReleaseContext");
+    return fn == nullptr ? CL_INVALID_OPERATION : fn(c);
+}
+
 extern "C" cl_command_queue clCreateCommandQueue(cl_context c, cl_device_id d, cl_command_queue_properties p, cl_int * e) {
     using Fn = cl_command_queue (*)(cl_context, cl_device_id, cl_command_queue_properties, cl_int *);
     static Fn fn = opencl_symbol<Fn>("clCreateCommandQueue");

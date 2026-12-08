@@ -71,4 +71,10 @@
     <string name="recommended_models_section_expand_more_models">查看更多模型（%1$d）</string>
     <string name="recommended_models_section_collapse_models">收起模型</string>
 
+    <!-- 社区 QNN 生图仓库快捷入口 -->
+    <string name="recommended_models_section_community_qnn_title">更多 Local Dream 社区 QNN 生图模型</string>
+    <string name="recommended_models_section_community_qnn_body">直接浏览 xororz/sdxl-qnn 与 xororz/sd-qnn 完整仓库，按芯片自动标星并支持一键断点续传与拓扑导入。</string>
+    <string name="recommended_models_section_community_qnn_browse_sdxl">浏览 SDXL QNN 仓库</string>
+    <string name="recommended_models_section_community_qnn_browse_sd15">浏览 SD 1.5 QNN 仓库</string>
+
 </resources>

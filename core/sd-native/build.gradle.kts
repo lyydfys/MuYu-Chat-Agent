@@ -290,6 +290,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir("src/main/hexagonJniLibs")
+        }
+    }
 }
 
 tasks.configureEach {

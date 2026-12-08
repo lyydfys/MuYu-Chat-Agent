@@ -3,11 +3,25 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <sstream>
 
+#if (defined(MCA_SD_OPENCL) && MCA_SD_OPENCL) || (defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON)
+#include "ggml-backend.h"
+#endif
+
 #if defined(__ANDROID__)
 #include <android/log.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#if defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
+#include <AEEStdErr.h>
+#include <remote.h>
+#ifndef CDSP_DOMAIN_ID
+#define CDSP_DOMAIN_ID 3
+#endif
+#endif
 #endif
 
 namespace mca {
@@ -19,6 +33,123 @@ std::atomic<bool> g_generation_active{false};
 std::atomic<bool> g_cancel_requested{false};
 std::mutex g_sd_error_mutex;
 std::string g_last_sd_error_storage;
+std::string g_hexagon_probe_note;
+
+#if defined(__ANDROID__) && defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
+void ensure_hexagon_environment_and_preflight() noexcept {
+    static std::once_flag preflight_once;
+    std::call_once(preflight_once, []() {
+        std::string native_dir;
+        Dl_info info{};
+        if (dladdr(reinterpret_cast<const void *>(&sd_hexagon_runtime_available), &info) != 0 &&
+            info.dli_fname != nullptr) {
+            std::string path(info.dli_fname);
+            const size_t slash = path.find_last_of('/');
+            if (slash != std::string::npos && slash > 0) {
+                native_dir = path.substr(0, slash);
+                std::string adsp = native_dir;
+                const char *existing = std::getenv("ADSP_LIBRARY_PATH");
+                if (existing != nullptr && existing[0] != '\0') {
+                    if (std::string(existing).find(native_dir) == std::string::npos) {
+                        adsp += ";";
+                        adsp += existing;
+                    } else {
+                        adsp = existing;
+                    }
+                } else {
+                    adsp += ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp";
+                }
+                setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 1);
+                setenv("CDSP_LIBRARY_PATH", adsp.c_str(), 1);
+            }
+        }
+
+        // Preflight FastRPC CDSP skel loading before ggml_backend_registry initializes.
+        // If libcdsprpc.so is absent or refuses Unsigned PD / skel open, set GGML_HEXAGON_NDEV=0
+        // so upstream ggml-hexagon registers zero devices instead of a nullptr device pointer.
+        void *rpc = dlopen("libcdsprpc.so", RTLD_NOW | RTLD_LOCAL);
+        if (rpc == nullptr) {
+            g_hexagon_probe_note = "libcdsprpc.so unavailable";
+            setenv("GGML_HEXAGON_NDEV", "0", 1);
+            return;
+        }
+        using control_fn_t = int (*)(uint32_t, void *, uint32_t);
+        using open_fn_t = int (*)(const char *, remote_handle64 *);
+        using close_fn_t = int (*)(remote_handle64);
+        auto p_handle_control = reinterpret_cast<control_fn_t>(dlsym(rpc, "remote_handle_control"));
+        auto p_session_control = reinterpret_cast<control_fn_t>(dlsym(rpc, "remote_session_control"));
+        auto p_open = reinterpret_cast<open_fn_t>(dlsym(rpc, "remote_handle64_open"));
+        auto p_close = reinterpret_cast<close_fn_t>(dlsym(rpc, "remote_handle64_close"));
+        if (!p_handle_control || !p_session_control || !p_open || !p_close) {
+            g_hexagon_probe_note = "libcdsprpc.so missing required FastRPC symbols";
+            setenv("GGML_HEXAGON_NDEV", "0", 1);
+            dlclose(rpc);
+            return;
+        }
+
+        int arch = 73;
+        struct remote_dsp_capability cap{};
+        cap.domain = CDSP_DOMAIN_ID;
+        cap.attribute_ID = ARCH_VER;
+        cap.capability = 0;
+        if (p_handle_control(DSPRPC_GET_DSP_INFO, &cap, sizeof(cap)) == AEE_SUCCESS) {
+            switch (cap.capability & 0xffu) {
+                case 0x68: arch = 68; break;
+                case 0x69: arch = 69; break;
+                case 0x73: arch = 73; break;
+                case 0x75: arch = 75; break;
+                case 0x79: arch = 79; break;
+                case 0x81: arch = 81; break;
+                default: break;
+            }
+        }
+
+        struct remote_rpc_control_unsigned_module unsign{};
+        unsign.domain = CDSP_DOMAIN_ID;
+        unsign.enable = 1;
+        const int unsign_err = p_session_control(DSPRPC_CONTROL_UNSIGNED_MODULE, &unsign, sizeof(unsign));
+        if (unsign_err != AEE_SUCCESS) {
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "Hexagon CDSP v%d unsigned PD denied (0x%08x)", arch, static_cast<unsigned>(unsign_err));
+            g_hexagon_probe_note = buf;
+            setenv("GGML_HEXAGON_NDEV", "0", 1);
+            dlclose(rpc);
+            return;
+        }
+
+        char uri[256];
+        std::snprintf(
+                uri,
+                sizeof(uri),
+                "file:///libggml-htp-sd-v%d.so?htp_iface_skel_handle_invoke&_modver=1.0&_dom=cdsp",
+                arch);
+        remote_handle64 handle = 0;
+        int open_err = p_open(uri, &handle);
+        if (open_err != AEE_SUCCESS && !native_dir.empty()) {
+            char cwd[256] = {};
+            if (getcwd(cwd, sizeof(cwd)) != nullptr && std::string(cwd) == "/") {
+                if (chdir(native_dir.c_str()) == 0) {
+                    open_err = p_open(uri, &handle);
+                }
+            }
+        }
+        if (open_err == AEE_SUCCESS) {
+            p_close(handle);
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "Hexagon CDSP v%d skel verified", arch);
+            g_hexagon_probe_note = buf;
+        } else {
+            char buf[128];
+            std::snprintf(buf, sizeof(buf), "Hexagon CDSP v%d skel open failed (0x%08x)", arch, static_cast<unsigned>(open_err));
+            g_hexagon_probe_note = buf;
+            setenv("GGML_HEXAGON_NDEV", "0", 1);
+        }
+        dlclose(rpc);
+    });
+}
+#else
+void ensure_hexagon_environment_and_preflight() noexcept {}
+#endif
 
 inline const char* json_bool(bool value) {
     return value ? "true" : "false";
@@ -80,8 +211,70 @@ void clear_last_sd_error() {
     g_last_sd_error_storage.clear();
 }
 
+bool sd_opencl_runtime_available() noexcept {
+#if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
+    static std::once_flag probe_once;
+    static bool available = false;
+    std::call_once(probe_once, []() {
+        ensure_hexagon_environment_and_preflight();
+        try {
+            const size_t count = ggml_backend_dev_count();
+            for (size_t i = 0; i < count; ++i) {
+                ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+                if (dev == nullptr) continue;
+                const enum ggml_backend_dev_type type = ggml_backend_dev_type(dev);
+                if (type != GGML_BACKEND_DEVICE_TYPE_GPU &&
+                    type != GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                    continue;
+                }
+                const char* name = ggml_backend_dev_name(dev);
+                if (name != nullptr && lower_copy(std::string(name)).rfind("opencl", 0) == 0) {
+                    available = true;
+                    break;
+                }
+            }
+        } catch (...) {
+            available = false;
+        }
+    });
+    return available;
+#else
+    return false;
+#endif
+}
+
+bool sd_hexagon_runtime_available() noexcept {
+#if defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
+    static std::once_flag probe_once;
+    static bool available = false;
+    std::call_once(probe_once, []() {
+        ensure_hexagon_environment_and_preflight();
+        try {
+            const size_t count = ggml_backend_dev_count();
+            for (size_t i = 0; i < count; ++i) {
+                ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+                if (dev == nullptr) continue;
+                const char* name = ggml_backend_dev_name(dev);
+                if (name == nullptr) continue;
+                const std::string lower = lower_copy(std::string(name));
+                if (lower.rfind("htp", 0) == 0 || lower.find("hexagon") != std::string::npos) {
+                    available = true;
+                    break;
+                }
+            }
+        } catch (...) {
+            available = false;
+        }
+    });
+    return available;
+#else
+    return false;
+#endif
+}
+
 const char* sd_runtime_backend_label() noexcept {
-    return "cpu";
+    if (sd_hexagon_runtime_available()) return "hexagon";
+    return sd_opencl_runtime_available() ? "opencl" : "cpu";
 }
 
 std::string progress_to_json(bool active, bool cancelled) {
@@ -144,6 +337,13 @@ std::string runtime_config_json() {
 #else
     const bool kleidiai = false;
 #endif
+    const bool opencl_available = sd_opencl_runtime_available();
+    const bool hexagon_available = sd_hexagon_runtime_available();
+#if defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
+    const bool hexagon_built = true;
+#else
+    const bool hexagon_built = false;
+#endif
     const int cores = std::max(1, sd_get_num_physical_cores());
     std::ostringstream out;
     out << "{\"ok\":true,"
@@ -153,11 +353,14 @@ std::string runtime_config_json() {
         << "\"neon\":" << json_bool(neon) << ","
         << "\"openMp\":" << json_bool(openmp) << ","
         << "\"kleidiAi\":" << json_bool(kleidiai) << ","
-        << "\"gpu\":false,"
-        << "\"gpuBackend\":\"CPU-only\","
-        << "\"gpuRuntimeEnabled\":false,"
+        << "\"gpu\":" << json_bool(opencl_available) << ","
+        << "\"hexagonBuilt\":" << json_bool(hexagon_built) << ","
+        << "\"hexagonAvailable\":" << json_bool(hexagon_available) << ","
+        << "\"hexagonProbeNote\":\"" << escape_json(g_hexagon_probe_note) << "\","
+        << "\"gpuBackend\":\"" << (hexagon_available ? "Hexagon-HTP" : (opencl_available ? "OpenCL" : "CPU-only")) << "\","
+        << "\"gpuRuntimeEnabled\":" << json_bool(opencl_available || hexagon_available) << ","
         << "\"runtimeBackend\":\"" << sd_runtime_backend_label() << "\","
-        << "\"gpuRuntimeNote\":\"\","
+        << "\"gpuRuntimeNote\":\"" << (hexagon_available ? "Qualcomm Hexagon HTP active" : (opencl_available ? "Adreno/OpenCL runtime active" : "")) << "\","
         << "\"systemInfo\":\"" << escape_json(sd_get_system_info()) << "\"}";
     return out.str();
 }

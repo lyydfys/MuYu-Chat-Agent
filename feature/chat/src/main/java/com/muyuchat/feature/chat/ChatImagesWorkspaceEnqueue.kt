@@ -85,7 +85,7 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
             imageValidationError = "CLIP skip 参数必须为 -1 或 0-32"
             return
         }
-        val localControls = selectedImageModelChoice?.takeUnless(ChatModelChoice::cloud)
+        val localControls = selectedImageModelChoice?.takeIf(ChatModelChoice::supportsImageGenerationParameters)
         val widthValue = localControls?.let { imageWidthText.toIntOrNull() }
         val heightValue = localControls?.let { imageHeightText.toIntOrNull() }
         val ultraFixSourceTarget = if (imageUltraFixEnabled &&
@@ -242,7 +242,8 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
             emptyList()
         }
         val ultraFixOptions = if (imageUltraFixEnabled) {
-            if (!supportsImageUltraFix || imageTaskMode != ImageGenerationUiTaskMode.IMG2IMG ||
+            if (!supportsImageUltraFix || selectedImageModelChoice?.cloud == true ||
+                imageTaskMode != ImageGenerationUiTaskMode.IMG2IMG ||
                 imageInputUri == null || widthValue == null || heightValue == null ||
                 localControls == null
             ) {

@@ -37,7 +37,8 @@ nlohmann::json build_generation_effective_json(
     const sd_image_execution_evidence_t &execution_evidence,
     const std::vector<ContractTextualInversion> &validated_textual_inversions,
     bool has_execution_asset_binding,
-    const mca::image::execution_assets::Binding &execution_asset_binding);
+    const mca::image::execution_assets::Binding &execution_asset_binding,
+    const std::string &effective_backend_mode = "cpu");
 
 bool write_generation_png_batch(
     const StableDiffusionExecutionContract &contract,
@@ -77,6 +78,7 @@ nlohmann::json build_generation_success_response(
     bool control_image_wired,
     const LoadedInputImage &control_image,
     const std::string &selected_components_json,
-    uint64_t sequence);
+    uint64_t sequence,
+    const std::string &effective_backend_mode = "cpu");
 
 } // namespace mca::sd

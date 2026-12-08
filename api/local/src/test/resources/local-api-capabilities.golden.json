@@ -706,6 +706,120 @@
       "path": "/images/generations",
       "stream": false,
       "support": "partial"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated Automatic1111/SD-WebUI compatible installed image model catalog for LAN peer compute sharing.",
+      "error_codes": [
+        "unauthorized",
+        "runtime_unavailable"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [
+        "Returns installed image-generation entries from /v1/models in SD-WebUI array format."
+      ],
+      "path": "/sdapi/v1/sd-models",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible sampler catalog.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/sdapi/v1/samplers",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible peer host options summary.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/sdapi/v1/options",
+      "stream": false,
+      "support": "partial"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible text-to-image endpoint backed by the single local image generation owner.",
+      "error_codes": [
+        "invalid_json",
+        "invalid_prompt",
+        "unsupported_sampler",
+        "image_model_not_ready",
+        "image_generation_busy",
+        "image_worker_unavailable",
+        "image_native_execution_failed",
+        "unauthorized"
+      ],
+      "fields": [
+        "prompt",
+        "negative_prompt",
+        "width",
+        "height",
+        "steps",
+        "cfg_scale",
+        "sampler_name",
+        "sampler_index",
+        "seed",
+        "batch_size",
+        "override_settings"
+      ],
+      "method": "POST",
+      "notes": [
+        "Translates SD-WebUI payloads into /v1/images/generations and executes through the same busy-state, cancellation and evidence pipeline."
+      ],
+      "path": "/sdapi/v1/txt2img",
+      "stream": false,
+      "support": "partial"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible image-to-image and inpaint endpoint backed by the single local image generation owner.",
+      "error_codes": [
+        "invalid_json",
+        "invalid_prompt",
+        "invalid_input_image",
+        "unsupported_sampler",
+        "image_model_not_ready",
+        "image_generation_busy",
+        "image_worker_unavailable",
+        "image_native_execution_failed",
+        "unauthorized"
+      ],
+      "fields": [
+        "prompt",
+        "negative_prompt",
+        "width",
+        "height",
+        "steps",
+        "cfg_scale",
+        "sampler_name",
+        "sampler_index",
+        "seed",
+        "batch_size",
+        "denoising_strength",
+        "init_images",
+        "mask",
+        "override_settings"
+      ],
+      "method": "POST",
+      "notes": [
+        "Translates SD-WebUI img2img/inpaint payloads into /v1/images/generations and executes through the same busy-state, cancellation and evidence pipeline."
+      ],
+      "path": "/sdapi/v1/img2img",
+      "stream": false,
+      "support": "partial"
     }
   ],
   "generated_by": "McaLoopbackServer",

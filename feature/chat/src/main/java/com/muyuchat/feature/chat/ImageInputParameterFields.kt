@@ -327,7 +327,7 @@ internal fun compatibleImageGenerationPresetFields(
         ) {
             add(ImageGenerationPresetField.CONTROL_STRENGTH)
         }
-        if (!selectedModelIsCloud && selectedModel != null) {
+        if (selectedModel?.supportsImageGenerationParameters == true) {
             val width = preset.width
             val height = preset.height
             val ultraFixSizeContract = supportsUltraFix &&

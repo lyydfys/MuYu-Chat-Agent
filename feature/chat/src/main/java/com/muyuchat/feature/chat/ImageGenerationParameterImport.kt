@@ -606,8 +606,7 @@ internal fun compatibleImageGenerationParameterImportFields(
                     field.presetField in compatiblePresetFields
                 }
             ImageGenerationParameterImportField.STRENGTH ->
-                !selectedModelIsCloud &&
-                    selectedModel != null &&
+                selectedModel?.supportsImageGenerationParameters == true &&
                     currentTaskMode in setOf(
                         ImageGenerationUiTaskMode.IMG2IMG,
                         ImageGenerationUiTaskMode.INPAINT

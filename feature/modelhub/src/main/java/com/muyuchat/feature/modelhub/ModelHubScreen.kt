@@ -366,6 +366,11 @@ fun ModelHubScreen(
                                 onLoad(model)
                             },
                             onVerifyLocalChatModel = onVerify,
+                            onBrowseCommunityRepository = { repoUrl ->
+                                onRepoInputChange(repoUrl)
+                                section = ModelHubSection.FILES
+                                onFetchRemoteFiles()
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                         ModelHubSection.MARKET -> MarketSection(
@@ -387,6 +392,7 @@ fun ModelHubScreen(
                             onRepoInputChange = onRepoInputChange,
                             onFetchRemoteFiles = onFetchRemoteFiles,
                             onDownload = onDownload,
+                            onOpenPage = onOpenModelPage,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

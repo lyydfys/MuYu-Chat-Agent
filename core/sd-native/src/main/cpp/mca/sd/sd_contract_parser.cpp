@@ -198,14 +198,14 @@ void resolve_sampler_contract(StableDiffusionExecutionContract &contract) {
     const std::string &method = contract.requested_sample_method;
     if (scheduler == "EULER" && method == "euler") {
         contract.sample_method = EULER_SAMPLE_METHOD;
-        contract.native_scheduler = DISCRETE_SCHEDULER;
+        contract.native_scheduler = contract.use_karras_sigmas ? KARRAS_SCHEDULER : DISCRETE_SCHEDULER;
     } else if (scheduler == "EULER_A" && method == "euler_a") {
         contract.sample_method = EULER_A_SAMPLE_METHOD;
-        contract.native_scheduler = DISCRETE_SCHEDULER;
+        contract.native_scheduler = contract.use_karras_sigmas ? KARRAS_SCHEDULER : DISCRETE_SCHEDULER;
     } else if (scheduler == "DPMPP_2M" &&
                (method == "dpmpp_2m" || method == "dpm++2m")) {
         contract.sample_method = DPMPP2M_SAMPLE_METHOD;
-        contract.native_scheduler = DISCRETE_SCHEDULER;
+        contract.native_scheduler = contract.use_karras_sigmas ? KARRAS_SCHEDULER : DISCRETE_SCHEDULER;
     } else if (scheduler == "DDIM" &&
                (method == "ddim" || method == "ddim_trailing")) {
         contract.sample_method = DDIM_TRAILING_SAMPLE_METHOD;
@@ -411,8 +411,15 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
         invalid_contract("flowShift", "must be -1 (model default) or a value in [0, 100]");
     }
     contract.requested_sample_method = required_string(params, "sampleMethod");
-    if (required_string(params, "backendMode") != "cpu") {
-        unsupported_contract("backendMode", "Android stable-diffusion.cpp is built for backendMode=cpu");
+    contract.use_karras_sigmas = optional_boolean(params, "useKarrasSigmas", false);
+    contract.backend_mode = lower_copy(required_string(params, "backendMode"));
+    if (contract.backend_mode != "cpu" &&
+        contract.backend_mode != "opencl" &&
+        contract.backend_mode != "hexagon" &&
+        contract.backend_mode != "auto") {
+        unsupported_contract(
+                "backendMode",
+                "Android stable-diffusion.cpp supports backendMode=auto, hexagon, opencl, or cpu");
     }
     contract.task_mode = optional_string(params, "taskMode", "text_to_image");
     if (contract.task_mode != "text_to_image" &&
@@ -428,6 +435,25 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
     contract.mask_image_sha256 = lower_copy(optional_string(params, "maskImageSha256", ""));
     contract.control_image_path = optional_string(params, "controlImagePath", "");
     contract.control_image_sha256 = lower_copy(optional_string(params, "controlImageSha256", ""));
+    contract.increase_ref_index = optional_boolean(params, "increaseRefIndex", false);
+    const auto ref_images_it = params.find("referenceImages");
+    if (ref_images_it != params.end()) {
+        if (!ref_images_it->is_array()) {
+            invalid_contract("referenceImages", "must be an array when present");
+        }
+        if (ref_images_it->size() > 4u) {
+            invalid_contract("referenceImages", "supports at most 4 reference images");
+        }
+        for (const auto &entry : *ref_images_it) {
+            if (!entry.is_object()) {
+                invalid_contract("referenceImages", "every reference image entry must be an object");
+            }
+            ContractReferenceImage ref{};
+            ref.path = required_string(entry, "path");
+            ref.sha256 = lower_copy(optional_string(entry, "sha256", ""));
+            contract.reference_images.push_back(std::move(ref));
+        }
+    }
     contract.strength_specified = params.find("strength") != params.end();
     contract.control_strength_specified = params.find("controlStrength") != params.end();
     contract.strength = optional_number(params, "strength", 1.0);

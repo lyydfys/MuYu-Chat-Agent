@@ -39,6 +39,8 @@
     <string name="image_input_generation_panels_qwen_image_21_preset_sizes_hint">Qwen-Image-2.1 当前 runtime 的 21 个预设尺寸组合：Standard（7 种比例）512×512、576×448、448×576、640×416、416×640、672×384、384×672；Fast 384×384、448×320、320×448、480×320、320×480、512×288、288×512；Tiny 320×320、384×288、288×384、384×256、256×384、416×256、256×416。任意 32 对齐尺寸不代表可运行。</string>
 
     <!-- 宽高输入 -->
+    <string name="image_input_generation_panels_remote_full_controls_badge">远程引擎直连 · 已开放多画幅、采样参数与图生图/局部重绘</string>
+    <string name="image_input_generation_panels_aspect_ratio_presets_label">画幅比例</string>
     <string name="image_input_generation_panels_width_label">宽度</string>
     <string name="image_input_generation_panels_height_label">高度</string>
     <string name="image_input_generation_panels_runtime_size_combination_hint">请选择当前 runtime 提供的宽高组合</string>

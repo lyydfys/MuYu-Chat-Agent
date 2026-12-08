@@ -183,6 +183,17 @@ add_library(mca_prompt_handoff SHARED
 target_compile_definitions(mca_prompt_handoff PRIVATE MCA_PROMPT_HANDOFF_BUILDING=1)
 target_link_libraries(mca_prompt_handoff PRIVATE mca_contract mca_common)
 
+add_library(mca_zstd_dec STATIC
+        "${CMAKE_CURRENT_LIST_DIR}/../../../../../third_party/zstd/zstddeclib.c")
+target_include_directories(mca_zstd_dec PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/../../../../../third_party/zstd")
+target_compile_definitions(mca_zstd_dec PRIVATE
+        "ZSTDLIB_VISIBILITY=__attribute__((visibility(\"hidden\")))"
+        "ZSTDERRORLIB_VISIBILITY=__attribute__((visibility(\"hidden\")))")
+set_target_properties(mca_zstd_dec PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        C_VISIBILITY_PRESET hidden)
+
 add_library(mca_qnn_runtime STATIC
         mca/qnn/qnn_runtime_loader.cpp
         mca/qnn/qnn_capability_probe.cpp
@@ -238,10 +249,17 @@ add_library(mca_qnn_runtime STATIC
         mca/qnn/qnn_model_execution_img2img_encoder.cpp
         mca/qnn/qnn_sdxl_unet_phase.cpp
         mca/qnn/qnn_sdxl_unet_tiling.cpp
-        mca/qnn/qnn_sdxl_unet_execution.cpp)
+        mca/qnn/qnn_sdxl_unet_execution.cpp
+        mca/qnn/qnn_zstd_patch.cpp
+        mca/qnn/qnn_prompt_cache.cpp
+        mca/qnn/qnn_upscaler_execution.cpp
+        mca/qnn/qnn_anima_pipeline.cpp)
 target_include_directories(mca_qnn_runtime PUBLIC
-        "${CMAKE_CURRENT_LIST_DIR}")
-target_link_libraries(mca_qnn_runtime PUBLIC mca_common mca_contract mca_runtime_lifecycle)
+        "${CMAKE_CURRENT_LIST_DIR}"
+        PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/../../../../../third_party/stable-diffusion.cpp/thirdparty"
+        "${CMAKE_CURRENT_LIST_DIR}/../../../../../third_party/llama.cpp/vendor")
+target_link_libraries(mca_qnn_runtime PUBLIC mca_common mca_contract mca_runtime_lifecycle PRIVATE mca_zstd_dec)
 # T2B14/T2B16 TU splits widened this static library's exported symbol face (arm64
 # libmca_qnn_native.so +1,131,968 B from debug-20261013-153623-334Z to
 # debug-20261013-165122-963Z).  Keep implementation symbols out of the shared object's
@@ -275,6 +293,10 @@ set_source_files_properties(
         mca/qnn/qnn_sdxl_unet_phase.cpp
         mca/qnn/qnn_sdxl_unet_tiling.cpp
         mca/qnn/qnn_sdxl_unet_execution.cpp
+        mca/qnn/qnn_zstd_patch.cpp
+        mca/qnn/qnn_prompt_cache.cpp
+        mca/qnn/qnn_upscaler_execution.cpp
+        mca/qnn/qnn_anima_pipeline.cpp
         PROPERTIES COMPILE_OPTIONS "-g1")
 
 add_library(mca_mnn_runtime STATIC
@@ -308,6 +330,7 @@ target_sources(mca_mnn_native PRIVATE
         image_conditioning.cpp
         textual_inversion_conditioning.cpp
         diffusion_scheduler.cpp
+        diffusion_scheduler_ancestral_lcm.cpp
         mca/mnn/mnn_prompt_weighting.cpp
         mca/mnn/mnn_backend_predicates.cpp
         mca/mnn/mnn_chat_session.cpp
@@ -354,6 +377,7 @@ target_sources(mca_qnn_native PRIVATE
         image_execution_math_ultrafix.cpp
         qnn_controlnet_execution.cpp
         diffusion_scheduler.cpp
+        diffusion_scheduler_ancestral_lcm.cpp
         mca/qnn/qnn_image_writer.cpp)
 # T2B18 / R7-C7: the image_execution_math split below adds two TUs to mca_qnn_native.
 # Give them line-table debug (-g1), like the T2B14/T2B16 split TUs, so the packaged
@@ -362,6 +386,7 @@ target_sources(mca_qnn_native PRIVATE
 set_source_files_properties(
         image_execution_math_tiling.cpp
         image_execution_math_ultrafix.cpp
+        diffusion_scheduler_ancestral_lcm.cpp
         PROPERTIES COMPILE_OPTIONS "-g1")
 target_compile_definitions(mca_qnn_native PRIVATE MCA_WITH_TOKENIZERS_CPP=0)
 
@@ -418,6 +443,7 @@ if(MCA_QNN_INCLUDE_DIR)
             "QNN/QnnGraph.h"
             "QNN/QnnTensor.h"
             "QNN/HTP/QnnHtpDevice.h"
+            "QNN/HTP/QnnHtpContext.h"
             "QNN/System/QnnSystemInterface.h")
     set(MCA_QNN_MISSING_HEADERS "")
     foreach(QNN_HEADER_RELATIVE_PATH IN LISTS MCA_QNN_REQUIRED_HEADER_RELATIVE_PATHS)

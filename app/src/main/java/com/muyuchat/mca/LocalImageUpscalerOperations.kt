@@ -44,6 +44,10 @@ internal fun importLocalImageUpscalerModel(
     port: LocalImageUpscalerPort,
     scope: CoroutineScope,
 uriString: String) {
+        OfficialEsrganUpscalerDownloader.fromPresetUriOrNull(uriString)?.let { preset ->
+            downloadRecommendedUpscalerModel(port, scope, preset)
+            return
+        }
         val uri = runCatching { Uri.parse(uriString.trim()) }.getOrNull()
         if (uri == null || !uri.scheme.equals("content", ignoreCase = true)) {
             port.updateUiState {
@@ -95,6 +99,76 @@ uriString: String) {
                 }
         }
     }
+
+private fun downloadRecommendedUpscalerModel(
+    port: LocalImageUpscalerPort,
+    scope: CoroutineScope,
+    preset: RecommendedEsrganUpscalerPreset
+) {
+    if (port.uiState().localImageUpscalerImporting) return
+    port.updateUiState {
+        it.copy(
+            localImageUpscalerImporting = true,
+            localImageUpscalerMessage = "正在下载推荐放大模型：${preset.displayName}…"
+        )
+    }
+    scope.launch(Dispatchers.IO) {
+        var lastReportedBytes = 0L
+        runCatching {
+            OfficialEsrganUpscalerDownloader.download(
+                preset = preset,
+                store = port.upscalerStore,
+                onProgress = { downloaded, total ->
+                    if (downloaded - lastReportedBytes >= 512L * 1024L ||
+                        (total != null && downloaded >= total)
+                    ) {
+                        lastReportedBytes = downloaded
+                        val downloadedMb = "%.1f".format(downloaded / (1024.0 * 1024.0))
+                        val progressText = if (total != null && total > 0L) {
+                            val totalMb = "%.1f".format(total / (1024.0 * 1024.0))
+                            val pct = ((downloaded * 100L) / total).coerceIn(0L, 100L)
+                            "正在下载 ${preset.displayName}… $pct% ($downloadedMb / $totalMb MB)"
+                        } else {
+                            "正在下载 ${preset.displayName}… ($downloadedMb MB)"
+                        }
+                        port.updateUiState { it.copy(localImageUpscalerMessage = progressText) }
+                    }
+                }
+            )
+        }.onSuccess { imported ->
+            val records = port.upscalerStore.load()
+            val selectedId = imported.id.takeIf { id -> records.any { it.id == id } }
+                ?: records.firstOrNull()?.id
+            val selectionSaved = port.persistSelectedUpscalerId(selectedId)
+            if (!selectionSaved) {
+                port.updateUiState {
+                    it.copy(
+                        localImageUpscalers = records,
+                        localImageUpscalerImporting = false,
+                        localImageUpscalerMessage = "放大模型已下载，但所选模型未能持久化。"
+                    )
+                }
+                return@onSuccess
+            }
+            port.updateUiState {
+                it.copy(
+                    localImageUpscalers = records,
+                    selectedLocalImageUpscalerId = selectedId,
+                    localImageUpscalerImporting = false,
+                    localImageUpscalerMessage = "已下载并选择放大模型：${imported.name}"
+                )
+            }
+        }.onFailure { error ->
+            port.updateUiState {
+                it.copy(
+                    localImageUpscalerImporting = false,
+                    localImageUpscalerMessage =
+                        "推荐放大模型下载失败：${error.message ?: "请检查网络后重试"}"
+                )
+            }
+        }
+    }
+}
 
 internal fun selectLocalImageUpscalerModel(
     port: LocalImageUpscalerPort,

@@ -36,6 +36,7 @@ internal class ImagesWorkspaceOverlayBindings(
     val onDeleteImageLora: (String) -> Unit,
     val onDeleteImageTextualInversion: (String) -> Unit,
     val onSelectImageUpscaler: (String) -> Unit,
+    val onDownloadRecommendedUpscaler: (String) -> Unit = {},
     val onDeleteImageUpscaler: (String) -> Unit,
     val onUpscaleImageAsset: (String, Int) -> Unit,
     val onCancelImageUpscale: () -> Unit,

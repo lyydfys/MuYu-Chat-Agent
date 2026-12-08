@@ -297,7 +297,7 @@ std::string sd_generate_publish(SdGenerateContext &state) {
                 split_qwen_image_21, stage_mask, input_image_wired, input_image, mask_image_wired,
                 mask_image, controlnet_evidence, control_image_wired, control_image, ultrafix_evidence,
                 native_loras, execution_evidence, validated_textual_inversions, has_execution_asset_binding,
-                execution_asset_binding);
+                execution_asset_binding, state.effective_backend_mode);
 
         set_progress("writing", "writing png", summary.actual_timetable_count, summary.actual_timetable_count,
                      0.0f, actual_width, actual_height, contract.threads);
@@ -340,7 +340,8 @@ std::string sd_generate_publish(SdGenerateContext &state) {
                 summary, execution_evidence, actual_width, actual_height, actual_channels, observed_prediction,
                 ui_progress_callback_count, ui_progress_reported_steps, ui_progress_max_step,
                 native_preview_mode, preview_context, input_image_wired, input_image, mask_image_wired,
-                mask_image, control_image_wired, control_image, selected_components_json, sequence);
+                mask_image, control_image_wired, control_image, selected_components_json, sequence,
+                state.effective_backend_mode);
         return out.dump();
 }
 

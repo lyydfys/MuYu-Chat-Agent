@@ -8,6 +8,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -107,6 +108,41 @@ internal class LocalImageUpscalerStore(context: Context) {
         require(extension in ALLOWED_EXTENSIONS) {
             "超分模型仅支持 .pth、.safetensors、.ckpt 或 .bin 文件"
         }
+        val input = appContext.contentResolver.openInputStream(uri)
+            ?: throw IOException("无法读取超分模型文件")
+        return input.use { source ->
+            importStreamInternal(
+                fileNameHint = displayName,
+                displayName = displayName.substringBeforeLast('.').ifBlank { "ESRGAN" },
+                source = source,
+                onProgress = {}
+            )
+        }
+    }
+
+    @Synchronized
+    fun importDownloadedStream(
+        fileNameHint: String,
+        displayName: String,
+        source: InputStream,
+        onProgress: (Long) -> Unit = {}
+    ): LocalImageUpscalerRecord = importStreamInternal(
+        fileNameHint = fileNameHint,
+        displayName = displayName,
+        source = source,
+        onProgress = onProgress
+    )
+
+    private fun importStreamInternal(
+        fileNameHint: String,
+        displayName: String,
+        source: InputStream,
+        onProgress: (Long) -> Unit
+    ): LocalImageUpscalerRecord {
+        val extension = fileNameHint.substringAfterLast('.', "").lowercase()
+        require(extension in ALLOWED_EXTENSIONS) {
+            "超分模型仅支持 .pth、.safetensors、.ckpt 或 .bin 文件"
+        }
         val id = UUID.randomUUID().toString()
         val fileName = "upscaler-$id.$extension"
         val target = directChild(fileName)
@@ -114,25 +150,22 @@ internal class LocalImageUpscalerStore(context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         var copied = 0L
         try {
-            val input = appContext.contentResolver.openInputStream(uri)
-                ?: throw IOException("无法读取超分模型文件")
-            input.use { source ->
-                FileOutputStream(part).use { fileOutput ->
-                    BufferedOutputStream(fileOutput).use { output ->
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        while (true) {
-                            val read = source.read(buffer)
-                            if (read < 0) break
-                            copied += read
-                            if (copied > LocalImagePreparedUpscaler.MAX_MODEL_BYTES) {
-                                throw IOException("超分模型文件超过大小限制")
-                            }
-                            digest.update(buffer, 0, read)
-                            output.write(buffer, 0, read)
+            FileOutputStream(part).use { fileOutput ->
+                BufferedOutputStream(fileOutput).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > LocalImagePreparedUpscaler.MAX_MODEL_BYTES) {
+                            throw IOException("超分模型文件超过大小限制")
                         }
-                        output.flush()
-                        fileOutput.fd.sync()
+                        digest.update(buffer, 0, read)
+                        output.write(buffer, 0, read)
+                        onProgress(copied)
                     }
+                    output.flush()
+                    fileOutput.fd.sync()
                 }
             }
             require(copied >= LocalImagePreparedUpscaler.MIN_MODEL_BYTES) {
@@ -153,7 +186,7 @@ internal class LocalImageUpscalerStore(context: Context) {
             }
             val record = LocalImageUpscalerRecord(
                 id = id,
-                name = displayName.substringBeforeLast('.').ifBlank { "ESRGAN" }.take(MAX_NAME_CHARS),
+                name = displayName.trim().ifBlank { "ESRGAN" }.take(MAX_NAME_CHARS),
                 fileName = fileName,
                 path = target.canonicalPath,
                 sha256 = sha256,

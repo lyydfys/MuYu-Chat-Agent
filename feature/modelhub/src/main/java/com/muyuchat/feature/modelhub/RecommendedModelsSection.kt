@@ -62,6 +62,7 @@ internal fun RecommendedModelsSection(
     onImportLocalImageModel: () -> Unit = {},
     onLoadLocalChatModel: (ModelManifest) -> Unit,
     onVerifyLocalChatModel: (ModelManifest) -> Unit,
+    onBrowseCommunityRepository: (String) -> Unit = {},
     modifier: Modifier
 ) {
     val catalog = remember(
@@ -512,6 +513,14 @@ internal fun RecommendedModelsSection(
                                 }
                             }
                         }
+                    }
+                    item(key = "npu-image-community-qnn-banner") {
+                        CommunityQnnEntryBanner(
+                            deviceChipsetCode = state.deviceChipsetCode,
+                            enabled = !state.isBusy,
+                            onBrowseSdxl = { onBrowseCommunityRepository(COMMUNITY_QNN_SDXL_REPO_URL) },
+                            onBrowseSd15 = { onBrowseCommunityRepository(COMMUNITY_QNN_SD15_REPO_URL) }
+                        )
                     }
                 }
             }

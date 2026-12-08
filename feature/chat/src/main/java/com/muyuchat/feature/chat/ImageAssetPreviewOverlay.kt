@@ -96,6 +96,7 @@ internal fun ImageAssetPreviewOverlay(
     onUseAsImg2Img: () -> Unit,
     onUseUltraFix: () -> Unit,
     onImportUpscaler: () -> Unit,
+    onDownloadRecommendedUpscaler: (String) -> Unit = {},
     onDeleteUpscaler: (String) -> Unit,
     onSelectUpscaler: (String) -> Unit,
     onUpscale: (Int) -> Unit,
@@ -597,6 +598,33 @@ internal fun ImageAssetPreviewOverlay(
                             Text(stringResource(R.string.image_asset_preview_overlay_delete_selected))
                         }
                     }
+                    Text(
+                        stringResource(R.string.image_asset_preview_overlay_recommended_upscalers_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        McaChip(
+                            selected = upscalers.any {
+                                it.name.equals("RealESRGAN_x4plus", ignoreCase = true)
+                            },
+                            onClick = { onDownloadRecommendedUpscaler("realesrgan-x4plus") },
+                            enabled = !upscalerImporting && upscaleJob?.running != true,
+                            label = {
+                                Text(stringResource(R.string.image_asset_preview_overlay_download_realesrgan_general))
+                            }
+                        )
+                        McaChip(
+                            selected = upscalers.any {
+                                it.name.equals("RealESRGAN_x4plus_anime_6B", ignoreCase = true)
+                            },
+                            onClick = { onDownloadRecommendedUpscaler("realesrgan-x4plus-anime-6b") },
+                            enabled = !upscalerImporting && upscaleJob?.running != true,
+                            label = {
+                                Text(stringResource(R.string.image_asset_preview_overlay_download_realesrgan_anime))
+                            }
+                        )
+                    }
                     Text(stringResource(R.string.image_asset_preview_overlay_target_scale), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IMAGE_UPSCALE_TARGET_SCALES.forEach { scale ->
@@ -640,7 +668,7 @@ internal fun ImageAssetPreviewOverlay(
                             }
                         )
                     }
-                    if (currentImageJob?.running == true) {
+                    if (currentImageJob?.running == true || upscalerImporting) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                 }

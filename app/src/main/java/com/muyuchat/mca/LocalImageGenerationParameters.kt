@@ -135,11 +135,16 @@ internal fun resolveStableDiffusionFiniteControl(
 }
 
 internal fun resolveStableDiffusionBackendMode(requestedBackendMode: String?): String {
-    val backend = requestedBackendMode?.trim()?.lowercase() ?: "cpu"
-    require(backend == "cpu") {
-        "stable-diffusion.cpp Android backend currently supports only backendMode=cpu."
+    if (requestedBackendMode == null) return "auto"
+    return when (requestedBackendMode.trim().lowercase()) {
+        "auto" -> "auto"
+        "hexagon", "htp", "npu" -> "hexagon"
+        "opencl", "gpu" -> "opencl"
+        "cpu" -> "cpu"
+        else -> throw IllegalArgumentException(
+            "Unsupported stable-diffusion.cpp backend '$requestedBackendMode'. Supported values are auto, hexagon, opencl (gpu), and cpu."
+        )
     }
-    return backend
 }
 
 internal fun resolveStableDiffusionSampleMethod(requestedSampleMethod: String?): String {
@@ -517,9 +522,10 @@ internal fun requireAnimaSdcppExecutionEvidence(result: JSONObject) {
     ) {
         "Anima requires the detected 16-channel / 8x latent topology."
     }
-    require(result.optString("runtimeBackend") == "cpu") {
+    val runtimeBackend = result.optString("runtimeBackend").trim().lowercase()
+    require(runtimeBackend == "cpu" || runtimeBackend == "opencl") {
         "stable-diffusion.cpp Anima reported runtimeBackend=" +
-            "${result.optString("runtimeBackend")}, expected cpu."
+            "${result.optString("runtimeBackend")}, expected cpu or opencl."
     }
 }
 

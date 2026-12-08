@@ -46,6 +46,9 @@
     <string name="image_asset_preview_overlay_importing">Importing…</string>
     <string name="image_asset_preview_overlay_import_model">Import model</string>
     <string name="image_asset_preview_overlay_delete_selected">Delete selected</string>
+    <string name="image_asset_preview_overlay_recommended_upscalers_label">Recommended models (one-click download)</string>
+    <string name="image_asset_preview_overlay_download_realesrgan_general">General 4x</string>
+    <string name="image_asset_preview_overlay_download_realesrgan_anime">Anime 4x</string>
     <string name="image_asset_preview_overlay_target_scale">Target scale</string>
     <string name="image_asset_preview_overlay_upscale_limit_exceeded">The current size and scale exceed the local upscale limit (input 2048/4MP, output 4096/16MP).</string>
     <string name="image_asset_preview_overlay_another_image_upscaling">Another image is being upscaled. Wait for it to finish or stop that task first.</string>

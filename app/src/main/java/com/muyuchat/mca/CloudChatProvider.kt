@@ -88,13 +88,21 @@ enum class CloudImageApiFormat(
         "",
         "images/generations",
         ""
+    ),
+    SD_WEBUI(
+        "SD WebUI / Forge",
+        "http://127.0.0.1:7860",
+        "sdapi/v1/txt2img",
+        "",
+        requiresApiKey = false
     );
 
     companion object {
         fun from(value: String?): CloudImageApiFormat =
             entries.firstOrNull { it.name == value || it.label.equals(value, ignoreCase = true) }
-                ?: when (value) {
+                ?: when (value?.trim()?.uppercase()) {
                     "OPENAI_COMPATIBLE" -> OPENAI_IMAGES
+                    "SD_WEBUI", "A1111", "AUTOMATIC1111", "FORGE" -> SD_WEBUI
                     else -> OPENAI_IMAGES
                 }
     }
@@ -132,7 +140,7 @@ data class CloudApiConfig(
     val imageConfigured: Boolean
         get() = enabled &&
             baseUrl.isNotBlank() &&
-            imageModel.isNotBlank() &&
+            (imageModel.isNotBlank() || imageApiFormat == CloudImageApiFormat.SD_WEBUI) &&
             imageEndpointPathForRequest().isNotBlank() &&
             (!imageApiFormat.requiresApiKey || apiKey.isNotBlank())
 
@@ -168,7 +176,7 @@ data class CloudModelRecord(
 ) {
     val configured: Boolean
         get() = baseUrl.isNotBlank() &&
-            modelName.isNotBlank() &&
+            (modelName.isNotBlank() || (kind == CloudModelKind.IMAGE && imageApiFormat == CloudImageApiFormat.SD_WEBUI)) &&
             (!requiredApiKey || apiKey.isNotBlank())
 
     private val requiredApiKey: Boolean
@@ -304,7 +312,9 @@ class CloudApiStore internal constructor(private val prefs: SharedPreferences) {
                         )
                     )
                 }
-                if (legacy.imageConfigured && legacy.imageModel.isNotBlank()) {
+                if (legacy.imageConfigured &&
+                    (legacy.imageModel.isNotBlank() || legacy.imageApiFormat == CloudImageApiFormat.SD_WEBUI)
+                ) {
                     add(
                         CloudModelRecord(
                             kind = CloudModelKind.IMAGE,

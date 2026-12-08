@@ -203,6 +203,10 @@ inline std::string execute_sdxl_unet_phase(
         if (generation.cancelled()) return qnn_image_generation_cancelled_json();
     }
     const int expected_profile = static_cast<int>(long_field(params_json, "expectedHtpArch"));
+    const std::string unet_patch_binary = string_field(params_json, "unetPatchBinary");
+    const std::string unet_patch_path = unet_patch_binary.empty()
+        ? ""
+        : join_path(bundle_root, unet_patch_binary);
     auto* unet = new GraphT();
     if (!unet->load(
             runtime,
@@ -212,7 +216,8 @@ inline std::string execute_sdxl_unet_phase(
             false,
             false,
             "",
-            expected_profile)) {
+            expected_profile,
+            unet_patch_path)) {
         return std::string("{\"ok\":false,\"executionStage\":\"unet_load_failed\",\"message\":") +
             quote(unet->message) + "}";
     }

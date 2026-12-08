@@ -282,8 +282,13 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         ) {
             "stable-diffusion.cpp did not execute the resolved negative prompt."
         }
-        require(json.optString("backendMode") == backendMode) {
-            "stable-diffusion.cpp did not execute on backendMode=$backendMode."
+        val actualBackendMode = json.optString("backendMode").trim().lowercase()
+        val backendModeValid = when (backendMode) {
+            "auto" -> actualBackendMode == "opencl" || actualBackendMode == "cpu"
+            else -> actualBackendMode == backendMode
+        }
+        require(backendModeValid) {
+            "stable-diffusion.cpp did not execute on backendMode=$backendMode (actual=$actualBackendMode)."
         }
         require(json.optBoolean("contextReleased", false)) {
             "stable-diffusion.cpp did not confirm native context release."

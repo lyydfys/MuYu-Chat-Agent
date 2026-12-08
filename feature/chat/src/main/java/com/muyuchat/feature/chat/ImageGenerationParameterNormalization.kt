@@ -212,7 +212,7 @@ private fun formatImageGenerationCfg(value: Double): String =
 internal fun ImageGenerationUiParameterSnapshot.normalizedForImageModel(
     model: ChatModelChoice
 ): ImageGenerationUiParameterSnapshot {
-    if (model.cloud) return this
+    if (!model.supportsImageGenerationParameters) return this
     val taskMode = ImageGenerationUiTaskMode.entries.firstOrNull { it.name == taskModeName }
         ?: ImageGenerationUiTaskMode.TEXT_TO_IMAGE
     val supportedSamplers = model.imageSupportedSamplersForTask(taskMode)

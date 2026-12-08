@@ -192,7 +192,7 @@ internal fun sdcppProfile(
         },
         family = family,
         supportsNegativePrompt = supportsNegativePrompt,
-        fixedSize = size
+        fixedSize = null
     ),
     profileRevision = if (family.imageExecutionProfileFamilySupportsTextualInversion() || maxPromptTokens > 77) 2 else 1
 )

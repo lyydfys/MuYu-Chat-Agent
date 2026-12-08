@@ -22,6 +22,47 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                 try {
                     workerInputs = workerInputStore.materialize(request.requestId, effectiveOptions)
                     val workerOptions = workerInputs.options
+                    val croppedInpaint = if (
+                        workerOptions.inpaintCropStitch &&
+                        workerOptions.taskMode == LocalImageTaskMode.INPAINT &&
+                        workerOptions.inputImage != null &&
+                        workerOptions.maskImage != null
+                    ) {
+                        runCatching {
+                            ImageInpaintCropStitch.prepareCroppedInpaintFiles(
+                                outputDir = workerInputs.directory,
+                                requestToken = "crop",
+                                fullSourceFile = File(workerOptions.inputImage.path),
+                                fullMaskFile = File(workerOptions.maskImage.path),
+                                targetWidth = workerOptions.width ?: 512,
+                                targetHeight = workerOptions.height ?: 512
+                            )
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                    val executionOptions = if (croppedInpaint != null) {
+                        workerOptions.copy(
+                            inputImage = LocalImagePreparedInput(
+                                path = croppedInpaint.croppedSourceFile.canonicalPath,
+                                mimeType = "image/png",
+                                sha256 = croppedInpaint.croppedSourceFile.sha256Contents(),
+                                sizeBytes = croppedInpaint.croppedSourceFile.length(),
+                                width = croppedInpaint.region.width,
+                                height = croppedInpaint.region.height
+                            ),
+                            maskImage = LocalImagePreparedInput(
+                                path = croppedInpaint.croppedMaskFile.canonicalPath,
+                                mimeType = "image/png",
+                                sha256 = croppedInpaint.croppedMaskFile.sha256Contents(),
+                                sizeBytes = croppedInpaint.croppedMaskFile.length(),
+                                width = croppedInpaint.region.width,
+                                height = croppedInpaint.region.height
+                            )
+                        )
+                    } else {
+                        workerOptions
+                    }
                     prepareExecutionJournal(request, workerOptions, workerInputs.directory)
                     val startedDelivered = sendProgress(
                         callback,
@@ -73,7 +114,7 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                         provider.generate(
                             model = request.model,
                             prompt = request.prompt,
-                            options = workerOptions,
+                            options = executionOptions,
                             onProgress = { progress ->
                                 updateJournalFromProgress(request.requestId, progress)
                                 val delivered = sendProgress(
@@ -85,10 +126,55 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                             }
                         )
                     }
+                    val finalResult = if (croppedInpaint != null) {
+                        val stitchedOutputs = result.outputs.map { generated ->
+                            val stitchedBytes = ImageInpaintCropStitch.stitchInpaintedPngBytesOntoSource(
+                                generatedPatchBytes = generated.bytes,
+                                cropped = croppedInpaint
+                            )
+                            generated.copy(bytes = stitchedBytes)
+                        }
+                        val updatedMetadataJson = runCatching {
+                            val meta = JSONObject(result.executionMetadataJson)
+                            meta.put(
+                                "inpaintCropRegion",
+                                JSONObject()
+                                    .put("left", croppedInpaint.region.left)
+                                    .put("top", croppedInpaint.region.top)
+                                    .put("width", croppedInpaint.region.width)
+                                    .put("height", croppedInpaint.region.height)
+                                    .put("sourceWidth", croppedInpaint.region.sourceWidth)
+                                    .put("sourceHeight", croppedInpaint.region.sourceHeight)
+                            )
+                            if (stitchedOutputs.size == 1) {
+                                val stitchedBytes = stitchedOutputs[0].bytes
+                                val stitchedSha = java.security.MessageDigest.getInstance("SHA-256")
+                                    .digest(stitchedBytes)
+                                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+                                meta.optString("outputSha256").takeIf(String::isNotBlank)?.let {
+                                    meta.put("rawPatchOutputSha256", it)
+                                }
+                                meta.put("outputSha256", stitchedSha)
+                                meta.put("outputBytes", stitchedBytes.size.toLong())
+                                meta.optJSONObject("nativeEffective")?.apply {
+                                    if (has("outputSha256")) put("outputSha256", stitchedSha)
+                                    if (has("outputBytes")) put("outputBytes", stitchedBytes.size.toLong())
+                                }
+                            }
+                            meta.toString()
+                        }.getOrDefault(result.executionMetadataJson)
+                        result.copy(
+                            bytes = stitchedOutputs.first().bytes,
+                            outputs = stitchedOutputs,
+                            executionMetadataJson = updatedMetadataJson
+                        )
+                    } else {
+                        result
+                    }
                     coroutineContext.ensureActive()
                     advanceJournalTo(request.requestId, ImageExecutionPhase.PUBLISHING)
-                    updateJournalFromNativeResult(request.requestId, result.executionMetadataJson)
-                    val publishedOutputs = result.outputs.map { generated ->
+                    updateJournalFromNativeResult(request.requestId, finalResult.executionMetadataJson)
+                    val publishedOutputs = finalResult.outputs.map { generated ->
                         val target = prepareResultTarget(
                             requestId = request.requestId,
                             mimeType = generated.mimeType,
@@ -122,7 +208,7 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                                 seed = generated.seed
                             )
                         },
-                        executionMetadataJson = result.executionMetadataJson
+                        executionMetadataJson = finalResult.executionMetadataJson
                     )
                     try {
                         if (delivered) {
@@ -136,7 +222,7 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                                     runtime = request.model.runtime,
                                     outputCount = transferredOutputs.size,
                                     outputBytes = outputBytes,
-                                    executionMetadataJson = result.executionMetadataJson
+                                    executionMetadataJson = finalResult.executionMetadataJson
                                 )
                             )
                             transferredOutputs.clear()

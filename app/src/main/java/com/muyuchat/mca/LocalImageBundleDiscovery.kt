@@ -65,8 +65,8 @@ internal fun LocalImageModelStore.discoverInstalledImageBundles(persisted: List<
                 // can take over during normalization without inheriting the old native proof.
                 val declaredPrimaryPath = manifest?.declaredPrimaryPath
                     ?: if (declaredMediaTek) {
-                        rawManifest?.optJSONArray("components")?.firstComponentPath("DIFFUSION")
-                            ?: rawManifest?.optString("primary")?.takeIf(String::isNotBlank)
+                        rawManifest.optJSONArray("components")?.firstComponentPath("DIFFUSION")
+                            ?: rawManifest.optString("primary").takeIf(String::isNotBlank)
                     } else null
                 val declaredPrimary = declaredPrimaryPath
                     ?.let(bundleRoot::safeDescendantOrNull) ?: manifest?.primaryFile
@@ -115,6 +115,8 @@ internal fun LocalImageModelStore.discoverInstalledImageBundles(persisted: List<
                     runtime != LocalImageRuntime.MEDIATEK_NEURON &&
                     runtime != LocalImageRuntime.STABLE_DIFFUSION_CPP
                 ) return@runCatching null
+                val inferredFamily = manifest?.family
+                    ?: inferLocalImageFamilyFromBundleTopology(bundleRoot, bundleRoot.name)
                 LocalImageModelRecord(
                     id = manifest?.id ?: bundleRoot.name,
                     displayName = manifest?.displayName ?: bundleRoot.name,
@@ -123,8 +125,9 @@ internal fun LocalImageModelStore.discoverInstalledImageBundles(persisted: List<
                     sizeBytes = imageDiscoveryWalk(bundleRoot).filter { it.isFile }.sumOf { it.length() },
                     sha256 = observedLocalImageFileSha256(primary),
                     runtime = runtime,
-                    family = manifest?.family ?: LocalImageModelFamily.infer(bundleRoot.name),
-                    imageSize = manifest?.imageSize ?: defaultImageSizeFor(bundleRoot.name),
+                    family = inferredFamily,
+                    imageSize = manifest?.imageSize
+                        ?: if (inferredFamily == LocalImageModelFamily.SDXL) "1024x1024" else defaultImageSizeFor(bundleRoot.name),
                     source = "local:discovered",
                     bundleRoot = bundleRoot.absolutePath,
                     componentCount = imageDiscoveryWalk(bundleRoot).count { it.isFile }.coerceAtLeast(1),

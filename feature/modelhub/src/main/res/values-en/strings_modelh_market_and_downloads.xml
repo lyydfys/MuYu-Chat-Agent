@@ -128,4 +128,27 @@
     <string name="market_and_downloads_diagnostics_note">Note: %1$s</string>
     <string name="market_and_downloads_unknown">Unknown</string>
 
+    <!-- Community QNN repository explorer (CommunityQnnRepoExplorer) -->
+    <string name="community_qnn_shelf_title">Community QNN image repositories</string>
+    <string name="community_qnn_shelf_subtitle">Browse Local Dream-compatible Hugging Face bundles with automatic topology import.</string>
+    <string name="community_qnn_preset_sdxl_desc">1024px SDXL collection including Pony, Illustrious, NoobAI, and photorealistic builds</string>
+    <string name="community_qnn_preset_sd15_desc">Lightweight 512px SD 1.5 classics for fast on-device generation</string>
+    <string name="community_qnn_preset_animagine_desc">Animagine XL · curated QNN 2.28 anime bundles</string>
+    <string name="community_qnn_preset_anima_desc">Anima Split-DiT · 1024px Wan 2.1 16-channel VAE QNN bundles</string>
+    <string name="community_qnn_preset_upscaler_desc">RealESRGAN 4x · Snapdragon NPU HTP hardware upscaler binaries</string>
+    <string name="community_qnn_open_repo_page">Open %1$s repository page</string>
+    <string name="community_qnn_advisory_footnote">Starred builds are advisory matches for this chip; every build remains selectable and downloadable.</string>
+    <string name="community_qnn_group_summary">Grouped %1$d community QNN models · %2$d chipset builds</string>
+    <string name="community_qnn_other_files_header">Other repository files</string>
+    <string name="community_qnn_variant_count">%1$d builds</string>
+    <string name="community_qnn_variant_section_label">Chipset build</string>
+    <string name="community_qnn_recommended_chip_tag">Recommended for device</string>
+    <string name="community_qnn_soc_universal_min">Universal Min</string>
+    <string name="community_qnn_installed_badge">Installed</string>
+    <string name="community_qnn_auto_import_hint">%1$s · resumable download with automatic extraction and engine registration</string>
+    <string name="community_qnn_download_and_import_with_size">Download &amp; import · %1$s</string>
+    <string name="community_qnn_download_and_import">Download &amp; import</string>
+    <string name="community_qnn_redownload_with_size">Re-download build · %1$s</string>
+    <string name="community_qnn_redownload">Re-download build</string>
+
 </resources>

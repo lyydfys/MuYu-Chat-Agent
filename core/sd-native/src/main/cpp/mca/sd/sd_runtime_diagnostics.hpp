@@ -25,7 +25,13 @@ void set_last_sd_error(const std::string& error);
 void clear_last_sd_error();
 
 /**
- * Returns canonical execution backend label ("cpu").
+ * Returns true if the compiled OpenCL GPU backend discovered a usable OpenCL device at runtime.
+ */
+[[nodiscard]] bool sd_opencl_runtime_available() noexcept;
+[[nodiscard]] bool sd_hexagon_runtime_available() noexcept;
+
+/**
+ * Returns canonical default execution backend label ("opencl" when available, else "cpu").
  */
 [[nodiscard]] const char* sd_runtime_backend_label() noexcept;
 

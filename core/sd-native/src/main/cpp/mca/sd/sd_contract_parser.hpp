@@ -64,6 +64,11 @@ double optional_number(const nlohmann::json &object, const std::string &key, dou
 
 bool is_textual_inversion_trigger(const std::string &value);
 
+struct ContractReferenceImage {
+    std::string path;
+    std::string sha256;
+};
+
 /**
  * Stable Diffusion execution contract representing fully validated generation parameters.
  */
@@ -104,6 +109,7 @@ struct StableDiffusionExecutionContract {
     double flow_shift = 0.0;
     bool flow_shift_specified = false;
     std::string requested_sample_method;
+    std::string backend_mode = "cpu";
     sample_method_t sample_method = SAMPLE_METHOD_COUNT;
     scheduler_t native_scheduler = SCHEDULER_COUNT;
     std::string task_mode = "text_to_image";
@@ -113,6 +119,9 @@ struct StableDiffusionExecutionContract {
     std::string mask_image_sha256;
     std::string control_image_path;
     std::string control_image_sha256;
+    std::vector<ContractReferenceImage> reference_images;
+    bool increase_ref_index = false;
+    bool use_karras_sigmas = false;
     double strength = 1.0;
     double control_strength = 1.0;
     bool strength_specified = false;

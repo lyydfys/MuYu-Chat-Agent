@@ -18,6 +18,12 @@ internal fun LocalImageGenerationOptions.inputAuditJson(): JSONObject = JSONObje
         inputImage?.let { put("inputImage", it.toJson(includePath = false)) }
         maskImage?.let { put("maskImage", it.toJson(includePath = false)) }
         controlImage?.let { put("controlImage", it.toJson(includePath = false)) }
+        if (referenceImages.isNotEmpty()) {
+            put(
+                "referenceImages",
+                JSONArray().apply { referenceImages.forEach { put(it.toJson(includePath = false)) } }
+            )
+        }
         strength?.let { put("strength", it) }
         controlStrength?.let { put("controlStrength", it) }
         clipSkip?.let { put("clipSkip", it) }
@@ -41,6 +47,19 @@ internal fun LocalImageGenerationOptions.putProductInputNativeParams(target: JSO
     controlImage?.let { input ->
         target.put("controlImagePath", input.path)
             .put("controlImageSha256", input.sha256)
+    }
+    if (referenceImages.isNotEmpty()) {
+        target.put(
+            "referenceImages",
+            JSONArray().apply {
+                referenceImages.forEach { ref ->
+                    put(JSONObject().put("path", ref.path).put("sha256", ref.sha256))
+                }
+            }
+        )
+        if (increaseRefIndex) {
+            target.put("increaseRefIndex", true)
+        }
     }
     strength?.let { target.put("strength", it) }
     controlStrength?.let { target.put("controlStrength", it) }

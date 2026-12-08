@@ -75,21 +75,79 @@ class ModelScopeClient(
         provider: ModelRepositoryProvider = ModelRepositoryProvider.HUGGING_FACE
     ): List<RemoteModelFile> = listModelFiles(input, revision, provider, setOf("litertlm"))
 
+    internal fun resolveEngineRepoTarget(
+        input: String,
+        defaultRevision: String = "master",
+        defaultProvider: ModelRepositoryProvider = ModelRepositoryProvider.MODELSCOPE
+    ): Triple<String, String, ModelRepositoryProvider> {
+        val trimmed = input.trim()
+        require(trimmed.isNotBlank()) { "请输入模型 ID 或模型页 URL。" }
+        val normalizedInput = when {
+            trimmed.startsWith("hf:", ignoreCase = true) -> trimmed.substring(3).trim()
+            trimmed.startsWith("huggingface:", ignoreCase = true) -> trimmed.substring(12).trim()
+            else -> trimmed
+        }
+        val explicitHfPrefix = trimmed.startsWith("hf:", ignoreCase = true) ||
+            trimmed.startsWith("huggingface:", ignoreCase = true)
+        val uriHost = if (normalizedInput.startsWith("http", ignoreCase = true)) {
+            runCatching { URI(normalizedInput).host.orEmpty() }.getOrDefault("")
+        } else {
+            ""
+        }
+        val isHfUrl = uriHost.isNotBlank() && uriHost.isHuggingFaceHost()
+        val lowerBare = normalizedInput.lowercase()
+        val isKnownCommunityHfOwner = !normalizedInput.startsWith("http", ignoreCase = true) &&
+            (lowerBare.startsWith("xororz/") || lowerBare.startsWith("yuuikurata/"))
+        val provider = if (explicitHfPrefix || isHfUrl || isKnownCommunityHfOwner) {
+            ModelRepositoryProvider.HUGGING_FACE
+        } else {
+            defaultProvider
+        }
+        val repoId = parseRepoId(normalizedInput, provider)
+        val urlRevision = if (normalizedInput.startsWith("http", ignoreCase = true)) {
+            val segments = runCatching {
+                URI(normalizedInput).rawPath.orEmpty().trim('/').split('/').filter(String::isNotBlank)
+            }.getOrDefault(emptyList())
+            val markerIndex = segments.indexOfFirst {
+                it.equals("tree", ignoreCase = true) || it.equals("resolve", ignoreCase = true)
+            }
+            if (markerIndex >= 0 && markerIndex + 1 < segments.size) {
+                URLDecoder.decode(segments[markerIndex + 1], "UTF-8").takeIf(String::isNotBlank)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        val revision = urlRevision ?: if (provider == ModelRepositoryProvider.HUGGING_FACE && defaultRevision == "master") {
+            "main"
+        } else {
+            defaultRevision
+        }
+        return Triple(repoId, revision, provider)
+    }
+
     fun listEngineFiles(
         input: String,
         revision: String = "master",
         provider: ModelRepositoryProvider = ModelRepositoryProvider.MODELSCOPE
     ): List<RemoteModelFile> {
-        val repoId = parseRepoId(input, provider)
-        val extensions = if ("mnn" in repoId.lowercase()) {
-            MODEL_FILE_EXTENSIONS + MNN_MODEL_FILE_EXTENSIONS
-        } else {
-            // Keep the generic repository browser focused on executable chat
-            // containers. LiteRT-LM is intentionally listed beside GGUF,
-            // rather than hidden behind a device/profile allowlist.
-            setOf("gguf", "litertlm")
+        val (repoId, resolvedRevision, resolvedProvider) = resolveEngineRepoTarget(input, revision, provider)
+        val lowerRepo = repoId.lowercase()
+        val extensions = when {
+            "mnn" in lowerRepo -> MODEL_FILE_EXTENSIONS + MNN_MODEL_FILE_EXTENSIONS
+            resolvedProvider == ModelRepositoryProvider.HUGGING_FACE ||
+                "qnn" in lowerRepo ||
+                "sdxl" in lowerRepo ||
+                "diffusion" in lowerRepo -> setOf("gguf", "litertlm", "zip", "safetensors")
+            else -> {
+                // Keep the generic repository browser focused on executable chat
+                // containers. LiteRT-LM is intentionally listed beside GGUF,
+                // rather than hidden behind a device/profile allowlist.
+                setOf("gguf", "litertlm")
+            }
         }
-        return listModelFiles(repoId, revision, provider, extensions)
+        return listModelFiles(repoId, resolvedRevision, resolvedProvider, extensions)
     }
 
     fun listModelFiles(

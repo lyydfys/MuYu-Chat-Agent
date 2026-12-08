@@ -240,6 +240,32 @@ std::string sd_generate_execute(SdGenerateContext &state) {
         gen.clip_skip = contract.clip_skip;
         gen.strength = backend_denoising_strength(contract);
         if (!input_image.pixels.empty()) gen.init_image = input_image.view();
+        std::vector<LoadedInputImage> loaded_ref_images;
+        std::vector<sd_image_t> native_ref_views;
+        if (!contract.reference_images.empty()) {
+            loaded_ref_images.reserve(contract.reference_images.size());
+            native_ref_views.reserve(contract.reference_images.size());
+            for (const auto &ref_spec : contract.reference_images) {
+                LoadedInputImage decoded_ref;
+                std::string ref_error;
+                if (!load_canonical_input_image(
+                        ref_spec.path,
+                        ref_spec.sha256,
+                        3,
+                        decoded_ref,
+                        ref_error)) {
+                    invalid_contract("referenceImages", ref_error);
+                }
+                loaded_ref_images.push_back(std::move(decoded_ref));
+            }
+            for (auto &loaded_ref : loaded_ref_images) {
+                native_ref_views.push_back(loaded_ref.view());
+            }
+            gen.ref_images = native_ref_views.data();
+            gen.ref_images_count = static_cast<int>(native_ref_views.size());
+            gen.auto_resize_ref_image = true;
+            gen.increase_ref_index = contract.increase_ref_index;
+        }
         configure_inpaint_params(mask_image, gen);
         configure_controlnet_params(contract, control_image, gen);
         gen.vae_tiling_params.enabled = contract.vae_tiling_enabled;

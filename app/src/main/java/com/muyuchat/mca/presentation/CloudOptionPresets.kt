@@ -23,14 +23,20 @@ internal fun imageModelPresetsFor(format: CloudImageApiFormat): List<String> =
     when (format) {
         CloudImageApiFormat.OPENAI_IMAGES -> listOf("gpt-image-1.5", "gpt-image-1", "dall-e-3")
         CloudImageApiFormat.DASHSCOPE_IMAGE -> listOf("qwen-image-2.0-pro", "qwen-image-2.0", "qwen-image-plus", "qwen-image")
-        CloudImageApiFormat.CUSTOM_PATH -> emptyList()
+        CloudImageApiFormat.CUSTOM_PATH,
+        CloudImageApiFormat.SD_WEBUI -> emptyList()
     }
 
 internal fun cloudApiFormats(): List<CloudApiFormat> =
     CloudApiFormat.entries.toList()
 
 internal fun cloudImageApiFormats(): List<CloudImageApiFormat> =
-    listOf(CloudImageApiFormat.OPENAI_IMAGES, CloudImageApiFormat.DASHSCOPE_IMAGE, CloudImageApiFormat.CUSTOM_PATH)
+    listOf(
+        CloudImageApiFormat.OPENAI_IMAGES,
+        CloudImageApiFormat.DASHSCOPE_IMAGE,
+        CloudImageApiFormat.SD_WEBUI,
+        CloudImageApiFormat.CUSTOM_PATH
+    )
 
 /**
  * The three provider presets the settings screen shows.
@@ -50,5 +56,6 @@ internal fun imageSizePresetsFor(format: CloudImageApiFormat): List<String> =
     when (format) {
         CloudImageApiFormat.OPENAI_IMAGES -> listOf("1024x1024", "1024x1536", "1536x1024", "1024x1792", "1792x1024")
         CloudImageApiFormat.DASHSCOPE_IMAGE -> listOf("1024x1024", "1024x1536", "1536x1024", "1328x1328", "1664x928", "928x1664")
+        CloudImageApiFormat.SD_WEBUI -> listOf("512x512", "512x768", "768x512", "768x1024", "1024x1024", "832x1216", "1216x832")
         CloudImageApiFormat.CUSTOM_PATH -> listOf("1024x1024", "1024x1536", "1536x1024", "16:9", "9:16", "1:1")
     }

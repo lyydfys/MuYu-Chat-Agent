@@ -189,6 +189,7 @@ internal fun String.isHuggingFaceHost(huggingFaceEndpoints: List<String>): Boole
     val host = trim().lowercase().removePrefix("www.")
     return host == "huggingface.co" ||
         host == "hf.co" ||
+        host == "hf-mirror.com" ||
         huggingFaceEndpoints.any { endpoint ->
             runCatching { URI(endpoint).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("") == host
         }

@@ -226,12 +226,18 @@ bool DiffusionScheduler::set_timesteps(int num_inference_steps, std::string* err
     switch (config_.algorithm) {
         case SchedulerAlgorithm::EulerDiscrete:
             return build_euler_schedule(num_inference_steps, error);
+        case SchedulerAlgorithm::EulerAncestral:
+            return build_euler_ancestral_schedule(num_inference_steps, error);
         case SchedulerAlgorithm::Ddim:
             return build_discrete_schedule(num_inference_steps, error);
         case SchedulerAlgorithm::Pndm:
             return build_pndm_schedule(num_inference_steps, error);
         case SchedulerAlgorithm::Dpmpp2m:
             return build_dpmpp_2m_schedule(num_inference_steps, error);
+        case SchedulerAlgorithm::Lcm:
+            return build_lcm_schedule(num_inference_steps, error);
+        case SchedulerAlgorithm::FlowMatchEuler:
+            return build_flow_match_schedule(num_inference_steps, error);
     }
     return fail(error, "Unsupported scheduler algorithm.");
 }
@@ -329,6 +335,11 @@ bool DiffusionScheduler::build_euler_schedule(int num_inference_steps, std::stri
             ? training_sigmas.front()
             : 0.0;
     sigmas_.push_back(final_sigma);
+
+    if (config_.use_karras_sigmas &&
+        !apply_karras_sigmas_if_enabled(num_inference_steps, training_sigmas, error)) {
+        return false;
+    }
 
     const double max_sigma = *std::max_element(sigmas_.begin(), sigmas_.end());
     init_noise_sigma_ = config_.timestep_spacing == TimestepSpacing::Leading
@@ -454,6 +465,10 @@ bool DiffusionScheduler::build_dpmpp_2m_schedule(int num_inference_steps, std::s
     sigmas_.push_back(config_.final_sigma_type == FinalSigmaType::SigmaMin
             ? static_cast<double>(training_sigmas.front())
             : 0.0);
+    if (config_.use_karras_sigmas &&
+        !apply_karras_sigmas_if_enabled(num_inference_steps, training_sigmas, error)) {
+        return false;
+    }
     init_noise_sigma_ = 1.0;
     return true;
 }
@@ -471,7 +486,8 @@ bool DiffusionScheduler::scale_model_input(
         return fail(error, "Scheduler model input must be non-empty and finite.");
     }
     *scaled_sample = sample;
-    if (config_.algorithm == SchedulerAlgorithm::EulerDiscrete) {
+    if (config_.algorithm == SchedulerAlgorithm::EulerDiscrete ||
+        config_.algorithm == SchedulerAlgorithm::EulerAncestral) {
         if (schedule_index >= sigmas_.size() - 1) {
             return fail(error, "Euler sigma index is outside the inference schedule.");
         }
@@ -495,7 +511,8 @@ bool DiffusionScheduler::add_noise(
     }
     if (!validate_tensor_pair(original_sample, noise, error)) return false;
     noisy_sample->resize(original_sample.size());
-    if (config_.algorithm == SchedulerAlgorithm::EulerDiscrete) {
+    if (config_.algorithm == SchedulerAlgorithm::EulerDiscrete ||
+        config_.algorithm == SchedulerAlgorithm::EulerAncestral) {
         if (schedule_index >= sigmas_.size() - 1U) {
             return fail(error, "Euler noise sigma index is outside the inference schedule.");
         }
@@ -504,6 +521,16 @@ bool DiffusionScheduler::add_noise(
             (*noisy_sample)[index] = original_sample[index] + noise[index] * sigma;
         }
         return finite_tensor(*noisy_sample) || fail(error, "Euler noisy sample is not finite.");
+    }
+    if (config_.algorithm == SchedulerAlgorithm::FlowMatchEuler) {
+        if (schedule_index >= sigmas_.size() - 1U) {
+            return fail(error, "FlowMatch noise sigma index is outside the inference schedule.");
+        }
+        const float sigma = static_cast<float>(sigmas_[schedule_index]);
+        for (size_t index = 0; index < original_sample.size(); ++index) {
+            (*noisy_sample)[index] = (1.0f - sigma) * original_sample[index] + sigma * noise[index];
+        }
+        return finite_tensor(*noisy_sample) || fail(error, "FlowMatch noisy sample is not finite.");
     }
 
     const int64_t timestep = static_cast<int64_t>(std::llround(timesteps_[schedule_index]));
@@ -531,7 +558,9 @@ bool DiffusionScheduler::step(
         return fail(error, "Scheduler step index does not match the next timestep.");
     }
     if (!validate_tensor_pair(model_output, sample, error)) return false;
-    if (config_.algorithm == SchedulerAlgorithm::EulerDiscrete && last_scaled_step_ != schedule_index) {
+    if ((config_.algorithm == SchedulerAlgorithm::EulerDiscrete ||
+         config_.algorithm == SchedulerAlgorithm::EulerAncestral) &&
+        last_scaled_step_ != schedule_index) {
         return fail(error, "Euler scheduler requires scale_model_input before every model execution.");
     }
     if (options.eta < 0.0f || !std::isfinite(options.eta)) {
@@ -543,6 +572,9 @@ bool DiffusionScheduler::step(
         case SchedulerAlgorithm::EulerDiscrete:
             ok = step_euler(model_output, schedule_index, sample, result, error);
             break;
+        case SchedulerAlgorithm::EulerAncestral:
+            ok = step_euler_ancestral(model_output, schedule_index, sample, result, error, options);
+            break;
         case SchedulerAlgorithm::Ddim:
             ok = step_ddim(model_output, schedule_index, sample, result, error, options);
             break;
@@ -551,6 +583,12 @@ bool DiffusionScheduler::step(
             break;
         case SchedulerAlgorithm::Dpmpp2m:
             ok = step_dpmpp_2m(model_output, schedule_index, sample, result, error);
+            break;
+        case SchedulerAlgorithm::Lcm:
+            ok = step_lcm(model_output, schedule_index, sample, result, error, options);
+            break;
+        case SchedulerAlgorithm::FlowMatchEuler:
+            ok = step_flow_match(model_output, schedule_index, sample, result, error, options);
             break;
     }
     if (ok) last_scaled_step_ = kNoStep;

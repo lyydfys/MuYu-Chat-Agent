@@ -631,3 +631,18 @@ http://本机局域网IP:11435/v1
 正在测速…
 # SP-UPDATE-COLD: the About page shows how many lines the cold list paused.
 已暂停探测：%1$d 条冷线路（冷却到期会自动复活）
+# LAN-PEER-IMAGE-HOST: Local API tool gained the authenticated LAN SD-WebUI peer image compute sharing card.
+局域网生图算力共享
+将本机 NPU / GPU 生图能力以认证 SD WebUI 接口共享给同局域网内的另一台 MCA 或 WebUI 客户端。
+局域网共享已就绪
+仅本机回环（开启局域网访问后可供其他设备连接）
+未启动（请先开启本地 API 与局域网访问）
+SD WebUI 对等地址
+在另一台设备打开：模型中心 → 云端连接器 → 选择「SD WebUI」→ 填入上方对等地址与本机 API Key，点击读取模型列表即可共享本机生图算力。
+复制对等地址
+MCA 局域网生图对等地址
+测试 /sdapi/v1/sd-models
+点击测试本机 SD WebUI 对等生图模型目录接口（需 Bearer API Key）。
+正在测试对等生图接口…
+对等生图模型目录请求成功
+请确认本地 API 已开启且携带有效 Bearer API Key。

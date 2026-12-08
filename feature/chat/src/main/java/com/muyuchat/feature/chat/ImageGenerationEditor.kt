@@ -69,6 +69,12 @@ internal sealed interface GenerationImageEditorRequest {
     ) : GenerationImageEditorRequest
 
     data class Mask(override val sourceUri: String) : GenerationImageEditorRequest
+
+    data class Sketch(
+        override val sourceUri: String,
+        val blankWidth: Int = 1_024,
+        val blankHeight: Int = 1_024
+    ) : GenerationImageEditorRequest
 }
 
 @Composable
@@ -77,6 +83,7 @@ internal fun GenerationImageEditorScreen(
     onBack: () -> Unit,
     onCropConfirmed: (role: String, ownedUri: String) -> Unit,
     onMaskConfirmed: (GenerationInpaintOwnedUris) -> Unit,
+    onSketchConfirmed: (ownedUri: String) -> Unit = { ownedUri -> onCropConfirmed("input", ownedUri) },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -93,12 +100,25 @@ internal fun GenerationImageEditorScreen(
         try {
             withContext(Dispatchers.IO) {
                 val decodingContext = currentCoroutineContext()
-                ImageGenerationBitmapEditing.decodeBounded(
-                    context = context,
-                    rawUri = request.sourceUri,
-                    checkCancelled = { decodingContext.ensureActive() }
-                )
-                    .also { candidate = it }
+                if (request is GenerationImageEditorRequest.Sketch && request.sourceUri.isBlank()) {
+                    val w = request.blankWidth.coerceIn(256, 2_048)
+                    val h = request.blankHeight.coerceIn(256, 2_048)
+                    val blank = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    blank.eraseColor(android.graphics.Color.WHITE)
+                    candidate = DecodedGenerationImage(
+                        bitmap = blank,
+                        sourceWidth = w,
+                        sourceHeight = h,
+                        sampleSize = 1
+                    )
+                } else {
+                    ImageGenerationBitmapEditing.decodeBounded(
+                        context = context,
+                        rawUri = request.sourceUri,
+                        checkCancelled = { decodingContext.ensureActive() }
+                    )
+                        .also { candidate = it }
+                }
             }
             currentCoroutineContext().ensureActive()
             decoded = candidate
@@ -145,6 +165,11 @@ internal fun GenerationImageEditorScreen(
                 sampleSize = requireNotNull(decoded).sampleSize,
                 onBack = onBack,
                 onConfirmed = onMaskConfirmed
+            )
+            request is GenerationImageEditorRequest.Sketch -> SketchEditor(
+                baseBitmap = requireNotNull(decoded).bitmap,
+                onBack = onBack,
+                onConfirmed = onSketchConfirmed
             )
         }
     }

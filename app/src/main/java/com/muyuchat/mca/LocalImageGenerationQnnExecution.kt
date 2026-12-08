@@ -549,11 +549,43 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                     ).toString()
                 ).takeIf(String::isNotBlank)
                     ?: error("QNN execution evidence could not be sanitized.")
+                val finalOutputBytes = if (aspectPadFiles != null) {
+                    LocalImageQnnAspectPadAdapter.cropPngBytes(
+                        pngBytes = verifiedOutput.bytes,
+                        geometry = aspectPadFiles.geometry
+                    )
+                } else {
+                    verifiedOutput.bytes
+                }
+                val finalExecutionJson = JSONObject(qnnExecutionMetadata).apply {
+                    if (aspectPadFiles != null) {
+                        val croppedSha256 = java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(finalOutputBytes)
+                            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+                        val croppedSizeBytes = finalOutputBytes.size.toLong()
+                        optString("outputSha256").takeIf(String::isNotBlank)?.let { rawSha ->
+                            put("rawCanvasOutputSha256", rawSha)
+                        }
+                        if (has("outputBytes")) {
+                            put("rawCanvasOutputBytes", optLong("outputBytes"))
+                        }
+                        put("outputSha256", croppedSha256)
+                        put("outputBytes", croppedSizeBytes)
+                        put("width", aspectPadFiles.geometry.targetWidth)
+                        put("height", aspectPadFiles.geometry.targetHeight)
+                        optJSONObject("nativeEffective")?.apply {
+                            put("width", aspectPadFiles.geometry.targetWidth)
+                            put("height", aspectPadFiles.geometry.targetHeight)
+                            if (has("outputSha256")) put("outputSha256", croppedSha256)
+                            if (has("outputBytes")) put("outputBytes", croppedSizeBytes)
+                        }
+                    }
+                }
                 val result = LocalImageResult(
-                    bytes = verifiedOutput.bytes,
+                    bytes = finalOutputBytes,
                     mimeType = verifiedOutput.mimeType,
-                    executionMetadataJson = JSONObject(qnnExecutionMetadata).putPromptExecutionBinding(
-                        profile = profile,
+                    executionMetadataJson = finalExecutionJson.putPromptExecutionBinding(
+                        profile = callerBindingProfile,
                         prompt = prompt.trim(),
                         negativePrompt = executedNegativePrompt
                     ).toString(),
@@ -624,6 +656,10 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                 }
                 runCatching { progressJournalFile.delete() }
                 runCatching { File(progressJournalFile.absolutePath + ".tmp").delete() }
+                aspectPadFiles?.let { pad ->
+                    runCatching { pad.paddedSourceFile.delete() }
+                    runCatching { pad.paddedMaskFile.delete() }
+                }
                 if (!usesSplitQnnWorkers) {
                     runCatching { embeddingFile.delete() }
                     runCatching { File(embeddingFile.absolutePath + ".part").delete() }

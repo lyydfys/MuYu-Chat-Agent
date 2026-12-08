@@ -64,6 +64,15 @@ std::string SdUpscaler::execute(
         const int target_scale = required_int32(params, "targetScale");
         const int tile_size = required_int32(params, "tileSize");
         const int threads = required_int32(params, "threads");
+        const std::string requested_backend =
+                lower_copy(optional_string(params, "backendMode", "auto"));
+        if (requested_backend != "auto" &&
+            requested_backend != "opencl" &&
+            requested_backend != "cpu") {
+            unsupported_contract(
+                    "backendMode",
+                    "ESRGAN upscaler supports backendMode=auto, opencl, or cpu");
+        }
         if (!is_sha256(requested_upscaler_sha256)) {
             invalid_contract("upscalerSha256", "must be a 64-character SHA-256 value");
         }
@@ -180,16 +189,42 @@ std::string SdUpscaler::execute(
                 static_cast<int>(input.height),
                 threads);
 
+        const bool opencl_available = sd_opencl_runtime_available();
+        const bool explicit_opencl = requested_backend == "opencl";
+        const bool auto_backend = requested_backend == "auto";
+        if (explicit_opencl && !opencl_available) {
+            return runtime_failure(
+                    "UPSCALER_BACKEND_UNAVAILABLE",
+                    "OpenCL GPU backend is unavailable on this device").dump();
+        }
+        bool used_opencl = false;
         std::unique_ptr<upscaler_ctx_t, decltype(&free_upscaler_ctx)> upscaler_ctx(
-                new_upscaler_ctx(
-                        upscaler_path.c_str(),
-                        false,
-                        false,
-                        threads,
-                        tile_size,
-                        "cpu",
-                        "cpu"),
+                nullptr,
                 &free_upscaler_ctx);
+        if (explicit_opencl || (auto_backend && opencl_available)) {
+            upscaler_ctx.reset(new_upscaler_ctx(
+                    upscaler_path.c_str(),
+                    false,
+                    false,
+                    threads,
+                    tile_size,
+                    "opencl",
+                    "opencl"));
+            if (upscaler_ctx) {
+                used_opencl = true;
+            }
+        }
+        if (!upscaler_ctx && !explicit_opencl) {
+            upscaler_ctx.reset(new_upscaler_ctx(
+                    upscaler_path.c_str(),
+                    false,
+                    false,
+                    threads,
+                    tile_size,
+                    "cpu",
+                    "cpu"));
+            used_opencl = false;
+        }
         if (!upscaler_ctx) {
             return runtime_failure(
                     "UPSCALER_NATIVE_LOAD_FAILED",
@@ -342,7 +377,7 @@ std::string SdUpscaler::execute(
         json native_effective = {
                 {"operation", "ESRGAN_UPSCALE"},
                 {"runtime", "STABLE_DIFFUSION_CPP"},
-                {"backendMode", "cpu"},
+                {"backendMode", used_opencl ? "opencl" : "cpu"},
                 {"fallback", false},
                 {"upscalerId", upscaler_id},
                 {"upscalerFileName", upscaler_file_name},

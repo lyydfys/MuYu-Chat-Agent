@@ -37,6 +37,8 @@
     <string name="image_input_generation_panels_qwen_image_21_preset_sizes_hint">The Qwen-Image-2.1 runtime offers 21 preset size combinations: Standard (7 aspect ratios) 512×512, 576×448, 448×576, 640×416, 416×640, 672×384, 384×672; Fast 384×384, 448×320, 320×448, 480×320, 320×480, 512×288, 288×512; Tiny 320×320, 384×288, 288×384, 384×256, 256×384, 416×256, 256×416. An arbitrary 32-aligned size does not mean it will run.</string>
 
     <!-- Width and height inputs -->
+    <string name="image_input_generation_panels_remote_full_controls_badge">Remote engine connected · Multi-aspect, sampling &amp; img2img/inpaint unlocked</string>
+    <string name="image_input_generation_panels_aspect_ratio_presets_label">Aspect ratio</string>
     <string name="image_input_generation_panels_width_label">Width</string>
     <string name="image_input_generation_panels_height_label">Height</string>
     <string name="image_input_generation_panels_runtime_size_combination_hint">Choose one of the width and height combinations provided by the current runtime</string>

@@ -219,6 +219,20 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                             generationImageEditorRequest = GenerationImageEditorRequest.Mask(source)
                         }
                     },
+                    onSketchImage = {
+                        val model = selectedImageModelChoice
+                        val blankW = (imageWidthText.toIntOrNull()
+                            ?: model?.imageDefaultWidth
+                            ?: 512).coerceIn(64, 2_048)
+                        val blankH = (imageHeightText.toIntOrNull()
+                            ?: model?.imageDefaultHeight
+                            ?: 512).coerceIn(64, 2_048)
+                        generationImageEditorRequest = GenerationImageEditorRequest.Sketch(
+                            sourceUri = imageInputUri.orEmpty(),
+                            blankWidth = blankW,
+                            blankHeight = blankH
+                        )
+                    },
                     onClearImageRole = { role ->
                         imageInputRestoreWarning = null
                         when (role) {
@@ -539,6 +553,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     },
                     onUltraFixOverlapTextChange = { imageUltraFixOverlapText = it.take(16) },
                     onImportUpscaler = { generationUpscalerPicker.launch(arrayOf("*/*")) },
+                    onDownloadRecommendedUpscaler = onDownloadRecommendedUpscaler,
                     onDeleteUpscaler = onDeleteImageUpscaler,
                     onSelectUpscaler = onSelectImageUpscaler,
                     onUpscaleImage = onUpscaleImageAsset,

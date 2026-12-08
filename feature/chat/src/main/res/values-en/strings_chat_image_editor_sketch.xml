@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_editor_sketch_title">Creative Sketch Canvas</string>
+    <string name="image_editor_sketch_subtitle">Canvas %1$dx%2$d · Applied as img2img / inpaint source</string>
+    <string name="image_editor_sketch_confirm">Apply Sketch</string>
+    <string name="image_editor_sketch_save_failed">Failed to save sketch image</string>
+    <string name="image_editor_sketch_tool_brush">Brush</string>
+    <string name="image_editor_sketch_tool_eyedropper">Eyedropper</string>
+    <string name="image_editor_sketch_tool_blur">Blur</string>
+    <string name="image_editor_sketch_tool_clone">Clone</string>
+    <string name="image_editor_sketch_touchpad_toggle">Touchpad Cursor</string>
+    <string name="image_editor_sketch_touchpad_hint">Drag relatively to paint without finger occlusion</string>
+    <string name="image_editor_sketch_clone_anchor_hint">Tap to place clone source anchor, then drag to stamp</string>
+    <string name="image_editor_sketch_eyedropper_hint">Tap or drag on the canvas to sample a color</string>
+    <string name="image_editor_sketch_brush_size">Brush Size %1$d px</string>
+    <string name="image_editor_sketch_brush_opacity">Opacity %1$d%%</string>
+    <string name="image_editor_sketch_hue_label">Hue</string>
+    <string name="image_editor_sketch_undo">Undo</string>
+    <string name="image_editor_sketch_redo">Redo</string>
+    <string name="image_editor_sketch_reset">Reset</string>
+    <string name="image_editor_sketch_open_blank_action">Sketch Canvas</string>
+    <string name="image_editor_sketch_edit_action">Paint Sketch</string>
+    <string name="image_editor_sketch_canvas_description">Creative sketch drawing canvas</string>
+</resources>

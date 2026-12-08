@@ -33,6 +33,9 @@ internal fun ImageExecutionProfileNativeContract.toNativeParamsJson(resolution: 
             put("eta", scheduler.eta)
             put("lowerOrderFinal", scheduler.lowerOrderFinal)
             put("scaleModelInput", scheduler.scaleModelInput)
+            if (scheduler.useKarrasSigmas) {
+                put("useKarrasSigmas", true)
+            }
             put("expectedTimetableCount", resolution.layers.resolved.timetableCount)
             put("expectedUnetExecutionCount", resolution.layers.resolved.unetExecutionCount)
             profile.tokenizer.bosId?.let { put("tokenizerBosId", it) }

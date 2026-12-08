@@ -36,6 +36,9 @@ bool QnnExecutableGraph::close_checked(std::string* error) {
         loaded.abandon_without_unload();
         context_binary.abandon_without_unmap();
         system_context = nullptr;
+        if (shared_session != nullptr && shared_session->spill_fill_group_head == context) {
+            shared_session->spill_fill_group_head = nullptr;
+        }
         context = nullptr;
         device = nullptr;
         backend = nullptr;
@@ -119,6 +122,9 @@ bool QnnExecutableGraph::close_checked(std::string* error) {
             return fail_and_abandon(
                 "QNN contextFree failed: " + qnn_error_to_string(
                     provider->QNN_INTERFACE_VER_NAME, status));
+        }
+        if (shared_session != nullptr && shared_session->spill_fill_group_head == context) {
+            shared_session->spill_fill_group_head = nullptr;
         }
         context = nullptr;
         if (generation != nullptr && shared_session != nullptr) {

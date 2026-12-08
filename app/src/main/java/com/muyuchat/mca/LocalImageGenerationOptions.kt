@@ -31,6 +31,9 @@ data class LocalImageGenerationOptions(
     val inputImage: LocalImagePreparedInput? = null,
     val maskImage: LocalImagePreparedInput? = null,
     val controlImage: LocalImagePreparedInput? = null,
+    val referenceImages: List<LocalImagePreparedInput> = emptyList(),
+    val increaseRefIndex: Boolean = false,
+    val inpaintCropStitch: Boolean = true,
     val strength: Double? = null,
     val controlStrength: Double? = null,
     val clipSkip: Int? = null,
@@ -66,6 +69,11 @@ data class LocalImageGenerationOptions(
         inputImage?.let { put("inputImage", it.toJson()) }
         maskImage?.let { put("maskImage", it.toJson()) }
         controlImage?.let { put("controlImage", it.toJson()) }
+        if (referenceImages.isNotEmpty()) {
+            put("referenceImages", JSONArray().apply { referenceImages.forEach { put(it.toJson()) } })
+        }
+        if (increaseRefIndex) put("increaseRefIndex", true)
+        if (!inpaintCropStitch) put("inpaintCropStitch", false)
         strength?.let { put("strength", it) }
         controlStrength?.let { put("controlStrength", it) }
         clipSkip?.let { put("clipSkip", it) }
@@ -171,6 +179,16 @@ data class LocalImageGenerationOptions(
                 inputImage = optionalObject("inputImage")?.let(LocalImagePreparedInput::fromJson),
                 maskImage = optionalObject("maskImage")?.let(LocalImagePreparedInput::fromJson),
                 controlImage = optionalObject("controlImage")?.let(LocalImagePreparedInput::fromJson),
+                referenceImages = optionalArray("referenceImages")?.let { array ->
+                    require(array.length() <= 4) { "At most 4 reference images are supported." }
+                    buildList {
+                        for (index in 0 until array.length()) {
+                            add(LocalImagePreparedInput.fromJson(array.getJSONObject(index)))
+                        }
+                    }
+                }.orEmpty(),
+                increaseRefIndex = optionalBoolean("increaseRefIndex") ?: false,
+                inpaintCropStitch = optionalBoolean("inpaintCropStitch") ?: true,
                 strength = optionalDouble("strength"),
                 controlStrength = optionalDouble("controlStrength"),
                 clipSkip = optionalInt("clipSkip"),

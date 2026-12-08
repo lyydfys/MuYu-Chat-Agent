@@ -157,7 +157,7 @@ internal fun stableDiffusionCppExecutionProfile(
             stableDiffusionCppSchedulers(algorithm),
             family = family,
             supportsNegativePrompt = supportsNegativePrompt,
-            fixedSize = size
+            fixedSize = null
         )
     )
 }

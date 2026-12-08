@@ -1,4 +1,5 @@
 #include "mca/qnn/qnn_semantic_pipeline.hpp"
+#include "mca/qnn/qnn_prompt_cache.hpp"
 
 #if MCA_QNN_SYSTEM_LOADER_HAS_SDK
 
@@ -165,37 +166,102 @@ std::string QnnSemanticRun::conditioning_phase(QnnImageGenerationScope& generati
         if (text_encoder_asset_evidence.multilingual_evidence_required) {
             conditioning_evidence.tokenizer_binding_stage = "tokenizer_consumed";
         }
+        const bool allow_prompt_cache =
+            !qnn_weighted_token_conditioning &&
+            !text_encoder_asset_evidence.required &&
+            params_json.find("\"textualInversion") == std::string::npos &&
+            params_json.find("\"enablePromptCache\":false") == std::string::npos;
         if (execution_contract.use_cfg) {
-            if (!qnn_run_text_encoder_once(
-                    text_encoder,
-                    token_index,
-                    embedding_index,
-                    token_ids.data(),
-                    static_cast<size_t>(token_elements),
-                    &negative_embeddings,
-                    &execute_ms,
-                    &error)) {
-                return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"text_encoder_uncond_failed\",\"message\":") +
-                    quote(error) + "}";
+            bool neg_cache_hit = false;
+            if (allow_prompt_cache) {
+                negative_embeddings.assign(static_cast<size_t>(embedding_elements), 0.0f);
+                neg_cache_hit = prompt_cache::load_prompt_cache(
+                        bundle_root,
+                        execution_contract.negative_prompt,
+                        conditioning_graph_sha256,
+                        prompt_cache::kModeSd15,
+                        static_cast<uint32_t>(token_elements),
+                        static_cast<uint32_t>(text_encoder_embedding_width),
+                        0u,
+                        negative_embeddings.data(),
+                        nullptr);
             }
-            text_encoder_execute_ms_total += execute_ms;
+            if (!neg_cache_hit) {
+                negative_embeddings.clear();
+                if (!qnn_run_text_encoder_once(
+                        text_encoder,
+                        token_index,
+                        embedding_index,
+                        token_ids.data(),
+                        static_cast<size_t>(token_elements),
+                        &negative_embeddings,
+                        &execute_ms,
+                        &error)) {
+                    return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"text_encoder_uncond_failed\",\"message\":") +
+                        quote(error) + "}";
+                }
+                text_encoder_execute_ms_total += execute_ms;
+                if (allow_prompt_cache &&
+                    negative_embeddings.size() == static_cast<size_t>(embedding_elements)) {
+                    prompt_cache::save_prompt_cache(
+                            bundle_root,
+                            execution_contract.negative_prompt,
+                            conditioning_graph_sha256,
+                            prompt_cache::kModeSd15,
+                            static_cast<uint32_t>(token_elements),
+                            static_cast<uint32_t>(text_encoder_embedding_width),
+                            0u,
+                            negative_embeddings.data(),
+                            nullptr);
+                }
+            }
             ++text_encoder_execute_count;
             if (generation.cancelled()) return qnn_image_generation_cancelled_json();
         }
         execute_ms = 0;
-        if (!qnn_run_text_encoder_once(
-                text_encoder,
-                token_index,
-                embedding_index,
-                token_ids.data() + static_cast<size_t>(token_elements),
-                static_cast<size_t>(token_elements),
-                &positive_embeddings,
-                &execute_ms,
-                &error)) {
-            return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"text_encoder_cond_failed\",\"message\":") +
-                quote(error) + "}";
+        bool pos_cache_hit = false;
+        if (allow_prompt_cache) {
+            positive_embeddings.assign(static_cast<size_t>(embedding_elements), 0.0f);
+            pos_cache_hit = prompt_cache::load_prompt_cache(
+                    bundle_root,
+                    execution_contract.prompt,
+                    conditioning_graph_sha256,
+                    prompt_cache::kModeSd15,
+                    static_cast<uint32_t>(token_elements),
+                    static_cast<uint32_t>(text_encoder_embedding_width),
+                    0u,
+                    positive_embeddings.data(),
+                    nullptr);
         }
-        text_encoder_execute_ms_total += execute_ms;
+        if (!pos_cache_hit) {
+            positive_embeddings.clear();
+            if (!qnn_run_text_encoder_once(
+                    text_encoder,
+                    token_index,
+                    embedding_index,
+                    token_ids.data() + static_cast<size_t>(token_elements),
+                    static_cast<size_t>(token_elements),
+                    &positive_embeddings,
+                    &execute_ms,
+                    &error)) {
+                return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"text_encoder_cond_failed\",\"message\":") +
+                    quote(error) + "}";
+            }
+            text_encoder_execute_ms_total += execute_ms;
+            if (allow_prompt_cache &&
+                positive_embeddings.size() == static_cast<size_t>(embedding_elements)) {
+                prompt_cache::save_prompt_cache(
+                        bundle_root,
+                        execution_contract.prompt,
+                        conditioning_graph_sha256,
+                        prompt_cache::kModeSd15,
+                        static_cast<uint32_t>(token_elements),
+                        static_cast<uint32_t>(text_encoder_embedding_width),
+                        0u,
+                        positive_embeddings.data(),
+                        nullptr);
+            }
+        }
         ++text_encoder_execute_count;
         if ((execution_contract.use_cfg &&
              negative_embeddings.size() != static_cast<size_t>(embedding_elements)) ||

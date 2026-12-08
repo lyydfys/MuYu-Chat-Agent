@@ -77,8 +77,9 @@ class AnimaSdcppProfileTest {
     }
 
     @Test
-    fun `anima native evidence must prove family variant latent and cpu backend`() {
+    fun `anima native evidence must prove family variant latent and cpu or opencl backend`() {
         requireAnimaSdcppExecutionEvidence(validEvidence())
+        requireAnimaSdcppExecutionEvidence(evidence(backend = "opencl"))
 
         assertRejected(
             "architecture",

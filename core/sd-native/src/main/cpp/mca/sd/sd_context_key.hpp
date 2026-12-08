@@ -21,7 +21,8 @@ std::string make_context_key(
         const std::vector<ContractTextualInversion> &textual_inversions,
         int threads,
         const std::string &execution_asset_composite,
-        sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL);
+        sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL,
+        const std::string &backend_mode = "");
 
 /**
  * Maps numeric prediction enum to internal stable-diffusion prediction name

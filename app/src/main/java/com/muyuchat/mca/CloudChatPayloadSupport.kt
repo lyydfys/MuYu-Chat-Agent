@@ -31,6 +31,9 @@ internal fun CloudApiConfig.normalizedForImageRequest(preserveProviderName: Bool
         inferredImageFormat == CloudImageApiFormat.DASHSCOPE_IMAGE &&
             (cleanEndpointPath.isBlank() || cleanEndpointPath.isOpenAiImagesEndpointPath()) ->
             CloudImageApiFormat.DASHSCOPE_IMAGE.defaultEndpointPath
+        inferredImageFormat == CloudImageApiFormat.SD_WEBUI &&
+            (cleanEndpointPath.isBlank() || cleanEndpointPath.isOpenAiImagesEndpointPath()) ->
+            CloudImageApiFormat.SD_WEBUI.defaultEndpointPath
         cleanEndpointPath.isBlank() -> inferredImageFormat.defaultEndpointPath
         else -> cleanEndpointPath
     }

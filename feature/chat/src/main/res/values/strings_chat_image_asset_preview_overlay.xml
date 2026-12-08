@@ -49,6 +49,9 @@
     <string name="image_asset_preview_overlay_importing">导入中…</string>
     <string name="image_asset_preview_overlay_import_model">导入模型</string>
     <string name="image_asset_preview_overlay_delete_selected">删除所选</string>
+    <string name="image_asset_preview_overlay_recommended_upscalers_label">内置推荐模型（一键下载）</string>
+    <string name="image_asset_preview_overlay_download_realesrgan_general">通用 4x</string>
+    <string name="image_asset_preview_overlay_download_realesrgan_anime">动漫 4x</string>
     <string name="image_asset_preview_overlay_target_scale">目标倍率</string>
     <string name="image_asset_preview_overlay_upscale_limit_exceeded">当前尺寸与倍率超出本地放大上限（输入 2048/4MP，输出 4096/16MP）。</string>
     <string name="image_asset_preview_overlay_another_image_upscaling">另一张图片正在放大，请等待完成或先停止该任务。</string>

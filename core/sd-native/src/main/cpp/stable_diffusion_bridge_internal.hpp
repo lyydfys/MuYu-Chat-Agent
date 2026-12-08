@@ -45,7 +45,9 @@ sd_ctx_t *ensure_context(const mca::sd::ComponentPaths &paths,
                          const std::string &ctx_key,
                          int threads,
                          bool unload_after_stages = false,
-                         sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL);
+                         sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL,
+                         const std::string &requested_backend_mode = "auto",
+                         std::string *effective_backend_mode = nullptr);
 
 nlohmann::json measure_clip_prompt_tokens(const std::string &prompt, int max_tokens);
 
@@ -92,6 +94,7 @@ struct SdGenerateContext {
     std::string selected_components_json;
     bool split_qwen_image_21 = false;
     sd_ctx_t *ctx = nullptr;
+    std::string effective_backend_mode = "cpu";
     bool stage_context_release_enabled = false;
     bool actual_qwen_image_21 = false;
     std::string actual_model_version;

@@ -133,10 +133,17 @@ bool QnnCoherentRuntimeSession::open(
 }
 
 bool QnnCoherentRuntimeSession::accepts_context(const RuntimeProbe& runtime, const ScopedReadOnlyMmap& binary) {
+    return accepts_context_bytes(runtime, binary.data(), binary.size());
+}
+
+bool QnnCoherentRuntimeSession::accepts_context_bytes(
+        const RuntimeProbe& runtime,
+        const uint8_t* data,
+        size_t size) {
     uint32_t soc_model = 0;
     if (runtime.system_present) {
         const QnnBinaryMetadata metadata = inspect_qnn_context_binary_metadata(
-            runtime, binary.data(), binary.size());
+            runtime, data, size);
         if (metadata.release_failed) {
             message = metadata.message;
             return false;

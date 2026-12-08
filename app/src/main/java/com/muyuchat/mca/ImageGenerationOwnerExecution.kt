@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import android.util.Log
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -213,27 +214,73 @@ internal suspend fun runImageGenerationExecution(
                             )
                         }
                         ImageBackend.CLOUD -> {
-                            require(queuedInputDraft.taskMode == LocalImageTaskMode.TEXT_TO_IMAGE) {
+                            val imageConfig = requireNotNull(requestedCloudConfig) {
+                                "The queued cloud image model snapshot is missing."
+                            }
+                            val isSdWebUi = imageConfig.normalizedForImageRequest().imageApiFormat ==
+                                CloudImageApiFormat.SD_WEBUI
+                            val allowedCloudModes = if (isSdWebUi) {
+                                setOf(
+                                    LocalImageTaskMode.TEXT_TO_IMAGE,
+                                    LocalImageTaskMode.IMG2IMG,
+                                    LocalImageTaskMode.INPAINT
+                                )
+                            } else {
+                                setOf(LocalImageTaskMode.TEXT_TO_IMAGE)
+                            }
+                            require(queuedInputDraft.taskMode in allowedCloudModes) {
                                 "The selected cloud image connector does not implement ${queuedInputDraft.taskMode.wireName}; no request was sent."
                             }
-                            require(executionOptions.clipSkip == null &&
+                            require((isSdWebUi || executionOptions.clipSkip == null) &&
                                 executionOptions.vaeTiling == null &&
                                 executionOptions.preview == null
                             ) {
                                 "The selected cloud image connector does not implement local advanced image controls."
                             }
-                            val imageConfig = requireNotNull(requestedCloudConfig) {
-                                "The queued cloud image model snapshot is missing."
-                            }
-                            host.createCloudGeneratedImageAssets(
-                                request = CloudImageRequest(
+                            val cloudRequest = if (queuedInputDraft.taskMode != LocalImageTaskMode.TEXT_TO_IMAGE) {
+                                val dispatch = LocalImageInputDispatcher(host.application).prepare(
+                                    requestId = "$jobId-cloud",
+                                    draft = queuedInputDraft,
+                                    baseOptions = executionOptions
+                                )
+                                try {
+                                    CloudImageRequest(
+                                        positivePrompt = cleanPrompt,
+                                        negativePrompt = executionOptions.negativePrompt,
+                                        count = executionOptions.batchCount,
+                                        size = executionOptions.width?.let { width ->
+                                            executionOptions.height?.let { height -> "$width" + "x" + "$height" }
+                                        },
+                                        steps = executionOptions.steps,
+                                        cfgScale = executionOptions.cfgScale,
+                                        seed = executionOptions.seed?.toLong(),
+                                        sampler = executionOptions.sampleMethod,
+                                        taskMode = queuedInputDraft.taskMode,
+                                        initImageBytes = dispatch.options.inputImage?.let { File(it.path).readBytes() },
+                                        maskImageBytes = dispatch.options.maskImage?.let { File(it.path).readBytes() },
+                                        denoisingStrength = dispatch.options.strength,
+                                        clipSkip = executionOptions.clipSkip?.takeIf { it > 0 }
+                                    )
+                                } finally {
+                                    dispatch.directory.deleteRecursively()
+                                }
+                            } else {
+                                CloudImageRequest(
                                     positivePrompt = cleanPrompt,
                                     negativePrompt = executionOptions.negativePrompt,
                                     count = executionOptions.batchCount,
                                     size = executionOptions.width?.let { width ->
                                         executionOptions.height?.let { height -> "$width" + "x" + "$height" }
-                                    }
-                                ),
+                                    },
+                                    steps = executionOptions.steps,
+                                    cfgScale = executionOptions.cfgScale,
+                                    seed = executionOptions.seed?.toLong(),
+                                    sampler = executionOptions.sampleMethod,
+                                    clipSkip = executionOptions.clipSkip?.takeIf { it > 0 }
+                                )
+                            }
+                            host.createCloudGeneratedImageAssets(
+                                request = cloudRequest,
                                 config = imageConfig,
                                 chatSessionId = owningChatSessionId,
                                 generationMetadata = executionJobSpec.toHistoryMetadata()

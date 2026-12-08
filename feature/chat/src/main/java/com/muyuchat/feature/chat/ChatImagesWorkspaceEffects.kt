@@ -373,12 +373,12 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         if (imageUltraFixTileSizeExplicit != snapshot.ultraFixTileSizeExplicit) {
             imageUltraFixTileSizeExplicit = snapshot.ultraFixTileSizeExplicit
         }
-        if (!model.cloud && model.imageMinWidth == model.imageMaxWidth &&
+        if (model.supportsImageGenerationParameters && model.imageMinWidth == model.imageMaxWidth &&
             imageNormalWidthText != snapshot.widthText
         ) {
             imageNormalWidthText = snapshot.widthText
         }
-        if (!model.cloud && model.imageMinHeight == model.imageMaxHeight &&
+        if (model.supportsImageGenerationParameters && model.imageMinHeight == model.imageMaxHeight &&
             imageNormalHeightText != snapshot.heightText
         ) {
             imageNormalHeightText = snapshot.heightText
@@ -462,7 +462,7 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
             supported = selectedImageSupportedSamplers,
             defaultSampler = selectedImageDefaultSampler
         )
-        selectedImageModelChoice?.takeUnless(ChatModelChoice::cloud)?.let { model ->
+        selectedImageModelChoice?.takeIf(ChatModelChoice::supportsImageGenerationParameters)?.let { model ->
             imageStepsText = normalizedImageGenerationStepsText(
                 rawValue = imageStepsText,
                 defaultValue = model.imageDefaultSteps,

@@ -156,7 +156,7 @@ class LocalImageStableDiffusionDefaultsTest {
         assertFalse(profile.tokenizer.separateNegativePrompt)
         assertEquals(77, resolution.layers.resolved.tokenCount)
         assertEquals("euler", resolveStableDiffusionSampleMethod(null))
-        assertEquals("cpu", resolveStableDiffusionBackendMode(null))
+        assertEquals("auto", resolveStableDiffusionBackendMode(null))
     }
 
     @Test
@@ -175,6 +175,9 @@ class LocalImageStableDiffusionDefaultsTest {
         assertEquals(6, resolveStableDiffusionThreads(6, 4))
         assertEquals("lcm", resolveStableDiffusionSampleMethod(" LCM "))
         assertEquals("cpu", resolveStableDiffusionBackendMode(" CPU "))
+        assertEquals("opencl", resolveStableDiffusionBackendMode("opencl"))
+        assertEquals("opencl", resolveStableDiffusionBackendMode(" GPU "))
+        assertEquals("auto", resolveStableDiffusionBackendMode(" AUTO "))
         assertEquals(2.75, resolveStableDiffusionFiniteControl("cfgScale", 2.75, 1.0), 0.0)
     }
 
@@ -187,7 +190,8 @@ class LocalImageStableDiffusionDefaultsTest {
         assertInvalid { resolveStableDiffusionThreads(0, 4) }
         assertInvalid { resolveStableDiffusionThreads(65, 4) }
         assertInvalid { resolveStableDiffusionSampleMethod("not-a-sampler") }
-        assertInvalid { resolveStableDiffusionBackendMode("opencl") }
+        assertInvalid { resolveStableDiffusionBackendMode("vulkan") }
+        assertInvalid { resolveStableDiffusionBackendMode("") }
         assertInvalid { resolveStableDiffusionFiniteControl("cfgScale", Double.NaN, 1.0) }
         assertInvalid { resolveStableDiffusionFiniteControl("flowShift", -0.5, -1.0) }
         assertInvalid { resolveStableDiffusionFiniteControl("distilledGuidance", 31.0, 3.5) }

@@ -277,6 +277,31 @@ class McaLoopbackServer(
                 method == "POST" && path in IMAGE_GENERATION_PATHS -> {
                     handleImageGeneration(client, body, validatedClientRequestId(headers))
                 }
+                method == "GET" && path == "/sdapi/v1/sd-models" -> {
+                    handleSdWebUiModels(client)
+                }
+                method == "GET" && path == "/sdapi/v1/samplers" -> {
+                    handleSdWebUiSamplers(client)
+                }
+                method == "GET" && path == "/sdapi/v1/options" -> {
+                    handleSdWebUiOptions(client)
+                }
+                method == "POST" && path == "/sdapi/v1/txt2img" -> {
+                    handleSdWebUiGenerate(
+                        socket = client,
+                        isImg2Img = false,
+                        body = body,
+                        clientRequestId = validatedClientRequestId(headers)
+                    )
+                }
+                method == "POST" && path == "/sdapi/v1/img2img" -> {
+                    handleSdWebUiGenerate(
+                        socket = client,
+                        isImg2Img = true,
+                        body = body,
+                        clientRequestId = validatedClientRequestId(headers)
+                    )
+                }
                 method == "POST" && path == "/v1/video" -> {
                     handleVideoGeneration(client, body, validatedClientRequestId(headers))
                 }
@@ -365,7 +390,8 @@ class McaLoopbackServer(
     internal fun requestBodyLimitFor(method: String, path: String): Int {
         val normalizedPath = path.substringBefore("?")
         return when {
-            method.equals("POST", ignoreCase = true) && normalizedPath in IMAGE_GENERATION_PATHS ->
+            method.equals("POST", ignoreCase = true) &&
+                (normalizedPath in IMAGE_GENERATION_PATHS || normalizedPath in SD_WEBUI_GENERATION_PATHS) ->
                 MAX_IMAGE_REQUEST_BODY_BYTES
             method.equals("POST", ignoreCase = true) &&
                 (normalizedPath in GENERATION_PATHS || normalizedPath in RESPONSES_PATHS) ->
