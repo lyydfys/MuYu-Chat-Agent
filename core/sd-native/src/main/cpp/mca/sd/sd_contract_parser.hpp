@@ -122,6 +122,13 @@ struct StableDiffusionExecutionContract {
     std::vector<ContractReferenceImage> reference_images;
     bool increase_ref_index = false;
     bool use_karras_sigmas = false;
+    std::string params_backend;
+    bool vae_conv_direct = true;
+    bool diffusion_conv_direct = true;
+    bool is_convrot = false;
+    bool preserve_alpha = false;
+    std::string ref_image_args;
+    std::string llm_vision_path;
     double strength = 1.0;
     double control_strength = 1.0;
     bool strength_specified = false;

@@ -40,6 +40,12 @@
 extern "C" {
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+#  define MCA_WAN_EXPORT __attribute__((visibility("default")))
+#else
+#  define MCA_WAN_EXPORT
+#endif
+
 /* Bump only together with a breaking layout/semantic change. */
 #define MCA_WAN_ABI_VERSION 2u
 
@@ -292,10 +298,10 @@ typedef struct mca_wan_result_v2 {
  * Runs one video generation. Returns 0 when result->ok == 1, non-zero otherwise. `result` is
  * always written (unless the caller's result buffer fails its own struct_size/version check).
  */
-int mca_wan_generate_v2(const mca_wan_request_v2* request, mca_wan_result_v2* result);
+MCA_WAN_EXPORT int mca_wan_generate_v2(const mca_wan_request_v2* request, mca_wan_result_v2* result);
 
 /* Returns MCA_WAN_ABI_VERSION of the loaded library. */
-uint32_t mca_wan_abi_version(void);
+MCA_WAN_EXPORT uint32_t mca_wan_abi_version(void);
 
 #ifdef __cplusplus
 }

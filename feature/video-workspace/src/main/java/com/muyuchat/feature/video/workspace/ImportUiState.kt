@@ -7,7 +7,7 @@ import com.muyuchat.core.video.contract.VideoRevisionId
 import com.muyuchat.core.video.contract.VideoWorkflowDocument
 
 /**
- * Observable import flow of the ComfyUI API-format entry (proposal §10, V1-05).
+ * Observable import flow of the API-format workflow import entry (proposal §10, V1-05).
  *
  * The page never treats a missing or thrown result as success: every transition below is driven
  * by a real [com.muyuchat.core.video.contract.VideoImportPort] answer, and [Rejected.detail]

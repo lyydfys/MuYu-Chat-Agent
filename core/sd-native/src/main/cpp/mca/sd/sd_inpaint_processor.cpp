@@ -195,5 +195,229 @@ void blend_inpaint_composite(uint8_t *target,
     }
 }
 
+namespace {
+
+struct FloatPlane {
+    uint32_t channels = 0u;
+    uint32_t width = 0u;
+    uint32_t height = 0u;
+    std::vector<float> data;
+};
+
+FloatPlane pyr_downsample(const FloatPlane &input) {
+    static constexpr float kKernel[5] = {
+        1.0f / 16.0f, 4.0f / 16.0f, 6.0f / 16.0f, 4.0f / 16.0f, 1.0f / 16.0f
+    };
+    const uint32_t out_w = std::max(1u, input.width / 2u);
+    const uint32_t out_h = std::max(1u, input.height / 2u);
+    FloatPlane horiz{input.channels, out_w, input.height,
+                     std::vector<float>(static_cast<size_t>(input.channels) * out_w * input.height, 0.0f)};
+    FloatPlane out{input.channels, out_w, out_h,
+                   std::vector<float>(static_cast<size_t>(input.channels) * out_w * out_h, 0.0f)};
+    const size_t in_plane = static_cast<size_t>(input.width) * input.height;
+    const size_t h_plane = static_cast<size_t>(out_w) * input.height;
+    const size_t out_plane = static_cast<size_t>(out_w) * out_h;
+    for (uint32_t c = 0u; c < input.channels; ++c) {
+        const float *in_c = input.data.data() + static_cast<size_t>(c) * in_plane;
+        float *h_c = horiz.data.data() + static_cast<size_t>(c) * h_plane;
+        float *out_c = out.data.data() + static_cast<size_t>(c) * out_plane;
+        for (uint32_t y = 0u; y < input.height; ++y) {
+            const float *row = in_c + static_cast<size_t>(y) * input.width;
+            float *hrow = h_c + static_cast<size_t>(y) * out_w;
+            for (uint32_t x = 0u; x < out_w; ++x) {
+                float sum = 0.0f;
+                const int cx = static_cast<int>(x * 2u);
+                for (int k = -2; k <= 2; ++k) {
+                    const int sx = std::clamp(cx + k, 0, static_cast<int>(input.width) - 1);
+                    sum += row[sx] * kKernel[k + 2];
+                }
+                hrow[x] = sum;
+            }
+        }
+        for (uint32_t y = 0u; y < out_h; ++y) {
+            const int cy = static_cast<int>(y * 2u);
+            float *orow = out_c + static_cast<size_t>(y) * out_w;
+            for (uint32_t x = 0u; x < out_w; ++x) {
+                float sum = 0.0f;
+                for (int k = -2; k <= 2; ++k) {
+                    const int sy = std::clamp(cy + k, 0, static_cast<int>(input.height) - 1);
+                    sum += h_c[static_cast<size_t>(sy) * out_w + x] * kKernel[k + 2];
+                }
+                orow[x] = sum;
+            }
+        }
+    }
+    return out;
+}
+
+FloatPlane pyr_upsample(const FloatPlane &input, uint32_t dst_w, uint32_t dst_h) {
+    static constexpr float kKernel[5] = {
+        1.0f / 16.0f, 4.0f / 16.0f, 6.0f / 16.0f, 4.0f / 16.0f, 1.0f / 16.0f
+    };
+    FloatPlane horiz{input.channels, dst_w, input.height,
+                     std::vector<float>(static_cast<size_t>(input.channels) * dst_w * input.height, 0.0f)};
+    FloatPlane out{input.channels, dst_w, dst_h,
+                   std::vector<float>(static_cast<size_t>(input.channels) * dst_w * dst_h, 0.0f)};
+    const size_t in_plane = static_cast<size_t>(input.width) * input.height;
+    const size_t h_plane = static_cast<size_t>(dst_w) * input.height;
+    const size_t out_plane = static_cast<size_t>(dst_w) * dst_h;
+    for (uint32_t c = 0u; c < input.channels; ++c) {
+        const float *in_c = input.data.data() + static_cast<size_t>(c) * in_plane;
+        float *h_c = horiz.data.data() + static_cast<size_t>(c) * h_plane;
+        float *out_c = out.data.data() + static_cast<size_t>(c) * out_plane;
+        for (uint32_t y = 0u; y < input.height; ++y) {
+            const float *row = in_c + static_cast<size_t>(y) * input.width;
+            float *hrow = h_c + static_cast<size_t>(y) * dst_w;
+            for (uint32_t x = 0u; x < dst_w; ++x) {
+                float sum = 0.0f;
+                for (int k = -2; k <= 2; ++k) {
+                    const int num = static_cast<int>(x) - k;
+                    if ((num & 1) == 0) {
+                        const int sx = std::clamp(num / 2, 0, static_cast<int>(input.width) - 1);
+                        sum += row[sx] * (kKernel[k + 2] * 2.0f);
+                    }
+                }
+                hrow[x] = sum;
+            }
+        }
+        for (uint32_t y = 0u; y < dst_h; ++y) {
+            float *orow = out_c + static_cast<size_t>(y) * dst_w;
+            for (uint32_t x = 0u; x < dst_w; ++x) {
+                float sum = 0.0f;
+                for (int k = -2; k <= 2; ++k) {
+                    const int num = static_cast<int>(y) - k;
+                    if ((num & 1) == 0) {
+                        const int sy = std::clamp(num / 2, 0, static_cast<int>(input.height) - 1);
+                        sum += h_c[static_cast<size_t>(sy) * dst_w + x] * (kKernel[k + 2] * 2.0f);
+                    }
+                }
+                orow[x] = sum;
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+bool blend_inpaint_laplacian(std::vector<uint8_t> &generated,
+                             uint32_t width,
+                             uint32_t height,
+                             uint32_t gen_channels,
+                             const uint8_t *original,
+                             uint32_t orig_channels,
+                             const uint8_t *mask_gray) {
+    if (width == 0u || height == 0u ||
+        (gen_channels != 3u && gen_channels != 4u) ||
+        (orig_channels != 3u && orig_channels != 4u) ||
+        original == nullptr || mask_gray == nullptr) {
+        return false;
+    }
+    const size_t plane = static_cast<size_t>(width) * static_cast<size_t>(height);
+    if (generated.size() != plane * gen_channels) {
+        return false;
+    }
+
+    FloatPlane gen_base{3u, width, height, std::vector<float>(3u * plane)};
+    FloatPlane orig_base{3u, width, height, std::vector<float>(3u * plane)};
+    FloatPlane mask_base{1u, width, height, std::vector<float>(plane)};
+    for (size_t i = 0; i < plane; ++i) {
+        mask_base.data[i] = std::clamp(static_cast<float>(mask_gray[i]) / 255.0f, 0.0f, 1.0f);
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            gen_base.data[static_cast<size_t>(c) * plane + i] =
+                static_cast<float>(generated[i * gen_channels + c]) / 127.5f - 1.0f;
+            orig_base.data[static_cast<size_t>(c) * plane + i] =
+                static_cast<float>(original[i * orig_channels + c]) / 127.5f - 1.0f;
+        }
+    }
+
+    const int min_side = static_cast<int>(std::min(width, height));
+    const int levels = (min_side >= 8)
+        ? std::clamp(static_cast<int>(std::floor(std::log2(static_cast<double>(min_side)))) - 3, 2, 4)
+        : 1;
+    if (levels <= 1) {
+        for (size_t i = 0; i < plane; ++i) {
+            const float m = mask_base.data[i];
+            const float inv_m = 1.0f - m;
+            for (uint32_t c = 0u; c < 3u; ++c) {
+                const float v = (orig_base.data[c * plane + i] * inv_m +
+                                 gen_base.data[c * plane + i] * m + 1.0f) * 127.5f;
+                generated[i * gen_channels + c] =
+                    static_cast<uint8_t>(std::clamp(std::lround(v), 0L, 255L));
+            }
+            if (gen_channels == 4u) {
+                const float orig_a = orig_channels == 4u ? static_cast<float>(original[i * 4u + 3u]) : 255.0f;
+                const float a = m * static_cast<float>(generated[i * 4u + 3u]) + inv_m * orig_a;
+                generated[i * 4u + 3u] = static_cast<uint8_t>(std::clamp(std::lround(a), 0L, 255L));
+            }
+        }
+        return true;
+    }
+
+    std::vector<FloatPlane> gen_pyr;
+    std::vector<FloatPlane> orig_pyr;
+    std::vector<FloatPlane> mask_pyr;
+    gen_pyr.reserve(static_cast<size_t>(levels));
+    orig_pyr.reserve(static_cast<size_t>(levels));
+    mask_pyr.reserve(static_cast<size_t>(levels));
+    gen_pyr.push_back(std::move(gen_base));
+    orig_pyr.push_back(std::move(orig_base));
+    mask_pyr.push_back(std::move(mask_base));
+    for (int lvl = 1; lvl < levels; ++lvl) {
+        gen_pyr.push_back(pyr_downsample(gen_pyr.back()));
+        orig_pyr.push_back(pyr_downsample(orig_pyr.back()));
+        mask_pyr.push_back(pyr_downsample(mask_pyr.back()));
+    }
+
+    FloatPlane blended = orig_pyr.back();
+    {
+        const FloatPlane &gt = gen_pyr.back();
+        const FloatPlane &mt = mask_pyr.back();
+        const size_t top_plane = static_cast<size_t>(blended.width) * blended.height;
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            for (size_t i = 0; i < top_plane; ++i) {
+                const float m = std::clamp(mt.data[i], 0.0f, 1.0f);
+                const size_t idx = static_cast<size_t>(c) * top_plane + i;
+                blended.data[idx] = blended.data[idx] * (1.0f - m) + gt.data[idx] * m;
+            }
+        }
+    }
+
+    for (int lvl = levels - 2; lvl >= 0; --lvl) {
+        const FloatPlane &g_cur = gen_pyr[static_cast<size_t>(lvl)];
+        const FloatPlane &o_cur = orig_pyr[static_cast<size_t>(lvl)];
+        const FloatPlane &m_cur = mask_pyr[static_cast<size_t>(lvl)];
+        FloatPlane up_acc = pyr_upsample(blended, g_cur.width, g_cur.height);
+        FloatPlane up_gen = pyr_upsample(gen_pyr[static_cast<size_t>(lvl + 1)], g_cur.width, g_cur.height);
+        FloatPlane up_orig = pyr_upsample(orig_pyr[static_cast<size_t>(lvl + 1)], o_cur.width, o_cur.height);
+        const size_t cur_plane = static_cast<size_t>(g_cur.width) * g_cur.height;
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            for (size_t i = 0; i < cur_plane; ++i) {
+                const float m = std::clamp(m_cur.data[i], 0.0f, 1.0f);
+                const size_t idx = static_cast<size_t>(c) * cur_plane + i;
+                const float lap_gen = g_cur.data[idx] - up_gen.data[idx];
+                const float lap_orig = o_cur.data[idx] - up_orig.data[idx];
+                up_acc.data[idx] += lap_orig * (1.0f - m) + lap_gen * m;
+            }
+        }
+        blended = std::move(up_acc);
+    }
+
+    for (size_t i = 0; i < plane; ++i) {
+        for (uint32_t c = 0u; c < 3u; ++c) {
+            const float v = (blended.data[static_cast<size_t>(c) * plane + i] + 1.0f) * 127.5f;
+            generated[i * gen_channels + c] =
+                static_cast<uint8_t>(std::clamp(std::lround(v), 0L, 255L));
+        }
+        if (gen_channels == 4u) {
+            const float m = std::clamp(mask_pyr.front().data[i], 0.0f, 1.0f);
+            const float orig_a = orig_channels == 4u ? static_cast<float>(original[i * 4u + 3u]) : 255.0f;
+            const float a = m * static_cast<float>(generated[i * 4u + 3u]) + (1.0f - m) * orig_a;
+            generated[i * 4u + 3u] = static_cast<uint8_t>(std::clamp(std::lround(a), 0L, 255L));
+        }
+    }
+    return true;
+}
+
 } // namespace sd
 } // namespace mca

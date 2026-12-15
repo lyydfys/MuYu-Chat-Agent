@@ -163,6 +163,7 @@ bool likely_split_diffusion_family(const std::string &family, const std::string 
            contains_str(key, "glm-image") ||
            contains_str(key, "dreamlite") ||
            contains_str(key, "flux") ||
+           contains_str(key, "krea") ||
            contains_str(key, "wan") ||
            contains_str(key, "chroma") ||
            contains_str(key, "ernie") ||
@@ -214,7 +215,9 @@ ComponentPaths infer_components(const std::string &model_path, const std::string
             paths.embeddings_connectors = path;
         } else if (contains_str(lower, "controlnet") || contains_str(lower, "control_net")) {
             paths.control_net = path;
-        } else if (contains_str(lower, "llm_vision") || contains_str(lower, "llm-vision")) {
+        } else if (contains_str(lower, "llm_vision") ||
+                   contains_str(lower, "llm-vision") ||
+                   contains_str(lower, "mmproj")) {
             paths.llm_vision = path;
         } else if (contains_str(lower, "qwen") || contains_str(lower, "mistral") || contains_str(lower, "gemma") || contains_str(lower, "llm")) {
             paths.llm = path;
@@ -424,6 +427,7 @@ std::string component_selection_json(const ComponentPaths &paths) {
         << "\"textEncoderSlot\":\"" << escape_json_str(paths.text_encoder_slot) << "\","
         << "\"controlNetPath\":\"" << escape_json_str(paths.control_net) << "\","
         << "\"tokenizerPath\":\"" << escape_json_str(paths.tokenizer_path) << "\","
+        << "\"llmVisionPath\":\"" << escape_json_str(paths.llm_vision) << "\","
         << "\"manifestPath\":\"" << escape_json_str(paths.manifest_path) << "\"}";
     return out.str();
 }
@@ -587,6 +591,31 @@ bool resolve_component_paths(const std::string &model_path,
             paths.control_net,
             error)) {
         return false;
+    }
+
+    const std::string requested_llm_vision = optional_string(
+            params,
+            "componentLlmVisionPath",
+            "");
+    if (!requested_llm_vision.empty() && !canonical_existing_file_within_root(
+            requested_llm_vision,
+            paths.bundle_root,
+            paths.llm_vision,
+            error)) {
+        return false;
+    } else if (paths.llm_vision.empty()) {
+        const ComponentPaths inferred = infer_components(model_path, paths.bundle_root, family);
+        if (!inferred.llm_vision.empty()) {
+            std::string canonical_vision;
+            std::string ignore_error;
+            if (canonical_existing_file_within_root(
+                    inferred.llm_vision,
+                    paths.bundle_root,
+                    canonical_vision,
+                    ignore_error)) {
+                paths.llm_vision = canonical_vision;
+            }
+        }
     }
 
     const std::string requested_manifest = optional_string(

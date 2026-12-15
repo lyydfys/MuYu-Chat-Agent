@@ -1,0 +1,79 @@
+# Source: ggml (MIT, happyyzy/ggml d511d8b0)
+# Change: add Hexagon v85 skel target using HEXAGON_Tools 21.0.04 (toolv21_v85), raise runtime
+#         arch cap to v85, emit per-skel OUTPUT_NAME libggml-htp-mca-vXX.so, and flush L2
+#         around DMA copies in cpy-ops.c for cache coherency.
+diff --git a/src/ggml-hexagon/CMakeLists.txt b/src/ggml-hexagon/CMakeLists.txt
+index 845b922..0062745 100644
+--- a/src/ggml-hexagon/CMakeLists.txt
++++ b/src/ggml-hexagon/CMakeLists.txt
+@@ -63,21 +63,22 @@ set(HTP_SKELS)
+ function(build_htp_skel V)
+     ExternalProject_Add(htp-${V}
+         SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/htp BUILD_ALWAYS ON
+-        BUILD_BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/libggml-htp-${V}.so
++        BUILD_BYPRODUCTS ${CMAKE_CURRENT_BINARY_DIR}/libggml-htp-mca-${V}.so
+         CMAKE_ARGS
+             -DCMAKE_BUILD_TYPE=Release
+             -DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_SOURCE_DIR}/htp/cmake-toolchain.cmake
+             -DCMAKE_INSTALL_LIBDIR=${CMAKE_CURRENT_BINARY_DIR}
+             -DHEXAGON_SDK_ROOT=${HEXAGON_SDK_ROOT}
+             -DHEXAGON_TOOLS_ROOT=${HEXAGON_TOOLS_ROOT}
+             -DHEXAGON_HTP_DEBUG=${GGML_HEXAGON_HTP_DEBUG}
+             -DDSP_VERSION=${V}
+-            -DPREBUILT_LIB_DIR="toolv19_${V}")
+-    list(APPEND HTP_SKELS ${CMAKE_CURRENT_BINARY_DIR}/libggml-htp-${V}.so)
++            -DPREBUILT_LIB_DIR="toolv21_${V}")
++    list(APPEND HTP_SKELS ${CMAKE_CURRENT_BINARY_DIR}/libggml-htp-mca-${V}.so)
+     set(HTP_SKELS ${HTP_SKELS} PARENT_SCOPE)
+ endfunction()
+ 
+ build_htp_skel(v73)
+ build_htp_skel(v75)
+ build_htp_skel(v79)
+ build_htp_skel(v81)
++build_htp_skel(v85)
+ 
+ # Install Hexagon skels required at runtime
+ install(FILES ${HTP_SKELS} TYPE LIB)
+diff --git a/src/ggml-hexagon/htp/CMakeLists.txt b/src/ggml-hexagon/htp/CMakeLists.txt
+--- a/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -13,7 +13,7 @@ include_directories(
+     ${CMAKE_CURRENT_SOURCE_DIR}
+     ${CMAKE_CURRENT_BINARY_DIR})
+ 
+-set(HTP_LIB ggml-htp-${DSP_VERSION})
++set(HTP_LIB ggml-htp-mca-${DSP_VERSION})
+ 
+ add_library(${HTP_LIB} SHARED
+     main.c
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7868,9 +7868,9 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+             if (opt_arch < 73) {
+                 GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is under supported range, capping at v73\n", opt_arch);
+                 opt_arch = 73;
+-            } else if (opt_arch > 81) {
+-                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is over supported range, capping at v81\n", opt_arch);
+-                opt_arch = 81;
++            } else if (opt_arch > 85) {
++                GGML_LOG_WARN("ggml-hex: Hexagon arch v%d is over supported range, capping at v85\n", opt_arch);
++                opt_arch = 85;
+             }
+         }
+     } else {
+diff --git a/src/ggml-hexagon/htp/cpy-ops.c b/src/ggml-hexagon/htp/cpy-ops.c
+--- a/src/ggml-hexagon/htp/cpy-ops.c
++++ b/src/ggml-hexagon/htp/cpy-ops.c
+@@ -361,6 +361,9 @@ static inline void cpy_dma_sametype_sameshape(
+     const bool contiguous_outer =
+         (ne02 == 1 || (nb02 == ne01 * nb01 && nb2 == ne01 * nb1)) &&
+         (ne03 == 1 || (nb03 == ne02 * nb02 && nb3 == ne02 * nb2));
+ 
++    hex_l2flush((void *) src0->data, src0->size);
++    hex_l2flush((void *) dst->data, dst->size);
++
+     dma_queue * q = octx->ctx->dma[0];
+ 
+     if (contiguous_outer) {

@@ -590,9 +590,9 @@ bool validate_request(const mca_wan_request_v2* request, mca_wan_result_v2* resu
 
 }  // namespace
 
-extern "C" uint32_t mca_wan_abi_version(void) { return MCA_WAN_ABI_VERSION; }
+extern "C" MCA_WAN_EXPORT uint32_t mca_wan_abi_version(void) { return MCA_WAN_ABI_VERSION; }
 
-extern "C" int mca_wan_generate_v2(const mca_wan_request_v2* request, mca_wan_result_v2* result) {
+extern "C" MCA_WAN_EXPORT int mca_wan_generate_v2(const mca_wan_request_v2* request, mca_wan_result_v2* result) {
     if (result == nullptr) return 1;
     if (result->struct_size != sizeof(mca_wan_result_v2) || result->version != MCA_WAN_ABI_VERSION) {
         // The caller's result buffer does not match this build; writing into it would land fields

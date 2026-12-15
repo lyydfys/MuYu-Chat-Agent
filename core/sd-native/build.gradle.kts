@@ -41,6 +41,9 @@ require(!File(stableDiffusionGgmlPatchPath).isAbsolute &&
     "Nested ggml patch must be a repository-relative path without parent traversal."
 }
 val stableDiffusionGgmlPatch = rootProject.layout.projectDirectory.file(stableDiffusionGgmlPatchPath)
+val stableDiffusionGgmlOpenClPatch = rootProject.layout.projectDirectory.file(
+    "third_party/patches/stable-diffusion-ggml-mca-opencl-bf16.patch"
+)
 val mcaAbiFilters = providers.gradleProperty("mca.abis")
     .orElse("arm64-v8a,x86_64")
     .get()
@@ -63,7 +66,13 @@ val wanEngineBaseline = Properties().apply {
 val wanEngineArchiveSha256 = wanEngineBaseline.getProperty("archiveSha256")?.trim()?.lowercase()
     ?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
     ?: throw GradleException("Wan engine baseline is missing a valid archiveSha256.")
-val wanEngineFiles = (1..3).map { index ->
+val wanEngineIndices = generateSequence(1) { it + 1 }
+    .takeWhile { index -> wanEngineBaseline.getProperty("file$index.path") != null }
+    .toList()
+require(wanEngineIndices.size >= 3) {
+    "Wan engine baseline must declare at least 3 runtime files."
+}
+val wanEngineFiles = wanEngineIndices.map { index ->
     fun property(key: String): String = wanEngineBaseline.getProperty("file$index.$key")
         ?.trim()?.takeIf(String::isNotEmpty)
         ?: throw GradleException("Wan engine baseline is missing file$index.$key.")
@@ -247,6 +256,46 @@ val patchStableDiffusionGgmlWan by tasks.registering {
     }
 }
 
+val patchStableDiffusionGgmlOpenCl by tasks.registering {
+    group = "build setup"
+    description = "Applies the MCA OpenCL/BF16 compatibility patch to nested ggml after the Wan 5D patch."
+    dependsOn(patchStableDiffusionGgmlWan)
+
+    doLast {
+        val ggmlDir = stableDiffusionDir.dir("ggml").asFile
+        val patchFile = stableDiffusionGgmlOpenClPatch.asFile
+        require(ggmlDir.resolve("src/gguf.cpp").isFile) {
+            "nested ggml source is missing. Run git submodule update --init --recursive."
+        }
+        require(patchFile.isFile) {
+            "MCA nested ggml OpenCL/BF16 patch is missing at ${patchFile.absolutePath}."
+        }
+
+        fun gitApply(vararg args: String) = exec {
+            workingDir = ggmlDir
+            commandLine("git", "apply", *args)
+            isIgnoreExitValue = true
+        }
+
+        val whitespaceArgs = arrayOf("--ignore-space-change", "--ignore-whitespace")
+        val alreadyApplied = gitApply("--reverse", "--check", *whitespaceArgs, patchFile.absolutePath)
+        if (alreadyApplied.exitValue == 0) return@doLast
+
+        val canApply = gitApply("--check", *whitespaceArgs, patchFile.absolutePath)
+        if (canApply.exitValue != 0) {
+            throw GradleException(
+                "Nested ggml is neither at the expected OpenCL/BF16 patch baseline nor already patched. " +
+                    "Restore the pinned submodule revision before rebuilding."
+            )
+        }
+
+        val applied = gitApply(*whitespaceArgs, patchFile.absolutePath)
+        if (applied.exitValue != 0) {
+            throw GradleException("Failed to apply the MCA nested ggml OpenCL/BF16 patch.")
+        }
+    }
+}
+
 android {
     namespace = "com.muyuchat.core.sdnative"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -300,6 +349,6 @@ android {
 
 tasks.configureEach {
     if (name.startsWith("configureCMake") || name.startsWith("buildCMake") || name.startsWith("externalNativeBuild")) {
-        dependsOn(patchStableDiffusionGgmlWan)
+        dependsOn(patchStableDiffusionGgmlOpenCl)
     }
 }

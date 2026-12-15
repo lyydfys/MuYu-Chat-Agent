@@ -18,7 +18,7 @@ package com.muyuchat.mca.video.model
  * - QuantStack/Wan2.2-TI2V-5B-GGUF (DiT GGUF + VAE safetensors): repo tag Apache-2.0, derived
  *   from the official base (declared base_model:Wan-AI/Wan2.2-TI2V-5B).
  * - city96/umt5-xxl-encoder-gguf (text encoder): repo tag Apache-2.0.
- * - Comfy-Org/Wan_2.2_ComfyUI_Repackaged fp16 alternates: license re-check pending (API
+ * - fp16 alternates from the Comfy-Org/Wan_2.2_ComfyUI_Repackaged repository: license re-check pending (API
  *   rate-limited during pinning) — usable only after that box is verified; the GGUF chain above
  *   is the primary and does not depend on it.
  * - Weights are user-downloaded at runtime, never bundled into the APK.

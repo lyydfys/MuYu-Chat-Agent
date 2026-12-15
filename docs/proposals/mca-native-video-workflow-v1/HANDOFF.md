@@ -19,7 +19,7 @@
 > - **VideoSchemaSqlTest**：排除机制在 `build/round4-apptest-init.gradle(.kts)`（仅历史调用）；本轮**不再使用该 init**，定向 `:app:testDebugUnitTest --tests ... --rerun` 已真实执行 **2/2 PASS**（1.45s，`build/evidence/v1-06/round5-schema-result.xml`）。（**2026-10-28 更正**：该文件现为 3 个用例，当前树 3/3 PASS，XML 见 `build/evidence/v1-07/jvm-test-xml/`；旧“2 测试 / 未编译 / NOT_RUN”的 caveat 作废。）测试/helpers/schemas 28–32 仍为 untracked（fresh clone 风险）。
 > - **round-5 已完成**：当前树 UI 强制编译 PASS（43s）；deviceTest 基座+测试 APK 编译/打包 PASS；`VideoSchemaSqlTest` 无 init 排除真实 **2/2 PASS**（1.45s，XML 已复制）；新基座安装后非 UI 4 类 **OK(8)**。当前产物：base `74505395…`（451,283,360B）、test `9d24d8bf…`（1,653,258B），device-a 安装于 01:49:36。
 > - **新增 opt-in headless 探针**（`VideoNativeBudgetDeviceTest`，`-e videoBudgetProbe true`，明确 non-product probe）：首次 64×64 运行因探针 payload 漏写 native 必填 `ditPath/encoderPath/vaePath` 而 `MODEL_MISSING`（15.1s，非产品模型失败）；已修复，待重建 test APK 后重跑 64×64 与 128×128×9×4。
-> - **待办**：解锁设备 → 安装修复后的 test APK → 重跑 6 个视频 instrument 类（含 UI/播放）→ 探针跑 64×64（gate/媒体）与 128×128×9×4（预算/语义）→ TalkBack/两轮视觉 → 图片×视频真实仲裁（依赖图片任务 RUNNING）。远程 ComfyUI 仍 **BLOCKED**。
+> - **待办**：解锁设备 → 安装修复后的 test APK → 重跑 6 个视频 instrument 类（含 UI/播放）→ 探针跑 64×64（gate/媒体）与 128×128×9×4（预算/语义）→ TalkBack/两轮视觉 → 图片×视频真实仲裁（依赖图片任务 RUNNING）。远程工作流服务仍 **BLOCKED**。
 
 > **2026-10-28 v1-07 round-6 更新（最新，优先于以上所有快照；证据目录 `build/evidence/v1-07/`，逐项见 IMPLEMENTATION_LOG 同名分节）**：
 > - **当前树已重建并安装**：base `a2b3577d…`（565,736,181B @02:34:28）+ androidTest `ed1c16b3…`（1,698,308B @02:57:34）；device-a 02:38:08 / 02:57:44 安装，设备侧 `sha256sum` 与构建物字节一致。device-b 仍是被外部 lane 于 01:23 安装的 `736bcc7d…`（非本轮产物，相关结论只对该 sha 成立）。
@@ -29,7 +29,7 @@
 > - **真实设备（device-a，生产 UI）**：T2V 64×64×9×1 208.2s / 峰值 7.24GB / MP4 sha `0094df57…`；I2V（真实图片 `content://…/mca-i2v-redball.png`）244.1s / 7.51GB / sha `34ff411d…`（首帧可见红球、后帧近白）；**锁等待中取消 131ms，且从未出现任何 native 阶段事件**；重试同 revision、进程死亡→INTERRUPTED/UNCONFIRMED、播放/分享/另存/删除全部 PASS。
 > - **真实三件套下载 PASS**：完全由视频页驱动，19m25s / 10,481,555,776B；暂停→续传（从 1.15GB 处继续，未从 0 重来）、断网→`DOWNLOAD_FAILED`（保留 2.08GB `.part`）→恢复后继续；设备侧三文件 SHA-256 全等 pin；READY 后真实 T2V（c2）245.2s / 2,870B / sha `75cebb06…`，证明下载字节可被 native 载入并发布。
 > - **资产来源与预检**：`resolve/main` → 固定 commit（`57437632…` / `b535255b…`，HF API 2026-10-28 复核，main 当时等于它们）；传输主机改用应用既有 HF 端点策略（设备实测无法直连 `huggingface.co`，可直连 `hf-mirror.com` ≈10MB/s）；磁盘预检改为只要求“缺失尾部 + 256MiB 保留余量”，续传不再被误拒。
-> - **device-b**：视频页 UI 与浅/深色 PASS；端口命中区 8/8 = 48dp、摘要不再 18 字符截断（round-5 修复成立）；**TalkBack 可听朗读 NOT_RUN**（厂商 TTS 协议+教程遮罩，未代用户同意）；聊天真实回复 PASS（“1+1 equals 2.”）；图片 NOT_RUN（无生图引擎，UI 真空态）；DSH 启动 PASS；远端 ComfyUI **BLOCKED**（8188/8189/8000 无监听，UI 如实 `REMOTE_TIMEOUT`）。
+> - **device-b**：视频页 UI 与浅/深色 PASS；端口命中区 8/8 = 48dp、摘要不再 18 字符截断（round-5 修复成立）；**TalkBack 可听朗读 NOT_RUN**（厂商 TTS 协议+教程遮罩，未代用户同意）；聊天真实回复 PASS（“1+1 equals 2.”）；图片 NOT_RUN（无生图引擎，UI 真空态）；DSH 启动 PASS；远端工作流服务 **BLOCKED**（8188/8189/8000 无监听，UI 如实 `REMOTE_TIMEOUT`）。
 > - **仍未完成**：产品规格画质与预算 **NOT_MET**（64×64×9×1 无可用语义短片；480×832×33×1 在当前树 warm 实测 **1375.4s / 7.15GB 峰值后被 20 分钟无进度看门狗终止 → INTERRUPTED、无媒体**，冷却后复测按单步成本比 (480·832·33)/(64·64·9)=357.5×（单步 ≈5.8–7.5h）判定 NOT_RUN，详见 IMPLEMENTATION_LOG §7），**V1 未完成**，`measuredPresets` 仍为空；图片×视频真实仲裁 **BLOCKED**（两机均无生图引擎）。未提交/未推送/未发布。
 
 > **2026-10-28 v1-08 并行验证轮（在 round-6 之后；证据 `build/evidence/v1-08/`，逐项见 IMPLEMENTATION_LOG 同名分节）**：
@@ -48,7 +48,7 @@
 | 项 | 状态 |
 | --- | --- |
 | 卡片进度 | V0-01/V0-01b/V0-02/V0-03/V1-00/V1-01/V1-02a/V1-02b/V1-03/V1-04/V1-05/V2-01/V2-02/V3-01 **代码已实现**；**V1-06 未通过**（产品预算 NOT_MET；UI/视觉/无障碍/两轮 QA 子集 PASS） |
-| 接手轮修复（2026-10-26） | 视频入口空回调、编辑器不重组、运行无取消、模型 pin 取自 xetHash 四个真实缺陷已修；视频页改为 ComfyUI 式节点画布；收尾轮再修端口行/点位/语义（节点宽 260dp、每端口一行、端口可被 TalkBack 激活）；详见 IMPLEMENTATION_LOG“验收收尾轮” |
+| 接手轮修复（2026-10-26） | 视频入口空回调、编辑器不重组、运行无取消、模型 pin 取自 xetHash 四个真实缺陷已修；视频页改为工作流式节点画布；收尾轮再修端口行/点位/语义（节点宽 260dp、每端口一行、端口可被 TalkBack 激活）；详见 IMPLEMENTATION_LOG“验收收尾轮” |
 | 最终构建 | **历史产物 C（round-4）**：`app-deviceTest.apk` 568,213,041B @22:29:29，sha256 `e337ba0ef33acff2c7e3be9ae0422a49907fb88d8cf9f6a906ec94af707ef1da`；device-a lastUpdateTime **22:31:06**，run15 **OK (9 tests)**。**round-5 已改 UI/gate 源码，产物 C 不再代表当前树；新产物待构建/安装/复跑**。产物 B/C 历史证据保留 |
 | JVM 测试 | **round-4 快照（22:17）**：contract 45/0、workspace **32/0**（含 retry+a11y 守卫）、chat 486/0、架构 19/19；**app 视频+policy 140/0（16 suites）**——用仅本次生效的 init script 排除了 `VideoSchemaSqlTest.kt`（其 2 测试 NOT_RUN）。**round-5 已改 UI/gate 与测试，须重跑后才有当前树结论；不得引用 140/0 作为当前树证据** |
 | 真机首轮（保留） | 25091RP04C：9 tests / **3 PASS / 6 FAIL**（真实缺陷，未改写；原始证据在 `%TEMP%\mca-video-device3.log`@03:08） |
@@ -61,7 +61,7 @@
 | 媒体动作 | **PASS（本轮产物 A 真机复测）**：播放器打开且进度推进；MIUI 分享面板；另存到 Download 后 sha 与源片一致 `1209881e…`；删除协议移除私有 media 行/文件（最终 DB 4 行/目录 4 文件，两个 round-3 最小规格副本均移除），已导出副本保留；计数刷新一次滞后已注明。历史导出 sha `d0807293…` 保留 |
 | 取消/重试/重复/恢复 | **PASS（有阶段延迟）**：采样阶段取消 6s CANCEL_REQUESTED→CANCELLED/RELEASED；TEXT_ENCODE 阶段取消 149s 后确认（不可中断阶段）；**重试入口本轮发现缺失并已修复**，产物 B 真机复测：CANCELLED 卡→新 run/attempt 同 revision、原终态不变，复测 run 取消后 CANCELLED/RELEASED；进程死亡外部强杀→重进页面 INTERRUPTED/UNCONFIRMED（`INTERRUPTED_PROCESS_DEATH`）；连续多次运行均释放 |
 | V1-06 | **部分 PASS / 产品预算 NOT_MET / 当前树未复验**：round-4 有浅/深色、长文本、键盘、无障碍语义与两轮视觉证据；**round-5 已修端口 48dp、节点列表滚动、摘要全文语义（原先 22dp/截断）**，但尚未编译/上机/TalkBack 复验。产品预算 NOT_MET（CPU 默认规格小时级、峰值 8.3–9.5GB；OpenCL/Vulkan 均崩溃；QNN 缺资产） |
-| 真实远端 ComfyUI | **BLOCKED**：无固定 revision/endpoint（8188/8189/8000 无监听，无服务端） |
+| 真实远端工作流服务 | **BLOCKED**：无固定 revision/endpoint（8188/8189/8000 无监听，无服务端） |
 | 提交/推送/发布 | **无**（未授权；全部改动在工作区） |
 
 > 一句话结论：**真实模型最小规格出片（T2V/I2V/重复/取消/播放/分享/导出/删除）与两机设备闭环已通过；OpenCL 与 Vulkan 两个 GPU 后端均在同一 Wan 首个采样 matmul 处崩溃（OpenCL `ggml_abort`、Vulkan Adreno 驱动 SIGSEGV），已回退 CPU；默认 480×832×33×20 仍受 CPU/20 分钟 watchdog 限制、产品预算/V1-06 未满足，因此 V1 仍未完成，不能宣称移动端产品可用。**
@@ -98,7 +98,7 @@
   - `VideoNodeSheet.kt`：typed 参数编辑、定点小数、删除影响预览、断开连线。
   - `VideoPlayerDialog.kt`：平台 `VideoView` 播放/暂停/seek/错误重试，`ON_STOP`/dispose 释放。
   - `VideoLibraryOverlay/Components/MediaActions`：作品库、缩略图、分享（content URI + `FLAG_GRANT_READ`）、SAF 另存（64KiB 流式）、删除。
-  - `VideoImportDialog.kt`、`RemoteComfySection.kt`：导入 preview/save、显式 endpoint/探活/提交/定向取消说明。
+  - `VideoImportDialog.kt`、`RemoteWorkflowSection.kt`：导入 preview/save、显式 endpoint/探活/提交/定向取消说明。
 - **注意（偏差）**：未引入 Media3，使用平台 VideoView；离线构建与固定平台 API 可审计，播放器不持有生成任务。
 
 ### 3.2 契约（`core/video-contract`，14 源文件）
@@ -132,14 +132,14 @@
 - `VideoMediaPublisher`：staging 校验 → verifier → sha256 → journal（verified/renamed/committed）→ 原子 move + fsync → owner DB 提交 → 清理；崩溃窗口 reconcile 保留已确认成功、隔离未确认字节；删除用 tombstone+unlink，`abandon` 有 journal 时拒绝。
 - 媒体输出目录在 app 私有 `filesDir` + FileProvider `video/media`。
 
-### 3.6 ComfyUI API-format 导入（V2-01/V2-02）
+### 3.6 API 格式工作流导入（V2-01/V2-02）
 
 - `app/.../video/workflow/importer/`：严格 JSON（4MiB/64 深度/128 节点/512 边）、固定 12 类映射矩阵、未知/未用节点不静默丢弃。
 - `runnable` 条件：euler + normal + denoise 1.0、4k+1 帧、32 倍尺寸、三角色同名 profile、无图输入、mp4/h264；不满足=只保存不可运行。
 - `VideoImportAdapter`：lower → 保存不可变 revision；raw API JSON 存 `rawSourceRef`（不进 executable digest）。
 - 仅支持 **API format**；UI format 明确拒绝。
 
-### 3.7 远程 ComfyUI（V3-01）
+### 3.7 远程工作流服务（V3-01）
 
 - `app/.../video/remote/`：显式 endpoint（内存/Authorization header，不落盘）、`/prompt` 提交、WS 阶段 + history/queue 对账、`/view` 下载并校验 MP4 ftyp、排队删除 vs 显式 targeted interrupt、丢响应保持 `REMOTE_UNKNOWN` 不重发。
 - 不自动本地→远端回退；不支持远端图片上传（含 LoadImage 的图显式拒绝）；无音频。
@@ -180,7 +180,7 @@ UI(feature) --intent--> VideoWorkflowPort
      -> Room completeRunWithMedia(条件事务) -> projection
   -> UI observeRuns/observeMedia -> 播放/作品库/分享/另存/删除
 远端:
-  owner -> RemoteComfyExecutionAdapter -> /prompt -> WS/history/queue -> /view
+  owner -> RemoteWorkflowExecutionAdapter -> /prompt -> WS/history/queue -> /view
 ```
 
 释放边界：native 帧/ctx/init image 在 JNI finally 释放；worker 结束/取消释放 lease 与物理锁；service 在 `onIdle` 后退出前台并停止；播放器在 `ON_STOP`/dispose 停止；publisher 成功/失败都清理 staging（保留 journal 供 reconcile）。
@@ -230,7 +230,7 @@ gradlew '-PmcaDeviceTestVariant=true' '-Pmca.abis=arm64-v8a' :app:connectedDevic
 | 当前树全量 JVM | **round-4 旧快照（已作废，勿引用）** | 旧 140/0 是排除了 `VideoSchemaSqlTest` 且不含 10 个新 owner 用例的集合。**2026-10-28 当前树**：contract 45/0、workspace 33/0、app 视频+policy 161/0（18 suites）、gate 补充 73/0、迁移 71/0（14 suites）、架构 19/19；另一 lane 的 `DshPromptedToolProtocolTest` 本轮 NOT_RUN；全仓所有模块测试本轮 NOT_RUN |
 | 运行卡进度/阶段残留 | **PASS（已修复）** | `VideoProgressProjection` 仅接受 phase=sampling 且 total=请求步数的回调；产物 A 真机首个 SAMPLE 为 0/1，无 825/1263、无提前 SAMPLING |
 | 终态任务重试入口 | **PASS（已修复）** | 产物 A 无按钮（FAIL）；产物 B 加 `video.run_retry_action` + VM→owner retry，真机复测新 run/attempt 同 revision，原终态不变 |
-| 真实远端 ComfyUI 提交/WS/history/queue/下载/取消 | **BLOCKED** | 提供固定 server revision 的 endpoint 与凭据（仅内存输入）；用真实 workflow 导出 fixture 固化 |
+| 真实远端工作流服务提交/WS/history/queue/下载/取消 | **BLOCKED** | 提供固定 server revision 的 endpoint 与凭据（仅内存输入）；用真实 workflow 导出 fixture 固化 |
 | Comfy 导入对真实 server revision 的兼容性 | **NOT_RUN** | 同上；当前兼容性声明只覆盖固定 fixture 与 12 类矩阵 |
 | 3 个备选资产 sha256 + ComfyOrg 许可标签 | **PASS（2026-10-26 复核）** | HF API：Q4_K_M `95b19697…`、Q8_0 `57bece98…`、UMT5 Q4_K_M `17cf97a5…`；Comfy-Org/Wan-2.2 标签 Apache-2.0、仓库 revision `ee6f4a40…`、fp16 sha `456f9013…`；备选权重仍未下载运行=NOT_RUN |
 | 12GB 级模型每次提交前流式 sha256 的耗时 | **NOT_RUN** | P0-C 实测；如超预算需在 V1-06 决策缓存/采样策略（不得静默跳过校验） |
@@ -261,11 +261,11 @@ FAIL：64×64 编码 `CodecException`、取消回调计数断言、publisher 因
 | # | 要求 | 状态 | 证据/缺口 |
 | --- | --- | --- | --- |
 | 1 | DSH 下方“视频”入口 | **PASS（真机）** | 入口回调修复；抽屉→视频页→画布真机组合；浅/深色截图 |
-| 2 | 沿用 MCA 设计语言 + ComfyUI 节点交互 | **PASS（两轮 QA）** | 点阵画布、贝塞尔线、7 列 DAG、缩放/平移、端口行、节点列表、TalkBack 端口动作；截图见 IMPLEMENTATION_LOG 收尾轮 |
+| 2 | 沿用 MCA 设计语言 + 工作流节点交互 | **PASS（两轮 QA）** | 点阵画布、贝塞尔线、7 列 DAG、缩放/平移、端口行、节点列表、TalkBack 端口动作；截图见 IMPLEMENTATION_LOG 收尾轮 |
 | 3 | 基础 Wan2.2 TI2V-5B 文生/图生 | **PASS（最小规格）/ 产品 NOT_MET** | T2V/I2V 64×64×9×1 真实 MP4；480×832×33×20 被 watchdog/小时级阻断 |
 | 4 | 编码/持久化/恢复/播放/分享/删除 | **PASS（真机）** | 9 项测试两机通过；播放/分享/另存/删除/取消设备实测；进程死亡→INTERRUPTED |
-| 5 | ComfyUI API-format 导入 | PASS（fixture 范围） | 50 tests；真实 server revision 未验 |
-| 6 | 远程 ComfyUI | 代码/JVM PASS；真实 BLOCKED | 39 tests；无固定 revision endpoint |
+| 5 | API 格式工作流导入 | PASS（fixture 范围） | 50 tests；真实 server revision 未验 |
+| 6 | 远程工作流服务 | 代码/JVM PASS；真实 BLOCKED | 39 tests；无固定 revision endpoint |
 | 7 | 14B/MiniMax H3 不实施 | PASS | 无 profile；manifest/矩阵显式拒绝 |
 | 8 | intent-only、唯一 owner、锁序、离页不取消、复进不建第二运行时 | PASS（JVM/架构） | owner 单例、租约、物理锁、状态机测试 |
 | 9 | 不复制受限源码/二进制/品牌 | PASS | 仅契约/自写实现；未引入参考项目代码/资产 |
@@ -279,7 +279,7 @@ FAIL：64×64 编码 `CodecException`、取消回调计数断言、publisher 因
 2. **再做产品规格真实出片**：在冻结预算内重跑 T2V/I2V，记录帧数/尺寸/MP4/播放/分享/导出/删除/取消/重复/热/峰值内存；当前只有最小规格证据。
 3. **补回归**：`ChatWorkspaceNavigationTest`、图片/聊天/DSH 真实冒烟、图片×视频真实仲裁、app 视频过滤 JVM（预期 135，需并发 lane 的坏测试文件修复）；本轮完成架构 19/19、contract 45/0、workspace 30/0、chat 486/0、9 项视频设备测试与真实视频路径。
 4. **修运行卡残留**：native/worker 每次开始清零 progress，延迟 SAMPLING 上报；把端口点触控高度提升到 48dp 或明确以节点列表为唯一无障碍路径。
-5. **最后 V3**：固定 ComfyUI server revision 与 endpoint，做真实提交/WS/queue/history/下载/取消验收，并把导出 fixture 纳入测试。
+5. **最后 V3**：固定工作流服务端 revision 与 endpoint，做真实提交/WS/queue/history/下载/取消验收，并把导出 fixture 纳入测试。
 
 在上述 1–2 与 V1-06 产品预算未满足前，**不得**把 V1 标记为完成；最小规格出片只能称实验闭环，不能称移动端产品可用，也不得用远端结果替代本地验收。
 
@@ -310,7 +310,7 @@ FAIL：64×64 编码 `CodecException`、取消回调计数断言、publisher 因
 3. **app 视频 JVM 已补齐本轮范围**：22:17 以仅本次生效的 init script 排除并发 lane 不可编译的 `VideoSchemaSqlTest.kt`（未编辑/删除），独立执行 135 视频 + 5 policy = **140/0**；该文件自身 2 测试 NOT_RUN，恢复条件=该 lane 修复其类型错误。
 4. **可见质量**：最小规格 T2V/I2V 不能支撑“可辨识短片”；需要更大的几何/步数或加速后端才可做语义质量验收，且须重新测量内存/热/时间。
 5. **无障碍缺陷**：端口 48dp、端口语义名、节点列表容器标签、摘要截断、抽屉“图片/最近”label 仍未修；本轮只记录未改（为避免在共享工作区混入视觉变更）。
-6. **远端 ComfyUI BLOCKED**：无固定 revision endpoint/凭据；恢复条件见 `round3-remote-assets.md`。
+6. **远端工作流服务 BLOCKED**：无固定 revision endpoint/凭据；恢复条件见 `round3-remote-assets.md`。
 7. **加速 spike**：Vulkan 回移上游 Adreno tile 修复（`d14d9db8c`，约 8 行）+ debug 构建是最小可验证下一步（约 0.5 人日），但即使越过首 matmul 也不能承诺产品规格；未执行。
 
 ### 11.3 回退与边界
@@ -340,7 +340,7 @@ FAIL：64×64 编码 `CodecException`、取消回调计数断言、publisher 因
 4. **device-b 产物来源风险**：`4ef1a121…` 无法追溯保留产物/revision；来源确认前其任何结果不得作发布验收。
 5. **TalkBack 实读、端口 22dp<48dp、摘要截断**：本轮只修了语义标签；端口触控尺寸与 TalkBack 自动化仍未验收。
 6. **app 断言的 2 个迁移测试**：并发 lane 的 `VideoSchemaSqlTest.kt` 仍 NOT_RUN（未编译），需其修复后全量重跑。
-7. **远端 ComfyUI**：无固定 revision endpoint，BLOCKED 不变。
+7. **远端工作流服务**：无固定 revision endpoint，BLOCKED 不变。
 
 ### 12.3 恢复条件与下一步（按条件）
 

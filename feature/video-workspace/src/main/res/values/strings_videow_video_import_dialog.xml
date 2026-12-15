@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ComfyUI import dialog (Simplified Chinese, the default resource set).
+  Workflow import dialog (Simplified Chinese, the default resource set).
 
   Covers the whole surface owned by VideoImportDialog.kt: the per-state dialog title, the file row,
   the previewing / preview / rejected / saving / saved bodies, the confirm and dismiss actions with
@@ -18,8 +18,8 @@
 <resources>
 
     <!-- Dialog title per import state. The rejected state picks a code-specific title. -->
-    <string name="video_import_dialog_title_previewing">正在读取 ComfyUI 工作流</string>
-    <string name="video_import_dialog_title_preview">ComfyUI 导入预览</string>
+    <string name="video_import_dialog_title_previewing">正在读取工作流</string>
+    <string name="video_import_dialog_title_preview">工作流导入预览</string>
     <string name="video_import_dialog_title_rejected">导入被拒绝</string>
     <string name="video_import_dialog_title_failed">导入失败</string>
     <string name="video_import_dialog_title_saved">导入已保存</string>

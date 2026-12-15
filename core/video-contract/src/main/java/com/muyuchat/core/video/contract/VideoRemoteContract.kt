@@ -1,7 +1,7 @@
 package com.muyuchat.core.video.contract
 
 /**
- * Explicit remote ComfyUI binding (proposal §11, V3-01).
+ * Explicit remote workflow binding (proposal §11, V3-01).
  *
  * The endpoint is chosen by the user for one submit; local failure never switches to it. The API
  * key stays in memory for the request and is never written into the workflow, snapshot, Room row,

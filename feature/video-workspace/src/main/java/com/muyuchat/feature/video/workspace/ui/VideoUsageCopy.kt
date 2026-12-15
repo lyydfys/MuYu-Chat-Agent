@@ -36,7 +36,7 @@ internal object VideoUsageCopy {
     val guideSteps: List<GuideStep> = listOf(
         GuideStep(
             title = "准备模型",
-            detail = "在「本地模型组件」下载并校验 Wan2.2 TI2V-5B；已有 ComfyUI 工作流可点「导入 ComfyUI（API 格式）」。",
+            detail = "在「本地模型组件」下载并校验 Wan2.2 TI2V-5B；已有 API 格式工作流可点「导入工作流（API 格式）」。",
         ),
         GuideStep(
             title = "填写提示词",

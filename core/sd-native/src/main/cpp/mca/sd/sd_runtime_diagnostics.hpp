@@ -25,10 +25,29 @@ void set_last_sd_error(const std::string& error);
 void clear_last_sd_error();
 
 /**
+ * Returns the registered ggml OpenCL GPU device name (e.g. "GPUOpenCL"), or empty if unavailable.
+ */
+[[nodiscard]] std::string sd_opencl_device_name() noexcept;
+
+/**
  * Returns true if the compiled OpenCL GPU backend discovered a usable OpenCL device at runtime.
  */
 [[nodiscard]] bool sd_opencl_runtime_available() noexcept;
 [[nodiscard]] bool sd_hexagon_runtime_available() noexcept;
+
+/**
+ * Returns true if the discovered Hexagon HTP backend supports the core ggml graph ops
+ * required by stable-diffusion.cpp diffusion runners without aborting inside graph_compute.
+ * When returning false, optionally populates missing_op_out with the first unsupported op name.
+ */
+[[nodiscard]] bool sd_hexagon_supports_diffusion_ops(std::string* missing_op_out = nullptr) noexcept;
+
+/**
+ * Returns true if the discovered OpenCL GPU backend supports every ggml op required
+ * by RRDBNet ESRGAN upscalers without aborting inside graph_compute.
+ * When returning false, optionally populates missing_op_out with the first unsupported op name.
+ */
+[[nodiscard]] bool sd_opencl_supports_esrgan_ops(std::string* missing_op_out = nullptr) noexcept;
 
 /**
  * Returns canonical default execution backend label ("opencl" when available, else "cpu").

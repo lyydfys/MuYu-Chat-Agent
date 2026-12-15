@@ -8,7 +8,7 @@
 
 Nightmare 的 H3 接入不是把 Wan 的模型名、分辨率或采样步数替换成 H3。它复用了 HappyYzy 已有的 MiniMax H3 音视频扩散实现，再增加 FastH3 的 4-step 曲线表读取、HTP 数值修正、Qwen3-VL 4B 到 H3 5120 维条件空间的 ClipProj、音频回调 ABI，以及 Android 侧的磁盘帧管线、AAC 混流、预算告警和可恢复分段。
 
-版本边界：Nightmare NPU workflow 默认基于 LocalDream `v3.0.0-alpha.4`，其 sdcpp gitlink 为 `35a3d48b23581d2be7c3ad95e92f34662bb5f305`，ggml 为 `f8758628270072da26ad44baf5e189d4695d9800`；HappyYzy `a63954d` 比该 sdcpp pin 多一个提交。报告用 a639 源码确认 H3 基础实现，并用 Nightmare 固定 commit 的 patch/workflow 确认产品增量，不能把二者说成同一 revision。Nightmare release 声明的 engine ZIP SHA 为 `1d47358c1477a1aa74b4d84688d9a50a5c8efa5646f891b4037fea2cb9824353`；本次未下载该 ZIP 重算，也不声称 MCA 当前打包库包含这些 patch。
+版本边界：Nightmare NPU workflow 默认基于社区 QNN 分支 `v3.0.0-alpha.4`，其 sdcpp gitlink 为 `35a3d48b23581d2be7c3ad95e92f34662bb5f305`，ggml 为 `f8758628270072da26ad44baf5e189d4695d9800`；HappyYzy `a63954d` 比该 sdcpp pin 多一个提交。报告用 a639 源码确认 H3 基础实现，并用 Nightmare 固定 commit 的 patch/workflow 确认产品增量，不能把二者说成同一 revision。Nightmare release 声明的 engine ZIP SHA 为 `1d47358c1477a1aa74b4d84688d9a50a5c8efa5646f891b4037fea2cb9824353`；本次未下载该 ZIP 重算，也不声称 MCA 当前打包库包含这些 patch。
 
 MCA 当前已经具备部分 Wan/HTP 基础和 V2 视频请求、取消、LoRA、TAE、后端字段，但生产链仍是 Wan-only。现有 `t5xxl_path` 不能承载 H3 的 Qwen3-VL、`clipproj` 和音频 VAE，native adapter 也会释放音频结果；媒体验证器和发布器明确拒绝音轨。更关键的是，当前 MCA 构建输入的 dirty stable-diffusion.cpp HEAD `16b3846acfdf2c9499a3ac0c3d5d2914ebe859a0` 中没有 `MiniMaxH3Runner`/`MINIMAX_H3` 实现；H3 核心只在 HappyYzy `a63954d` 参考源码中确认。因此当前状态应描述为：**Wan 已有可复用基础；MCA 的 H3 产品能力按验收口径为 0%，引擎移植和产品接入都尚未验收**。
 
@@ -268,7 +268,7 @@ G3 ABI 文件名/目录待核对当前 JNI target 后确定；这是建议命名
 
 ### G0：引擎移植基线和产物绑定，时间待差异评审后定
 
-先对比 MCA `16b3846a`（含本地修改）与 HappyYzy `a63954d`、Nightmare shipping 基线 LocalDream `35a3d48b` 的 H3 依赖差异，选定一条可复现移植路径；明确保留 MCA 5D GGUF 堆叠、tokenizer Android 修复和现有 HTP partial-broadcast 修正，不能整仓覆盖。随后固定 sdcpp/ggml revision、逐项 patch manifest、Hexagon skeleton revision，以及每个 ABI/header/so 的 SHA-256；确认 v1-27 修复确实进入同一 engine 和 APK。DoD 是能复建的 H3 engine 与产物清单。此 merge/port 工时目前未估，因为 16b 与 a639 的源码差异尚未做逐文件兼容审计。
+先对比 MCA `16b3846a`（含本地修改）与 HappyYzy `a63954d`、Nightmare shipping 基线（社区 QNN 分支）`35a3d48b` 的 H3 依赖差异，选定一条可复现移植路径；明确保留 MCA 5D GGUF 堆叠、tokenizer Android 修复和现有 HTP partial-broadcast 修正，不能整仓覆盖。随后固定 sdcpp/ggml revision、逐项 patch manifest、Hexagon skeleton revision，以及每个 ABI/header/so 的 SHA-256；确认 v1-27 修复确实进入同一 engine 和 APK。DoD 是能复建的 H3 engine 与产物清单。此 merge/port 工时目前未估，因为 16b 与 a639 的源码差异尚未做逐文件兼容审计。
 
 ### G1：CPU H3 最小正确性，2–4 人日
 

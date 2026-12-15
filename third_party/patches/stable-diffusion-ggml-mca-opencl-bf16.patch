@@ -1,0 +1,2613 @@
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index 7485ba4..88da726 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -6706,7 +6706,7 @@ static void ggml_compute_forward_conv_2d_impl(const ggml_compute_params * params
+                                               ggml_type                   kernel_type) {
+ 
+     GGML_ASSERT(ggml_is_contiguous(kernel));
+-    GGML_ASSERT(kernel_type == GGML_TYPE_F16 || kernel_type == GGML_TYPE_F32);
++    GGML_ASSERT(kernel_type == GGML_TYPE_F16 || kernel_type == GGML_TYPE_BF16 || kernel_type == GGML_TYPE_F32);
+     GGML_ASSERT(kernel->type == kernel_type);
+ 
+     const ggml_type_traits * traits = ggml_get_type_traits(kernel_type);
+@@ -6786,6 +6786,8 @@ static void ggml_compute_forward_conv_2d_impl(const ggml_compute_params * params
+                             *(float *) element_ptr = src_val;
+                         } else if (kernel_type == GGML_TYPE_F16) {
+                             *(ggml_fp16_t *) element_ptr = GGML_CPU_FP32_TO_FP16(src_val);
++                        } else if (kernel_type == GGML_TYPE_BF16) {
++                            *(ggml_bf16_t *) element_ptr = GGML_FP32_TO_BF16(src_val);
+                         }
+                     }
+                 }
+@@ -6843,7 +6845,7 @@ static void ggml_compute_forward_conv_3d_impl(const ggml_compute_params * params
+                                               ggml_type                   kernel_type) {
+ 
+     GGML_ASSERT(ggml_is_contiguous(kernel));
+-    GGML_ASSERT(kernel_type == GGML_TYPE_F16 || kernel_type == GGML_TYPE_F32);
++    GGML_ASSERT(kernel_type == GGML_TYPE_F16 || kernel_type == GGML_TYPE_BF16 || kernel_type == GGML_TYPE_F32);
+     GGML_ASSERT(kernel->type == kernel_type);
+ 
+     const ggml_type_traits * traits = ggml_get_type_traits(kernel_type);
+@@ -6931,6 +6933,8 @@ static void ggml_compute_forward_conv_3d_impl(const ggml_compute_params * params
+                                 *(float *)element_ptr = src_val;
+                             } else if (kernel_type == GGML_TYPE_F16) {
+                                 *(ggml_fp16_t *)element_ptr = GGML_CPU_FP32_TO_FP16(src_val);
++                            } else if (kernel_type == GGML_TYPE_BF16) {
++                                *(ggml_bf16_t *)element_ptr = GGML_FP32_TO_BF16(src_val);
+                             }
+                         }
+                     }
+diff --git a/src/ggml-opencl/CMakeLists.txt b/src/ggml-opencl/CMakeLists.txt
+index c6aba60..52b1c7a 100644
+--- a/src/ggml-opencl/CMakeLists.txt
++++ b/src/ggml-opencl/CMakeLists.txt
+@@ -85,6 +85,7 @@ set(GGML_OPENCL_KERNELS
+     mul_mv_q4_0_f32_1d_16x_flat
+     mul_mv_q4_1_f32
+     mul_mv_q4_1_f32_flat
++    mul_mv_q2_k_f32
+     mul_mv_q4_k_f32
+     mul_mv_q4_k_f32_flat
+     mul_mv_q5_k_f32
+@@ -122,6 +123,7 @@ set(GGML_OPENCL_KERNELS
+     mul_mm_q4_1_f32_l4_lm
+     mul_mm_q8_0_f32_l4_lm
+     mul_mm_iq4_nl_f32_l4_lm
++    mul_mm_q2_k_f32_l4_lm
+     mul_mm_q4_k_f32_l4_lm
+     mul_mm_q5_k_f32_l4_lm
+     mul_mm_q6_k_f32_l4_lm
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index 0e51159..0fb12b1 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -534,6 +534,7 @@ struct ggml_backend_opencl_context {
+     std::map<std::pair<int, int>, cl_kernel> kernels_flash_attn_f32_f16_q1;
+     std::map<std::pair<int, int>, int>       kernels_flash_attn_bm;
+     std::map<std::pair<int, int>, int>       kernels_flash_attn_bn;
++    std::map<std::pair<int, int>, int>       kernels_flash_attn_wg;
+     cl_kernel kernel_get_rows_f32, kernel_get_rows_f16, kernel_get_rows_q4_0;
+     cl_kernel kernel_set_rows_f32_i64, kernel_set_rows_f32_i32, kernel_set_rows_f16_i64, kernel_set_rows_f16_i32;
+     cl_kernel kernel_rope_norm_f32, kernel_rope_norm_f16, kernel_rope_neox_f32, kernel_rope_neox_f16;
+@@ -580,6 +581,7 @@ struct ggml_backend_opencl_context {
+     cl_kernel kernel_mul_mat_q4_0_f32_1d_8x_flat, kernel_mul_mat_q4_0_f32_1d_16x_flat;
+     cl_kernel kernel_mul_mv_q4_1_f32;
+     cl_kernel kernel_mul_mv_q4_1_f32_flat;
++    cl_kernel kernel_mul_mv_q2_K_f32;
+     cl_kernel kernel_mul_mv_q4_K_f32;
+     cl_kernel kernel_mul_mv_q4_K_f32_flat;
+     cl_kernel kernel_mul_mv_q5_K_f32;
+@@ -632,6 +634,7 @@ struct ggml_backend_opencl_context {
+     cl_kernel kernel_mul_mm_q4_0_f32_l4_lm;
+     cl_kernel kernel_mul_mm_q4_1_f32_l4_lm;
+     cl_kernel kernel_mul_mm_q8_0_f32_l4_lm;
++    cl_kernel kernel_mul_mm_q2_k_f32_l4_lm;
+     cl_kernel kernel_mul_mm_q4_k_f32_l4_lm;
+     cl_kernel kernel_mul_mm_q5_k_f32_l4_lm;
+     cl_kernel kernel_mul_mm_q6_k_f32_l4_lm;
+@@ -1279,6 +1282,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+         GGML_LOG_CONT(".");
+     }
+ 
++    // mul_mv_q2_k_f32
++    {
++#ifdef GGML_OPENCL_EMBED_KERNELS
++        const std::string kernel_src {
++            #include "mul_mv_q2_k_f32.cl.h"
++        };
++#else
++        const std::string kernel_src = read_file("mul_mv_q2_k_f32.cl");
++#endif
++        cl_program prog =
++            build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src.c_str(), compile_opts);
++
++        CL_CHECK((backend_ctx->kernel_mul_mv_q2_K_f32 = clCreateKernel(prog, "kernel_mul_mv_q2_K_f32", &err), err));
++        CL_CHECK(clReleaseProgram(prog));
++        GGML_LOG_CONT(".");
++    }
++
+     // mul_mv_q4_k_f32
+     {
+ #ifdef GGML_OPENCL_EMBED_KERNELS
+@@ -1296,6 +1316,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+         GGML_LOG_CONT(".");
+     }
+ 
++    // mul_mv_q2_k_f32
++    {
++#ifdef GGML_OPENCL_EMBED_KERNELS
++        const std::string kernel_src {
++            #include "mul_mv_q2_k_f32.cl.h"
++        };
++#else
++        const std::string kernel_src = read_file("mul_mv_q2_k_f32.cl");
++#endif
++        cl_program prog =
++            build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src.c_str(), compile_opts);
++
++        CL_CHECK((backend_ctx->kernel_mul_mv_q2_K_f32 = clCreateKernel(prog, "kernel_mul_mv_q2_K_f32", &err), err));
++        CL_CHECK(clReleaseProgram(prog));
++        GGML_LOG_CONT(".");
++    }
++
+     // mul_mv_q4_k_f32_flat
+     {
+ #ifdef GGML_OPENCL_EMBED_KERNELS
+@@ -1696,6 +1733,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+         GGML_LOG_CONT(".");
+     }
+ 
++    // mul_mm_q2_k_f32_l4_lm
++    {
++#ifdef GGML_OPENCL_EMBED_KERNELS
++        const std::string kernel_src {
++            #include "mul_mm_q2_k_f32_l4_lm.cl.h"
++        };
++#else
++        const std::string kernel_src = read_file("mul_mm_q2_k_f32_l4_lm.cl");
++#endif
++        cl_program prog =
++            build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src.c_str(), compile_opts);
++
++        CL_CHECK((backend_ctx->kernel_mul_mm_q2_k_f32_l4_lm = clCreateKernel(prog, "kernel_mul_mm_q2_k_f32_l4_lm", &err), err));
++        CL_CHECK(clReleaseProgram(prog));
++        GGML_LOG_CONT(".");
++    }
++
+     // mul_mm_q4_k_f32_l4_lm
+     {
+ #ifdef GGML_OPENCL_EMBED_KERNELS
+@@ -1993,10 +2047,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+         #endif
+ 
+         if (!kernel_src_f16.empty() && !kernel_src_f32.empty() && !kernel_src_f32_f16.empty()) {
+-            const struct { int dk; int dv; int bm; int bn; } fa_dims[] = {
+-                { 40,  40, 32, 32}, { 64,  64, 64, 64}, { 80,  80, 64, 32}, { 96,  96, 64, 32},
+-                {112, 112, 32, 32}, {128, 128, 32, 32}, {192, 128, 16, 16},
+-                {192, 192, 16, 16}, {256, 256, 16, 16},
++            const struct { int dk; int dv; int bm; int bn; int split_d4; } fa_dims[] = {
++                { 40,  40, 32, 32, 0}, { 64,  64, 16,  8, 1}, { 80,  80, 16,  8, 1}, { 96,  96, 16,  8, 1},
++                {112, 112, 16,  8, 1}, {128, 128, 16,  8, 1}, {192, 128, 16,  8, 1},
++                {192, 192, 16,  8, 1}, {256, 256, 16,  8, 1},
+             };
+ 
+             for (size_t i = 0; i < sizeof(fa_dims)/sizeof(fa_dims[0]); ++i) {
+@@ -2004,11 +2058,13 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+                 const int dv = fa_dims[i].dv;
+                 const int bm = fa_dims[i].bm;
+                 const int bn = fa_dims[i].bn;
++                const int wg = fa_dims[i].split_d4 ? 64 : bm;
+                 std::string OPTS = compile_opts +
+                     " -D DK=" + std::to_string(dk) +
+                     " -D DV=" + std::to_string(dv) +
+                     " -D BLOCK_M=" + std::to_string(bm) +
+-                    " -D BLOCK_N=" + std::to_string(bn);
++                    " -D BLOCK_N=" + std::to_string(bn) +
++                    (fa_dims[i].split_d4 ? " -D SPLIT_D_4" : "");
+ 
+                 cl_program prog_f16 = build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src_f16.c_str(), OPTS);
+                 cl_kernel k_f16, k_f16_q1;
+@@ -2036,6 +2092,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+ 
+                 backend_ctx->kernels_flash_attn_bm[{dk, dv}] = bm;
+                 backend_ctx->kernels_flash_attn_bn[{dk, dv}] = bn;
++                backend_ctx->kernels_flash_attn_wg[{dk, dv}] = wg;
+             }
+             GGML_LOG_CONT(".");
+         }
+@@ -3734,6 +3791,8 @@ static void transpose_2d(
+     cl_int stride, cl_int rows,
+     bool blocking = true
+ ) {
++    static std::mutex ggml_cl_transpose_2d_mutex;
++    std::lock_guard<std::mutex> lock(ggml_cl_transpose_2d_mutex);
+     static ggml_cl_buffer buf;
+ 
+     cl_event evt;
+@@ -4380,7 +4439,12 @@ static bool ggml_opencl_can_fuse(const struct ggml_cgraph * cgraph, int node_idx
+             return false;
+         }
+ 
+-        // rms_norm assumes contiguous rows
++        // rms_norm assumes contiguous rows and float4 vectorization
++        if (rms_norm->src[0]->ne[0] % 4 != 0 ||
++            mul->src[0]->ne[0] % 4 != 0 ||
++            mul->src[1]->ne[0] % 4 != 0) {
++            return false;
++        }
+         if (!ggml_is_contiguous_rows(mul->src[0]) || !ggml_is_contiguous_rows(mul->src[1])) {
+             return false;
+         }
+@@ -4466,6 +4530,9 @@ static ggml_status ggml_backend_opencl_graph_compute(ggml_backend_t backend, ggm
+             GGML_LOG_ERROR("%s: error: op not supported %s (%s)\n", __func__, node->name, ggml_op_name(node->op));
+         }
+         GGML_ASSERT(ok);
++        if (node->op == GGML_OP_FLASH_ATTN_EXT || ((i + 1) % 32 == 0)) {
++            CL_CHECK(clFlush(backend_ctx->queue));
++        }
+     }
+ 
+     return GGML_STATUS_SUCCESS;
+@@ -4680,6 +4747,7 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+             } else if (op->src[0]->type == GGML_TYPE_Q4_0  || op->src[0]->type == GGML_TYPE_Q4_1 ||
+                        op->src[0]->type == GGML_TYPE_MXFP4 ||
+                        op->src[0]->type == GGML_TYPE_IQ4_NL ||
++                       op->src[0]->type == GGML_TYPE_Q2_K  ||
+                        op->src[0]->type == GGML_TYPE_Q4_K  ||
+                        op->src[0]->type == GGML_TYPE_Q5_K  ||
+                        op->src[0]->type == GGML_TYPE_Q6_K) {
+@@ -4786,6 +4854,15 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+                     return false;
+                 }
+ 
++                const ggml_tensor * mask = op->src[3];
++                if (mask != nullptr && mask->type != GGML_TYPE_F16) {
++                    return false;
++                }
++                if (q->nb[0] != ggml_type_size(q->type) ||
++                    k->nb[0] != ggml_type_size(k->type) ||
++                    v->nb[0] != ggml_type_size(v->type)) {
++                    return false;
++                }
+                 const bool is_f32_f32 = q->type == GGML_TYPE_F32 && k->type == GGML_TYPE_F32 &&
+                                         v->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32;
+                 const bool is_f16_f16 = q->type == GGML_TYPE_F16 && k->type == GGML_TYPE_F16 &&
+@@ -5256,6 +5333,8 @@ static enum ggml_status ggml_backend_opencl_buffer_init_tensor(ggml_backend_buff
+ }
+ 
+ static void ggml_backend_opencl_buffer_set_tensor(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
++    static std::mutex ggml_cl_set_tensor_mutex;
++    std::lock_guard<std::mutex> lock(ggml_cl_set_tensor_mutex);
+     ggml_backend_opencl_context *backend_ctx = ggml_cl2_init(buffer->buft->device);
+ 
+     cl_context context = backend_ctx->context;
+@@ -6329,6 +6408,8 @@ static void ggml_backend_opencl_buffer_set_tensor(ggml_backend_buffer_t buffer,
+ }
+ 
+ static void ggml_backend_opencl_buffer_get_tensor(ggml_backend_buffer_t buffer, const ggml_tensor * tensor, void * data, size_t offset, size_t size) {
++    static std::mutex ggml_cl_get_tensor_mutex;
++    std::lock_guard<std::mutex> lock(ggml_cl_get_tensor_mutex);
+     GGML_ASSERT(tensor->extra);
+ 
+     ggml_backend_opencl_context *backend_ctx = ggml_cl2_init(buffer->buft->device);
+@@ -9126,7 +9207,7 @@ static void ggml_opencl_op_rms_norm_fused(ggml_backend_t backend, ggml_tensor *
+     ggml_tensor_extra_cl * extrad = (ggml_tensor_extra_cl *)dst->extra;
+ 
+     cl_ulong offset0 = extra0->offset + src0->view_offs;
+-    cl_ulong offset1 = extra1->offset + src0->view_offs;
++    cl_ulong offset1 = extra1->offset + src1->view_offs;
+     cl_ulong offsetd = extrad->offset + dst->view_offs;
+ 
+     ggml_backend_opencl_context *backend_ctx = (ggml_backend_opencl_context *)backend->context;
+@@ -10387,7 +10468,9 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
+     max_bias      = params[1];
+     logit_softcap = params[2];
+ 
+-    const int is_causal = (mask == NULL && n_q > 1 && n_q == n_kv);
++    // ggml_flash_attn_ext encodes causal masking explicitly in mask; assuming mask == NULL && n_q == n_kv
++    // is causal breaks bidirectional self-attention in diffusion transformers such as FLUX.
++    const int is_causal = 0;
+ 
+     const int n_head_log2_val = n_head > 0 ? 1u << (int)floorf(log2f((float)n_head)) : 0;
+     const float n_head_log2_f = n_head_log2_val > 0 ? (float)n_head_log2_val : 1.0f;
+@@ -10428,16 +10511,31 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
+     CL_CHECK(clSetKernelArg(kernel, 39, sizeof(cl_ulong), &offset_sinks));
+ 
+     if (n_q == 1) {
++        const int zero_offset = 0;
++        CL_CHECK(clSetKernelArg(kernel, 40, sizeof(int), &zero_offset));
+         const size_t wg_size = 64;
+         size_t local_work_size[] = { wg_size, 1 };
+         size_t global_work_size[] = { wg_size, (size_t)(n_head * n_batch) };
+         backend_ctx->enqueue_ndrange_kernel(kernel, 2, global_work_size, local_work_size, dst);
+     } else {
+         const int block_m = backend_ctx->kernels_flash_attn_bm.at(dk_dv);
+-        const size_t wg_size = block_m;
++        const int wg_size_i = backend_ctx->kernels_flash_attn_wg.at(dk_dv);
++        const size_t wg_size = (size_t)wg_size_i;
+         size_t local_work_size[] = { wg_size, 1 };
+-        size_t global_work_size[] = { (size_t)((n_q + block_m - 1) / block_m) * wg_size, (size_t)(n_head * n_batch) };
+-        backend_ctx->enqueue_ndrange_kernel(kernel, 2, global_work_size, local_work_size, dst);
++        const int total_head_batches = n_head * n_batch;
++        const uint64_t attn_work = (uint64_t)n_q * (uint64_t)n_kv;
++        const int head_chunk = (attn_work >= 8000000ULL && total_head_batches > 4) ? 4
++                             : (attn_work >= 2000000ULL && total_head_batches > 8) ? 8
++                             : total_head_batches;
++        for (int hb_off = 0; hb_off < total_head_batches; hb_off += head_chunk) {
++            const int cur_hb = std::min(head_chunk, total_head_batches - hb_off);
++            CL_CHECK(clSetKernelArg(kernel, 40, sizeof(int), &hb_off));
++            size_t global_work_size[] = { (size_t)((n_q + block_m - 1) / block_m) * wg_size, (size_t)cur_hb };
++            backend_ctx->enqueue_ndrange_kernel(kernel, 2, global_work_size, local_work_size, dst);
++            if (hb_off + cur_hb < total_head_batches) {
++                CL_CHECK(clFlush(backend_ctx->queue));
++            }
++        }
+     }
+ }
+ 
+@@ -12658,6 +12756,51 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
+                 backend_ctx->enqueue_ndrange_kernel(kernel, 3, global_work_size, local_work_size, dst);
+                 return;
+             }
++            case GGML_TYPE_Q2_K: {
++                if (ne11 < 32) {
++                    break;
++                }
++                if (!ggml_is_contiguous(src0) || !ggml_is_contiguous(src1)) {
++                    break;
++                }
++                if (ne00 % 256 != 0) {
++                    break;
++                }
++
++                kernel = backend_ctx->kernel_mul_mm_q2_k_f32_l4_lm;
++                nth0 = 128; // calculated as (BM*BN)/(TM*TN)
++
++                int batch_stride_a = ne00*ne01;
++                int batch_stride_b = ne10*ne11;
++                int batch_stride_d = ne0*ne1;
++
++                CL_CHECK(clSetKernelArg(kernel,  0, sizeof(cl_mem),   &extra0->data_device));
++                CL_CHECK(clSetKernelArg(kernel,  1, sizeof(cl_ulong), &offset0));
++                CL_CHECK(clSetKernelArg(kernel,  2, sizeof(cl_mem),   &extra1->data_device));
++                CL_CHECK(clSetKernelArg(kernel,  3, sizeof(cl_ulong), &offset1));
++                CL_CHECK(clSetKernelArg(kernel,  4, sizeof(cl_mem),   &extrad->data_device));
++                CL_CHECK(clSetKernelArg(kernel,  5, sizeof(cl_ulong), &offsetd));
++                CL_CHECK(clSetKernelArg(kernel,  6, sizeof(int),      &ne00));
++                CL_CHECK(clSetKernelArg(kernel,  7, sizeof(int),      &ne01));
++                CL_CHECK(clSetKernelArg(kernel,  8, sizeof(int),      &ne02));
++                CL_CHECK(clSetKernelArg(kernel,  9, sizeof(int),      &ne11));
++                CL_CHECK(clSetKernelArg(kernel, 10, sizeof(int),      &ne12));
++                CL_CHECK(clSetKernelArg(kernel, 11, sizeof(int),      &ne10)); // stride_a
++                CL_CHECK(clSetKernelArg(kernel, 12, sizeof(int),      &ne10)); // stride_b
++                CL_CHECK(clSetKernelArg(kernel, 13, sizeof(int),      &ne01)); // stride_d
++                CL_CHECK(clSetKernelArg(kernel, 14, sizeof(int),      &batch_stride_a));
++                CL_CHECK(clSetKernelArg(kernel, 15, sizeof(int),      &batch_stride_b));
++                CL_CHECK(clSetKernelArg(kernel, 16, sizeof(int),      &batch_stride_d));
++                CL_CHECK(clSetKernelArg(kernel, 17, sizeof(int),      &r2));
++                CL_CHECK(clSetKernelArg(kernel, 18, sizeof(int),      &r3));
++
++                // 64 is block tile size BM and BN - change here when BM and BN in the kernel are changed.
++                size_t global_work_size[] = {(size_t)(CEIL_DIV(ne01, 64)*nth0), (size_t)(CEIL_DIV(ne11, 64)), (size_t)ne12*ne13};
++                size_t local_work_size[] = {(size_t)nth0, 1, 1};
++
++                backend_ctx->enqueue_ndrange_kernel(kernel, 3, global_work_size, local_work_size, dst);
++                return;
++            }
+             case GGML_TYPE_Q4_K: {
+                 if (ne11 < 32) {
+                     break;
+@@ -13252,8 +13395,46 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
+ #endif // GGML_OPENCL_SOA_Q
+             break;
+         }
+-        case GGML_TYPE_Q2_K:
++        case GGML_TYPE_Q2_K: {
++            kernel = backend_ctx->kernel_mul_mv_q2_K_f32;
++
++            if (backend_ctx->gpu_family == INTEL) {
++                nth0 = 16;
++                nth1 = 1;
++                ndst = 4;
++            } else if (backend_ctx->gpu_family == ADRENO) {
++                nth0 = 64;
++                nth1 = 1;
++                ndst = 4;
++            } else {
++                nth0 = 32;
++                nth1 = 1;
++                ndst = 4;
++            }
++
++            CL_CHECK(clSetKernelArg(kernel,  0, sizeof(cl_mem),   &extra0->data_device));
++            CL_CHECK(clSetKernelArg(kernel,  1, sizeof(cl_ulong), &offset0));
++            CL_CHECK(clSetKernelArg(kernel,  2, sizeof(cl_mem),   &extra1->data_device));
++            CL_CHECK(clSetKernelArg(kernel,  3, sizeof(cl_ulong), &offset1));
++            CL_CHECK(clSetKernelArg(kernel,  4, sizeof(cl_mem),   &extrad->data_device));
++            CL_CHECK(clSetKernelArg(kernel,  5, sizeof(cl_ulong), &offsetd));
++            CL_CHECK(clSetKernelArg(kernel,  6, sizeof(int),      &ne00));
++            CL_CHECK(clSetKernelArg(kernel,  7, sizeof(int),      &ne01));
++            CL_CHECK(clSetKernelArg(kernel,  8, sizeof(cl_ulong), &nb01));
++            CL_CHECK(clSetKernelArg(kernel,  9, sizeof(cl_ulong), &nb02));
++            CL_CHECK(clSetKernelArg(kernel, 10, sizeof(cl_ulong), &nb03));
++            CL_CHECK(clSetKernelArg(kernel, 11, sizeof(int),      &ne12));
++            CL_CHECK(clSetKernelArg(kernel, 12, sizeof(cl_ulong), &nb11));
++            CL_CHECK(clSetKernelArg(kernel, 13, sizeof(cl_ulong), &nb12));
++            CL_CHECK(clSetKernelArg(kernel, 14, sizeof(cl_ulong), &nb13));
++            CL_CHECK(clSetKernelArg(kernel, 15, sizeof(int),      &ne0));
++            CL_CHECK(clSetKernelArg(kernel, 16, sizeof(int),      &ne1));
++            CL_CHECK(clSetKernelArg(kernel, 17, sizeof(int),      &r2));
++            CL_CHECK(clSetKernelArg(kernel, 18, sizeof(int),      &r3));
++            break;
++        }
+         case GGML_TYPE_Q3_K:
++            GGML_ABORT("GGML_TYPE_Q3_K is not implemented in OpenCL backend");
+         case GGML_TYPE_Q4_K: {
+ #ifdef GGML_OPENCL_SOA_Q
+             kernel = backend_ctx->kernel_mul_mv_q4_K_f32_flat;
+diff --git a/src/ggml-opencl/kernels/flash_attn_f16.cl b/src/ggml-opencl/kernels/flash_attn_f16.cl
+index 8f43c4f..70b71c1 100644
+--- a/src/ggml-opencl/kernels/flash_attn_f16.cl
++++ b/src/ggml-opencl/kernels/flash_attn_f16.cl
+@@ -1,5 +1,11 @@
+ #pragma OPENCL EXTENSION cl_khr_fp16 : enable
+ 
++#ifdef cl_qcom_reqd_sub_group_size
++#pragma OPENCL EXTENSION cl_qcom_reqd_sub_group_size : enable
++#define ADRENO_GPU 1
++#define REQD_SUBGROUP_SIZE_64 __attribute__((qcom_reqd_sub_group_size("half")))
++#endif
++
+ #define ACC_TYPE float
+ #define ACC_TYPE4 float4
+ #define DATA_TYPE half
+@@ -9,7 +15,13 @@
+ 
+ #define DK_VEC (DK/4)
+ #define DV_VEC (DV/4)
++#ifdef SPLIT_D_4
++#define WG_SIZE 64
++#define DK_SLICE (DK_VEC/4)
++#define DV_SLICE (DV_VEC/4)
++#else
+ #define WG_SIZE (BLOCK_M)
++#endif
+ #define Q1_WG_SIZE 64
+ 
+ inline float get_alibi_slope(
+@@ -23,6 +35,9 @@ inline float get_alibi_slope(
+ 
+     return pow(base, exph);
+ }
++#if defined(SPLIT_D_4) && defined(ADRENO_GPU)
++REQD_SUBGROUP_SIZE_64
++#endif
+ __kernel void flash_attn_f16(
+     const global void * q_void, ulong q_offset,
+     const global void * k_void, ulong k_offset,
+@@ -51,13 +66,17 @@ __kernel void flash_attn_f16(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
++#ifdef SPLIT_D_4
+     const int tid = get_local_id(0);
+     const int block_q_idx = get_group_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-    const int my_query_row = block_q_idx * BLOCK_M + tid;
++    const int row_in_block = tid >> 2;
++    const int lane = tid & 3;
++    const int my_query_row = block_q_idx * BLOCK_M + row_in_block;
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+@@ -77,28 +96,32 @@ __kernel void flash_attn_f16(
+         mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
+     }
+ 
+-    ACC_TYPE4 q_priv[DK_VEC];
++    const int dk_start = lane * DK_SLICE;
++    const int dv_start = lane * DV_SLICE;
++
++    ACC_TYPE4 q_priv[DK_SLICE];
+     if (my_query_row < n_q) {
+         const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
+         const global DATA_TYPE4* q_ptr = (const global DATA_TYPE4*)(q_base + q_row_offset);
+         #pragma unroll
+-        for (int i = 0; i < DK_VEC; ++i) {
+-            q_priv[i] = CONVERT_ACC4(q_ptr[i]);
++        for (int i = 0; i < DK_SLICE; ++i) {
++            q_priv[i] = CONVERT_ACC4(q_ptr[dk_start + i]);
+         }
+     }
+ 
+-    ACC_TYPE4 o_acc[DV_VEC];
++    ACC_TYPE4 o_acc[DV_SLICE];
+     #pragma unroll
+-    for (int i = 0; i < DV_VEC; ++i) {
++    for (int i = 0; i < DV_SLICE; ++i) {
+         o_acc[i] = (ACC_TYPE4)(0.0f);
+     }
+-    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE m_i = -1e30f;
+     ACC_TYPE l_i = 0.0f;
+ 
+     float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
+ 
+     __local DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
+     __local DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++    __local float l_part[BLOCK_M][BLOCK_N][4];
+ 
+     for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
+         for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
+@@ -121,55 +144,199 @@ __kernel void flash_attn_f16(
+         }
+         barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        if (my_query_row >= n_q) {
+-            continue;
++        if (my_query_row < n_q) {
++            float pdot[BLOCK_N];
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                ACC_TYPE4 d = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_SLICE; ++k) {
++                    d = mad(q_priv[k], CONVERT_ACC4(l_k[j][dk_start + k]), d);
++                }
++                pdot[j] = d.s0 + d.s1 + d.s2 + d.s3;
++            }
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                l_part[row_in_block][j][lane] = pdot[j];
++            }
+         }
++        barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        for (int j = 0; j < BLOCK_N; j += 2) {
+-            const int k_row0 = k_start + j;
+-            const int k_row1 = k_start + j + 1;
++        if (my_query_row < n_q) {
++            const global DATA_TYPE* mask_ptr =
++                (mask_base != NULL) ? (const global DATA_TYPE*)(mask_base + my_query_row * mask_nb1) : NULL;
++            for (int j = 0; j < BLOCK_N; ++j) {
++                const int k_row = k_start + j;
++                if (k_row >= n_kv) break;
++                if (is_causal && k_row > (n_kv - n_q + my_query_row)) continue;
++
++                ACC_TYPE score = ((l_part[row_in_block][j][0] + l_part[row_in_block][j][1]) +
++                                  (l_part[row_in_block][j][2] + l_part[row_in_block][j][3])) * scale;
++                if (mask_ptr != NULL) {
++                    score += slope * (ACC_TYPE)mask_ptr[k_row];
++                }
++                if (logit_softcap > 0.0f) {
++                    score = logit_softcap * tanh(score / logit_softcap);
++                }
++                const ACC_TYPE m_new = max(m_i, score);
++                const ACC_TYPE p = exp(score - m_new);
++                const ACC_TYPE scale_prev = (m_i > -1e29f) ? exp(m_i - m_new) : 0.0f;
++                #pragma unroll
++                for (int i = 0; i < DV_SLICE; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p * CONVERT_ACC4(l_v[j][dv_start + i]);
++                }
++                l_i = l_i * scale_prev + p;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++    }
+ 
+-            ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
+-            ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++    if (my_query_row < n_q) {
++        if (sinks_void != NULL) {
++            const global ACC_TYPE* sinks_ptr = (const global ACC_TYPE*)((const global char*)sinks_void + sinks_offset);
++            const ACC_TYPE m_sink = sinks_ptr[head_idx];
++            const ACC_TYPE m_final = max(m_i, m_sink);
++            const ACC_TYPE scale_o = (m_i > -1e29f) ? exp(m_i - m_final) : 0.0f;
+             #pragma unroll
+-            for (int k = 0; k < DK_VEC; k++) {
+-                dot_acc0 = mad(q_priv[k], CONVERT_ACC4(l_k[j][k]), dot_acc0);
+-                dot_acc1 = mad(q_priv[k], CONVERT_ACC4(l_k[j+1][k]), dot_acc1);
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_acc[i] *= scale_o;
+             }
+-            ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
+-            ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++            l_i = l_i * scale_o + exp(m_sink - m_final);
++        }
+ 
+-            if (is_causal) {
+-                if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
+-                if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++        const ulong o_row_offset = batch_idx * o_nb3 + my_query_row * o_nb2 + head_idx * o_nb1;
++        global DATA_TYPE4 *o_row = (global DATA_TYPE4 *)(o_base + o_row_offset);
++        if (l_i > 0.0f) {
++            const ACC_TYPE l_inv = 1.0f / l_i;
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = CONVERT_DATA4(o_acc[i] * l_inv);
++            }
++        } else {
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = (DATA_TYPE4)(0.0f);
+             }
++        }
++    }
++#else
++    const int tid = get_local_id(0);
++    const int block_q_idx = get_group_id(0);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-            if (k_row0 >= n_kv) score0 = -INFINITY;
+-            if (k_row1 >= n_kv) score1 = -INFINITY;
++    const int my_query_row = block_q_idx * BLOCK_M + tid;
+ 
+-            if (mask_base != NULL) {
+-                const global DATA_TYPE* mask_ptr = (const global DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
+-                if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
+-                if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
+-            }
++    const int batch_idx = head_batch_idx / n_head;
++    const int head_idx = head_batch_idx % n_head;
+ 
+-            if (logit_softcap > 0.0f) {
+-                score0 = logit_softcap * tanh(score0 / logit_softcap);
+-                score1 = logit_softcap * tanh(score1 / logit_softcap);
+-            }
++    const int gqa_ratio = n_head / n_head_kv;
++    const int head_kv_idx = head_idx / gqa_ratio;
+ 
+-            const ACC_TYPE m_new = max(m_i, max(score0, score1));
+-            const ACC_TYPE p0 = exp(score0 - m_new);
+-            const ACC_TYPE p1 = exp(score1 - m_new);
+-            const ACC_TYPE scale_prev = exp(m_i - m_new);
++    const global char* q_base = (const global char*)q_void + q_offset;
++    const global char* k_base = (const global char*)k_void + k_offset;
++    const global char* v_base = (const global char*)v_void + v_offset;
++    global char* o_base = (global char*)o_void + o_offset;
+ 
+-            #pragma unroll
+-            for (int i = 0; i < DV_VEC; ++i) {
+-                o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_ACC4(l_v[j][i]) + p1 * CONVERT_ACC4(l_v[j+1][i]);
++    const global char* mask_base = NULL;
++    if (mask_void != NULL) {
++        const int mask_head_idx = head_idx % mask_ne2;
++        const int mask_batch_idx = batch_idx % mask_ne3;
++        mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
++    }
++
++    ACC_TYPE4 q_priv[DK_VEC];
++    if (my_query_row < n_q) {
++        const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
++        const global DATA_TYPE4* q_ptr = (const global DATA_TYPE4*)(q_base + q_row_offset);
++        #pragma unroll
++        for (int i = 0; i < DK_VEC; ++i) {
++            q_priv[i] = CONVERT_ACC4(q_ptr[i]);
++        }
++    }
++
++    ACC_TYPE4 o_acc[DV_VEC];
++    #pragma unroll
++    for (int i = 0; i < DV_VEC; ++i) {
++        o_acc[i] = (ACC_TYPE4)(0.0f);
++    }
++    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE l_i = 0.0f;
++
++    float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
++
++    __local DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
++    __local DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++
++    for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
++        for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
++            const int row = i / DK_VEC;
++            const int col = i % DK_VEC;
++            const int k_row_idx = k_start + row;
++            if (k_row_idx < n_kv) {
++                const ulong k_row_offset = batch_idx * k_nb3 + head_kv_idx * k_nb2 + k_row_idx * k_nb1;
++                l_k[row][col] = ((__global DATA_TYPE4*)(k_base + k_row_offset))[col];
+             }
+-            l_i = l_i * scale_prev + p0 + p1;
+-            m_i = m_new;
+         }
++        for (int i = tid; i < BLOCK_N * DV_VEC; i += WG_SIZE) {
++            const int row = i / DV_VEC;
++            const int col = i % DV_VEC;
++            const int v_row_idx = k_start + row;
++            if (v_row_idx < n_kv) {
++                const ulong v_row_offset = batch_idx * v_nb3 + head_kv_idx * v_nb2 + v_row_idx * v_nb1;
++                l_v[row][col] = ((__global DATA_TYPE4*)(v_base + v_row_offset))[col];
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++
++        if (my_query_row < n_q) {
++            for (int j = 0; j < BLOCK_N; j += 2) {
++                const int k_row0 = k_start + j;
++                const int k_row1 = k_start + j + 1;
++
++                ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
++                ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_VEC; k++) {
++                    dot_acc0 = mad(q_priv[k], CONVERT_ACC4(l_k[j][k]), dot_acc0);
++                    dot_acc1 = mad(q_priv[k], CONVERT_ACC4(l_k[j+1][k]), dot_acc1);
++                }
++                ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
++                ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++
++                if (is_causal) {
++                    if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
++                    if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++                }
++
++                if (k_row0 >= n_kv) score0 = -INFINITY;
++                if (k_row1 >= n_kv) score1 = -INFINITY;
++
++                if (mask_base != NULL) {
++                    const global DATA_TYPE* mask_ptr = (const global DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
++                    if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
++                    if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
++                }
++
++                if (logit_softcap > 0.0f) {
++                    score0 = logit_softcap * tanh(score0 / logit_softcap);
++                    score1 = logit_softcap * tanh(score1 / logit_softcap);
++                }
++
++                const ACC_TYPE m_new = max(m_i, max(score0, score1));
++                const ACC_TYPE p0 = exp(score0 - m_new);
++                const ACC_TYPE p1 = exp(score1 - m_new);
++                const ACC_TYPE scale_prev = exp(m_i - m_new);
++
++                #pragma unroll
++                for (int i = 0; i < DV_VEC; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_ACC4(l_v[j][i]) + p1 * CONVERT_ACC4(l_v[j+1][i]);
++                }
++                l_i = l_i * scale_prev + p0 + p1;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
+     }
+ 
+     if (my_query_row < n_q) {
+@@ -202,6 +369,7 @@ __kernel void flash_attn_f16(
+             }
+         }
+     }
++#endif
+ }
+ 
+ __kernel void flash_attn_f16_q1(
+@@ -232,10 +400,11 @@ __kernel void flash_attn_f16_q1(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
+     const int tid = get_local_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+diff --git a/src/ggml-opencl/kernels/flash_attn_f32.cl b/src/ggml-opencl/kernels/flash_attn_f32.cl
+index a6d7479..bef2f55 100644
+--- a/src/ggml-opencl/kernels/flash_attn_f32.cl
++++ b/src/ggml-opencl/kernels/flash_attn_f32.cl
+@@ -1,5 +1,11 @@
+ #pragma OPENCL EXTENSION cl_khr_fp16 : enable
+ 
++#ifdef cl_qcom_reqd_sub_group_size
++#pragma OPENCL EXTENSION cl_qcom_reqd_sub_group_size : enable
++#define ADRENO_GPU 1
++#define REQD_SUBGROUP_SIZE_64 __attribute__((qcom_reqd_sub_group_size("half")))
++#endif
++
+ #define ACC_TYPE float
+ #define ACC_TYPE4 float4
+ #define DATA_TYPE float
+@@ -10,7 +16,13 @@
+ 
+ #define DK_VEC (DK/4)
+ #define DV_VEC (DV/4)
++#ifdef SPLIT_D_4
++#define WG_SIZE 64
++#define DK_SLICE (DK_VEC/4)
++#define DV_SLICE (DV_VEC/4)
++#else
+ #define WG_SIZE (BLOCK_M)
++#endif
+ #define Q1_WG_SIZE 64
+ 
+ inline float get_alibi_slope(
+@@ -24,6 +36,9 @@ inline float get_alibi_slope(
+ 
+     return pow(base, exph);
+ }
++#if defined(SPLIT_D_4) && defined(ADRENO_GPU)
++REQD_SUBGROUP_SIZE_64
++#endif
+ __kernel void flash_attn_f32(
+     const global void * q_void, ulong q_offset,
+     const global void * k_void, ulong k_offset,
+@@ -52,13 +67,17 @@ __kernel void flash_attn_f32(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
++#ifdef SPLIT_D_4
+     const int tid = get_local_id(0);
+     const int block_q_idx = get_group_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-    const int my_query_row = block_q_idx * BLOCK_M + tid;
++    const int row_in_block = tid >> 2;
++    const int lane = tid & 3;
++    const int my_query_row = block_q_idx * BLOCK_M + row_in_block;
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+@@ -78,28 +97,32 @@ __kernel void flash_attn_f32(
+         mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
+     }
+ 
+-    ACC_TYPE4 q_priv[DK_VEC];
++    const int dk_start = lane * DK_SLICE;
++    const int dv_start = lane * DV_SLICE;
++
++    ACC_TYPE4 q_priv[DK_SLICE];
+     if (my_query_row < n_q) {
+         const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
+         const global DATA_TYPE4* q_ptr = (const global DATA_TYPE4*)(q_base + q_row_offset);
+         #pragma unroll
+-        for (int i = 0; i < DK_VEC; ++i) {
+-            q_priv[i] = CONVERT_ACC4(q_ptr[i]);
++        for (int i = 0; i < DK_SLICE; ++i) {
++            q_priv[i] = CONVERT_ACC4(q_ptr[dk_start + i]);
+         }
+     }
+ 
+-    ACC_TYPE4 o_acc[DV_VEC];
++    ACC_TYPE4 o_acc[DV_SLICE];
+     #pragma unroll
+-    for (int i = 0; i < DV_VEC; ++i) {
++    for (int i = 0; i < DV_SLICE; ++i) {
+         o_acc[i] = (ACC_TYPE4)(0.0f);
+     }
+-    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE m_i = -1e30f;
+     ACC_TYPE l_i = 0.0f;
+ 
+     float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
+ 
+     __local DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
+     __local DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++    __local float l_part[BLOCK_M][BLOCK_N][4];
+ 
+     for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
+         for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
+@@ -122,55 +145,199 @@ __kernel void flash_attn_f32(
+         }
+         barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        if (my_query_row >= n_q) {
+-            continue;
++        if (my_query_row < n_q) {
++            float pdot[BLOCK_N];
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                ACC_TYPE4 d = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_SLICE; ++k) {
++                    d = mad(q_priv[k], CONVERT_ACC4(l_k[j][dk_start + k]), d);
++                }
++                pdot[j] = d.s0 + d.s1 + d.s2 + d.s3;
++            }
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                l_part[row_in_block][j][lane] = pdot[j];
++            }
+         }
++        barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        for (int j = 0; j < BLOCK_N; j += 2) {
+-            const int k_row0 = k_start + j;
+-            const int k_row1 = k_start + j + 1;
++        if (my_query_row < n_q) {
++            const global MASK_DATA_TYPE* mask_ptr =
++                (mask_base != NULL) ? (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1) : NULL;
++            for (int j = 0; j < BLOCK_N; ++j) {
++                const int k_row = k_start + j;
++                if (k_row >= n_kv) break;
++                if (is_causal && k_row > (n_kv - n_q + my_query_row)) continue;
++
++                ACC_TYPE score = ((l_part[row_in_block][j][0] + l_part[row_in_block][j][1]) +
++                                  (l_part[row_in_block][j][2] + l_part[row_in_block][j][3])) * scale;
++                if (mask_ptr != NULL) {
++                    score += slope * (ACC_TYPE)mask_ptr[k_row];
++                }
++                if (logit_softcap > 0.0f) {
++                    score = logit_softcap * tanh(score / logit_softcap);
++                }
++                const ACC_TYPE m_new = max(m_i, score);
++                const ACC_TYPE p = exp(score - m_new);
++                const ACC_TYPE scale_prev = (m_i > -1e29f) ? exp(m_i - m_new) : 0.0f;
++                #pragma unroll
++                for (int i = 0; i < DV_SLICE; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p * CONVERT_ACC4(l_v[j][dv_start + i]);
++                }
++                l_i = l_i * scale_prev + p;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++    }
+ 
+-            ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
+-            ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++    if (my_query_row < n_q) {
++        if (sinks_void != NULL) {
++            const global ACC_TYPE* sinks_ptr = (const global ACC_TYPE*)((const global char*)sinks_void + sinks_offset);
++            const ACC_TYPE m_sink = sinks_ptr[head_idx];
++            const ACC_TYPE m_final = max(m_i, m_sink);
++            const ACC_TYPE scale_o = (m_i > -1e29f) ? exp(m_i - m_final) : 0.0f;
+             #pragma unroll
+-            for (int k = 0; k < DK_VEC; k++) {
+-                dot_acc0 = mad(q_priv[k], CONVERT_ACC4(l_k[j][k]), dot_acc0);
+-                dot_acc1 = mad(q_priv[k], CONVERT_ACC4(l_k[j+1][k]), dot_acc1);
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_acc[i] *= scale_o;
+             }
+-            ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
+-            ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++            l_i = l_i * scale_o + exp(m_sink - m_final);
++        }
+ 
+-            if (is_causal) {
+-                if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
+-                if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++        const ulong o_row_offset = batch_idx * o_nb3 + my_query_row * o_nb2 + head_idx * o_nb1;
++        global DATA_TYPE4 *o_row = (global DATA_TYPE4 *)(o_base + o_row_offset);
++        if (l_i > 0.0f) {
++            const ACC_TYPE l_inv = 1.0f / l_i;
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = CONVERT_DATA4(o_acc[i] * l_inv);
++            }
++        } else {
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = (DATA_TYPE4)(0.0f);
+             }
++        }
++    }
++#else
++    const int tid = get_local_id(0);
++    const int block_q_idx = get_group_id(0);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-            if (k_row0 >= n_kv) score0 = -INFINITY;
+-            if (k_row1 >= n_kv) score1 = -INFINITY;
++    const int my_query_row = block_q_idx * BLOCK_M + tid;
+ 
+-            if (mask_base != NULL) {
+-                const global MASK_DATA_TYPE* mask_ptr = (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
+-                if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
+-                if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
+-            }
++    const int batch_idx = head_batch_idx / n_head;
++    const int head_idx = head_batch_idx % n_head;
+ 
+-            if (logit_softcap > 0.0f) {
+-                score0 = logit_softcap * tanh(score0 / logit_softcap);
+-                score1 = logit_softcap * tanh(score1 / logit_softcap);
+-            }
++    const int gqa_ratio = n_head / n_head_kv;
++    const int head_kv_idx = head_idx / gqa_ratio;
+ 
+-            const ACC_TYPE m_new = max(m_i, max(score0, score1));
+-            const ACC_TYPE p0 = exp(score0 - m_new);
+-            const ACC_TYPE p1 = exp(score1 - m_new);
+-            const ACC_TYPE scale_prev = exp(m_i - m_new);
++    const global char* q_base = (const global char*)q_void + q_offset;
++    const global char* k_base = (const global char*)k_void + k_offset;
++    const global char* v_base = (const global char*)v_void + v_offset;
++    global char* o_base = (global char*)o_void + o_offset;
+ 
+-            #pragma unroll
+-            for (int i = 0; i < DV_VEC; ++i) {
+-                o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_ACC4(l_v[j][i]) + p1 * CONVERT_ACC4(l_v[j+1][i]);
++    const global char* mask_base = NULL;
++    if (mask_void != NULL) {
++        const int mask_head_idx = head_idx % mask_ne2;
++        const int mask_batch_idx = batch_idx % mask_ne3;
++        mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
++    }
++
++    ACC_TYPE4 q_priv[DK_VEC];
++    if (my_query_row < n_q) {
++        const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
++        const global DATA_TYPE4* q_ptr = (const global DATA_TYPE4*)(q_base + q_row_offset);
++        #pragma unroll
++        for (int i = 0; i < DK_VEC; ++i) {
++            q_priv[i] = CONVERT_ACC4(q_ptr[i]);
++        }
++    }
++
++    ACC_TYPE4 o_acc[DV_VEC];
++    #pragma unroll
++    for (int i = 0; i < DV_VEC; ++i) {
++        o_acc[i] = (ACC_TYPE4)(0.0f);
++    }
++    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE l_i = 0.0f;
++
++    float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
++
++    __local DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
++    __local DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++
++    for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
++        for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
++            const int row = i / DK_VEC;
++            const int col = i % DK_VEC;
++            const int k_row_idx = k_start + row;
++            if (k_row_idx < n_kv) {
++                const ulong k_row_offset = batch_idx * k_nb3 + head_kv_idx * k_nb2 + k_row_idx * k_nb1;
++                l_k[row][col] = ((__global DATA_TYPE4*)(k_base + k_row_offset))[col];
+             }
+-            l_i = l_i * scale_prev + p0 + p1;
+-            m_i = m_new;
+         }
++        for (int i = tid; i < BLOCK_N * DV_VEC; i += WG_SIZE) {
++            const int row = i / DV_VEC;
++            const int col = i % DV_VEC;
++            const int v_row_idx = k_start + row;
++            if (v_row_idx < n_kv) {
++                const ulong v_row_offset = batch_idx * v_nb3 + head_kv_idx * v_nb2 + v_row_idx * v_nb1;
++                l_v[row][col] = ((__global DATA_TYPE4*)(v_base + v_row_offset))[col];
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++
++        if (my_query_row < n_q) {
++            for (int j = 0; j < BLOCK_N; j += 2) {
++                const int k_row0 = k_start + j;
++                const int k_row1 = k_start + j + 1;
++
++                ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
++                ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_VEC; k++) {
++                    dot_acc0 = mad(q_priv[k], CONVERT_ACC4(l_k[j][k]), dot_acc0);
++                    dot_acc1 = mad(q_priv[k], CONVERT_ACC4(l_k[j+1][k]), dot_acc1);
++                }
++                ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
++                ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++
++                if (is_causal) {
++                    if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
++                    if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++                }
++
++                if (k_row0 >= n_kv) score0 = -INFINITY;
++                if (k_row1 >= n_kv) score1 = -INFINITY;
++
++                if (mask_base != NULL) {
++                    const global MASK_DATA_TYPE* mask_ptr = (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
++                    if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
++                    if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
++                }
++
++                if (logit_softcap > 0.0f) {
++                    score0 = logit_softcap * tanh(score0 / logit_softcap);
++                    score1 = logit_softcap * tanh(score1 / logit_softcap);
++                }
++
++                const ACC_TYPE m_new = max(m_i, max(score0, score1));
++                const ACC_TYPE p0 = exp(score0 - m_new);
++                const ACC_TYPE p1 = exp(score1 - m_new);
++                const ACC_TYPE scale_prev = exp(m_i - m_new);
++
++                #pragma unroll
++                for (int i = 0; i < DV_VEC; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_ACC4(l_v[j][i]) + p1 * CONVERT_ACC4(l_v[j+1][i]);
++                }
++                l_i = l_i * scale_prev + p0 + p1;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
+     }
+ 
+     if (my_query_row < n_q) {
+@@ -203,6 +370,7 @@ __kernel void flash_attn_f32(
+             }
+         }
+     }
++#endif
+ }
+ 
+ __kernel void flash_attn_f32_q1(
+@@ -233,10 +401,11 @@ __kernel void flash_attn_f32_q1(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
+     const int tid = get_local_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+diff --git a/src/ggml-opencl/kernels/flash_attn_f32_f16.cl b/src/ggml-opencl/kernels/flash_attn_f32_f16.cl
+index ec7361b..18c93de 100644
+--- a/src/ggml-opencl/kernels/flash_attn_f32_f16.cl
++++ b/src/ggml-opencl/kernels/flash_attn_f32_f16.cl
+@@ -1,5 +1,11 @@
+ #pragma OPENCL EXTENSION cl_khr_fp16 : enable
+ 
++#ifdef cl_qcom_reqd_sub_group_size
++#pragma OPENCL EXTENSION cl_qcom_reqd_sub_group_size : enable
++#define ADRENO_GPU 1
++#define REQD_SUBGROUP_SIZE_64 __attribute__((qcom_reqd_sub_group_size("half")))
++#endif
++
+ #define ACC_TYPE float
+ #define ACC_TYPE4 float4
+ #define Q_DATA_TYPE4 float4
+@@ -12,7 +18,13 @@
+ 
+ #define DK_VEC (DK/4)
+ #define DV_VEC (DV/4)
++#ifdef SPLIT_D_4
++#define WG_SIZE 64
++#define DK_SLICE (DK_VEC/4)
++#define DV_SLICE (DV_VEC/4)
++#else
+ #define WG_SIZE (BLOCK_M)
++#endif
+ #define Q1_WG_SIZE 64
+ 
+ inline float get_alibi_slope(
+@@ -26,6 +38,9 @@ inline float get_alibi_slope(
+ 
+     return pow(base, exph);
+ }
++#if defined(SPLIT_D_4) && defined(ADRENO_GPU)
++REQD_SUBGROUP_SIZE_64
++#endif
+ __kernel void flash_attn_f32_f16(
+     const global void * q_void, ulong q_offset,
+     const global void * k_void, ulong k_offset,
+@@ -54,13 +69,17 @@ __kernel void flash_attn_f32_f16(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
++#ifdef SPLIT_D_4
+     const int tid = get_local_id(0);
+     const int block_q_idx = get_group_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-    const int my_query_row = block_q_idx * BLOCK_M + tid;
++    const int row_in_block = tid >> 2;
++    const int lane = tid & 3;
++    const int my_query_row = block_q_idx * BLOCK_M + row_in_block;
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+@@ -80,28 +99,32 @@ __kernel void flash_attn_f32_f16(
+         mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
+     }
+ 
+-    ACC_TYPE4 q_priv[DK_VEC];
++    const int dk_start = lane * DK_SLICE;
++    const int dv_start = lane * DV_SLICE;
++
++    ACC_TYPE4 q_priv[DK_SLICE];
+     if (my_query_row < n_q) {
+         const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
+         const global Q_DATA_TYPE4* q_ptr = (const global Q_DATA_TYPE4*)(q_base + q_row_offset);
+         #pragma unroll
+-        for (int i = 0; i < DK_VEC; ++i) {
+-            q_priv[i] = CONVERT_Q_ACC4(q_ptr[i]);
++        for (int i = 0; i < DK_SLICE; ++i) {
++            q_priv[i] = CONVERT_Q_ACC4(q_ptr[dk_start + i]);
+         }
+     }
+ 
+-    ACC_TYPE4 o_acc[DV_VEC];
++    ACC_TYPE4 o_acc[DV_SLICE];
+     #pragma unroll
+-    for (int i = 0; i < DV_VEC; ++i) {
++    for (int i = 0; i < DV_SLICE; ++i) {
+         o_acc[i] = (ACC_TYPE4)(0.0f);
+     }
+-    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE m_i = -1e30f;
+     ACC_TYPE l_i = 0.0f;
+ 
+     float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
+ 
+     __local KV_DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
+     __local KV_DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++    __local float l_part[BLOCK_M][BLOCK_N][4];
+ 
+     for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
+         for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
+@@ -124,55 +147,199 @@ __kernel void flash_attn_f32_f16(
+         }
+         barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        if (my_query_row >= n_q) {
+-            continue;
++        if (my_query_row < n_q) {
++            float pdot[BLOCK_N];
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                ACC_TYPE4 d = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_SLICE; ++k) {
++                    d = mad(q_priv[k], CONVERT_KV_ACC4(l_k[j][dk_start + k]), d);
++                }
++                pdot[j] = d.s0 + d.s1 + d.s2 + d.s3;
++            }
++            #pragma unroll
++            for (int j = 0; j < BLOCK_N; ++j) {
++                l_part[row_in_block][j][lane] = pdot[j];
++            }
+         }
++        barrier(CLK_LOCAL_MEM_FENCE);
+ 
+-        for (int j = 0; j < BLOCK_N; j += 2) {
+-            const int k_row0 = k_start + j;
+-            const int k_row1 = k_start + j + 1;
++        if (my_query_row < n_q) {
++            const global MASK_DATA_TYPE* mask_ptr =
++                (mask_base != NULL) ? (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1) : NULL;
++            for (int j = 0; j < BLOCK_N; ++j) {
++                const int k_row = k_start + j;
++                if (k_row >= n_kv) break;
++                if (is_causal && k_row > (n_kv - n_q + my_query_row)) continue;
++
++                ACC_TYPE score = ((l_part[row_in_block][j][0] + l_part[row_in_block][j][1]) +
++                                  (l_part[row_in_block][j][2] + l_part[row_in_block][j][3])) * scale;
++                if (mask_ptr != NULL) {
++                    score += slope * (ACC_TYPE)mask_ptr[k_row];
++                }
++                if (logit_softcap > 0.0f) {
++                    score = logit_softcap * tanh(score / logit_softcap);
++                }
++                const ACC_TYPE m_new = max(m_i, score);
++                const ACC_TYPE p = exp(score - m_new);
++                const ACC_TYPE scale_prev = (m_i > -1e29f) ? exp(m_i - m_new) : 0.0f;
++                #pragma unroll
++                for (int i = 0; i < DV_SLICE; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p * CONVERT_KV_ACC4(l_v[j][dv_start + i]);
++                }
++                l_i = l_i * scale_prev + p;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++    }
+ 
+-            ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
+-            ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++    if (my_query_row < n_q) {
++        if (sinks_void != NULL) {
++            const global ACC_TYPE* sinks_ptr = (const global ACC_TYPE*)((const global char*)sinks_void + sinks_offset);
++            const ACC_TYPE m_sink = sinks_ptr[head_idx];
++            const ACC_TYPE m_final = max(m_i, m_sink);
++            const ACC_TYPE scale_o = (m_i > -1e29f) ? exp(m_i - m_final) : 0.0f;
+             #pragma unroll
+-            for (int k = 0; k < DK_VEC; k++) {
+-                dot_acc0 = mad(q_priv[k], CONVERT_KV_ACC4(l_k[j][k]), dot_acc0);
+-                dot_acc1 = mad(q_priv[k], CONVERT_KV_ACC4(l_k[j+1][k]), dot_acc1);
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_acc[i] *= scale_o;
+             }
+-            ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
+-            ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++            l_i = l_i * scale_o + exp(m_sink - m_final);
++        }
+ 
+-            if (is_causal) {
+-                if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
+-                if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++        const ulong o_row_offset = batch_idx * o_nb3 + my_query_row * o_nb2 + head_idx * o_nb1;
++        global O_DATA_TYPE4 *o_row = (global O_DATA_TYPE4 *)(o_base + o_row_offset);
++        if (l_i > 0.0f) {
++            const ACC_TYPE l_inv = 1.0f / l_i;
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = CONVERT_O_DATA4(o_acc[i] * l_inv);
++            }
++        } else {
++            #pragma unroll
++            for (int i = 0; i < DV_SLICE; ++i) {
++                o_row[dv_start + i] = (O_DATA_TYPE4)(0.0f);
+             }
++        }
++    }
++#else
++    const int tid = get_local_id(0);
++    const int block_q_idx = get_group_id(0);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+-            if (k_row0 >= n_kv) score0 = -INFINITY;
+-            if (k_row1 >= n_kv) score1 = -INFINITY;
++    const int my_query_row = block_q_idx * BLOCK_M + tid;
+ 
+-            if (mask_base != NULL) {
+-                const global MASK_DATA_TYPE* mask_ptr = (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
+-                if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
+-                if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
+-            }
++    const int batch_idx = head_batch_idx / n_head;
++    const int head_idx = head_batch_idx % n_head;
+ 
+-            if (logit_softcap > 0.0f) {
+-                score0 = logit_softcap * tanh(score0 / logit_softcap);
+-                score1 = logit_softcap * tanh(score1 / logit_softcap);
+-            }
++    const int gqa_ratio = n_head / n_head_kv;
++    const int head_kv_idx = head_idx / gqa_ratio;
+ 
+-            const ACC_TYPE m_new = max(m_i, max(score0, score1));
+-            const ACC_TYPE p0 = exp(score0 - m_new);
+-            const ACC_TYPE p1 = exp(score1 - m_new);
+-            const ACC_TYPE scale_prev = exp(m_i - m_new);
++    const global char* q_base = (const global char*)q_void + q_offset;
++    const global char* k_base = (const global char*)k_void + k_offset;
++    const global char* v_base = (const global char*)v_void + v_offset;
++    global char* o_base = (global char*)o_void + o_offset;
+ 
+-            #pragma unroll
+-            for (int i = 0; i < DV_VEC; ++i) {
+-                o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_KV_ACC4(l_v[j][i]) + p1 * CONVERT_KV_ACC4(l_v[j+1][i]);
++    const global char* mask_base = NULL;
++    if (mask_void != NULL) {
++        const int mask_head_idx = head_idx % mask_ne2;
++        const int mask_batch_idx = batch_idx % mask_ne3;
++        mask_base = (const global char*)mask_void + mask_offset + mask_batch_idx * mask_nb3 + mask_head_idx * mask_nb2;
++    }
++
++    ACC_TYPE4 q_priv[DK_VEC];
++    if (my_query_row < n_q) {
++        const ulong q_row_offset = batch_idx * q_nb3 + head_idx * q_nb2 + my_query_row * q_nb1;
++        const global Q_DATA_TYPE4* q_ptr = (const global Q_DATA_TYPE4*)(q_base + q_row_offset);
++        #pragma unroll
++        for (int i = 0; i < DK_VEC; ++i) {
++            q_priv[i] = CONVERT_Q_ACC4(q_ptr[i]);
++        }
++    }
++
++    ACC_TYPE4 o_acc[DV_VEC];
++    #pragma unroll
++    for (int i = 0; i < DV_VEC; ++i) {
++        o_acc[i] = (ACC_TYPE4)(0.0f);
++    }
++    ACC_TYPE m_i = -INFINITY;
++    ACC_TYPE l_i = 0.0f;
++
++    float slope = get_alibi_slope(max_bias, head_idx, n_head_log2, m0, m1);
++
++    __local KV_DATA_TYPE4 l_k[BLOCK_N][DK_VEC];
++    __local KV_DATA_TYPE4 l_v[BLOCK_N][DV_VEC];
++
++    for (int k_start = 0; k_start < n_kv; k_start += BLOCK_N) {
++        for (int i = tid; i < BLOCK_N * DK_VEC; i += WG_SIZE) {
++            const int row = i / DK_VEC;
++            const int col = i % DK_VEC;
++            const int k_row_idx = k_start + row;
++            if (k_row_idx < n_kv) {
++                const ulong k_row_offset = batch_idx * k_nb3 + head_kv_idx * k_nb2 + k_row_idx * k_nb1;
++                l_k[row][col] = ((__global KV_DATA_TYPE4*)(k_base + k_row_offset))[col];
+             }
+-            l_i = l_i * scale_prev + p0 + p1;
+-            m_i = m_new;
+         }
++        for (int i = tid; i < BLOCK_N * DV_VEC; i += WG_SIZE) {
++            const int row = i / DV_VEC;
++            const int col = i % DV_VEC;
++            const int v_row_idx = k_start + row;
++            if (v_row_idx < n_kv) {
++                const ulong v_row_offset = batch_idx * v_nb3 + head_kv_idx * v_nb2 + v_row_idx * v_nb1;
++                l_v[row][col] = ((__global KV_DATA_TYPE4*)(v_base + v_row_offset))[col];
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++
++        if (my_query_row < n_q) {
++            for (int j = 0; j < BLOCK_N; j += 2) {
++                const int k_row0 = k_start + j;
++                const int k_row1 = k_start + j + 1;
++
++                ACC_TYPE4 dot_acc0 = (ACC_TYPE4)(0.0f);
++                ACC_TYPE4 dot_acc1 = (ACC_TYPE4)(0.0f);
++                #pragma unroll
++                for (int k = 0; k < DK_VEC; k++) {
++                    dot_acc0 = mad(q_priv[k], CONVERT_KV_ACC4(l_k[j][k]), dot_acc0);
++                    dot_acc1 = mad(q_priv[k], CONVERT_KV_ACC4(l_k[j+1][k]), dot_acc1);
++                }
++                ACC_TYPE score0 = (dot_acc0.s0 + dot_acc0.s1 + dot_acc0.s2 + dot_acc0.s3) * scale;
++                ACC_TYPE score1 = (dot_acc1.s0 + dot_acc1.s1 + dot_acc1.s2 + dot_acc1.s3) * scale;
++
++                if (is_causal) {
++                    if (k_row0 > (n_kv - n_q + my_query_row)) score0 = -INFINITY;
++                    if (k_row1 > (n_kv - n_q + my_query_row)) score1 = -INFINITY;
++                }
++
++                if (k_row0 >= n_kv) score0 = -INFINITY;
++                if (k_row1 >= n_kv) score1 = -INFINITY;
++
++                if (mask_base != NULL) {
++                    const global MASK_DATA_TYPE* mask_ptr = (const global MASK_DATA_TYPE*)(mask_base + my_query_row * mask_nb1);
++                    if (k_row0 < n_kv) score0 += slope * (ACC_TYPE)mask_ptr[k_row0];
++                    if (k_row1 < n_kv) score1 += slope * (ACC_TYPE)mask_ptr[k_row1];
++                }
++
++                if (logit_softcap > 0.0f) {
++                    score0 = logit_softcap * tanh(score0 / logit_softcap);
++                    score1 = logit_softcap * tanh(score1 / logit_softcap);
++                }
++
++                const ACC_TYPE m_new = max(m_i, max(score0, score1));
++                const ACC_TYPE p0 = exp(score0 - m_new);
++                const ACC_TYPE p1 = exp(score1 - m_new);
++                const ACC_TYPE scale_prev = exp(m_i - m_new);
++
++                #pragma unroll
++                for (int i = 0; i < DV_VEC; ++i) {
++                    o_acc[i] = o_acc[i] * scale_prev + p0 * CONVERT_KV_ACC4(l_v[j][i]) + p1 * CONVERT_KV_ACC4(l_v[j+1][i]);
++                }
++                l_i = l_i * scale_prev + p0 + p1;
++                m_i = m_new;
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
+     }
+ 
+     if (my_query_row < n_q) {
+@@ -205,6 +372,7 @@ __kernel void flash_attn_f32_f16(
+             }
+         }
+     }
++#endif
+ }
+ 
+ __kernel void flash_attn_f32_f16_q1(
+@@ -235,10 +403,11 @@ __kernel void flash_attn_f32_f16_q1(
+     const int mask_ne2,
+     const int mask_ne3,
+     const global void* sinks_void,
+-    const ulong sinks_offset
++    const ulong sinks_offset,
++    const int head_batch_offset
+ ) {
+     const int tid = get_local_id(0);
+-    const int head_batch_idx = get_global_id(1);
++    const int head_batch_idx = head_batch_offset + get_global_id(1);
+ 
+     const int batch_idx = head_batch_idx / n_head;
+     const int head_idx = head_batch_idx % n_head;
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_iq4_nl_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_iq4_nl_f32.cl
+index 6869d82..5b3db13 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_iq4_nl_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_iq4_nl_f32.cl
+@@ -52,9 +52,10 @@ kernel void kernel_gemm_noshuffle_iq4_nl_f32(
+     int gx = get_global_id(1);
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 dequantized_weights;
++    float8 Bf;
++    float4 dequantized_weights;
+ 
+     global const ushort * weight_ptr = src0_q + gx_2;
+     global const half * scale_ptr = src0_d + gx_2;
+@@ -62,56 +63,60 @@ kernel void kernel_gemm_noshuffle_iq4_nl_f32(
+     for (int i = 0; i < k; i += 4) {
+         B.s0123 = read_imageh(src1, gy*2 + (i)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i)*(n_4)+1);
++        Bf = convert_float8(B);
+ 
+         ushort4 bits4 = vload4(0, weight_ptr + (i/4)*(m));
+ 
+-        half4 scale = vload4(0, scale_ptr + (i/32)*(m));
++        float4 scale = convert_float4(vload4(0, scale_ptr + (i/32)*(m)));
+ 
+         // j=0
+-        dequantized_weights.s0 = IQ4_NL_DEQUANT(bits4.s0 & 0x000Fu) * scale.s0;
+-        dequantized_weights.s1 = IQ4_NL_DEQUANT(bits4.s1 & 0x000Fu) * scale.s1;
+-        dequantized_weights.s2 = IQ4_NL_DEQUANT(bits4.s2 & 0x000Fu) * scale.s2;
+-        dequantized_weights.s3 = IQ4_NL_DEQUANT(bits4.s3 & 0x000Fu) * scale.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        dequantized_weights.s0 = (float)IQ4_NL_DEQUANT(bits4.s0 & 0x000Fu) * scale.s0;
++        dequantized_weights.s1 = (float)IQ4_NL_DEQUANT(bits4.s1 & 0x000Fu) * scale.s1;
++        dequantized_weights.s2 = (float)IQ4_NL_DEQUANT(bits4.s2 & 0x000Fu) * scale.s2;
++        dequantized_weights.s3 = (float)IQ4_NL_DEQUANT(bits4.s3 & 0x000Fu) * scale.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=1
+         B.s0123 = read_imageh(src1, gy*2 + (i+1)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+1)*(n_4)+1);
+-        dequantized_weights.s0 = IQ4_NL_DEQUANT((bits4.s0 >> 4) & 0x000Fu) * scale.s0;
+-        dequantized_weights.s1 = IQ4_NL_DEQUANT((bits4.s1 >> 4) & 0x000Fu) * scale.s1;
+-        dequantized_weights.s2 = IQ4_NL_DEQUANT((bits4.s2 >> 4) & 0x000Fu) * scale.s2;
+-        dequantized_weights.s3 = IQ4_NL_DEQUANT((bits4.s3 >> 4) & 0x000Fu) * scale.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (float)IQ4_NL_DEQUANT((bits4.s0 >> 4) & 0x000Fu) * scale.s0;
++        dequantized_weights.s1 = (float)IQ4_NL_DEQUANT((bits4.s1 >> 4) & 0x000Fu) * scale.s1;
++        dequantized_weights.s2 = (float)IQ4_NL_DEQUANT((bits4.s2 >> 4) & 0x000Fu) * scale.s2;
++        dequantized_weights.s3 = (float)IQ4_NL_DEQUANT((bits4.s3 >> 4) & 0x000Fu) * scale.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=2
+         B.s0123 = read_imageh(src1, gy*2 + (i+2)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+2)*(n_4)+1);
+-        dequantized_weights.s0 = IQ4_NL_DEQUANT((bits4.s0 >> 8) & 0x000Fu) * scale.s0;
+-        dequantized_weights.s1 = IQ4_NL_DEQUANT((bits4.s1 >> 8) & 0x000Fu) * scale.s1;
+-        dequantized_weights.s2 = IQ4_NL_DEQUANT((bits4.s2 >> 8) & 0x000Fu) * scale.s2;
+-        dequantized_weights.s3 = IQ4_NL_DEQUANT((bits4.s3 >> 8) & 0x000Fu) * scale.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (float)IQ4_NL_DEQUANT((bits4.s0 >> 8) & 0x000Fu) * scale.s0;
++        dequantized_weights.s1 = (float)IQ4_NL_DEQUANT((bits4.s1 >> 8) & 0x000Fu) * scale.s1;
++        dequantized_weights.s2 = (float)IQ4_NL_DEQUANT((bits4.s2 >> 8) & 0x000Fu) * scale.s2;
++        dequantized_weights.s3 = (float)IQ4_NL_DEQUANT((bits4.s3 >> 8) & 0x000Fu) * scale.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=3
+         B.s0123 = read_imageh(src1, gy*2 + (i+3)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+3)*(n_4)+1);
+-        dequantized_weights.s0 = IQ4_NL_DEQUANT((bits4.s0 >> 12) & 0x000Fu) * scale.s0;
+-        dequantized_weights.s1 = IQ4_NL_DEQUANT((bits4.s1 >> 12) & 0x000Fu) * scale.s1;
+-        dequantized_weights.s2 = IQ4_NL_DEQUANT((bits4.s2 >> 12) & 0x000Fu) * scale.s2;
+-        dequantized_weights.s3 = IQ4_NL_DEQUANT((bits4.s3 >> 12) & 0x000Fu) * scale.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (float)IQ4_NL_DEQUANT((bits4.s0 >> 12) & 0x000Fu) * scale.s0;
++        dequantized_weights.s1 = (float)IQ4_NL_DEQUANT((bits4.s1 >> 12) & 0x000Fu) * scale.s1;
++        dequantized_weights.s2 = (float)IQ4_NL_DEQUANT((bits4.s2 >> 12) & 0x000Fu) * scale.s2;
++        dequantized_weights.s3 = (float)IQ4_NL_DEQUANT((bits4.s3 >> 12) & 0x000Fu) * scale.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+     }
+ 
+     int idx = (gy<<3)*m + (gx<<2);
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q4_0_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q4_0_f32.cl
+index 1593780..0dcec15 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q4_0_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q4_0_f32.cl
+@@ -35,9 +35,10 @@ kernel void kernel_gemm_noshuffle_q4_0_f32(
+     int gx = get_global_id(1);
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0; // 8x4 output elements
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0; // 8x4 output elements
+     half8 B; // registers for activations
+-    half4 dequantized_weights; // registers for dequantized weights
++    float8 Bf;
++    float4 dequantized_weights; // registers for dequantized weights
+     __global const ushort* weight_ptr = src0_q + gx_2; // pointer for weights
+     __global const half* scale_ptr = src0_d + gx_2; // pointer for scales
+ 
+@@ -45,59 +46,63 @@ kernel void kernel_gemm_noshuffle_q4_0_f32(
+ 
+         B.s0123 = read_imageh(src1, gy*2 + (i)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i)*(n_4)+1);
++        Bf = convert_float8(B);
+ 
+         // keep (i/4) and (i/32) in parenthesis, rounds down
+         // load 4 consecutive groups of 4 weights
+         ushort4 bits4 = vload4(0, weight_ptr + (i/4)*(m)); // (i/4) because weights grouped in 4s
+ 
+         // load 4 consecutive scales
+-        half4 scale = vload4(0, scale_ptr + (i/32)*(m));// (i/32) because 1 scale per 32 elements
++        float4 scale = convert_float4(vload4(0, scale_ptr + (i/32)*(m)));// (i/32) because 1 scale per 32 elements
+ 
+         // j=0
+-        dequantized_weights.s0 = ((bits4.s0 & (0x000F)) - 8) * scale.s0; // dequantize a row of the 16 weights
+-        dequantized_weights.s1 = ((bits4.s1 & (0x000F)) - 8) * scale.s1;
+-        dequantized_weights.s2 = ((bits4.s2 & (0x000F)) - 8) * scale.s2;
+-        dequantized_weights.s3 = ((bits4.s3 & (0x000F)) - 8) * scale.s3;
+-        c0 += B * dequantized_weights.s0; // vector-scalar multiplication to accumulate
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        dequantized_weights.s0 = ((int)(bits4.s0 & (0x000F)) - 8) * scale.s0; // dequantize a row of the 16 weights
++        dequantized_weights.s1 = ((int)(bits4.s1 & (0x000F)) - 8) * scale.s1;
++        dequantized_weights.s2 = ((int)(bits4.s2 & (0x000F)) - 8) * scale.s2;
++        dequantized_weights.s3 = ((int)(bits4.s3 & (0x000F)) - 8) * scale.s3;
++        c0 += Bf * dequantized_weights.s0; // vector-scalar multiplication to accumulate
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=1
+         B.s0123 = read_imageh(src1, gy*2 + (i+1)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+1)*(n_4)+1);
+-        dequantized_weights.s0 = (((bits4.s0 & (0x00F0)) >> 4) - 8) * scale.s0; // dequantize a row of the 16 weights
+-        dequantized_weights.s1 = (((bits4.s1 & (0x00F0)) >> 4) - 8) * scale.s1;
+-        dequantized_weights.s2 = (((bits4.s2 & (0x00F0)) >> 4) - 8) * scale.s2;
+-        dequantized_weights.s3 = (((bits4.s3 & (0x00F0)) >> 4) - 8) * scale.s3;
+-        c0 += B * dequantized_weights.s0; //vector-scalar multiplication to accumulate
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = ((int)((bits4.s0 & (0x00F0)) >> 4) - 8) * scale.s0; // dequantize a row of the 16 weights
++        dequantized_weights.s1 = ((int)((bits4.s1 & (0x00F0)) >> 4) - 8) * scale.s1;
++        dequantized_weights.s2 = ((int)((bits4.s2 & (0x00F0)) >> 4) - 8) * scale.s2;
++        dequantized_weights.s3 = ((int)((bits4.s3 & (0x00F0)) >> 4) - 8) * scale.s3;
++        c0 += Bf * dequantized_weights.s0; //vector-scalar multiplication to accumulate
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=2
+         B.s0123 = read_imageh(src1, gy*2 + (i+2)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+2)*(n_4)+1);
+-        dequantized_weights.s0 = (((bits4.s0 & (0x0F00)) >> 8) - 8) * scale.s0; // dequantize a row of the 16 weights
+-        dequantized_weights.s1 = (((bits4.s1 & (0x0F00)) >> 8) - 8) * scale.s1;
+-        dequantized_weights.s2 = (((bits4.s2 & (0x0F00)) >> 8) - 8) * scale.s2;
+-        dequantized_weights.s3 = (((bits4.s3 & (0x0F00)) >> 8) - 8) * scale.s3;
+-        c0 += B * dequantized_weights.s0; // vector-scalar multiplication to accumulate
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = ((int)((bits4.s0 & (0x0F00)) >> 8) - 8) * scale.s0; // dequantize a row of the 16 weights
++        dequantized_weights.s1 = ((int)((bits4.s1 & (0x0F00)) >> 8) - 8) * scale.s1;
++        dequantized_weights.s2 = ((int)((bits4.s2 & (0x0F00)) >> 8) - 8) * scale.s2;
++        dequantized_weights.s3 = ((int)((bits4.s3 & (0x0F00)) >> 8) - 8) * scale.s3;
++        c0 += Bf * dequantized_weights.s0; // vector-scalar multiplication to accumulate
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=3
+         B.s0123 = read_imageh(src1, gy*2 + (i+3)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+3)*(n_4)+1);
+-        dequantized_weights.s0 = (((bits4.s0 & (0xF000)) >> 12) - 8) * scale.s0; // dequantize a row of the 16 weights
+-        dequantized_weights.s1 = (((bits4.s1 & (0xF000)) >> 12) - 8) * scale.s1;
+-        dequantized_weights.s2 = (((bits4.s2 & (0xF000)) >> 12) - 8) * scale.s2;
+-        dequantized_weights.s3 = (((bits4.s3 & (0xF000)) >> 12) - 8) * scale.s3;
+-        c0 += B * dequantized_weights.s0; // vector-scalar multiplication to accumulate
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = ((int)((bits4.s0 & (0xF000)) >> 12) - 8) * scale.s0; // dequantize a row of the 16 weights
++        dequantized_weights.s1 = ((int)((bits4.s1 & (0xF000)) >> 12) - 8) * scale.s1;
++        dequantized_weights.s2 = ((int)((bits4.s2 & (0xF000)) >> 12) - 8) * scale.s2;
++        dequantized_weights.s3 = ((int)((bits4.s3 & (0xF000)) >> 12) - 8) * scale.s3;
++        c0 += Bf * dequantized_weights.s0; // vector-scalar multiplication to accumulate
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+     }
+ 
+     int idx = (gy<<3)*m + (gx<<2); // vectorized store 16 elements
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q4_1_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q4_1_f32.cl
+index 5c4d5cc..b9d43fc 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q4_1_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q4_1_f32.cl
+@@ -32,9 +32,10 @@ kernel void kernel_gemm_noshuffle_q4_1_f32(
+     int gx = get_global_id(1);
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 dequantized_weights;
++    float8 Bf;
++    float4 dequantized_weights;
+ 
+     global const ushort* weight_ptr = src0_q + gx_2;
+     global const half*   scale_ptr  = src0_d + gx_2;
+@@ -43,57 +44,61 @@ kernel void kernel_gemm_noshuffle_q4_1_f32(
+     for(int i = 0; i < k; i += 4) {
+         B.s0123 = read_imageh(src1, gy*2 + (i)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i)*(n_4)+1);
++        Bf = convert_float8(B);
+ 
+         ushort4 bits4 = vload4(0, weight_ptr + (i/4)*(m));
+ 
+-        half4 scale = vload4(0, scale_ptr + (i/32)*(m));
+-        half4 minv  = vload4(0,   min_ptr + (i/32)*(m));
++        float4 scale = convert_float4(vload4(0, scale_ptr + (i/32)*(m)));
++        float4 minv  = convert_float4(vload4(0,   min_ptr + (i/32)*(m)));
+ 
+         // j=0
+-        dequantized_weights.s0 = (bits4.s0 & (0x000F)) * scale.s0 + minv.s0;
+-        dequantized_weights.s1 = (bits4.s1 & (0x000F)) * scale.s1 + minv.s1;
+-        dequantized_weights.s2 = (bits4.s2 & (0x000F)) * scale.s2 + minv.s2;
+-        dequantized_weights.s3 = (bits4.s3 & (0x000F)) * scale.s3 + minv.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        dequantized_weights.s0 = convert_float(bits4.s0 & (0x000F)) * scale.s0 + minv.s0;
++        dequantized_weights.s1 = convert_float(bits4.s1 & (0x000F)) * scale.s1 + minv.s1;
++        dequantized_weights.s2 = convert_float(bits4.s2 & (0x000F)) * scale.s2 + minv.s2;
++        dequantized_weights.s3 = convert_float(bits4.s3 & (0x000F)) * scale.s3 + minv.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=1
+         B.s0123 = read_imageh(src1, gy*2 + (i+1)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+1)*(n_4)+1);
+-        dequantized_weights.s0 = ((bits4.s0 & (0x00F0)) >> 4) * scale.s0 + minv.s0;
+-        dequantized_weights.s1 = ((bits4.s1 & (0x00F0)) >> 4) * scale.s1 + minv.s1;
+-        dequantized_weights.s2 = ((bits4.s2 & (0x00F0)) >> 4) * scale.s2 + minv.s2;
+-        dequantized_weights.s3 = ((bits4.s3 & (0x00F0)) >> 4) * scale.s3 + minv.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = convert_float((bits4.s0 & (0x00F0)) >> 4) * scale.s0 + minv.s0;
++        dequantized_weights.s1 = convert_float((bits4.s1 & (0x00F0)) >> 4) * scale.s1 + minv.s1;
++        dequantized_weights.s2 = convert_float((bits4.s2 & (0x00F0)) >> 4) * scale.s2 + minv.s2;
++        dequantized_weights.s3 = convert_float((bits4.s3 & (0x00F0)) >> 4) * scale.s3 + minv.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=2
+         B.s0123 = read_imageh(src1, gy*2 + (i+2)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+2)*(n_4)+1);
+-        dequantized_weights.s0 = ((bits4.s0 & (0x0F00)) >> 8) * scale.s0 + minv.s0;
+-        dequantized_weights.s1 = ((bits4.s1 & (0x0F00)) >> 8) * scale.s1 + minv.s1;
+-        dequantized_weights.s2 = ((bits4.s2 & (0x0F00)) >> 8) * scale.s2 + minv.s2;
+-        dequantized_weights.s3 = ((bits4.s3 & (0x0F00)) >> 8) * scale.s3 + minv.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = convert_float((bits4.s0 & (0x0F00)) >> 8) * scale.s0 + minv.s0;
++        dequantized_weights.s1 = convert_float((bits4.s1 & (0x0F00)) >> 8) * scale.s1 + minv.s1;
++        dequantized_weights.s2 = convert_float((bits4.s2 & (0x0F00)) >> 8) * scale.s2 + minv.s2;
++        dequantized_weights.s3 = convert_float((bits4.s3 & (0x0F00)) >> 8) * scale.s3 + minv.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=3
+         B.s0123 = read_imageh(src1, gy*2 + (i+3)*(n_4));
+         B.s4567 = read_imageh(src1, gy*2 + (i+3)*(n_4)+1);
+-        dequantized_weights.s0 = ((bits4.s0 & (0xF000)) >> 12) * scale.s0 + minv.s0;
+-        dequantized_weights.s1 = ((bits4.s1 & (0xF000)) >> 12) * scale.s1 + minv.s1;
+-        dequantized_weights.s2 = ((bits4.s2 & (0xF000)) >> 12) * scale.s2 + minv.s2;
+-        dequantized_weights.s3 = ((bits4.s3 & (0xF000)) >> 12) * scale.s3 + minv.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = convert_float((bits4.s0 & (0xF000)) >> 12) * scale.s0 + minv.s0;
++        dequantized_weights.s1 = convert_float((bits4.s1 & (0xF000)) >> 12) * scale.s1 + minv.s1;
++        dequantized_weights.s2 = convert_float((bits4.s2 & (0xF000)) >> 12) * scale.s2 + minv.s2;
++        dequantized_weights.s3 = convert_float((bits4.s3 & (0xF000)) >> 12) * scale.s3 + minv.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+     }
+ 
+     int idx = (gy<<3)*m + (gx<<2);
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q4_k_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q4_k_f32.cl
+index 99fd1fd..df5834a 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q4_k_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q4_k_f32.cl
+@@ -51,9 +51,10 @@ kernel void kernel_gemm_noshuffle_q4_k_f32(
+     int gx = get_global_id(1);
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 dequantized_weights;
++    float8 Bf;
++    float4 dequantized_weights;
+ 
+     int num_blocks_K = k / QK_K;
+ 
+@@ -79,8 +80,8 @@ kernel void kernel_gemm_noshuffle_q4_k_f32(
+         get_scale_min_k4(sub_idx, sc2, &sv2, &mn2, mask_d6, mask_d4, mask_hi2);
+         get_scale_min_k4(sub_idx, sc3, &sv3, &mn3, mask_d6, mask_d4, mask_hi2);
+ 
+-        half4 scale = convert_half4(convert_float4(d)  * convert_float4((uchar4)(sv0, sv1, sv2, sv3)));
+-        half4 mval  = convert_half4(convert_float4(dm) * convert_float4((uchar4)(mn0, mn1, mn2, mn3)));
++        float4 scale = convert_float4(d)  * convert_float4((uchar4)(sv0, sv1, sv2, sv3));
++        float4 mval  = convert_float4(dm) * convert_float4((uchar4)(mn0, mn1, mn2, mn3));
+ 
+         for (int l = 0; l < 32; l += 4) {
+             int ki = i + l;
+@@ -89,50 +90,54 @@ kernel void kernel_gemm_noshuffle_q4_k_f32(
+             // j=0
+             B.s0123 = read_imageh(src1, gy*2   + (ki+0) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+0) * n_4);
+-            dequantized_weights.s0 = (bits4.s0 & 0x000F) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = (bits4.s1 & 0x000F) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = (bits4.s2 & 0x000F) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = (bits4.s3 & 0x000F) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float(bits4.s0 & 0x000F) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float(bits4.s1 & 0x000F) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float(bits4.s2 & 0x000F) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float(bits4.s3 & 0x000F) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=1
+             B.s0123 = read_imageh(src1, gy*2   + (ki+1) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+1) * n_4);
+-            dequantized_weights.s0 = ((bits4.s0 & 0x00F0) >> 4) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = ((bits4.s1 & 0x00F0) >> 4) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = ((bits4.s2 & 0x00F0) >> 4) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = ((bits4.s3 & 0x00F0) >> 4) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float((bits4.s0 & 0x00F0) >> 4) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float((bits4.s1 & 0x00F0) >> 4) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float((bits4.s2 & 0x00F0) >> 4) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float((bits4.s3 & 0x00F0) >> 4) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=2
+             B.s0123 = read_imageh(src1, gy*2   + (ki+2) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+2) * n_4);
+-            dequantized_weights.s0 = ((bits4.s0 & 0x0F00) >> 8) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = ((bits4.s1 & 0x0F00) >> 8) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = ((bits4.s2 & 0x0F00) >> 8) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = ((bits4.s3 & 0x0F00) >> 8) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float((bits4.s0 & 0x0F00) >> 8) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float((bits4.s1 & 0x0F00) >> 8) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float((bits4.s2 & 0x0F00) >> 8) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float((bits4.s3 & 0x0F00) >> 8) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=3
+             B.s0123 = read_imageh(src1, gy*2   + (ki+3) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+3) * n_4);
+-            dequantized_weights.s0 = ((bits4.s0 & 0xF000) >> 12) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = ((bits4.s1 & 0xF000) >> 12) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = ((bits4.s2 & 0xF000) >> 12) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = ((bits4.s3 & 0xF000) >> 12) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float((bits4.s0 & 0xF000) >> 12) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float((bits4.s1 & 0xF000) >> 12) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float((bits4.s2 & 0xF000) >> 12) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float((bits4.s3 & 0xF000) >> 12) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+         }
+     }
+ 
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q5_k_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q5_k_f32.cl
+index 058c0f7..2ed22bc 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q5_k_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q5_k_f32.cl
+@@ -52,9 +52,10 @@ kernel void kernel_gemm_noshuffle_q5_k_f32(
+     int gx = get_global_id(1);
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 dequantized_weights;
++    float8 Bf;
++    float4 dequantized_weights;
+ 
+     int num_blocks_K = k / QK_K;
+ 
+@@ -81,8 +82,8 @@ kernel void kernel_gemm_noshuffle_q5_k_f32(
+         get_scale_min_k4(sub_idx, sc2, &sv2, &mn2, mask_d6, mask_d4, mask_hi2);
+         get_scale_min_k4(sub_idx, sc3, &sv3, &mn3, mask_d6, mask_d4, mask_hi2);
+ 
+-        half4 scale = convert_half4(convert_float4(d)  * convert_float4((uchar4)(sv0, sv1, sv2, sv3)));
+-        half4 mval  = convert_half4(convert_float4(dm) * convert_float4((uchar4)(mn0, mn1, mn2, mn3)));
++        float4 scale = convert_float4(d)  * convert_float4((uchar4)(sv0, sv1, sv2, sv3));
++        float4 mval  = convert_float4(dm) * convert_float4((uchar4)(mn0, mn1, mn2, mn3));
+ 
+         for (int l = 0; l < 32; l += 4) {
+             int ki = i + l;
+@@ -93,50 +94,54 @@ kernel void kernel_gemm_noshuffle_q5_k_f32(
+             // j=0
+             B.s0123 = read_imageh(src1, gy*2   + (ki+0) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+0) * n_4);
+-            dequantized_weights.s0 = ((bits4.s0 & 0x000F) | (((qh_bits.s0 >> (qh_shift+0)) & 1) << 4)) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = ((bits4.s1 & 0x000F) | (((qh_bits.s1 >> (qh_shift+0)) & 1) << 4)) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = ((bits4.s2 & 0x000F) | (((qh_bits.s2 >> (qh_shift+0)) & 1) << 4)) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = ((bits4.s3 & 0x000F) | (((qh_bits.s3 >> (qh_shift+0)) & 1) << 4)) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float((bits4.s0 & 0x000F) | (((qh_bits.s0 >> (qh_shift+0)) & 1) << 4)) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float((bits4.s1 & 0x000F) | (((qh_bits.s1 >> (qh_shift+0)) & 1) << 4)) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float((bits4.s2 & 0x000F) | (((qh_bits.s2 >> (qh_shift+0)) & 1) << 4)) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float((bits4.s3 & 0x000F) | (((qh_bits.s3 >> (qh_shift+0)) & 1) << 4)) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=1
+             B.s0123 = read_imageh(src1, gy*2   + (ki+1) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+1) * n_4);
+-            dequantized_weights.s0 = (((bits4.s0 & 0x00F0) >> 4) | (((qh_bits.s0 >> (qh_shift+1)) & 1) << 4)) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = (((bits4.s1 & 0x00F0) >> 4) | (((qh_bits.s1 >> (qh_shift+1)) & 1) << 4)) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = (((bits4.s2 & 0x00F0) >> 4) | (((qh_bits.s2 >> (qh_shift+1)) & 1) << 4)) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = (((bits4.s3 & 0x00F0) >> 4) | (((qh_bits.s3 >> (qh_shift+1)) & 1) << 4)) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float(((bits4.s0 & 0x00F0) >> 4) | (((qh_bits.s0 >> (qh_shift+1)) & 1) << 4)) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float(((bits4.s1 & 0x00F0) >> 4) | (((qh_bits.s1 >> (qh_shift+1)) & 1) << 4)) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float(((bits4.s2 & 0x00F0) >> 4) | (((qh_bits.s2 >> (qh_shift+1)) & 1) << 4)) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float(((bits4.s3 & 0x00F0) >> 4) | (((qh_bits.s3 >> (qh_shift+1)) & 1) << 4)) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=2
+             B.s0123 = read_imageh(src1, gy*2   + (ki+2) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+2) * n_4);
+-            dequantized_weights.s0 = (((bits4.s0 & 0x0F00) >> 8) | (((qh_bits.s0 >> (qh_shift+2)) & 1) << 4)) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = (((bits4.s1 & 0x0F00) >> 8) | (((qh_bits.s1 >> (qh_shift+2)) & 1) << 4)) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = (((bits4.s2 & 0x0F00) >> 8) | (((qh_bits.s2 >> (qh_shift+2)) & 1) << 4)) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = (((bits4.s3 & 0x0F00) >> 8) | (((qh_bits.s3 >> (qh_shift+2)) & 1) << 4)) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float(((bits4.s0 & 0x0F00) >> 8) | (((qh_bits.s0 >> (qh_shift+2)) & 1) << 4)) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float(((bits4.s1 & 0x0F00) >> 8) | (((qh_bits.s1 >> (qh_shift+2)) & 1) << 4)) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float(((bits4.s2 & 0x0F00) >> 8) | (((qh_bits.s2 >> (qh_shift+2)) & 1) << 4)) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float(((bits4.s3 & 0x0F00) >> 8) | (((qh_bits.s3 >> (qh_shift+2)) & 1) << 4)) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+ 
+             // j=3
+             B.s0123 = read_imageh(src1, gy*2   + (ki+3) * n_4);
+             B.s4567 = read_imageh(src1, gy*2+1 + (ki+3) * n_4);
+-            dequantized_weights.s0 = (((bits4.s0 & 0xF000) >> 12) | (((qh_bits.s0 >> (qh_shift+3)) & 1) << 4)) * scale.s0 - mval.s0;
+-            dequantized_weights.s1 = (((bits4.s1 & 0xF000) >> 12) | (((qh_bits.s1 >> (qh_shift+3)) & 1) << 4)) * scale.s1 - mval.s1;
+-            dequantized_weights.s2 = (((bits4.s2 & 0xF000) >> 12) | (((qh_bits.s2 >> (qh_shift+3)) & 1) << 4)) * scale.s2 - mval.s2;
+-            dequantized_weights.s3 = (((bits4.s3 & 0xF000) >> 12) | (((qh_bits.s3 >> (qh_shift+3)) & 1) << 4)) * scale.s3 - mval.s3;
+-            c0 += B * dequantized_weights.s0;
+-            c1 += B * dequantized_weights.s1;
+-            c2 += B * dequantized_weights.s2;
+-            c3 += B * dequantized_weights.s3;
++            Bf = convert_float8(B);
++            dequantized_weights.s0 = convert_float(((bits4.s0 & 0xF000) >> 12) | (((qh_bits.s0 >> (qh_shift+3)) & 1) << 4)) * scale.s0 - mval.s0;
++            dequantized_weights.s1 = convert_float(((bits4.s1 & 0xF000) >> 12) | (((qh_bits.s1 >> (qh_shift+3)) & 1) << 4)) * scale.s1 - mval.s1;
++            dequantized_weights.s2 = convert_float(((bits4.s2 & 0xF000) >> 12) | (((qh_bits.s2 >> (qh_shift+3)) & 1) << 4)) * scale.s2 - mval.s2;
++            dequantized_weights.s3 = convert_float(((bits4.s3 & 0xF000) >> 12) | (((qh_bits.s3 >> (qh_shift+3)) & 1) << 4)) * scale.s3 - mval.s3;
++            c0 += Bf * dequantized_weights.s0;
++            c1 += Bf * dequantized_weights.s1;
++            c2 += Bf * dequantized_weights.s2;
++            c3 += Bf * dequantized_weights.s3;
+         }
+     }
+ 
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q6_k_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q6_k_f32.cl
+index 3a9c624..d44b003 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q6_k_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q6_k_f32.cl
+@@ -34,9 +34,10 @@ kernel void kernel_gemm_noshuffle_q6_K_f32(
+     int gx = get_global_id(1); // m
+     int gx_2 = gx << 2;
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 dequantized_weights;
++    float8 Bf;
++    float4 dequantized_weights;
+ 
+     global const ushort * ptr_ql = src0_ql + gx_2;
+     global const uchar  * ptr_qh = src0_qh + gx_2;
+@@ -51,57 +52,61 @@ kernel void kernel_gemm_noshuffle_q6_K_f32(
+ 
+         // load 4 consecutive scales
+         char8 scale_s_8 = as_char8(vload4(0, ptr_s + (i/16/2)*m)); // 1 char scale every 16 elements, packed in 2s
+-        char4   scale_s = ((i/16) % 2) == 0 ? scale_s_8.s0246 : scale_s_8.s1357; // transposed as ushort, 2 blocks
+-        half4   scale_d = vload4(0, ptr_d + (i/256)*m);  // 1 half scale every 256 elements
++        float4 scale_s = convert_float4(((i/16) % 2) == 0 ? scale_s_8.s0246 : scale_s_8.s1357); // transposed as ushort, 2 blocks
++        float4 scale_d = convert_float4(vload4(0, ptr_d + (i/256)*m));  // 1 half scale every 256 elements
+ 
+         // j=0
+         // load 2x 4 elements of activations on N, corresponding to 8 rows on N
+         B.s0123 = read_imageh(src1, gy*2 + (i + 0)*n_4 + 0);
+         B.s4567 = read_imageh(src1, gy*2 + (i + 0)*n_4 + 1);
+-        dequantized_weights.s0 = (convert_half((bits4.s0 & 0x000F) | ((bits2.s0 & 0x03) << 4)) - 32.f) * scale_s.s0 * scale_d.s0;
+-        dequantized_weights.s1 = (convert_half((bits4.s1 & 0x000F) | ((bits2.s1 & 0x03) << 4)) - 32.f) * scale_s.s1 * scale_d.s1;
+-        dequantized_weights.s2 = (convert_half((bits4.s2 & 0x000F) | ((bits2.s2 & 0x03) << 4)) - 32.f) * scale_s.s2 * scale_d.s2;
+-        dequantized_weights.s3 = (convert_half((bits4.s3 & 0x000F) | ((bits2.s3 & 0x03) << 4)) - 32.f) * scale_s.s3 * scale_d.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (convert_float((bits4.s0 & 0x000F) | ((bits2.s0 & 0x03) << 4)) - 32.f) * scale_s.s0 * scale_d.s0;
++        dequantized_weights.s1 = (convert_float((bits4.s1 & 0x000F) | ((bits2.s1 & 0x03) << 4)) - 32.f) * scale_s.s1 * scale_d.s1;
++        dequantized_weights.s2 = (convert_float((bits4.s2 & 0x000F) | ((bits2.s2 & 0x03) << 4)) - 32.f) * scale_s.s2 * scale_d.s2;
++        dequantized_weights.s3 = (convert_float((bits4.s3 & 0x000F) | ((bits2.s3 & 0x03) << 4)) - 32.f) * scale_s.s3 * scale_d.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=1
+         B.s0123 = read_imageh(src1, gy*2 + (i + 1)*n_4 + 0);
+         B.s4567 = read_imageh(src1, gy*2 + (i + 1)*n_4 + 1);
+-        dequantized_weights.s0 = (convert_half((((bits4.s0 & 0x00F0) >> 4) | ((bits2.s0 & 0x0C) << 2))) - 32.f) * scale_s.s0 * scale_d.s0;
+-        dequantized_weights.s1 = (convert_half((((bits4.s1 & 0x00F0) >> 4) | ((bits2.s1 & 0x0C) << 2))) - 32.f) * scale_s.s1 * scale_d.s1;
+-        dequantized_weights.s2 = (convert_half((((bits4.s2 & 0x00F0) >> 4) | ((bits2.s2 & 0x0C) << 2))) - 32.f) * scale_s.s2 * scale_d.s2;
+-        dequantized_weights.s3 = (convert_half((((bits4.s3 & 0x00F0) >> 4) | ((bits2.s3 & 0x0C) << 2))) - 32.f) * scale_s.s3 * scale_d.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (convert_float((((bits4.s0 & 0x00F0) >> 4) | ((bits2.s0 & 0x0C) << 2))) - 32.f) * scale_s.s0 * scale_d.s0;
++        dequantized_weights.s1 = (convert_float((((bits4.s1 & 0x00F0) >> 4) | ((bits2.s1 & 0x0C) << 2))) - 32.f) * scale_s.s1 * scale_d.s1;
++        dequantized_weights.s2 = (convert_float((((bits4.s2 & 0x00F0) >> 4) | ((bits2.s2 & 0x0C) << 2))) - 32.f) * scale_s.s2 * scale_d.s2;
++        dequantized_weights.s3 = (convert_float((((bits4.s3 & 0x00F0) >> 4) | ((bits2.s3 & 0x0C) << 2))) - 32.f) * scale_s.s3 * scale_d.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=2
+         B.s0123 = read_imageh(src1, gy*2 + (i + 2)*n_4 + 0);
+         B.s4567 = read_imageh(src1, gy*2 + (i + 2)*n_4 + 1);
+-        dequantized_weights.s0 = (convert_half((((bits4.s0 & 0x0F00) >> 8) | (bits2.s0 & 0x30))) - 32.f) * scale_s.s0 * scale_d.s0;
+-        dequantized_weights.s1 = (convert_half((((bits4.s1 & 0x0F00) >> 8) | (bits2.s1 & 0x30))) - 32.f) * scale_s.s1 * scale_d.s1;
+-        dequantized_weights.s2 = (convert_half((((bits4.s2 & 0x0F00) >> 8) | (bits2.s2 & 0x30))) - 32.f) * scale_s.s2 * scale_d.s2;
+-        dequantized_weights.s3 = (convert_half((((bits4.s3 & 0x0F00) >> 8) | (bits2.s3 & 0x30))) - 32.f) * scale_s.s3 * scale_d.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (convert_float((((bits4.s0 & 0x0F00) >> 8) | (bits2.s0 & 0x30))) - 32.f) * scale_s.s0 * scale_d.s0;
++        dequantized_weights.s1 = (convert_float((((bits4.s1 & 0x0F00) >> 8) | (bits2.s1 & 0x30))) - 32.f) * scale_s.s1 * scale_d.s1;
++        dequantized_weights.s2 = (convert_float((((bits4.s2 & 0x0F00) >> 8) | (bits2.s2 & 0x30))) - 32.f) * scale_s.s2 * scale_d.s2;
++        dequantized_weights.s3 = (convert_float((((bits4.s3 & 0x0F00) >> 8) | (bits2.s3 & 0x30))) - 32.f) * scale_s.s3 * scale_d.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+ 
+         // j=3
+         B.s0123 = read_imageh(src1, gy*2 + (i + 3)*n_4 + 0);
+         B.s4567 = read_imageh(src1, gy*2 + (i + 3)*n_4 + 1);
+-        dequantized_weights.s0 = (convert_half((((bits4.s0 & mask_f000) >> 12) | ((bits2.s0 & mask_c0) >> 2))) - 32.f) * scale_s.s0 * scale_d.s0;
+-        dequantized_weights.s1 = (convert_half((((bits4.s1 & mask_f000) >> 12) | ((bits2.s1 & mask_c0) >> 2))) - 32.f) * scale_s.s1 * scale_d.s1;
+-        dequantized_weights.s2 = (convert_half((((bits4.s2 & mask_f000) >> 12) | ((bits2.s2 & mask_c0) >> 2))) - 32.f) * scale_s.s2 * scale_d.s2;
+-        dequantized_weights.s3 = (convert_half((((bits4.s3 & mask_f000) >> 12) | ((bits2.s3 & mask_c0) >> 2))) - 32.f) * scale_s.s3 * scale_d.s3;
+-        c0 += B * dequantized_weights.s0;
+-        c1 += B * dequantized_weights.s1;
+-        c2 += B * dequantized_weights.s2;
+-        c3 += B * dequantized_weights.s3;
++        Bf = convert_float8(B);
++        dequantized_weights.s0 = (convert_float((((bits4.s0 & mask_f000) >> 12) | ((bits2.s0 & mask_c0) >> 2))) - 32.f) * scale_s.s0 * scale_d.s0;
++        dequantized_weights.s1 = (convert_float((((bits4.s1 & mask_f000) >> 12) | ((bits2.s1 & mask_c0) >> 2))) - 32.f) * scale_s.s1 * scale_d.s1;
++        dequantized_weights.s2 = (convert_float((((bits4.s2 & mask_f000) >> 12) | ((bits2.s2 & mask_c0) >> 2))) - 32.f) * scale_s.s2 * scale_d.s2;
++        dequantized_weights.s3 = (convert_float((((bits4.s3 & mask_f000) >> 12) | ((bits2.s3 & mask_c0) >> 2))) - 32.f) * scale_s.s3 * scale_d.s3;
++        c0 += Bf * dequantized_weights.s0;
++        c1 += Bf * dequantized_weights.s1;
++        c2 += Bf * dequantized_weights.s2;
++        c3 += Bf * dequantized_weights.s3;
+     }
+ 
+     int idx = (gy<<3)*m + (gx<<2);
+diff --git a/src/ggml-opencl/kernels/gemm_noshuffle_q8_0_f32.cl b/src/ggml-opencl/kernels/gemm_noshuffle_q8_0_f32.cl
+index 7f06a22..c270eed 100644
+--- a/src/ggml-opencl/kernels/gemm_noshuffle_q8_0_f32.cl
++++ b/src/ggml-opencl/kernels/gemm_noshuffle_q8_0_f32.cl
+@@ -32,16 +32,16 @@ kernel void kernel_gemm_noshuffle_q8_0_f32(
+     dst  = (global float *)((global char*)dst  + offsetd);
+ 
+ 
+-    half8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
++    float8 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+     half8 B;
+-    half4 deq;
++    float8 Bf;
+ 
+     __global const uint* wptr = src0_q + gx_2;
+     __global const half* sptr = src0_d + gx_2;
+ 
+       for (int i = 0; i < k; i += 4) {
+         uint4 pack4 = vload4(0, wptr + (i / 4) * m);
+-        half4 scale = vload4(0, sptr + (i / 32) * m);
++        float4 scale = convert_float4(vload4(0, sptr + (i / 32) * m));
+ 
+         char4 p0 = as_char4(pack4.s0);
+         char4 p1 = as_char4(pack4.s1);
+@@ -51,46 +51,50 @@ kernel void kernel_gemm_noshuffle_q8_0_f32(
+         // ------------------- j = 0 (k = i+0) -------------------
+         B.s0123 = read_imageh(src1, gy * 2 + (i + 0) * n_4);
+         B.s4567 = read_imageh(src1, gy * 2 + (i + 0) * n_4 + 1);
++        Bf = convert_float8(B);
+ 
+-        half4 wj0 = convert_half4((char4)(p0.s0, p1.s0, p2.s0, p3.s0)) * scale;
++        float4 wj0 = convert_float4((char4)(p0.s0, p1.s0, p2.s0, p3.s0)) * scale;
+ 
+-        c0 += B * wj0.s0;
+-        c1 += B * wj0.s1;
+-        c2 += B * wj0.s2;
+-        c3 += B * wj0.s3;
++        c0 += Bf * wj0.s0;
++        c1 += Bf * wj0.s1;
++        c2 += Bf * wj0.s2;
++        c3 += Bf * wj0.s3;
+ 
+         // ------------------- j = 1 (k = i+1) -------------------
+         B.s0123 = read_imageh(src1, gy * 2 + (i + 1) * n_4);
+         B.s4567 = read_imageh(src1, gy * 2 + (i + 1) * n_4 + 1);
++        Bf = convert_float8(B);
+ 
+-        half4 wj1 = convert_half4((char4)(p0.s1, p1.s1, p2.s1, p3.s1)) * scale;
++        float4 wj1 = convert_float4((char4)(p0.s1, p1.s1, p2.s1, p3.s1)) * scale;
+ 
+-        c0 += B * wj1.s0;
+-        c1 += B * wj1.s1;
+-        c2 += B * wj1.s2;
+-        c3 += B * wj1.s3;
++        c0 += Bf * wj1.s0;
++        c1 += Bf * wj1.s1;
++        c2 += Bf * wj1.s2;
++        c3 += Bf * wj1.s3;
+ 
+         // ------------------- j = 2 (k = i+2) -------------------
+         B.s0123 = read_imageh(src1, gy * 2 + (i + 2) * n_4);
+         B.s4567 = read_imageh(src1, gy * 2 + (i + 2) * n_4 + 1);
++        Bf = convert_float8(B);
+ 
+-        half4 wj2 = convert_half4((char4)(p0.s2, p1.s2, p2.s2, p3.s2)) * scale;
++        float4 wj2 = convert_float4((char4)(p0.s2, p1.s2, p2.s2, p3.s2)) * scale;
+ 
+-        c0 += B * wj2.s0;
+-        c1 += B * wj2.s1;
+-        c2 += B * wj2.s2;
+-        c3 += B * wj2.s3;
++        c0 += Bf * wj2.s0;
++        c1 += Bf * wj2.s1;
++        c2 += Bf * wj2.s2;
++        c3 += Bf * wj2.s3;
+ 
+         // ------------------- j = 3 (k = i+3) -------------------
+         B.s0123 = read_imageh(src1, gy * 2 + (i + 3) * n_4);
+         B.s4567 = read_imageh(src1, gy * 2 + (i + 3) * n_4 + 1);
++        Bf = convert_float8(B);
+ 
+-        half4 wj3 = convert_half4((char4)(p0.s3, p1.s3, p2.s3, p3.s3)) * scale;
++        float4 wj3 = convert_float4((char4)(p0.s3, p1.s3, p2.s3, p3.s3)) * scale;
+ 
+-        c0 += B * wj3.s0;
+-        c1 += B * wj3.s1;
+-        c2 += B * wj3.s2;
+-        c3 += B * wj3.s3;
++        c0 += Bf * wj3.s0;
++        c1 += Bf * wj3.s1;
++        c2 += Bf * wj3.s2;
++        c3 += Bf * wj3.s3;
+     }
+ 
+     int idx = (gy << 3) * m + (gx << 2);
+diff --git a/src/ggml-opencl/kernels/mul_mm_q2_k_f32_l4_lm.cl b/src/ggml-opencl/kernels/mul_mm_q2_k_f32_l4_lm.cl
+new file mode 100644
+index 0000000..201c158
+--- /dev/null
++++ b/src/ggml-opencl/kernels/mul_mm_q2_k_f32_l4_lm.cl
+@@ -0,0 +1,176 @@
++#pragma OPENCL EXTENSION cl_khr_fp16 : enable
++
++#define LOAD_VEC_A 4
++#define LOAD_VEC_B 4
++
++#define BM 64
++#define BN 64
++#define BK 32
++#define TM 4
++#define TN 8
++
++#define QK_K 256
++
++typedef struct {
++    uchar scales[QK_K/16];
++    uchar qs[QK_K/4];
++    half d;
++    half dmin;
++} block_q2_K;
++
++kernel void kernel_mul_mm_q2_k_f32_l4_lm(
++    global uchar * src0,
++    ulong offset0,
++    global uchar * src1,
++    ulong offset1,
++    global float * dst,
++    ulong offsetd,
++
++    int ne00,
++    int ne01,
++    int ne02,
++    int ne11,
++    int ne12,
++
++    int stride_a,
++    int stride_b,
++    int stride_d,
++
++    int batch_stride_a,
++    int batch_stride_b,
++    int batch_stride_d,
++
++    int r2,
++    int r3
++) {
++    src0 = src0 + offset0;
++    global float * raw_src1 = (global float *)(src1 + offset1);
++    dst = (global float *)((global char *)dst + offsetd);
++
++    local float buf_a[BM * BK];
++    local float buf_b[BN * BK];
++
++    const int batch_idx = get_global_id(2);
++
++    const int i13 = batch_idx / ne12;
++    const int i12 = batch_idx % ne12;
++
++    const int i03 = i13 / r3;
++    const int i02 = i12 / r2;
++
++    const int batch_idx_a = i03 * ne02 + i02;
++
++    const int ir = get_group_id(0);
++    const int ic = get_group_id(1);
++
++    const int tid = get_local_id(0);
++    const int th_r = tid % (BM / TM);
++    const int th_c = tid / (BM / TM);
++
++    const int loadr_a = tid % (BK / LOAD_VEC_A);
++    const int loadc_a = tid / (BK / LOAD_VEC_A);
++    const int loadr_b = tid % (BK / LOAD_VEC_B);
++    const int loadc_b = tid / (BK / LOAD_VEC_B);
++
++    const int loadstride_a = get_local_size(0) * LOAD_VEC_A / BK;
++    const int loadstride_b = get_local_size(0) * LOAD_VEC_B / BK;
++
++    const ulong nb_row = (ulong)(ne00 >> 8);
++    const ulong batch_blk_a = (ulong)batch_idx_a * (ulong)ne01 * nb_row;
++    ulong pos_b = (ulong)batch_idx * (ulong)batch_stride_b + (ulong)(ic * BN) * (ulong)stride_b;
++
++    float sums[TM * TN];
++    float cache_a[TM];
++    float cache_b[TN];
++
++    for (int i = 0; i < TM * TN; i++) {
++        sums[i] = 0.0f;
++    }
++
++    for (int block = 0; block < ne00; block += BK) {
++        const int k_base = block + loadr_a * LOAD_VEC_A;
++        const ulong ib = (ulong)(k_base >> 8);
++        const int e0 = k_base & 255;
++        const int is = e0 >> 4;
++        const int n = e0 >> 7;
++        const int q_shift = ((e0 >> 5) & 3) << 1;
++        const int q_off = (n << 5) + (e0 & 31);
++
++        for (int l = 0; l < BM; l += loadstride_a) {
++            const int r = ir * BM + loadc_a + l;
++            if (r < ne01) {
++                const global block_q2_K * blk = (const global block_q2_K *)src0 + batch_blk_a + (ulong)r * nb_row + ib;
++                uchar sc = blk->scales[is];
++                float dl = (float)blk->d * (float)(sc & 0x0F);
++                float ml = (float)blk->dmin * (float)(sc >> 4);
++                uchar4 q4 = vload4(0, blk->qs + q_off);
++                float4 v1 = convert_float4((uchar4)(
++                    (q4.s0 >> q_shift) & 3,
++                    (q4.s1 >> q_shift) & 3,
++                    (q4.s2 >> q_shift) & 3,
++                    (q4.s3 >> q_shift) & 3)) * dl - ml;
++
++                buf_a[(loadr_a * LOAD_VEC_A + 0) * BM + loadc_a + l] = v1.s0;
++                buf_a[(loadr_a * LOAD_VEC_A + 1) * BM + loadc_a + l] = v1.s1;
++                buf_a[(loadr_a * LOAD_VEC_A + 2) * BM + loadc_a + l] = v1.s2;
++                buf_a[(loadr_a * LOAD_VEC_A + 3) * BM + loadc_a + l] = v1.s3;
++            } else {
++                buf_a[(loadr_a * LOAD_VEC_A + 0) * BM + loadc_a + l] = 0.0f;
++                buf_a[(loadr_a * LOAD_VEC_A + 1) * BM + loadc_a + l] = 0.0f;
++                buf_a[(loadr_a * LOAD_VEC_A + 2) * BM + loadc_a + l] = 0.0f;
++                buf_a[(loadr_a * LOAD_VEC_A + 3) * BM + loadc_a + l] = 0.0f;
++            }
++        }
++
++        for (int l = 0; l < BN; l += loadstride_b) {
++            if (ic * BN + loadc_b + l < ne11) {
++                ulong b_off = pos_b + (ulong)(loadc_b + l) * (ulong)stride_b + (ulong)loadr_b * LOAD_VEC_B;
++                float4 b4 = vload4(0, raw_src1 + b_off);
++                buf_b[(loadr_b * LOAD_VEC_B + 0) * BN + loadc_b + l] = b4.s0;
++                buf_b[(loadr_b * LOAD_VEC_B + 1) * BN + loadc_b + l] = b4.s1;
++                buf_b[(loadr_b * LOAD_VEC_B + 2) * BN + loadc_b + l] = b4.s2;
++                buf_b[(loadr_b * LOAD_VEC_B + 3) * BN + loadc_b + l] = b4.s3;
++            } else {
++                buf_b[(loadr_b * LOAD_VEC_B + 0) * BN + loadc_b + l] = 0.0f;
++                buf_b[(loadr_b * LOAD_VEC_B + 1) * BN + loadc_b + l] = 0.0f;
++                buf_b[(loadr_b * LOAD_VEC_B + 2) * BN + loadc_b + l] = 0.0f;
++                buf_b[(loadr_b * LOAD_VEC_B + 3) * BN + loadc_b + l] = 0.0f;
++            }
++        }
++
++        barrier(CLK_LOCAL_MEM_FENCE);
++
++        pos_b += BK;
++
++        for (int i = 0; i < BK; i++) {
++            for (int j = 0; j < TM; j++) {
++                cache_a[j] = buf_a[i * BM + th_r * TM + j];
++            }
++
++            for (int j = 0; j < TN; j++) {
++                cache_b[j] = buf_b[i * BN + th_c * TN + j];
++            }
++
++            for (int cc = 0; cc < TN; cc++) {
++                for (int cr = 0; cr < TM; cr++) {
++                    const int sums_idx = cc * TM + cr;
++                    sums[sums_idx] = mad(cache_a[cr], cache_b[cc], sums[sums_idx]);
++                }
++            }
++        }
++        barrier(CLK_LOCAL_MEM_FENCE);
++    }
++
++    const int dr = ir * BM + th_r * TM;
++    const int dc = ic * BN + th_c * TN;
++
++    const ulong offsets = (ulong)batch_idx * (ulong)batch_stride_d;
++
++    for (int cc = 0; cc < TN; cc++) {
++        for (int cr = 0; cr < TM; cr++) {
++            if (dr + cr < ne01 && dc + cc < ne11) {
++                dst[offsets + (ulong)(dc + cc) * (ulong)stride_d + (ulong)(dr + cr)] = sums[cc * TM + cr];
++            }
++        }
++    }
++}
+diff --git a/src/ggml-opencl/kernels/mul_mv_q2_k_f32.cl b/src/ggml-opencl/kernels/mul_mv_q2_k_f32.cl
+new file mode 100644
+index 0000000..47a38cd
+--- /dev/null
++++ b/src/ggml-opencl/kernels/mul_mv_q2_k_f32.cl
+@@ -0,0 +1,150 @@
++#pragma OPENCL EXTENSION cl_khr_fp16 : enable
++
++#ifdef cl_intel_required_subgroup_size
++#pragma OPENCL EXTENSION cl_intel_required_subgroup_size : enable
++#define INTEL_GPU 1
++#define REQD_SUBGROUP_SIZE_16 __attribute__((intel_reqd_sub_group_size(16)))
++#define REQD_SUBGROUP_SIZE_32 __attribute__((intel_reqd_sub_group_size(32)))
++#elif defined(cl_qcom_reqd_sub_group_size)
++#pragma OPENCL EXTENSION cl_qcom_reqd_sub_group_size : enable
++#define ADRENO_GPU 1
++#define REQD_SUBGROUP_SIZE_64  __attribute__((qcom_reqd_sub_group_size("half")))
++#define REQD_SUBGROUP_SIZE_128 __attribute__((qcom_reqd_sub_group_size("full")))
++#endif
++
++#define QK_K 256
++
++typedef struct {
++    uchar scales[QK_K/16];
++    uchar qs[QK_K/4];
++    half d;
++    half dmin;
++} block_q2_K;
++
++#undef N_DST
++#undef N_SIMDGROUP
++#undef N_SIMDWIDTH
++
++#ifdef INTEL_GPU
++#define N_DST 4
++#define N_SIMDGROUP 1
++#define N_SIMDWIDTH 16
++#elif defined (ADRENO_GPU)
++#define N_DST 4
++#define N_SIMDGROUP 1
++#define N_SIMDWIDTH 64
++#else
++#define N_DST 4
++#define N_SIMDGROUP 1
++#define N_SIMDWIDTH 32
++#endif
++
++#undef BLOCK_STRIDE
++#define BLOCK_STRIDE (N_SIMDWIDTH/16)
++
++#ifdef INTEL_GPU
++REQD_SUBGROUP_SIZE_16
++#elif defined (ADRENO_GPU)
++REQD_SUBGROUP_SIZE_64
++#endif
++kernel void kernel_mul_mv_q2_K_f32(
++        global char * src0,
++        ulong offset0,
++        global char * src1,
++        ulong offset1,
++        global char * dst,
++        ulong offsetd,
++        int ne00,
++        int ne01,
++        ulong nb01,
++        ulong nb02,
++        ulong nb03,
++        int ne12,
++        ulong nb11,
++        ulong nb12,
++        ulong nb13,
++        int ne0,
++        int ne1,
++        int r2,
++        int r3
++) {
++    src0 = src0 + offset0;
++    src1 = src1 + offset1;
++    dst  = dst  + offsetd;
++
++    int tid = get_sub_group_local_id();
++    int ix = tid / 16;
++    int is = tid % 16;
++
++    int n = is >> 3;
++    int q_shift = ((is & 7) >> 1) << 1;
++    int q_off = (n << 5) + ((is & 1) << 4);
++
++    int nb = ne00 / QK_K;
++
++    int r0 = get_group_id(0);
++    int r1 = get_group_id(1);
++    int im = get_group_id(2);
++    int first_row = (r0 * N_SIMDGROUP + get_sub_group_id()) * N_DST;
++
++    int i12 = im % ne12;
++    int i13 = im / ne12;
++
++    ulong base_src0 = (ulong)first_row * nb01 + (ulong)(i12 / r2) * nb02 + (ulong)(i13 / r3) * nb03;
++    ulong base_src1 = (ulong)r1 * nb11 + (ulong)i12 * nb12 + (ulong)i13 * nb13;
++
++    global float * y4 = (global float *)(src1 + base_src1) + ix * QK_K + is * 16;
++
++    float yl[16];
++    float sumf[N_DST] = {0.f};
++
++    for (int ib = ix; ib < nb; ib += BLOCK_STRIDE) {
++        float sum_y = 0.f;
++        for (int i = 0; i < 16; ++i) {
++            yl[i] = y4[i];
++            sum_y += yl[i];
++        }
++
++        for (int row = 0; row < N_DST; ++row) {
++            if (first_row + row >= ne01) {
++                continue;
++            }
++            const global block_q2_K * x = (const global block_q2_K *)(src0 + base_src0 + (ulong)row * nb01) + ib;
++            uchar sc = x->scales[is];
++            float dl = (float)x->d * (float)(sc & 0x0F);
++            float ml = (float)x->dmin * (float)(sc >> 4);
++            uchar16 qv = vload16(0, x->qs + q_off);
++
++            float acc =
++                yl[0]  * ((qv.s0 >> q_shift) & 3) +
++                yl[1]  * ((qv.s1 >> q_shift) & 3) +
++                yl[2]  * ((qv.s2 >> q_shift) & 3) +
++                yl[3]  * ((qv.s3 >> q_shift) & 3) +
++                yl[4]  * ((qv.s4 >> q_shift) & 3) +
++                yl[5]  * ((qv.s5 >> q_shift) & 3) +
++                yl[6]  * ((qv.s6 >> q_shift) & 3) +
++                yl[7]  * ((qv.s7 >> q_shift) & 3) +
++                yl[8]  * ((qv.s8 >> q_shift) & 3) +
++                yl[9]  * ((qv.s9 >> q_shift) & 3) +
++                yl[10] * ((qv.sa >> q_shift) & 3) +
++                yl[11] * ((qv.sb >> q_shift) & 3) +
++                yl[12] * ((qv.sc >> q_shift) & 3) +
++                yl[13] * ((qv.sd >> q_shift) & 3) +
++                yl[14] * ((qv.se >> q_shift) & 3) +
++                yl[15] * ((qv.sf >> q_shift) & 3);
++
++            sumf[row] += dl * acc - ml * sum_y;
++        }
++
++        y4 += BLOCK_STRIDE * QK_K;
++    }
++
++    global float * dst_f32 = (global float *)dst + (ulong)im * (ulong)ne0 * (ulong)ne1 + (ulong)r1 * (ulong)ne0;
++
++    for (int row = 0; row < N_DST; ++row) {
++        float all_sum = sub_group_reduce_add(sumf[row]);
++        if (first_row + row < ne01 && get_sub_group_local_id() == 0) {
++            dst_f32[first_row + row] = all_sum;
++        }
++    }
++}

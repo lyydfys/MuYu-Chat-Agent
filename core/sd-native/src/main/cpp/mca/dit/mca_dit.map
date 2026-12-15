@@ -1,0 +1,10 @@
+MCA_DIT_V1 {
+    global:
+        mca_dit_abi_version;
+        mca_dit_probe_runtime_v1;
+        mca_dit_generate_v1;
+        mca_dit_free_result_v1;
+        mca_dit_evict_context_v1;
+    local:
+        *;
+};

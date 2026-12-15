@@ -15,7 +15,7 @@ package com.muyuchat.core.video.contract
  */
 const val VIDEO_WORKFLOW_SCHEMA_VERSION = 1
 
-/** Where a document came from. MCA-native graphs are authored in-app; Comfy graphs are imported. */
+/** Where a document came from. MCA-native graphs are authored in-app; API-format workflow graphs are imported. */
 enum class VideoWorkflowSource {
     MCA_NATIVE,
     COMFY_API,
@@ -83,7 +83,7 @@ data class VideoWorkflowDocument(
     val metadata: Map<String, String> = emptyMap(),
     /**
      * Optional opaque reference to the raw imported source (SAF/document id or repository key).
-     * Never a filesystem path and never executable; Comfy API imports keep their original JSON
+     * Never a filesystem path and never executable; API-format workflow imports keep their original JSON
      * here. The reference does not enter the digest — the canonical graph does.
      */
     val rawSourceRef: String? = null,

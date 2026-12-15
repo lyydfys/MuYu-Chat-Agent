@@ -95,6 +95,8 @@ int main(int argc, char** argv) {
     require_before(bridge,
                    "pixel_count > maximum_pixels",
                    "stbi_load_from_memory(");
+    require_before(bridge, "sd_opencl_supports_esrgan_ops(", "new_upscaler_ctx(");
+    require_contains(bridge, "UPSCALER_BACKEND_UNSUPPORTED");
     require_before(bridge,
                    "requested_pixels > kMaxUpscaleProductOutputPixels",
                    "sd_image_t upscaled = upscale(");

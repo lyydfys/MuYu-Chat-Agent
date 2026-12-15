@@ -102,7 +102,7 @@ private val PORT_HIT_DP = 48.dp
 private val PORT_DOT_DP = 16.dp
 
 /**
- * ComfyUI-style node canvas: a dotted work surface with node cards, bezier edges and pan/zoom.
+ * Node-editor style canvas: a dotted work surface with node cards, bezier edges and pan/zoom.
  * The draft remains the single source of truth; positions are UI-only. Connections can be made
  * by tapping ports here or through the accessible node list (never drag-only).
  */

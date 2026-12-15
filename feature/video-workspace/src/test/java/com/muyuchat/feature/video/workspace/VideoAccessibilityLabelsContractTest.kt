@@ -39,7 +39,7 @@ class VideoAccessibilityLabelsContractTest {
         "ui/VideoGraphCanvas.kt",
         "ui/VideoModelAssetsSection.kt",
         "ui/VideoRunStatusSection.kt",
-        "ui/RemoteComfySection.kt",
+        "ui/RemoteWorkflowSection.kt",
         "ui/VideoNodeSheet.kt",
         "ui/VideoImportDialog.kt",
         "ui/VideoLibraryComponents.kt",

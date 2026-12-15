@@ -3,7 +3,7 @@
   Video workspace screen (Simplified Chinese, the default resource set).
 
   Covers the whole surface owned by VideoWorkspaceScreen.kt: the top bar, the mode chips, the engine
-  and decode settings card, the ComfyUI import row, the input-image row, the simplified chain rows,
+  and decode settings card, the workflow import row, the input-image row, the simplified chain rows,
   the bottom action bar, and the prompt / submit / import notices.
 
   The English set lives in values-en with exactly the same names and the same positional
@@ -65,10 +65,10 @@
     <string name="video_workspace_screen_switch_on_default">已启用（默认）</string>
     <string name="video_workspace_screen_switch_off">已关闭</string>
 
-    <!-- ComfyUI API-format import row. -->
-    <string name="video_workspace_screen_comfy_import">导入 ComfyUI（API 格式）</string>
-    <string name="video_workspace_screen_comfy_import_unwired_state">导入端口尚未接入</string>
-    <string name="video_workspace_screen_comfy_import_unwired_hint">ComfyUI 导入尚未接入：预览与保存需要注入导入端口。</string>
+    <!-- API-format workflow import row. -->
+    <string name="video_workspace_screen_workflow_import">导入工作流（API 格式）</string>
+    <string name="video_workspace_screen_workflow_import_unwired_state">导入端口尚未接入</string>
+    <string name="video_workspace_screen_workflow_import_unwired_hint">工作流导入尚未接入：预览与保存需要注入导入端口。</string>
 
     <!-- Input-image row for the image-to-video template. -->
     <string name="video_workspace_screen_pick_input_image">选择输入图片</string>

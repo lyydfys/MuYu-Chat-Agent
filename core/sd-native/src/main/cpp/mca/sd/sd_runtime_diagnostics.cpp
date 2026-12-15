@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
 #include <sstream>
+#include <vector>
 
 #if (defined(MCA_SD_OPENCL) && MCA_SD_OPENCL) || (defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON)
+#include "ggml.h"
 #include "ggml-backend.h"
 #endif
 
@@ -211,36 +214,55 @@ void clear_last_sd_error() {
     g_last_sd_error_storage.clear();
 }
 
-bool sd_opencl_runtime_available() noexcept {
+std::string sd_opencl_device_name() noexcept {
 #if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
     static std::once_flag probe_once;
-    static bool available = false;
+    static std::string resolved_name;
     std::call_once(probe_once, []() {
         ensure_hexagon_environment_and_preflight();
+        // Upstream ggml_opencl_op_rms_norm_fused uses src0->view_offs for src1
+        // (scale), corrupting RMSNorm on sliced QKV views (e.g., FLUX key_norm).
+        setenv("GGML_OPENCL_DISABLE_FUSION", "1", 0);
         try {
             const size_t count = ggml_backend_dev_count();
+            std::string device_list;
             for (size_t i = 0; i < count; ++i) {
                 ggml_backend_dev_t dev = ggml_backend_dev_get(i);
                 if (dev == nullptr) continue;
+                const char* name = ggml_backend_dev_name(dev);
+                if (name == nullptr) continue;
+                if (!device_list.empty()) device_list += ",";
+                device_list += name;
                 const enum ggml_backend_dev_type type = ggml_backend_dev_type(dev);
                 if (type != GGML_BACKEND_DEVICE_TYPE_GPU &&
                     type != GGML_BACKEND_DEVICE_TYPE_IGPU) {
                     continue;
                 }
-                const char* name = ggml_backend_dev_name(dev);
-                if (name != nullptr && lower_copy(std::string(name)).rfind("opencl", 0) == 0) {
-                    available = true;
-                    break;
+                if (resolved_name.empty() &&
+                    lower_copy(std::string(name)).find("opencl") != std::string::npos) {
+                    resolved_name = name;
                 }
             }
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_INFO,
+                    "MCA-SD",
+                    "ggml backend probe devices=[%s] resolved_opencl=[%s]",
+                    device_list.c_str(),
+                    resolved_name.c_str());
+#endif
         } catch (...) {
-            available = false;
+            resolved_name.clear();
         }
     });
-    return available;
+    return resolved_name;
 #else
-    return false;
+    return {};
 #endif
+}
+
+bool sd_opencl_runtime_available() noexcept {
+    return !sd_opencl_device_name().empty();
 }
 
 bool sd_hexagon_runtime_available() noexcept {
@@ -271,6 +293,533 @@ bool sd_hexagon_runtime_available() noexcept {
     return false;
 #endif
 }
+
+bool sd_hexagon_supports_diffusion_ops(std::string* missing_op_out) noexcept {
+#if defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
+    if (!sd_hexagon_runtime_available()) {
+        if (missing_op_out != nullptr) {
+            *missing_op_out = "hexagon_unavailable";
+        }
+        return false;
+    }
+    static std::once_flag probe_once;
+    static bool supported = false;
+    static std::string missing_op;
+    std::call_once(probe_once, []() {
+        try {
+            ggml_backend_dev_t htp_dev = nullptr;
+            const size_t count = ggml_backend_dev_count();
+            for (size_t i = 0; i < count; ++i) {
+                ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+                if (dev == nullptr) continue;
+                const char* name = ggml_backend_dev_name(dev);
+                if (name == nullptr) continue;
+                const std::string lower = lower_copy(std::string(name));
+                if (lower.rfind("htp", 0) == 0 || lower.find("hexagon") != std::string::npos) {
+                    htp_dev = dev;
+                    break;
+                }
+            }
+            if (htp_dev == nullptr) {
+                missing_op = "hexagon_device_missing";
+                return;
+            }
+            struct ggml_init_params init_params{};
+            init_params.mem_size = 64u * ggml_tensor_overhead() + 4096u;
+            init_params.mem_buffer = nullptr;
+            init_params.no_alloc = true;
+            ggml_context* ctx = ggml_init(init_params);
+            if (ctx == nullptr) {
+                missing_op = "ggml_init_failed";
+                return;
+            }
+            ggml_tensor* a = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 64, 64, 4, 1);
+            ggml_tensor* b = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 64, 64, 4, 1);
+            ggml_tensor* probes[] = {
+                ggml_concat(ctx, a, b, 2),
+                ggml_pad(ctx, a, 1, 0, 0, 0),
+                ggml_norm(ctx, a, 1e-6f),
+            };
+            supported = true;
+            for (ggml_tensor* probe : probes) {
+                if (probe != nullptr && !ggml_backend_dev_supports_op(htp_dev, probe)) {
+                    supported = false;
+                    const char* op_name = ggml_op_name(probe->op);
+                    missing_op = op_name != nullptr ? op_name : "unknown";
+                    break;
+                }
+            }
+            ggml_free(ctx);
+        } catch (...) {
+            supported = false;
+            missing_op = "probe_exception";
+        }
+    });
+    if (!supported && missing_op_out != nullptr) {
+        *missing_op_out = missing_op;
+    }
+    return supported;
+#else
+    if (missing_op_out != nullptr) {
+        *missing_op_out = "hexagon_not_built";
+    }
+    return false;
+#endif
+}
+
+bool sd_opencl_supports_esrgan_ops(std::string* missing_op_out) noexcept {
+#if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
+    if (!sd_opencl_runtime_available()) {
+        if (missing_op_out != nullptr) {
+            *missing_op_out = "opencl_unavailable";
+        }
+        return false;
+    }
+    static std::once_flag probe_once;
+    static bool supported = false;
+    static std::string missing_op;
+    std::call_once(probe_once, []() {
+        try {
+            const std::string device_name = sd_opencl_device_name();
+            ggml_backend_dev_t ocl_dev = ggml_backend_dev_by_name(device_name.c_str());
+            if (ocl_dev == nullptr) {
+                missing_op = "opencl_device_missing";
+                return;
+            }
+            struct ggml_init_params init_params{};
+            init_params.mem_size = 128u * ggml_tensor_overhead() + 4096u;
+            init_params.mem_buffer = nullptr;
+            init_params.no_alloc = true;
+            ggml_context* ctx = ggml_init(init_params);
+            if (ctx == nullptr) {
+                missing_op = "ggml_init_failed";
+                return;
+            }
+            ggml_tensor* x = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 16, 16, 4, 1);
+            ggml_tensor* x2 = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 16, 16, 4, 1);
+            ggml_tensor* w_f16 = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, 3, 3, 4, 4);
+            ggml_tensor* m_a_f16 = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 36, 16);
+            ggml_tensor* m_b_f16 = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 36, 4);
+            ggml_tensor* probes[] = {
+                ggml_leaky_relu(ctx, x, 0.2f, true),
+                ggml_concat(ctx, x, x2, 2),
+                ggml_scale(ctx, x, 0.2f),
+                ggml_add(ctx, x, x2),
+                ggml_upscale(ctx, x, 2, GGML_SCALE_MODE_NEAREST),
+                ggml_im2col(ctx, w_f16, x, 1, 1, 1, 1, 1, 1, true, GGML_TYPE_F16),
+                ggml_mul_mat(ctx, m_a_f16, m_b_f16),
+            };
+            supported = true;
+            for (ggml_tensor* probe : probes) {
+                if (probe != nullptr && !ggml_backend_dev_supports_op(ocl_dev, probe)) {
+                    supported = false;
+                    const char* op_name = ggml_op_name(probe->op);
+                    missing_op = op_name != nullptr ? op_name : "unknown";
+                    break;
+                }
+            }
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_INFO,
+                    "MCA-SD",
+                    "opencl esrgan op probe supported=%d missing=[%s]",
+                    supported ? 1 : 0,
+                    missing_op.c_str());
+#endif
+            ggml_free(ctx);
+        } catch (...) {
+            supported = false;
+            missing_op = "probe_exception";
+        }
+    });
+    if (!supported && missing_op_out != nullptr) {
+        *missing_op_out = missing_op;
+    }
+    return supported;
+#else
+    if (missing_op_out != nullptr) {
+        *missing_op_out = "opencl_not_built";
+    }
+    return false;
+#endif
+}
+
+#if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
+namespace {
+std::string probe_opencl_vs_cpu_parity_json(const std::string& opencl_name) noexcept {
+    if (opencl_name.empty()) {
+        return "{\"error\":\"no_opencl_device\"}";
+    }
+    try {
+        ggml_backend_dev_t ocl_dev = ggml_backend_dev_by_name(opencl_name.c_str());
+        ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        if (ocl_dev == nullptr || cpu_dev == nullptr) {
+            return "{\"error\":\"missing_backend_dev\"}";
+        }
+        ggml_backend_t ocl = ggml_backend_dev_init(ocl_dev, nullptr);
+        ggml_backend_t cpu = ggml_backend_dev_init(cpu_dev, nullptr);
+        if (ocl == nullptr || cpu == nullptr) {
+            if (ocl) ggml_backend_free(ocl);
+            if (cpu) ggml_backend_free(cpu);
+            return "{\"error\":\"backend_init_failed\"}";
+        }
+
+        auto run_probe = [&](const char* label, auto&& build_fn) -> std::string {
+            auto run_one = [&](ggml_backend_t bk, std::vector<float>& out_vals, bool offload_q4_weights) -> bool {
+                ggml_init_params p{512u * 1024u, nullptr, true};
+                ggml_context* ctx = ggml_init(p);
+                std::vector<std::pair<ggml_tensor*, std::vector<uint8_t>>> init_data;
+                std::vector<std::pair<ggml_tensor*, std::vector<uint8_t>>> weight_data;
+                ggml_tensor* out = build_fn(ctx, init_data, weight_data);
+                ggml_cgraph* gf = ggml_new_graph(ctx);
+                ggml_build_forward_expand(gf, out);
+                ggml_backend_buffer_t buf = ggml_backend_alloc_ctx_tensors(ctx, bk);
+                if (buf == nullptr) {
+                    ggml_free(ctx);
+                    return false;
+                }
+                ggml_backend_buffer_set_usage(buf, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+                if (offload_q4_weights && bk == ocl && !weight_data.empty()) {
+                    // Also allocate staging params on CPU then copy to OpenCL like GGMLRunner::offload_all_params
+                    ggml_init_params cp{64u * 1024u, nullptr, true};
+                    ggml_context* cctx = ggml_init(cp);
+                    std::vector<std::pair<ggml_tensor*, ggml_tensor*>> copies;
+                    for (auto& wd : weight_data) {
+                        ggml_tensor* ct = ggml_dup_tensor(cctx, wd.first);
+                        copies.push_back({ct, wd.first});
+                    }
+                    ggml_backend_buffer_t cbuf = ggml_backend_alloc_ctx_tensors(cctx, cpu);
+                    for (size_t i = 0; i < copies.size(); ++i) {
+                        ggml_backend_tensor_set(copies[i].first, weight_data[i].second.data(), 0, weight_data[i].second.size());
+                        ggml_backend_tensor_copy(copies[i].first, copies[i].second);
+                    }
+                    ggml_backend_buffer_free(cbuf);
+                    ggml_free(cctx);
+                } else {
+                    for (auto& wd : weight_data) {
+                        ggml_backend_tensor_set(wd.first, wd.second.data(), 0, wd.second.size());
+                    }
+                }
+                for (auto& id : init_data) {
+                    ggml_backend_tensor_set(id.first, id.second.data(), 0, id.second.size());
+                }
+                const ggml_status st = ggml_backend_graph_compute(bk, gf);
+                if (st == GGML_STATUS_SUCCESS) {
+                    out_vals.resize(ggml_nelements(out));
+                    ggml_backend_tensor_get(out, out_vals.data(), 0, out_vals.size() * sizeof(float));
+                }
+                ggml_backend_buffer_free(buf);
+                ggml_free(ctx);
+                return st == GGML_STATUS_SUCCESS;
+            };
+
+            std::vector<float> cpu_v, ocl_v;
+            const bool ok_c = run_one(cpu, cpu_v, false);
+            const bool ok_o = run_one(ocl, ocl_v, true);
+            double max_err = -1.0;
+            size_t nan_count = 0;
+            if (ok_c && ok_o && cpu_v.size() == ocl_v.size()) {
+                max_err = 0.0;
+                for (size_t i = 0; i < cpu_v.size(); ++i) {
+                    if (!std::isfinite(ocl_v[i])) {
+                        ++nan_count;
+                        continue;
+                    }
+                    double d = std::abs(static_cast<double>(cpu_v[i]) - static_cast<double>(ocl_v[i]));
+                    if (d > max_err) max_err = d;
+                }
+            }
+            __android_log_print(ANDROID_LOG_INFO, "MCA-SD",
+                                "opencl_parity probe=%s ok_c=%d ok_o=%d max_err=%.6f nan=%zu",
+                                label, ok_c ? 1 : 0, ok_o ? 1 : 0, max_err, nan_count);
+            std::ostringstream s;
+            s << "\"" << label << "\":{\"okC\":" << (ok_c ? "true" : "false")
+              << ",\"okO\":" << (ok_o ? "true" : "false")
+              << ",\"maxErr\":" << max_err
+              << ",\"nan\":" << nan_count << "}";
+            return s.str();
+        };
+
+        auto make_f32 = [](int n, float scale, float phase) {
+            std::vector<uint8_t> b(n * sizeof(float));
+            float* f = reinterpret_cast<float*>(b.data());
+            for (int i = 0; i < n; ++i) {
+                f[i] = scale * std::sin((i + 1) * 0.137f + phase);
+            }
+            return b;
+        };
+        auto make_f16 = [](int n, float scale, float phase) {
+            std::vector<float> tmp(n);
+            for (int i = 0; i < n; ++i) tmp[i] = scale * std::cos((i + 1) * 0.091f + phase);
+            std::vector<uint8_t> b(n * sizeof(ggml_fp16_t));
+            ggml_fp32_to_fp16_row(tmp.data(), reinterpret_cast<ggml_fp16_t*>(b.data()), n);
+            return b;
+        };
+        auto make_q4_0 = [](int k, int m) {
+            std::vector<float> tmp(k * m);
+            for (int i = 0; i < k * m; ++i) tmp[i] = 0.05f * std::sin((i + 1) * 0.073f);
+            std::vector<uint8_t> b(ggml_row_size(GGML_TYPE_Q4_0, k) * m);
+            std::vector<float> im(k, 1.0f);
+            ggml_quantize_chunk(GGML_TYPE_Q4_0, tmp.data(), b.data(), 0, m, k, im.data());
+            return b;
+        };
+
+        std::ostringstream res;
+        res << "{";
+        res << run_probe("q4_512x64", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 512, 512);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 512, 64);
+            w.push_back({a, make_q4_0(512, 512)});
+            in.push_back({b, make_f32(512 * 64, 0.5f, 0.3f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("q4_256x64", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 256, 256);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 256, 64);
+            w.push_back({a, make_q4_0(256, 256)});
+            in.push_back({b, make_f32(256 * 64, 0.5f, 0.7f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("f16_128x64", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 128, 64);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 128, 64);
+            w.push_back({a, make_f16(128 * 64, 0.4f, 0.2f)});
+            in.push_back({b, make_f32(128 * 64, 0.5f, 0.9f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("rms_view4d", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* qkv = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 3072 * 3, 64, 1);
+            ggml_tensor* scale = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, 128);
+            in.push_back({qkv, make_f32(3072 * 3 * 64, 0.5f, 0.1f)});
+            w.push_back({scale, make_f32(128, 1.0f, 0.4f)});
+            ggml_tensor* k = ggml_view_4d(ctx, qkv, 128, 24, 64, 1,
+                                          qkv->nb[0] * 128, qkv->nb[1], qkv->nb[2], qkv->nb[0] * 3072);
+            ggml_tensor* kn = ggml_rms_norm(ctx, k, 1e-6f);
+            return ggml_mul(ctx, kn, scale);
+        }) << ",";
+        res << run_probe("attn_f32_24h", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* q = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 64, 24);
+            ggml_tensor* k = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 64, 24);
+            ggml_tensor* v = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 64, 128, 24);
+            in.push_back({q, make_f32(128 * 64 * 24, 0.2f, 0.1f)});
+            in.push_back({k, make_f32(128 * 64 * 24, 0.2f, 0.5f)});
+            in.push_back({v, make_f32(64 * 128 * 24, 0.2f, 0.8f)});
+            ggml_tensor* kq = ggml_mul_mat(ctx, k, q);
+            ggml_mul_mat_set_prec(kq, GGML_PREC_F32);
+            kq = ggml_scale_inplace(ctx, kq, 1.0f / std::sqrt(128.0f));
+            kq = ggml_soft_max_inplace(ctx, kq);
+            return ggml_mul_mat(ctx, v, kq);
+        }) << ",";
+        res << run_probe("norm_modulate", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* x = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 512, 64, 1);
+            ggml_tensor* sc = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 512, 1, 1);
+            ggml_tensor* sh = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 512, 1, 1);
+            in.push_back({x, make_f32(512 * 64, 0.6f, 0.2f)});
+            in.push_back({sc, make_f32(512, 0.3f, 0.5f)});
+            in.push_back({sh, make_f32(512, 0.1f, 0.9f)});
+            ggml_tensor* n = ggml_norm(ctx, x, 1e-6f);
+            return ggml_add(ctx, ggml_mul(ctx, n, sc), sh);
+        }) << ",";
+        res << run_probe("rope_flux", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            // Mirrors Rope::apply_rope in third_party/stable-diffusion.cpp/src/rope.hpp
+            ggml_tensor* x = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 128, 4, 16, 1);
+            ggml_tensor* pe = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 2, 2, 64, 16);
+            in.push_back({x, make_f32(128 * 4 * 16, 0.5f, 0.2f)});
+            in.push_back({pe, make_f32(2 * 2 * 64 * 16, 0.7f, 0.4f)});
+            ggml_tensor* xp = ggml_cont(ctx, ggml_permute(ctx, x, 0, 2, 1, 3));
+            xp = ggml_reshape_4d(ctx, xp, 2, 64, 16, 4);
+            xp = ggml_cont(ctx, ggml_permute(ctx, xp, 3, 0, 1, 2));
+            const int64_t off = xp->nb[2] * xp->ne[2];
+            ggml_tensor* x0 = ggml_view_3d(ctx, xp, xp->ne[0], xp->ne[1], xp->ne[2], xp->nb[1], xp->nb[2], 0);
+            ggml_tensor* x1 = ggml_view_3d(ctx, xp, xp->ne[0], xp->ne[1], xp->ne[2], xp->nb[1], xp->nb[2], off);
+            x0 = ggml_reshape_4d(ctx, x0, 1, x0->ne[0], x0->ne[1], x0->ne[2]);
+            x1 = ggml_reshape_4d(ctx, x1, 1, x1->ne[0], x1->ne[1], x1->ne[2]);
+            ggml_tensor* tx = ggml_new_tensor_4d(ctx, x0->type, 2, x0->ne[1], x0->ne[2], x0->ne[3]);
+            x0 = ggml_repeat(ctx, x0, tx);
+            x1 = ggml_repeat(ctx, x1, tx);
+            ggml_tensor* pep = ggml_cont(ctx, ggml_permute(ctx, pe, 3, 0, 1, 2));
+            const int64_t poff = pep->nb[2] * pep->ne[2];
+            ggml_tensor* p0 = ggml_view_3d(ctx, pep, pep->ne[0], pep->ne[1], pep->ne[2], pep->nb[1], pep->nb[2], 0);
+            ggml_tensor* p1 = ggml_view_3d(ctx, pep, pep->ne[0], pep->ne[1], pep->ne[2], pep->nb[1], pep->nb[2], poff);
+            ggml_tensor* xo = ggml_add_inplace(ctx, ggml_mul(ctx, x0, p0), ggml_mul(ctx, x1, p1));
+            return ggml_reshape_3d(ctx, xo, 128, 16, 4);
+        }) << ",";
+        res << run_probe("swiglu_concat", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* qkv_mlp = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128 + 256, 16, 1);
+            in.push_back({qkv_mlp, make_f32((128 + 256) * 16, 0.8f, 0.3f)});
+            ggml_tensor* attn = ggml_view_3d(ctx, qkv_mlp, 128, 16, 1, qkv_mlp->nb[1], qkv_mlp->nb[2], 0);
+            ggml_tensor* mlp = ggml_view_3d(ctx, qkv_mlp, 256, 16, 1, qkv_mlp->nb[1], qkv_mlp->nb[2], 128 * qkv_mlp->nb[0]);
+            ggml_tensor* gate = ggml_view_3d(ctx, mlp, 128, 16, 1, mlp->nb[1], mlp->nb[2], 0);
+            ggml_tensor* up = ggml_view_3d(ctx, mlp, 128, 16, 1, mlp->nb[1], mlp->nb[2], 128 * mlp->nb[0]);
+            gate = ggml_silu_inplace(ctx, ggml_cont(ctx, gate));
+            ggml_tensor* act = ggml_mul(ctx, up, gate);
+            return ggml_concat(ctx, ggml_cont(ctx, attn), act, 0);
+        }) << ",";
+        res << run_probe("q4_3072x1024", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 3072, 3072);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1024);
+            w.push_back({a, make_q4_0(3072, 3072)});
+            in.push_back({b, make_f32(3072 * 1024, 0.35f, 0.3f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("q4_3072x1", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 3072, 3072);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1);
+            w.push_back({a, make_q4_0(3072, 3072)});
+            in.push_back({b, make_f32(3072, 0.4f, 0.7f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("q4_9216x3072", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 3072, 9216);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1024);
+            w.push_back({a, make_q4_0(3072, 9216)});
+            in.push_back({b, make_f32(3072 * 1024, 0.3f, 0.2f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("q4_12288x64", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_Q4_0, 12288, 3072);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 12288, 64);
+            w.push_back({a, make_q4_0(12288, 3072)});
+            in.push_back({b, make_f32(12288 * 64, 0.25f, 0.5f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("f16_3072x1", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 3072, 3072);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1);
+            w.push_back({a, make_f16(3072 * 3072, 0.35f, 0.4f)});
+            in.push_back({b, make_f32(3072, 0.4f, 0.9f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("f16_64x1024", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 64, 3072);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 64, 1024);
+            w.push_back({a, make_f16(64 * 3072, 0.4f, 0.1f)});
+            in.push_back({b, make_f32(64 * 1024, 0.5f, 0.6f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("f16_3072x1024", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* a = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 3072, 128);
+            ggml_tensor* b = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1024);
+            w.push_back({a, make_f16(3072 * 128, 0.4f, 0.3f)});
+            in.push_back({b, make_f32(3072 * 1024, 0.5f, 0.8f)});
+            return ggml_mul_mat(ctx, a, b);
+        }) << ",";
+        res << run_probe("attn_1536_h4", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* q = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 1536, 4);
+            ggml_tensor* k = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 1536, 4);
+            ggml_tensor* v = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 1536, 128, 4);
+            in.push_back({q, make_f32(128 * 1536 * 4, 0.2f, 0.1f)});
+            in.push_back({k, make_f32(128 * 1536 * 4, 0.2f, 0.5f)});
+            in.push_back({v, make_f32(1536 * 128 * 4, 0.2f, 0.8f)});
+            ggml_tensor* kq = ggml_mul_mat(ctx, k, q);
+            kq = ggml_soft_max_ext(ctx, kq, nullptr, 1.0f / std::sqrt(128.0f), 0.0f);
+            return ggml_mul_mat(ctx, v, kq);
+        }) << ",";
+        res << run_probe("attn_768_h24", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* q = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 768, 24);
+            ggml_tensor* k = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 768, 24);
+            ggml_tensor* v = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 768, 128, 24);
+            in.push_back({q, make_f32(128 * 768 * 24, 0.2f, 0.2f)});
+            in.push_back({k, make_f32(128 * 768 * 24, 0.2f, 0.6f)});
+            in.push_back({v, make_f32(768 * 128 * 24, 0.2f, 0.9f)});
+            ggml_tensor* kq = ggml_mul_mat(ctx, k, q);
+            kq = ggml_soft_max_ext(ctx, kq, nullptr, 1.0f / std::sqrt(128.0f), 0.0f);
+            return ggml_mul_mat(ctx, v, kq);
+        }) << ",";
+        res << run_probe("norm_3072x1024", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* x = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1024);
+            ggml_tensor* sc = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1);
+            ggml_tensor* sh = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1);
+            in.push_back({x, make_f32(3072 * 1024, 0.7f, 0.2f)});
+            in.push_back({sc, make_f32(3072, 0.3f, 0.5f)});
+            in.push_back({sh, make_f32(3072, 0.1f, 0.9f)});
+            ggml_tensor* n = ggml_norm(ctx, x, 1e-6f);
+            return ggml_add(ctx, ggml_mul(ctx, n, sc), sh);
+        }) << ",";
+        res << run_probe("rms_3072_view", [&](ggml_context* ctx, auto& in, auto& w) {
+            ggml_tensor* qkv = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 9216, 1536, 1);
+            ggml_tensor* scale = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, 128);
+            in.push_back({qkv, make_f32(9216 * 1536, 0.5f, 0.1f)});
+            w.push_back({scale, make_f32(128, 1.0f, 0.4f)});
+            ggml_tensor* q = ggml_view_4d(ctx, qkv, 128, 24, 1536, 1,
+                128 * qkv->nb[0], 3072 * qkv->nb[0], qkv->nb[2], 0);
+            ggml_tensor* k = ggml_view_4d(ctx, qkv, 128, 24, 1536, 1,
+                128 * qkv->nb[0], 3072 * qkv->nb[0], qkv->nb[2], 3072 * qkv->nb[0]);
+            ggml_tensor* kn = ggml_mul(ctx, ggml_rms_norm(ctx, k, 1e-6f), scale);
+            return ggml_add(ctx, q, kn);
+        }) << ",";
+        res << run_probe("concat_slice_1536", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* txt = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 512);
+            ggml_tensor* img = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 3072, 1024);
+            in.push_back({txt, make_f32(3072 * 512, 0.5f, 0.1f)});
+            in.push_back({img, make_f32(3072 * 1024, 0.6f, 0.7f)});
+            ggml_tensor* cat = ggml_concat(ctx, txt, img, 1);
+            ggml_tensor* sl = ggml_view_2d(ctx, cat, 3072, 1024, cat->nb[1], 512 * cat->nb[1]);
+            return ggml_cont(ctx, sl);
+        }) << ",";
+        res << run_probe("flash_attn_1536_f32", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* q = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 1536, 24);
+            ggml_tensor* k = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 1536, 24);
+            ggml_tensor* v = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 1536, 24);
+            in.push_back({q, make_f32(128 * 1536 * 24, 0.25f, 0.1f)});
+            in.push_back({k, make_f32(128 * 1536 * 24, 0.25f, 0.5f)});
+            in.push_back({v, make_f32(128 * 1536 * 24, 0.25f, 0.8f)});
+            ggml_tensor* qp = ggml_permute(ctx, q, 0, 2, 1, 3);
+            ggml_tensor* kp = ggml_permute(ctx, k, 0, 2, 1, 3);
+            ggml_tensor* vp = ggml_permute(ctx, v, 0, 2, 1, 3);
+            // ggml_flash_attn_ext expects [D, N, H, B]
+            ggml_tensor* out = ggml_flash_attn_ext(ctx,
+                ggml_cont(ctx, ggml_permute(ctx, qp, 0, 2, 1, 3)),
+                ggml_cont(ctx, ggml_permute(ctx, kp, 0, 2, 1, 3)),
+                ggml_cont(ctx, ggml_permute(ctx, vp, 0, 2, 1, 3)),
+                nullptr, 1.0f / std::sqrt(128.0f), 0.0f, 0.0f);
+            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
+            return out;
+        }) << ",";
+        res << run_probe("flash_attn_1536_f16", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* q = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 24, 1536);
+            ggml_tensor* k = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 24, 1536);
+            ggml_tensor* v = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, 128, 24, 1536);
+            in.push_back({q, make_f32(128 * 24 * 1536, 0.25f, 0.2f)});
+            in.push_back({k, make_f32(128 * 24 * 1536, 0.25f, 0.6f)});
+            in.push_back({v, make_f32(128 * 24 * 1536, 0.25f, 0.9f)});
+            ggml_tensor* qp = ggml_permute(ctx, q, 0, 2, 1, 3);
+            ggml_tensor* kp = ggml_cast(ctx, ggml_permute(ctx, k, 0, 2, 1, 3), GGML_TYPE_F16);
+            ggml_tensor* vp = ggml_cast(ctx, ggml_permute(ctx, v, 0, 2, 1, 3), GGML_TYPE_F16);
+            ggml_tensor* out = ggml_flash_attn_ext(ctx, qp, kp, vp, nullptr, 1.0f / std::sqrt(128.0f), 0.0f, 0.0f);
+            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
+            return out;
+        }) << ",";
+        res << run_probe("timestep_gelu_silu", [&](ggml_context* ctx, auto& in, auto& w) {
+            (void)w;
+            ggml_tensor* t = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, 1);
+            ggml_tensor* x = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 256, 64);
+            in.push_back({t, make_f32(1, 500.0f, 0.1f)});
+            in.push_back({x, make_f32(256 * 64, 0.7f, 0.3f)});
+            ggml_tensor* te = ggml_timestep_embedding(ctx, t, 256, 10000);
+            ggml_tensor* s = ggml_silu(ctx, ggml_add(ctx, x, te));
+            return ggml_gelu(ctx, s);
+        });
+        res << "}";
+        ggml_backend_free(ocl);
+        ggml_backend_free(cpu);
+        return res.str();
+    } catch (...) {
+        return "{\"error\":\"probe_exception\"}";
+    }
+}
+} // namespace
+#endif
 
 const char* sd_runtime_backend_label() noexcept {
     if (sd_hexagon_runtime_available()) return "hexagon";
@@ -361,6 +910,9 @@ std::string runtime_config_json() {
         << "\"gpuRuntimeEnabled\":" << json_bool(opencl_available || hexagon_available) << ","
         << "\"runtimeBackend\":\"" << sd_runtime_backend_label() << "\","
         << "\"gpuRuntimeNote\":\"" << (hexagon_available ? "Qualcomm Hexagon HTP active" : (opencl_available ? "Adreno/OpenCL runtime active" : "")) << "\","
+#if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
+        << "\"openclParity\":" << (std::getenv("MCA_PROBE_OPENCL_PARITY") != nullptr ? probe_opencl_vs_cpu_parity_json(sd_opencl_device_name()) : "null") << ","
+#endif
         << "\"systemInfo\":\"" << escape_json(sd_get_system_info()) << "\"}";
     return out.str();
 }

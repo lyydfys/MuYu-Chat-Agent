@@ -292,7 +292,7 @@ rollback: 鍒犻櫎 codec/media 鏂版枃浠朵笌 media 琛紱DB version 鍥
 card: V1-05
 actual_write_set锛坒eature/video-workspace锛?
   VideoWorkspaceViewModel 鈥斺€?鐪熷疄璁㈤槄 observeRuns/observeMedia锛沘ctiveRun锛涘垹闄ょ敱绔彛缁撴灉椹卞姩锛?    Comfy 瀵煎叆 preview/save锛涘浘鐢熻棰戞湰鍦伴€夊浘锛坈ontent URI + persistable grant + 鎻愪氦鏃剁粦瀹氾級
-  VideoWorkspaceRoute/Screen 鈥斺€?浣滃搧鍏ュ彛銆佷綔鍝佸簱 overlay銆佹挱鏀惧櫒 Dialog銆佸鍏?Dialog銆佽繍琛岀姸鎬佸尯銆?    杩滅 ComfyUI 鏄惧紡 endpoint/鎺㈡椿/鎻愪氦鍖?  VideoPlayerDialog 鈥斺€?骞冲彴 VideoView锛屾挱鏀?鏆傚仠/seek銆侀敊璇噸璇曘€丱N_STOP/dispose pause+stopPlayback
+  VideoWorkspaceRoute/Screen 鈥斺€?浣滃搧鍏ュ彛銆佷綔鍝佸簱 overlay銆佹挱鏀惧櫒 Dialog銆佸鍏?Dialog銆佽繍琛岀姸鎬佸尯銆?    杩滅 工作流服务鏄惧紡 endpoint/鎺㈡椿/鎻愪氦鍖?  VideoPlayerDialog 鈥斺€?骞冲彴 VideoView锛屾挱鏀?鏆傚仠/seek銆侀敊璇噸璇曘€丱N_STOP/dispose pause+stopPlayback
   VideoLibraryOverlay/Components 鈥斺€?缂╃暐鍥撅紙MediaMetadataRetriever锛夈€佺┖/閿欒/閲嶈瘯銆佺湡瀹?metadata
   VideoMediaActions 鈥斺€?content URI 鍒嗕韩锛團LAG_GRANT_READ锛夈€丼AF 鍙﹀瓨 64KiB 娴佸紡澶嶅埗銆佸け璐ュ彧娓呯悊鏈鐩爣
 verification:
@@ -302,24 +302,24 @@ result: JVM/缂栬瘧 PASS锛涚湡鏈烘覆鏌撱€佹挱鏀?鍒嗕韩/鍙﹀�
 deviation: 鏈柊澧?Media3 渚濊禆锛屼娇鐢ㄥ钩鍙?VideoView锛涚绾挎瀯寤轰笌鍥哄畾骞冲彴 API 鍙璁★紱鎾斁鍣ㄤ笉鎸佹湁鐢熸垚浠诲姟
 rollback: 鎾ゅ洖 feature 鏂版枃浠朵笌 Route 鍙傛暟锛屼笉褰卞搷 owner/store/宸插彂甯冨獟浣?```
 
-## V2-01/V2-02 ComfyUI API-format 瀵煎叆涓?lowering
+## V2-01/V2-02 API 格式工作流瀵煎叆涓?lowering
 
 ```text
 card: V2-01/V2-02
 actual_write_set:
-  app/.../video/workflow/importer/{ComfyApiJson,ComfyApiWorkflowParser,ComfyWorkflowLowerer,
-    ComfyCompatibilityMatrix}.kt + 5 娴嬭瘯鏂囦欢
+  app/.../video/workflow/importer/{WorkflowApiJson,WorkflowApiParser,WorkflowApiLowerer,
+    WorkflowApiCompatibilityMatrix}.kt + 5 娴嬭瘯鏂囦欢
   app/.../video/workflow/VideoImportAdapter.kt 鈥斺€?VideoImportPort锛?MiB 涓婇檺銆乴ower銆佷繚瀛樹笉鍙彉 revision锛?    raw API JSON 瀛?rawSourceRef锛堜笉杩?executable digest锛?verification: 50 tests / 0 failed锛圝SON 涓ユ牸鎬?11銆乸arser 16銆乴owerer 21銆乵atrix 2锛夛紱app 缂栬瘧 PASS
 result: 鍥哄畾 12 绫绘槧灏?PASS锛涗粎 API format锛沀I format 鏄庣‘鎷掔粷锛涙湭鐭?鏈敤鑺傜偣涓嶉潤榛樹涪寮冿紱
   runnable 闇€ euler+normal+denoise1.0銆?k+1銆?2 鍊嶃€佷笁瑙掕壊鍚屽悕 profile銆佹棤鍥捐緭鍏ャ€乵p4/h264
-unverified: 鏈鐪熷疄 ComfyUI server revision 瀵煎嚭 fixture锛堟棤鏈嶅姟鍣級锛涘吋瀹规€у０鏄庝粎瑕嗙洊鍥哄畾 fixture 涓庣煩闃?rollback: 鍒犻櫎 importer + adapter锛涙棦鏈?revision 涓嶆敼鍐?```
+unverified: 鏈鐪熷疄工作流服务端 revision 瀵煎嚭 fixture锛堟棤鏈嶅姟鍣級锛涘吋瀹规€у０鏄庝粎瑕嗙洊鍥哄畾 fixture 涓庣煩闃?rollback: 鍒犻櫎 importer + adapter锛涙棦鏈?revision 涓嶆敼鍐?```
 
-## V3-01 杩滅▼ ComfyUI 瀹㈡埛绔?
+## V3-01 杩滅▼ 工作流服务瀹㈡埛绔?
 ```text
 card: V3-01
 actual_write_set:
-  app/.../video/remote/{RemoteComfyExecutionAdapter,RemoteComfyWaiter,RemoteComfyHttp,
-    RemoteComfyWebSocket,RemoteComfyWorkflow,RemoteComfyOutput,RemoteComfyExceptions}.kt + 5 娴嬭瘯鏂囦欢
+  app/.../video/remote/{RemoteWorkflowExecutionAdapter,RemoteWorkflowWaiter,RemoteWorkflowHttp,
+    RemoteWorkflowWebSocket,RemoteWorkflowDocument,RemoteWorkflowOutput,RemoteWorkflowExceptions}.kt + 5 娴嬭瘯鏂囦欢
   owner/assembly/feature锛氭樉寮?REMOTE_COMFY backend + binding锛沞ndpointId/remotePromptId 鎸佷箙鍖栵紱
     probe/鎻愪氦 UI锛涘嚟鎹粎鍐呭瓨涓?Authorization header
 verification: 39 tests / 0 failed锛沘pp 缂栬瘧 PASS
@@ -340,7 +340,7 @@ runtime_device_and_model: 25091RP04C (Android 16) 涓?2304FPN6DC (Android 16)锛
 raw_log_or_artifact: %TEMP%\mca-video-app-v10.log銆?TEMP%\mca-video-device3.log銆?  %TEMP%\mca-video-device5.log銆乤pp/build/test-results/testDebugUnitTest/*.xml銆?  feature/video-workspace/build/test-results/testDebugUnitTest/*.xml銆乵ca-sdnative-refresh2.log
 known_limits:
   - 妯″瀷缂哄け锛氱湡瀹?load/condition/sample/decode 涓?P0-C/P0-D 鍏ㄩ儴 BLOCKED锛涗笉寰楀绉?V1 浜у搧鍙敤
-  - 璁惧瀹夎琚?MIUI 鎷掔粷锛氭墍鏈変慨澶嶅悗鐨?instrumentation NOT_RUN锛堥杞?FAIL 璇佹嵁淇濈暀锛?  - 鐪熷疄杩滅 ComfyUI 鏃?endpoint锛歏3-01 浠ｇ爜/鍗曟祴 PASS锛岀湡瀹炲崗璁?NOT_RUN
+  - 璁惧瀹夎琚?MIUI 鎷掔粷锛氭墍鏈変慨澶嶅悗鐨?instrumentation NOT_RUN锛堥杞?FAIL 璇佹嵁淇濈暀锛?  - 鐪熷疄杩滅 工作流服务鏃?endpoint锛歏3-01 浠ｇ爜/鍗曟祴 PASS锛岀湡瀹炲崗璁?NOT_RUN
   - V1 鏈紩鍏?Media3锛屼娇鐢ㄥ钩鍙?VideoView锛堝亸宸凡璁板綍锛夛紱鏃犻煶杞?  - 12GB 绾?sha256 姣忔鎻愪氦鍓嶆祦寮忔牎楠岀殑鑰楁椂鏈疄娴?rollback_point: 鍚勫崱鐙珛鍥為€€瑙佷笂锛涗笉鍒犻櫎鐢ㄦ埛鏁版嵁/宸插彂甯冨叾浠?run 浜х墿
 next: 璁惧绔惎鐢?USB 瀹夎/纭鍚庨噸璺?instrumentation锛涗笅杞藉苟鏍￠獙鍩虹 TI2V-5B 鏉冮噸鍚庢墽琛?P0-C锛?  鍐嶇敱 V1-06 鍐荤粨浜у搧棰勭畻锛沄3 闇€鍥哄畾 server revision 鐨?endpoint 鎵嶈兘鍋氱湡瀹炶繙绔獙鏀?```
 
@@ -372,9 +372,9 @@ evidence:
 
 ---
 
-## 鎺ユ墜楠屾敹杞細璁惧瑙ｉ攣銆佹ā鍨?pin 淇銆佽棰戝叆鍙?缂栬緫鍣ㄧ己闄蜂笌 ComfyUI 寮忕敾甯冿紙2026-10-26锛?
+## 鎺ユ墜楠屾敹杞細璁惧瑙ｉ攣銆佹ā鍨?pin 淇銆佽棰戝叆鍙?缂栬緫鍣ㄧ己闄蜂笌工作流式画布紙2026-10-26锛?
 ```text
-task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔犫€滃墠绔弬鑰?ComfyUI 鍋氭垚鍥惧舰鍖栤€?start_revision: 68b6eef1e67870b02bfef6afda2e625d36663da9锛坆ranch codex/enterprise-refactor锛涙湰杞棤鎻愪氦锛?workspace: 鍏变韩宸ヤ綔鍖猴紝寮€宸ユ椂 666 鏉?porcelain锛涘瓙妯″潡 revision 涓嶅彉锛坙lama.cpp 4ceb1719銆乻d.cpp 16b3846銆乼okenizers acbdc5a锛?devices:
+task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔犫€滃墠绔弬鑰?工作流服务鍋氭垚鍥惧舰鍖栤€?start_revision: 68b6eef1e67870b02bfef6afda2e625d36663da9锛坆ranch codex/enterprise-refactor锛涙湰杞棤鎻愪氦锛?workspace: 鍏变韩宸ヤ綔鍖猴紝寮€宸ユ椂 666 鏉?porcelain锛涘瓙妯″潡 revision 涓嶅彉锛坙lama.cpp 4ceb1719銆乻d.cpp 16b3846銆乼okenizers acbdc5a锛?devices:
   device-b = 25091RP04C锛圓ndroid 17 / HyperOS锛?2GB RAM锛?data 浣欓噺绾?6GB锛?  device-a = 2304FPN6DC锛圓ndroid 16锛?5.5GB RAM锛?data 浣欓噺绾?61鈥?9GB锛?toolchain: JDK21锛圗:\model\toolchains\jdk-21\jdk-21.0.12.1+1锛夈€丼DK D:\model\android-sdk銆丵NN E:\tools\qairt-sdk\2.45.0.260326锛涘叏閮?Gradle 缁?McaBuildLock
 ```
 
@@ -391,7 +391,7 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
   - VAE 1,409,400,960B锛汥iT 3,029,086,560B锛沀MT5 6,043,068,256B銆?- 宸叉帹閫佸苟鏀惧叆 device-a `files/video_models/wan2.2-ti2v-5b/{dit,text_encoder,vae}`锛坄run-as` 澶嶅埗锛屾潈闄?u0_a451锛夛紱鐪熷疄 worker 鍒拌揪 **閲囨牱涓?*锛岃瘉鏄?manifest 鍏ㄨ鑹?sha256 鏍￠獙涓?native 鍔犺浇閫氳繃銆?- 鍥炲綊锛歚VideoModelAssetVerifierTest` 澧炲姞 primary 涓夐」绮剧‘ oid 鏂█锛?2:08 XML 閫氳繃锛夛紱`MODEL_ASSET_SOURCES.md` 鍖哄垎 sha256 涓?xetHash銆?- 鏈獙璇侊細Q4_K_M/DiT Q8_0 鏈笅杞藉鏍革紱ComfyOrg fp16 璁稿彲浠嶅緟琛ャ€?
 ### 3. 鏈疆鍙戠幇骞朵慨澶嶇殑浜у搧缂洪櫡
 
-1. **鈥滆棰戔€濆叆鍙ｇ偣鍑绘棤鏁堬紙鐪熷疄缂洪櫡锛?*锛氱敓浜?`ChatScreen` 鐨?actions 鏉ヨ嚜 feature `ChatViewModel.screenActions`锛涘叾 `ChatShellActions` 婕忎簡 `onOpenVideoWorkspace`锛岄粯璁?`{}`銆傚凡鍦?`ChatViewModel` 澧炲姞 `openVideoWorkspace()` 濮旀墭涓庢槧灏勶紝`ChatWorkspaceNavigationTest` 澧炲姞 video 鏂█锛堝畾鍚?JVM 閫氳繃锛夈€備慨澶嶅悗瀹炴祴鎸夐挳鈫掓娊灞?lambda鈫抈selectTab(VIDEO_WORKSPACE)`鈫掗〉闈㈢粍鍚堝叏閮ㄨЕ鍙戙€?2. **缂栬緫鍣ㄤ笉鍙瀵燂紙鐪熷疄缂洪櫡锛?*锛歚VideoGraphEditorState.document/issues` 鏄櫘閫?`var`锛屽弬鏁扮紪杈戝悗椤甸潰涓嶉噸缁勶紙鎻愮ず璇嶈浠嶆樉绀衡€滄彁绀鸿瘝涓虹┖鈥濓級銆傛敼涓?Compose `mutableStateOf`锛涚湡鏈洪獙璇佹憳瑕侀殢杈撳叆鏇存柊锛坄鏂囧瓧杈撳叆锛宎 re ball bouncing鈥锛夈€?3. **杩愯涓棤鍙栨秷鍏ュ彛锛堢湡瀹炵己闄凤級**锛歏M 鏈?`requestCancel(runId)`锛孶I 鏈帴绾裤€傝繍琛屽崱鏂板 `鍙栨秷浠诲姟`锛坄video.run_cancel`锛岄潪缁堟€佸彲瑙侊級锛屽緟鏈€缁?UI 鏋勫缓鍚庤澶囧楠屽彇娑堣矾寰勩€?4. **鐢诲竷涓嶅儚 ComfyUI锛堢敤鎴疯姹傦級**锛氶粯璁よ鍥炬敼涓?`ADVANCED`锛涚敾甯冭ˉ鐐归樀鑳屾櫙銆佽礉濉炲皵杩炵嚎銆佹寜鎷撴墤娣卞害鑷姩 DAG 甯冨眬銆佽妭鐐规爣棰樿壊/绔彛鏍囩銆佺缉鏀?澶嶄綅宸ュ叿銆乣鑺傜偣鍒楄〃` sheet锛涙ā鏉胯妭鐐逛綅缃敼涓哄乏鈫掑彸锛涗慨姝?dp鈫抪x 鎹㈢畻锛堟鍓嶅崱鐗囬噸鍙狅級銆傛埅鍥?`build/evidence/v1-06/device-b-graph-light-v3.png`銆乣device-b-graph-final-light.png` 鏄剧ず鑺傜偣宸叉寜 7 鍒楁帓甯冿紝鏂囧瓧/绔彛浠嶆湁涓€杞孩鍑轰慨澶嶅緟鏈€缁堟瀯寤哄鏍搞€?
+1. **鈥滆棰戔€濆叆鍙ｇ偣鍑绘棤鏁堬紙鐪熷疄缂洪櫡锛?*锛氱敓浜?`ChatScreen` 鐨?actions 鏉ヨ嚜 feature `ChatViewModel.screenActions`锛涘叾 `ChatShellActions` 婕忎簡 `onOpenVideoWorkspace`锛岄粯璁?`{}`銆傚凡鍦?`ChatViewModel` 澧炲姞 `openVideoWorkspace()` 濮旀墭涓庢槧灏勶紝`ChatWorkspaceNavigationTest` 澧炲姞 video 鏂█锛堝畾鍚?JVM 閫氳繃锛夈€備慨澶嶅悗瀹炴祴鎸夐挳鈫掓娊灞?lambda鈫抈selectTab(VIDEO_WORKSPACE)`鈫掗〉闈㈢粍鍚堝叏閮ㄨЕ鍙戙€?2. **缂栬緫鍣ㄤ笉鍙瀵燂紙鐪熷疄缂洪櫡锛?*锛歚VideoGraphEditorState.document/issues` 鏄櫘閫?`var`锛屽弬鏁扮紪杈戝悗椤甸潰涓嶉噸缁勶紙鎻愮ず璇嶈浠嶆樉绀衡€滄彁绀鸿瘝涓虹┖鈥濓級銆傛敼涓?Compose `mutableStateOf`锛涚湡鏈洪獙璇佹憳瑕侀殢杈撳叆鏇存柊锛坄鏂囧瓧杈撳叆锛宎 re ball bouncing鈥锛夈€?3. **杩愯涓棤鍙栨秷鍏ュ彛锛堢湡瀹炵己闄凤級**锛歏M 鏈?`requestCancel(runId)`锛孶I 鏈帴绾裤€傝繍琛屽崱鏂板 `鍙栨秷浠诲姟`锛坄video.run_cancel`锛岄潪缁堟€佸彲瑙侊級锛屽緟鏈€缁?UI 鏋勫缓鍚庤澶囧楠屽彇娑堣矾寰勩€?4. **鐢诲竷涓嶅儚工作流服务锛堢敤鎴疯姹傦級**锛氶粯璁よ鍥炬敼涓?`ADVANCED`锛涚敾甯冭ˉ鐐归樀鑳屾櫙銆佽礉濉炲皵杩炵嚎銆佹寜鎷撴墤娣卞害鑷姩 DAG 甯冨眬銆佽妭鐐规爣棰樿壊/绔彛鏍囩銆佺缉鏀?澶嶄綅宸ュ叿銆乣鑺傜偣鍒楄〃` sheet锛涙ā鏉胯妭鐐逛綅缃敼涓哄乏鈫掑彸锛涗慨姝?dp鈫抪x 鎹㈢畻锛堟鍓嶅崱鐗囬噸鍙狅級銆傛埅鍥?`build/evidence/v1-06/device-b-graph-light-v3.png`銆乣device-b-graph-final-light.png` 鏄剧ず鑺傜偣宸叉寜 7 鍒楁帓甯冿紝鏂囧瓧/绔彛浠嶆湁涓€杞孩鍑轰慨澶嶅緟鏈€缁堟瀯寤哄鏍搞€?
 ### 4. 鐪熷疄璁惧 instrumentation锛堜慨澶嶅悗澶嶈窇锛?
 | 璁惧 | 鏋勫缓 | 鍛戒护 | 缁撴灉 |
 | --- | --- | --- | --- |
@@ -403,7 +403,7 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
 ### 5. 鐪熷疄 native 鎵ц锛堥儴鍒嗚瘉鎹紝灏氭棤鍑虹墖锛?
 - **20 姝ュ熀绾?*锛?80脳832脳33銆乪uler銆乬uidance 6.0銆乫low 3.0銆?0 姝ワ紝鐪熷疄鎻愮ず璇嶏級锛氱姸鎬?`鍑嗗涓啋閲囨牱涓璥锛涚害 9 鍒嗛挓杩涘害浠嶄负 `姝ラ 0/20`锛泈orker `:local_video` 绾?400% CPU銆丳SS 浠?5.3GB 鍗囧埌 7.1GB锛沗dumpsys` 鏄剧ず gfx/wm 鏃犲穿婧冦€傞殢鍚?force-stop 妯℃嫙杩涚▼姝讳骸 鈫?閲嶆柊杩涘叆瑙嗛椤垫樉绀?**宸蹭腑鏂紙INTERRUPTED锛?*锛岄樁娈碘€滈噰鏍封€濓紝璧勬簮鈥滈噴鏀炬湭纭鈥濓紝worker 杩涚▼娑堝け銆丮emAvailable 鍥炲埌绾?9.5GB锛涙湭鐢熸垚 MP4銆?- **1 姝ュ熀绾?*锛?80脳832脳33銆乪uler銆? 姝ワ紝鎻愮ず璇?鈥渁 re ball bouncing鈥︹€濓級锛氭彁浜ゅ悗 `鍑嗗涓啋閲囨牱涓璥锛涙浘璇诲埌娈嬬暀杩涘害 `825/1263`锛岄噸缃负鏂拌繍琛?`0/1`锛涘崟姝ユ寔缁?>9 鍒嗛挓銆丳SS 7.0GB銆丆PU 浠嶆椿璺冿紱鍐欎綔鏃舵湭瀹屾垚锛屾湭鐢熸垚 MP4銆?- **95 缂烘ā鍨嬭瘹瀹炲け璐?*锛?8a锛堟棤妯″瀷锛夋彁浜ゅ悗 `MODEL_MISSING`锛屾槑缁嗘寚鍚?`Wan2.2-TI2V-5B-Q4_0.gguf`锛岃祫婧愬凡閲婃斁锛涙槸鐪熷疄閿欒璺緞 PASS銆?- **鎬ц兘缁撹锛堝疄娴嬶級**锛歡uidance 6.0 姣忔鍚?cond+uncond 涓ゆ T5/DiT锛?80脳832脳33 鐨勫崟姝ュ嵆闇€绾?10 鍒嗛挓绾э紝20 姝ュ熀绾垮湪 4 鏍?CPU 涓婁负灏忔椂绾э紝涓嶅叿澶囩Щ鍔ㄧ瀹炵敤鎬с€備骇鍝侀绠楀洜姝?*涓嶈兘**鎸夐粯璁?480脳832脳33脳20 鍐荤粨涓哄彲浜や粯锛涙渶灏忓悎娉?smoke 涓?64脳64脳9脳1锛堜唬鐮佹牎楠岋細32 鍊嶆暟銆?k+1锛夛紝浣嗘湰杞皻鏈骇鍑?MP4銆?- 鏈獙璇侊細鐪熷疄甯у簭鍒?MP4銆佹挱鏀俱€佸垎浜€佸彟瀛樸€佸垹闄ゃ€佸彇娑堬紙UI 鏂版寜閽級銆侀噸澶嶈繍琛屻€佽繘绋嬫仮澶嶅悗鐨勯噸璇曘€佺儹鐘舵€佷笌鍐呭瓨宄板€煎父閲忔€с€?
 ### 6. 鍥炲綊涓庤繙绔?
-- 瀹氬悜 JVM锛歚ChatWorkspaceNavigationTest` + `VideoModelAssetVerifierTest` 鍦ㄩ攣鍐呴€氳繃锛坄build/manual-jvm-targeted.log`锛孊UILD SUCCESSFUL锛夈€?- 鍏ㄩ噺 JVM 690/鏋舵瀯 19锛氭湰杞湭閲嶈窇锛堟瀯寤洪攣琚叾浠?lane 鍗犵敤/鏃堕棿涓嶈冻锛夛紝娌跨敤 04:39 璇佹嵁骞舵爣娉ㄩ潪鏈疆銆?- Room 杩佺Щ锛歚VideoRoomMigrationTest` 鍦?9 椤逛腑閫氳繃锛?9鈫?2銆?0鈫?2锛夛紱鍥剧墖/鑱婂ぉ/DSH 鏈綔鏈疆鐪熸満鍥炲綊銆?- 杩滅 ComfyUI锛氭湰鏈?8188/8189/8000 鏃犵洃鍚€佹棤 ComfyUI 浠撳簱/杩涚▼銆佹枃妗ｅ彧鏈夌ず渚嬪湴鍧€锛涚湡瀹炴彁浜?WS/history/涓嬭浇/鍙栨秷 **BLOCKED**锛堟棤鍥哄畾 revision endpoint锛夛紝鏈吉閫犮€?
+- 瀹氬悜 JVM锛歚ChatWorkspaceNavigationTest` + `VideoModelAssetVerifierTest` 鍦ㄩ攣鍐呴€氳繃锛坄build/manual-jvm-targeted.log`锛孊UILD SUCCESSFUL锛夈€?- 鍏ㄩ噺 JVM 690/鏋舵瀯 19锛氭湰杞湭閲嶈窇锛堟瀯寤洪攣琚叾浠?lane 鍗犵敤/鏃堕棿涓嶈冻锛夛紝娌跨敤 04:39 璇佹嵁骞舵爣娉ㄩ潪鏈疆銆?- Room 杩佺Щ锛歚VideoRoomMigrationTest` 鍦?9 椤逛腑閫氳繃锛?9鈫?2銆?0鈫?2锛夛紱鍥剧墖/鑱婂ぉ/DSH 鏈綔鏈疆鐪熸満鍥炲綊銆?- 杩滅 工作流服务锛氭湰鏈?8188/8189/8000 鏃犵洃鍚€佹棤工作流服务浠撳簱/杩涚▼銆佹枃妗ｅ彧鏈夌ず渚嬪湴鍧€锛涚湡瀹炴彁浜?WS/history/涓嬭浇/鍙栨秷 **BLOCKED**锛堟棤鍥哄畾 revision endpoint锛夛紝鏈吉閫犮€?
 ### 7. 鏈疆鐭╅樀
 
 | 椤?| 鐘舵€?| 璇佹嵁/缂哄彛 |
@@ -420,7 +420,7 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
 | 鎾斁/鍒嗕韩/鍙﹀瓨/鍒犻櫎 | **NOT_RUN** | 鏃犵湡瀹炰骇鐗?|
 | 杩涚▼姝讳骸鎭㈠ | **PASS锛堣瀵燂級** | force-stop 鈫?INTERRUPTED銆佽祫婧愰噴鏀炬湭纭銆佸唴瀛樺洖鏀?|
 | V1-06 瑙嗚/鏃犻殰纰?涓よ疆 QA | **NOT_RUN锛堣繘琛屼腑锛?* | 娴呰壊鐢诲竷鎴浘宸叉湁锛涙繁鑹?闀挎枃鏈?閿洏/TalkBack/涓よ疆寰呭仛 |
-| 杩滅 ComfyUI | **BLOCKED** | 鏃?endpoint/鍥哄畾 revision |
+| 杩滅 工作流服务 | **BLOCKED** | 鏃?endpoint/鍥哄畾 revision |
 | V1 瀹屾垚鍒ゅ畾 | **鏈畬鎴?* | 鐪熷疄鍑虹墖涓?V1-06 鏈弧瓒?|
 
 ### 8. 鍥為€€
@@ -451,7 +451,7 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
 ### 4. 鏈疆鍙戠幇鐨?UI 鐘舵€佺己闄凤紙鏈慨澶嶏紝璁板綍锛?
 - 鍚屼竴 worker 杩涚▼鍐呭紑濮嬫柊浠诲姟鏃讹紝杩愯鍗″湪棣栦釜鐪熷疄閲囨牱鍥炶皟鍓嶄細鏄剧ず涓婁竴浠诲姟鐨?`姝ラ 825/1263`锛堟棫 20 姝ヨ繘搴︼級锛岃€屾柊浠诲姟瀹為檯浠嶅湪鍔犺浇锛涚害 105鈥?10s 鍚庢墠閲嶇疆涓?`0/1` 鎴?`0/2`銆傞樁娈典篃浼氬湪妯″瀷鍔犺浇鍓嶆彁鍓嶆樉绀衡€滈噰鏍蜂腑鈥濄€?- 褰卞搷锛氳繘搴?闃舵瀵圭敤鎴疯瀵硷紱涓嶆敼鍙樺獟浣撴纭€с€佸彇娑堝彈鐞嗘垨璧勬簮閲婃斁缁撴灉銆備慨澶嶉渶鍦?native/worker 姣忔寮€濮嬫椂娓呴浂 progress 鍥炶皟骞跺欢杩?SAMPLING 闃舵涓婃姤锛屽睘鍚庣画鍒囩墖銆?- 鍙︼細draft 鍙湪鍐呭瓨涓紝杩涚▼閲嶅惎鍚庡洖鍒版ā鏉匡紙鎻愮ず璇?鍑犱綍涓㈠け锛夛紱鏈澶氭 force-stop 鍚庡鐜帮紝鏈敼鏁版嵁灞傘€?
 ### 5. 鍥炲綊涓庨棬绂?
-- 鏋舵瀯锛歚python tools/architecture/check_architecture_rules.py` 鈫?**19/19 PASS锛圗XIT=0锛?3:32 鏈疆 fresh锛?*銆?- JVM锛歚VideoModelAssetVerifierTest` 13:35 fresh XML 閫氳繃锛沗ChatWorkspaceNavigationTest` 鍦?`--rerun-tasks` 鏋勫缓涓噸缂栬瘧鏈畬鎴愶紝**涓嶈兘璁颁负鏈疆 PASS**锛坒ull 690 鍚屾牱鏈噸璺戯級銆?- 璁惧锛? 椤硅鐩栫紪鐮併€佸彂甯冦€丷oom 29鈫?2 杩佺Щ銆乶ative bridge銆乁I锛涘浘鐗?鑱婂ぉ/DSH 鐨勭湡瀹炲啋鐑熸湰杞?**NOT_RUN**锛堜粎鏋舵瀯/鏃㈡湁 JVM锛夈€?- 杩滅 ComfyUI锛氫粛 **BLOCKED**锛堟棤鍥哄畾 revision endpoint锛夛紝鏈吉閫犮€?
+- 鏋舵瀯锛歚python tools/architecture/check_architecture_rules.py` 鈫?**19/19 PASS锛圗XIT=0锛?3:32 鏈疆 fresh锛?*銆?- JVM锛歚VideoModelAssetVerifierTest` 13:35 fresh XML 閫氳繃锛沗ChatWorkspaceNavigationTest` 鍦?`--rerun-tasks` 鏋勫缓涓噸缂栬瘧鏈畬鎴愶紝**涓嶈兘璁颁负鏈疆 PASS**锛坒ull 690 鍚屾牱鏈噸璺戯級銆?- 璁惧锛? 椤硅鐩栫紪鐮併€佸彂甯冦€丷oom 29鈫?2 杩佺Щ銆乶ative bridge銆乁I锛涘浘鐗?鑱婂ぉ/DSH 鐨勭湡瀹炲啋鐑熸湰杞?**NOT_RUN**锛堜粎鏋舵瀯/鏃㈡湁 JVM锛夈€?- 杩滅 工作流服务锛氫粛 **BLOCKED**锛堟棤鍥哄畾 revision endpoint锛夛紝鏈吉閫犮€?
 ### 6. 鏈€缁堢煩闃?
 | 椤?| 鐘舵€?| 璇佹嵁/缂哄彛 |
 | --- | --- | --- |
@@ -464,11 +464,11 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
 | 杩涚▼姝讳骸鎭㈠ | **PASS锛堣瀵燂級** | INTERRUPTED锛涜寮烘潃鏃堕噴鏀炬湭纭 |
 | V1-06 UI/瑙嗚/鏃犻殰纰?涓よ疆 QA | **PASS锛圲I 瀛愰泦锛?* | 娴?娣辫壊銆侀暱鏂囨湰銆侀敭鐩樸€佺鍙ｈ涔夈€佷袱杞埅鍥?|
 | V1-06 浜у搧棰勭畻鍐荤粨骞舵弧瓒?| **NOT_MET** | 榛樿 480脳832脳33脳20 涓嶅彲浜や粯锛涗粎鏈€灏忓疄楠岃鏍?|
-| 鐪熷疄杩滅 ComfyUI | **BLOCKED** | 鏃?endpoint/鍥哄畾 revision |
+| 鐪熷疄杩滅 工作流服务 | **BLOCKED** | 鏃?endpoint/鍥哄畾 revision |
 | V1 瀹屾垚鍒ゅ畾 | **鏈畬鎴?* | 鐪熷疄鏈€灏忓嚭鐗囦笌璁惧鍔ㄤ綔宸查€氳繃锛屼絾浜у搧棰勭畻/V1-06 鏈弧瓒?|
 
 ### 7. 鍥為€€涓庢仮澶嶆潯浠?
-- 鏈疆浠ｇ爜锛歚feature/video-workspace/.../VideoGraphCanvas.kt`锛堣妭鐐瑰崱/绔彛/璇箟锛夈€傚洖閫€璇ユ枃浠跺嵆鍥炲埌涓婁竴鐗堢敾甯冿紝涓嶅奖鍝?owner/native/濯掍綋鏁版嵁銆?- 璁惧锛氫粎鍗囩骇 debug-signed `com.muyuchat.mca.devicetest`锛涙ā鍨嬩笌鍘嗗彶鍦?app 绉佹湁鐩綍锛沺roduction `com.muyuchat.mca` 鏈姩銆俧9d 浠嶅紑鍚?`svc power stayon true`锛堟祴璇曠敤锛屽彲 `svc power stayon false` 鎭㈠锛夈€?- 浜у搧瑙勬牸楠屾敹鎭㈠鏉′欢锛氭彁渚涘彲鐢ㄥ姞閫熷悗绔紙GPU/NPU锛夋垨闄嶄綆榛樿鍑犱綍/姝ユ暟骞堕噸鏂板喕缁撻绠楋紱鍦ㄥ喕缁撳墠涓嶅緱鎶?64脳64 瀹為獙鍑虹墖褰撲綔浜у搧鍙敤銆?- 杩滅鎭㈠鏉′欢锛氬浐瀹?ComfyUI revision 鐨勫彲杈?endpoint 涓庡嚟鎹€?
+- 鏈疆浠ｇ爜锛歚feature/video-workspace/.../VideoGraphCanvas.kt`锛堣妭鐐瑰崱/绔彛/璇箟锛夈€傚洖閫€璇ユ枃浠跺嵆鍥炲埌涓婁竴鐗堢敾甯冿紝涓嶅奖鍝?owner/native/濯掍綋鏁版嵁銆?- 璁惧锛氫粎鍗囩骇 debug-signed `com.muyuchat.mca.devicetest`锛涙ā鍨嬩笌鍘嗗彶鍦?app 绉佹湁鐩綍锛沺roduction `com.muyuchat.mca` 鏈姩銆俧9d 浠嶅紑鍚?`svc power stayon true`锛堟祴璇曠敤锛屽彲 `svc power stayon false` 鎭㈠锛夈€?- 浜у搧瑙勬牸楠屾敹鎭㈠鏉′欢锛氭彁渚涘彲鐢ㄥ姞閫熷悗绔紙GPU/NPU锛夋垨闄嶄綆榛樿鍑犱綍/姝ユ暟骞堕噸鏂板喕缁撻绠楋紱鍦ㄥ喕缁撳墠涓嶅緱鎶?64脳64 瀹為獙鍑虹墖褰撲綔浜у搧鍙敤銆?- 杩滅鎭㈠鏉′欢锛氬浐瀹?工作流服务 revision 鐨勫彲杈?endpoint 涓庡嚟鎹€?
 ## 鍔犻€熷皾璇曡疆锛歄penCL锛?026-10-26 15:45锛?
 ### 1. 鏋勫缓涓庢帴鍏?
 - 閫夌敤 sd.cpp/ggml 鑷甫 OpenCL 鍚庣锛坄SD_OPENCL`/`GGML_OPENCL`锛孉dreno kernels锛孫penCL 3.0锛孮NN SDK 鐨?Khronos 澶存枃浠讹紱璁惧 public `/vendor/lib64/libOpenCL.so` 鎷夊埌 `build/opencl-exp/lib` 浠呯敤浜庨摼鎺ワ級銆?- 瀹炴祴璁惧 `uses_libraries=libcdsprpc.so:libOpenCL.so:libadsprpc.so`锛宍libOpenCL.so` 鍦?`/vendor/etc/public.libraries.txt`锛涙墦鍖呮帓闄?vendor lib锛坄packaging.jniLibs.excludes += "**/libOpenCL.so"`锛夛紝APK 涓嶅啀鍒嗗彂鍘傚晢搴撱€?- 甯?OpenCL 鐨?APK锛歚f351760d鈥锛堝惈 vendor lib锛屼粎瀹為獙锛夆啋 鎺掗櫎鍚?`76a28fce鈥锛沗device-device-a-run6` 浠嶄负 **OK (9 tests)**銆?- 鍚庣閫夋嫨锛歚backend="auto,te=cpu,vae=cpu"`锛宍params_backend="cpu"`锛宑ontext 鍒涘缓澶辫触鏃跺洖閫€ CPU銆?
@@ -495,7 +495,7 @@ task: V1-06 鐪熷疄璁惧/妯″瀷楠屾敹鏀跺熬锛涚敤鎴疯拷鍔�
 鍙楁帶鍛戒护锛圡caBuildLock锛屽洓涓嫭绔?Gradle 璋冪敤锛宍--rerun` 鍙噸璺戞祴璇曚换鍔★級锛?
 1. `:core:video-contract:testDebugUnitTest --rerun` 鈫?**45/0**锛? suites锛孊UILD SUCCESSFUL 12s锛?2. `:feature:video-workspace:testDebugUnitTest --rerun` 鈫?**29/0**锛? suites锛?2s锛?3. `:app:testDebugUnitTest --tests 'com.muyuchat.mca.video.*' --rerun` 鈫?**130/0**锛?4 suites锛?m13s锛?4. `:feature:chat:testDebugUnitTest --rerun` 鈫?**486/0**锛?4 suites锛?6s锛?
 鍚堣 **690/0**锛宖resh XML 鏃堕棿 16:44鈥?6:45锛沗tools/architecture/check_architecture_rules.py` 鈫?**19/19 PASS锛圗XIT=0锛?6:39锛?*銆傛棩蹇楋細`build/manual-jvm-final-{contract,workspace,appvideo,chat}.log`銆乣build/evidence/v1-06/architecture-final.log`銆?
-浠嶆湭鎵ц锛氬浘鐗?鑱婂ぉ/DSH 鐨勭湡瀹炵敓鎴愬啋鐑燂紙device-b 琚彟涓€ lane 鐨?DSH 楠岃瘉鍗犵敤锛宖9d 澶氭閿佸睆锛涗粎鏈?9 椤硅澶囨祴璇曚笌 chat JVM 486 瑕嗙洊浠ｇ爜/瀵艰埅锛夛紝浠ュ強浜у搧瑙勬牸 I2V銆佺湡瀹炶繙绔?ComfyUI銆俈1 浠嶆湭瀹屾垚锛涙渶缁?CPU APK `614db669鈥 宸茶 device-a 涓?`device-device-a-run10` 9/9銆?
+浠嶆湭鎵ц锛氬浘鐗?鑱婂ぉ/DSH 鐨勭湡瀹炵敓鎴愬啋鐑燂紙device-b 琚彟涓€ lane 鐨?DSH 楠岃瘉鍗犵敤锛宖9d 澶氭閿佸睆锛涗粎鏈?9 椤硅澶囨祴璇曚笌 chat JVM 486 瑕嗙洊浠ｇ爜/瀵艰埅锛夛紝浠ュ強浜у搧瑙勬牸 I2V銆佺湡瀹炶繙绔?工作流服务銆俈1 浠嶆湭瀹屾垚锛涙渶缁?CPU APK `614db669鈥 宸茶 device-a 涓?`device-device-a-run10` 9/9銆?
 ## QNN/NPU 鍙鎬у璁★紙2026-10-26 17:00锛?
 - 缁撹 **BLOCKED**锛歈NN SDK 2.45 鐨?`qairt-converter`/`qnn-onnx-converter`/`qnn-context-binary-generator` 涓?HTP V68鈥揤81 stub 閮藉湪锛宖9d 涓?SM8550/HTP V73銆?8a 涓?SM8750P/HTP V79锛涗絾宸ヤ綔鍖哄彧鏈?Wan2.2 **GGUF**锛屾病鏈夊師濮?safetensors/ONNX锛屼篃娌℃湁 Wan QNN context/model 鍖咃紱鐜版湁 QNN 閾捐矾鍙槸 SD1.5 鍥惧儚锛坄unet.bin`/VAE锛宑ontext ~58MB 閲忕骇锛夈€?- Wan DiT 鐨?3D conv/attention/閲忓寲 matmul 鍦?HTP 鐨?op 瑕嗙洊涓?context/鍐呭瓨涓婇檺鏈獙璇侊紱5B DiT + 4.7B T5锛圦8 ~6GB锛? VAE 鐨勮妯¤繙瓒呯幇鏈?SD1.5 QNN 鍖咃紱瑙嗛渚т篃娌℃湁 QNN execution adapter銆?- 鎭㈠鏉′欢锛氬師濮?Wan2.2 鏉冮噸鎴栧浐瀹?revision ONNX 鈫?QNN/AIMET 杞崲涓?context binaries 鈫?device-a/device-b 鐨?op/context/鍐呭瓨 spike 鈫?鍐嶆寜鐜版湁 `VideoExecutionAdapter` 杈圭晫鎺ュ叆锛堜笉鏀?owner/worker/Room/濯掍綋濂戠害锛夈€傚湪璧勪骇涓?spike 瀹屾垚鍓嶏紝QNN 淇濇寔 BLOCKED/NOT_RUN锛屼笉寰楃敤 SD1.5 QNN 鎴?CPU 缁撴灉鍐掑厖 Wan NPU銆?- 瀹屾暣瀹¤锛歚docs/proposals/mca-native-video-workflow-v1/QNN_FEASIBILITY_AUDIT.md`銆?
 ---
@@ -559,7 +559,7 @@ toolchain: JDK21銆丼DK D:\model\android-sdk銆丵NN E:\tools\qairt-sdk\2.45.0.
 
 - 璇佹嵁锛歚build/evidence/v1-06/round3-arch.log`銆乣round3-jvm-{contract,workspace,chat,appvideo}.log`銆乣round3-xml/`銆?
 ### 9. 妯″瀷璧勪骇涓庤繙绔?
-- device-a 璁惧渚?sha256 瀹炵畻涓夋枃浠朵笌 pin 瀹屽叏涓€鑷达細DiT Q4_0 `fcf40dd6鈥(3,029,086,560B)銆乁MT5 Q8_0 `2521d4de鈥(6,043,068,256B)銆乂AE `e40321bd鈥(1,409,400,960B)锛涘師濮嬭緭鍑?`model-hash-device-a-20261026.txt`銆?- HF API 澶嶆牳锛?026-10-26锛夛細Wan-AI 鍩虹浠撳簱 `921dbaf3鈥 Apache-2.0锛決uantStack `57437632鈥 Apache-2.0锛圦4_0/Q4_K_M/Q8_0 涓?VAE 鐨?size/lfs.oid 涓€鑷达級锛沜ity96 `b535255b鈥 Apache-2.0锛圲MT5 Q8_0/Q4_K_M 涓€鑷达級锛汣omfy-Org/Wan-2.2 `ee6f4a40鈥 Apache-2.0锛宖p16 sha `456f9013鈥锛堟棫鍚?`Wan_2.2_ComfyUI_Repackaged` 宸查噸鍛藉悕锛夈€傚閫夋潈閲嶆湭涓嬭浇/鏈繍琛?NOT_RUN銆?- 杩滅▼ ComfyUI锛氭湰鏈?8188/8189/8000/3000/5000/8888 绛夋棤鐩戝惉銆佹棤 comfy 杩涚▼/瀹夎銆佹棤 endpoint/鍑嵁锛汱AN 鍙閭诲眳浜︽棤銆傚浐瀹?revision endpoint 涓嶅瓨鍦?鈫?鐪熷疄 submit/WS/history/queue/download/cancel **BLOCKED**锛屾湭浼€犳彁浜ゃ€傛仮澶嶆潯浠惰 `round3-remote-assets.md`銆?- 鍔犻€燂細OpenCL/Vulkan 浠?FAIL锛涙湰杞彧璇荤爺绌剁‘璁?Wan 浣跨敤 `stable-diffusion.cpp/ggml` 鐨?leejet fork pin锛堢己涓婃父 Adreno tile 淇 `d14d9db8c`锛夛紝鎻愬嚭绾?0.5 浜烘棩鐨?Vulkan 閲嶅缓 spike锛涙湭鎵ц锛屼笉鏀瑰彉浜у搧棰勭畻缁撹銆俀NN 鍏ㄦā鍨嬩粛涓嶅彲鎵ц銆傛姤鍛?`round3-accel-research.md`銆?
+- device-a 璁惧渚?sha256 瀹炵畻涓夋枃浠朵笌 pin 瀹屽叏涓€鑷达細DiT Q4_0 `fcf40dd6鈥(3,029,086,560B)銆乁MT5 Q8_0 `2521d4de鈥(6,043,068,256B)銆乂AE `e40321bd鈥(1,409,400,960B)锛涘師濮嬭緭鍑?`model-hash-device-a-20261026.txt`銆?- HF API 澶嶆牳锛?026-10-26锛夛細Wan-AI 鍩虹浠撳簱 `921dbaf3鈥 Apache-2.0锛決uantStack `57437632鈥 Apache-2.0锛圦4_0/Q4_K_M/Q8_0 涓?VAE 鐨?size/lfs.oid 涓€鑷达級锛沜ity96 `b535255b鈥 Apache-2.0锛圲MT5 Q8_0/Q4_K_M 涓€鑷达級锛汣omfy-Org/Wan-2.2 `ee6f4a40鈥 Apache-2.0锛宖p16 sha `456f9013鈥锛堟棫鍚?`Wan_2.2_ComfyUI_Repackaged` 宸查噸鍛藉悕锛夈€傚閫夋潈閲嶆湭涓嬭浇/鏈繍琛?NOT_RUN銆?- 杩滅▼ 工作流服务锛氭湰鏈?8188/8189/8000/3000/5000/8888 绛夋棤鐩戝惉銆佹棤 comfy 杩涚▼/瀹夎銆佹棤 endpoint/鍑嵁锛汱AN 鍙閭诲眳浜︽棤銆傚浐瀹?revision endpoint 涓嶅瓨鍦?鈫?鐪熷疄 submit/WS/history/queue/download/cancel **BLOCKED**锛屾湭浼€犳彁浜ゃ€傛仮澶嶆潯浠惰 `round3-remote-assets.md`銆?- 鍔犻€燂細OpenCL/Vulkan 浠?FAIL锛涙湰杞彧璇荤爺绌剁‘璁?Wan 浣跨敤 `stable-diffusion.cpp/ggml` 鐨?leejet fork pin锛堢己涓婃父 Adreno tile 淇 `d14d9db8c`锛夛紝鎻愬嚭绾?0.5 浜烘棩鐨?Vulkan 閲嶅缓 spike锛涙湭鎵ц锛屼笉鏀瑰彉浜у搧棰勭畻缁撹銆俀NN 鍏ㄦā鍨嬩粛涓嶅彲鎵ц銆傛姤鍛?`round3-accel-research.md`銆?
 ### 10. 骞跺彂涓庤澶囧共鎵帮紙濡傚疄璁板綍锛?
 - device-a锛?0:40 涓?21:04 鍓嶅悗鍑虹幇闈炴湰浼氳瘽鍙戣捣鐨?instrumentation/force-stop 涓?`run-as ... cp /data/local/tmp/mca-restore.db databases/mca.db`锛坙ogcat 20:44:20锛夛紝瀵艰嚧 I2V 棣栬疆鍦?CONDITIONING 琚潃锛涜涓柇琚敤浣滆繘绋嬫浜℃仮澶嶈瘉鎹紙INTERRUPTED/UNCONFIRMED锛夈€?- 鏋勫缓閿侊細20:42 浠栦汉 `verify-code.ps1` 鍗犵敤锛?1:18 璧蜂粬浜?鈥淒SH completion-v2 R2 freeze + gates鈥?闀挎椂闂村崰鐢紝鏈疆浜х墿 B 绛夊緟閿併€?- 鏈疆鏈彁浜ゃ€佹湭鎺ㄩ€併€佹湭鍙戝竷锛沗AGENTS.md` 涓?`UniversalDeviceAdmissionPolicyTest.kt` 浠嶅湪 `.git/info/exclude`锛堝璁?PASS锛夈€?
 ### 11. 鏈疆鐭╅樀锛堝瀹烇級
@@ -580,7 +580,7 @@ toolchain: JDK21銆丼DK D:\model\android-sdk銆丵NN E:\tools\qairt-sdk\2.45.0.
 | 鑱婂ぉ/鍥剧墖 native 璧勬簮浠茶 | **NOT_RUN锛堟湰杞級** | device-b/device-a 鍧囨棤鍥剧墖妯″瀷锛涗粎鏈?JVM 閿佸苟鍙戞祴璇曞巻鍙诧紱涓嶅緱鍐欐垚 PASS |
 | Room v29鈫?2 杩佺Щ | **PASS锛堣澶囦华鍣ㄥ寲锛屼骇鐗?A锛?* | VideoRoomMigrationTest 鍦?run13 9/9 鍐咃紱JVM SQL 杩佺Щ娴嬭瘯琚粬浜哄崐鎴愬搧闃绘柇 |
 | 鑱婂ぉ/DSH 鐪熷疄鍐掔儫 | **NOT_RUN** | device-b 鏃犲凡鍔犺浇妯″瀷锛涘閮?lane 骞跺彂鍗犵敤 |
-| 杩滅 ComfyUI | **BLOCKED** | 鏃犲浐瀹?revision endpoint |
+| 杩滅 工作流服务 | **BLOCKED** | 鏃犲浐瀹?revision endpoint |
 | V1 瀹屾垚鍒ゅ畾 | **鏈畬鎴?* | 浜у搧棰勭畻銆佸彲杈ㄨ瘑璐ㄩ噺銆侀噸璇曞娴嬶紙浜х墿 B锛変笌浠茶/鍥炲綊缂哄彛鏈棴鍚?|
 
 ### 12. 鍥為€€鐐?
@@ -682,7 +682,7 @@ next锛堟寜椤哄簭锛?
   1) 瑙ｉ攣 device-a 鈫?缂栬瘧褰撳墠婧愮爜 鈫?閲嶈窇 6 涓棰?instrumentation 绫伙紙鍚?UI/鎾斁锛?  2) 閲嶈窇鐪熷疄 64x64x9x1锛堥獙璇?gate 淇鍦ㄧ湡瀹為摼璺寔閿侊級鈫?鑻ュ彲锛屽啀娴?128x128x9x4
   3) 杩愯 VideoSchemaSqlTest锛堟棤 init 鎺掗櫎锛夛紝纭 XML tests=2
   4) 鐪熷疄鍥剧墖浠诲姟 RUNNING 鍚庡仛鍥剧墖脳瑙嗛 gate 绛夊緟/涓茶/閲婃斁锛涘惁鍒欎繚鎸?BLOCKED
-  5) TalkBack/涓よ疆瑙嗚 QA锛堟祬/娣?闀挎枃鏈?閿洏锛夛紱杩滅▼ ComfyUI 浠?NOT_RUN
+  5) TalkBack/涓よ疆瑙嗚 QA锛堟祬/娣?闀挎枃鏈?閿洏锛夛紱杩滅▼ 工作流服务浠?NOT_RUN
 ```
 
 ### round-5 杩藉姞璇佹嵁锛?026-10-27 01:35锛?
@@ -771,7 +771,7 @@ next锛堟寜椤哄簭锛?
 | 鑱婂ぉ锛堢湡瀹炲彂閫侊級 | PASS | qwen-test(CPU) 3s 灏辩华锛岀湡瀹炲洖澶?鈥?+1 equals 2.鈥濓紝23.6 tok/s锛汥B `chat_messages=2` |
 | 鍥剧墖鐪熷疄鐢熸垚 | **NOT_RUN/BLOCKED** | 鏃犵敓鍥惧紩鎿庯紙鍥剧墖椤垫槑纭┖鎬侊紝鐐瑰嚮璺虫ā鍨嬬鐞嗭級锛宍image_assets=0`锛涙湭鐢?stub 浼€?|
 | DSH | 鍚姩 PASS | `PROCESS_EXITED` 鈫?鈥滈噸鏂板惎鍔ㄢ€?鈫?瀹樻柟鍓嶇鍔犺浇锛坬wen3-4b-instruct PROMPTED_TOOL_V1锛夛紱鏈彂 DSH turn |
-| 杩滅 ComfyUI | **BLOCKED** | 涓绘満 8188/8189/8000 鍏ㄦ棤鐩戝惉銆乧url exit=7锛涗富鏈?8000鈥?999 浠?8080(svchost)/8834(nessusd)锛涙枃妗ｄ粎绀轰緥 192.168.1.10:8188锛堜笉鍙揪锛夛紱璁惧 UI 鈥滄祴璇曡繛鎺モ€濆瀹炶繑鍥?`澶辫触锛歊EMOTE_TIMEOUT` |
+| 杩滅 工作流服务 | **BLOCKED** | 涓绘満 8188/8189/8000 鍏ㄦ棤鐩戝惉銆乧url exit=7锛涗富鏈?8000鈥?999 浠?8080(svchost)/8834(nessusd)锛涙枃妗ｄ粎绀轰緥 192.168.1.10:8188锛堜笉鍙揪锛夛紱璁惧 UI 鈥滄祴璇曡繛鎺モ€濆瀹炶繑鍥?`澶辫触锛歊EMOTE_TIMEOUT` |
 
 ### 7. 鐢昏川涓庨绠楋紙濡傚疄锛屼笉鍗囨牸锛?
 - 64脳64脳9脳1锛? 姝ワ級**涓嶆槸浜у搧瑙勬牸**锛歍2V 鏃犺鲸璇嗕富浣擄紱I2V 浠呴甯т繚鐣欑孩鐞冦€佸悗甯ц繎鐧姐€傚彧鑳界О鈥滅湡瀹為摼璺疄楠岄棴鐜€濄€?- 浜у搧瑙勬牸 `480脳832脳33`锛堥粯璁?20 姝ワ紝`VideoWorkflowTemplates.kt:25-29` 鏈敼锛夛細FAIL锛堝綋鍓嶆爲瀹炴祴锛寃arm-start锛夈€?4脳64 棰勭儹杩愯缁撴潫鍚庣洿鎺ユ彁浜?`480脳832脳33脳1`锛堥粯璁よ鏍?480脳832脳33脳20 鏈敼锛屽彧鏀规湰娆¤繍琛屽弬鏁帮級锛?3:43:33 鎻愪氦 鈫?SAMPLE 03:46:32.686 鈫?**04:06:33.053 琚?20 鍒嗛挓鏃犺繘搴︾湅闂ㄧ嫍缁堟锛?20m00.4s锛屸€滆棰?worker 闀挎椂闂存病鏈夐樁娈垫帹杩涳紝宸茶姹傞€€鍑鸿繘绋嬧€濓級**锛?/1 姝ャ€佹棤濯掍綋浜у嚭锛況unWall **1375.4s锛?2.9min锛?*銆佸嘲鍊?worker PSS **7,149,032KB**銆佺數姹?38.6鈫?1.2掳C锛圱hermal Status 0锛夈€佺粓鎬?**INTERRUPTED**锛堥樁娈?閲囨牱锛岄噴鏀炬湭纭锛夈€傚喎鏈哄娴嬪垽瀹氫负鏃犳剰涔夐噸璺戝苟璁?**NOT_RUN**锛氶噰鏍锋垚鏈?鈮?480路832路33)/(64路64路9) 鈮?**35.7脳** 鍗曟锛?4脳64 鍗曟绾?58s锛屾晠 480脳832脳33 鍗曟 鈮?5min锛屽凡瓒呰繃 20min 鐪嬮棬鐙楋紱round-5 鐨勨€?2.95min / 0 step鈥濈粨璁哄湪鍚屼竴鏉＄敓浜ч摼涓婅澶嶇幇銆?- **缁撴瀯鎬х害鏉燂紙2026-10-28 鏂板锛屾簮鐮佹牳瀹烇級**锛歚LocalVideoWorkerAdapter` 鐨?20 鍒嗛挓鈥滄棤闃舵鎺ㄨ繘鈥濈湅闂ㄧ嫍鍙敱 `onStage` 浜嬩欢澶嶄綅锛坄LocalVideoWorkerAdapter.kt:248-255`锛夛紝鑰?`VideoWorkerPipeline` 鍙湪 native 閲囨牱姝ュ垏鎹㈡椂涓婃姤 SAMPLE 姝ラ锛坄:75-89`锛屾楠ょ矑搴?鏁存暟 step锛夈€傚洜姝?*浠讳綍鍗曟閲囨牱瓒呰繃 20 鍒嗛挓鍑犱綍閮戒笉鍙畬鎴?*锛堜笉鏄參锛岃€屾槸琚湅闂ㄧ嫍鎸夎璁＄粓姝級锛?4脳64脳9脳1 鍗曟瀹炴祴 鈮?8s锛岃€屽崟姝ユ垚鏈瘮鐜囦负 (480路832路33)/(64路64路9)=**357.5脳**锛堟鍓嶈鍐?35.7脳锛屽凡鏇存锛夛紝鏁?480脳832脳33 鍗曟鎸?token 姣?鈮?*1 灏忔椂**锛堢敤 128虏 瀹炴祴绋虫€?36鈥?0s 脳 89.375 鍊?token锛涙棭鏈熺敤 1 姝?58s 脳 357.5 鐨勭畻娉曢珮浼颁负 5.8鈥?.5h锛屽凡鏇存锛夛紝20 姝?鈮?8鈥?0h锛涙棤璁烘€绘鏁板灏戦兘浼氬湪绗?20 鍒嗛挓琚腑鏂€斺€攃3 鐨?+20m00.4s 缁堟姝ｆ槸璇ヨ矾寰勩€備骇鍝佽鏍煎喕缁撳墠蹇呴』鍏堟弧瓒斥€滃崟姝?<20min鈥濓紝鎴栧彟绔嬬湅闂ㄧ嫍绛栫暐鍙樻洿锛堥渶鐙珛璇勫锛屼笉鑳界瓑鍚屾敼棰勭畻锛夈€?- 鍥犳 **V1 浜у搧棰勭畻 NOT_MET銆乂1 鏈畬鎴?*锛沗measuredPresets` 浠嶄负绌猴紝涓嶅緱鍐欏叆鏈祴棰勭畻銆傚姞閫熷悗绔紙OpenCL `ggml_abort` / Vulkan `SIGSEGV` / QNN 缂?Wan 璧勪骇锛夋部鐢?round-5 缁撹锛屾湰杞湭閲嶈瘯銆?
@@ -781,7 +781,7 @@ next锛堟寜椤哄簭锛?
 | TalkBack 鍙惉鏈楄 | NOT_RUN | 闇€浜哄伐鎺ュ彈鍘傚晢 TTS 鍗忚骞跺畬鎴愭暀绋嬮伄缃?|
 | 鍥剧墖鐪熷疄浠诲姟銆佸浘鐗嚸楄棰戠湡瀹炰徊瑁?| BLOCKED | 涓ゆ満鍧囨棤鍙敤鐢熷浘寮曟搸锛?8a 绌烘€併€乫9d 鏃犲浘鐗囦换鍔¤矾寰勶級锛涙湰杞彧鏈夎棰懨楄棰戦攣绔炰簤璇佹嵁 |
 | 128脳128脳9脳4 | NOT_RUN | 鏈疆鏈窇锛涢绠楃粨璁轰笉渚濊禆瀹冿紝浣嗕笉鍐欐垚宸茶鐩?|
-| 杩滅 ComfyUI 鎻愪氦/WS/history/涓嬭浇/鍙栨秷 | BLOCKED | 鏃犵湡瀹?endpoint/鍥哄畾 revision |
+| 杩滅 工作流服务鎻愪氦/WS/history/涓嬭浇/鍙栨秷 | BLOCKED | 鏃犵湡瀹?endpoint/鍥哄畾 revision |
 | `DshPromptedToolProtocolTest`锛堝彟涓€ lane锛?| NOT_RUN | 璇ユ枃浠跺綋鏃朵笉鍙紪璇戯紱鏈細璇濇湭缂栬緫/鏈垹闄わ紱鍏剁敤渚嬩笉璁″叆鏈疆 PASS |
 | 鏈窡韪鍓湰 `app/main/java/com/muyuchat/mca/video/model/Wan22Ti2v5bProfiles.kt` | 宸茬煡椋庨櫓 | 涓嶅湪浠讳綍 sourceSet銆佷笉鍙備笌缂栬瘧锛屽唴瀹逛粛鏄棫 `resolve/main`锛涙湰浼氳瘽鏈垹闄わ紝寤鸿鐢辨墍鏈夎€呯Щ闄ゆ垨蹇界暐 |
 | 鏈窡韪枃浠?| 椋庨櫓 | schemas 27鈥?5銆乿ideo/agent 娴嬭瘯涓庢簮鐮佺洰褰曚粛 `??`锛宖resh clone 鏃犳硶澶嶇幇 |
@@ -985,7 +985,7 @@ sd.cpp: ... tensor 'patch_embedding.weight' has invalid number of dimensions: 5 
 sd.cpp: ... failed to read tensor info
 ```
 
-Wan DiT 鐨?patch embedding 鏄?Conv3D锛? 缁存潈閲嶏級锛岃€?sd.cpp 鐨?GGUF reader 鍙帴鍙?鈮? 缁达紱璇ュ紶閲忚璺宠繃浣嗘ā鍨嬩粛鈥滃姞杞芥垚鍔熲€濆苟 supports_video=true 鈬?DiT 鐨?latent patchify 鏉冮噸缂哄け銆備袱澶勫彔鍔狅紙tokenizer 绌?+ patch_embedding 缂哄け锛夎鏄庯細**褰撳墠 QuantStack/city96 杩欎竴濂?ComfyUI 鍙栧悜鐨?GGUF 涓?sd.cpp 鐨勫姞杞藉櫒骞朵笉瀹屽叏鍏煎**锛屽嵆浣挎ā鍨嬭兘鍔犺浇銆佽兘鍑虹墖銆?
+Wan DiT 鐨?patch embedding 鏄?Conv3D锛? 缁存潈閲嶏級锛岃€?sd.cpp 鐨?GGUF reader 鍙帴鍙?鈮? 缁达紱璇ュ紶閲忚璺宠繃浣嗘ā鍨嬩粛鈥滃姞杞芥垚鍔熲€濆苟 supports_video=true 鈬?DiT 鐨?latent patchify 鏉冮噸缂哄け銆備袱澶勫彔鍔狅紙tokenizer 绌?+ patch_embedding 缂哄け锛夎鏄庯細**褰撳墠 QuantStack/city96 杩欎竴濂?工作流服务鍙栧悜鐨?GGUF 涓?sd.cpp 鐨勫姞杞藉櫒骞朵笉瀹屽叏鍏煎**锛屽嵆浣挎ā鍨嬭兘鍔犺浇銆佽兘鍑虹墖銆?
 ### 鏈疆鍚屾椂纭鐨勫叾瀹冧簨瀹?
 - T1/T2锛歱rompt_fp 涓嶅悓锛?4b41d6d鈥?vs edaf325a鈥︼級浣嗕袱鑰呴兘 	o tokens []锛涙潯浠跺浘鍒嗗埆 65.7s/75.8s锛実et_learned_condition 132.6s/157.0s锛涘抚 0/4/8 sha256 瀹屽叏鐩稿悓銆乵eanAbsDiff 0.000銆?- Using flash attention 涓ゆ閮芥墦鍗?鈬?flash-attn 涓嶆槸鍘熷洜锛圱3/T4 宸茶烦杩囷級銆?- 64脳64脳9锛? 姝ラ噰鏍?107.45s銆乂AE 瑙ｇ爜 37.7s銆?- **DB 璁℃暟宸紓鏄?WAL 璇诲彇鍙ｅ緞闂锛屼笉鏄垹鏁版嵁**锛氭姤鍛婄湅鍒?30 runs/196 events/13 media 鈫?29/188/12锛岀己鐨勬鏄渶杩戜竴娆?UI run -82056a7e鈥?鍙婂叾 media锛涜 lane 鎷夊簱鏃跺彧鍙栦簡 mca.db 鏈彇 -wal銆?*鏁欒锛氳瘉鎹媺搴撳繀椤诲悓鏃跺彇 mca.db + mca.db-wal + mca.db-shm**锛涙湰浼氳瘽姝ゅ墠鐨?run4 璁℃暟灏辨槸甯?WAL 鎷夌殑銆?- 璁惧宸插鍘燂紙timeout 60000銆乻tayon off銆両ME銆乸roxy銆佹棤杩涚▼銆侀噸鏂伴攣灞忋€亊39.7掳C/thermal 0锛夈€?
 ### 淇鍚庣殑淇椤哄簭锛堝叧閿矾寰勶級

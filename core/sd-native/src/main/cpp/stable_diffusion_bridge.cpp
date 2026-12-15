@@ -58,6 +58,7 @@
 #include "mca/sd/sd_preview_encoder.hpp"
 #include "mca/sd/sd_evidence_verifier.hpp"
 #include "mca/sd/sd_response_builder.hpp"
+#include "mca/sd/mca_dit_client.hpp"
 using mca::sd::preview_mode_from_contract;
 using mca::sd::PreviewPublicationContext;
 using mca::sd::SdPreviewScope;
@@ -395,6 +396,7 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
     params.offload_params_to_cpu = false;
     params.keep_clip_on_cpu = true;
     params.keep_vae_on_cpu = true;
+    params.vae_conv_direct = true;
     params.diffusion_flash_attn = true;
     params.flash_attn = true;
     params.max_vram = 0.0f;
@@ -429,32 +431,43 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
 
     std::string active_backend = "cpu";
     if (try_hexagon) {
-        params.backend = "default=htp0,te=cpu,vae=cpu,controlnet=cpu";
-        params.params_backend = nullptr;
-        params.offload_params_to_cpu = false;
-        g_ctx = new_sd_ctx(&params);
-        if (g_ctx != nullptr) {
-            active_backend = "hexagon";
-        } else {
+        std::string unsupported_hexagon_op;
+        if (!mca::sd::sd_hexagon_supports_diffusion_ops(&unsupported_hexagon_op)) {
             __android_log_print(
                     ANDROID_LOG_WARN,
                     "MCA-SD",
-                    "Hexagon HTP context creation failed; falling back to OpenCL/CPU: %s",
-                    g_last_sd_error.c_str());
-            g_last_sd_error.clear();
+                    "Hexagon HTP backend does not support required diffusion graph op (%s); falling back to OpenCL/CPU",
+                    unsupported_hexagon_op.c_str());
+        } else {
+            params.backend = "default=htp0,te=cpu,vae=cpu,controlnet=cpu";
+            params.params_backend = nullptr;
+            params.offload_params_to_cpu = false;
+            g_ctx = new_sd_ctx(&params);
+            if (g_ctx != nullptr) {
+                active_backend = "hexagon";
+            } else {
+                __android_log_print(
+                        ANDROID_LOG_WARN,
+                        "MCA-SD",
+                        "Hexagon HTP context creation failed; falling back to OpenCL/CPU: %s",
+                        g_last_sd_error.c_str());
+                g_last_sd_error.clear();
+            }
         }
     }
     if (g_ctx == nullptr && try_opencl) {
         // Keep text encoders, VAE, and ControlNet on host RAM while accelerating UNet/DiT on OpenCL.
-        params.backend = "default=opencl,te=cpu,vae=cpu,controlnet=cpu";
+        // ggml_backend_opencl_buffer_set_tensor and transpose_2d are mutex-serialized so multi-threaded
+        // weight loading can place UNet/DiT weights directly on OpenCL once without duplicating host RAM
+        // or re-uploading weights on every denoising step.
+        const std::string opencl_device_name = mca::sd::sd_opencl_device_name();
+        const std::string opencl_backend_spec = opencl_device_name.empty()
+                ? std::string("default=opencl,te=cpu,vae=cpu,controlnet=cpu")
+                : ("default=" + opencl_device_name + ",te=cpu,vae=cpu,controlnet=cpu");
+        params.backend = opencl_backend_spec.c_str();
         params.params_backend = nullptr;
         params.offload_params_to_cpu = false;
         g_ctx = new_sd_ctx(&params);
-        if (g_ctx == nullptr && (auto_backend || explicit_hexagon)) {
-            g_last_sd_error.clear();
-            params.offload_params_to_cpu = true;
-            g_ctx = new_sd_ctx(&params);
-        }
         if (g_ctx != nullptr) {
             active_backend = "opencl";
         } else if (auto_backend || explicit_hexagon) {
@@ -574,6 +587,78 @@ std::string generate_impl(const std::string &model_path,
             !phase_result.empty()) {
             return phase_result;
         }
+        {
+            ComponentPaths dit_paths;
+            std::string comp_err;
+            if (!resolve_component_paths(
+                    model_path,
+                    bundle_root,
+                    state.contract.family,
+                    state.params,
+                    dit_paths,
+                    comp_err)) {
+                return runtime_failure("COMPONENT_RESOLUTION_FAILED", comp_err).dump();
+            }
+            if (mca::sd::should_use_dit_runtime(state.contract, dit_paths)) {
+                std::vector<LoadedInputImage> ref_images;
+                ref_images.reserve(state.contract.reference_images.size());
+                for (const auto &ref : state.contract.reference_images) {
+                    LoadedInputImage decoded_ref;
+                    std::string ref_err;
+                    if (!load_canonical_input_image(
+                            ref.path,
+                            ref.sha256,
+                            3,
+                            decoded_ref,
+                            ref_err)) {
+                        return runtime_failure("REFERENCE_IMAGE_INVALID", ref_err).dump();
+                    }
+                    if (decoded_ref.source_channels == 4u) {
+                        int rw = 0, rh = 0, rc = 0;
+                        stbi_uc *rgba = stbi_load(decoded_ref.canonical_path.c_str(), &rw, &rh, &rc, 4);
+                        if (rgba != nullptr && rw > 0 && rh > 0) {
+                            std::vector<uint8_t> rgba_vec(
+                                    rgba,
+                                    rgba + static_cast<size_t>(rw) * static_cast<size_t>(rh) * 4u);
+                            stbi_image_free(rgba);
+                            uint32_t ow = static_cast<uint32_t>(rw);
+                            uint32_t oh = static_cast<uint32_t>(rh);
+                            if (mca::sd::orient_pixels(
+                                    rgba_vec, ow, oh, 4u, decoded_ref.exif_orientation)) {
+                                decoded_ref.width = ow;
+                                decoded_ref.height = oh;
+                                decoded_ref.channels = 4u;
+                                decoded_ref.pixels = std::move(rgba_vec);
+                            }
+                        } else if (rgba != nullptr) {
+                            stbi_image_free(rgba);
+                        }
+                    }
+                    ref_images.push_back(std::move(decoded_ref));
+                }
+                std::string dit_ctx_key = make_context_key(
+                        dit_paths,
+                        state.contract.textual_inversions,
+                        state.contract.threads,
+                        state.has_execution_asset_binding
+                            ? state.execution_asset_binding.composite_sha256
+                            : std::string(),
+                        SD_QWEN_IMAGE_21_PHASE_FULL,
+                        state.contract.backend_mode);
+                return mca::sd::execute_dit_generation(
+                        state.contract,
+                        dit_paths,
+                        state.input_image,
+                        state.mask_image,
+                        state.control_image,
+                        ref_images,
+                        state.canonical_lora_paths,
+                        state.output_paths,
+                        dit_ctx_key,
+                        state.sequence,
+                        g_cancel_requested);
+            }
+        }
         if (auto phase_result = mca_sd_bridge_internal::sd_generate_context(state);
             !phase_result.empty()) {
             return phase_result;
@@ -642,6 +727,7 @@ Java_com_muyuchat_core_sdnative_NativeStableDiffusionBridge_generate(
         g_ctx = nullptr;
         g_ctx_key.clear();
     }
+    mca::sd::evict_dit_runtime_context();
     mark_generation_stage(kStageContextReleased);
     try {
         json result_json = json::parse(result);
@@ -723,7 +809,35 @@ Java_com_muyuchat_core_sdnative_NativeStableDiffusionBridge_getProgress(JNIEnv *
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_muyuchat_core_sdnative_NativeStableDiffusionBridge_getNativeConfig(JNIEnv *env, jobject) {
-    return string_to_jstring(env, runtime_config_json());
+    std::string raw = runtime_config_json();
+    const auto dit = mca::sd::probe_dit_runtime();
+    if (!dit.available) {
+        return string_to_jstring(env, raw);
+    }
+    try {
+        json cfg = json::parse(raw);
+        cfg["ditEngineAvailable"] = true;
+        cfg["ditDevices"] = dit.devices;
+        cfg["ditProbeNote"] = dit.probe_note;
+        cfg["hexagonBuilt"] = cfg.value("hexagonBuilt", false) || dit.hexagon_built;
+        cfg["hexagonAvailable"] = cfg.value("hexagonAvailable", false) || dit.hexagon_available;
+        cfg["hexagonDspArch"] = dit.dsp_arch;
+        cfg["openclBuilt"] = cfg.value("openclBuilt", false) || dit.opencl_built;
+        cfg["openclAvailable"] = cfg.value("openclAvailable", false) || dit.opencl_available;
+        cfg["kleidiaiBuilt"] = dit.kleidiai_built;
+        cfg["supportsConvRot"] = dit.supports_convrot;
+        cfg["supportsFlux3"] = dit.supports_flux3;
+        cfg["supportsKrea2"] = dit.supports_krea2;
+        cfg["supportsQwen21Edit"] = dit.supports_qwen21_edit;
+        if (dit.hexagon_available) {
+            cfg["runtimeBackend"] = "hexagon";
+        } else if (dit.opencl_available && cfg.value("runtimeBackend", "cpu") == "cpu") {
+            cfg["runtimeBackend"] = "opencl";
+        }
+        return string_to_jstring(env, cfg.dump());
+    } catch (const json::exception &) {
+        return string_to_jstring(env, raw);
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -765,6 +879,7 @@ Java_com_muyuchat_core_sdnative_NativeStableDiffusionBridge_shutdown(JNIEnv *, j
         g_ctx = nullptr;
         g_ctx_key.clear();
     }
+    mca::sd::evict_dit_runtime_context();
     mark_generation_stage(kStageContextReleased);
     g_generation_active.store(false, std::memory_order_relaxed);
     set_progress("idle", "native context released");

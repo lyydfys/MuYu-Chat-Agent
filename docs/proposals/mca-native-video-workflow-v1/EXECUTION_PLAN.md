@@ -5,7 +5,7 @@
 编写日期：2026-10-25。  
 产品入口名称：视频。入口位置：左侧栏 DSH 下方。  
 首个本地模型：Wan2.2 TI2V-5B。  
-后续顺序：视频媒体存储/播放 → ComfyUI API 工作流导入 → 远程 ComfyUI 与更多节点。  
+后续顺序：视频媒体存储/播放 → API 格式工作流导入 → 远程工作流服务与更多节点。  
 实验阶段：Wan2.2 14B、MiniMax H3 本地运行。
 
 阅读顺序：[主方案](EXECUTION_PLAN.md) → [来源与实现差异审计](REFERENCE_AUDIT.md) → [弱模型任务包](TASK_PACK.md)。主方案定义产品和技术合同，任务包定义实施次序、写集与检查点。所有运行结果目前均为 NOT_RUN；这里的“方案完成”不代表视频能力已经实现。
@@ -14,15 +14,15 @@
 
 ## 0. 先给执行者的结论
 
-MCA 要做的是 Android 原生的“视频工作流产品”，不是把完整 Python ComfyUI 塞进 APK，也不是先复制一个桌面节点编辑器。视频页面由 MCA 的 Compose、主题、导航和状态体系负责；节点图只负责表达可验证的输入、模型、采样、解码和输出关系；真正的 Wan 推理由受控的 VideoGenerationOwner、独立 worker 和 native bridge 负责。
+MCA 要做的是 Android 原生的“视频工作流产品”，不是把完整 Python 工作流服务塞进 APK，也不是先复制一个桌面节点编辑器。视频页面由 MCA 的 Compose、主题、导航和状态体系负责；节点图只负责表达可验证的输入、模型、采样、解码和输出关系；真正的 Wan 推理由受控的 VideoGenerationOwner、独立 worker 和 native bridge 负责。
 
-完整 ComfyUI 的模型、插件和节点生态远强于自研，但它不能解决 MCA 的本地 Android 生命周期、内存、取消、Room、媒体发布和权限问题。正确顺序是：
+完整工作流服务的模型、插件和节点生态远强于自研，但它不能解决 MCA 的本地 Android 生命周期、内存、取消、Room、媒体发布和权限问题。正确顺序是：
 
 1. 先建立 MCA 原生视频入口和工作流契约。
 2. 以真实设备上的 Wan2.2 TI2V-5B 小片段可行性为硬门。
 3. 通过真实 native 执行、编码、校验、持久化和播放形成一个闭环。
-4. 再导入 ComfyUI API-format prompt graph，把能证明语义等价的子图映射到 MCA。
-5. 最后接远程 ComfyUI；远程任务必须显式选择，不能在本地失败时偷偷切云端。
+4. 再导入 API 格式工作流图（API-format prompt graph），把能证明语义等价的子图映射到 MCA。
+5. 最后接远程工作流服务；远程任务必须显式选择，不能在本地失败时偷偷切云端。
 6. 14B 与 H3 仅在另一个实验阶段评估，不能影响 V1 的发布边界。
 
 本方案中的“完成”必须同时具备源码调用链、真实执行、取消、资源释放、文件发布、Room 记录和播放证据。编译通过、静态 stub 通过或看到上游接口都不能单独算完成。
@@ -46,8 +46,8 @@ V1 完成后，用户应能：
 
 ### 1.2 V1 明确不做
 
-- 不在 APK 中运行完整 Python ComfyUI、任意 Custom Node、Python 插件或任意第三方代码。
-- 不承诺所有 ComfyUI UI-format JSON、所有版本、所有节点或任意模型文件名兼容。
+- 不在 APK 中运行完整 Python 工作流服务、任意 Custom Node、Python 插件或任意第三方代码。
+- 不承诺所有工作流服务 UI-format JSON、所有版本、所有节点或任意模型文件名兼容。
 - 不把当前 MNN 的 runVideo 占位函数包装成可用能力。
 - 不把 stable-diffusion.cpp 返回整段 sd_image_t 数组描述为常量内存；峰值内存必须实测。
 - 不将 720p/24fps、长视频、音频、4K、LoRA、控制视频、首尾帧等未经测量的能力写进首个稳定预设。
@@ -59,7 +59,7 @@ V1 完成后，用户应能：
 
 参考仓库固定到 commit `42163d86e91fc2717a9d3673417d970f2998000d`，已通过 Git remote 和 GitHub API 交叉核对。它提供了有价值的产品和 native 参考：Kotlin 节点图、QuickJS 插件层、C++ 后端、本地 HTTP、WanVideoNode、SSE、NMV1 帧到 MP4 的处理、取消和多种 Wan 变体。
 
-它不是完整 ComfyUI 内嵌，也不是 MCA 可以直接复制的实现。其整体采用 CC BY-NC 4.0，native 二进制、QNN runtime、模型、蒸馏 LoRA 和 TAEHV 等依赖还要单独审核。MCA 可以深入对照它的接口、任务状态、进度、帧编码、取消和模型准备流程，但只能借鉴可独立描述的设计与行为；不得拷贝受限源码、二进制或品牌。要采用算法时应追溯 MIT upstream stable-diffusion.cpp/ggml 及每个补丁和模型的许可证、固定 revision 与 checksum。
+它不是完整工作流服务的嵌入式实现，也不是 MCA 可以直接复制的实现。其整体采用 CC BY-NC 4.0，native 二进制、QNN runtime、模型、蒸馏 LoRA 和 TAEHV 等依赖还要单独审核。MCA 可以深入对照它的接口、任务状态、进度、帧编码、取消和模型准备流程，但只能借鉴可独立描述的设计与行为；不得拷贝受限源码、二进制或品牌。要采用算法时应追溯 MIT upstream stable-diffusion.cpp/ggml 及每个补丁和模型的许可证、固定 revision 与 checksum。
 
 README 中的移动性能数字属于作者特定设备、精度和配置，不能作为 MCA 的性能承诺。
 
@@ -139,7 +139,7 @@ README 中的移动性能数字属于作者特定设备、精度和配置，不�
         ↓              ↓
     VideoRuntimeArbiter  RuntimeSupervisor/BackendRuntimeOwner
         ↓
-    LocalVideoWorker（独立进程，可选） / RemoteComfyClient（后置）
+    LocalVideoWorker（独立进程，可选） / RemoteWorkflowClient（后置）
         ↓
     core:sd-native video bridge / Android MediaCodec + MediaMuxer
         ↓
@@ -337,7 +337,7 @@ TI2V-5B 不套用 Wan2.1 I2V 的 CLIP Vision 要求。TAEHV/其他近似 decoder
 - stable-diffusion.cpp 和 ggml 的 upstream 与 MCA patch。
 - nightmare-mobile 参考代码和二进制。
 - QNN/Hexagon/NPU SDK 和设备 runtime。
-- ComfyUI GPL-3.0 及其自定义节点。
+- 远程工作流服务（GPL-3.0）及其自定义节点。
 
 未完成法律审核时，可以做 fixture、契约和无模型 UI，但不能把权重或受限二进制打进分发包。
 
@@ -595,7 +595,7 @@ V1 默认 Android MediaCodec + MediaMuxer，H.264 MP4、无音轨，直到有真
 
 ## 9. 视频页面和交互契约
 
-任务模式：EXISTING_SYSTEM + android-native。参考 ComfyUI 的“节点关系可见、参数可检查、运行状态可追踪”，但沿用 MCA 的主题、密度、图标和导航。
+任务模式：EXISTING_SYSTEM + android-native。参考工作流服务的“节点关系可见、参数可检查、运行状态可追踪”，但沿用 MCA 的主题、密度、图标和导航。
 
 ### 9.1 入口
 
@@ -671,11 +671,11 @@ V1 默认 Android MediaCodec + MediaMuxer，H.264 MP4、无音轨，直到有真
 - 深色/浅色、大字体、长 prompt、键盘、系统 back、旋转。
 - 无障碍：节点有 role/label，连接关系不只靠颜色，进度有文本，按钮触达区域符合 Android 规范。
 
-采用已有 McaTheme、McaIcons、McaButton 等组件和语义色；默认 cardless、一个主 accent、少量 surface 层级。不要复制 ComfyUI 的桌面黑色画布、霓虹边框或大量 pill。
+采用已有 McaTheme、McaIcons、McaButton 等组件和语义色；默认 cardless、一个主 accent、少量 surface 层级。不要复制桌面工作流服务的黑色画布、霓虹边框或大量 pill。
 
 ### 9.4.1 原生节点编辑器的最低功能
 
-“参考 ComfyUI”落实为真实可编辑关系，而非一张静态流程图。V0-03 先做一份模板贯穿的纵向切片，之后在同一 feature 内补全：
+“参考工作流服务”落实为真实可编辑关系，而非一张静态流程图。V0-03 先做一份模板贯穿的纵向切片，之后在同一 feature 内补全：
 
 - 简化模式可以选中节点、检查输入/输出、修改支持参数；高级模式可从版本化 registry 添加/删除节点，连接/断开 typed 端口、拖动位置、缩放/平移和 fit-to-graph。
 - 连线前后均验证类型、缺失端口和环，错误锚定具体节点/端口；禁止自动删 unsupported 节点或无提示补边。删除被引用节点先预览影响，不静默改执行语义。
@@ -698,11 +698,11 @@ V1 默认 Android MediaCodec + MediaMuxer，H.264 MP4、无音轨，直到有真
 
 ---
 
-## 10. ComfyUI API 工作流导入（V2）
+## 10. API 格式工作流导入（V2）
 
 ### 10.1 只支持 API-format prompt graph
 
-ComfyUI 常见的 UI workflow JSON 与 API-format prompt JSON 不同。V2 首先支持 API-format：
+工作流服务常见的 UI workflow JSON 与 API-format prompt JSON 不同。V2 首先支持 API-format：
 
     {
       "node_id": {
@@ -718,30 +718,30 @@ ComfyUI 常见的 UI workflow JSON 与 API-format prompt JSON 不同。V2 首先
 1. SAF/FileProvider 读取，限制大小、编码、深度、对象数量和字符串长度。
 2. 保存原始文件到受控 source ref；parser 生成 canonical graph 和 digest。
 3. 校验 duplicate/missing refs、cycles、port/type mismatch、整数/浮点边界、未知 class_type、路径和模型字段。
-4. 根据固定 ComfyUI server revision 建立 allowlist：节点 class_type、输入参数、默认值、输出类型、映射版本和已知语义差异。
+4. 根据固定工作流服务端 revision 建立 allowlist：节点 class_type、输入参数、默认值、输出类型、映射版本和已知语义差异。
 5. 能映射到 MCA 的节点 lower 成 MCA graph；不能映射的节点保留在诊断中，并给出 node id/path/原因。
 6. 只有所有必需执行节点支持且模型角色显式绑定时，才允许“运行”；部分导入可以保存为不可运行 revision。
 7. 预览页显示源格式、兼容性、模型映射、参数变化和风险，用户确认后保存 revision。
 
-初始 allowlist 不要凭印象写节点名。先从目标 ComfyUI revision 导出最小 text/image-to-video fixture，再将每个 class_type 记录到 compatibility matrix。概念上需要覆盖的角色是 LoadImage、TextEncode、Wan model/conditioning、sampler、decode、video output；实际 class_type、参数和版本必须来自 fixture。
+初始 allowlist 不要凭印象写节点名。先从目标工作流服务 revision 导出最小 text/image-to-video fixture，再将每个 class_type 记录到 compatibility matrix。概念上需要覆盖的角色是 LoadImage、TextEncode、Wan model/conditioning、sampler、decode、video output；实际 class_type、参数和版本必须来自 fixture。
 
-每份映射 fixture 同时记录输入默认值、输出槽位索引、scheduler/sigma、latent 缩放、帧规则、decoder、seed 和 save-video 行为。Comfy 的 KSampler/自定义 Wan sampler 不自动等于 sdcpp sampler；不能只按节点名字相似就 lower。不能证明等价的子图保留为“已导入、当前本地不可执行”，由 V3 显式选远端处理。
+每份映射 fixture 同时记录输入默认值、输出槽位索引、scheduler/sigma、latent 缩放、帧规则、decoder、seed 和 save-video 行为。工作流服务的 KSampler/自定义 Wan sampler 不自动等于 sdcpp sampler；不能只按节点名字相似就 lower。不能证明等价的子图保留为“已导入、当前本地不可执行”，由 V3 显式选远端处理。
 
-解析采用严格 JSON：拒绝重复对象键、非有限数、超深结构、超大字符串/数组与整数溢出。导入限额先固定一组可测试的产品值（建议初始 4 MiB、128 节点、512 边、深度64，实施时测量确认），不向任意 JSON parser 无界灌入文件。Comfy `inputs` 的 `[nodeId, outputIndex]` 与普通数组值按已固定的节点字段 schema 区分，不能把每个二元素数组都当引用。执行以用户明确选择的输出根及其依赖闭包为单位；未参与执行的节点保留在文档与诊断中，影响所选输出的未知节点必须阻止该次编译，不偷偷剔除。
+解析采用严格 JSON：拒绝重复对象键、非有限数、超深结构、超大字符串/数组与整数溢出。导入限额先固定一组可测试的产品值（建议初始 4 MiB、128 节点、512 边、深度64，实施时测量确认），不向任意 JSON parser 无界灌入文件。工作流 `inputs` 的 `[nodeId, outputIndex]` 与普通数组值按已固定的节点字段 schema 区分，不能把每个二元素数组都当引用。执行以用户明确选择的输出根及其依赖闭包为单位；未参与执行的节点保留在文档与诊断中，影响所选输出的未知节点必须阻止该次编译，不偷偷剔除。
 
 ### 10.3 模型绑定
 
-Comfy 的 filename 不能自动绑定 MCA 中同名但 checksum 不同的模型。模型映射必须包含 role、family、revision、checksum、precision 和用户选择；缺少映射时导入成功但运行不可用，并显示修复入口。
+工作流服务的 filename 不能自动绑定 MCA 中同名但 checksum 不同的模型。模型映射必须包含 role、family、revision、checksum、precision 和用户选择；缺少映射时导入成功但运行不可用，并显示修复入口。
 
 ### 10.4 图执行
 
 V1 已须实现 MCA 原生受限 DAG→VideoRequest 的生产 compiler，落在 `app/.../video/workflow/` 的纯 Kotlin 逻辑，由 process owner 注入调用；类型和诊断协议在 `core:video-contract`。它校验输出根、拓扑、typed 输入、模型、参数与 immutable snapshot，不从 Compose 动态读状态。V1-02a 完成该编译链，UI 模板和手工图共用，不能让节点编辑只是装饰。
 
-V2 的新增 parser/Comfy lowerer 同样放在纯实现位置，通过契约接入，专做 Comfy→MCA 原生 graph 映射，不把完整 JSON parser/编译实现塞成万能 contract。支持的子图可以合并到一个 native pipeline；逻辑节点不等于独立 native context。进度报告真实阶段，V1 不承诺节点级 checkpoint 或断点续跑。
+V2 的新增 parser/工作流 lowerer 同样放在纯实现位置，通过契约接入，专做工作流→MCA 原生 graph 映射，不把完整 JSON parser/编译实现塞成万能 contract。支持的子图可以合并到一个 native pipeline；逻辑节点不等于独立 native context。进度报告真实阶段，V1 不承诺节点级 checkpoint 或断点续跑。
 
 ---
 
-## 11. 远程 ComfyUI 后端（V3）
+## 11. 远程工作流后端（V3）
 
 远程后端必须是用户明确选择的 backend，和本地 MCA native 分开显示。断网、权限、服务端版本或本地执行失败都不能自动切换。
 
@@ -800,7 +800,7 @@ V3-02a→02b→02c→02d 是同一扩展任务的建议切分，每卡单独定�
 4. V1-02a → V1-02b → V1-03：持久 run/journal 与 process owner → 独立 worker/FGS/AIDL → 真实 JNI/native（P0）。
 5. V1-04 → V1-05 → V1-06：编码/原子发布 → 播放与媒体库 → 当前候选版本整合验收。合成帧可提前验证编码，不能替代真实模型。
 6. V2-01 → V2-02：API-format parser、模型绑定和支持子图编译。
-7. V3-01 → V3-02：显式远程 ComfyUI、逐节点扩展。E-01 的 14B/H3 单独实验。
+7. V3-01 → V3-02：显式远程工作流服务、逐节点扩展。E-01 的 14B/H3 单独实验。
 
 每卡形成检查点，前置已满足且仍在授权范围内则继续，不逐卡索要用户批准。某个原生/加速条件受阻，只暂停依赖该结果的分支；保留具体证据并推进独立工作，不降低门槛。真正开始改生产代码仍需对应的实施授权，本次文档交付不等于已开始实施。
 
@@ -928,7 +928,7 @@ try {
 
 ### V2/V3 完成定义
 
-Comfy API 导入只有在固定节点子集 fixture、模型显式绑定、诊断和 canonical digest 通过后才叫支持；远程 ComfyUI 的 submit、WS/queue/history 对账、上传/下载、断线、提交丢响应和取消支持等级分别验收。targeted cancel 只在相应服务端证据齐全后标可用。更多节点逐个证明，不以“ComfyUI 兼容”作为总开关。
+API 格式工作流导入只有在固定节点子集 fixture、模型显式绑定、诊断和 canonical digest 通过后才叫支持；远程工作流服务的 submit、WS/queue/history 对账、上传/下载、断线、提交丢响应和取消支持等级分别验收。targeted cancel 只在相应服务端证据齐全后标可用。更多节点逐个证明，不以“工作流兼容”作为总开关。
 
 ---
 
@@ -942,11 +942,11 @@ Comfy API 导入只有在固定节点子集 fixture、模型显式绑定、诊�
 - MCA Room：app/src/main/java/com/muyuchat/mca/ChatSessionStoreRoomDatabase.kt、ChatSessionStoreEntities.kt
 - MCA 文件/journal：app/src/main/java/com/muyuchat/mca/ImageAssetFiles.kt、ImageExecutionJournal.kt
 - Wan2.2：https://github.com/Wan-Video/Wan2.2
-- ComfyUI：https://github.com/comfyanonymous/ComfyUI
-- Comfy API 示例：https://github.com/comfyanonymous/ComfyUI/blob/master/script_examples/websockets_api_example.py
+- 远程工作流服务参考实现（公开仓库，按 GPL-3.0 边界独立实现）
+- 远程工作流服务 API 示例（公开参考，不复制源码或品牌）
 - 参考移动项目固定 commit：https://github.com/AbrahamPaulJ/nightmare-mobile/tree/42163d86e91fc2717a9d3673417d970f2998000d
 
-这份方案完成的是可执行的工程设计和验收边界，不代表代码、native 视频能力、模型下载、设备性能或 ComfyUI 后端已经实现。
+这份方案完成的是可执行的工程设计和验收边界，不代表代码、native 视频能力、模型下载、设备性能或远程工作流后端已经实现。
 
 ## 18. 本次方案交付的检查范围
 

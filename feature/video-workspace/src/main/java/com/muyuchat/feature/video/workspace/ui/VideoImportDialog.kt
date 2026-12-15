@@ -37,7 +37,7 @@ import com.muyuchat.feature.video.workspace.ImportUiState
 import com.muyuchat.feature.video.workspace.R
 
 /**
- * ComfyUI API-format import preview/save surface (V1-05).
+ * API-format workflow import preview/save surface (V1-05).
  *
  * The dialog never upgrades a partial answer: diagnostics are listed verbatim with severity and
  * node/path anchors, a non-runnable document is explicitly "savable but not executable", and a

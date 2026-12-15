@@ -192,6 +192,7 @@ add_library(mca_sd_native SHARED
         mca/sd/sd_preview_encoder.cpp
         mca/sd/sd_evidence_verifier.cpp
         mca/sd/sd_response_builder.cpp
+        mca/sd/mca_dit_client.cpp
         ${MCA_IMAGE_EXECUTION_MATH_DIR}/mca/common/logging.cpp)
 target_include_directories(mca_sd_native PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}

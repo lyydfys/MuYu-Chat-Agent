@@ -1355,7 +1355,7 @@ index a9cae0a..2804bbe 100644
                      name = "tae." + name;
                  } else {
 diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
-index 5edca08..d9d38e7 100644
+index 5edca08..785dd66 100644
 --- a/src/stable-diffusion.cpp
 +++ b/src/stable-diffusion.cpp
 @@ -1,8 +1,10 @@
@@ -1531,7 +1531,7 @@ index 5edca08..d9d38e7 100644
      }
  
      ~ImageExecutionEvidenceScope() {
-@@ -404,6 +514,67 @@ struct VaeImageExecutionEvidenceScope {
+@@ -404,6 +514,134 @@ struct VaeImageExecutionEvidenceScope {
  
  /*=============================================== StableDiffusionGGML ================================================*/
  
@@ -1596,10 +1596,77 @@ index 5edca08..d9d38e7 100644
 +    }
 +};
 +
++static bool backend_supports_mul_mat_weight_type(ggml_backend_t backend, ggml_type src0_type) {
++    if (backend == nullptr) {
++        return false;
++    }
++    if (ggml_backend_is_cpu(backend)) {
++        return ggml_get_type_traits(src0_type)->to_float != nullptr;
++    }
++    ggml_backend_dev_t dev = ggml_backend_get_device(backend);
++    if (dev == nullptr) {
++        return false;
++    }
++    ggml_init_params probe_params{};
++    probe_params.mem_size   = 16u * ggml_tensor_overhead() + 4096u;
++    probe_params.mem_buffer = nullptr;
++    probe_params.no_alloc   = true;
++    ggml_context* probe_ctx = ggml_init(probe_params);
++    if (probe_ctx == nullptr) {
++        return true;
++    }
++    ggml_tensor* a  = ggml_new_tensor_2d(probe_ctx, src0_type, 32, 32);
++    ggml_tensor* b  = ggml_new_tensor_2d(probe_ctx, GGML_TYPE_F32, 32, 32);
++    ggml_tensor* op = (a != nullptr && b != nullptr) ? ggml_mul_mat(probe_ctx, a, b) : nullptr;
++    const bool ok   = op != nullptr && ggml_backend_dev_supports_op(dev, op);
++    ggml_free(probe_ctx);
++    return ok;
++}
++
++static size_t adapt_unsupported_bf16_tensors(String2TensorStorage& tensor_storage_map,
++                                             ggml_backend_t backend,
++                                             SDBackendModule module,
++                                             const std::vector<const char*>& prefixes) {
++    if (backend == nullptr || backend_supports_mul_mat_weight_type(backend, GGML_TYPE_BF16)) {
++        return 0;
++    }
++    const ggml_type fallback_2d = backend_supports_mul_mat_weight_type(backend, GGML_TYPE_F16)
++                                      ? GGML_TYPE_F16
++                                      : GGML_TYPE_F32;
++    size_t converted = 0;
++    for (auto& [name, tensor_storage] : tensor_storage_map) {
++        bool matches = false;
++        for (const char* prefix : prefixes) {
++            if (starts_with(name, prefix)) {
++                matches = true;
++                break;
++            }
++        }
++        if (!matches) {
++            continue;
++        }
++        const ggml_type effective_type =
++            tensor_storage.expected_type != GGML_TYPE_COUNT ? tensor_storage.expected_type : tensor_storage.type;
++        if (effective_type != GGML_TYPE_BF16) {
++            continue;
++        }
++        tensor_storage.expected_type = tensor_storage.n_dims >= 2 ? fallback_2d : GGML_TYPE_F32;
++        ++converted;
++    }
++    if (converted > 0) {
++        LOG_INFO("Converted %zu %s BF16 tensor(s) to %s/f32 for runtime backend %s",
++                 converted,
++                 sd_backend_module_name(module),
++                 ggml_type_name(fallback_2d),
++                 ggml_backend_name(backend));
++    }
++    return converted;
++}
++
  class StableDiffusionGGML {
  public:
      ImageExecutionEvidenceState image_execution_evidence;
-@@ -414,6 +585,7 @@ public:
+@@ -414,6 +652,7 @@ public:
      bool vae_decode_only         = false;
      bool external_vae_is_invalid = false;
      bool free_params_immediately = false;
@@ -1607,7 +1674,7 @@ index 5edca08..d9d38e7 100644
  
      bool circular_x = false;
      bool circular_y = false;
-@@ -498,6 +670,9 @@ public:
+@@ -498,6 +737,9 @@ public:
              LOG_ERROR("backend config failed: %s", error.c_str());
              return false;
          }
@@ -1617,7 +1684,7 @@ index 5edca08..d9d38e7 100644
          return ensure_backend_pair(SDBackendModule::DIFFUSION);
      }
  
-@@ -512,6 +687,38 @@ public:
+@@ -512,6 +754,38 @@ public:
      }
  
      bool init(const sd_ctx_params_t* sd_ctx_params) {
@@ -1656,7 +1723,7 @@ index 5edca08..d9d38e7 100644
          n_threads               = sd_ctx_params->n_threads;
          vae_decode_only         = sd_ctx_params->vae_decode_only;
          free_params_immediately = sd_ctx_params->free_params_immediately;
-@@ -535,14 +742,19 @@ public:
+@@ -535,14 +809,19 @@ public:
          if (!init_backend(sd_ctx_params)) {
              return false;
          }
@@ -1677,7 +1744,7 @@ index 5edca08..d9d38e7 100644
              }
          }
  
-@@ -550,6 +762,7 @@ public:
+@@ -550,6 +829,7 @@ public:
              LOG_INFO("loading diffusion model from '%s'", sd_ctx_params->diffusion_model_path);
              if (!model_loader.init_from_file(sd_ctx_params->diffusion_model_path, "model.diffusion_model.")) {
                  LOG_WARN("loading diffusion model from '%s' failed", sd_ctx_params->diffusion_model_path);
@@ -1685,7 +1752,7 @@ index 5edca08..d9d38e7 100644
              }
          }
  
-@@ -597,6 +810,7 @@ public:
+@@ -597,6 +877,7 @@ public:
              LOG_INFO("loading llm from '%s'", sd_ctx_params->llm_path);
              if (!model_loader.init_from_file(sd_ctx_params->llm_path, "text_encoders.llm.")) {
                  LOG_WARN("loading llm from '%s' failed", sd_ctx_params->llm_path);
@@ -1693,7 +1760,7 @@ index 5edca08..d9d38e7 100644
              }
          }
  
-@@ -612,6 +826,7 @@ public:
+@@ -612,6 +893,7 @@ public:
              if (!model_loader.init_from_file(sd_ctx_params->vae_path, "vae.")) {
                  LOG_WARN("loading vae from '%s' failed", sd_ctx_params->vae_path);
                  external_vae_is_invalid = true;
@@ -1701,7 +1768,7 @@ index 5edca08..d9d38e7 100644
              }
          }
  
-@@ -640,15 +855,35 @@ public:
+@@ -640,15 +922,35 @@ public:
              }
          }
  
@@ -1738,7 +1805,7 @@ index 5edca08..d9d38e7 100644
  
          LOG_INFO("Version: %s ", model_version_to_str[version]);
          ggml_type wtype               = (int)sd_ctx_params->wtype < std::min<int>(SD_TYPE_COUNT, GGML_TYPE_COUNT)
-@@ -707,6 +942,9 @@ public:
+@@ -707,6 +1009,9 @@ public:
          } else {
              apply_lora_immediately = false;
          }
@@ -1748,7 +1815,7 @@ index 5edca08..d9d38e7 100644
  
          std::map<std::string, ggml_tensor*> mmap_able_tensors;
          bool enable_mmap_tensors = false;
-@@ -766,12 +1004,37 @@ public:
+@@ -766,12 +1071,57 @@ public:
          const size_t max_graph_vram_bytes = sd::ggml_graph_cut::max_vram_gib_to_bytes(max_vram);
  
          {
@@ -1762,6 +1829,26 @@ index 5edca08..d9d38e7 100644
 +                (!qwen_text_encoder_only && !ensure_backend_pair(SDBackendModule::DIFFUSION))) {
                  return false;
              }
++            if (!qwen_text_encoder_only) {
++                std::vector<const char*> diffusion_prefixes = {
++                    "model.diffusion_model.",
++                    "model.high_noise_diffusion_model.",
++                    "unet.",
++                };
++                if (version == VERSION_HIDREAM_O1) {
++                    diffusion_prefixes.push_back("model.");
++                }
++                adapt_unsupported_bf16_tensors(tensor_storage_map,
++                                               backend_for(SDBackendModule::DIFFUSION),
++                                               SDBackendModule::DIFFUSION,
++                                               diffusion_prefixes);
++            }
++            if (!qwen_diffusion_only) {
++                adapt_unsupported_bf16_tensors(tensor_storage_map,
++                                               backend_manager.runtime_backend(SDBackendModule::TE),
++                                               SDBackendModule::TE,
++                                               {"text_encoders.", "cond_stage_model.", "conditioner.", "te.text_model."});
++            }
  
 -            if (sd_version_is_sd3(version)) {
 +            if (qwen_text_encoder_only || qwen_diffusion_only) {
@@ -1789,7 +1876,7 @@ index 5edca08..d9d38e7 100644
                  cond_stage_model = std::make_shared<SD3CLIPEmbedder>(backend_for(SDBackendModule::TE),
                                                                       params_backend_for(SDBackendModule::TE),
                                                                       tensor_storage_map);
-@@ -883,7 +1146,7 @@ public:
+@@ -883,7 +1233,7 @@ public:
                  }
              } else if (sd_version_is_qwen_image(version)) {
                  bool enable_vision = false;
@@ -1798,7 +1885,7 @@ index 5edca08..d9d38e7 100644
                      enable_vision = true;
                  }
                  cond_stage_model = std::make_shared<LLMEmbedder>(backend_for(SDBackendModule::TE),
-@@ -892,12 +1155,18 @@ public:
+@@ -892,12 +1242,18 @@ public:
                                                                   version,
                                                                   "",
                                                                   enable_vision);
@@ -1817,7 +1904,7 @@ index 5edca08..d9d38e7 100644
              } else if (sd_version_is_longcat(version)) {
                  bool enable_vision = false;
                  if (!vae_decode_only) {
-@@ -989,11 +1258,15 @@ public:
+@@ -989,11 +1345,15 @@ public:
                  }
              }
  
@@ -1837,7 +1924,7 @@ index 5edca08..d9d38e7 100644
  
              if (sd_version_is_unet_edit(version)) {
                  vae_decode_only = false;
-@@ -1004,10 +1277,12 @@ public:
+@@ -1004,9 +1364,17 @@ public:
                  get_param_tensors(high_noise_diffusion_model, module_can_mmap(SDBackendModule::DIFFUSION));
              }
  
@@ -1845,13 +1932,18 @@ index 5edca08..d9d38e7 100644
 +            if (!qwen_text_encoder_only && !ensure_backend_pair(SDBackendModule::VAE)) {
                  return false;
              }
- 
 +            if (!qwen_text_encoder_only) {
++                adapt_unsupported_bf16_tensors(tensor_storage_map,
++                                               backend_for(SDBackendModule::VAE),
++                                               SDBackendModule::VAE,
++                                               {"vae.", "first_stage_model.", "tae.", "audio_vae."});
++            }
 +
++            if (!qwen_text_encoder_only) {
+ 
              auto create_tae = [&]() -> std::shared_ptr<VAE> {
                  if (sd_version_is_wan(version) ||
-                     sd_version_is_qwen_image(version) ||
-@@ -1049,6 +1324,10 @@ public:
+@@ -1049,6 +1417,10 @@ public:
                                                           "first_stage_model",
                                                           vae_decode_only,
                                                           version);
@@ -1862,7 +1954,18 @@ index 5edca08..d9d38e7 100644
                  } else if (sd_version_is_wan(version) ||
                             sd_version_is_qwen_image(version) ||
                             sd_version_is_anima(version)) {
-@@ -1181,7 +1460,9 @@ public:
+@@ -1123,6 +1495,10 @@ public:
+                 if (!ensure_backend_pair(SDBackendModule::CONTROL_NET)) {
+                     return false;
+                 }
++                adapt_unsupported_bf16_tensors(tensor_storage_map,
++                                               backend_for(SDBackendModule::CONTROL_NET),
++                                               SDBackendModule::CONTROL_NET,
++                                               {"control_net.", "controlnet."});
+                 control_net = std::make_shared<ControlNet>(backend_for(SDBackendModule::CONTROL_NET),
+                                                            params_backend_for(SDBackendModule::CONTROL_NET),
+                                                            tensor_storage_map,
+@@ -1181,7 +1557,9 @@ public:
  
              if (sd_ctx_params->flash_attn) {
                  LOG_INFO("Using flash attention");
@@ -1873,7 +1976,7 @@ index 5edca08..d9d38e7 100644
                  if (clip_vision) {
                      clip_vision->set_flash_attention_enabled(true);
                  }
-@@ -1195,13 +1476,17 @@ public:
+@@ -1195,13 +1573,17 @@ public:
  
              if (sd_ctx_params->flash_attn || sd_ctx_params->diffusion_flash_attn) {
                  LOG_INFO("Using flash attention in the diffusion model");
@@ -1893,7 +1996,7 @@ index 5edca08..d9d38e7 100644
              if (high_noise_diffusion_model) {
                  high_noise_diffusion_model->set_circular_axes(sd_ctx_params->circular_x, sd_ctx_params->circular_y);
              }
-@@ -1210,6 +1495,11 @@ public:
+@@ -1210,6 +1592,11 @@ public:
              }
              circular_x = sd_ctx_params->circular_x;
              circular_y = sd_ctx_params->circular_y;
@@ -1905,7 +2008,7 @@ index 5edca08..d9d38e7 100644
          }
  
          ggml_init_params params;
-@@ -1328,13 +1618,13 @@ public:
+@@ -1328,13 +1715,13 @@ public:
          LOG_DEBUG("finished loaded file");
  
          {
@@ -1922,7 +2025,7 @@ index 5edca08..d9d38e7 100644
              if (preview_vae) {
                  vae_params_mem_size += preview_vae->get_params_buffer_size();
              }
-@@ -1503,7 +1793,10 @@ public:
+@@ -1503,7 +1890,10 @@ public:
                      denoiser = std::make_shared<EDMVDenoiser>();
                      break;
                  case FLOW_PRED: {
@@ -1934,7 +2037,7 @@ index 5edca08..d9d38e7 100644
                          LOG_INFO("running in LTXAV FLOW mode");
                          denoiser = std::make_shared<FluxFlowDenoiser>();
                      } else {
-@@ -1733,7 +2026,12 @@ public:
+@@ -1733,7 +2123,12 @@ public:
                  }
              }
              if (!diffusion_lora_models.empty()) {
@@ -1948,7 +2051,7 @@ index 5edca08..d9d38e7 100644
                  diffusion_model->set_weight_adapter(multi_lora_adapter);
                  if (high_noise_diffusion_model) {
                      high_noise_diffusion_model->set_weight_adapter(multi_lora_adapter);
-@@ -2203,12 +2501,32 @@ public:
+@@ -2203,12 +2598,32 @@ public:
                                      sd_get_preview_mode()};
      }
  
@@ -1983,7 +2086,7 @@ index 5edca08..d9d38e7 100644
          }
      }
  
-@@ -2609,6 +2927,298 @@ public:
+@@ -2609,6 +3024,298 @@ public:
          return x0;
      }
  
@@ -2282,7 +2385,7 @@ index 5edca08..d9d38e7 100644
      int get_vae_scale_factor() {
          if (sd_version_is_pid(version)) {
              return 1;
-@@ -2619,7 +3229,7 @@ public:
+@@ -2619,7 +3326,7 @@ public:
      int get_diffusion_model_down_factor() {
          int down_factor = 8;  // unet
          if (sd_version_is_dit(version)) {
@@ -2291,7 +2394,7 @@ index 5edca08..d9d38e7 100644
                  down_factor = 2;
              } else {
                  down_factor = 1;
-@@ -2633,6 +3243,8 @@ public:
+@@ -2633,6 +3340,8 @@ public:
          if (sd_version_is_dit(version)) {
              if (sd_version_is_ltxav(version)) {
                  latent_channel = 128;
@@ -2300,7 +2403,7 @@ index 5edca08..d9d38e7 100644
              } else if (version == VERSION_WAN2_2_TI2V) {
                  latent_channel = 48;
              } else if (version == VERSION_HIDREAM_O1) {
-@@ -2778,7 +3390,8 @@ public:
+@@ -2778,7 +3487,8 @@ public:
      }
  
      bool uses_dynamic_flow_shift() const {
@@ -2310,7 +2413,7 @@ index 5edca08..d9d38e7 100644
      }
  
      bool uses_distilled_guidance() const {
-@@ -2884,6 +3497,7 @@ const char* scheduler_to_str[] = {
+@@ -2884,6 +3594,7 @@ const char* scheduler_to_str[] = {
      "lcm",
      "bong_tangent",
      "ltx2",
@@ -2318,7 +2421,7 @@ index 5edca08..d9d38e7 100644
  };
  
  const char* sd_scheduler_name(enum scheduler_t scheduler) {
-@@ -3098,6 +3712,7 @@ void sd_ctx_params_init(sd_ctx_params_t* sd_ctx_params) {
+@@ -3098,6 +3809,7 @@ void sd_ctx_params_init(sd_ctx_params_t* sd_ctx_params) {
      sd_ctx_params->vae_format              = SD_VAE_FORMAT_AUTO;
      sd_ctx_params->backend                 = nullptr;
      sd_ctx_params->params_backend          = nullptr;
@@ -2326,7 +2429,7 @@ index 5edca08..d9d38e7 100644
  }
  
  char* sd_ctx_params_to_str(const sd_ctx_params_t* sd_ctx_params) {
-@@ -3144,7 +3759,8 @@ char* sd_ctx_params_to_str(const sd_ctx_params_t* sd_ctx_params) {
+@@ -3144,7 +3856,8 @@ char* sd_ctx_params_to_str(const sd_ctx_params_t* sd_ctx_params) {
               "chroma_use_dit_mask: %s\n"
               "chroma_use_t5_mask: %s\n"
               "chroma_t5_mask_pad: %d\n"
@@ -2336,7 +2439,7 @@ index 5edca08..d9d38e7 100644
               SAFE_STR(sd_ctx_params->model_path),
               SAFE_STR(sd_ctx_params->clip_l_path),
               SAFE_STR(sd_ctx_params->clip_g_path),
-@@ -3182,7 +3798,8 @@ char* sd_ctx_params_to_str(const sd_ctx_params_t* sd_ctx_params) {
+@@ -3182,7 +3895,8 @@ char* sd_ctx_params_to_str(const sd_ctx_params_t* sd_ctx_params) {
               BOOL_STR(sd_ctx_params->chroma_use_dit_mask),
               BOOL_STR(sd_ctx_params->chroma_use_t5_mask),
               sd_ctx_params->chroma_t5_mask_pad,
@@ -2346,7 +2449,7 @@ index 5edca08..d9d38e7 100644
  
      return buf;
  }
-@@ -3364,6 +3981,29 @@ struct sd_ctx_t {
+@@ -3364,6 +4078,29 @@ struct sd_ctx_t {
      StableDiffusionGGML* sd = nullptr;
  };
  
@@ -2376,7 +2479,7 @@ index 5edca08..d9d38e7 100644
  static bool sd_version_supports_video_generation(SDVersion version) {
      return version == VERSION_SVD || sd_version_is_wan(version) || sd_version_is_ltxav(version);
  }
-@@ -3447,7 +4087,9 @@ SD_API bool sd_ctx_supports_image_generation(const sd_ctx_t* sd_ctx) {
+@@ -3447,7 +4184,9 @@ SD_API bool sd_ctx_supports_image_generation(const sd_ctx_t* sd_ctx) {
      if (sd_ctx == nullptr || sd_ctx->sd == nullptr) {
          return false;
      }
@@ -2387,7 +2490,7 @@ index 5edca08..d9d38e7 100644
  }
  
  SD_API bool sd_ctx_supports_video_generation(const sd_ctx_t* sd_ctx) {
-@@ -3457,6 +4099,14 @@ SD_API bool sd_ctx_supports_video_generation(const sd_ctx_t* sd_ctx) {
+@@ -3457,6 +4196,14 @@ SD_API bool sd_ctx_supports_video_generation(const sd_ctx_t* sd_ctx) {
      return sd_version_supports_video_generation(sd_ctx->sd->version);
  }
  
@@ -2402,7 +2505,7 @@ index 5edca08..d9d38e7 100644
  SD_API bool sd_ctx_uses_flow_shift(const sd_ctx_t* sd_ctx) {
      if (sd_ctx == nullptr || sd_ctx->sd == nullptr) {
          return false;
-@@ -3475,6 +4125,11 @@ SD_API bool sd_ctx_uses_distilled_guidance(const sd_ctx_t* sd_ctx) {
+@@ -3475,6 +4222,11 @@ SD_API bool sd_ctx_uses_distilled_guidance(const sd_ctx_t* sd_ctx) {
             sd_ctx->sd->uses_distilled_guidance();
  }
  
@@ -2414,7 +2517,7 @@ index 5edca08..d9d38e7 100644
  SD_API bool sd_get_last_image_execution_evidence(const sd_ctx_t* sd_ctx,
                                                    sd_image_execution_evidence_t* evidence) {
      if (sd_ctx == nullptr || sd_ctx->sd == nullptr || evidence == nullptr) {
-@@ -3505,6 +4160,200 @@ SD_API bool sd_copy_last_image_conditioning_artifact(const sd_ctx_t* sd_ctx,
+@@ -3505,6 +4257,200 @@ SD_API bool sd_copy_last_image_conditioning_artifact(const sd_ctx_t* sd_ctx,
      return true;
  }
  
@@ -2615,7 +2718,7 @@ index 5edca08..d9d38e7 100644
  enum sample_method_t sd_get_default_sample_method(const sd_ctx_t* sd_ctx) {
      if (sd_ctx != nullptr && sd_ctx->sd != nullptr) {
          if (sd_version_is_pid(sd_ctx->sd->version)) {
-@@ -3530,6 +4379,8 @@ enum scheduler_t sd_get_default_scheduler(const sd_ctx_t* sd_ctx, enum sample_me
+@@ -3530,6 +4476,8 @@ enum scheduler_t sd_get_default_scheduler(const sd_ctx_t* sd_ctx, enum sample_me
          return SIMPLE_SCHEDULER;
      } else if (sd_ctx != nullptr && sd_ctx->sd != nullptr && sd_version_is_ltxav(sd_ctx->sd->version)) {
          return LTX2_SCHEDULER;
@@ -2624,7 +2727,7 @@ index 5edca08..d9d38e7 100644
      }
      return DISCRETE_SCHEDULER;
  }
-@@ -4534,7 +5385,20 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
+@@ -4534,7 +5482,20 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
                                                                              const sd_img_gen_params_t* sd_img_gen_params,
                                                                              GenerationRequest* request,
                                                                              SamplePlan* plan,
@@ -2646,7 +2749,7 @@ index 5edca08..d9d38e7 100644
      ConditionerParams condition_params;
      condition_params.text       = request->prompt;
      condition_params.clip_skip  = request->clip_skip;
-@@ -4552,6 +5416,10 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
+@@ -4552,6 +5513,10 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
      sd_ctx->sd->image_execution_evidence.record_conditioning(
          DiffusionExecutionBranch::POSITIVE,
          positive_execution_evidence);
@@ -2657,7 +2760,7 @@ index 5edca08..d9d38e7 100644
      if (cond.c_concat.empty()) {
          cond.c_concat = latents->concat_latent;  // TODO: optimize
      }
-@@ -4579,6 +5447,30 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
+@@ -4579,6 +5544,30 @@ static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(sd_c
          negative_execution_evidence);
      condition_params.execution_evidence = nullptr;
  
@@ -2688,7 +2791,7 @@ index 5edca08..d9d38e7 100644
      int64_t t1 = ggml_time_ms();
      LOG_INFO("get_learned_condition completed, taking %.2fs", (t1 - prepare_start_ms) * 1.0f / 1000);
  
-@@ -4818,11 +5710,16 @@ static std::vector<float> make_hires_sigma_schedule(sd_ctx_t* sd_ctx,
+@@ -4818,11 +5807,16 @@ static std::vector<float> make_hires_sigma_schedule(sd_ctx_t* sd_ctx,
                                sigmas.end());
  }
  
@@ -2708,7 +2811,7 @@ index 5edca08..d9d38e7 100644
      VaeImageExecutionEvidenceScope vae_execution_scope(
          sd_ctx->sd->first_stage_model,
          sd_ctx->sd->preview_vae,
-@@ -4858,7 +5755,8 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
+@@ -4858,7 +5852,8 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
                                                        sd_img_gen_params,
                                                        &request,
                                                        &plan,
@@ -2718,7 +2821,7 @@ index 5edca08..d9d38e7 100644
      if (sd_should_cancel()) {
          LOG_WARN("image generation cancelled after embedding preparation");
          return nullptr;
-@@ -5073,6 +5971,31 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
+@@ -5073,6 +6068,31 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
      }
  
      sd_ctx->sd->lora_stat();
@@ -2750,7 +2853,7 @@ index 5edca08..d9d38e7 100644
  
      int64_t t1 = ggml_time_ms();
      LOG_INFO("generate_image completed in %.2fs", (t1 - t0) * 1.0f / 1000);
-@@ -5088,6 +6011,685 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
+@@ -5088,6 +6108,685 @@ SD_API sd_image_t* generate_image(sd_ctx_t* sd_ctx, const sd_img_gen_params_t* s
      return result;
  }
  

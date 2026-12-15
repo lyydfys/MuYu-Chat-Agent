@@ -89,6 +89,19 @@ void blend_inpaint_composite(uint8_t *target,
                              uint32_t height,
                              uint32_t channels);
 
+/**
+ * 4-level separable 5-tap Laplacian pyramid blend for DiT inpainting outputs.
+ * Preserves unmasked input pixels cleanly against VAE encode/decode drift and
+ * blends alpha when the generated buffer is 4-channel RGBA.
+ */
+bool blend_inpaint_laplacian(std::vector<uint8_t> &generated,
+                             uint32_t width,
+                             uint32_t height,
+                             uint32_t gen_channels,
+                             const uint8_t *original,
+                             uint32_t orig_channels,
+                             const uint8_t *mask_gray);
+
 } // namespace sd
 } // namespace mca
 

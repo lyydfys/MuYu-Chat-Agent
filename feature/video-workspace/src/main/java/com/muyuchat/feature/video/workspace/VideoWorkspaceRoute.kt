@@ -17,14 +17,14 @@ import com.muyuchat.feature.video.workspace.ui.VideoWorkspaceScreen
  * Public entry point of the native video workspace tab (proposal
  * mca-native-video-workflow-v1 §9).
  *
- * The app composition root supplies the process owner's [VideoWorkflowPort] and the ComfyUI
+ * The app composition root supplies the process owner's [VideoWorkflowPort] and the workflow
  * [VideoImportPort]; the page itself only sends intents and observes read-only projections.
  * `port == null` / `importPort == null` are explicit unwired states: editing works, execution
  * and import are honestly refused, and nothing fabricates progress, placeholders or a fake
  * runtime.
  *
  * Leaving this page never cancels a run; re-entering must reuse the same owner. The V1-05 slice
- * adds the published-video library (playback/share/save-as/delete) and the ComfyUI API import
+ * adds the published-video library (playback/share/save-as/delete) and the API-format workflow import
  * preview on top of the V0-03 editor shell.
  */
 @Composable

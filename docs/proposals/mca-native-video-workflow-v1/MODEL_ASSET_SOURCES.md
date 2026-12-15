@@ -78,7 +78,7 @@
   - 大小 **332,348,584 B**；LFS sha256 **`0ace5244e3d1256f884662c261b017249796cf5b95f05d5ed93cc02a478967b8`**
   - 张量命名（1099 keys）：`diffusion_model.blocks.N.{self_attn,cross_attn}.{q,k,v,o}.lora_down/up.weight`，另含 `diff`/`diff_b`（sd.cpp 的 `get_lora_weight_diff`/`get_raw_weight_diff` 支持这两类）
   - 许可：HF 仓库元数据无 `license` 字段；上游 `Wan-AI/Wan2.2-TI2V-5B` 为 Apache-2.0，本资产作为其蒸馏衍生物使用，分发时需同时遵守上游许可
-  - 4-step 依据：`quanhaol/Wan2.2-TI2V-5B-Turbo` @ `c7cbd600f8ffa4a59bee2a3e742bdf58277a926c` 明确说明为 **4-step + CFG 蒸馏**（base `Wan-AI/Wan2.2-TI2V-5B`）；Kijai 仓库是该模型的 ComfyUI 单文件/LoRA 分发
+  - 4-step 依据：`quanhaol/Wan2.2-TI2V-5B-Turbo` @ `c7cbd600f8ffa4a59bee2a3e742bdf58277a926c` 明确说明为 **4-step + CFG 蒸馏**（base `Wan-AI/Wan2.2-TI2V-5B`）；Kijai 仓库是该模型的工作流单文件/LoRA 分发
   - 备选：`Wan22_TI2V_5B_Turbo_lora_rank_adaptive_quantile_0.15_fp16.safetensors` **198,043,768 B**，LFS sha256 `adc8416321febfe4edd9b379de0c5e96f98d8dac5fff57e4e5f2a6ec5824399b`，同一命名
 - 不可用候选：
   - `lightx2v/Wan2.2-Lightning`：仅 A14B 的 T2V/I2V LoRA，无 TI2V-5B

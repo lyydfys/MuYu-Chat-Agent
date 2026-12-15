@@ -231,12 +231,12 @@ class VideoGenerationOwner(
                 if (document.rawSourceRef.isNullOrBlank()) {
                     return VideoSubmitResult.Rejected(
                         VideoErrorCode.WORKFLOW_UNSUPPORTED_NODE,
-                        "该修订没有保存 ComfyUI API-format 原始图，不能提交到远端",
+                        "该修订没有保存 API 格式工作流的原始图，不能提交到远端",
                     )
                 }
                 remoteExecutor ?: return VideoSubmitResult.Rejected(
                     VideoErrorCode.BACKEND_UNAVAILABLE,
-                    "远端 ComfyUI 执行链尚未装配",
+                    "远端工作流执行链尚未装配",
                 )
             }
 

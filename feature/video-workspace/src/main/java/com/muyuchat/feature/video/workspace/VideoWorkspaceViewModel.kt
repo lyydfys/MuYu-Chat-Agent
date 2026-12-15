@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 /**
  * Page-state holder of the video workspace (proposal §9). It owns editing and view state plus the
  * read-only projections the page renders: the draft graph (via [VideoGraphEditorState]), the
- * selected node, the run list/active run, the published media library and the ComfyUI import
+ * selected node, the run list/active run, the published media library and the workflow import
  * session. Execution is never started here — [port] and [importPort] are the single typed
  * entries (null = not wired yet, reported honestly) and every intent is forwarded verbatim.
  *
@@ -477,14 +477,14 @@ class VideoWorkspaceViewModel(
         }
     }
 
-    /** Probe an explicitly configured remote ComfyUI endpoint; never submits a task. */
+    /** Probe an explicitly configured remote workflow endpoint; never submits a task. */
     fun probeRemote(baseUrl: String, apiKey: String?, allowTargetedCancel: Boolean) {
         val remote = remotePort ?: run {
             _remoteState.value = RemoteUiState.Failed("BACKEND_UNAVAILABLE", "远程探测端口未装配")
             return
         }
         if (baseUrl.isBlank()) {
-            _remoteState.value = RemoteUiState.Failed("INPUT_INVALID", "请填写 ComfyUI endpoint")
+            _remoteState.value = RemoteUiState.Failed("INPUT_INVALID", "请填写远端工作流 Endpoint")
             return
         }
         viewModelScope.launch {
@@ -505,7 +505,7 @@ class VideoWorkspaceViewModel(
 
     /**
      * Explicit remote submit. Local failure never reaches this path automatically; the caller must
-     * press the remote action with a configured endpoint. Only an imported ComfyUI revision has
+     * press the remote action with a configured endpoint. Only an imported API-format workflow revision has
      * the raw API graph the remote executor needs, so the owner rejects native-only revisions.
      */
     fun submitRemote(
@@ -519,7 +519,7 @@ class VideoWorkspaceViewModel(
             return
         }
         if (baseUrl.isBlank()) {
-            onResult(VideoSubmitResult.Rejected(VideoErrorCode.INPUT_INVALID, "请填写 ComfyUI endpoint"))
+            onResult(VideoSubmitResult.Rejected(VideoErrorCode.INPUT_INVALID, "请填写远端工作流 Endpoint"))
             return
         }
         viewModelScope.launch {
@@ -624,15 +624,15 @@ class VideoWorkspaceViewModel(
         persistDraft()
     }
 
-    /** Reads/previews a ComfyUI API-format document through the import port. */
-    fun previewComfyApi(json: String, fileName: String?) {
+    /** Reads/previews an API-format workflow document through the import port. */
+    fun previewWorkflowApi(json: String, fileName: String?) {
         val target = importPort
         if (target == null) {
             _importState.value = ImportUiState.Rejected(
                 fileName = fileName,
                 code = VideoErrorCode.BACKEND_UNAVAILABLE,
                 diagnostics = emptyList(),
-                detail = "ComfyUI 导入端口尚未接入",
+                detail = "工作流导入端口尚未接入",
             )
             return
         }
@@ -649,7 +649,7 @@ class VideoWorkspaceViewModel(
         _importState.value = ImportUiState.Previewing(fileName)
         importJob = viewModelScope.launch {
             val preview = try {
-                target.previewComfyApi(json, fileName)
+                target.previewWorkflowApi(json, fileName)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
@@ -688,7 +688,7 @@ class VideoWorkspaceViewModel(
                 fileName = preview.fileName,
                 code = VideoErrorCode.BACKEND_UNAVAILABLE,
                 diagnostics = emptyList(),
-                detail = "ComfyUI 导入端口尚未接入",
+                detail = "工作流导入端口尚未接入",
             )
             return
         }
@@ -702,7 +702,7 @@ class VideoWorkspaceViewModel(
         )
         importJob = viewModelScope.launch {
             val saved = try {
-                target.saveComfyApiRevision(preview.json, preview.fileName)
+                target.saveWorkflowApiRevision(preview.json, preview.fileName)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {

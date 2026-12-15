@@ -254,6 +254,32 @@ std::string sd_generate_context(SdGenerateContext &state) {
             diffusion_vae_paths.llm.clear(); diffusion_vae_paths.llm_vision.clear();
             diffusion_vae_paths.embeddings_connectors.clear(); diffusion_vae_paths.control_net.clear();
         }
+
+        const auto regular_file_bytes = [](const std::string &path) -> uint64_t {
+            if (path.empty()) return 0ULL;
+            struct stat st{};
+            if (::stat(path.c_str(), &st) != 0 || st.st_size <= 0) return 0ULL;
+            return static_cast<uint64_t>(st.st_size);
+        };
+        const uint64_t total_component_bytes =
+                regular_file_bytes(paths.model) +
+                regular_file_bytes(paths.diffusion) +
+                regular_file_bytes(paths.high_noise_diffusion) +
+                regular_file_bytes(paths.vae) +
+                regular_file_bytes(paths.clip_l) +
+                regular_file_bytes(paths.clip_g) +
+                regular_file_bytes(paths.clip_vision) +
+                regular_file_bytes(paths.t5xxl) +
+                regular_file_bytes(paths.llm) +
+                regular_file_bytes(paths.llm_vision) +
+                regular_file_bytes(paths.control_net);
+        // Release completed text-encoder and diffusion parameter buffers (including multi-GB
+        // OpenCL allocations) immediately between stages when total weights exceed ~1.8 GiB so
+        // 12 GB Android devices (and HyperOS KGSL GpuMemory watchdogs) do not OOM during high-res
+        // VAE decode.
+        const bool unload_after_stages =
+                split_qwen_image_21 ||
+                total_component_bytes >= (1800ULL * 1024ULL * 1024ULL);
         const std::string phase_one_backend =
                 split_qwen_image_21 ? "cpu" : contract.backend_mode;
         std::string ctx_key = make_context_key(
@@ -273,7 +299,7 @@ std::string sd_generate_context(SdGenerateContext &state) {
                 validated_textual_inversions,
                 ctx_key,
                 contract.threads,
-                split_qwen_image_21,
+                unload_after_stages,
                 split_qwen_image_21
                     ? SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER
                     : SD_QWEN_IMAGE_21_PHASE_FULL,
@@ -285,7 +311,7 @@ std::string sd_generate_context(SdGenerateContext &state) {
         }
         // Stage-unloaded contexts cannot be reused for another request. Release on
         // every exit, including cancellation/contract failures, after evidence is read.
-        state.stage_context_release_enabled = (contract.variant == "QWEN_IMAGE_21");
+        state.stage_context_release_enabled = unload_after_stages;
         actual_qwen_image_21 = sd_ctx_is_qwen_image_2_1(ctx);
         actual_model_version = sd_ctx_model_version_name(ctx);
         if (contract.variant == "QWEN_IMAGE_21" && !actual_qwen_image_21) {

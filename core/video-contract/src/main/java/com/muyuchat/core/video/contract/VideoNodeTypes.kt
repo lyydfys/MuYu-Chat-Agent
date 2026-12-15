@@ -10,7 +10,7 @@ package com.muyuchat.core.video.contract
  * silently dropped or substituted.
  *
  * The registry is deliberately a closed set for V1: the Wan2.2 TI2V-5B vertical pipeline only.
- * ComfyUI import (V2) maps onto these types; it cannot register arbitrary new ones.
+ * API-format workflow import (V2) maps onto these types; it cannot register arbitrary new ones.
  */
 enum class VideoPortKind {
     /** Prompt text (positive or negative) flowing from an input node into conditioning. */

@@ -206,6 +206,12 @@ void resolve_sampler_contract(StableDiffusionExecutionContract &contract) {
                (method == "dpmpp_2m" || method == "dpm++2m")) {
         contract.sample_method = DPMPP2M_SAMPLE_METHOD;
         contract.native_scheduler = contract.use_karras_sigmas ? KARRAS_SCHEDULER : DISCRETE_SCHEDULER;
+    } else if (scheduler == "DPMPP_2M_SDE" &&
+               (method == "dpmpp_2m_sde" || method == "dpm++2m_sde" ||
+                method == "dpm_sde" || method == "dpm_sde_karras" ||
+                method == "sde-dpmsolver++")) {
+        contract.sample_method = DPMPP2M_SAMPLE_METHOD;
+        contract.native_scheduler = contract.use_karras_sigmas ? KARRAS_SCHEDULER : DISCRETE_SCHEDULER;
     } else if (scheduler == "DDIM" &&
                (method == "ddim" || method == "ddim_trailing")) {
         contract.sample_method = DDIM_TRAILING_SAMPLE_METHOD;
@@ -244,6 +250,7 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
 
     contract.scheduler_wire = required_string(params, "scheduler");
     if (contract.scheduler_wire != "DPMPP_2M" &&
+        contract.scheduler_wire != "DPMPP_2M_SDE" &&
         contract.scheduler_wire != "EULER" &&
         contract.scheduler_wire != "EULER_A" &&
         contract.scheduler_wire != "DDIM" &&
@@ -436,13 +443,20 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
     contract.control_image_path = optional_string(params, "controlImagePath", "");
     contract.control_image_sha256 = lower_copy(optional_string(params, "controlImageSha256", ""));
     contract.increase_ref_index = optional_boolean(params, "increaseRefIndex", false);
+    contract.params_backend = lower_copy(optional_string(params, "paramsBackend", ""));
+    contract.vae_conv_direct = optional_boolean(params, "vaeConvDirect", true);
+    contract.diffusion_conv_direct = optional_boolean(params, "diffusionConvDirect", true);
+    contract.is_convrot = optional_boolean(params, "isConvRot", false);
+    contract.preserve_alpha = optional_boolean(params, "preserveAlpha", false);
+    contract.ref_image_args = optional_string(params, "refImageArgs", "");
+    contract.llm_vision_path = optional_string(params, "llmVisionPath", "");
     const auto ref_images_it = params.find("referenceImages");
     if (ref_images_it != params.end()) {
         if (!ref_images_it->is_array()) {
             invalid_contract("referenceImages", "must be an array when present");
         }
-        if (ref_images_it->size() > 4u) {
-            invalid_contract("referenceImages", "supports at most 4 reference images");
+        if (ref_images_it->size() > 16u) {
+            invalid_contract("referenceImages", "supports at most 16 reference images");
         }
         for (const auto &entry : *ref_images_it) {
             if (!entry.is_object()) {
@@ -822,9 +836,16 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
                 "strength is valid only when an init image is executed");
     }
     if (contract.task_mode == "edit") {
-        unsupported_contract(
-                "taskMode",
-                "reference-image edit capability is not exposed by the public native context API; refusing to claim pixel consumption");
+        if (contract.reference_images.empty() && contract.input_image_path.empty()) {
+            invalid_contract(
+                    "referenceImages",
+                    "edit taskMode requires at least one reference image or input image");
+        }
+        for (const auto &ref : contract.reference_images) {
+            if (!ref.sha256.empty() && !is_sha256(ref.sha256)) {
+                invalid_contract("referenceImages.sha256", "must be a 64-character SHA-256 value");
+            }
+        }
     }
     if (contract.ultrafix_enabled) {
         if (contract.task_mode != "img2img" || contract.input_image_path.empty() ||

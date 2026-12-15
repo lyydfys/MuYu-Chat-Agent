@@ -11,7 +11,7 @@ import com.muyuchat.mca.video.media.VideoMediaPublisher
 import com.muyuchat.mca.video.model.VideoModelAssetOwner
 import com.muyuchat.mca.video.model.VideoModelComponentRole
 import com.muyuchat.mca.video.model.Wan22Ti2v5bProfiles
-import com.muyuchat.mca.video.remote.RemoteComfyExecutionAdapter
+import com.muyuchat.mca.video.remote.RemoteWorkflowExecutionAdapter
 import com.muyuchat.mca.video.worker.LocalVideoWorkerAdapter
 import com.muyuchat.mca.video.workflow.VideoImportAdapter
 import java.io.File
@@ -61,7 +61,7 @@ internal class VideoHostAssembly(
         acquireRuntimeLease = { runtimeLeaseProvider?.invoke() },
     )
 
-    private val remoteAdapter = RemoteComfyExecutionAdapter(
+    private val remoteAdapter = RemoteWorkflowExecutionAdapter(
         context = application,
         publisher = publisher,
         onRemotePromptId = { runId, attemptId, promptId ->
@@ -125,7 +125,7 @@ internal class VideoHostAssembly(
     /** Actual external backend / fallback evidence reported by the worker for one run. */
     fun effectiveExecutionDetail(runId: String): String? = ownerInstance.effectiveExecutionDetail(runId)
 
-    /** ComfyUI API-format import capability for the video feature. */
+    /** API-format workflow import capability for the video feature. */
     val importPort: com.muyuchat.core.video.contract.VideoImportPort get() = importAdapter
 
     /** Explicit remote endpoint probe used by the video feature (V3-01). */

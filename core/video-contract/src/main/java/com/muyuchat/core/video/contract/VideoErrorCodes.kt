@@ -40,7 +40,7 @@ enum class VideoErrorCode {
     CANCELLED_AFTER_NATIVE_STOP,
     INTERRUPTED_PROCESS_DEATH,
 
-    // Remote ComfyUI backend (V3)
+    // Remote workflow backend (V3)
     REMOTE_AUTH_FAILED,
     REMOTE_TIMEOUT,
     REMOTE_UNKNOWN,

@@ -1,5 +1,5 @@
 # H3 engine patch queue (Nightmare 757ce68e.., ported to HappyYzy a63954d + MCA 0001-0008/0011)
-# Apply order, top to bottom, at work/src. 078 (DitEngine ABI) is intentionally absent: LocalDream-only.
+# Apply order, top to bottom, at work/src. 078 (DitEngine ABI) is intentionally absent: community QNN fork only.
 40c3c6dfea2c6a99d2b5b3f64c03e3e541388a245d7854f7563b71bd69832cb4  069-hexagon-binary-wide-rows.ggml-reroot.patch
 b50098c434f92f238ca724420783e1242faa0e950f47041ee2888bdbb2ea7f27  070-minimax-h3-audio-vae-on-te-backend.sdcpp.patch
 56f7239bcce6fe4967fcfda3a6e93b3a8f5b9e79ae5a3f189d5973c9c1a4a99a  071-minimax-h3-fused-partial-rope.sdcpp.patch

@@ -24,7 +24,7 @@
 | V1-04 编码与发布 | V1-02a；真实整合依赖 V1-03 | 合成帧可先测编码，不冒充模型输出 |
 | V1-05 播放与媒体库 | V0-03、V1-04 | 可用脱敏测试 MP4 验证播放器 |
 | V1-06 整合验收 | V1-03、V1-04、V1-05 | 唯一 V1 完成判定点 |
-| V2-01 API parser | V1-06 | 先固定目标 ComfyUI revision/fixture |
+| V2-01 API parser | V1-06 | 先固定目标工作流服务 revision/fixture |
 | V2-02 图编译 | V2-01 | 每种映射分别证明语义 |
 | V3-01 远端 | V2-02 | 显式选用，不能自动替代本地失败 |
 | V3-02 扩展节点 | V3-01 | 每个节点是独立切片 |
@@ -157,10 +157,10 @@ P0-D 记录 CPU 正确性以外的加速与移动实用性。缺少加速证据�
 
 ## 5. V2/V3：受控互操作与扩展
 
-### V2-01 ComfyUI API-format parser
+### V2-01 API 格式工作流 parser
 
 - **前置/owner**：V1-06；纯图/导入负责人。
-- **写集**：拟新增 `app/src/main/java/com/muyuchat/mca/video/workflow/importer/` 的纯 parser/normalizer 与 fixture；稳定诊断/导入命令类型进入 `core/video-contract/`；`feature/video-workspace/` 导入预览；固定 ComfyUI revision API fixture 与 compatibility matrix。不让 feature 取得解析/运行时实现。
+- **写集**：拟新增 `app/src/main/java/com/muyuchat/mca/video/workflow/importer/` 的纯 parser/normalizer 与 fixture；稳定诊断/导入命令类型进入 `core/video-contract/`；`feature/video-workspace/` 导入预览；固定工作流服务 revision API fixture 与 compatibility matrix。不让 feature 取得解析/运行时实现。
 - **步骤**：区分 UI/API 格式；限制字节数、深度、节点数/边数、字符串长度；保留原始 JSON 与 canonical graph；模型 role 显式绑定；显示准确 node/port/path 错误。
 - **出口/验证**：重复 key/ID、环、缺引用、数值越界、类型不符、未知节点与模型错件 fixture；不静默丢节点。部分导入可保存不可运行 revision，原始文件不具有执行权限。
 - **回退**：停用新 parser 版本并保留 raw/revision；不重写已经运行过的 snapshot。
@@ -173,7 +173,7 @@ P0-D 记录 CPU 正确性以外的加速与移动实用性。缺少加速证据�
 - **出口/验证**：固定 fixture 对照 requested/resolved/nativeEffective、文本条件、尺寸/帧数/seed/采样语义；可见地拒绝不等价映射，不猜调度器或自定义节点行为。
 - **回退**：回退 compiler 版本和可执行能力映射；既有 raw/revision 可继续查看，不伪装为旧编译结果。
 
-### V3-01 远程 ComfyUI endpoint 与任务客户端
+### V3-01 远程工作流服务 endpoint 与任务客户端
 
 - **前置/owner**：V2-02；远端协议负责人；Room/凭据/装配变更由各 owner 合入。
 - **写集**：拟新增 `video/remote/` client、endpoint/credential adapter 和 HTTP/WS fixture；契约 remote backend 类型、video run 的远端关联字段及迁移；视频 endpoint UI。
@@ -187,7 +187,7 @@ P0-D 记录 CPU 正确性以外的加速与移动实用性。缺少加速证据�
 - **前置/owner**：V3-01；每个节点指定一名能力 owner。
 - **写集**：该节点契约/编译器映射、adapter、模型 manifest、compatibility fixture 和 UI 参数面；公共 ABI/图 schema 由整合者统一管理。
 - **步骤**：按主方案 §11.4 分成 V3-02a 输入处理/提帧、02b 裁切/连接、02c 末帧续写、02d LoRA/profile；每个切片补精确写集、类型、版本、有效参数、资源、取消、输出、许可与升级规则；先做真实闭环，再加入节点菜单。
-- **出口/验证**：单节点及组合图真实执行、失败/取消/恢复与旧图兼容；不能用“支持 ComfyUI”替代逐节点证据。
+- **出口/验证**：单节点及组合图真实执行、失败/取消/恢复与旧图兼容；不能用“支持工作流导入”替代逐节点证据。
 - **回退**：回退对应映射版本；保留受影响图的诊断与原始内容，不自动改写图。
 
 ### E-01 Wan2.2 14B / MiniMax H3 独立实验

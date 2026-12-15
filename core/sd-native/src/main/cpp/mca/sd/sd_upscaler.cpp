@@ -11,6 +11,10 @@
 #include <string>
 #include <utility>
 
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+
 #include "json.hpp"
 #include "stable-diffusion.h"
 #include "stb_image_write.h"
@@ -190,6 +194,9 @@ std::string SdUpscaler::execute(
                 threads);
 
         const bool opencl_available = sd_opencl_runtime_available();
+        std::string missing_esrgan_op;
+        const bool opencl_esrgan_supported =
+                opencl_available && sd_opencl_supports_esrgan_ops(&missing_esrgan_op);
         const bool explicit_opencl = requested_backend == "opencl";
         const bool auto_backend = requested_backend == "auto";
         if (explicit_opencl && !opencl_available) {
@@ -197,22 +204,38 @@ std::string SdUpscaler::execute(
                     "UPSCALER_BACKEND_UNAVAILABLE",
                     "OpenCL GPU backend is unavailable on this device").dump();
         }
+        if (explicit_opencl && !opencl_esrgan_supported) {
+            return runtime_failure(
+                    "UPSCALER_BACKEND_UNSUPPORTED",
+                    std::string("OpenCL GPU backend does not support required ESRGAN op: ") +
+                            (missing_esrgan_op.empty() ? "unknown" : missing_esrgan_op)).dump();
+        }
         bool used_opencl = false;
         std::unique_ptr<upscaler_ctx_t, decltype(&free_upscaler_ctx)> upscaler_ctx(
                 nullptr,
                 &free_upscaler_ctx);
-        if (explicit_opencl || (auto_backend && opencl_available)) {
+        if (explicit_opencl || (auto_backend && opencl_esrgan_supported)) {
+            const std::string opencl_device_name = sd_opencl_device_name();
+            const char* backend_name = opencl_device_name.empty() ? "opencl" : opencl_device_name.c_str();
             upscaler_ctx.reset(new_upscaler_ctx(
                     upscaler_path.c_str(),
                     false,
                     false,
                     threads,
                     tile_size,
-                    "opencl",
-                    "opencl"));
+                    backend_name,
+                    backend_name));
             if (upscaler_ctx) {
                 used_opencl = true;
             }
+        } else if (auto_backend && opencl_available && !opencl_esrgan_supported) {
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_WARN,
+                    "MCA-SD",
+                    "OpenCL backend missing ESRGAN op (%s); falling back to CPU",
+                    missing_esrgan_op.c_str());
+#endif
         }
         if (!upscaler_ctx && !explicit_opencl) {
             upscaler_ctx.reset(new_upscaler_ctx(
@@ -281,10 +304,34 @@ std::string SdUpscaler::execute(
                 static_cast<int>(expected_width),
                 static_cast<int>(expected_height),
                 threads);
+        struct UpscaleTileProgressContext {
+            int width;
+            int height;
+            int threads;
+        } tile_progress_ctx{
+                static_cast<int>(expected_width),
+                static_cast<int>(expected_height),
+                threads};
+        sd_set_progress_callback(
+                [](int step, int steps, float time, void *data) {
+                    const auto *ctx = static_cast<const UpscaleTileProgressContext *>(data);
+                    if (ctx == nullptr) return;
+                    set_progress(
+                            "upscaling",
+                            "running ESRGAN tile upscale",
+                            step,
+                            steps,
+                            time,
+                            ctx->width,
+                            ctx->height,
+                            ctx->threads);
+                },
+                &tile_progress_ctx);
         sd_image_t upscaled = upscale(
                 upscaler_ctx.get(),
                 input.view(),
                 static_cast<uint32_t>(native_scale));
+        sd_set_progress_callback(nullptr, nullptr);
         sd_upscaler_execution_evidence_t execution_evidence{};
         const bool has_execution_evidence = sd_get_upscaler_execution_evidence(
                 upscaler_ctx.get(),

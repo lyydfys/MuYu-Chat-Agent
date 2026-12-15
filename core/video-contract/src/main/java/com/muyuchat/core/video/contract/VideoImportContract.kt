@@ -1,7 +1,7 @@
 package com.muyuchat.core.video.contract
 
 /**
- * ComfyUI API-format import results (proposal §10, V2-01/V2-02).
+ * API-format workflow import results (proposal §10, V2-01/V2-02).
  *
  * Importing never grants execution rights by itself: [VideoImportPreview.Ready.runnable] is true
  * only when every executable node was lowered with a proven, explicitly recorded mapping and the
@@ -51,7 +51,7 @@ sealed class VideoImportSaveResult {
  * asks for an immutable revision to be saved.
  */
 interface VideoImportPort {
-    suspend fun previewComfyApi(json: String, fileName: String?): VideoImportPreview
+    suspend fun previewWorkflowApi(json: String, fileName: String?): VideoImportPreview
 
-    suspend fun saveComfyApiRevision(json: String, fileName: String?): VideoImportSaveResult
+    suspend fun saveWorkflowApiRevision(json: String, fileName: String?): VideoImportSaveResult
 }

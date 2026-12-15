@@ -5,7 +5,7 @@ import com.muyuchat.core.video.contract.VideoImportPort
 import com.muyuchat.core.video.contract.VideoImportPreview
 import com.muyuchat.core.video.contract.VideoImportSaveResult
 import com.muyuchat.mca.video.data.VideoRunStore
-import com.muyuchat.mca.video.workflow.importer.ComfyWorkflowLowerer
+import com.muyuchat.mca.video.workflow.importer.WorkflowApiLowerer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -22,7 +22,7 @@ class VideoImportAdapter(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : VideoImportPort {
 
-    override suspend fun previewComfyApi(json: String, fileName: String?): VideoImportPreview =
+    override suspend fun previewWorkflowApi(json: String, fileName: String?): VideoImportPreview =
         withContext(Dispatchers.Default) {
             if (json.toByteArray(Charsets.UTF_8).size > MAX_BYTES) {
                 return@withContext VideoImportPreview.Rejected(
@@ -37,11 +37,11 @@ class VideoImportAdapter(
                     ),
                 )
             }
-            ComfyWorkflowLowerer.lower(json = json, fileName = fileName, rawSourceRef = json)
+            WorkflowApiLowerer.lower(json = json, fileName = fileName, rawSourceRef = json)
         }
 
-    override suspend fun saveComfyApiRevision(json: String, fileName: String?): VideoImportSaveResult {
-        return when (val preview = previewComfyApi(json, fileName)) {
+    override suspend fun saveWorkflowApiRevision(json: String, fileName: String?): VideoImportSaveResult {
+        return when (val preview = previewWorkflowApi(json, fileName)) {
             is VideoImportPreview.Rejected -> VideoImportSaveResult.Rejected(preview.code, preview.diagnostics)
             is VideoImportPreview.Ready -> {
                 val saved = withContext(Dispatchers.IO) {

@@ -143,12 +143,12 @@ data class VideoLoraBinding(
     }
 }
 
-/** Execution backend of a run. Local native and remote ComfyUI are explicitly separate. */
+/** Execution backend of a run. Local native and remote workflow backends are explicitly separate. */
 enum class VideoBackendKind {
     /** MCA local pipeline: sd-native generate_video + MediaCodec. */
     LOCAL_NATIVE,
 
-    /** Remote ComfyUI server, explicitly selected by the user (V3). */
+    /** Remote workflow server, explicitly selected by the user (V3). */
     REMOTE_COMFY,
 
     /** Fake/test adapter. Development and tests only; never a production capability claim. */

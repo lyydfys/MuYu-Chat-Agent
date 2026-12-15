@@ -83,7 +83,7 @@ import com.muyuchat.core.video.contract.VideoWorkflowIssue
 import com.muyuchat.feature.video.workspace.ImportUiState
 import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
-import com.muyuchat.feature.video.workspace.readComfyApiJson
+import com.muyuchat.feature.video.workspace.readWorkflowApiJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,7 +97,7 @@ import kotlinx.coroutines.withContext
  * a typed reason, never simulated.
  *
  * V1-05 adds the published-video library (playback/share/save-as/delete) through the top-bar
- * "作品" entry and the ComfyUI API-format import entry. Both are driven by the injected ports;
+ * "作品" entry and the API-format workflow import entry. Both are driven by the injected ports;
  * the page never fabricates a media row, a run stage or an import success.
  *
  * The onboarding pass keeps the first screen for the mode, the engine state and the model card:
@@ -179,11 +179,11 @@ internal fun VideoWorkspaceScreen(
                     fileName = queryDocumentDisplayName(context.contentResolver, uri)
                     val input = context.contentResolver.openInputStream(uri)
                         ?: error(importCannotOpenError)
-                    input.use { stream -> readComfyApiJson(stream) }
+                    input.use { stream -> readWorkflowApiJson(stream) }
                 }
             }
             read.onSuccess { json ->
-                viewModel.previewComfyApi(json, fileName)
+                viewModel.previewWorkflowApi(json, fileName)
             }.onFailure { failure ->
                 if (failure is CancellationException) throw failure
                 viewModel.failImportedFile(
@@ -415,7 +415,7 @@ internal fun VideoWorkspaceScreen(
                             onClear = { viewModel.setInputImage(null) },
                         )
                     }
-                    ComfyImportRow(
+                    WorkflowImportRow(
                         importWired = viewModel.importWired,
                         onImport = { importPicker.launch(arrayOf("application/json", "text/json")) },
                     )
@@ -451,7 +451,7 @@ internal fun VideoWorkspaceScreen(
                     }
 
                     VideoRunStatusSection(viewModel)
-                    RemoteComfySection(
+                    RemoteWorkflowSection(
                         wired = viewModel.remoteWired,
                         state = remoteState,
                         onProbe = viewModel::probeRemote,
@@ -500,11 +500,11 @@ internal fun VideoWorkspaceScreen(
 }
 
 @Composable
-private fun ComfyImportRow(importWired: Boolean, onImport: () -> Unit) {
-    val importLabel = stringResource(R.string.video_workspace_screen_comfy_import)
+private fun WorkflowImportRow(importWired: Boolean, onImport: () -> Unit) {
+    val importLabel = stringResource(R.string.video_workspace_screen_workflow_import)
     val importUnwiredState =
-        stringResource(R.string.video_workspace_screen_comfy_import_unwired_state)
-    val importUnwiredHint = stringResource(R.string.video_workspace_screen_comfy_import_unwired_hint)
+        stringResource(R.string.video_workspace_screen_workflow_import_unwired_state)
+    val importUnwiredHint = stringResource(R.string.video_workspace_screen_workflow_import_unwired_hint)
     Column(Modifier.fillMaxWidth()) {
         A11yLabeledControl(
             contentDescription = importLabel,

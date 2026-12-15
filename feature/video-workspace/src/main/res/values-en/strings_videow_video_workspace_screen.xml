@@ -3,7 +3,7 @@
   Video workspace screen (English).
 
   Same names and positional placeholders as values/strings_videow_video_workspace_screen.xml.
-  Engine names such as sdcpp_external, Wan VAE, TAE and ComfyUI are product names and stay as-is.
+  Engine names such as sdcpp_external, Wan VAE and TAE are product names and stay as-is.
 -->
 <resources>
 
@@ -60,10 +60,10 @@
     <string name="video_workspace_screen_switch_on_default">On (default)</string>
     <string name="video_workspace_screen_switch_off">Off</string>
 
-    <!-- ComfyUI API-format import row. -->
-    <string name="video_workspace_screen_comfy_import">Import ComfyUI (API format)</string>
-    <string name="video_workspace_screen_comfy_import_unwired_state">The import port is not wired yet</string>
-    <string name="video_workspace_screen_comfy_import_unwired_hint">ComfyUI import is not wired yet: preview and save need an injected import port.</string>
+    <!-- API-format workflow import row. -->
+    <string name="video_workspace_screen_workflow_import">Import workflow (API format)</string>
+    <string name="video_workspace_screen_workflow_import_unwired_state">The import port is not wired yet</string>
+    <string name="video_workspace_screen_workflow_import_unwired_hint">Workflow import is not wired yet: preview and save need an injected import port.</string>
 
     <!-- Input-image row for the image-to-video template. -->
     <string name="video_workspace_screen_pick_input_image">Choose an input image</string>

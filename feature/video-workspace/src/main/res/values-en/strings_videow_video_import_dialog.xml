@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  ComfyUI import dialog (English).
+  Workflow import dialog (English).
 
   Same names and positional placeholders as values/strings_videow_video_import_dialog.xml.
-  ComfyUI and API are product / format names and stay as-is.
+  API and API format are format names and stay as-is.
 -->
 <resources>
 
     <!-- Dialog title per import state. The rejected state picks a code-specific title. -->
-    <string name="video_import_dialog_title_previewing">Reading the ComfyUI workflow</string>
-    <string name="video_import_dialog_title_preview">ComfyUI import preview</string>
+    <string name="video_import_dialog_title_previewing">Reading the workflow</string>
+    <string name="video_import_dialog_title_preview">Workflow import preview</string>
     <string name="video_import_dialog_title_rejected">Import rejected</string>
     <string name="video_import_dialog_title_failed">Import failed</string>
     <string name="video_import_dialog_title_saved">Import saved</string>
