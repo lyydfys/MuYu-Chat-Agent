@@ -13,6 +13,10 @@ set(CMAKE_JOB_POOL_LINK mca_link_pool)
 
 option(MCA_WITH_LLAMA_CPP "Build MCA native backend with llama.cpp" ON)
 option(MCA_WITH_LLAMA_OPENCL "Build the llama.cpp OpenCL backend from the pinned source" ON)
+option(MCA_WITH_LLAMA_HEXAGON "Build the llama.cpp Hexagon (HTP) backend for LLM offload" OFF)
+set(MCA_HEXAGON_SDK_ROOT "" CACHE PATH "Hexagon SDK root; only the SDK headers are required")
+set(MCA_HEXAGON_PREBUILT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../prebuilt/hexagon" CACHE PATH
+        "Prebuilt ggml-hexagon IDL sources and DSP skels")
 option(MCA_WITH_MNN_DIFFUSION "Build MCA native backend with MNN Stable Diffusion runner" ON)
 option(MCA_WITH_TOKENIZERS_CPP "Build the complete tokenizer.json backend" ON)
 option(MCA_QNN_TYPED_BINDINGS_REQUIRED "Fail configuration instead of building an unusable QNN graph stub" ON)
@@ -45,7 +49,25 @@ if(DEFINED ANDROID_ABI)
         else()
             set(GGML_OPENCL OFF CACHE BOOL "ggml: use OpenCL" FORCE)
         endif()
+        if(MCA_WITH_LLAMA_HEXAGON)
+            if(NOT IS_DIRECTORY "${MCA_HEXAGON_SDK_ROOT}")
+                message(FATAL_ERROR
+                        "MCA_WITH_LLAMA_HEXAGON requires MCA_HEXAGON_SDK_ROOT to point at the Hexagon SDK headers: "
+                        "'${MCA_HEXAGON_SDK_ROOT}'")
+            endif()
+            if(NOT EXISTS "${MCA_HEXAGON_PREBUILT_DIR}/htp_iface_stub.c")
+                message(FATAL_ERROR
+                        "MCA_WITH_LLAMA_HEXAGON prebuilt bundle is incomplete: '${MCA_HEXAGON_PREBUILT_DIR}'")
+            endif()
+            set(GGML_HEXAGON ON CACHE BOOL "ggml: enable Hexagon backend" FORCE)
+            set(HEXAGON_SDK_ROOT "${MCA_HEXAGON_SDK_ROOT}" CACHE PATH "Hexagon SDK root" FORCE)
+            set(GGML_HEXAGON_PREBUILT_DIR "${MCA_HEXAGON_PREBUILT_DIR}"
+                    CACHE PATH "ggml-hexagon: prebuilt IDL and skels" FORCE)
+        else()
+            set(GGML_HEXAGON OFF CACHE BOOL "ggml: enable Hexagon backend" FORCE)
+        endif()
     elseif(ANDROID_ABI STREQUAL "x86_64")
+        set(GGML_HEXAGON OFF CACHE BOOL "ggml: enable Hexagon backend" FORCE)
         set(GGML_SYSTEM_ARCH "x86")
         set(GGML_CPU_KLEIDIAI OFF)
         set(GGML_OPENMP OFF)
@@ -135,7 +157,10 @@ add_library(mca_native SHARED
         mca/llm/llama_context_manager.cpp
         mca/llm/llama_gpu_evaluator.cpp
         mca/llm/llama_speculative_engine.cpp
+        mca/llm/llama_dflash.cpp
         mca/llm/llama_completion_planner.cpp
+        mca/llm/llama_expert_prefetch.cpp
+        mca/llm/llama_resident_pin.cpp
         mca/llm/llama_model_loader.cpp)
 # Mode-0 compile boundary (restored): the llama-dependent units include llama/ggml
 # headers without a guarded fallback, so they must not be compiled when llama.cpp is
@@ -155,7 +180,7 @@ if(NOT MCA_WITH_LLAMA_CPP)
     get_target_property(MCA_NATIVE_SOURCES_RAW mca_native SOURCES)
     set(MCA_NATIVE_SOURCES_KEPT ${MCA_NATIVE_SOURCES_RAW})
     list(FILTER MCA_NATIVE_SOURCES_KEPT EXCLUDE REGEX
-            "mca/llm/(llm_runtime_config|llm_backend_loader|llama_gpu_evaluator|llama_speculative_engine|llama_completion_planner|llama_model_loader)\\.cpp$")
+            "mca/llm/(llm_runtime_config|llm_backend_loader|llama_gpu_evaluator|llama_speculative_engine|llama_completion_planner|llama_expert_prefetch|llama_resident_pin|llama_model_loader)\\.cpp$")
     list(LENGTH MCA_NATIVE_SOURCES_RAW MCA_NATIVE_SRC_BEFORE)
     list(LENGTH MCA_NATIVE_SOURCES_KEPT MCA_NATIVE_SRC_AFTER)
     if(MCA_NATIVE_SRC_AFTER EQUAL MCA_NATIVE_SRC_BEFORE)
@@ -253,6 +278,7 @@ add_library(mca_qnn_runtime STATIC
         mca/qnn/qnn_zstd_patch.cpp
         mca/qnn/qnn_prompt_cache.cpp
         mca/qnn/qnn_upscaler_execution.cpp
+        mca/qnn/qnn_anima_text_encoder.cpp
         mca/qnn/qnn_anima_pipeline.cpp)
 target_include_directories(mca_qnn_runtime PUBLIC
         "${CMAKE_CURRENT_LIST_DIR}"
@@ -296,6 +322,7 @@ set_source_files_properties(
         mca/qnn/qnn_zstd_patch.cpp
         mca/qnn/qnn_prompt_cache.cpp
         mca/qnn/qnn_upscaler_execution.cpp
+        mca/qnn/qnn_anima_text_encoder.cpp
         mca/qnn/qnn_anima_pipeline.cpp
         PROPERTIES COMPILE_OPTIONS "-g1")
 
@@ -351,7 +378,8 @@ target_sources(mca_mnn_native PRIVATE
         mca/mnn/mnn_diffusion_tokenize.cpp
         mca/mnn/mnn_diffusion_tokenize_entries.cpp
         mca/mnn/mnn_clip_encode.cpp
-        mca/mnn/mnn_sd15_direct.cpp)
+        mca/mnn/mnn_sd15_direct.cpp
+        mca/mnn/mnn_safety_checker.cpp)
 # T01 patch 1 (at T02's request, PLAN 1.4 "断开残缺委托/去重"): the eight entries
 # formerly listed here were refactor-era extraction modules that the restored
 # monolith no longer references.  Two of them (mnn_sdxl_pipeline.cpp,
@@ -601,6 +629,14 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
             endif()
         endif()
     endif()
+    # Keep MCA's own Hexagon backend beside the GenieX-shipped libggml-hexagon.so
+    # without sharing its SONAME; the MCA loader registers this copy explicitly.
+    if(TARGET ggml-hexagon)
+        # Keep the graph protocol paired with the matching DSP build. GenieX
+        # has a separate, incompatible set of plain-name HTP skeletons.
+        target_compile_definitions(ggml-hexagon PRIVATE MCA_HEXAGON_SKELS=1)
+        set_target_properties(ggml-hexagon PROPERTIES OUTPUT_NAME "ggml-hexagon-mca")
+    endif()
     # Replace only llama-model.cpp with an MCA-owned overlay that disables
     # MAP_POPULATE/WILLNEED for multi-gigabyte model mappings. The Gradle
     # preparation task applies the audited STQ1_0 compatibility patch before
@@ -615,6 +651,18 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
     endif()
     set_property(TARGET llama PROPERTY SOURCES ${MCA_LLAMA_TARGET_SOURCES_WITHOUT_MODEL})
     target_sources(llama PRIVATE ${CMAKE_CURRENT_LIST_DIR}/llama_model_mmap_prefetch_override.cpp)
+    set_property(SOURCE "${LLAMA_SRC}/common/speculative.cpp" TARGET_DIRECTORY llama-common
+            APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
+    set_property(SOURCE "${LLAMA_SRC}/common/speculative.cpp" TARGET_DIRECTORY llama-common
+            APPEND PROPERTY COMPILE_DEFINITIONS MCA_DRAFT_RERANKER=1)
+    if(TARGET ggml-hexagon)
+        target_link_libraries(llama PRIVATE vendor::hash)
+        set(MCA_MOBILE_MOE_SOURCES "${LLAMA_SRC}/src/llama-moe-cache.cpp" "${LLAMA_SRC}/src/models/qwen4exp.cpp")
+        set_property(SOURCE ${MCA_MOBILE_MOE_SOURCES} TARGET_DIRECTORY llama
+                APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
+        set_property(SOURCE ${MCA_MOBILE_MOE_SOURCES} TARGET_DIRECTORY llama
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_MOBILE_MOE=1)
+    endif()
     # The APK intentionally uses the current llama/ggml libraries for both the
     # built-in backend and GenieX. Export the one legacy llama-common entry
     # still referenced by GenieX 0.3.12 so its plugin remains loadable without
@@ -633,7 +681,6 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
             ${MTMD_SRC}/mtmd-image.cpp
             ${MTMD_SRC}/mtmd-helper.cpp
             ${MTMD_SRC}/mtmd-helper-gen.cpp
-            ${MTMD_SRC}/clip.cpp
             ${MTMD_SRC}/models/cogvlm.cpp
             ${MTMD_SRC}/models/conformer.cpp
             ${MTMD_SRC}/models/dots3note.cpp
@@ -690,6 +737,32 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
             ${MTMD_SRC}/models/sensenova-u1.cpp
             ${MTMD_SRC}/models/soprano.cpp
             ${MTMD_SRC}/models/voxtral-rt.cpp)
+    if(EXISTS "${MTMD_SRC}/clip.cpp")
+        target_sources(mca_mtmd PRIVATE ${MTMD_SRC}/clip.cpp)
+    else()
+        # llama.cpp v1.1 split the clip graph and added these graph implementations.
+        target_sources(mca_mtmd PRIVATE
+                ${MTMD_SRC}/mtmd-model.cpp
+                ${MTMD_SRC}/mtmd-subcontext.cpp
+                ${MTMD_SRC}/mtmd-graph.cpp
+                ${MTMD_SRC}/models/hy-v4.cpp
+                ${MTMD_SRC}/models/inkling2v.cpp
+                ${MTMD_SRC}/models/vibevoice-asr.cpp
+                ${MTMD_SRC}/models/magevl.cpp
+                ${MTMD_SRC}/models/drama3-gen.cpp
+                ${MTMD_SRC}/models/fish-s2-gen.cpp
+                ${MTMD_SRC}/models/fish-s2-spkenc.cpp
+                ${MTMD_SRC}/models/zonos3-gen.cpp
+                ${MTMD_SRC}/models/yue2-gen.cpp
+                ${MTMD_SRC}/models/voxcpm2-gen.cpp
+                ${MTMD_SRC}/models/voxcpm2-spkenc.cpp
+                ${MTMD_SRC}/models/snake-vae.cpp
+                ${MTMD_SRC}/models/music3-gen.cpp
+                ${MTMD_SRC}/models/zonos3-spkenc.cpp
+                ${MTMD_SRC}/models/moshi.cpp
+                ${MTMD_SRC}/models/kokoro.cpp
+                ${MTMD_SRC}/models/tiny-voca.cpp)
+    endif()
     target_include_directories(mca_mtmd PUBLIC ${MTMD_SRC})
     target_include_directories(mca_mtmd PRIVATE ${LLAMA_SRC} ${LLAMA_SRC}/vendor)
     target_link_libraries(mca_mtmd PUBLIC ggml llama)
@@ -892,6 +965,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND EXISTS "${MCA_MNN_LLM_HEADER}" AND MCA_M
                 mca/mnn/mnn_vae_image_writer.cpp
                 mca/mnn/mnn_clip_weighting.cpp
                 mca/mnn/mnn_pndm_scheduler.cpp
+                mca/mnn/mnn_safetensors_converter.cpp
                 "${CMAKE_CURRENT_LIST_DIR}/mnn_diffusion_tokenizer.cpp"
                 "${MCA_MNN_SANA_SESSION_SRC}"
                 "${MCA_MNN_DIFFUSION_SAFE_SRC}"
@@ -918,6 +992,8 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND EXISTS "${MCA_MNN_LLM_HEADER}" AND MCA_M
                 LLM_USE_JINJA=1
                 )
         target_include_directories(mca_mnn_native PRIVATE
+                ${MCA_MNN_SOURCE_ROOT}/schema/current
+                ${MCA_MNN_SOURCE_ROOT}/3rd_party/flatbuffers/include
                 ${MCA_MNN_SOURCE_ROOT}/transformers/diffusion/engine/include
                 ${MCA_MNN_SOURCE_ROOT}/transformers/diffusion/engine/src
                 ${MCA_MNN_SOURCE_ROOT}/transformers/llm/engine/src

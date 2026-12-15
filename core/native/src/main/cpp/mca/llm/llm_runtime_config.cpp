@@ -93,6 +93,13 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
     if (config.n_cpu_moe < 0 || config.n_cpu_moe > 10000) {
         return fail("n_cpu_moe must be in [0, 10000].");
     }
+    if (config.moe_cache_mib < 0 || config.moe_cache_mib > 4096) {
+        return fail("moe_cache_mib must be in [0, 4096].");
+    }
+    if (config.moe_cache_mib > 0 && (!config.mmap || config.mlock || config.n_gpu_layers == 0 ||
+            config.main_gpu != 0 || (config.split_mode != "none" && config.split_mode != "layer"))) {
+        return fail("moe_cache_mib requires mmap, unlocked pages, nonzero n_gpu_layers, main_gpu=0 and none/layer splitting.");
+    }
     static const std::vector<std::string> cache_types = {
             "f32", "f16", "bf16", "q8_0", "q4_0", "q4_1", "iq4_nl", "q5_0", "q5_1"};
     if (std::find(cache_types.begin(), cache_types.end(), config.cache_type_k) == cache_types.end()) {
@@ -110,18 +117,23 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
     if (config.cache_reuse < 0 || config.cache_reuse > config.n_ctx) {
         return fail("cache_reuse must be in [0, n_ctx].");
     }
-    if (config.spec_type != "none" && config.spec_type != "draft-mtp") {
-        return fail("spec_type must be one of: none, draft-mtp.");
+    if (config.spec_type != "none" && config.spec_type != "draft-mtp" &&
+        config.spec_type != "draft-code" && config.spec_type != "draft-dflash2") {
+        return fail("spec_type must be one of: none, draft-mtp, draft-code, draft-dflash2.");
     }
     if (config.spec_type == "none" && config.spec_draft_n_max != 0) {
         return fail("spec_draft_n_max must be 0 when spec_type is none.");
     }
-    if (config.spec_type == "draft-mtp" &&
+    if (config.spec_type != "none" &&
         (config.spec_draft_n_max < 1 || config.spec_draft_n_max > 8)) {
-        return fail("spec_draft_n_max must be in [1, 8] for draft-mtp.");
+        return fail("spec_draft_n_max must be in [1, 8] for speculative decoding.");
     }
-    if (config.spec_type == "draft-mtp" && config.n_batch < config.spec_draft_n_max + 1) {
-        return fail("n_batch must be at least spec_draft_n_max + 1 for draft-mtp verification.");
+    if (config.spec_type != "none" && config.n_batch < config.spec_draft_n_max + 1) {
+        return fail("n_batch must be at least spec_draft_n_max + 1 for speculative verification.");
+    }
+    if ((config.spec_type == "draft-code" || config.spec_type == "draft-dflash2") &&
+        config.n_ubatch < config.spec_draft_n_max + 1) {
+        return fail("n_ubatch must fit the speculative verification batch.");
     }
     const bool quantized_k = config.cache_type_k != "f32" && config.cache_type_k != "f16" && config.cache_type_k != "bf16";
     const bool quantized_v = config.cache_type_v != "f32" && config.cache_type_v != "f16" && config.cache_type_v != "bf16";
@@ -221,12 +233,15 @@ bool parse_runtime_config(const std::string &text,
         !read_int("n_ubatch", config.n_ubatch) ||
         !read_int("main_gpu", config.main_gpu) ||
         !read_int("n_cpu_moe", config.n_cpu_moe) ||
+        !read_int("moe_cache_mib", config.moe_cache_mib) ||
+        !read_bool("moe_cache_elastic", config.moe_cache_elastic) ||
         !read_int("n_parallel", config.n_parallel) ||
         !read_int("cache_reuse", config.cache_reuse) ||
         !read_int("spec_draft_n_max", config.spec_draft_n_max) ||
         !read_bool("perf", config.perf) ||
         !read_bool("mmap", config.mmap) ||
         !read_bool("mlock", config.mlock) ||
+        !read_bool("expert_prefetch", config.expert_prefetch) ||
         !read_string("split_mode", config.split_mode) ||
         !read_string("cache_type_k", config.cache_type_k) ||
         !read_string("cache_type_v", config.cache_type_v) ||
@@ -395,6 +410,8 @@ bool runtime_config_equal_load_bound(const RuntimeConfig &a, const RuntimeConfig
            a.main_gpu == b.main_gpu &&
            a.split_mode == b.split_mode &&
            a.n_cpu_moe == b.n_cpu_moe &&
+           a.moe_cache_mib == b.moe_cache_mib &&
+           a.moe_cache_elastic == b.moe_cache_elastic &&
            a.cache_type_k == b.cache_type_k &&
            a.cache_type_v == b.cache_type_v &&
            a.flash_attn == b.flash_attn &&

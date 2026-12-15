@@ -18,6 +18,8 @@ data class ModelManifest(
     val sha256: String,
     val quant: String? = null,
     val architecture: String? = null,
+    val expertCount: Int? = null,
+    val expertUsedCount: Int? = null,
     val license: String? = null,
     val visionProjectorPath: String? = null,
     val visionProjectorFileName: String? = null,
@@ -76,6 +78,8 @@ data class ModelManifest(
         .put("sha256", sha256)
         .put("quant", quant)
         .put("architecture", architecture)
+        .put("expertCount", expertCount)
+        .put("expertUsedCount", expertUsedCount)
         .put("license", license)
         .put("visionProjectorPath", visionProjectorPath)
         .put("visionProjectorFileName", visionProjectorFileName)
@@ -127,6 +131,8 @@ data class ModelManifest(
             sha256 = digest,
             quant = json.optString("quant").takeIf { it.isNotBlank() && it != "null" },
             architecture = json.optString("architecture").takeIf { it.isNotBlank() && it != "null" },
+            expertCount = json.optInt("expertCount").takeIf { json.has("expertCount") && !json.isNull("expertCount") && it > 0 },
+            expertUsedCount = json.optInt("expertUsedCount").takeIf { json.has("expertUsedCount") && !json.isNull("expertUsedCount") && it > 0 },
             license = json.optString("license").takeIf { it.isNotBlank() && it != "null" },
             visionProjectorPath = json.optString("visionProjectorPath").takeIf { it.isNotBlank() && it != "null" },
             visionProjectorFileName = json.optString("visionProjectorFileName").takeIf { it.isNotBlank() && it != "null" },
@@ -277,5 +283,9 @@ data class GgufMetadata(
     /** Model-declared training/runtime context limit from `<arch>.context_length`. */
     val contextLength: Int? = null,
     /** Native MTP/NextN head count from `<arch>.nextn_predict_layers`. */
-    val nextnPredictLayers: Int? = null
+    val nextnPredictLayers: Int? = null,
+    /** Sparse-MoE expert population from `<arch>.expert_count`. */
+    val expertCount: Int? = null,
+    /** Experts activated per token from `<arch>.expert_used_count`. */
+    val expertUsedCount: Int? = null
 )

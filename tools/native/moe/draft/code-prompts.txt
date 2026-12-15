@@ -1,0 +1,24 @@
+用 HTML 和 SVG 写一个江上小船划过拱桥的循环动画，水面有波纹，桥下有倒影，给出完整文件。
+Create a self-contained web component displaying an SVG wind turbine farm at sunset. Provide the full HTML page with animated blades and shadows.
+写一个离线用的番茄钟网页，带进度圈、休息提醒和暂停按钮，完整输出。
+写完整的 Python 程序，把多层嵌套的配置字典转换为扁平键并支持无损恢复。需要测试。
+用单文件 HTML 展示一只戴围巾的猫在窗台看雨，窗外树叶摇动，使用 SVG 实现。
+用 SVG 做一个多层地铁线路图，各站名称可点击，列车在站之间匀速移动，输出完整 HTML。
+Create a complete TypeScript implementation of a sorted map with range lookup, examples and unit tests.
+单文件网页里用 SVG 画两个调皮的小机器人在跳绳，动作要连续，给出完整源码。
+写一个完整 HTML 文件，使用纯 CSS 和 JS 制作一个每日喝水记录表，使用图形展示统计。
+写一个小的 Kotlin 工具解析多行日志并按时间统计不同事件的分布，给出完整代码及测试输入。
+做一份 HTML 页面用 SVG 表现山间缆车往返，背景云朵缓慢移动，前景有松树与溪流，动画可暂停。
+Create a complete offline SVG scene of a ferris wheel near a city waterfront at dusk, with illuminated cabins. Provide one HTML file.
+用 SVG 做一个四季变化的树，叶子变色并飘落，输出一个可以直接运行的 HTML。
+写一个 JavaScript 日期时间解析器并给出涵盖错误输入的测试，用完整 HTML 作为演示页面。
+用 HTML 和 SVG 做海底鱼群穿过珊瑚的动画，鱼的尾部会摆动，给出完整文件。
+写一个包含 JS 的离线 HTML，展示三列任务卡片，支持拖动排序和本地存储，提供完整样式。
+制作一页完整 HTML，使用 SVG 绘制循环的沙漏动画，底部细沙逐渐堆积。
+写一个完整的 Rust 程序，统计文本文件中各单词出现的位置，附上测试。
+Create a complete standalone HTML page with an inline SVG traffic junction, moving cars and synchronized lights.
+用 HTML 和内嵌 SVG 表现一个穿雨衣的孩子放风筝，草地有随风摆动的花，提供完整文件。
+用 Java 编写一个具备容量和过期策略的缓存，包含测试和使用例子。
+写一个单文件网页，动态展示海边旋转的摩天观景台和起伏的帆船，使用行内 SVG 与 CSS 动画。
+Create a full standalone HTML and SVG animation of a mechanical orrery with gears, spokes and moving shadows.
+为书店制作一个离线库存管理网页，可以搜索、添加、删除图书并按数量排序。用单个 HTML 文件实现。

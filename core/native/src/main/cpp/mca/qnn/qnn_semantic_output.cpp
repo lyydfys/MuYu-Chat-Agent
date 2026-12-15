@@ -158,27 +158,36 @@ std::string QnnSemanticRun::output_phase(mca::diffusion::DiffusionScheduler& sch
         vae_execute_ms = ultra_fix_decode.execute_ms_total;
         final_vae_graph_execution_count = ultra_fix_decode.execution_count;
     } else {
-        std::vector<float> vae_latents = latents;
-        if (effective_vae_host_scale != 1.0) {
-            for (float& value : vae_latents) {
-                value = static_cast<float>(value * effective_vae_host_scale);
-            }
-        }
-        if (!qnn_write_float_tensor(&vae.inputs[0], vae_latents.data(), vae_latents.size(), &error)) {
-            return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"vae_input_bind_failed\",\"message\":") +
-                quote(error) + "}";
-        }
-        if (!vae.execute(&vae_execute_ms, &error)) {
+        QnnVaeDecodeResult vae_decode;
+        if (!qnn_decode_vae_latents(
+                vae,
+                unet.outputs[0].dimensions,
+                latents,
+                execution_contract,
+                &vae_decode,
+                &error)) {
+            if (generation.cancelled()) return qnn_image_generation_cancelled_json();
             return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"vae_execute_failed\",\"message\":") +
                 quote(error) + "}";
         }
-        final_vae_graph_execution_count = 1U;
-        if (generation.cancelled()) return qnn_image_generation_cancelled_json();
-        if (!qnn_read_float_tensor(vae.outputs[0], &pixels, &error)) {
-            return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"vae_output_read_failed\",\"message\":") +
-                quote(error) + "}";
-        }
+        pixels = std::move(vae_decode.pixels_nchw);
+        vae_execute_ms = vae_decode.execute_ms_total;
+        final_vae_graph_execution_count = vae_decode.execution_count;
     }
+    QnnTensorBinding final_output_binding;
+    final_output_binding.dimensions = ultra_fix_request.enabled
+        ? std::vector<uint32_t>{
+            1U,
+            3U,
+            static_cast<uint32_t>(ultra_fix_plan.target_pixels.height),
+            static_cast<uint32_t>(ultra_fix_plan.target_pixels.width),
+        }
+        : std::vector<uint32_t>{
+            1U,
+            3U,
+            static_cast<uint32_t>(execution_contract.height),
+            static_cast<uint32_t>(execution_contract.width),
+        };
     inpaint_pixel_blend_levels = 0;
     inpaint_pixel_blend_checksum = 0U;
     inpaint_pixel_blend_applied = false;
@@ -186,7 +195,7 @@ std::string QnnSemanticRun::output_phase(mca::diffusion::DiffusionScheduler& sch
         if (generation.cancelled()) return qnn_image_generation_cancelled_json();
         std::vector<float> blended_pixels;
         if (!qnn_laplacian_blend_inpaint_vae_output(
-                vae.outputs[0],
+                final_output_binding,
                 pixels,
                 execution_contract.pixel_range,
                 img2img_encoder.source_pixels_nchw,
@@ -210,15 +219,6 @@ std::string QnnSemanticRun::output_phase(mca::diffusion::DiffusionScheduler& sch
         mca::qnn::ImageStage::PngWrite,
         kQnnImagePngWrite);
     if (generation.cancelled()) return qnn_image_generation_cancelled_json();
-    QnnTensorBinding final_output_binding;
-    final_output_binding.dimensions = ultra_fix_request.enabled
-        ? std::vector<uint32_t>{
-            1U,
-            3U,
-            static_cast<uint32_t>(ultra_fix_plan.target_pixels.height),
-            static_cast<uint32_t>(ultra_fix_plan.target_pixels.width),
-        }
-        : vae.outputs[0].dimensions;
     const bool png_written = mca::qnn::write_qnn_image_png_atomic(
             final_output_binding,
             pixels,

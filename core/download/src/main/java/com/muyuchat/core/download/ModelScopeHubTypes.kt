@@ -95,6 +95,32 @@ enum class ModelRepositoryProvider(val label: String) {
     HUGGING_FACE("Hugging Face")
 }
 
+/**
+ * One member of a split GGUF model. The first shard is the primary file named
+ * by `recommendedFileName`; the remaining shards must be installed beside it or
+ * llama.cpp cannot open the model. Sizes and digests are the pinned publisher
+ * contract for the exact file, never an estimate.
+ */
+data class GgufShardSpec(
+    val fileName: String,
+    val expectedSizeBytes: Long? = null,
+    val sha256: String? = null
+)
+
+/** Required companion of a paired download. It is never a numbered target shard. */
+data class DFlash2DraftSpec(val expectedSizeBytes: Long, val sha256: String) {
+    init {
+        require(expectedSizeBytes > 0 && normalizedRemoteSha256OrNull(sha256) != null) {
+            "DFlash2 requires an exact byte count and a SHA-256 digest."
+        }
+    }
+
+    companion object {
+        // The native loader opens this exact sibling with O_NOFOLLOW.
+        const val FILE_NAME = "dflash2.gguf"
+    }
+}
+
 data class ModelScopeHubModel(
     val id: String,
     val displayName: String,

@@ -40,6 +40,18 @@ class SparseMoeModelPolicyTest {
     }
 
     @Test
+    fun qwen4ExpArchitectureIsSparseMoe() {
+        val info = SparseMoeModelPolicy.inspect(
+            architecture = "qwen4exp",
+            names = listOf("Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf")
+        )
+
+        assertTrue(info.isSparseMoe)
+        assertEquals(35.0, info.totalParametersB!!, 0.0)
+        assertEquals(3.0, info.activeParametersB!!, 0.0)
+    }
+
+    @Test
     fun gemmaA4bScaleIsRecognized() {
         val info = SparseMoeModelPolicy.inspect(
             architecture = "gemma4_moe",
@@ -49,6 +61,16 @@ class SparseMoeModelPolicyTest {
         assertTrue(info.isSparseMoe)
         assertEquals(26.0, info.totalParametersB!!, 0.0)
         assertEquals(4.0, info.activeParametersB!!, 0.0)
+    }
+
+    @Test
+    fun prunedExpertPopulationIsDetectedAgainstFamilyFullCount() {
+        assertTrue(SparseMoeModelPolicy.isPrunedExperts("qwen4exp", 128))
+        assertFalse(SparseMoeModelPolicy.isPrunedExperts("qwen4exp", 256))
+        assertFalse(SparseMoeModelPolicy.isPrunedExperts("qwen4exp", null))
+        assertFalse(SparseMoeModelPolicy.isPrunedExperts("qwen3", 128))
+        assertEquals(256, SparseMoeModelPolicy.fullExpertCount("qwen4exp") ?: -1)
+        assertTrue(SparseMoeModelPolicy.fullExpertCount("qwen3") == null)
     }
 
     @Test

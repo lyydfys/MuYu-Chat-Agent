@@ -55,13 +55,42 @@ import java.util.UUID
                     revision = null,
                     fileName = file.name,
                     sizeBytes = file.length(),
-                    sha256 = fastManagedRecoveryFingerprint(managedModelDir, listOf(file)),
+                    sha256 = fastManagedRecoveryFingerprint(managedModelDir, ModelShardSet.shardFiles(file)),
                     quant = candidate.metadata.quant,
                     architecture = candidate.metadata.architecture,
+                    expertCount = candidate.metadata.expertCount,
+                    expertUsedCount = candidate.metadata.expertUsedCount,
                     createdAt = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
                 )
             }.getOrNull()
         }
+
+    /**
+     * 为缺少专家数量元数据的 GGUF 记录回填 `expert_count` / `expert_used_count`。
+     *
+     * 只读取 GGUF 元数据块（数 KB），不读权重；仅处理可读的 llama.cpp 记录。
+     * 缺失元数据表示"未知"，推荐侧按"未剪枝"处理，因此这是展示与排序完整性的
+     * 迁移，不改变加载准入与任何功能可用性。
+     */
+    internal fun backfillGgufExpertMetadata(
+        models: List<ModelManifest>,
+        read: (File) -> GgufMetadata = GgufMetadataReader::read
+    ): List<ModelManifest> = models.map { model ->
+        if (model.expertCount != null || !model.supportsExpertMetadata()) return@map model
+        val file = File(model.path)
+        if (!file.isFile || !file.canRead()) return@map model
+        val metadata = runCatching { read(file) }.getOrNull() ?: return@map model
+        if (!metadata.isGguf || metadata.expertCount == null) return@map model
+        model.copy(
+            expertCount = metadata.expertCount,
+            expertUsedCount = metadata.expertUsedCount
+        )
+    }
+
+    private fun ModelManifest.supportsExpertMetadata(): Boolean = when (runtime) {
+        ChatModelRuntime.LLAMA_CPP, ChatModelRuntime.GENIEX_LLAMA_CPP -> true
+        else -> false
+    }
 
     internal fun ModelStoreRepository.recoverManagedLiteRtLmModels(existing: List<ModelManifest>): List<ModelManifest> =
         findRecoverableManagedLiteRtLmFiles(managedModelDir, existing).mapNotNull { candidate ->
@@ -218,7 +247,8 @@ internal fun findRecoverableManagedGgufFiles(
                     candidate.length() > 0L &&
                     candidate.name.endsWith(".gguf", ignoreCase = true) &&
                     candidate.path !in representedPaths &&
-                    candidate.isPrimaryGgufShard() -> {
+                    candidate.isPrimaryGgufShard() &&
+                    ModelShardSet.isCompleteSet(candidate) -> {
                     val metadata = runCatching { GgufMetadataReader.read(candidate) }.getOrNull()
                         ?: return@forEach
                     if (!ModelCompatibility.check(candidate, metadata).canLoad) return@forEach

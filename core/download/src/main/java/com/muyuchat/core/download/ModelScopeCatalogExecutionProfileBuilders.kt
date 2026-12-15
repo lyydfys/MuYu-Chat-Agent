@@ -8,7 +8,8 @@ internal fun imageScheduler(
     maxSteps: Int,
     timestepSpacing: ImageEngineTimestepSpacing = when (algorithm) {
         ImageEngineSchedulerAlgorithm.EULER,
-        ImageEngineSchedulerAlgorithm.DPMPP_2M -> ImageEngineTimestepSpacing.LINSPACE
+        ImageEngineSchedulerAlgorithm.DPMPP_2M,
+        ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE -> ImageEngineTimestepSpacing.LINSPACE
         else -> ImageEngineTimestepSpacing.LEADING
     },
     stepsOffset: Int = 0,
@@ -178,7 +179,8 @@ internal fun stableDiffusionCppSchedulers(
     ImageEngineSchedulerAlgorithm.EULER_A -> setOf(
         ImageEngineSchedulerAlgorithm.EULER_A,
         ImageEngineSchedulerAlgorithm.EULER,
-        ImageEngineSchedulerAlgorithm.DPMPP_2M
+        ImageEngineSchedulerAlgorithm.DPMPP_2M,
+        ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE
     )
     else -> setOf(algorithm)
 }
@@ -262,6 +264,7 @@ internal fun qnnSd15ExecutionProfile(
         512,
         setOf(
             ImageEngineSchedulerAlgorithm.DPMPP_2M,
+            ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageEngineSchedulerAlgorithm.EULER,
             ImageEngineSchedulerAlgorithm.PNDM_PLMS
         ),
@@ -344,6 +347,7 @@ internal fun qnnSdxlExecutionProfile(
         1024,
         setOf(
             ImageEngineSchedulerAlgorithm.DPMPP_2M,
+            ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageEngineSchedulerAlgorithm.EULER
         ),
         supportsTextualInversion = true,

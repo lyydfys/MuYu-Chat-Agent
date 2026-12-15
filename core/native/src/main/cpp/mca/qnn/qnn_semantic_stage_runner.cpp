@@ -48,6 +48,7 @@ std::string QnnSemanticRun::stage_runner_phase(mca::diffusion::DiffusionSchedule
         return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"latent_layout_unsupported\",\"message\":") +
             quote(error) + "}";
     }
+    mca::image::VaeDecodePlan direct_vae_decode_plan;
     if (ultra_fix_request.enabled) {
         if (!img2img_encoder.ultra_fix || request_inpaint || request_controlnet ||
             !mca::image::build_ultrafix_tile_plan(
@@ -78,12 +79,16 @@ std::string QnnSemanticRun::stage_runner_phase(mca::diffusion::DiffusionSchedule
         vae_input_shape.batch != 1U || vae_output_shape.batch != 1U ||
         graph_sample_shape.height != unet_output_shape.height ||
         graph_sample_shape.width != unet_output_shape.width ||
-        unet_output_shape.height != vae_input_shape.height ||
-        unet_output_shape.width != vae_input_shape.width ||
         unet_output_shape.width * 8U != static_cast<size_t>(execution_contract.width) ||
         unet_output_shape.height * 8U != static_cast<size_t>(execution_contract.height) ||
-        vae_output_shape.width != static_cast<size_t>(execution_contract.width) ||
-        vae_output_shape.height != static_cast<size_t>(execution_contract.height)) {
+        !mca::image::build_vae_decode_plan(
+            unet.outputs[0].dimensions,
+            vae.inputs[0].dimensions,
+            vae.outputs[0].dimensions,
+            static_cast<size_t>(execution_contract.width),
+            static_cast<size_t>(execution_contract.height),
+            &direct_vae_decode_plan,
+            &error)) {
             return qnn_semantic_failure_json(
                 "latent_resolution_mismatch",
                 "EXECUTION_CONTRACT_MISMATCH",
@@ -97,7 +102,7 @@ std::string QnnSemanticRun::stage_runner_phase(mca::diffusion::DiffusionSchedule
         : unet_output_shape.element_count();
     text_elements = qnn_tensor_element_count(unet.inputs[text_index].tensor);
     if (latent_elements == 0 || text_elements == 0 ||
-        (!ultra_fix_request.enabled && vae_input_shape.element_count() != latent_elements)) {
+        vae_input_shape.element_count() == 0) {
         return "{\"ok\":false,\"backend\":\"qnn_htp\",\"semanticReady\":false,\"executionStage\":\"tensor_shape_unsupported\",\"message\":\"QNN UNet and VAE latent tensor shapes are not compatible.\"}";
     }
     if (request_controlnet) {

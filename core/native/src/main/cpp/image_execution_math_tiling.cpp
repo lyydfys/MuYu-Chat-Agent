@@ -62,7 +62,7 @@ std::vector<size_t> aligned_axis_positions(
         positions.push_back(0U);
         return positions;
     }
-    // Match Local Dream's grid: first determine the minimum number of tiles
+    // Match the reference grid: first determine the minimum number of tiles
     // from the requested overlap, then spread the edge-to-edge distance evenly.
     // Alignment is applied after spreading so every graph origin remains in the
     // same UNet feature-grid phase; the final tile is always clamped to the edge.
@@ -134,7 +134,7 @@ float ultrafix_axis_blend_weight(
         size_t overlap_before,
         size_t overlap_after) {
     float weight = 1.0f;
-    // Local Dream fades only across the inner half of each overlap and uses a
+    // The reference fades only across the inner half of each overlap and uses a
     // linear ramp. Keeping the outer half at full weight avoids the broad
     // smootherstep blur that the old MCA implementation introduced.
     const size_t fade_before = overlap_before / 2U;

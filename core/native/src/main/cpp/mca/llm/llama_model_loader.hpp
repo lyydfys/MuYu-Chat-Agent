@@ -62,6 +62,9 @@ struct ModelLoadResult {
     llama_model *model{nullptr};
     llama_context *context{nullptr};
     llama_context *mtp_context{nullptr};
+#if MCA_WITH_LLAMA_CPP
+    llama_model_ptr draft_model;
+#endif
     llama_batch batch{};
     bool batch_ready{false};
     common_chat_templates_ptr chat_templates;

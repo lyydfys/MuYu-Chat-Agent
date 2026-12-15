@@ -1,0 +1,1564 @@
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index db54aef53..764c4a3f0 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -9,6 +9,9 @@
+ #include "ngram-map.h"
+ #include "ngram-mod.h"
+ #include "sampling.h"
++#ifdef MCA_DRAFT_RERANKER
++#include "moe_draft_reranker.hpp"
++#endif
+ 
+ #include <algorithm>
+ #include <cassert>
+@@ -1630,6 +1633,9 @@ public:
+ // DFlash2: walks the lattice of the selector over the top-k candidates of the block
+ struct common_speculative_impl_draft_dflash2 final : public common_speculative_impl_draft_dflash {
+     int32_t selector_top_k = 0;
++#ifdef MCA_DRAFT_RERANKER
++    mca::llm::DraftReranker reranker;
++#endif
+ 
+     // probabilistic drafting: one generator per sequence and the seed it was last seeded with (-1: reseed)
+     std::vector<std::mt19937> dflash2_rng;
+@@ -1639,6 +1645,16 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     {
+         selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
++#ifdef MCA_DRAFT_RERANKER
++        using Reranker = mca::llm::DraftReranker;
++        char encoded[Reranker::encoded_bytes + 1];
++        const int bytes = llama_model_meta_val_str(llama_get_model(this->params.ctx_dft),
++                Reranker::key, encoded, sizeof(encoded));
++        if (bytes >= 0 && (selector_top_k != Reranker::candidates || !reranker.load(encoded, bytes))) {
++            throw std::runtime_error("Invalid DFlash2 proposal reranker metadata");
++        }
++        if (reranker.ready()) LOG_INF("%s: enabled MCA draft reranker R01\n", __func__);
++#endif
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
+ 
+@@ -1680,7 +1696,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+ 
+             const int32_t n = (int32_t) dp.pos0;
+ 
+-            const int32_t n_draft = params.n_max;
++            const int32_t n_draft = n_seq == 1 && dp.n_max > 0 ? std::min(dp.n_max, params.n_max) : params.n_max;
+             const int32_t n_block_tokens = n_draft + 1;
+             i_block_beg[seq_id] = batch.size();
+             n_block    [seq_id] = n_block_tokens;
+@@ -1734,6 +1750,15 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                 const float * row = lattice + (size_t) (beg + i) * n_embd_dec;
+                 const int32_t top_k = selector_top_k;
+                 const float * scores = row + top_k + (size_t) predecessor * top_k;
++#ifdef MCA_DRAFT_RERANKER
++                // Adjust before drawing. The verifier receives this same normalized
++                // proposal, so neither the token nor the rejection rule is biased.
++                mca::llm::DraftReranker::Scores adjusted;
++                if (sample && dp.prompt && reranker.apply(*dp.prompt, dp.id_last, result,
++                            row, scores, top_k, adjusted)) {
++                    scores = adjusted.data();
++                }
++#endif
+ 
+                 predecessor = (int32_t) std::distance(scores,
+                         std::max_element(scores, scores + top_k));
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index ddbd35a9e..db55124a4 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -8,6 +8,7 @@
+ #include <time.h>
+ 
+ #include <atomic>
++#include <array>
+ #include <memory>
+ #include <chrono>
+ #include <mutex>
+@@ -134,6 +135,23 @@ size_t opt_mbuf_dyn    = 512ul * 1024 * 1024;      // max dynamic (compute) buff
+ size_t opt_mbuf_static = 1ul * 1024 * 1024 * 1024; // max static (weight/KV) buffer size
+ size_t opt_mbuf_total  = 0;                        // total buffer space limit (0 = unconstrained)
+ 
++// The DSP maps complete file descriptors, even for a single layer. A large
++// static allocation can evict the expert banks from the same address space.
++// This hint only spans the loading thread's synchronous allocation passes.
++static thread_local size_t mca_moe_mapping_limit = 0;
++
++static size_t mca_htp_mapping_window_v1() {
++    // DMA64 maps the WEIGHTS banks outside the ordinary address window.
++    // Individual bank allocations still obey the backend's real size limits.
++    return opt_dma64 ? 0 : opt_vmem;
++}
++
++static size_t mca_htp_moe_mapping_limit_v1(size_t bytes) {
++    const size_t previous = mca_moe_mapping_limit;
++    mca_moe_mapping_limit = bytes;
++    return previous;
++}
++
+ int    opt_mm_select     = 3; // 3 = W8A8 INT HMX -> FP16 HMX -> HVX -> CPU (default), 2 = FP16 HMX -> HVX -> CPU, 1 = HVX -> CPU, 0 = CPU
+ int    opt_mm_fwht       = 0; // 1 = enable online block-32 FWHT rotation in W8A8 HMX matmul, 0 = off (default)
+ int    opt_fa_select     = 3; // 3 = INT HMX W8A8 (default) -> FP16 HMX -> HVX -> CPU, 2 = FP16 HMX -> HVX -> CPU, 1 = HVX -> CPU, 0 = CPU
+@@ -153,6 +171,7 @@ int    opt_opbatch   = 2048; // max number of ops in a batch
+ int    opt_opqueue   = 8;    // max number of pending batches
+ int    opt_optrace   = 0;    // trace buffer size per thread (0 means default)
+ int    opt_oppoll    = 0;    // polling for batch completions
++static bool mca_implicit_oppoll = true;
+ int    opt_opfusion  = 1;    // enable/disable op fusion
+ int    opt_oplower   = 1;    // lower internal F32 ops to F16 (0: off, 1: on)
+ int    opt_rt_repack = 1;    // runtime repacking: 0 = disabled, 1 = all tileable weights (default)
+@@ -338,6 +357,7 @@ struct ggml_hexagon_session {
+     std::atomic<uint32_t> last_error{HTP_STATUS_OK};
+ 
+     uint64_t                cached_uid = 0;
++    bool                    moe_split = false;
+     std::vector<htp_opnode> cached_nodes;
+ 
+     ggml_hexagon_mdev_group                mdev;
+@@ -680,6 +700,9 @@ static enum ggml_status ggml_backend_hexagon_buffer_init_tensor(ggml_backend_buf
+                 tensor->name, (void *) sbuf->base(), tensor->data, ggml_nbytes(tensor));
+ 
+     tensor->extra = (void *) (uintptr_t) 0;
++    if (htp_expert_cache_view(tensor)) {
++        ggml_hexagon_tensor_set_flags(tensor, HTP_TENSOR_WEIGHT | HTP_TENSOR_TILED);
++    }
+ 
+     return GGML_STATUS_SUCCESS;
+ }
+@@ -705,6 +728,10 @@ static void ggml_backend_hexagon_buffer_set_tensor(ggml_backend_buffer_t buffer,
+         htp_pack_tensor_lowered_f16(tensor, data, offset, size);
+         return;
+     }
++    if (htp_expert_cache_bank(tensor) && offset % tensor->nb[2] == 0 && size % tensor->nb[2] == 0) {
++        htp_pack_expert_tiles(tensor, static_cast<uint8_t *>(tensor->data) + offset, data, size);
++        return;
++    }
+ 
+     memcpy((char *) tensor->data + offset, data, size);
+ }
+@@ -1084,7 +1111,9 @@ static ggml_backend_hexagon_alloc_buffer_n_plan_t ggml_backend_hexagon_alloc_buf
+     ggml_backend_hexagon_alloc_buffer_n_plan_t plan;
+ 
+     const size_t alignment = ggml_backend_buft_get_alignment(buft);
+-    const size_t max_size  = opt_mbuf_static > 0 ? opt_mbuf_static : SIZE_MAX;
++    const size_t configured = opt_mbuf_static > 0 ? opt_mbuf_static : SIZE_MAX;
++    // Never split a tensor. This only bounds grouping of independent tensors.
++    const size_t max_size = mca_moe_mapping_limit ? std::min(configured, mca_moe_mapping_limit) : configured;
+ 
+     std::vector<ggml_backend_hexagon_alloc_unit> units;
+ 
+@@ -1872,14 +1901,17 @@ void ggml_hexagon_session::flush_pending(bool all) {
+         struct dspqueue_buffer dbuf;
+         uint32_t               n_dbufs;
+ 
+-        // opt_oppoll: 0 = block, 1 = poll, >1 = hybrid poll budget in ms
+-        const auto poll_deadline = opt_oppoll > 1
+-            ? std::chrono::steady_clock::now() + std::chrono::milliseconds(opt_oppoll)
++        // Separate router barriers can keep the submitting CPU spinning for
++        // nearly the entire DSP forward pass. Let it sleep while the DSP
++        // runs a cache split. Explicit driver settings still take priority.
++        const int poll = moe_split && mca_implicit_oppoll ? 0 : opt_oppoll;
++        const auto poll_deadline = poll > 1
++            ? std::chrono::steady_clock::now() + std::chrono::milliseconds(poll)
+             : std::chrono::steady_clock::time_point::max();
+ 
+         int err = 0;
+         for (;;) {
+-            const uint32_t timeo = (opt_oppoll == 1 || (opt_oppoll > 1 && std::chrono::steady_clock::now() < poll_deadline))
++            const uint32_t timeo = (poll == 1 || (poll > 1 && std::chrono::steady_clock::now() < poll_deadline))
+                 ? 0 : DSPQUEUE_TIMEOUT;
+ 
+             err = dspqueue_read(this->queue, &flags, 1, &n_dbufs, &dbuf, sizeof(rsp), &rsp_size, (uint8_t *) &rsp, timeo);
+@@ -2299,7 +2331,11 @@ void ggml_hexagon_session::allocate(const ggml_hexagon_device_config & config) n
+     }
+ 
+     auto open_session = [&](const std::string & prefix, std::string & uri_out) -> int {
++#ifdef MCA_HEXAGON_SKELS
++        const std::string htp_uri = prefix + "libggml-htp-llm-v" + std::to_string(opt_arch) +
++#else
+         const std::string htp_uri = prefix + "libggml-htp-v" + std::to_string(opt_arch) +
++#endif
+                                     ".so?htp_iface_skel_handle_invoke&_modver=1.0";
+ 
+         std::vector<char> session_uri(htp_uri.size() + 256);
+@@ -2600,10 +2636,38 @@ static const char * ggml_backend_hexagon_name(ggml_backend_t backend) {
+     return sess->c_name();
+ }
+ 
++// Each router readback splits a reusable graph. A single last-graph entry
++// misses on every layer. Keep bounded plans on the backend, not on the
++// registry's long-lived device session. No activations or router IDs are saved.
++struct ggml_hexagon_split_plan {
++    uint64_t uid = 0;
++    std::vector<htp_opnode> nodes;
++    std::vector<ggml_tensor *> lowered;
++};
++
++struct ggml_hexagon_backend_instance : ggml_backend {
++    std::array<ggml_hexagon_split_plan, 128> moe_plans;
++    uint64_t moe_plan_hits = 0;
++    uint64_t moe_plan_builds = 0;
++    uint64_t moe_plan_us = 0;
++};
++
++static ggml_hexagon_split_plan * ggml_hexagon_moe_plan(ggml_backend_t backend, const ggml_cgraph * graph) {
++    // Graph views without a scheduler UID are transient. IDs are assigned
++    // afresh when the scheduler rebuilds or reallocates its splits.
++    if (!graph->uid || graph->n_nodes > 256) return nullptr;
++    auto & plans = static_cast<ggml_hexagon_backend_instance *>(backend)->moe_plans;
++    auto & plan = plans[graph->uid % plans.size()];
++    if (plan.uid == graph->uid) return &plan;
++    for (int i = 0; i < graph->n_nodes; ++i) {
++        const auto * n = graph->nodes[i];
++        if (n->op == GGML_OP_MUL_MAT_ID && n->src[0] && htp_expert_cache_view(n->src[0])) return &plan;
++    }
++    return nullptr;
++}
++
+ static void ggml_backend_hexagon_free(ggml_backend_t backend) {
+-    // we just need to delete the backend here
+-    // the sessions are allocated & freed as part of the registry
+-    delete backend;
++    delete static_cast<ggml_hexagon_backend_instance *>(backend);
+ }
+ 
+ static inline bool ggml_hexagon_op_is_compute(const struct ggml_tensor * node) {
+@@ -2666,14 +2730,20 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+ 
+     HEX_VERBOSE("ggml-hex: %s graph-compute n_nodes %d\n", sess->c_name(), graph->n_nodes);
+ 
+-    const bool cache_hit = graph->uid != 0 && sess->cached_uid == graph->uid;
++    auto * plan = ggml_hexagon_moe_plan(backend, graph);
++    sess->moe_split = plan != nullptr;
++    const int64_t plan_start = plan ? ggml_time_us() : 0;
++    auto & nodes = plan ? plan->nodes : sess->cached_nodes;
++    auto & uid = plan ? plan->uid : sess->cached_uid;
++    const bool cache_hit = graph->uid != 0 && uid == graph->uid;
++    if (plan) sess->cached_uid = 0;
+     if (!cache_hit) {
++        uid = 0;
+         ggml_hexagon_graph_repack(graph, sess);
+ 
+         htp_lower_reset_graph(graph);
+         htp_fusion_tag_graph(graph);
+ 
+-        auto & nodes = sess->cached_nodes;
+         nodes.clear();
+         nodes.reserve(graph->n_nodes);
+ 
+@@ -2699,10 +2769,32 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+ 
+         htp_lower_graph(sess, graph, nodes);
+ 
+-        sess->cached_uid = graph->uid;
++        if (plan) {
++            plan->lowered.clear();
++            auto remember = [&](ggml_tensor * t) {
++                if (t && ggml_hexagon_tensor_is_lowered_f16(t)) plan->lowered.push_back(t);
++            };
++            for (int i = 0; i < graph->n_nodes; ++i) {
++                auto * n = graph->nodes[i];
++                remember(n);
++                for (auto * src : n->src) remember(src);
++            }
++        }
++        uid = graph->uid;
++    } else if (plan) {
++        // The following split can clear precision flags on shared tensors.
++        htp_lower_reset_graph(graph);
++        for (auto * t : plan->lowered) ggml_hexagon_tensor_set_flags(t, HTP_TENSOR_LOWERED_F16);
++    }
++
++    if (plan) {
++        auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
++        instance->moe_plan_hits += cache_hit;
++        instance->moe_plan_builds += !cache_hit;
++        instance->moe_plan_us += ggml_time_us() - plan_start;
+     }
+ 
+-    for (const auto & node : sess->cached_nodes) {
++    for (const auto & node : nodes) {
+         sess->enqueue_op(node);
+     }
+ 
+@@ -3184,12 +3276,12 @@ static ggml_backend_t ggml_backend_hexagon_device_init(ggml_backend_dev_t dev, c
+     auto dev_ctx = static_cast<ggml_backend_hexagon_device_context *>(dev->context);
+     auto sess    = dev_ctx->session();
+ 
+-    return new ggml_backend{
++    return new ggml_hexagon_backend_instance{{
+         /* .guid      = */ ggml_backend_hexagon_guid(),
+         /* .interface = */ hexagon_backend_i,
+         /* .device    = */ dev,
+         /* .context   = */ sess,
+-    };
++    }, {}};
+ 
+     GGML_UNUSED(params);
+ }
+@@ -3503,8 +3595,65 @@ static ggml_backend_buffer_type_t ggml_backend_hexagon_split_buffer_type(int mai
+     return &dev_ctx->buffer_type;
+ }
+ 
++// Caller owns the session and has synchronized it after the router readback.
++// Check the receiving bank once per projection before parallel tile packing.
++static bool mca_htp_expert_bank_v1(ggml_backend_t backend, ggml_tensor * bank) {
++    if (!ggml_backend_is_hexagon(backend) || !bank || !bank->data || !bank->buffer ||
++        !htp_expert_cache_bank(bank) ||
++        ggml_backend_buffer_get_type(bank->buffer) != ggml_backend_get_default_buffer_type(backend) ||
++        ggml_backend_buffer_get_usage(bank->buffer) != GGML_BACKEND_BUFFER_USAGE_WEIGHTS ||
++        ggml_hexagon_tensor_is_tiled(bank) || htp_tensor_is_stored_f16(bank)) {
++        return false;
++    }
++    const auto * buffer = static_cast<ggml_hexagon_shared_buffer *>(bank->buffer->context);
++    if (buffer->sess != backend->context) {
++        return false;
++    }
++    ggml_hexagon_tensor_set_flags(bank, HTP_TENSOR_WEIGHT);
++    return true;
++}
++
++static bool mca_htp_moe_plans_v1(ggml_backend_t backend, uint64_t * hits, uint64_t * builds, uint64_t * us) {
++    if (!ggml_backend_is_hexagon(backend)) return false;
++    const auto * instance = static_cast<const ggml_hexagon_backend_instance *>(backend);
++    *hits = instance->moe_plan_hits;
++    *builds = instance->moe_plan_builds;
++    *us = instance->moe_plan_us;
++    return true;
++}
++
++static bool mca_htp_batches_v1(ggml_backend_t backend, uint64_t * submitted, uint64_t * completed) {
++    if (!ggml_backend_is_hexagon(backend)) return false;
++    const auto * sess = static_cast<const ggml_hexagon_session *>(backend->context);
++    if (sess->last_error.load() != HTP_STATUS_OK) return false;
++    *submitted = sess->batch_req_seq.load();
++    *completed = sess->batch_rsp_seq.load();
++    return true;
++}
++
+ static void * ggml_backend_hexagon_get_proc_address(ggml_backend_reg_t reg, const char * name) {
+     GGML_UNUSED(reg);
++    if (strcmp(name, "mca_htp_batches_v1") == 0) {
++        return (void *) mca_htp_batches_v1;
++    }
++    if (strcmp(name, "mca_htp_moe_mapping_limit_v1") == 0) {
++        return (void *) mca_htp_moe_mapping_limit_v1;
++    }
++    if (strcmp(name, "mca_htp_mapping_window_v1") == 0) {
++        return (void *) mca_htp_mapping_window_v1;
++    }
++    if (strcmp(name, "mca_htp_moe_plans_v1") == 0) {
++        return (void *) mca_htp_moe_plans_v1;
++    }
++    if (strcmp(name, "mca_htp_expert_layout_v1") == 0) {
++        return (void *) htp_expert_cache_layout;
++    }
++    if (strcmp(name, "mca_htp_expert_bank_v1") == 0) {
++        return (void *) mca_htp_expert_bank_v1;
++    }
++    if (strcmp(name, "mca_htp_pack_experts_v1") == 0) {
++        return (void *) htp_pack_expert_tiles;
++    }
+     if (strcmp(name, "ggml_backend_split_buffer_type") == 0) {
+         return (void *) ggml_backend_hexagon_split_buffer_type;
+     }
+@@ -3735,6 +3884,7 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     opt_opbatch   = str_opbatch  ? strtoul(str_opbatch, NULL, 0)          : opt_opbatch;
+     opt_opqueue   = str_opqueue  ? strtoul(str_opqueue, NULL, 0)          : opt_opqueue;
+     opt_optrace   = str_optrace  ? strtoul(str_optrace, NULL, 0)          : (opt_opbatch * HTP_TRACE_MAX_EVENTS + 131072);
++    mca_implicit_oppoll = str_oppoll == nullptr;
+     opt_oppoll    = str_oppoll   ? strtoul(str_oppoll,  NULL, 0)          : (htpdrv_has_read_noblock() ? 50 : 0);
+     opt_opfusion  = str_opfusion ? atoi(str_opfusion)                     : opt_opfusion;
+     opt_oplower   = str_oplower  ? (atoi(str_oplower) != 0 ? 1 : 0)       : opt_oplower;
+diff --git a/ggml/src/ggml-hexagon/htp-kparams.cpp b/ggml/src/ggml-hexagon/htp-kparams.cpp
+index 41ec31b64..80298c186 100644
+--- a/ggml/src/ggml-hexagon/htp-kparams.cpp
++++ b/ggml/src/ggml-hexagon/htp-kparams.cpp
+@@ -1082,6 +1082,19 @@ static bool htp_kparams_solve_matmul_impl(
+     const size_t hvx_scale_size = hvx_scale_size_override ? hvx_scale_size_override : htp_mm_scale_vtcm_bytes(src0, scale_mode, false);
+ 
+     const bool hmx_enabled = (htp_session_n_hmx(sess) > 0) && (opt_mm_select >= 2);
++    // In a cached sparse verification block, ne12 is the entire batch.
++    // Most experts see a single row. Keep the single-token HVX path up to
++    // eight rows if the actual VTCM layout fits, including fused gate/up.
++    if (hmx_enabled && !has_norm && is_matmul_id && wtype == GGML_TYPE_Q2_K &&
++            is_tiled && ne12 > HTP_MM_HMX_MIN_NROWS && ne12 <= 8 && ne13 == 1 &&
++            htp_expert_cache_view(src0)) {
++        htp_kparams_solve_hvx_mm(sess, src0, src1, dst, wtype, is_tiled, ne02, ne03,
++                ne10, ne11, ne12, ne13, true, bias ? bias->nb[1] : 0, vtcm_budget, kparams, hvx_scale_size);
++        if (kparams->kernel_type != HTP_MM_KERNEL_UNSUPPORTED && (size_t) kparams->vtcm_size <= vtcm_budget) {
++            goto finalize;
++        }
++        memset(kparams, 0, sizeof(*kparams));
++    }
+     if (hmx_enabled && htp_matmul_is_hmx_eligible(src0, src1, dst, is_matmul_id, is_batched)) {
+         if (htp_kparams_solve_hmx_mm(sess, src0, src1, bias, dst, wtype, ne00_padded, ne01_tiled, ne02, ne11, ne12, ne11_padded, is_matmul_id, is_batched, vtcm_budget, kparams, false, hmx_scale_size, has_norm)) {
+             goto finalize;
+@@ -1112,6 +1125,7 @@ finalize:
+     return true;
+ }
+ 
++
+ static bool htp_matmul_check_types(
+     const struct ggml_tensor * src0,
+     const struct ggml_tensor * src1,
+@@ -1150,7 +1164,8 @@ static bool htp_matmul_check_types(
+             case GGML_TYPE_Q6_K:
+             case GGML_TYPE_Q3_K:
+             case GGML_TYPE_Q2_K:
+-                if (!ggml_is_contiguous(src0) || ggml_is_permuted(src0) || ggml_is_view(src0)) {
++                if (!ggml_is_contiguous(src0) || ggml_is_permuted(src0) ||
++                    (ggml_is_view(src0) && !htp_expert_cache_view(src0))) {
+                     return false;
+                 }
+                 if (src0->ne[0] % ggml_blck_size(src0->type) != 0) {
+diff --git a/ggml/src/ggml-hexagon/htp-repack.cpp b/ggml/src/ggml-hexagon/htp-repack.cpp
+index 86ecef81d..696c8512c 100644
+--- a/ggml/src/ggml-hexagon/htp-repack.cpp
++++ b/ggml/src/ggml-hexagon/htp-repack.cpp
+@@ -1135,6 +1135,85 @@ static void repack_q2_K_tiled(ggml_tensor * t, const void * data, size_t offset,
+         });
+ }
+ 
++// Only aligned cache banks use this entry point. Each job owns whole 32-row
++// tiles, so it can write every byte once without zeroing or spawning threads.
++void htp_pack_expert_tiles(const void * layout, void * dst, const void * src, size_t bytes) {
++    const auto & bank = *static_cast<const ggml_tensor *>(layout);
++    GGML_ASSERT(htp_expert_cache_bank(&bank) && bytes % bank.nb[2] == 0);
++#if defined(__aarch64__)
++    if (bank.type == GGML_TYPE_Q2_K) {
++        constexpr size_t stride = HTP_TENSOR_TILE_SIZE_Q2_K;
++        static_assert(8 * stride == 32 * sizeof(block_q2_K), "unexpected Q2_K tile");
++        const size_t blocks = bank.ne[0] / QK_K;
++        const auto * input = static_cast<const block_q2_K *>(src);
++        auto * out = static_cast<uint8_t *>(dst);
++        const size_t groups = bytes / (blocks * 32 * sizeof(block_q2_K));
++        for (size_t g = 0; g < groups; ++g, input += 32 * blocks) {
++            for (size_t i = 0; i < blocks; ++i, out += 8 * stride) {
++                for (int r = 0; r < 32; r += 4) {
++                    const auto * row = input + r * blocks + i;
++                    // Gather four adjacent groups of four K values across four rows.
++                    // Transpose the four 2-bit planes directly in byte lanes. The
++                    // resulting vectors are complete 16-byte DSP columns.
++                    for (int p = 0; p < 4; ++p) {
++                        auto load = [&](int j) {
++                            return vreinterpretq_u32_u8(vld1q_u8(row[j * blocks].qs + p * 16));
++                        };
++                        const auto a = vzipq_u32(load(0), load(1));
++                        const auto b = vzipq_u32(load(2), load(3));
++                        auto x0 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
++                        auto x1 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
++                        auto x2 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
++                        auto x3 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
++                        auto swap_pairs = [](uint8x16_t & x, uint8x16_t & y) {
++                            const auto t = vandq_u8(veorq_u8(vshrq_n_u8(x, 2), y), vdupq_n_u8(0x33));
++                            x = veorq_u8(x, vshlq_n_u8(t, 2));
++                            y = veorq_u8(y, t);
++                        };
++                        swap_pairs(x0, x1);
++                        swap_pairs(x2, x3);
++                        auto * plane = out + (p / 2) * 4 * stride + (p % 2) * 128 + r * 4;
++                        vst1q_u8(plane + 0 * stride, vsliq_n_u8(x0, x2, 4));
++                        vst1q_u8(plane + 1 * stride, vsliq_n_u8(x1, x3, 4));
++                        vst1q_u8(plane + 2 * stride, vsriq_n_u8(x2, x0, 4));
++                        vst1q_u8(plane + 3 * stride, vsriq_n_u8(x3, x1, 4));
++                    }
++                    const auto s01 = vzipq_u8(vld1q_u8(row[0].scales), vld1q_u8(row[blocks].scales));
++                    const auto s23 = vzipq_u8(vld1q_u8(row[2 * blocks].scales), vld1q_u8(row[3 * blocks].scales));
++                    for (int k = 0; k < 2; ++k) {
++                        auto z = vzipq_u16(vreinterpretq_u16_u8(s01.val[k]), vreinterpretq_u16_u8(s23.val[k]));
++                        for (int j = 0; j < 2; ++j) {
++                            auto * sc = out + (4 * k + 2 * j) * stride + 256 + r;
++                            auto scales = vreinterpretq_u32_u16(z.val[j]);
++                            repack_store_u32(sc,               vgetq_lane_u32(scales, 0));
++                            repack_store_u32(sc + 32,          vgetq_lane_u32(scales, 1));
++                            repack_store_u32(sc + stride,      vgetq_lane_u32(scales, 2));
++                            repack_store_u32(sc + stride + 32, vgetq_lane_u32(scales, 3));
++                        }
++                    }
++                    auto * d = out + (r / 8) * stride + 320 + (r % 8) * 2;
++                    for (int j = 0; j < 4; ++j) {
++                        const auto & b = row[j * blocks];
++                        const ggml_half neg_min = b.dmin ^ 0x8000;
++                        memcpy(d + 2 * j, &b.d, 2);
++                        memcpy(d + 4 * stride + 2 * j, &neg_min, 2);
++                    }
++                }
++            }
++        }
++        return;
++    }
++#endif
++    ggml_tensor part = bank;
++    part.ne[1] = 32;
++    part.ne[2] = part.ne[3] = 1;
++    part.nb[2] = part.nb[3] = 32 * part.nb[1];
++    for (size_t pos = 0; pos < bytes; pos += part.nb[2]) {
++        part.data = static_cast<uint8_t *>(dst) + pos;
++        htp_repack_tensor_tiled(&part, static_cast<const uint8_t *>(src) + pos, part.nb[2]);
++    }
++}
++
+ static void repack_tiled_q2_K(void * data, const ggml_tensor * t, size_t offset, size_t size) {
+     unpack_kquant_from_tiled_grid<block_q2_K>(data, t, offset, size, HTP_TENSOR_TILE_SIZE_Q2_K,
+         [](block_q2_K * b, const uint8_t * sb_tiles, size_t tile_size, int row) {
+diff --git a/ggml/src/ggml-hexagon/htp-repack.h b/ggml/src/ggml-hexagon/htp-repack.h
+index 47563bd42..44a9662bd 100644
+--- a/ggml/src/ggml-hexagon/htp-repack.h
++++ b/ggml/src/ggml-hexagon/htp-repack.h
+@@ -3,6 +3,7 @@
+ 
+ #include <stddef.h>
+ #include <stdint.h>
++#include <string.h>
+ 
+ #include "ggml.h"
+ #include "htp/htp-tensor.h"
+@@ -64,7 +65,32 @@ static inline size_t htp_tiled_row_size(enum ggml_type type, int64_t ne0) {
+     return ggml_row_size(type, ne0);
+ }
+ 
++// Only handle banks for which a tiled expert occupies exactly the raw stride.
++// Q4_0 keeps the same size: 32-row tiles of 576 B, so 16 col tiles x 64 k tiles
++// cover 589,824 B for [2048,512] and [512,2048] alike.
++// The last expert is padding, never part of a layer view or an upload.
++static inline bool htp_expert_cache_layout(const struct ggml_tensor * t) {
++    return t && (t->type == GGML_TYPE_Q2_K || t->type == GGML_TYPE_IQ2_XXS ||
++                 t->type == GGML_TYPE_Q4_0) &&
++           t->ne[0] > 0 && t->ne[0] % 256 == 0 && t->ne[1] > 0 && t->ne[1] % 32 == 0 &&
++           t->ne[2] > 1 && t->ne[3] == 1 && ggml_is_contiguous(t);
++}
++
++static inline bool htp_expert_cache_bank(const struct ggml_tensor * bank) {
++    return htp_expert_cache_layout(bank) && bank->op == GGML_OP_NONE && !ggml_is_view(bank) &&
++           strncmp(bank->name, "moe_cache.", 10) == 0;
++}
++
++static inline bool htp_expert_cache_view(const struct ggml_tensor * t) {
++    const struct ggml_tensor * bank = t->view_src;
++    return htp_expert_cache_bank(bank) && !t->view_offs && t->type == bank->type &&
++           t->ne[0] == bank->ne[0] && t->ne[1] == bank->ne[1] &&
++           t->ne[2] == bank->ne[2] - 1 && t->ne[3] == 1 && ggml_is_contiguous(t) &&
++           strncmp(t->name, "moe_cache.", 10) == 0;
++}
++
+ void htp_repack_tensor_tiled(struct ggml_tensor * t, const void * data, size_t size);
++void htp_pack_expert_tiles(const void * layout, void * dst, const void * src, size_t bytes);
+ void htp_unpack_tensor_tiled(void * data, const struct ggml_tensor * t, size_t offset, size_t size);
+ 
+ #endif // HTP_REPACK_H
+diff --git a/ggml/src/ggml-hexagon/htp/CMakeLists.txt b/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+index 4bbf00d34..037a83a1c 100644
+--- a/ggml/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -61,6 +61,10 @@ add_library(${HTP_LIB} SHARED
+     lightning-indexer-ops.c
+ )
+ 
++if(MCA_HEXAGON_SKELS)
++    set_target_properties(${HTP_LIB} PROPERTIES OUTPUT_NAME "ggml-htp-llm-${DSP_VERSION}")
++endif()
++
+ target_compile_definitions(${HTP_LIB} PRIVATE
+     $<IF:$<BOOL:${HEXAGON_HTP_DEBUG}>,HTP_DEBUG=1,NDEBUG=1>
+     $<IF:$<BOOL:${HEXAGON_HTP_DEBUG}>,FARF_HIGH=1,>)
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-mm-kernels-tiled.h b/ggml/src/ggml-hexagon/htp/hvx-mm-kernels-tiled.h
+index d9da2768e..186aefe39 100644
+--- a/ggml/src/ggml-hexagon/htp/hvx-mm-kernels-tiled.h
++++ b/ggml/src/ggml-hexagon/htp/hvx-mm-kernels-tiled.h
+@@ -1044,8 +1044,10 @@ static inline void q2_k_scale_pairs(const uint8_t * restrict tile, HVX_Vector *
+ static inline void q2_k_int_accum(HVX_VectorPair v_sums, HVX_Vector v_sc2, HVX_Vector v_mn2, HVX_Vector v_bsum,
+                                   HVX_Vector * restrict v_isum, HVX_Vector * restrict v_msum) {
+     HVX_Vector v_s2 = Q6_Vh_vshuffe_VhVh(Q6_V_hi_W(v_sums), Q6_V_lo_W(v_sums));
+-    *v_isum = Q6_Vw_vadd_VwVw(*v_isum, Q6_Vw_vdmpy_VhVh_sat(v_s2, v_sc2));
+-    *v_msum = Q6_Vw_vadd_VwVw(*v_msum, Q6_Vw_vdmpy_VhVh_sat(v_mn2, v_bsum));
++    // Eight tiles accumulate per super-block. The largest possible absolute
++    // sum is 256 * 3 * 128 * 15 < 2^21, so fused vdmpy-acc cannot saturate.
++    *v_isum = Q6_Vw_vdmpyacc_VwVhVh_sat(*v_isum, v_s2, v_sc2);
++    *v_msum = Q6_Vw_vdmpyacc_VwVhVh_sat(*v_msum, v_mn2, v_bsum);
+ }
+ 
+ // Q2_K super-block result: d_a * (d * isum - dmin * msum), with v_d / v_m the fp16 d / -dmin of q2_k_load_dmin
+@@ -1737,6 +1739,58 @@ static void tiled_vec_dot_q2_k_32x2(const uint32_t n, void * restrict s0, void *
+     store_row(s1, valid_rows, v_sum_float_c1, sz1);
+ }
+ 
++// Four positions routed to the same Q2_K expert. Reuse each unpacked group
++// and keep the accumulation order of the 32x1 kernel within every position.
++static void tiled_vec_dot_q2_k_32x4(uint32_t n, uint8_t * const dst[4],
++        const uint8_t * restrict weights, const uint8_t * const act[4],
++        uint32_t valid_rows, const float * scale, hvx_tiled_store_row_fn_t store_row) {
++    HVX_Vector sums[4] = { Q6_V_vzero(), Q6_V_vzero(), Q6_V_vzero(), Q6_V_vzero() };
++    const HVX_Vector mask = Q6_Vb_vsplat_R(3);
++    for (uint32_t kb = 0; kb < n / 32; kb += 8) {
++        HVX_Vector is[4], ms[4];
++        #pragma unroll
++        for (int r = 0; r < 4; ++r) {
++            is[r] = ms[r] = Q6_V_vzero();
++        }
++        for (uint32_t k = kb; k < kb + 8; ++k) {
++            const HVX_Vector * w = (const HVX_Vector *) (weights + k * 384);
++            HVX_Vector lo[4], hi[4];
++            #pragma unroll
++            for (int r = 0; r < 4; ++r) {
++                lo[r] = hi[r] = Q6_V_vzero();
++            }
++            #pragma unroll
++            for (int g = 0; g < 4; ++g) {
++                const HVX_Vector a = unpack_q3_k_low2(w, g, mask);
++                const HVX_Vector b = unpack_q3_k_low2(w, g + 4, mask);
++                #pragma unroll
++                for (int r = 0; r < 4; ++r) {
++                    const HVX_Vector * x = (const HVX_Vector *) (act[r] + k * 1280);
++                    lo[r] = Q6_Vw_vrmpyacc_VwVbVb(lo[r], a, x[g]);
++                    hi[r] = Q6_Vw_vrmpyacc_VwVbVb(hi[r], b, x[g + 4]);
++                }
++            }
++            HVX_Vector sc, mn;
++            q2_k_scale_pairs((const uint8_t *) w, &sc, &mn);
++            #pragma unroll
++            for (int r = 0; r < 4; ++r) {
++                const HVX_Vector * x = (const HVX_Vector *) (act[r] + k * 1280);
++                q2_k_int_accum(Q6_W_vcombine_VV(hi[r], lo[r]), sc, mn, x[9], &is[r], &ms[r]);
++            }
++        }
++        HVX_Vector d, m;
++        q2_k_load_dmin(weights + kb * 384, &d, &m);
++        #pragma unroll
++        for (int r = 0; r < 4; ++r) {
++            const HVX_Vector * x = (const HVX_Vector *) (act[r] + kb * 1280);
++            sums[r] = hvx_vec_add_f32_f32(sums[r], q2_k_int_scale(is[r], ms[r], d, m, x[8]));
++        }
++    }
++    for (int r = 0; r < 4; ++r) {
++        store_row(dst[r], valid_rows, sums[r], scale);
++    }
++}
++
+ // One Q2_0 weight tile covers 64 k: act tiles 2 * kt and 2 * kt + 1, each 32 k wide (Q8_1)
+ static void tiled_vec_dot_q2_0_32x1(const uint32_t n, void * restrict s, const void * restrict vx, const void * restrict vy, uint32_t valid_rows, const void * restrict sz, hvx_tiled_store_row_fn_t store_row) {
+     const uint8_t * restrict tile_ptr = vx;
+diff --git a/ggml/src/ggml-hexagon/htp/main.c b/ggml/src/ggml-hexagon/htp/main.c
+index 34fa37330..8f3e06bb9 100644
+--- a/ggml/src/ggml-hexagon/htp/main.c
++++ b/ggml/src/ggml-hexagon/htp/main.c
+@@ -1122,7 +1122,8 @@ static int execute_op(struct htp_ops_context * octx) {
+     return HTP_STATUS_NO_SUPPORT;
+ }
+ 
+-static inline bool reuse_buf(struct htp_context *ctx, uint32_t *m_reuse, struct htp_buf_desc *b) {
++_Static_assert(HTP_MAX_MMAPS <= 64, "the reuse mask must cover every mapping slot");
++static inline bool reuse_buf(struct htp_context *ctx, uint64_t *m_reuse, struct htp_buf_desc *b) {
+     if (b->fd == ctx->shm.fd) {
+         b->base = ctx->shm.base;
+         return true;
+@@ -1134,7 +1135,7 @@ static inline bool reuse_buf(struct htp_context *ctx, uint32_t *m_reuse, struct
+         struct htp_mmap *m = ctx->mmap + i;
+         if (m->size && m->fd == b->fd && m->flags == b->flags) {
+             b->base   = m->base;
+-            *m_reuse |= (1 << i);
++            *m_reuse |= (UINT64_C(1) << i);
+             return true;
+         }
+     }
+@@ -1181,7 +1182,7 @@ static inline bool mmap_buf(struct htp_context *ctx, struct htp_buf_desc *b) {
+ }
+ 
+ static void prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uint32_t n_bufs) {
+-    uint32_t m_reuse = 0; // mmap reuse mask (index from ctx->mmap array)
++    uint64_t m_reuse = 0; // mmap reuse mask (index from ctx->mmap array)
+     uint32_t b_reuse = 0; // buf reuse count
+ 
+     uint64_t m_vmem  = 0; // mapped vmem
+@@ -1213,7 +1214,7 @@ static void prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uin
+     if ((m_vmem + e_vmem) > ctx->max_vmem) {
+         // Drop unused mappings
+         for (uint32_t i=0; i < HTP_MAX_MMAPS; i++) {
+-            bool used = m_reuse & (1<<i);
++            bool used = m_reuse & (UINT64_C(1) << i);
+             if (!used && !(ctx->mmap[i].flags & HTP_BUF_EXTENDED)) {
+                 drop_mmap(ctx, ctx->mmap + i);
+             }
+diff --git a/ggml/src/ggml-hexagon/htp/matmul-hvx.c b/ggml/src/ggml-hexagon/htp/matmul-hvx.c
+index 603a11d52..ab3be646c 100644
+--- a/ggml/src/ggml-hexagon/htp/matmul-hvx.c
++++ b/ggml/src/ggml-hexagon/htp/matmul-hvx.c
+@@ -1248,6 +1248,86 @@ static void hvx_mm_4d_flat(const htp_thread_t * th, unsigned int nth, unsigned i
+ 
+ #define MMID_MATRIX_ROW(row_id, i1) matrix_rows[(row_id) * mmctx->mapping_stride + (i1)]
+ 
++// One anchor and at most seven proposals can route to the same expert.
++// Pipeline the reads in the existing per-thread prefetch space. Stage contiguous
++// output strips for each destination, then scatter only after draining all reads.
++// This keeps writes out of the FIFO that supplies the next weight tile.
++static bool hvx_mmid_q2_k_strip(const struct htp_mm_context * mmctx, const htp_thread_t * th,
++        const struct htp_mm_kernel_params * kp, const struct htp_tensor * dst,
++        const struct mmid_row_mapping * rows, uint32_t count, dma_addr_t src,
++        uint32_t first, uint32_t last, const float * scale, uint32_t scale_stride,
++        hvx_tiled_store_row_fn_t store, uint8_t * weights, uint8_t * output) {
++    const uint32_t k = mmctx->act->ne[0];
++    const uint32_t ne1 = mmctx->act->ne[1];
++    const uint32_t tiles = k / 32;
++    const uint32_t w_stride = tiles * kp->aligned_tile_size;
++    const uint32_t w_bytes = tiles * kp->tile_size;
++    const uint32_t elem = dst->type == HTP_TYPE_F16 ? 2 : 4;
++    const uint32_t rows_per_strip = count > 4 ? 8 : 4;
++    const uint32_t row_space = (mmctx->vtcm_dst_size_per_hvx / rows_per_strip) & ~127u;
++    if (count == 0 || count > 8 || first >= last || last > (dst->ne[0] + 31) / 32 ||
++            k == 0 || k % 256 || !ne1 || tiles > DMA_MAX_NROWS ||
++            kp->aligned_tile_size != 384 || kp->tile_size != HTP_TENSOR_TILE_SIZE_Q2_K || row_space < 128 ||
++            kp->n_prefetch < 2 || kp->n_prefetch > HTP_MM_MAX_PREFETCH ||
++            w_stride > mmctx->vtcm_src0_size_per_hvx / kp->n_prefetch) {
++        return false;
++    }
++    const uint32_t strip_tiles = row_space / (32 * elem) * (rows_per_strip / count);
++    const uint32_t stride = strip_tiles * 32 * elem;
++    const uint8_t * x[8];
++    dma_addr_t dest[8];
++    for (uint32_t r = 0; r < count; ++r) {
++        const uint32_t index = fastmodulo(rows[r].i1, ne1, &mmctx->mm_div_ne11) + rows[r].i2 * ne1;
++        x[r] = mmctx->vtcm_act + (size_t) index * mmctx->vtcm_act_stride;
++        dest[r] = dst->data + (dma_addr_t) rows[r].i1 * dst->nb[1] + (dma_addr_t) rows[r].i2 * dst->nb[2];
++    }
++    dma_queue * q = th->dma_q;
++    for (uint32_t start = first; start < last; start += strip_tiles) {
++        const uint32_t end = MIN(last, start + strip_tiles);
++        uint32_t push = start;
++        for (uint32_t i = 0; i < kp->n_prefetch && push < end; ++i, ++push) {
++            dma_queue_push(q, dma_make_data(weights + i * w_stride, src + (dma_addr_t) push * w_bytes),
++                    kp->aligned_tile_size, kp->tile_size, kp->tile_size, tiles);
++        }
++        for (uint32_t ct = start; ct < end; ++ct) {
++            const uint8_t * tile = (const uint8_t *) dma_queue_pop(q).dst;
++            const uint32_t valid = MIN(32u, dst->ne[0] - ct * 32);
++            const float * s = scale ? scale + (size_t) ct * scale_stride : NULL;
++            uint8_t * ptr = output + (ct - start) * 32 * elem;
++            htp_trace_event_start(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
++            // Keep the tile resident for the tail. Splitting the outer loop
++            // into two strips would fetch the entire expert twice.
++            uint32_t r = 0;
++            for (; r + 4 <= count; r += 4) {
++                uint8_t * base = ptr + r * stride;
++                uint8_t * y[4] = { base, base + stride, base + 2 * stride, base + 3 * stride };
++                tiled_vec_dot_q2_k_32x4(k, y, tile, x + r, valid, s, store);
++            }
++            if (count - r >= 2) {
++                tiled_vec_dot_q2_k_32x2(k, ptr + r * stride, ptr + (r + 1) * stride,
++                        tile, x[r], x[r + 1], valid, s, s, store);
++                r += 2;
++            }
++            if (r < count) {
++                tiled_vec_dot_q2_k_32x1(k, ptr + r * stride, tile, x[r], valid, s, store);
++            }
++            htp_trace_event_stop(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
++            if (push < end) {
++                dma_queue_push(q, dma_make_data(tile, src + (dma_addr_t) push * w_bytes),
++                        kp->aligned_tile_size, kp->tile_size, kp->tile_size, tiles);
++                ++push;
++            }
++        }
++        const size_t bytes = (MIN(end * 32, dst->ne[0]) - start * 32) * elem;
++        for (uint32_t r = 0; r < count; ++r) {
++            dma_queue_push(q, dma_make_data(dest[r] + start * 32 * elem, output + r * stride),
++                    bytes, bytes, bytes, 1);
++        }
++        dma_queue_flush(q);
++    }
++    return true;
++}
++
+ static void hvx_mm_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned int ith, void * data) {
+     htp_matmul_preamble;
+ 
+@@ -1297,6 +1377,11 @@ static void hvx_mm_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned
+         const uint32_t ct_start = src0_start_row / 32;
+         const uint32_t ct_end   = (src0_end_row + 31) / 32;
+ 
++        if (src0->type == HTP_TYPE_Q2_K && hvx_mmid_q2_k_strip(mmctx, th, kparams, dst,
++                &MMID_MATRIX_ROW(cur_a, 0), cne1, src0_row, ct_start, ct_end, exp_scale,
++                mmctx->scale_ct_stride, mmctx->store_row, vtcm_src0_ptr, vtcm_dst_ptr)) {
++            continue;
++        }
+         dma_queue_push(dma_q, dma_make_data(vtcm_src0_ptr, src0_row + (dma_addr_t) ct_start * tile_row_stride),
+                        aligned_tile_size, tile_size, tile_size, n_k_tiles_w);
+ 
+@@ -1588,6 +1673,11 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+             const uint32_t ct_start = src0_start_row / 32;
+             const uint32_t ct_end   = (src0_end_row + 31) / 32;
+ 
++            if (src_w->type == HTP_TYPE_Q2_K && hvx_mmid_q2_k_strip(mmctx, th, kparams, dst,
++                    &MMID_MATRIX_ROW(cur_a, 0), cne1, src0_row, ct_start, ct_end, exp_scale,
++                    w_scale_ct_stride, store_row, vtcm_src0_ptr, vtcm_dst_ptr)) {
++                continue;
++            }
+             dma_queue_push(dma_q, dma_make_data(vtcm_src0_ptr, src0_row + (dma_addr_t) ct_start * tile_row_stride),
+                            aligned_tile_size, tile_size, tile_size, n_k_tiles_w);
+ 
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 8de28ed38..68362833a 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -1437,6 +1437,17 @@ void llama_context::set_embeddings_nextn(bool value, bool masked) {
+     }
+ }
+ 
++void llama_context::set_layer_inp_attn_mix(bool enable) {
++    if (cparams.layer_inp_attn_mix != enable) {
++        cparams.layer_inp_attn_mix = enable;
++        sched_need_reserve = true;
++    }
++}
++
++void llama_set_layer_inp_attn_mix(llama_context * ctx, bool enable) {
++    ctx->set_layer_inp_attn_mix(enable);
++}
++
+ void llama_context::set_embeddings_layer_inp(uint32_t lid, bool enable) {
+     LLAMA_LOG_DEBUG("%s: lid = %d, enable = %d\n", __func__, lid, enable);
+ 
+@@ -5219,6 +5230,45 @@ llama_memory_breakdown llama_get_memory_breakdown(const struct llama_context * c
+     return ctx->memory_breakdown();
+ }
+ 
++llama_moe_cache_stats llama_context::get_moe_cache_stats() const {
++    return moe_cache ? moe_cache->get_stats() : llama_moe_cache_stats{};
++}
++
++llama_moe_cache_stats llama_get_moe_cache_stats(const llama_context * ctx) {
++    return ctx ? ctx->get_moe_cache_stats() : llama_moe_cache_stats{};
++}
++
++void llama_context::configure_moe_staging(const std::string & model_path, size_t spare_bytes) {
++    if (moe_cache) moe_cache->configure_staging(model_path, spare_bytes);
++}
++
++void llama_configure_moe_staging(llama_context * ctx, const std::string & model_path, size_t spare_bytes) {
++    if (ctx) ctx->configure_moe_staging(model_path, spare_bytes);
++}
++
++llama_htp_batches llama_context::get_htp_batches(bool begin_request) {
++    using snapshot_t = bool (*)(ggml_backend_t, uint64_t *, uint64_t *);
++    llama_htp_batches current;
++    for (auto * backend : backend_ptrs) {
++        const auto reg = ggml_backend_dev_backend_reg(ggml_backend_get_device(backend));
++        const auto snapshot = reinterpret_cast<snapshot_t>(ggml_backend_reg_get_proc_address(reg, "mca_htp_batches_v1"));
++        if (!snapshot) continue;
++        uint64_t submitted, completed;
++        if (!snapshot(backend, &submitted, &completed)) return {};
++        current.submitted += submitted;
++        current.completed += completed;
++        current.available = true;
++    }
++    if (begin_request) htp_start = current;
++    if (!htp_start.available || !current.available || current.submitted < htp_start.submitted ||
++        current.completed < htp_start.completed) return {};
++    return {current.submitted - htp_start.submitted, current.completed - htp_start.completed, true};
++}
++
++llama_htp_batches llama_get_htp_batches(llama_context * ctx, bool begin_request) {
++    return ctx ? ctx->get_htp_batches(begin_request) : llama_htp_batches{};
++}
++
+ llama_context * llama_get_ctx_other(struct llama_context * ctx) {
+     return ctx->get_cparams().ctx_other;
+ }
+diff --git a/src/llama-context.h b/src/llama-context.h
+index e7ababe51..c1da50aa6 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -124,6 +124,7 @@ struct llama_context {
+     void set_embeddings (bool value);
+     void set_embeddings_nextn(bool value, bool masked);
+     void set_embeddings_layer_inp(uint32_t lid, bool enable);
++    void set_layer_inp_attn_mix(bool enable);
+     void set_embeddings_layer_inp_dev(bool value);
+ 
+     // whether decode accepts entries whose embd is a row of ctx_other's layer input device buffer
+@@ -213,6 +214,9 @@ struct llama_context {
+     void perf_reset();
+ 
+     llama_memory_breakdown memory_breakdown() const;
++    llama_moe_cache_stats get_moe_cache_stats() const;
++    void configure_moe_staging(const std::string & model_path, size_t spare_bytes);
++    llama_htp_batches get_htp_batches(bool begin_request);
+ 
+     //
+     // training
+@@ -349,6 +353,7 @@ private:
+ 
+     llama_memory_ptr memory;
+     llama_moe_cache_ptr moe_cache;
++    llama_htp_batches htp_start;
+ 
+     // decode output (2-dimensional array: [n_outputs][n_vocab])
+     buffer_view<float> logits = {nullptr, 0};
+diff --git a/src/llama-cparams.h b/src/llama-cparams.h
+index d1e7e1284..955c4ccaf 100644
+--- a/src/llama-cparams.h
++++ b/src/llama-cparams.h
+@@ -61,6 +61,7 @@ struct llama_cparams {
+ 
+     std::vector<bool> embeddings_layer_inp; // [n_layer()] extract input embeddings for layer
+     bool embeddings_layer_inp_dev; // write enabled layer inputs to a device buffer instead of host
++    bool layer_inp_attn_mix = false;
+     bool embeddings_nextn_dev;     // write the unmasked h_nextn rows to a device buffer instead of host, see llama_set_embeddings_nextn_dev()
+ 
+     enum llama_context_type ctx_type;
+diff --git a/src/llama-ext.h b/src/llama-ext.h
+index 2dbe9fa2d..7519716cc 100644
+--- a/src/llama-ext.h
++++ b/src/llama-ext.h
+@@ -32,6 +32,43 @@ LLAMA_API bool llama_arch_supports_sm_tensor(llm_arch arch);
+ 
+ LLAMA_API bool llama_arch_supports_mixed_batch(llm_arch arch);
+ 
++// Read under the same lock as decode. All counters belong to one context.
++struct llama_moe_cache_stats {
++    uint64_t allocated_bytes = 0;
++    uint64_t slots = 0;
++    uint64_t layers = 0;
++    uint64_t hits = 0;
++    uint64_t misses = 0;
++    uint64_t upload_bytes = 0;
++    uint64_t upload_us = 0;
++    uint64_t router_us = 0;
++    uint64_t bulk_copies = 0;
++    uint64_t plan_hits = 0;
++    uint64_t plan_builds = 0;
++    uint64_t plan_us = 0;
++    uint64_t tiled_layers = 0;
++    uint64_t tiled_bytes = 0;
++    uint64_t tiled_faults = 0;
++    uint64_t victim_bytes = 0;
++    uint64_t victim_hits = 0;
++    uint64_t victim_writes = 0;
++    uint64_t victim_resizes = 0;
++};
++
++LLAMA_API llama_moe_cache_stats llama_get_moe_cache_stats(const llama_context * ctx);
++// Call once before the first decode. A missing or incompatible cache is optional.
++LLAMA_API void llama_configure_moe_staging(llama_context * ctx, const std::string & model, size_t spare_bytes);
++// Configure the target before the first draft prefill.
++LLAMA_API void llama_set_layer_inp_attn_mix(llama_context * ctx, bool enable);
++
++struct llama_htp_batches {
++    uint64_t submitted = 0;
++    uint64_t completed = 0;
++    bool available = false;
++};
++
++LLAMA_API llama_htp_batches llama_get_htp_batches(llama_context * ctx, bool begin_request);
++
+ // FIXME temporary function for better error messages
+ LLAMA_API bool llama_arch_supports_save(llm_arch arch);
+ 
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index db30860ca..4cc0af7e9 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -1,4 +1,10 @@
+ #include "llama-moe-cache.h"
++#include "llama-ext.h"
++#ifdef MCA_MOBILE_MOE
++#include "moe_transfer_pool.hpp"
++#include "moe_tile_reader.hpp"
++#include "moe_victim_cache.hpp"
++#endif
+ 
+ #include "llama-graph.h"
+ #include "llama-impl.h"
+@@ -328,6 +334,15 @@ struct llama_moe_cache::impl {
+     // a GPU with its own budget and banks, it caches the layers assigned to it
+     struct device {
+         ggml_backend_t backend;
++#ifdef MCA_MOBILE_MOE
++        using check_bank_t = bool (*)(ggml_backend_t, ggml_tensor *);
++        using check_layout_t = bool (*)(const ggml_tensor *);
++        using plans_t = bool (*)(ggml_backend_t, uint64_t *, uint64_t *, uint64_t *);
++        plans_t plans = nullptr;
++        check_bank_t check_bank = nullptr;
++        check_layout_t check_layout = nullptr;
++        mca::llama::MoeTransferPool::Pack pack = nullptr;
++#endif
+         ggml_backend_buffer_type_t buft;
+         size_t host_bytes = 0; // host experts of the layers it caches
+         double split = 0.0;    // share of the budget
+@@ -378,12 +393,28 @@ struct llama_moe_cache::impl {
+         size_t bytes  = 0;
+     };
+ 
+-    static constexpr int64_t max_batch = 32;
++    // MCA: above this many tokens per ubatch (a prefill ubatch, protocol n_ubatch=32) the
++    // graph reads the host GGUF experts directly instead of the tiled cache. Prefill selects
++    // most experts of every layer, so caching it uploads ~30 GB per 129-token prompt and
++    // evicts everything generation needs; decode (tg bs=1) and small speculative batches
++    // stay on the cache. The old value 32 let n_ubatch=32 prefill take the cache path
++    // because the capacity guard below (min(n_tokens*n_expert_used, n_expert) > n_slots)
++    // can never trigger once n_slots >= n_expert.
++    static constexpr int64_t max_batch = 8;
+ 
+     int32_t n_expert_used;
+ 
+     stats stats_small; // up to 8 tokens per ubatch
+     stats stats_large;
++    uint64_t upload_us = 0;
++    uint64_t router_us = 0;
++    uint64_t bulk_copies = 0;
++#ifdef MCA_MOBILE_MOE
++    mca::llama::MoeTileReader tiles;
++    mca::llama::MoeVictimCache victims;
++    std::unique_ptr<mca::llama::MoeTransferPool> transfers;
++    std::vector<mca::llama::MoeTransferPool::Segment> segments;
++#endif
+     stats stats_copy;  // experts copied from the cache for large batches
+ 
+     std::vector<device> devices;
+@@ -419,6 +450,20 @@ struct llama_moe_cache::impl {
+                 auto & d = devices.emplace_back();
+                 d.backend = backends[i];
+                 d.buft    = bufts[i];
++#ifdef MCA_MOBILE_MOE
++                const auto reg = ggml_backend_dev_backend_reg(ggml_backend_get_device(d.backend));
++                d.check_bank = reinterpret_cast<device::check_bank_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_bank_v1"));
++                d.check_layout = reinterpret_cast<device::check_layout_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_layout_v1"));
++                d.plans = reinterpret_cast<device::plans_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_moe_plans_v1"));
++                d.pack = reinterpret_cast<mca::llama::MoeTransferPool::Pack>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_pack_experts_v1"));
++                if (d.check_bank && d.pack && !transfers) {
++                    transfers = std::make_unique<mca::llama::MoeTransferPool>(3);
++                }
++#endif
+             }
+         }
+         if (devices.empty()) {
+@@ -460,6 +505,18 @@ struct llama_moe_cache::impl {
+                 continue;
+             }
+             const int32_t id = (int32_t) (it_dev - devices.begin());
++#ifdef MCA_MOBILE_MOE
++            if (it_dev->check_layout) {
++                // The MTP head runs in a separate context. Never allocate target slots for it.
++                if (il >= model.hparams.n_layer()) continue;
++                for (const auto * expert : experts) {
++                    if (!it_dev->check_layout(expert)) {
++                        throw std::runtime_error(std::string("unsupported HTP cache layout for ") +
++                                                 expert->name + " (" + ggml_type_name(expert->type) + ")");
++                    }
++                }
++            }
++#endif
+             auto it = std::find_if(groups.begin(), groups.end(), [&](const group & g) { return g.id == id && llama_moe_cache_same_layout(g.ref, experts) && g.scale_rows == scale_rows; });
+             if (it == groups.end()) {
+                 groups.emplace_back();
+@@ -616,6 +673,13 @@ struct llama_moe_cache::impl {
+                 l.ig      = (int32_t) ig;
+                 std::vector<llama_moe_cache_scales> scales;
+                 l.experts = llama_moe_cache_layer_experts(model.layers[il], &model.w_scales, &scales);
++#ifdef MCA_MOBILE_MOE
++                if (!no_alloc && devices[g.id].pack) {
++                    for (const auto * host : l.experts) {
++                        mca::llama::MoeTransferPool::advise(host->data, ggml_nbytes(host), false);
++                    }
++                }
++#endif
+                 l.scales.resize(l.experts.size());
+                 for (size_t ip = 0; ip < l.experts.size(); ++ip) {
+                     ggml_tensor * bank   = g.banks[ip];
+@@ -837,6 +901,10 @@ struct llama_moe_cache::impl {
+         if (backend != devices[g.id].backend) {
+             return 0;
+         }
++#ifdef MCA_MOBILE_MOE
++        // A large prefill batch consumes raw GGUF, never an already tiled slot.
++        if (devices[g.id].pack) return 0;
++#endif
+ 
+         // large batches only read the cache, so the experts used in generation stay in it
+         const int32_t * slots = g.lru.slot_map[b.il];
+@@ -903,8 +971,10 @@ struct llama_moe_cache::impl {
+         const int64_t n_tokens = ggml_nelements(sel)/n_used;
+ 
+         ids.resize(ggml_nelements(sel));
++        const auto before_ids = ggml_time_us();
+         ggml_backend_tensor_get_async(backend, sel, ids.data(), 0, ggml_nbytes(sel));
+         ggml_backend_synchronize(backend);
++        router_us += ggml_time_us() - before_ids;
+ 
+         if (trace != nullptr) {
+             write_trace(il, n_used);
+@@ -934,17 +1004,49 @@ struct llama_moe_cache::impl {
+         }
+ 
+         // upload the missing experts, consecutive experts going to consecutive slots are uploaded together
++        const auto before_upload = ggml_time_us();
+         size_t bytes = 0;
++#ifdef MCA_MOBILE_MOE
++        segments.clear();
++        const auto check_bank = devices[g.id].check_bank;
++        const bool host = victims.begin();
++        const bool tiled = !fills.empty() && n_tokens <= 8 && tiles.begin(il);
++        const bool staged = n_tokens <= 8 && (host || tiled);
++#endif
+         for (size_t ip = 0; ip < l.experts.size(); ++ip) {
+             const ggml_tensor * w    = l.experts[ip];
+             ggml_tensor       * bank = g.banks[ip];
+             const size_t expert_size = w->nb[2];
++#ifdef MCA_MOBILE_MOE
++            const bool direct = check_bank && devices[g.id].pack && !fills.empty() && check_bank(backend, bank);
++#endif
+             for (size_t i = 0; i < fills.size();) {
+                 size_t n = 1;
+-                while (i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
++                while (
++#ifdef MCA_MOBILE_MOE
++                       !(direct && staged) &&
++#endif
++                       i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
+                     n++;
+                 }
+-                ggml_backend_tensor_set_async(backend, bank, (const uint8_t *) w->data + fills[i].expert*expert_size, fills[i].slot*expert_size, n*expert_size);
++                const auto * src_data = (const uint8_t *) w->data + fills[i].expert*expert_size;
++                const size_t dst_off = fills[i].slot*expert_size;
++#ifdef MCA_MOBILE_MOE
++                // plan() assigns each miss one distinct slot. No graph is
++                // submitted between the readback fence and slot-map upload.
++                if (direct && (size_t) fills[i].expert + n <= (size_t) w->ne[2] &&
++                    (size_t) fills[i].slot + n <= (size_t) g.n_slots) {
++                    segments.push_back({(uint8_t *) bank->data + dst_off, src_data, n*expert_size, bank, devices[g.id].pack});
++                    if (staged) {
++                        auto & job = segments.back();
++                        const bool hit = host && victims.assign(job, il, fills[i].expert, ip);
++                        if (tiled && !hit) tiles.assign(job, il, fills[i].expert, ip);
++                    }
++                } else
++#endif
++                {
++                    ggml_backend_tensor_set_async(backend, bank, src_data, dst_off, n*expert_size);
++                }
+                 bytes += n*expert_size;
+                 for (int k = 0; k < LLAMA_MOE_CACHE_SCALE_COUNT; ++k) {
+                     if (ggml_tensor * scale_bank = g.scale_banks[ip][k]) {
+@@ -958,11 +1060,18 @@ struct llama_moe_cache::impl {
+             }
+         }
+ 
++#ifdef MCA_MOBILE_MOE
++        if (!segments.empty()) {
++            transfers->submit(segments.data(), segments.size());
++            bulk_copies += segments.size();
++        }
++#endif
+         stats & st = ids.size() <= (size_t) 8*n_expert_used ? stats_small : stats_large;
+         st.hits   += n_hit;
+         st.misses += fills.size() + cpu.size();
+         st.cpu    += cpu.size();
+         st.bytes  += bytes;
++        upload_us += ggml_time_us() - before_upload;
+ 
+         // the next copy synchronizes the backend before it changes the slot map again
+         ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));
+@@ -997,6 +1106,81 @@ ggml_tensor * llama_moe_cache::get_experts(const ggml_tensor * w) const {
+     return pimpl->get_experts(w);
+ }
+ 
++void llama_moe_cache::configure_staging(const std::string & model, size_t spare_bytes) {
++#ifdef MCA_MOBILE_MOE
++    using Layout = mca::llama::MoeTileLayout;
++    if (!pimpl->transfers || pimpl->groups.size() != 1) return;
++    const auto & g = pimpl->groups.front();
++    const auto & d = pimpl->devices[g.id];
++    if (!d.pack || !d.check_bank || !d.check_layout || g.n_slots <= 0 ||
++            g.layers.size() != Layout::layers || g.banks.size() != Layout::parts) return;
++    // Use only an exact Q2_K bank layout. Other formats retain their original
++    // transfer path, including large prefill and the separate MTP head.
++    try {
++        for (uint32_t il = 0; il < Layout::layers; ++il) {
++            if (g.layers[il] != int32_t(il)) return;
++            const auto & tensors = pimpl->layers[il].experts;
++            if (tensors.size() != Layout::parts) return;
++            for (uint32_t ip = 0; ip < Layout::parts; ++ip) {
++                const auto * t = tensors[ip];
++                if (!t || t->type != GGML_TYPE_Q2_K || t->ne[0] != Layout::width(ip) ||
++                        t->ne[1] != Layout::rows(ip) || t->ne[2] != Layout::experts || t->ne[3] != 1 ||
++                        t->nb[2] != Layout::stride || !ggml_is_contiguous(t) ||
++                        Layout::name(il, ip) != t->name || !d.check_layout(t)) return;
++            }
++        }
++        // A reserved host slot must always be filled before the next plan.
++        pimpl->segments.reserve(Layout::parts * Layout::experts);
++        pimpl->tiles.open_for(model);
++        pimpl->victims.configure(spare_bytes);
++    } catch (const std::bad_alloc &) {
++        LLAMA_LOG_WARN("moe_cache: insufficient memory for optional host staging\n");
++    }
++#else
++    (void) model;
++    (void) spare_bytes;
++#endif
++}
++
++llama_moe_cache_stats llama_moe_cache::get_stats() const {
++    llama_moe_cache_stats result;
++    for (const auto & d : pimpl->devices) {
++        result.allocated_bytes += d.buf_size;
++#ifdef MCA_MOBILE_MOE
++        uint64_t hits, builds, us;
++        if (d.plans && d.plans(d.backend, &hits, &builds, &us)) {
++            result.plan_hits += hits;
++            result.plan_builds += builds;
++            result.plan_us += us;
++        }
++#endif
++    }
++    for (const auto & group : pimpl->groups) {
++        result.slots += group.n_slots;
++        if (group.n_slots) {
++            for (const auto il : group.layers) {
++                result.layers += pimpl->layers[il].n_used > 0;
++            }
++        }
++    }
++    result.hits = pimpl->stats_small.hits + pimpl->stats_large.hits;
++    result.misses = pimpl->stats_small.misses + pimpl->stats_large.misses;
++    result.upload_bytes = pimpl->stats_small.bytes + pimpl->stats_large.bytes;
++    result.upload_us = pimpl->upload_us;
++    result.router_us = pimpl->router_us;
++    result.bulk_copies = pimpl->bulk_copies;
++#ifdef MCA_MOBILE_MOE
++    result.tiled_layers = pimpl->tiles.layers();
++    result.tiled_bytes  = pimpl->tiles.bytes();
++    result.tiled_faults = pimpl->tiles.faults();
++    result.victim_bytes = pimpl->victims.bytes();
++    result.victim_hits = pimpl->victims.hits();
++    result.victim_writes = pimpl->victims.writes();
++    result.victim_resizes = pimpl->victims.resizes();
++#endif
++    return result;
++}
++
+ llama_moe_cache_lookup llama_moe_cache::build_lookup(const llm_graph_context & g, const llama_moe_cache_layer & layer, ggml_tensor * selected_experts) const {
+     const int32_t il = layer.il;
+     ggml_context * ctx0 = g.ctx0;
+diff --git a/src/llama-moe-cache.h b/src/llama-moe-cache.h
+index e2e9adad5..f3f52e88c 100644
+--- a/src/llama-moe-cache.h
++++ b/src/llama-moe-cache.h
+@@ -4,9 +4,11 @@
+ 
+ #include <map>
+ #include <memory>
++#include <string>
+ #include <vector>
+ 
+ struct llama_model;
++struct llama_moe_cache_stats;
+ struct llm_graph_context;
+ 
+ // the experts of a MoE layer, as llm_graph_context::build_moe_ffn passes them to the MoE cache
+@@ -70,6 +72,8 @@ public:
+     int64_t copy_experts(ggml_backend_t backend, const ggml_tensor * w, ggml_tensor * dst, int64_t e, int64_t last);
+ 
+     std::map<ggml_backend_buffer_type_t, size_t> memory_breakdown() const;
++    llama_moe_cache_stats get_stats() const;
++    void configure_staging(const std::string & model_path, size_t spare_bytes);
+ 
+ private:
+     struct impl;
+diff --git a/src/models/dflash.cpp b/src/models/dflash.cpp
+index 04749dfad..1be421fe7 100644
+--- a/src/models/dflash.cpp
++++ b/src/models/dflash.cpp
+@@ -4,6 +4,30 @@
+ #include "llama-kv-cache.h"
+ #include "llama-kv-cache-iswa.h"
+ 
++bool llama_model_dflash::load_tensors(llama_model_loader & loader) {
++    if (!llama_model_base::load_tensors(loader)) {
++        return false;
++    }
++    if (variant != VARIANT_DFLASH2 || !d2t || loader.no_alloc) {
++        return true;
++    }
++
++    // Validate before any graph can read d2t, including raw-logit set_rows.
++    // Cache the small mapping once, avoiding a backend copy on every step.
++    std::vector<int64_t> ids(d2t->ne[0]);
++    ggml_backend_tensor_get(d2t, ids.data(), 0, ids.size() * sizeof(int64_t));
++    std::vector<bool> seen(vocab.n_tokens());
++    selector_token_ids.reserve(ids.size());
++    for (int64_t id : ids) {
++        if (id < 0 || id >= (int64_t) seen.size() || seen[id]) {
++            throw std::runtime_error("DFlash2 d2t contains a duplicate or out-of-range target token");
++        }
++        seen[id] = true;
++        selector_token_ids.push_back((int32_t) id);
++    }
++    return true;
++}
++
+ void llama_model_dflash::load_arch_hparams(llama_model_loader & ml) {
+ 
+     ml.get_key(LLM_KV_EMBEDDING_SCALE, hparams.f_embedding_scale, false);
+@@ -101,6 +125,11 @@ void llama_model_dflash::load_arch_tensors(llama_model_loader &) {
+     const struct ggml_tensor * d2t_meta = ml->get_tensor_meta("d2t");
+     if (d2t_meta) {
+         n_vocab_draft = d2t_meta->ne[0];
++        if (variant == VARIANT_DFLASH2 && (d2t_meta->type != GGML_TYPE_I64 ||
++                !ggml_is_vector(d2t_meta) || n_vocab_draft < hparams.dflash_selector_top_k ||
++                n_vocab_draft > n_vocab || !ml->get_tensor_meta("output.weight"))) {
++            throw std::runtime_error("DFlash2 requires a valid draft vocabulary and matching lm head");
++        }
+         d2t = create_tensor(tn(LLM_TENSOR_D2T), { n_vocab_draft }, 0);
+         LLAMA_LOG_INFO("%s: DFlash using d2t mapping (draft_vocab_size = %lld)\n", __func__, (long long) n_vocab_draft);
+     }
+@@ -579,7 +608,9 @@ ggml_tensor * llama_model_dflash::graph_base::build_logits(ggml_tensor * cur) {
+     }
+ 
+     // reduced-draft-vocab exports: scatter the draft logits to the target vocabulary via d2t
+-    if (model.d2t) {
++    // A lattice-only DFlash2 batch consumes local logits directly. Raw-logit
++    // callers still receive the full target vocabulary in its original order.
++    if (model.d2t && !(model.dflash_selector_hidden && n_outputs == 0)) {
+         const int64_t n_draft_vocab = cur->ne[0];
+         const int64_t n_outputs     = cur->ne[1];
+         const int64_t n_vocab       = (int64_t) model.vocab.n_tokens();
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+index c37e962b9..8fa27cd22 100644
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -115,6 +115,20 @@ ggml_tensor * llama_model_dflash::build_dflash2_conv(
+     return result;
+ }
+ 
++// GGUF stores d2t in I64 for set_rows. Only the selected K IDs per position
++// need mapping for a lattice. Do not cast the entire table through a float.
++static void dflash2_map_ids(ggml_tensor * dst, const ggml_tensor * local, int ith, int nth, void * userdata) {
++    const auto & map = static_cast<const llama_model_dflash *>(userdata)->selector_token_ids;
++    GGML_ASSERT(ggml_is_contiguous(local) && ggml_is_contiguous(dst));
++    GGML_ASSERT(local->type == GGML_TYPE_I32 && dst->type == GGML_TYPE_I32);
++    const auto * ids = static_cast<const int32_t *>(local->data);
++    auto * out = static_cast<int32_t *>(dst->data);
++    for (int64_t i = ith; i < ggml_nelements(local); i += nth) {
++        GGML_ASSERT(ids[i] >= 0 && (size_t) ids[i] < map.size());
++        out[i] = map[ids[i]];
++    }
++}
++
+ // DFlash2 selector: top-k candidates per block position plus the pairwise
+ // transition scores, packed into the nextn output slot for the CPU-side walk.
+ static void build_dflash2_selector(llm_graph_context & g, const llama_model & model, ggml_tensor * tokens) {
+@@ -129,7 +143,9 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t rank     = hparams.dflash_selector_rank;
+     const int64_t n_blocks = g.ubatch.n_seqs_unq;
+     GGML_ASSERT(n_blocks > 0 && n_tokens % n_blocks == 0);
+-    GGML_ASSERT(res->t_logits->ne[1] == n_tokens);
++    const int64_t projected = res->t_logits->ne[1];
++    const int64_t skipped = n_tokens - projected;
++    GGML_ASSERT(skipped == 0 || (skipped == 1 && n_blocks == 1 && n_tokens > 1));
+     if (!tokens) {
+         return;
+     }
+@@ -139,24 +155,31 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t row_used   = top_k + top_k * top_k;
+ 
+     ggml_tensor * candidates  = ggml_top_k(ctx0, res->t_logits, top_k);
+-    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], n_tokens);
++    ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], projected);
+     ggml_tensor * unary       = ggml_reshape_2d(ctx0,
+-            ggml_get_rows(ctx0, logits_rows, candidates), top_k, n_tokens);
++            ggml_get_rows(ctx0, logits_rows, candidates), top_k, projected);
++    if (model.d2t && g.n_outputs == 0) {
++        GGML_ASSERT(res->t_logits->ne[0] == model.d2t->ne[0]);
++        const auto & draft = static_cast<const llama_model_dflash &>(model);
++        candidates = ggml_map_custom1(ctx0, candidates, dflash2_map_ids, 1,
++                const_cast<llama_model_dflash *>(&draft));
++        g.cb(candidates, "dflash2_target_ids", -1);
++    }
+     ggml_tensor * gate        = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
+ 
+     // Everything below indexes [.., tokens_per_block, n_blocks]: the block
+     // position varies fastest, sequences are the outer dimension.
+-    ggml_tensor * cand_blk  = ggml_reshape_3d(ctx0, candidates, top_k, tokens_per_block, n_blocks);
+-    ggml_tensor * unary_blk = ggml_reshape_3d(ctx0, unary,      top_k, tokens_per_block, n_blocks);
++    ggml_tensor * cand_blk  = ggml_reshape_3d(ctx0, candidates, top_k, tokens_per_block - skipped, n_blocks);
++    ggml_tensor * unary_blk = ggml_reshape_3d(ctx0, unary,      top_k, tokens_per_block - skipped, n_blocks);
+     ggml_tensor * gate_blk  = ggml_reshape_3d(ctx0, gate,       rank,  tokens_per_block, n_blocks);
+ 
+     // a position's score reads only the candidate sets at pos-1 and pos, so a run
+     // of positions has no internal dependency and scores in one batched matmul
+     auto score_run = [&](int64_t beg_pos, int64_t n_pos, ggml_tensor * pred_ids) {
+         ggml_tensor * cand_run = ggml_cont(ctx0, ggml_view_3d(ctx0, cand_blk, top_k, n_pos, n_blocks,
+-                    cand_blk->nb[1], cand_blk->nb[2], beg_pos * cand_blk->nb[1]));
++                    cand_blk->nb[1], cand_blk->nb[2], (beg_pos - skipped) * cand_blk->nb[1]));
+         ggml_tensor * unary_run = ggml_cont(ctx0, ggml_view_3d(ctx0, unary_blk, top_k, n_pos, n_blocks,
+-                    unary_blk->nb[1], unary_blk->nb[2], beg_pos * unary_blk->nb[1]));
++                    unary_blk->nb[1], unary_blk->nb[2], (beg_pos - skipped) * unary_blk->nb[1]));
+         ggml_tensor * gate_run = ggml_cont(ctx0, ggml_view_3d(ctx0, gate_blk, rank, n_pos, n_blocks,
+                     gate_blk->nb[1], gate_blk->nb[2], beg_pos * gate_blk->nb[1]));
+ 
+@@ -182,10 +205,16 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+             score = ggml_scale(ctx0, ggml_tanh(ctx0, ggml_scale(ctx0, score, 1.0f / cap)), cap);
+         }
+ 
+-        ggml_tensor * row = ggml_concat(ctx0,
+-                ggml_cast(ctx0, cand_run, GGML_TYPE_F32),
++        // The lattice stores exact vocabulary indices alongside scores. Never
++        // narrow a data path carrying those indices to half on the device.
++        ggml_tensor * ids_f32 = ggml_cast(ctx0, cand_run, GGML_TYPE_F32);
++        ggml_set_output(ids_f32);
++        ggml_tensor * row = ggml_concat(ctx0, ids_f32,
+                 ggml_reshape_3d(ctx0, score, top_k * top_k, n_pos, n_blocks), 0);
+-        return ggml_pad(ctx0, row, n_embd - row_used, 0, 0, 0);
++        ggml_set_output(row);
++        auto * padded = ggml_pad(ctx0, row, n_embd - row_used, 0, 0, 0);
++        ggml_set_output(padded);
++        return padded;
+     };
+ 
+     ggml_tensor * packed = ggml_fill(ctx0,
+@@ -197,13 +226,15 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+         ggml_tensor * anchor_ids = ggml_cont_1d(ctx0,
+                 ggml_view_2d(ctx0, tokens, 1, n_blocks, tokens_per_block * tokens->nb[0], 0), n_blocks);
+         packed = ggml_concat(ctx0, packed, score_run(1, 1, anchor_ids), 1);
++        ggml_set_output(packed);
+     }
+     if (block_size > 2) {
+         ggml_tensor * prev_ids = ggml_reshape_1d(ctx0,
+                 ggml_cont(ctx0, ggml_view_3d(ctx0, cand_blk, top_k, block_size - 2, n_blocks,
+-                        cand_blk->nb[1], cand_blk->nb[2], cand_blk->nb[1])),
++                        cand_blk->nb[1], cand_blk->nb[2], (1 - skipped) * cand_blk->nb[1])),
+                 top_k * (block_size - 2) * n_blocks);
+         packed = ggml_concat(ctx0, packed, score_run(2, block_size - 2, prev_ids), 1);
++        ggml_set_output(packed);
+     }
+ 
+     packed = ggml_reshape_2d(ctx0, packed, n_embd, block_size * n_blocks);
+@@ -222,7 +253,15 @@ llama_model_dflash::graph_dflash2::graph_dflash2(const llm_graph_params & params
+     ggml_tensor * inp_tokens = build_inp_tokens();
+     ggml_tensor * cur        = build_layers(inp_tokens);
+ 
++    // Position zero is a known anchor. Its hidden state is still used by all
++    // transformer layers; the selector reads the anchor ID, never its logits.
++    if (n_outputs == 0 && ubatch.n_seqs_unq == 1 && n_tokens > 1) {
++        cur = ggml_view_2d(ctx0, cur, n_embd, n_tokens - 1, cur->nb[1], cur->nb[1]);
++    }
+     build_logits(cur);
+ 
+     build_dflash2_selector(*this, model, inp_tokens);
++    if (n_outputs == 0) {
++        res->t_logits = nullptr;
++    }
+ }
+diff --git a/src/models/models.h b/src/models/models.h
+index ebb1f2113..548ed8cda 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -1633,6 +1633,7 @@ struct llama_model_eagle3 : public llama_model_base {
+ 
+ struct llama_model_dflash : public llama_model_base {
+     llama_model_dflash(const struct llama_model_params & params) : llama_model_base(params) {}
++    bool load_tensors(llama_model_loader & ml) override;
+     void load_arch_hparams(llama_model_loader & ml) override;
+     void load_arch_tensors(llama_model_loader & ml) override;
+     uint32_t graph_nodes_per_tensor() const override;
+@@ -1653,6 +1654,8 @@ struct llama_model_dflash : public llama_model_base {
+ 
+     variant_type  variant  = VARIANT_DFLASH;
+     backbone_type backbone = BACKBONE_BASE;
++    // Immutable, validated CPU lookup for lattice-only DFlash2 batches.
++    std::vector<int32_t> selector_token_ids;
+ 
+     void load_hparams_lilicorr(llama_model_loader & ml);
+     void load_hparams_dsv4(llama_model_loader & ml);
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index e88a12ee9..098d3c93c 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -2,6 +2,9 @@
+ #include "llama-impl.h"
+ #include "llama-memory-hybrid-idx.h"
+ #include "llama-memory-recurrent.h"
++#ifdef MCA_MOBILE_MOE
++#include "moe_ple_conv.hpp"
++#endif
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -505,7 +508,8 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+     ggml_build_forward_expand(gf, res_hc);
+ 
+     for (int il = 0; il < n_layer; ++il) {
+-        if ((size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
++        const bool capture = (size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il];
++        if (capture && !cparams.layer_inp_attn_mix) {
+             res->t_layer_inp[il] = hc_stream_mean(ctx0, res_hc);
+             cb(res->t_layer_inp[il], "layer_inp", il);
+             ggml_build_forward_expand(gf, res->t_layer_inp[il]);
+@@ -523,6 +527,9 @@ llama_model_qwen4exp::graph::graph(const llm_graph_params & params) :
+                 model.layers[il].hc_attn_down_inject,
+                 il);
+         ggml_tensor * cur = attn_mix.cur;
++        if (capture && cparams.layer_inp_attn_mix) {
++            res->t_layer_inp[il] = cur;
++        }
+ 
+         ggml_build_forward_expand(gf, cur);
+ 
+@@ -1501,10 +1508,18 @@ ggml_tensor * llama_model_qwen4exp::graph::build_ple(
+     ggml_tensor * padded2 = ggml_reshape_3d(ctx0, padded, padded->ne[0], 1, hc_dim * n_seqs);
+     ggml_tensor * kshape = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, kern, 1);
+     ggml_tensor * im = ggml_im2col(ctx0, kshape, padded2, 1, 0, 0, 0, dil, 0, false, GGML_TYPE_F32);
+-    ggml_tensor * x = ggml_reshape_4d(ctx0, im, kern, n_seq_tokens, hc_dim, n_seqs);
+-    ggml_tensor * y = ggml_mul_mat(ctx0, w, x);
+-    y = ggml_cont(ctx0, ggml_permute(ctx0, y, 2, 1, 0, 3));
+-    ggml_tensor * conv_out = ggml_reshape_3d(ctx0, y, hc_dim, n_seq_tokens, n_seqs);
++    ggml_tensor * conv_out = nullptr;
++#ifdef MCA_MOBILE_MOE
++    if (cparams.moe_cache_size > 0) {
++        conv_out = mca::llama::verification_ple_conv(ctx0, im, w, n_seq_tokens, hc_dim, n_seqs);
++    }
++#endif
++    if (!conv_out) {
++        ggml_tensor * x = ggml_reshape_4d(ctx0, im, kern, n_seq_tokens, hc_dim, n_seqs);
++        ggml_tensor * y = ggml_mul_mat(ctx0, w, x);
++        y = ggml_cont(ctx0, ggml_permute(ctx0, y, 2, 1, 0, 3));
++        conv_out = ggml_reshape_3d(ctx0, y, hc_dim, n_seq_tokens, n_seqs);
++    }
+ 
+     conv_out = ggml_silu(ctx0, conv_out);
+     conv_out = ggml_reshape_3d(ctx0, conv_out, n_embd, hc, n_tokens);
+diff --git a/ggml/src/ggml-hexagon/htp-fusion.cpp b/ggml/src/ggml-hexagon/htp-fusion.cpp
+index 3ec84acfc..0989af661 100644
+--- a/ggml/src/ggml-hexagon/htp-fusion.cpp
++++ b/ggml/src/ggml-hexagon/htp-fusion.cpp
+@@ -1433,6 +1433,11 @@ static void htp_fuse_rms_norm_mul_mm(const struct ggml_hexagon_session * sess, s
+             op != HTP_OP_MUL_MAT_NX && op != HTP_OP_MUL_MAT_NX_GLU) {
+             continue;
+         }
++        // Small plain MUL_MAT folds (the router, 160 rows) are wrong; the
++        // large output-head fold is kept.
++        if (op == HTP_OP_MUL_MAT && nodes[c].inputs[0]->ne[1] <= 1024) {
++            continue;
++        }
+         const auto * cur_kp = nodes[c].kparams<htp_mm_kernel_params>();
+         if (!cur_kp->n_hmx || cur_kp->norm_w_idx != 0) {
+             continue;
+@@ -1515,6 +1520,14 @@ static void htp_fuse_rms_norm_mul_mm(const struct ggml_hexagon_session * sess, s
+             continue;
+         }
+ 
++        if (opt_verbose) {
++            GGML_LOG_INFO("ggml-hex: folded norm into %s %s (op %u nw %zu k %lld n %lld nhmx %u ktype %u nin %zu nidx %u eps %g)\n",
++                          nodes[c].name().c_str(), nodes[c].inputs[0]->name, (unsigned) op,
++                          nodes[c].outputs.size(), (long long) act->ne[0], (long long) act->ne[1],
++                          (unsigned) cand_kp->n_hmx, (unsigned) cand_kp->kernel_type,
++                          cand.inputs.size(), (unsigned) norm_w_idx, (double) norm_eps);
++        }
++
+         nodes[c] = std::move(cand);
+         nodes.erase(nodes.begin() + (ptrdiff_t) p);
+         --c;

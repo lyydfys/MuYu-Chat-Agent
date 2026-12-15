@@ -135,6 +135,8 @@ class NativeMnnDiffusionBridge {
         promptWeightingEnabled: Boolean,
         textualInversionJson: String
     ): String
+
+    external fun convertSafeTensorsToMnnBundleJson(requestJson: String): String
     external fun generate(
         bundleRoot: String,
         paramsJson: String,
@@ -143,4 +145,22 @@ class NativeMnnDiffusionBridge {
     external fun getProgress(): String
     external fun cancel()
     external fun getRuntimeStatsJson(): String
+
+    /**
+     * Evaluates an optional local Apache-2.0 OpenNSFW2 `.mnn` model on a 224x224 BGR Caffe-mean
+     * normalized input buffer (`224 * 224 * 3` floats) and returns a JSON object with `ok`,
+     * `available`, `sfwScore`, and `nsfwScore`.
+     */
+    external fun evaluateNsfwSafetyMnn(modelPath: String, inputNhwcBgr224: FloatArray): String
+
+    fun evaluateNsfwSafetyOrUnavailable(modelPath: String, inputNhwcBgr224: FloatArray): String =
+        if (!isAvailable) {
+            """{"ok":false,"available":false,"error":"MNN native library failed to load."}"""
+        } else {
+            runCatching { evaluateNsfwSafetyMnn(modelPath, inputNhwcBgr224) }
+                .getOrElse { error ->
+                    val message = (error.message ?: error.javaClass.simpleName).replace("\"", "'")
+                    """{"ok":false,"available":false,"error":"$message"}"""
+                }
+        }
 }

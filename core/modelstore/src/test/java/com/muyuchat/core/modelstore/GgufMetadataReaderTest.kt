@@ -96,6 +96,36 @@ class GgufMetadataReaderTest {
         }
     }
 
+    @Test
+    fun readsExpertPopulationFromGgufMetadata() {
+        val metadata = GgufMetadataReader.read(
+            ByteArrayInputStream(ggufWithExperts("qwen4exp", 128, 8)),
+            "renamed-pruned-model.gguf"
+        )
+
+        assertTrue(metadata.isGguf)
+        assertEquals("qwen4exp", metadata.architecture)
+        assertEquals(128, metadata.expertCount)
+        assertEquals(8, metadata.expertUsedCount)
+    }
+
+    private fun ggufWithExperts(architecture: String, expertCount: Int, expertUsedCount: Int): ByteArray =
+        ByteArrayOutputStream().apply {
+            write("GGUF".toByteArray())
+            write(uint32Le(3L))
+            write(uint64Le(0L))
+            write(uint64Le(3L))
+            writeGgufString("general.architecture")
+            write(uint32Le(8))
+            writeGgufString(architecture)
+            writeGgufString("$architecture.expert_count")
+            write(uint32Le(4))
+            write(uint32Le(expertCount.toLong()))
+            writeGgufString("$architecture.expert_used_count")
+            write(uint32Le(4))
+            write(uint32Le(expertUsedCount.toLong()))
+        }.toByteArray()
+
     private fun ggufWithContext(architecture: String, contextLength: Int): ByteArray =
         ByteArrayOutputStream().apply {
             write("GGUF".toByteArray())

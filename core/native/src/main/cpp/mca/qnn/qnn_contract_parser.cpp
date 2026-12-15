@@ -328,6 +328,10 @@ bool parse_qnn_scheduler_contract(
     } else if (base_scheduler == "dpmpp_2m" || base_scheduler == "dpm++_2m" ||
                base_scheduler == "dpm++2m") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Dpmpp2m;
+    } else if (base_scheduler == "dpmpp_2m_sde" || base_scheduler == "dpm_sde" ||
+               base_scheduler == "dpm++_2m_sde" || base_scheduler == "dpm++2m_sde" ||
+               base_scheduler == "sde_dpmsolver++") {
+        contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde;
     } else if (base_scheduler == "lcm") {
         contract->config.algorithm = mca::diffusion::SchedulerAlgorithm::Lcm;
     } else if (base_scheduler == "flow_match" || base_scheduler == "flow") {
@@ -355,6 +359,9 @@ bool parse_qnn_scheduler_contract(
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2m &&
          (base_sample_method == "dpmpp_2m" || base_sample_method == "dpm++2m" ||
           base_sample_method == "dpm_plus_plus_2m")) ||
+        (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde &&
+         (base_sample_method == "dpmpp_2m_sde" || base_sample_method == "dpm_sde" ||
+          base_sample_method == "dpm++2m_sde" || base_sample_method == "sde_dpmsolver++")) ||
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::Lcm &&
          base_sample_method == "lcm") ||
         (contract->config.algorithm == mca::diffusion::SchedulerAlgorithm::FlowMatchEuler &&
@@ -692,6 +699,7 @@ const char* qnn_scheduler_wire_name(mca::diffusion::SchedulerAlgorithm algorithm
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "DDIM";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "PNDM_PLMS";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "DPMPP_2M";
+        case mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde: return "DPMPP_2M_SDE";
         case mca::diffusion::SchedulerAlgorithm::Lcm: return "LCM";
         case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "FLOW_MATCH";
     }

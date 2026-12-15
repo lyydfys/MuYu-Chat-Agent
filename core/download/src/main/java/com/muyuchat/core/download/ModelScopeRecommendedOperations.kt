@@ -48,6 +48,7 @@ internal fun listRecommendedFilesVia(
     preferredQairtChipsets: List<String>
 ): List<RemoteModelFile> {
     requireDownloadableRecommendation(model)
+    if (model.ggufShards.isNotEmpty()) return recommendedGgufShardFilesVia(port, model)
     model.mnnModelBundle?.let { return recommendedMnnBundleFilesVia(port, model) }
     model.visionModelBundle?.let { return recommendedVisionBundleFilesVia(port, model) }
     model.imageEngineBundle?.let {
@@ -111,8 +112,51 @@ internal fun recommendedFileVia(
     if (model.chatRuntime == RecommendedChatRuntime.GENIEX_QAIRT) {
         return recommendedQairtChatFileVia(port, model, preferredQairtChipsets)
     }
+    if (model.ggufShards.isNotEmpty()) {
+        return recommendedGgufShardFilesVia(port, model).first()
+    }
     val files = listRecommendedFilesVia(port, model, preferredQairtChipsets)
     return selectRecommendedModelFile(model, files)
+}
+
+/**
+ * Resolve a single repository snapshot, primary first, optional companion last.
+ * Keep catalog pins even if the server omits metadata from the file listing.
+ */
+internal fun recommendedGgufShardFilesVia(
+    port: ModelScopeRecommendedCatalogPort,
+    model: ModelScopeRecommendedModel
+): List<RemoteModelFile> {
+    val shards = model.ggufShards
+    require(shards.isNotEmpty()) { "${model.title} 不是多分片 GGUF 推荐。" }
+    val files = port.listGgufFiles(model.repoId, model.revision, model.provider)
+    fun resolve(path: String, size: Long?, sha: String?, label: String): RemoteModelFile {
+        val expectedPath = path.trim().replace('\\', '/')
+        val expectedName = expectedPath.substringAfterLast('/')
+        val match = if (model.dflash2Draft != null) {
+            files.singleOrNull { it.path == expectedPath && it.name == expectedName }
+        } else {
+            files.firstOrNull { it.path.equals(expectedPath, ignoreCase = true) }
+                ?: files.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
+        } ?: error("推荐${label}缺失或不唯一：${model.repoId} / $expectedPath")
+        if (size != null && match.sizeBytes != null) {
+            require(match.sizeBytes == size) {
+                "推荐${label}大小不匹配：$expectedName，期望 $size，实际 ${match.sizeBytes}"
+            }
+        }
+        if (sha != null && !match.sha256.isNullOrBlank()) {
+            require(normalizedRemoteSha256OrNull(match.sha256).equals(sha, ignoreCase = true)) {
+                "推荐${label} SHA-256 不匹配：$expectedName"
+            }
+        }
+        return match.copy(relativePath = expectedName, sizeBytes = size ?: match.sizeBytes, sha256 = sha ?: match.sha256)
+    }
+    return buildList {
+        shards.forEach { add(resolve(it.fileName, it.expectedSizeBytes, it.sha256, "分片")) }
+        model.dflash2Draft?.let {
+            add(resolve(DFlash2DraftSpec.FILE_NAME, it.expectedSizeBytes, it.sha256, " DFlash2 草稿"))
+        }
+    }
 }
 
 internal fun recommendedMnnBundleFilesVia(

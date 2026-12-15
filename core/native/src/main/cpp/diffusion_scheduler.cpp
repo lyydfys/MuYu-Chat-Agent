@@ -24,7 +24,7 @@ bool finite_tensor(const SchedulerTensor& tensor) {
 }
 
 double rounded(double value) {
-    // Local Dream v2.8.0 uses std::round for inference timetable construction.
+    // The reference implementation (v2.8.0) uses std::round for inference timetable construction.
     // nearbyint follows the active floating-point rounding mode (normally
     // ties-to-even), which changes half-step entries and therefore the exact
     // sigma/timestep selected by img2img add-noise.
@@ -233,6 +233,7 @@ bool DiffusionScheduler::set_timesteps(int num_inference_steps, std::string* err
         case SchedulerAlgorithm::Pndm:
             return build_pndm_schedule(num_inference_steps, error);
         case SchedulerAlgorithm::Dpmpp2m:
+        case SchedulerAlgorithm::Dpmpp2mSde:
             return build_dpmpp_2m_schedule(num_inference_steps, error);
         case SchedulerAlgorithm::Lcm:
             return build_lcm_schedule(num_inference_steps, error);
@@ -294,7 +295,7 @@ bool DiffusionScheduler::build_euler_schedule(int num_inference_steps, std::stri
     } else {
         const double step_ratio = static_cast<double>(config_.num_train_timesteps) / num_inference_steps;
         for (int index = 0; index < num_inference_steps; ++index) {
-            // Euler trailing spacing in Local Dream advances by one ratio
+            // Euler trailing spacing in the reference implementation advances by one ratio
             // before publishing the first step. DPM++ intentionally retains
             // its separate index-based trailing formula below.
             const float timestep = static_cast<float>(rounded(
@@ -319,7 +320,7 @@ bool DiffusionScheduler::build_euler_schedule(int num_inference_steps, std::stri
             return fail(error, "Euler timestep is outside the training schedule.");
         }
         if (timestep <= 0.0) {
-            // Local Dream keeps -1 as the final trailing Euler timestep and
+            // The reference implementation keeps -1 as the final trailing Euler timestep and
             // maps every non-positive value to the minimum training sigma.
             sigmas_.push_back(static_cast<double>(training_sigmas.front()));
             continue;
@@ -584,6 +585,9 @@ bool DiffusionScheduler::step(
         case SchedulerAlgorithm::Dpmpp2m:
             ok = step_dpmpp_2m(model_output, schedule_index, sample, result, error);
             break;
+        case SchedulerAlgorithm::Dpmpp2mSde:
+            ok = step_dpmpp_2m_sde(model_output, schedule_index, sample, result, error, options);
+            break;
         case SchedulerAlgorithm::Lcm:
             ok = step_lcm(model_output, schedule_index, sample, result, error, options);
             break;
@@ -742,6 +746,17 @@ bool DiffusionScheduler::step_dpmpp_2m(
         const SchedulerTensor& sample,
         SchedulerStepResult* result,
         std::string* error) {
+    return step_dpmpp_2m_core(model_output, schedule_index, sample, false, nullptr, result, error);
+}
+
+bool DiffusionScheduler::step_dpmpp_2m_core(
+        const SchedulerTensor& model_output,
+        size_t schedule_index,
+        const SchedulerTensor& sample,
+        bool stochastic,
+        const SchedulerTensor* sde_noise,
+        SchedulerStepResult* result,
+        std::string* error) {
     const double sigma_current = sigmas_[schedule_index];
     const double sigma_next = sigmas_[schedule_index + 1];
     if (!(sigma_current > 0.0) || sigma_next < 0.0 ||
@@ -780,10 +795,14 @@ bool DiffusionScheduler::step_dpmpp_2m(
             ? std::numeric_limits<double>::infinity()
             : std::log(alpha_next) - std::log(sigma_next_normalized);
     const double h = lambda_next - lambda_current;
-    const double exponential_delta = std::expm1(-h);
+    const double exponential_delta = stochastic ? std::expm1(-2.0 * h) : std::expm1(-h);
     if (!std::isfinite(exponential_delta)) {
         return fail(error, "DPM++ 2M exponential integration coefficient is invalid.");
     }
+    const double sample_decay = stochastic && sigma_next_normalized > 0.0 ? std::exp(-h) : (stochastic ? 0.0 : 1.0);
+    const double noise_scale = (stochastic && sigma_next_normalized > 0.0 && sde_noise != nullptr)
+            ? sigma_next_normalized * std::sqrt(std::max(0.0, -exponential_delta))
+            : 0.0;
 
     const bool final_step = schedule_index + 1 == timesteps_.size();
     const bool lower_order_final = final_step &&
@@ -792,12 +811,15 @@ bool DiffusionScheduler::step_dpmpp_2m(
     SchedulerTensor previous(sample.size());
     if (model_output_history_.size() == 1U || lower_order_final) {
         const double sample_scale = sigma_current_normalized > 0.0
-                ? sigma_next_normalized / sigma_current_normalized
+                ? (sigma_next_normalized / sigma_current_normalized) * sample_decay
                 : 0.0;
         const double model_scale = -alpha_next * exponential_delta;
         for (size_t index = 0; index < previous.size(); ++index) {
-            previous[index] = static_cast<float>(
-                    sample_scale * sample[index] + model_scale * converted[index]);
+            double val = sample_scale * sample[index] + model_scale * converted[index];
+            if (noise_scale > 0.0) {
+                val += noise_scale * (*sde_noise)[index];
+            }
+            previous[index] = static_cast<float>(val);
         }
     } else {
         const double sigma_previous = sigmas_[schedule_index - 1];
@@ -811,15 +833,18 @@ bool DiffusionScheduler::step_dpmpp_2m(
         }
         const auto& current_output = model_output_history_.back();
         const auto& previous_output = model_output_history_[model_output_history_.size() - 2];
-        const double sample_scale = sigma_next_normalized / sigma_current_normalized;
+        const double sample_scale = (sigma_next_normalized / sigma_current_normalized) * sample_decay;
         const double model_scale = -alpha_next * exponential_delta;
         for (size_t index = 0; index < previous.size(); ++index) {
             const double first_derivative =
                     (current_output[index] - previous_output[index]) / ratio;
-            previous[index] = static_cast<float>(
-                    sample_scale * sample[index] +
+            double val = sample_scale * sample[index] +
                     model_scale * current_output[index] +
-                    0.5 * model_scale * first_derivative);
+                    0.5 * model_scale * first_derivative;
+            if (noise_scale > 0.0) {
+                val += noise_scale * (*sde_noise)[index];
+            }
+            previous[index] = static_cast<float>(val);
         }
     }
     if (!finite_tensor(previous)) {

@@ -99,6 +99,7 @@ object ModelCompatibility {
     private const val GB = 1024L * MB
     private val NON_CHAT_ARCHITECTURES = setOf(
         "clip",
+        "dflash",
         "bert",
         "modern-bert",
         "nomic-bert",

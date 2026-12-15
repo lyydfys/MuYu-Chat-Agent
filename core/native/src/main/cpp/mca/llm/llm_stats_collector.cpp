@@ -24,6 +24,8 @@ std::string format_runtime_config_json(const RuntimeConfig &config) {
         << "\"main_gpu\":" << config.main_gpu << ","
         << "\"split_mode\":\"" << mca::request::json_escape(config.split_mode) << "\","
         << "\"n_cpu_moe\":" << config.n_cpu_moe << ","
+        << "\"moe_cache_mib\":" << config.moe_cache_mib << ","
+        << "\"moe_cache_elastic\":" << (config.moe_cache_elastic ? "true" : "false") << ","
         << "\"cache_type_k\":\"" << mca::request::json_escape(config.cache_type_k) << "\","
         << "\"cache_type_v\":\"" << mca::request::json_escape(config.cache_type_v) << "\","
         << "\"flash_attn\":\"" << mca::request::json_escape(config.flash_attn) << "\","
@@ -134,6 +136,9 @@ std::string format_llm_stats_json(const LlmStatsSnapshot &snapshot) {
         << "\"requestScope\":" << snapshot.gpu.execution_evidence.request_scope << ","
         << "\"kernelSubmissions\":" << (snapshot.gpu.execution_evidence.telemetry_available ? std::to_string(snapshot.gpu.execution_evidence.kernel_submissions) : "null") << ","
         << "\"kernelCompletions\":" << (snapshot.gpu.execution_evidence.telemetry_available ? std::to_string(snapshot.gpu.execution_evidence.kernel_completions) : "null") << "},"
+        << "\"htpExecutionEvidence\":{\"available\":" << (snapshot.gpu.htp_available ? "true" : "false")
+        << ",\"batchesSubmitted\":" << snapshot.gpu.htp_submitted
+        << ",\"batchesCompleted\":" << snapshot.gpu.htp_completed << "},"
         << "\"gpuOffloadBytes\":" << snapshot.gpu.offload_bytes << ","
         << "\"gpuOffloadModelBytes\":" << snapshot.gpu.offload_model_bytes << ","
         << "\"gpuOffloadContextBytes\":" << snapshot.gpu.offload_context_bytes << ","
@@ -148,6 +153,42 @@ std::string format_llm_stats_json(const LlmStatsSnapshot &snapshot) {
         << "\"mainGpu\":" << snapshot.effective_config.main_gpu << ","
         << "\"splitMode\":\"" << mca::request::json_escape(snapshot.effective_config.split_mode) << "\","
         << "\"nCpuMoe\":" << snapshot.effective_config.n_cpu_moe << ","
+        << "\"decodeTiming\":{\"calls\":" << snapshot.decode_timing.calls
+        << ",\"activeUs\":" << snapshot.decode_timing.active_us
+        << ",\"gapUs\":" << snapshot.decode_timing.gap_us
+        << ",\"sampleUs\":" << snapshot.decode_timing.sample_us
+        << ",\"targetUs\":" << snapshot.decode_timing.target_us
+        << ",\"draftUs\":" << snapshot.decode_timing.draft_us
+        << ",\"injectUs\":" << snapshot.decode_timing.inject_us
+        << ",\"rollbackUs\":" << snapshot.decode_timing.rollback_us
+        << ",\"widthSwitches\":" << snapshot.decode_timing.width_switches
+        << ",\"switchExcessUs\":" << snapshot.decode_timing.switch_excess_us
+        << ",\"thermalStatus\":" << snapshot.decode_timing.thermal
+        << ",\"widthSteps\":[";
+    for (size_t i = 0; i < 8; ++i) {
+        if (i) out << ",";
+        out << snapshot.decode_timing.width_steps[i];
+    }
+    out << "]},"
+        << "\"moeCache\":{\"allocatedBytes\":" << snapshot.moe_cache.allocated_bytes
+        << ",\"slots\":" << snapshot.moe_cache.slots
+        << ",\"layers\":" << snapshot.moe_cache.layers
+        << ",\"hits\":" << snapshot.moe_cache.hits
+        << ",\"misses\":" << snapshot.moe_cache.misses
+        << ",\"uploadBytes\":" << snapshot.moe_cache.upload_bytes
+        << ",\"uploadUs\":" << snapshot.moe_cache.upload_us
+        << ",\"routerUs\":" << snapshot.moe_cache.router_us
+        << ",\"bulkCopies\":" << snapshot.moe_cache.bulk_copies
+        << ",\"planHits\":" << snapshot.moe_cache.plan_hits
+        << ",\"planBuilds\":" << snapshot.moe_cache.plan_builds
+        << ",\"planUs\":" << snapshot.moe_cache.plan_us
+        << ",\"tiledLayers\":" << snapshot.moe_cache.tiled_layers
+        << ",\"tiledBytes\":" << snapshot.moe_cache.tiled_bytes
+        << ",\"tiledFaults\":" << snapshot.moe_cache.tiled_faults
+        << ",\"victimBytes\":" << snapshot.moe_cache.victim_bytes
+        << ",\"victimHits\":" << snapshot.moe_cache.victim_hits
+        << ",\"victimWrites\":" << snapshot.moe_cache.victim_writes
+        << ",\"victimResizes\":" << snapshot.moe_cache.victim_resizes << "},"
         << "\"cacheTypeK\":\"" << mca::request::json_escape(snapshot.effective_config.cache_type_k) << "\","
         << "\"cacheTypeV\":\"" << mca::request::json_escape(snapshot.effective_config.cache_type_v) << "\","
         << "\"flashAttn\":\"" << mca::request::json_escape(snapshot.effective_config.flash_attn) << "\","

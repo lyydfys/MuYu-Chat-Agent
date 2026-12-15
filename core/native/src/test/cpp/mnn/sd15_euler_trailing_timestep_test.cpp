@@ -1,4 +1,4 @@
-// Host regression: Euler + trailing publishes the Local Dream sentinel -1 as the
+// Host regression: Euler + trailing publishes the reference sentinel -1 as the
 // final timetable entry, which the UNet graph rejects ("UNet timestep must be
 // finite and in [0, 999]."). The device run this comes from executed 19 of 20
 // steps (~876 s) and then aborted on the last one.

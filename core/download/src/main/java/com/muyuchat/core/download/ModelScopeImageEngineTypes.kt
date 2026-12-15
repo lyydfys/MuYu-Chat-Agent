@@ -127,6 +127,8 @@ enum class ImageEngineModelVariant {
     SD_TURBO,
     Z_IMAGE_TURBO,
     FLUX2_KLEIN,
+    FLUX3_KLEIN,
+    KREA_2,
     QWEN_IMAGE,
     QWEN_IMAGE_21,
     LONGCAT_IMAGE,
@@ -184,6 +186,7 @@ object RecommendedImageDefaults {
 
 enum class ImageEngineSchedulerAlgorithm {
     DPMPP_2M,
+    DPMPP_2M_SDE,
     EULER,
     EULER_A,
     DDIM,

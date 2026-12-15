@@ -8,6 +8,24 @@ import org.junit.Test
 
 class LlamaAdvancedParamsTest {
     @Test
+    fun mappedExpertBudgetIsOptionalBoundedAndRoundTrips() {
+        assertFalse(LlamaAdvancedParams().toJsonObject().has("moe_cache_mib"))
+        for (mib in listOf(0, 768, 4096)) {
+            val advanced = """{"moe_cache_mib":$mib,"other":true}"""
+            val parsed = LlamaAdvancedParams.parse(advanced)
+            assertTrue(parsed.issues.isEmpty())
+            assertEquals(mib, parsed.params?.moeCacheMib)
+            val root = JSONObject(GenerationParams(advancedJson = advanced).toJson())
+            assertEquals(mib, root.getInt("moe_cache_mib"))
+            assertTrue(root.getJSONObject("advanced_json").getBoolean("other"))
+        }
+        for (invalid in listOf("-1", "4097", "1.5", "true", "2147483648")) {
+            val parsed = LlamaAdvancedParams.parse("""{"moe_cache_mib":$invalid}""")
+            assertTrue(parsed.issues.any { it.field == "moe_cache_mib" })
+        }
+    }
+
+    @Test
     fun recognizedFieldsAreFlattenedWhileUnknownJsonIsPreserved() {
         val params = GenerationParams(
             advancedJson = """{

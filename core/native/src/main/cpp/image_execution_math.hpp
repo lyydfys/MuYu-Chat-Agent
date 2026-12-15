@@ -255,7 +255,7 @@ std::string ultrafix_noise_seed_descriptor(
         uint64_t request_seed,
         size_t denoise_step_count);
 
-/** Resolves the Local Dream radius from one UNet tile edge in latent space. */
+/** Resolves the reference radius from one UNet tile edge in latent space. */
 size_t ultrafix_structure_blur_radius(size_t tile_latent_edge);
 
 /** Compatibility overload for callers that have not yet surfaced their tile edge. */

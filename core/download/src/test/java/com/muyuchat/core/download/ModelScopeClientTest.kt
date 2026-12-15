@@ -82,6 +82,10 @@ class ModelScopeClientTest {
         "sd_turbo_512_experimental",
         "z_image_turbo_q4",
         "flux2_klein_4b_q4",
+        "flux2_klein_9b_q4",
+        "flux3_klein",
+        "krea2_turbo",
+        "qwen_image_21_turbo",
         "qwen_image_21_mnn_opencl"
     )
 
@@ -169,7 +173,7 @@ class ModelScopeClientTest {
     fun includesDefaultRecommendedModels() {
         val recommendations = client.recommendedModels()
 
-        assertEquals(55, recommendations.size)
+        assertEquals(68, recommendations.size)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, recommendations[0].group)
         val qwen35ExperimentalMnn = recommendations.first { it.id == "qwen35_08b_uncensored_mnn" }
         assertEquals(RecommendedChatRuntime.MNN, qwen35ExperimentalMnn.chatRuntime)
@@ -790,7 +794,7 @@ class ModelScopeClientTest {
         val userFacingChat = client.userFacingRecommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.CHAT }
 
-        assertEquals(24, userFacingChat.size)
+        assertEquals(32, userFacingChat.size)
         val cpuChat = userFacingChat.filter {
             it.computeBackend != RecommendedComputeBackend.NPU &&
                 it.chatRuntime != RecommendedChatRuntime.GENIEX_QAIRT
@@ -799,14 +803,15 @@ class ModelScopeClientTest {
             it.computeBackend == RecommendedComputeBackend.NPU ||
                 it.chatRuntime == RecommendedChatRuntime.GENIEX_QAIRT
         }
-        assertEquals(15, cpuChat.size)
-        assertEquals(9, npuChat.size)
+        assertEquals(17, cpuChat.size)
+        assertEquals(15, npuChat.size)
         assertTrue(cpuChat.all { it.status == RecommendedModelStatus.EXPERIMENTAL })
         assertEquals(
             setOf(
                 RecommendedModelStatus.RECOMMENDED,
                 RecommendedModelStatus.EXPERIMENTAL,
-                RecommendedModelStatus.PENDING_INTEGRATION
+                RecommendedModelStatus.PENDING_INTEGRATION,
+                RecommendedModelStatus.NOT_RECOMMENDED
             ),
             npuChat.map { it.status }.toSet()
         )
@@ -937,6 +942,7 @@ class ModelScopeClientTest {
             assertEquals(
                 setOf(
                     ImageEngineSchedulerAlgorithm.DPMPP_2M,
+                    ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
                     ImageEngineSchedulerAlgorithm.EULER
                 ),
                 bundle.executionProfile!!.capabilities.supportedSchedulers
@@ -997,6 +1003,11 @@ class ModelScopeClientTest {
         listOf(
             "z_image_turbo_q4",
             "flux2_klein_4b_q4",
+            "flux2_klein_9b_q4",
+            "flux3_klein",
+            "krea2_turbo",
+            "qwen_image_21_turbo",
+            "qwen_image_21_fp8",
             "qwen_image_21_q4_k_m",
             "qwen_image_2512_q2",
             "longcat_image_q4"
@@ -1012,6 +1023,11 @@ class ModelScopeClientTest {
         val splitStableDiffusionCppIds = setOf(
             "z_image_turbo_q4",
             "flux2_klein_4b_q4",
+            "flux2_klein_9b_q4",
+            "flux3_klein",
+            "krea2_turbo",
+            "qwen_image_21_turbo",
+            "qwen_image_21_fp8",
             "qwen_image_21_q4_k_m",
             "qwen_image_2512_q2",
             "longcat_image_q4",
@@ -1032,7 +1048,12 @@ class ModelScopeClientTest {
         models.filter { it.imageEngineBundle?.runtime == ImageEngineBundleRuntime.STABLE_DIFFUSION_CPP }
             .forEach { model ->
                 val profile = requireNotNull(model.imageEngineBundle?.executionProfile)
-                val supportsPromptWeighting = model.id !in setOf("qwen_image_21_q4_k_m", "anima_preview_q4")
+                val supportsPromptWeighting = model.id !in setOf(
+                    "qwen_image_21_q4_k_m",
+                    "qwen_image_21_turbo",
+                    "qwen_image_21_fp8",
+                    "anima_preview_q4"
+                )
                 assertEquals("${model.id} native conditioner token weights", supportsPromptWeighting, profile.tokenizer.supportsPromptWeighting)
                 assertEquals("${model.id} native prompt weighting", supportsPromptWeighting, profile.capabilities.supportsPromptWeighting)
                 assertEquals(ImageEngineTask.TEXT_TO_IMAGE, profile.task)
@@ -1252,7 +1273,7 @@ class ModelScopeClientTest {
         val allRecommendations = client.recommendedModels()
         val recommendations = client.userFacingRecommendedModels()
 
-        assertEquals(46, recommendations.size)
+        assertEquals(59, recommendations.size)
         assertTrue(recommendations.all { it.visibleInRecommendations })
 
         val cpuChat = recommendations.filter {
@@ -1271,9 +1292,9 @@ class ModelScopeClientTest {
         val gpuImage = recommendations.filter { it.section == RecommendedModelSection.GPU_IMAGE }
         val npuImage = recommendations.filter { it.section == RecommendedModelSection.NPU_IMAGE }
 
-        assertEquals(15, cpuChat.size)
-        assertEquals(9, npuChat.size)
-        assertEquals(9, cpuImage.size)
+        assertEquals(17, cpuChat.size)
+        assertEquals(15, npuChat.size)
+        assertEquals(14, cpuImage.size)
         assertEquals(1, gpuImage.size)
         assertEquals(12, npuImage.size)
 
@@ -1305,6 +1326,8 @@ class ModelScopeClientTest {
         assertEquals(
             listOf(
                 "qwen35_9b_uncensored_mnn",
+                "qwen4_35b_a3b_hexq2k_dflash2",
+                "qwen4_35b_a3b_ud_iq1_s",
                 "qwen35_35b_a3b_iq2_xxs",
                 "gemma4_26b_a4b_abliterated_gguf",
                 "gemma4_12b_litertlm_cpu",
@@ -1317,9 +1340,15 @@ class ModelScopeClientTest {
                 "qwen3_vl_4b_qairt_w4a16",
                 "qwen3_4b_2507_qairt_w4a16",
                 "ling30_tiny_qnn",
+                "qwen35_2b_q4_0_geniex",
                 "qwen3_06b_qairt_w4a16",
+                "gemma4_e2b_qat_q4_0_geniex",
                 "qwen3_8b_qairt_w4a16",
+                "nanbeige43_3b_q4_k_m",
+                "nanbeige43_3b_geniex",
+                "ministral_3_3b_q4_0_geniex",
                 "qwen25_vl_7b_qairt_w4a16",
+                "gemma4_e4b_qat_q4_0_geniex",
                 "gemma4_e2b_litertlm_npu",
                 "gemma4_e4b_litertlm_npu",
                 "gemma4_12b_litertlm_npu"
@@ -1333,6 +1362,11 @@ class ModelScopeClientTest {
                 "sd_turbo_512_experimental",
                 "mnn_sana_edit_v2",
                 "flux2_klein_4b_q4",
+                "flux2_klein_9b_q4",
+                "flux3_klein",
+                "krea2_turbo",
+                "qwen_image_21_turbo",
+                "qwen_image_21_fp8",
                 "z_image_turbo_q4",
                 "qwen_image_21_q4_k_m",
                 "qwen_image_2512_q2",
@@ -2589,6 +2623,38 @@ class ModelScopeClientTest {
             ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
             tokenizerMaxLength = 512
         ),
+        "flux2_klein_9b_q4" to ExpectedImageProfile(
+            "sdcpp.flux2-klein-9b", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX2_KLEIN,
+            4, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "flux3_klein" to ExpectedImageProfile(
+            "sdcpp.flux3-klein", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX3_KLEIN,
+            4, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "krea2_turbo" to ExpectedImageProfile(
+            "sdcpp.krea2-turbo", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.KREA_2,
+            4, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "qwen_image_21_turbo" to ExpectedImageProfile(
+            "sdcpp.qwen-image-2.1-turbo", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
+            8, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512,
+            clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED
+        ),
+        "qwen_image_21_fp8" to ExpectedImageProfile(
+            "sdcpp.qwen-image-2.1-fp8", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
+            20, 4.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512,
+            clip1PadRule = ImageEngineClipPadRule.MODEL_DECLARED
+        ),
         "qwen_image_21_mnn_opencl" to ExpectedImageProfile(
             "mnn.qwen-image-2.1.opencl", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_21,
             20, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 512, 512,
@@ -2637,7 +2703,8 @@ class ModelScopeClientTest {
         "sdxl_base_qnn228" -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
         "cyberrealisticxl_qnn228" -> RecommendedImageDefaults.CYBERREALISTIC_XL_NEGATIVE_PROMPT
         "mnn_sana_edit_v2" -> RecommendedImageDefaults.EDIT_NEGATIVE_PROMPT
-        "qwen_image_21_q4_k_m" -> ""
+        "qwen_image_21_q4_k_m",
+        "qwen_image_21_fp8" -> ""
         "qwen_image_2512_q2" -> RecommendedImageDefaults.QWEN_IMAGE_2512_NEGATIVE_PROMPT
         "longcat_image_q4" -> RecommendedImageDefaults.LONGCAT_IMAGE_NEGATIVE_PROMPT
         "anima_preview_q4" -> ""

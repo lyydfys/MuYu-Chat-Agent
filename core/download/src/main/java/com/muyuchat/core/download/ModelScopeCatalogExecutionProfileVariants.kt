@@ -43,6 +43,7 @@ internal fun mnnSd15ExecutionProfile(): ImageEngineExecutionProfileSpec =
             512,
             setOf(
                 ImageEngineSchedulerAlgorithm.DPMPP_2M,
+                ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
                 ImageEngineSchedulerAlgorithm.EULER,
                 ImageEngineSchedulerAlgorithm.PNDM_PLMS
             ),
@@ -68,7 +69,8 @@ internal fun sanaEditExecutionProfile(): ImageEngineExecutionProfileSpec =
             predictionType = ImageEnginePredictionType.FLOW,
             defaultSteps = 10,
             minSteps = 2,
-            maxSteps = 50
+            maxSteps = 50,
+            timestepSpacing = ImageEngineTimestepSpacing.LINSPACE
         ),
         vae = imageVae(ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0, 512),
         graph = ImageEngineGraphContractSpec(
@@ -265,8 +267,63 @@ internal fun recommendedImageExecutionProfile(
         size = 1024,
         supportsNegativePrompt = false
     )
+    "flux2_klein_9b_q4" -> stableDiffusionCppExecutionProfile(
+        maxPromptTokens = 512,
+        profileId = "sdcpp.flux2-klein-9b",
+        family = ImageEngineModelFamily.FLUX,
+        variant = ImageEngineModelVariant.FLUX2_KLEIN,
+        steps = 4,
+        cfgScale = 1.0,
+        algorithm = ImageEngineSchedulerAlgorithm.FLOW_MATCH,
+        size = 1024,
+        supportsNegativePrompt = false
+    )
+    "flux3_klein" -> stableDiffusionCppExecutionProfile(
+        maxPromptTokens = 512,
+        profileId = "sdcpp.flux3-klein",
+        family = ImageEngineModelFamily.FLUX,
+        variant = ImageEngineModelVariant.FLUX3_KLEIN,
+        steps = 4,
+        cfgScale = 1.0,
+        algorithm = ImageEngineSchedulerAlgorithm.FLOW_MATCH,
+        size = 1024,
+        supportsNegativePrompt = false
+    )
+    "krea2_turbo" -> stableDiffusionCppExecutionProfile(
+        maxPromptTokens = 512,
+        profileId = "sdcpp.krea2-turbo",
+        family = ImageEngineModelFamily.FLUX,
+        variant = ImageEngineModelVariant.KREA_2,
+        steps = 4,
+        cfgScale = 1.0,
+        algorithm = ImageEngineSchedulerAlgorithm.FLOW_MATCH,
+        size = 1024,
+        supportsNegativePrompt = false
+    )
     "qwen_image_21_mnn_opencl" -> qwenImage21MnnExecutionProfile()
     "qwen_image_21_q4_k_m" -> qwenImage21GgufExecutionProfile()
+    "qwen_image_21_turbo" -> qwenImage21GgufExecutionProfile(
+        profileId = "sdcpp.qwen-image-2.1-turbo",
+        steps = 8,
+        cfgScale = 1.0,
+        supportsNegativePrompt = false,
+        defaultNegativePrompt = null,
+        size = 1024,
+        textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+        unet = "dit.safetensors",
+        supportsLivePreview = true
+    )
+    "qwen_image_21_fp8" -> qwenImage21GgufExecutionProfile(
+        profileId = "sdcpp.qwen-image-2.1-fp8",
+        steps = 20,
+        cfgScale = 4.0,
+        supportsNegativePrompt = true,
+        defaultNegativePrompt = "",
+        size = 1024,
+        textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+        unet = "dit.safetensors",
+        supportsLivePreview = true
+    )
     "qwen_image_2512_q2" -> stableDiffusionCppExecutionProfile(
         maxPromptTokens = 512,
         profileId = "sdcpp.qwen-image",
@@ -362,16 +419,27 @@ internal fun animaSdcppExecutionProfile(): ImageEngineExecutionProfileSpec {
     )
 }
 
-internal fun qwenImage21GgufExecutionProfile(): ImageEngineExecutionProfileSpec {
+internal fun qwenImage21GgufExecutionProfile(
+    profileId: String = "sdcpp.qwen-image-2.1",
+    steps: Int = 20,
+    cfgScale: Double = 6.0,
+    supportsNegativePrompt: Boolean = true,
+    defaultNegativePrompt: String? = "",
+    size: Int = 512,
+    textEncoder: String = "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+    unet: String = "qwen-image-2.1-Q4_K_M.gguf",
+    supportsLivePreview: Boolean = false
+): ImageEngineExecutionProfileSpec {
     val base = stableDiffusionCppExecutionProfile(
-        profileId = "sdcpp.qwen-image-2.1",
+        profileId = profileId,
         family = ImageEngineModelFamily.QWEN_IMAGE,
         variant = ImageEngineModelVariant.QWEN_IMAGE_21,
-        steps = 20,
-        cfgScale = 6.0,
+        steps = steps,
+        cfgScale = cfgScale,
         algorithm = ImageEngineSchedulerAlgorithm.FLOW_MATCH,
-        size = 512,
-        defaultNegativePrompt = "",
+        size = size,
+        supportsNegativePrompt = supportsNegativePrompt,
+        defaultNegativePrompt = defaultNegativePrompt,
         maxPromptTokens = 512
     )
     return base.copy(
@@ -387,21 +455,22 @@ internal fun qwenImage21GgufExecutionProfile(): ImageEngineExecutionProfileSpec 
             ImageEngineEmbeddingDataType.RUNTIME_NATIVE,
             ImageEngineEmbeddingConversionStrategy.RUNTIME_NATIVE,
             width = 4_096,
-            maxLength = 512
+            maxLength = 512,
+            separateNegativePrompt = supportsNegativePrompt
         ),
         vae = ImageEngineVaeContractSpec(
             scalingLocation = ImageEngineVaeScalingLocation.RUNTIME_NATIVE,
             scalingFactor = 1.0,
-            inputShape = listOf(1, 64, 32, 32),
-            outputShape = listOf(1, 4, 512, 512),
+            inputShape = listOf(1, 64, size / 16, size / 16),
+            outputShape = listOf(1, 4, size, size),
             inputLayout = ImageEngineTensorLayout.RUNTIME_NATIVE,
             outputLayout = ImageEngineTensorLayout.RUNTIME_NATIVE,
             outputRange = ImageEnginePixelRange.RUNTIME_NATIVE,
             channelOrder = ImageEngineChannelOrder.RUNTIME_NATIVE
         ),
         graph = ImageEngineGraphContractSpec(
-            textEncoder = "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
-            unet = "qwen-image-2.1-Q4_K_M.gguf",
+            textEncoder = textEncoder,
+            unet = unet,
             vae = "qwen_image_2.1_vae_bf16.safetensors",
             workerStrategy = ImageEngineWorkerStrategy.IN_PROCESS
         ),
@@ -413,8 +482,9 @@ internal fun qwenImage21GgufExecutionProfile(): ImageEngineExecutionProfileSpec 
             maxHeight = 1_536,
             widthMultiple = 32,
             heightMultiple = 32,
-            supportsNegativePrompt = true,
+            supportsNegativePrompt = supportsNegativePrompt,
             supportsVaeTiling = true,
+            supportsLivePreview = supportsLivePreview,
             supportsLora = true
         )
     )

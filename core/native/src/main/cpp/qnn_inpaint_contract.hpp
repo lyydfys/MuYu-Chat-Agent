@@ -3,7 +3,7 @@
 // Topology-only admission for QNN inpaint graphs.
 //
 // A regular Stable Diffusion UNet exposes a four-channel latent sample and can
-// execute Local Dream-compatible inpaint by blending the noised source latent
+// execute reference-compatible inpaint by blending the noised source latent
 // back after every scheduler step. Explicit concatenated nine-channel and
 // separate-mask graphs retain their stricter native binding contracts. This
 // helper does not use model ids, chipsets, device profiles, or validation
@@ -407,7 +407,7 @@ inline PyramidImage pyramid_up(
     return output;
 }
 
-/** Local Dream-compatible full-resolution Laplacian mask blend. */
+/** Reference-compatible full-resolution Laplacian mask blend. */
 inline bool laplacian_pyramid_blend_nchw(
         const std::vector<float>& source,
         const std::vector<float>& generated,

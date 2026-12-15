@@ -36,7 +36,7 @@ fun RemoteModelFile.fileKind(): RemoteModelFileKind {
         lowerName.endsWith(".litertlm") -> RemoteModelFileKind.LITERT_LM_MODEL
         "mmproj" in lowerPath || "projector" in lowerPath -> RemoteModelFileKind.PROJECTOR
         "imatrix" in lowerPath -> RemoteModelFileKind.IMATRIX
-        lowerName.startsWith("mtp-") -> RemoteModelFileKind.SPECULATIVE
+        lowerName.startsWith("mtp-") || lowerName == DFlash2DraftSpec.FILE_NAME -> RemoteModelFileKind.SPECULATIVE
         Regex("""-\d{5}-of-\d{5}\.gguf$""").containsMatchIn(lowerName) -> RemoteModelFileKind.SPLIT_PART
         looksLikeImageGenerationModel(lowerPath, lowerName) -> RemoteModelFileKind.IMAGE_MODEL
         else -> RemoteModelFileKind.CHAT_MODEL

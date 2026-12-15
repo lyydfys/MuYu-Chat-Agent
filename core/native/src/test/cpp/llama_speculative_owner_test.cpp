@@ -283,6 +283,18 @@ void scenario_long_generation() {
     check(owner != nullptr, "session owns a live draft-MTP engine after prepare");
     check(script().init_calls == 1, "exactly one engine was created");
 
+    llama_token prompt_ids[] = {7, 8};
+    llama_batch prompt{};
+    prompt.n_tokens = 2;
+    prompt.token = prompt_ids;
+    if (!owner) return;
+    auto &draft = *session.g_speculative;
+    check(mca::llm::LlamaSpeculativeEngine::process_prompt_batch(&draft, prompt), "prompt reaches draft engine");
+    check(draft.process_calls == 1 && draft.last_prompt_size == 2, "all prompt tokens processed once");
+    draft.process_ok = false;
+    check(!mca::llm::LlamaSpeculativeEngine::process_prompt_batch(&draft, prompt), "prefill failure propagates");
+    draft.process_ok = true;
+
     int produced = 0;
     bool same_owner_every_chunk = owner != nullptr;
     for (int chunk = 0; chunk < 24; ++chunk) {
@@ -704,6 +716,137 @@ void source_contract(int argc, char **argv) {
           "the environment only borrows the engine it just published");
 }
 
+void scenario_adaptive_zero_width() {
+    section("warm draft after an ordinary token");
+    script().reset();
+    Session session;
+    auto env = session.make_speculative_environment_locked();
+    mca::llm::MoeDecodeTiming stats;
+    mca::llm::MoeDraftPolicy policy;
+    env.draft_policy = &policy;
+    env.read_counters = [](llama_context *) { return mca::llm::MoeDraftPolicy::Counters{0, 0, 4}; };
+    env.timing = &stats;
+    env.adaptive_draft = true;
+    env.spec_type = "draft-dflash2";
+    env.spec_draft_n_max = 3;
+    env.temperature = .6f;
+    env.completion_tokens = 1;
+    env.n_predict = 400;
+    session.g_spec_steps = 17;
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    check(Engine::prepare_speculative_request(env) && session.g_spec_steps == 0,
+          "reset request-local counters");
+    session.g_spec_pending_token = 44;
+    session.g_spec_pending_valid = true;
+    script().sampled.push_back(30);
+    const auto output = Engine::speculative_step(env);
+    check(output.ok && output.output == llama_tokens{30} && session.g_spec_pending_token == 30 &&
+          session.g_speculative->draft_calls == 0 && session.g_speculative->process_calls == 1 &&
+          stats.width_steps[0] == 1 && session.g_spec_prompt_tokens.back() == 44 &&
+          session.g_spec_drafted_tokens == 0, "skip prediction but inject committed token");
+    env.adaptive_draft = false;
+    check(Engine::prepare_speculative_request(env) && !policy.enabled(), "fixed width on next request");
+}
+
+void scenario_code_and_block_prediction() {
+    section("adaptive code draft and target verification");
+    script().reset();
+    Session session;
+    auto env = session.make_speculative_environment_locked();
+    mca::llm::CodeDraft code;
+    env.code_draft = &code;
+    env.spec_type = "draft-code";
+    env.mtp_context = nullptr;
+    env.spec_draft_n_max = 2;
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    check(Engine::prepare_speculative_request(env) && !session.g_speculative &&
+          session.g_spec_request_active, "code prediction needs no auxiliary model");
+    const llama_tokens history{1,2,3,4,5,6,31,32,1,2,3,4,5};
+    llama_tokens proposal;
+    code.propose(history, 6, 6, 2, proposal);
+    check(proposal.empty(), "no proposals from prompt tokens");
+    code.propose(history, 6, 14, 2, proposal);
+    check(proposal == llama_tokens({31,32}), "exact suffix proposes a prior continuation");
+    session.g_spec_prompt_tokens = history;
+    session.g_spec_pending_token = 6;
+    session.g_spec_pending_valid = true;
+    env.completion_tokens = 14;
+    env.n_predict = 20;
+    script().verified.push_back({77});
+    const auto step = Engine::speculative_step(env);
+    check(step.ok && step.output == llama_tokens({77}) && session.g_spec_drafted_tokens == 2 &&
+          session.g_spec_accepted_tokens == 0, "only the target correction is emitted after rejection");
+    check(session.g_spec_prompt_tokens.back() == 6 && session.g_spec_pending_token == 77 &&
+          session.trim_calls == 1, "rollback leaves the pending token out of committed history");
+    code.propose(history, 6, 14, 2, proposal);
+    check(proposal.empty(), "rejected draft backs off");
+    check(Engine::prepare_speculative_request(env), "new request clears backoff");
+    code.propose(history, 6, 14, 2, proposal);
+    check(proposal.size() == 2, "new request can propose immediately");
+    env.spec_type = "draft-dflash2";
+    check(!Engine::prepare_speculative_request(env) && !session.g_spec_request_active,
+          "missing DFlash2 context cannot silently disable the requested mode");
+    env.mtp_context = kFakeMtp;
+    check(Engine::prepare_speculative_request(env), "prepare a block draft");
+    env.completion_tokens = 18;
+    session.g_spec_pending_token = 4;
+    session.g_spec_pending_valid = true;
+    script().drafts.push_back({80,81});
+    const auto limited = Engine::speculative_step(env);
+    check(limited.ok && limited.output == llama_tokens({80,81}) && session.g_spec_draft_tokens.size() == 1,
+          "the remaining budget includes the target's bonus token");
+    check(script().rejection_calls == 0, "greedy verification does not request probabilities");
+    script().drafts.push_back({});
+    const auto failed = Engine::speculative_step(env);
+    check(!failed.ok && !session.g_spec_request_active && !session.g_speculative,
+          "a failed block draft invalidates the session instead of reporting a speedup");
+}
+
+void scenario_probabilistic_block_prediction() {
+    section("DFlash2 target-distribution verification");
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    using Mode = llama_test_doubles::Script::Distribution;
+    for (auto mode : {Mode::normal, Mode::missing, Mode::nonfinite, Mode::duplicate, Mode::wrong_token,
+                      Mode::wrong_mass, Mode::fail}) {
+        script().reset();
+        Session session;
+        auto env = session.make_speculative_environment_locked();
+        env.spec_type = "draft-dflash2";
+        env.temperature = 0.6f;
+        env.n_predict = 4;
+        env.completion_tokens = 1;
+        check(Engine::prepare_speculative_request(env), "prepare probabilistic block draft");
+        session.g_spec_pending_token = 11;
+        session.g_spec_pending_valid = true;
+        script().distribution = mode;
+        script().drafts.push_back({20,21,22});
+        script().verified.push_back({20,2});
+        if (mode == Mode::fail) {
+            bool thrown = false;
+            try { Engine::speculative_step(env); }
+            catch (const std::runtime_error &) { thrown = true; }
+            check(thrown && env.speculative->dparams.result_q == nullptr,
+                  "exceptions detach the temporary probabilities");
+            continue;
+        }
+        const auto step = Engine::speculative_step(env);
+        if (mode != Mode::normal) {
+            check(!step.ok && !session.g_speculative && !session.g_spec_request_active &&
+                  script().decode_calls == 0 && script().rejection_calls == 0,
+                  "incomplete or corrupt q invalidates the draft before verification");
+            continue;
+        }
+        const auto &params = env.speculative->dparams;
+        check(params.temp == env.temperature && params.seed == 42 && !params.result_q,
+              "use the request temperature and seed and detach probabilities");
+        check(script().rejection_calls == 1 && script().verification_rows == std::vector<int>({0,1,2}),
+              "clip both candidates and probabilities to reserve the bonus row");
+        check(step.ok && step.done && step.output == llama_tokens({20}) &&
+              session.g_spec_accepted_tokens == 1 && session.g_spec_drafted_tokens == 2,
+              "stop at the target EOG without committing the rejected suffix");
+    }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -725,6 +868,9 @@ int main(int argc, char **argv) {
     scenario_repeated_begin();
     scenario_prefix_cache_reuse();
     scenario_unload_reload();
+    scenario_code_and_block_prediction();
+    scenario_probabilistic_block_prediction();
+    scenario_adaptive_zero_width();
 
     // The session engine must never be touched after the session released it: every double call on
     // a released engine is counted by the link seam.

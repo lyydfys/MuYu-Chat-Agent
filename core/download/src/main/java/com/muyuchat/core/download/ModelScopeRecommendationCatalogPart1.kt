@@ -385,6 +385,25 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
         chatRuntime = RecommendedChatRuntime.GGUF
     ),
     ModelScopeRecommendedModel(
+        id = "nanbeige43_3b_q4_k_m",
+        title = "Nanbeige4.3-3B 智能体版 · Hexagon NPU",
+        repoId = "nanbeige/Nanbeige4.3-3B-GGUF",
+        revision = NANBEIGE_43_3B_GGUF_REVISION,
+        description = "BOSS直聘南北阁开源的 3B 中英文文本模型，Looped Transformer 结构（22 层权重循环两遍），Q4_K_M 量化约 2.6 GiB。走 MCA 内置 llama.cpp 的 Hexagon HTP 卸载，SM8750P 实测加载 1.9s、prefill 517 t/s、decode 9.7 t/s，且与 CPU 路径逐位等价。构建未启用 Hexagon 后端时静默回落 CPU，不影响下载与运行。",
+        recommendedFileName = "Nanbeige4.3-3B-Q4_K_M.gguf",
+        parameterScale = "3B",
+        quant = "Q4_K_M",
+        minRamGb = 8,
+        tags = listOf("Nanbeige", "3B", "GGUF", "Hexagon HTP", "Qualcomm NPU", "中文", "智能体", "ModelScope"),
+        priority = 3,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.LIGHT_CHAT,
+        provider = ModelRepositoryProvider.MODELSCOPE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GGUF,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
         id = "bitcpm4_cann_3b_tq2",
         title = "BitCPM4-CANN 3B TQ2",
         repoId = "OpenBMB/BitCPM-CANN-3B-gguf",

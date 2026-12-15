@@ -12,6 +12,7 @@ enum class SchedulerAlgorithm {
     Ddim,
     Pndm,
     Dpmpp2m,
+    Dpmpp2mSde,
     Lcm,
     FlowMatchEuler,
 };
@@ -100,6 +101,13 @@ struct DiffusionSchedulerConfig {
         return config;
     }
 
+    static DiffusionSchedulerConfig stable_diffusion_dpmpp_2m_sde(bool karras = false) {
+        DiffusionSchedulerConfig config = stable_diffusion_dpmpp_2m();
+        config.algorithm = SchedulerAlgorithm::Dpmpp2mSde;
+        config.use_karras_sigmas = karras;
+        return config;
+    }
+
     static DiffusionSchedulerConfig stable_diffusion_euler_ancestral(bool karras = false) {
         DiffusionSchedulerConfig config = stable_diffusion_euler();
         config.algorithm = SchedulerAlgorithm::EulerAncestral;
@@ -138,6 +146,7 @@ constexpr std::string_view scheduler_algorithm_name(SchedulerAlgorithm algorithm
         case SchedulerAlgorithm::Ddim: return "ddim";
         case SchedulerAlgorithm::Pndm: return "pndm_plms";
         case SchedulerAlgorithm::Dpmpp2m: return "dpmpp_2m";
+        case SchedulerAlgorithm::Dpmpp2mSde: return "dpmpp_2m_sde";
         case SchedulerAlgorithm::Lcm: return "lcm";
         case SchedulerAlgorithm::FlowMatchEuler: return "flow_match";
     }

@@ -13,9 +13,14 @@ private fun String.isCanonicalSha256(): Boolean = CANONICAL_SHA256.matches(trim(
     internal fun ModelStoreRepository.listModelsImpl(): List<ModelManifest> = synchronized(MODEL_IMPORT_LOCK) {
         val persisted = readPersistedModels()
         val normalized = persisted.map { normalizeManifest(it) }
+        // Records registered before expert-count parsing existed gain the metadata once and
+        // stay persisted; a failed write only means re-reading a few KB of GGUF header later,
+        // so catalog availability wins over the migration itself.
+        val backfilled = backfillGgufExpertMetadata(normalized)
+        if (backfilled != normalized) runCatching { save(backfilled) }
         // Catalog reads must retain damaged records for diagnosis and never
         // merge or delete distinct physical files from a bounded fingerprint.
-        val pathDistinct = deduplicateModelRecordsByCanonicalPath(normalized)
+        val pathDistinct = deduplicateModelRecordsByCanonicalPath(backfilled)
         val recoveredMnn = recoverManagedMnnBundles(pathDistinct)
         val recoveredGguf = recoverManagedGgufModels(pathDistinct + recoveredMnn)
         val recoveredLiteRtLm = recoverManagedLiteRtLmModels(pathDistinct + recoveredMnn + recoveredGguf)

@@ -15,6 +15,9 @@
 #include <vector>
 
 #include <MNN/MNNForwardType.h>
+#include <MNN/expr/Executor.hpp>
+#include <MNN/expr/ExecutorScope.hpp>
+#include <MNN/expr/ExprCreator.hpp>
 #include "diffusion/diffusion.hpp"
 #include "diffusion/sana_llm.hpp"
 #include "image_conditioning.hpp"
@@ -201,6 +204,17 @@ bool MnnSanaSession::run() {
     executed_input_image_sha256_.clear();
     report_stage("encoding", "Loading Sana LLM and tokenizer.");
 
+    // Configure eager CPU evaluation before SanaLlm constructs/processes expressions.
+    // With FREE_LLM_INSTANCE=1, SanaLlm::process creates lazy _Reshape/_Split ops on
+    // ExecutorScope::Current() before resetting mLlm; keeping lazyEval=true leaves
+    // splits[1] pointing at freed mLlm hidden_states buffers until Diffusion::load().
+    if (const auto exe = MNN::Express::ExecutorScope::Current()) {
+        MNN::BackendConfig llm_expr_config;
+        llm_expr_config.memory = MNN::BackendConfig::Memory_Low;
+        exe->lazyEval = false;
+        exe->setGlobalExecutorConfig(MNN_FORWARD_CPU, llm_expr_config, 4);
+    }
+
     const std::string llm_path = options_.bundle_root + "/llm";
     std::unique_ptr<SanaLlm> sana_llm(new SanaLlm(llm_path));
     check_cancelled("llm_loaded");
@@ -251,6 +265,18 @@ bool MnnSanaSession::run() {
                 "SanaLlm tokenizer evidence could not be fingerprinted after execution.");
     }
     embeddings.fix(VARP::CONSTANT);
+    const auto* fixed_info = embeddings->getInfo();
+    const void* fixed_ptr = embeddings->readMap<void>();
+    if (fixed_info == nullptr || fixed_ptr == nullptr) {
+        throw std::runtime_error("SanaLlm prompt embeddings could not be materialized on CPU.");
+    }
+    // Deep-copy into a self-owned host constant so subsequent Diffusion::load()
+    // executor reconfiguration never invalidates shallow session tensor storage.
+    embeddings = MNN::Express::_Const(
+            fixed_ptr,
+            fixed_info->dim,
+            fixed_info->order,
+            fixed_info->type);
     check_cancelled("prompt_encoded");
 
     report_stage("loading", "Loading Sana connector, projector, transformer, and VAE decoder.");

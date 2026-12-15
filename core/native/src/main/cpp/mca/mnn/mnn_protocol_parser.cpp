@@ -450,6 +450,14 @@ bool parse_mnn_scheduler_execution_contract(
             error = "sampleMethod conflicts with scheduler=DPMPP_2M.";
             return false;
         }
+    } else if (baseScheduler == "dpmpp_2m_sde" || baseScheduler == "dpmpp2m_sde" ||
+               baseScheduler == "dpm_sde" || baseScheduler == "sde_dpmsolver++") {
+        contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde;
+        if (baseSampleMethod != "dpmpp_2m_sde" && baseSampleMethod != "dpmpp2m_sde" &&
+            baseSampleMethod != "dpm_sde" && baseSampleMethod != "dpm++2m_sde") {
+            error = "sampleMethod conflicts with scheduler=DPMPP_2M_SDE.";
+            return false;
+        }
     } else if (baseScheduler == "lcm") {
         contract.config.algorithm = mca::diffusion::SchedulerAlgorithm::Lcm;
         if (baseSampleMethod != "lcm") {
@@ -856,6 +864,7 @@ const char* mnn_scheduler_wire_name(mca::diffusion::SchedulerAlgorithm algorithm
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "DDIM";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "PNDM_PLMS";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "DPMPP_2M";
+        case mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde: return "DPMPP_2M_SDE";
         case mca::diffusion::SchedulerAlgorithm::Lcm: return "LCM";
         case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "FLOW_MATCH";
     }
@@ -869,6 +878,7 @@ const char* mnn_scheduler_product_name(mca::diffusion::SchedulerAlgorithm algori
         case mca::diffusion::SchedulerAlgorithm::Ddim: return "ddim";
         case mca::diffusion::SchedulerAlgorithm::Pndm: return "pndm";
         case mca::diffusion::SchedulerAlgorithm::Dpmpp2m: return "dpmpp_2m";
+        case mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde: return "dpmpp_2m_sde";
         case mca::diffusion::SchedulerAlgorithm::Lcm: return "lcm";
         case mca::diffusion::SchedulerAlgorithm::FlowMatchEuler: return "flow_match";
     }

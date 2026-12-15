@@ -73,6 +73,9 @@ class LlamaCppRuntimeParameterAdapter(
         }
 
         if ((requestedLoad["n_gpu_layers"] as? Number)?.toInt() == 0) {
+            if ("moe_cache_mib" in requestedLoad) {
+                normalizeLoad("moe_cache_mib", 0, "CPU execution has no device expert cache")
+            }
             normalizeLoad(
                 "split_mode",
                 "none",
@@ -80,7 +83,11 @@ class LlamaCppRuntimeParameterAdapter(
             )
         }
 
-        if ("sparse_moe" in identity.capabilities) {
+        val expertCache = ((requestedLoad["moe_cache_mib"] as? Number)?.toInt() ?: 0) > 0
+        if (expertCache) {
+            normalizeLoad("n_cpu_moe", 0, "the expert cache maps all trunk experts automatically")
+        }
+        if ("sparse_moe" in identity.capabilities || expertCache) {
             normalizeLoad("mmap", true, "sparse MoE weights must remain file-backed")
             normalizeLoad("mlock", false, "sparse MoE file pages must stay reclaimable")
         }
@@ -106,7 +113,11 @@ class LlamaCppRuntimeParameterAdapter(
 
         val nBatch = (requestedLoad["n_batch"] as? Number)?.toInt() ?: 512
         val nUbatch = (requestedLoad["n_ubatch"] as? Number)?.toInt() ?: 512
-        if (nUbatch > nBatch || nBatch % nUbatch != 0) {
+        if (expertCache && (nUbatch > 32 || nUbatch > nBatch || nBatch % nUbatch != 0)) {
+            // Larger ubatches bypass the llama.cpp slot map and fault in raw expert weights.
+            val divisor = (minOf(nBatch, 32) downTo 1).first { nBatch % it == 0 }
+            normalizeLoad("n_ubatch", divisor, "the expert cache handles at most 32 tokens per microbatch")
+        } else if (nUbatch > nBatch || nBatch % nUbatch != 0) {
             val upper = if ("sparse_moe_16gb_tier" in identity.capabilities) {
                 minOf(nBatch, 256)
             } else {
@@ -119,10 +130,16 @@ class LlamaCppRuntimeParameterAdapter(
         }
         val specType = requestedLoad["spec_type"]?.toString() ?: "none"
         if (specType == "none") requestedLoad["spec_draft_n_max"] = 0
+        if (specType != "none") requestedHot["cache_reuse"] = 0
+        if (identity.runtime == LocalChatRuntime.LLAMA_CPP &&
+            (specType == "draft-code" || specType == "draft-dflash2") &&
+            sourceByField["spec_draft_n_max"] == "runtime-default"
+        ) {
+            requestedLoad["spec_draft_n_max"] = if (specType == "draft-code") 2 else 3
+        }
         if (specType == "draft-mtp" && "draft_mtp" !in identity.capabilities) {
             requestedLoad["spec_type"] = "none"
             requestedLoad["spec_draft_n_max"] = 0
-            requestedHot["cache_reuse"] = 0
             sourceByField["spec_type"] = "runtime-safety"
             warnings += "draft-mtp disabled because the loaded model/runtime did not report an MTP capability"
         }
@@ -167,7 +184,12 @@ class LlamaCppRuntimeParameterAdapter(
         val differences = observedSafe.differences(expected.values)
         val nativeCpuFallback = isNativeAutoGpuFallback(expected.values, observedSafe)
         val allowedDifferences = if (nativeCpuFallback) {
-            setOf("n_ctx", "n_gpu_layers", "split_mode", "n_cpu_moe")
+            buildSet {
+                addAll(setOf("n_ctx", "n_gpu_layers", "split_mode", "n_cpu_moe"))
+                if (root.optBoolean("gpuAutoFallbackApplied") &&
+                    (observedSafe.value("moe_cache_mib") as? Number)?.toInt() == 0
+                ) add("moe_cache_mib")
+            }
         } else {
             setOf("n_ctx")
         }

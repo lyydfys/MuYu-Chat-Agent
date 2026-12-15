@@ -334,7 +334,7 @@ function Select-McaTrustedSourceBinding {
 function Test-McaDspArtifactPath([string]$Path) {
     if ($Path -notmatch '/arm64-v8a/') { return $false }
     return $Path -match '(?i)skel\.so$' -or
-        $Path -match '^lib/arm64-v8a/libggml-htp(?:-mca)?-v\d+\.so$' -or
+        $Path -match '^lib/arm64-v8a/libggml-htp(?:-(?:mca|llm|sd))?-v\d+\.so$' -or
         $Path -match '^lib/arm64-v8a/libQnnHtpV\d+\.so$' -or
         $Path -eq 'lib/arm64-v8a/libQnnHtpV73QemuDriver.so'
 }

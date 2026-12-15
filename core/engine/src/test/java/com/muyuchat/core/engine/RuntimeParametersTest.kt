@@ -12,6 +12,76 @@ import org.junit.Test
 
 class RuntimeParametersTest {
     @Test
+    fun speculativeAlternativesHaveDistinctSignaturesAndDoNotRequireAnMtpHead() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val id = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload"))
+        for (spec in listOf("draft-code", "draft-dflash2")) {
+            val raw = """{"moe_cache_mib":2304,"spec_type":"$spec","cache_reuse":16}"""
+            val fixed = adapter.resolveLoadProfile(id, raw).profile
+            val elastic = adapter.resolveLoadProfile(id, JSONObject(raw).put("moe_cache_elastic", true).toString()).profile
+            assertNotEquals(fixed.resolvedLoadSignature, elastic.resolvedLoadSignature)
+            assertEquals(true, elastic.resolvedLoadBoundValues.value("moe_cache_elastic"))
+            assertEquals(spec, elastic.resolvedLoadBoundValues.value("spec_type"))
+            assertEquals(if (spec == "draft-code") 2 else 3, elastic.resolvedLoadBoundValues.value("spec_draft_n_max"))
+            assertEquals(0, elastic.hotExecutionValues.value("cache_reuse"))
+        }
+        assertFalse(LlamaAdvancedParams().toJsonObject().has("moe_cache_elastic"))
+        assertEquals(true, LlamaAdvancedParams.parse("""{"moe_cache_elastic":1}""").params?.moeCacheElastic)
+        assertTrue(LlamaAdvancedParams.parse("""{"moe_cache_elastic":2}""").issues.any { it.field == "moe_cache_elastic" })
+    }
+
+    @Test
+    fun cacheMapsTheWholeTrunkEvenWithALegacyCpuPrefix() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val id = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload", "draft_mtp"))
+        val legacy = adapter.resolveLoadProfile(id, """{"n_cpu_moe":5}""")
+        assertEquals(5, legacy.profile.resolvedLoadBoundValues.value("n_cpu_moe"))
+        for (spec in listOf("none", "draft-mtp")) {
+            val base = """{"moe_cache_mib":1472,"spec_type":"$spec","spec_draft_n_max":1}"""
+            val explicit = adapter.resolveLoadProfile(id, JSONObject(base).put("n_cpu_moe", 5).toString())
+            val auto = adapter.resolveLoadProfile(id, base)
+            assertEquals(0, explicit.profile.resolvedLoadBoundValues.value("n_cpu_moe"))
+            assertEquals("runtime-safety", explicit.sourceByField["n_cpu_moe"])
+            assertTrue(explicit.warnings.any { "n_cpu_moe" in it })
+            assertEquals(auto.profile.resolvedLoadSignature, explicit.profile.resolvedLoadSignature)
+        }
+    }
+
+    @Test
+    fun mappedExpertCacheRequiresReloadAndVerifiedCpuFallback() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val id = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload"))
+        val profile = adapter.resolveLoadProfile(
+            id, """{"moe_cache_mib":768,"mlock":true,"mmap":false}"""
+        ).profile
+        val fields = profile.resolvedLoadBoundValues
+        assertEquals(768, fields.value("moe_cache_mib"))
+        assertEquals(32, fields.value("n_ubatch"))
+        val irregular = adapter.resolveLoadProfile(id, """{"moe_cache_mib":512,"n_batch":400,"n_ubatch":100}""")
+        assertEquals(25, irregular.profile.resolvedLoadBoundValues.value("n_ubatch"))
+        assertEquals(true, fields.value("mmap"))
+        assertEquals(false, fields.value("mlock"))
+        val changed = adapter.resolveLoadProfile(id, """{"moe_cache_mib":512}""").profile
+        assertNotEquals(changed.resolvedLoadSignature, profile.resolvedLoadSignature)
+        val observed = fields.toJsonObject()
+        val stats = JSONObject().put("loaded", true).put("effectiveConfig", observed)
+        fun active() = adapter.activeLoadedSignature(id, stats.toString(), profile.resolvedLoadSignature)
+        assertNotNull(active())
+        observed.put("moe_cache_mib", 0)
+        assertNull(active())
+        observed.put("n_gpu_layers", 0).put("split_mode", "none")
+        assertNull(active())
+        stats.put("gpuAutoFallbackApplied", true)
+        assertNotNull(active())
+        observed.put("moe_cache_mib", 1)
+        assertNull(active())
+        val cpu = adapter.resolveLoadProfile(id, """{"n_gpu_layers":0,"moe_cache_mib":768}""")
+        assertEquals(0, cpu.profile.resolvedLoadBoundValues.value("moe_cache_mib"))
+        assertEquals(512, cpu.profile.resolvedLoadBoundValues.value("n_ubatch"))
+        assertEquals("runtime-safety", cpu.sourceByField["moe_cache_mib"])
+    }
+
+    @Test
     fun llamaImplicitBatchThreadsFollowTheSelectedDecodeThreadCount() {
         val identity = identity(LocalChatRuntime.LLAMA_CPP)
         val resolution = LlamaCppRuntimeParameterAdapter().resolveLoadProfile(
@@ -684,6 +754,57 @@ class RuntimeParametersTest {
     }
 
     @Test
+    fun aTrustedPendingAuthorizationReloadsItsOwnProfileEvenWhenTheRequestOmitsLoadFields() {
+        val identity = identity(LocalChatRuntime.LLAMA_CPP)
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val committed = adapter.resolveLoadProfile(identity, "{}", profileId = "active").profile
+        val candidate = adapter.resolveLoadProfile(
+            identity,
+            """{"flash_attn":"off"}""",
+            profileId = "candidate",
+            revision = 2
+        ).profile
+        assertTrue(
+            "候选必须真的改变了 load 字段，否则这个回归用例没有意义",
+            candidate.resolvedLoadBoundValues.differences(committed.resolvedLoadBoundValues)
+                .contains("flash_attn")
+        )
+        val coordinator = ParameterCoordinator()
+        coordinator.commit(committed)
+        coordinator.publishLoaded(committed, llamaStats(committed))
+        val authorization = coordinator.createLoadAuthorization("tx-apply", candidate)
+        coordinator.stageAuthorizedPending(
+            candidate,
+            authorization,
+            rollbackTargetProfileId = committed.profileId
+        )
+
+        // 手动 apply 走的是 caller 进程 canary，请求体只带 n_ctx / n_threads，不复述
+        // flash_attn。授权可信时这里必须要求受控重载，而不是静默跑旧 profile。
+        val requestParams = JSONObject()
+            .put("n_ctx", committed.resolvedLoadBoundValues.value("n_ctx"))
+            .put("n_threads", committed.hotExecutionValues.value("n_threads"))
+            .toString()
+        val reload = coordinator.preflight(identity, requestParams, trustedAuthorization = authorization)
+        assertTrue(reload is CompletionPreflight.Rejected)
+        val rejected = reload as CompletionPreflight.Rejected
+        assertEquals("model_reload_required_authorized", rejected.code)
+        assertEquals(setOf("flash_attn"), rejected.changedFields)
+        assertTrue(
+            coordinator.decideMismatchRecovery("request-apply", identity, authorization) is
+                MismatchRecoveryDecision.ReloadAuthorizedPending
+        )
+
+        // 受控重载发布候选签名后，同一请求直接放行，六签名严格一致。
+        coordinator.publishLoaded(candidate, llamaStats(candidate), authorization)
+        val ready = coordinator.preflight(identity, requestParams, trustedAuthorization = authorization)
+        assertTrue(ready is CompletionPreflight.Ready)
+        val verification = coordinator.authorizedPendingSignatureVerification(authorization)
+        assertNotNull(verification)
+        assertTrue(verification!!.strictlyMatches)
+    }
+
+    @Test
     fun authorizedPendingSignatureVerificationRequiresAllSixCandidateSignatures() {
         val identity = identity(LocalChatRuntime.LLAMA_CPP)
         val adapter = LlamaCppRuntimeParameterAdapter()
@@ -767,6 +888,50 @@ class RuntimeParametersTest {
 
         assertTrue(coordinator.abortAuthorizedPending(authorization))
         assertNull(coordinator.authorizedPendingSignatureVerification(authorization))
+    }
+
+    @Test
+    fun abortingAStagedCandidateLetsTheNextCandidateStage() {
+        val identity = identity(LocalChatRuntime.LLAMA_CPP)
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val committed = adapter.resolveLoadProfile(
+            identity,
+            "{\"n_ctx\":4096,\"n_threads\":4}",
+            profileId = "active"
+        ).profile
+        val first = adapter.resolveLoadProfile(
+            identity,
+            "{\"n_ctx\":8192,\"n_threads\":6}",
+            profileId = "candidate-1",
+            revision = 2
+        ).profile
+        val second = adapter.resolveLoadProfile(
+            identity,
+            "{\"n_ctx\":8192,\"n_threads\":8}",
+            profileId = "candidate-2",
+            revision = 3
+        ).profile
+        val coordinator = ParameterCoordinator()
+        coordinator.commit(committed)
+        coordinator.publishLoaded(committed, llamaStats(committed))
+
+        val firstAuthorization = coordinator.createLoadAuthorization("tx-first", first)
+        coordinator.stageAuthorizedPending(first, firstAuthorization, rollbackTargetProfileId = committed.profileId)
+        val blocked = runCatching {
+            val secondAuthorization = coordinator.createLoadAuthorization("tx-second", second)
+            coordinator.stageAuthorizedPending(second, secondAuthorization, rollbackTargetProfileId = committed.profileId)
+        }
+        assertTrue(blocked.isFailure)
+        assertTrue(
+            blocked.exceptionOrNull()!!.message.orEmpty()
+                .contains("another pending profile transaction is already staged")
+        )
+
+        // 失败事务收尾后必须能重新 stage；否则只能重启进程才能继续调参。
+        assertTrue(coordinator.abortAuthorizedPending(firstAuthorization))
+        val secondAuthorization = coordinator.createLoadAuthorization("tx-second", second)
+        coordinator.stageAuthorizedPending(second, secondAuthorization, rollbackTargetProfileId = committed.profileId)
+        assertNotNull(coordinator.authorizedPendingSignatureVerification(secondAuthorization))
     }
 
     @Test

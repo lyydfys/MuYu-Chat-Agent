@@ -9,6 +9,9 @@
 
 #include "mca/llm/llm_stats_collector.hpp"
 #include "mca/llm/llama_gpu_evaluator.hpp"
+#if MCA_WITH_LLAMA_CPP
+#include "src/llama-ext.h"
+#endif
 
 namespace mca::native_engine {
 
@@ -47,6 +50,9 @@ void clear_gpu_offload_evidence_locked() {
 }
 
 void begin_gpu_execution_scope_locked() {
+#if MCA_WITH_LLAMA_CPP
+    llama_get_htp_batches(g_context, true);
+#endif
     auto s = make_gpu_state_locked();
     mca::llm::LlamaGpuEvaluator::begin_execution_scope(s);
     sync_gpu_state_locked(s);
@@ -100,6 +106,23 @@ mca::llm::LlmStatsSnapshot capture_stats_snapshot(const char *backend) {
             make_gpu_state_locked(), g_backend_gpu_device_count,
             g_gpu_auto_fallback_applied, g_gpu_auto_fallback_reason);
     snap.requested_config = g_requested_config; snap.effective_config = g_effective_config;
+#if MCA_WITH_LLAMA_CPP
+    if (g_loaded) {
+        const auto htp = llama_get_htp_batches(g_context, false);
+        snap.gpu.htp_submitted = htp.submitted;
+        snap.gpu.htp_completed = htp.completed;
+        snap.gpu.htp_available = htp.available;
+    }
+    if (g_loaded && g_effective_config.moe_cache_mib > 0) {
+        snap.decode_timing = g_moe_decode_timing;
+        const auto cache = llama_get_moe_cache_stats(g_context);
+        snap.moe_cache = {cache.allocated_bytes, cache.slots, cache.layers, cache.hits,
+                          cache.misses, cache.upload_bytes, cache.upload_us, cache.router_us, cache.bulk_copies,
+                          cache.plan_hits, cache.plan_builds, cache.plan_us,
+                          cache.tiled_layers, cache.tiled_bytes, cache.tiled_faults,
+                          cache.victim_bytes, cache.victim_hits, cache.victim_writes, cache.victim_resizes};
+    }
+#endif
     snap.sampling = mca::llm::make_sampling_stats_snapshot(
             g_sampling_temp, g_sampling_top_k, g_sampling_top_p, g_sampling_min_p,
             g_sampling_repeat_penalty, g_sampling_presence_penalty, g_sampling_frequency_penalty,

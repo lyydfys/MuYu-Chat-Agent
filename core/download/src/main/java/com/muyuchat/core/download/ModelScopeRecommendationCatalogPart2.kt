@@ -21,6 +21,101 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         computeBackend = RecommendedComputeBackend.NPU
     ),
     ModelScopeRecommendedModel(
+        id = "qwen35_2b_q4_0_geniex",
+        title = "Qwen3.5-2B · GenieX NPU",
+        repoId = "unsloth/Qwen3.5-2B-GGUF",
+        revision = "f6d5376be1edb4d416d56da11e5397a961aca8ae",
+        description = "Qwen3.5 小模型系列的 2B 文本档，中文与指令跟随明显强于同尺寸 Qwen3，Q4_0 约 1.21GB。Q4_0 是 Hexagon NPU 支持最好的格式；Qualcomm AI Hub 在骁龙 8 Elite Gen 5 上实测解码 41.2 token/s。当前接入只提供文本聊天，不包含图片输入。",
+        recommendedFileName = "Qwen3.5-2B-Q4_0.gguf",
+        parameterScale = "2B",
+        quant = "Q4_0",
+        minRamGb = 6,
+        tags = listOf("中文", "Qwen3.5", "Q4_0", "GenieX HTP", "端侧", "快速"),
+        priority = 1,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.MAIN_CHAT,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GENIEX_LLAMA_CPP,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
+        id = "nanbeige43_3b_geniex",
+        title = "Nanbeige4.3-3B · GenieX NPU",
+        repoId = "nanbeige/Nanbeige4.3-3B-GGUF",
+        revision = NANBEIGE_43_3B_GGUF_REVISION,
+        description = "BOSS直聘南北阁 3B 文本模型，Looped Transformer（22 层跑两遍），Q4_K_M 约 2.6GB。使用 GenieX llama.cpp 的 HTP 路径；SM8750P 实测 prefill 133.7 t/s、decode 8.3 t/s、加载 10.9s，慢于 MCA 内置 HTP（517 t/s、9.7 t/s、1.9s），仅用于官方通道对照。",
+        recommendedFileName = "Nanbeige4.3-3B-Q4_K_M.gguf",
+        parameterScale = "3B",
+        quant = "Q4_K_M",
+        minRamGb = 8,
+        tags = listOf("Nanbeige", "3B", "Q4_K_M", "GenieX HTP", "NPU", "实验"),
+        priority = 3,
+        status = RecommendedModelStatus.NOT_RECOMMENDED,
+        group = ModelScopeRecommendedGroup.MAIN_CHAT,
+        provider = ModelRepositoryProvider.MODELSCOPE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GENIEX_LLAMA_CPP,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
+        id = "gemma4_e2b_qat_q4_0_geniex",
+        title = "Gemma 4 E2B IT QAT · GenieX NPU",
+        repoId = "google/gemma-4-E2B-it-qat-q4_0-gguf",
+        revision = "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+        description = "Google Gemma 4 的手机档，官方 QAT q4_0 权重约 3.35GB，量化后仍保留 93.9% 的参考精度，支持 140 多种语言。Q4_0 是 Hexagon NPU 支持最好的格式；AI Hub 在骁龙 8 Elite Gen 5 上实测解码 35.5 token/s。当前接入只提供文本聊天，仓库内的 mmproj 视觉组件暂未接入。",
+        recommendedFileName = "gemma-4-E2B_q4_0-it.gguf",
+        parameterScale = "E2B",
+        quant = "Q4_0 (QAT)",
+        minRamGb = 8,
+        tags = listOf("多语种", "Gemma 4", "QAT", "Q4_0", "GenieX HTP", "端侧"),
+        priority = 2,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.MAIN_CHAT,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GENIEX_LLAMA_CPP,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
+        id = "ministral_3_3b_q4_0_geniex",
+        title = "Ministral-3-3B · GenieX NPU",
+        repoId = "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+        revision = "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
+        description = "Mistral AI 的端侧 3B 指令模型，Q4_0 约 2.05GB，Apache 2.0。量化后精度几乎无损（AI Hub 83.8% vs 参考 84.4%），工具调用与多轮稳定性好；AI Hub 在骁龙 8 Elite Gen 5 上实测解码 25.9 token/s。当前接入只提供文本聊天，不包含图片输入。",
+        recommendedFileName = "Ministral-3-3B-Instruct-2512-Q4_0.gguf",
+        parameterScale = "3B",
+        quant = "Q4_0",
+        minRamGb = 6,
+        tags = listOf("多语种", "Ministral", "Q4_0", "GenieX HTP", "工具调用", "Apache 2.0"),
+        priority = 3,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.MAIN_CHAT,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GENIEX_LLAMA_CPP,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
+        id = "gemma4_e4b_qat_q4_0_geniex",
+        title = "Gemma 4 E4B IT QAT · GenieX NPU",
+        repoId = "google/gemma-4-E4B-it-qat-q4_0-gguf",
+        revision = "4b4a2c1d584be7264f87aac328a1bc739ce81b6c",
+        description = "Gemma 4 的 4B 档，官方 QAT q4_0 权重约 4.8GB，量化后保留 96.9% 的参考精度，支持 140 多种语言与工具调用。Q4_0 是 Hexagon NPU 支持最好的格式；AI Hub 在骁龙 8 Elite Gen 5 上实测解码 18.6 token/s，质量优先于速度时的选择。当前接入只提供文本聊天，仓库内的 mmproj 视觉组件暂未接入。",
+        recommendedFileName = "gemma-4-E4B_q4_0-it.gguf",
+        parameterScale = "E4B",
+        quant = "Q4_0 (QAT)",
+        minRamGb = 8,
+        tags = listOf("多语种", "Gemma 4", "QAT", "Q4_0", "GenieX HTP", "高质量"),
+        priority = 4,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.MAIN_CHAT,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GENIEX_LLAMA_CPP,
+        computeBackend = RecommendedComputeBackend.NPU
+    ),
+    ModelScopeRecommendedModel(
         id = "gemma4_e4b_iq4",
         title = "Gemma 4 E4B IT MNN",
         repoId = "MNN/gemma-4-E4B-it-MNN",
@@ -171,12 +266,52 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         quant = "APEX MTP I-Nano",
         minRamGb = 12,
         tags = listOf("MoE", "推理蒸馏", "GGUF", "APEX MTP", "第三方"),
-        priority = 1,
+        priority = 2,
         status = RecommendedModelStatus.EXPERIMENTAL,
         group = ModelScopeRecommendedGroup.QUALITY_CHAT,
         provider = ModelRepositoryProvider.MODELSCOPE,
         downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
         chatRuntime = RecommendedChatRuntime.GGUF
+    ),
+    QWEN4_HEXQ2K_DFLASH2,
+    // Decode is memory-bandwidth bound, so within the same 35B-A3B class the
+    // smaller IQ1_S set ranks ahead of the IQ2_XXS card above. This card is an
+    // ordinary recommendation: the full 256-expert original, never a pruned
+    // expert set, so no quality down-weight applies.
+    ModelScopeRecommendedModel(
+        id = "qwen4_35b_a3b_ud_iq1_s",
+        title = "Qwen4-35B-A3B UD-IQ1_S · 双分片",
+        // The publisher ships the 21.3 GB set as two GGUF shards. A card that
+        // downloaded only the first shard would install a file llama.cpp cannot
+        // open, so the catalog pins both members and the download plan installs
+        // them side by side.
+        repoId = "unsloth/Qwen4-35B-A3B-GGUF",
+        revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+        description = "35B 总参 / 3B 激活的稀疏 MoE 文本模型，256 专家每 token 选 8，主权重与 PLE 辅助表合计约 21.3 GB，分两个 GGUF 分片下载。手机上只有纯 CPU 路径可用：12 GB 设备实测 prefill 8.86 token/s、decode 1.89 token/s（102 token 提示词）；Hexagon HTP 实测 3.90 / 0.10 token/s，OpenCL 卸载在 prefill 阶段崩溃，因此默认关闭 GPU/NPU 卸载并保留 mmap。MTP 投机解码会关闭 KV 前缀复用，默认不启用。建议 16 GB 以上内存；12 GB 设备可运行但换页明显。",
+        recommendedFileName = "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+        parameterScale = "35B-A3B",
+        quant = "UD-IQ1_S",
+        minRamGb = 16,
+        tags = listOf("35B-A3B", "MoE", "256 专家", "GGUF", "双分片", "纯 CPU", "Hugging Face"),
+        priority = 1,
+        status = RecommendedModelStatus.EXPERIMENTAL,
+        group = ModelScopeRecommendedGroup.QUALITY_CHAT,
+        provider = ModelRepositoryProvider.HUGGING_FACE,
+        downloadPolicy = RecommendedModelDownloadPolicy.ALL_DEVICES,
+        chatRuntime = RecommendedChatRuntime.GGUF,
+        computeBackend = RecommendedComputeBackend.CPU,
+        ggufShards = listOf(
+            GgufShardSpec(
+                fileName = "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+                expectedSizeBytes = 9_752_076_384L,
+                sha256 = "4356054864a5999aabbf931e13198f0c05bc3e9a65f95ab625caa412a2ce25ee"
+            ),
+            GgufShardSpec(
+                fileName = "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf",
+                expectedSizeBytes = 11_520_258_240L,
+                sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+            )
+        )
     ),
     ModelScopeRecommendedModel(
         id = "google_gemma4_26b_a4b_iq2_xxs",

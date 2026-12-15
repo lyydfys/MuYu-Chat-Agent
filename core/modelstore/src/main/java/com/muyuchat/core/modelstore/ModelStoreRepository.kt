@@ -54,8 +54,9 @@ class ModelStoreRepository(private val context: Context) {
         revision: String,
         license: String? = null,
         source: ModelSource = ModelSource.MODELSCOPE,
-        runtime: ChatModelRuntime = ChatModelRuntime.LLAMA_CPP
-    ): ModelManifest = registerDownloadedModelImpl(file, repoId, revision, license, source, runtime)
+        runtime: ChatModelRuntime = ChatModelRuntime.LLAMA_CPP,
+        displayName: String? = null
+    ): ModelManifest = registerDownloadedModelImpl(file, repoId, revision, license, source, runtime, displayName)
 
     fun registerDownloadedLiteRtLmModel(
         file: File,

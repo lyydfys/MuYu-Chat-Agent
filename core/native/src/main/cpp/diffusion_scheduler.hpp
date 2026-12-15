@@ -34,7 +34,7 @@ struct Img2ImgTailSchedule {
 };
 
 /**
- * Resolves the Local Dream-compatible img2img tail using explicit float32
+ * Resolves the reference-compatible img2img tail using explicit float32
  * arithmetic and truncation of the retained-image fraction.
  */
 bool resolve_img2img_tail_schedule(
@@ -131,6 +131,21 @@ private:
             const SchedulerTensor& model_output,
             size_t schedule_index,
             const SchedulerTensor& sample,
+            SchedulerStepResult* result,
+            std::string* error);
+    bool step_dpmpp_2m_sde(
+            const SchedulerTensor& model_output,
+            size_t schedule_index,
+            const SchedulerTensor& sample,
+            SchedulerStepResult* result,
+            std::string* error,
+            const SchedulerStepOptions& options);
+    bool step_dpmpp_2m_core(
+            const SchedulerTensor& model_output,
+            size_t schedule_index,
+            const SchedulerTensor& sample,
+            bool stochastic,
+            const SchedulerTensor* sde_noise,
             SchedulerStepResult* result,
             std::string* error);
     bool step_lcm(

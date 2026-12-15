@@ -1,6 +1,9 @@
 #include "fixtures/llama_test_doubles.hpp"
+#include "mca/llm/llama_expert_prefetch.hpp"
 
 #include <cstdint>
+#include <cstdlib>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -49,6 +52,9 @@ void Script::reset() {
     sampled.clear();
     verified.clear();
     drafts.clear();
+    distribution = Distribution::normal;
+    rejection_calls = 0;
+    verification_rows.clear();
     pieces.clear();
     decode_rc = 0;
     seq_rm = COMMON_CONTEXT_SEQ_RM_TYPE_RS;
@@ -75,6 +81,13 @@ void Script::reset() {
 
 } // namespace llama_test_doubles
 
+void mca::llama::expert_prefetch_begin_step(llama_context *) {}
+
+void llama_batch_ext_free(llama_batch_ext *batch) {
+    // Test mirroring never materializes an extended llama batch.
+    if (batch != nullptr) std::abort();
+}
+
 // ---------------------------------------------------------------------------------------------
 // llama.h surface used by the production engine
 // ---------------------------------------------------------------------------------------------
@@ -87,6 +100,8 @@ uint32_t llama_n_rs_seq(const struct llama_context *) {
 const struct llama_vocab * llama_model_get_vocab(const llama_model *) {
     return reinterpret_cast<const llama_vocab *>(llama_test_doubles::kVocabSentinel);
 }
+
+int32_t llama_vocab_n_tokens(const struct llama_vocab *) { return 248320; }
 
 bool llama_vocab_is_eog(const struct llama_vocab *, llama_token token) {
     llama_test_doubles::maybe_throw();
@@ -184,6 +199,20 @@ std::vector<llama_token> common_sampler_sample_and_accept_n(
     return tokens;
 }
 
+uint32_t common_sampler_get_seed(const struct common_sampler *) { return 42; }
+
+std::vector<llama_token> common_sampler_sample_and_accept_n_rejection(
+        common_sampler *sampler, llama_context *context, const std::vector<int> &rows,
+        const llama_tokens &draft, const std::vector<std::vector<llama_token_data>> &q, bool grammar) {
+    if (q.size() != draft.size() || rows.size() != draft.size() + 1) {
+        throw std::logic_error("verification/draft shape mismatch");
+    }
+    auto &s = llama_test_doubles::script();
+    s.verification_rows = rows;
+    ++s.rejection_calls;
+    return common_sampler_sample_and_accept_n(sampler, context, draft, grammar);
+}
+
 // ---------------------------------------------------------------------------------------------
 // speculative.h surface used by the production engine
 // ---------------------------------------------------------------------------------------------
@@ -246,14 +275,29 @@ void common_speculative_draft(common_speculative * spec) {
             s.drafts.pop_front();
         }
         *spec->dparams.result = spec->scripted_draft;
+        if (auto *q = spec->dparams.result_q) {
+            using Mode = llama_test_doubles::Script::Distribution;
+            if (s.distribution == Mode::fail) throw std::runtime_error("draft failure");
+            if (s.distribution == Mode::missing) return;
+            for (const auto id : spec->scripted_draft) {
+                auto &row = q->emplace_back();
+                row.push_back({id, 0.f, 0.75f});
+                row.push_back({id + 1, -1.f, 0.25f});
+                if (s.distribution == Mode::nonfinite) row[0].p = std::numeric_limits<float>::quiet_NaN();
+                if (s.distribution == Mode::duplicate) row[1].id = id;
+                if (s.distribution == Mode::wrong_token) row[0].id = id + 2;
+                if (s.distribution == Mode::wrong_mass) row[0].p = 0.5f;
+            }
+        }
     }
 }
 
-bool common_speculative_process(common_speculative * spec, const llama_batch &) {
+bool common_speculative_process(common_speculative * spec, const common_batch & batch) {
     llama_test_doubles::maybe_throw();
     if (spec == nullptr) return false;
     llama_test_doubles::note_engine_use(spec);
     spec->process_calls++;
+    spec->last_prompt_size = batch.tokens.size();
     return spec->process_ok && llama_test_doubles::script().decode_rc == 0;
 }
 

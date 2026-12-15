@@ -22,6 +22,45 @@ endif()
 
 add_subdirectory("${MCA_LLAMA_SOURCE}" llama-build)
 
+find_package(Threads REQUIRED)
+add_executable(mca_moe_expert_mapping_test moe_expert_mapping_test.cpp)
+target_compile_features(mca_moe_expert_mapping_test PRIVATE cxx_std_17)
+target_link_libraries(mca_moe_expert_mapping_test PRIVATE ggml-base)
+add_test(NAME mca_moe_expert_mapping COMMAND mca_moe_expert_mapping_test)
+
+add_executable(mca_moe_transfer_pool_test moe_transfer_pool_test.cpp)
+target_compile_features(mca_moe_transfer_pool_test PRIVATE cxx_std_17)
+target_link_libraries(mca_moe_transfer_pool_test PRIVATE Threads::Threads)
+add_test(NAME mca_moe_transfer_pool COMMAND mca_moe_transfer_pool_test)
+
+add_executable(mca_moe_draft_reranker_test moe_draft_reranker_test.cpp)
+target_compile_features(mca_moe_draft_reranker_test PRIVATE cxx_std_17)
+add_test(NAME mca_moe_draft_reranker COMMAND mca_moe_draft_reranker_test)
+
+add_executable(mca_moe_draft_policy_test moe_draft_policy_test.cpp)
+target_compile_features(mca_moe_draft_policy_test PRIVATE cxx_std_17)
+add_test(NAME mca_moe_draft_policy COMMAND mca_moe_draft_policy_test)
+
+set(MCA_HTP_SRC "${MCA_LLAMA_SOURCE}/ggml/src/ggml-hexagon")
+add_executable(mca_moe_htp_tiles_test moe_htp_tiles_test.cpp "${MCA_HTP_SRC}/htp-repack.cpp")
+target_compile_features(mca_moe_htp_tiles_test PRIVATE cxx_std_17)
+target_include_directories(mca_moe_htp_tiles_test PRIVATE "${MCA_HTP_SRC}" "${MCA_LLAMA_SOURCE}/ggml/src")
+target_link_libraries(mca_moe_htp_tiles_test PRIVATE ggml-base Threads::Threads)
+add_test(NAME mca_moe_htp_tiles COMMAND mca_moe_htp_tiles_test)
+
+if(UNIX)
+    add_executable(mca_moe_staging_test moe_staging_test.cpp "${MCA_HTP_SRC}/htp-repack.cpp")
+    target_compile_features(mca_moe_staging_test PRIVATE cxx_std_17)
+    target_include_directories(mca_moe_staging_test PRIVATE "${MCA_HTP_SRC}" "${MCA_LLAMA_SOURCE}/ggml/src")
+    target_link_libraries(mca_moe_staging_test PRIVATE ggml-base vendor::hash Threads::Threads)
+    add_test(NAME mca_moe_staging COMMAND mca_moe_staging_test)
+endif()
+
+add_executable(mca_moe_ple_conv_test moe_ple_conv_test.cpp)
+target_compile_features(mca_moe_ple_conv_test PRIVATE cxx_std_17)
+target_link_libraries(mca_moe_ple_conv_test PRIVATE ggml-cpu ggml-base)
+add_test(NAME mca_moe_ple_conv COMMAND mca_moe_ple_conv_test)
+
 add_executable(
     mca_llama_load_failure_policy_test
     llama_load_failure_policy_test.cpp
@@ -244,6 +283,7 @@ add_executable(
     "${MCA_REPOSITORY_ROOT}/core/native/src/main/cpp/mca/request/llama_request_parser.cpp"
 )
 target_compile_features(mca_llama_speculative_owner_test PRIVATE cxx_std_17)
+target_link_libraries(mca_llama_speculative_owner_test PRIVATE ggml-base)
 target_compile_definitions(mca_llama_speculative_owner_test PRIVATE MCA_WITH_LLAMA_CPP=1)
 target_include_directories(mca_llama_speculative_owner_test PRIVATE
     "${MCA_REPOSITORY_ROOT}/core/native/src/main/cpp"

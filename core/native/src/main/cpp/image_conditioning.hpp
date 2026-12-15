@@ -196,7 +196,7 @@ bool measure_clip_prompt_from_json(const std::string& tokenizer_json_path,
 /**
  * Executes the same tokenizer and prompt-weight parser as tokenize_clip_pair_from_json,
  * but replaces complete trigger occurrences before tokenization with imported embedding
- * rows. This mirrors the Local Dream custom-word contract: the trigger is indivisible,
+ * rows. This mirrors the reference custom-word contract: the trigger is indivisible,
  * multi-vector embeddings consume multiple CLIP positions, and truncation fails closed
  * when a selected embedding would not reach the graph input.
  */

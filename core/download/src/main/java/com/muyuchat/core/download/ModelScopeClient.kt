@@ -269,6 +269,11 @@ class ModelScopeClient(
             recommendedVisionBundleFilesVia(modelScopeRecommendedPort, model)
         }
 
+    fun recommendedGgufShardFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
+        resolveWithMirrors(model) {
+            recommendedGgufShardFilesVia(modelScopeRecommendedPort, model)
+        }
+
     fun recommendedQairtChatFile(
         model: ModelScopeRecommendedModel,
         preferredChipsets: List<String> = emptyList()

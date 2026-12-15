@@ -157,6 +157,79 @@ class ManagedGgufRecoveryTest {
         assertEquals(2, merged.size)
     }
 
+    @Test
+    fun incompleteSplitSetIsNotRecoveredButCompleteSetIs() {
+        val root = Files.createTempDirectory("managed-split-complete").toFile()
+        val first = writeGguf(File(root, "Qwen4-P128-00001-of-00002.gguf"))
+
+        assertEquals(
+            emptyList<String>(),
+            findRecoverableManagedGgufFiles(root, emptyList()).map { it.file.canonicalPath }
+        )
+
+        writeGguf(File(root, "Qwen4-P128-00002-of-00002.gguf"))
+        val recovered = findRecoverableManagedGgufFiles(root, emptyList())
+        assertEquals(listOf(first.canonicalPath), recovered.map { it.file.canonicalPath })
+    }
+
+    @Test
+    fun expertCountsSurviveManifestJsonRoundTrip() {
+        val pruned = manifest(File("pruned.gguf")).copy(expertCount = 128, expertUsedCount = 8)
+        val parsed = ModelManifest.fromJson(pruned.toJson())
+        assertEquals(128, parsed.expertCount)
+        assertEquals(8, parsed.expertUsedCount)
+
+        val legacy = ModelManifest.fromJson(manifest(File("legacy.gguf")).toJson())
+        assertEquals(null, legacy.expertCount)
+        assertEquals(null, legacy.expertUsedCount)
+    }
+
+    @Test
+    fun recoveryFingerprintCoversEveryShardOfASet() {
+        val root = Files.createTempDirectory("managed-split-fingerprint").toFile()
+        val first = writeGguf(File(root, "Qwen4-P128-00001-of-00002.gguf"))
+        val second = writeGguf(File(root, "Qwen4-P128-00002-of-00002.gguf"))
+
+        val setFingerprint = fastManagedRecoveryFingerprint(root, ModelShardSet.shardFiles(first))
+        val singleFingerprint = fastManagedRecoveryFingerprint(root, listOf(first))
+        assertTrue(setFingerprint != singleFingerprint)
+
+        second.writeText("changed")
+        assertTrue(fastManagedRecoveryFingerprint(root, ModelShardSet.shardFiles(first)) != setFingerprint)
+    }
+
+    @Test
+    fun legacyGgufRecordGainsExpertMetadataWithoutRereadingKnownOnes() {
+        val root = Files.createTempDirectory("gguf-expert-backfill").toFile()
+        val prunedFile = writeGguf(File(root, "pruned.gguf"), architecture = "qwen4exp", expertCount = 128)
+        val legacy = manifest(prunedFile)
+        val alreadyKnown = manifest(File(root, "full.gguf")).copy(expertCount = 256, expertUsedCount = 8)
+        var reads = 0
+
+        val backfilled = backfillGgufExpertMetadata(listOf(legacy, alreadyKnown)) {
+            reads++
+            GgufMetadataReader.read(it)
+        }
+
+        assertEquals(128, backfilled[0].expertCount)
+        assertEquals(8, backfilled[0].expertUsedCount)
+        assertEquals(256, backfilled[1].expertCount)
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun backfillIgnoresMissingFilesDenseGgufsAndNonLlamaRuntimes() {
+        val root = Files.createTempDirectory("gguf-expert-skip").toFile()
+        val dense = manifest(writeGguf(File(root, "dense.gguf"), architecture = "qwen3"))
+        val mnn = manifest(File(root, "bundle")).copy(runtime = ChatModelRuntime.MNN)
+
+        val backfilled = backfillGgufExpertMetadata(
+            listOf(manifest(File(root, "missing.gguf")), dense, mnn)
+        )
+
+        assertTrue(backfilled.all { it.expertCount == null })
+    }
+
     private fun manifest(path: File): ModelManifest = ModelManifest(
         id = "model-${path.name}",
         displayName = path.nameWithoutExtension,
@@ -172,20 +245,30 @@ class ManagedGgufRecoveryTest {
     private fun writeGguf(
         file: File,
         architecture: String = "qwen3",
-        fileType: Int = 2
+        fileType: Int = 2,
+        expertCount: Int? = null,
+        expertUsedCount: Int = 8
     ): File = file.apply {
         parentFile?.mkdirs()
         writeBytes(ByteArrayOutputStream().apply {
             write("GGUF".toByteArray(Charsets.US_ASCII))
             writeU32(3)
             writeU64(0)
-            writeU64(2)
+            writeU64(if (expertCount == null) 2L else 4L)
             writeString("general.architecture")
             writeU32(8)
             writeString(architecture)
             writeString("general.file_type")
             writeU32(4)
             writeU32(fileType)
+            if (expertCount != null) {
+                writeString("$architecture.expert_count")
+                writeU32(4)
+                writeU32(expertCount)
+                writeString("$architecture.expert_used_count")
+                writeU32(4)
+                writeU32(expertUsedCount)
+            }
         }.toByteArray())
     }
 

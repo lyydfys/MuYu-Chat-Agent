@@ -240,7 +240,7 @@ void test_dmd2_trailing_four_step_timetable() {
     assert(scheduler.expected_unet_execution_count() == expected.size());
 }
 
-void test_local_dream_trailing_timetable_parity() {
+void test_reference_trailing_timetable_parity() {
     std::string error;
 
     auto dpmpp_config = DiffusionSchedulerConfig::stable_diffusion_dpmpp_2m();
@@ -322,7 +322,7 @@ void test_img2img_begin_index_and_noise_contract() {
     assert(error.find("PNDM") != std::string::npos);
 }
 
-void test_img2img_tail_schedule_uses_local_dream_float_semantics() {
+void test_img2img_tail_schedule_uses_reference_float_semantics() {
     struct Case {
         int steps;
         double strength;
@@ -369,8 +369,39 @@ int main() {
     test_twenty_step_schedule_structure();
     test_dpmpp_2m_epsilon();
     test_dmd2_trailing_four_step_timetable();
-    test_local_dream_trailing_timetable_parity();
+    test_reference_trailing_timetable_parity();
     test_img2img_begin_index_and_noise_contract();
-    test_img2img_tail_schedule_uses_local_dream_float_semantics();
+    test_img2img_tail_schedule_uses_reference_float_semantics();
+
+    {
+        std::string err;
+        DiffusionScheduler sde(DiffusionSchedulerConfig::stable_diffusion_dpmpp_2m_sde(true));
+        assert(sde.set_timesteps(4, &err));
+        assert(sde.sigmas().size() == 5U);
+        const SchedulerTensor sample{1.0f, -0.5f};
+        const SchedulerTensor model_out{0.25f, -0.25f};
+        const SchedulerTensor noise_a{0.5f, -0.5f};
+        const SchedulerTensor noise_b{-0.5f, 0.5f};
+        SchedulerStepOptions opts_a;
+        opts_a.variance_noise = &noise_a;
+        SchedulerStepOptions opts_b;
+        opts_b.variance_noise = &noise_b;
+
+        DiffusionScheduler sde_a(DiffusionSchedulerConfig::stable_diffusion_dpmpp_2m_sde(true));
+        DiffusionScheduler sde_b(DiffusionSchedulerConfig::stable_diffusion_dpmpp_2m_sde(true));
+        assert(sde_a.set_timesteps(4, &err) && sde_b.set_timesteps(4, &err));
+        SchedulerStepResult res_a, res_b, res_final;
+        assert(sde_a.step(model_out, 0, sample, &res_a, &err, opts_a));
+        assert(sde_b.step(model_out, 0, sample, &res_b, &err, opts_b));
+        assert(std::abs(res_a.previous_sample[0] - res_b.previous_sample[0]) > 1e-4f);
+        // Step 1->2->3 then final step (sigma_next == 0) must inject zero noise regardless of variance_noise.
+        for (size_t idx = 1; idx < 3; ++idx) {
+            assert(sde_a.step(model_out, idx, res_a.previous_sample, &res_a, &err, opts_a));
+            assert(sde_b.step(model_out, idx, res_b.previous_sample, &res_b, &err, opts_b));
+        }
+        assert(sde_a.step(model_out, 3, sample, &res_a, &err, opts_a));
+        assert(sde_b.step(model_out, 3, sample, &res_b, &err, opts_b));
+        assert(std::abs(res_a.previous_sample[0] - res_b.previous_sample[0]) <= kTensorTolerance);
+    }
     return 0;
 }

@@ -7,6 +7,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "mca/llm/moe_code_draft.hpp"
+#include "mca/llm/moe_decode_timing.hpp"
+#include "mca/llm/moe_draft_policy.hpp"
 
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
@@ -55,6 +58,12 @@ struct SpeculativeEnvironment {
     common_speculative *speculative{nullptr};
 
     bool spec_requested{false};
+    std::string spec_type{"draft-mtp"};
+    CodeDraft *code_draft{nullptr};
+    MoeDraftPolicy *draft_policy{nullptr};
+    MoeDraftPolicy::Counters (*read_counters)(llama_context *){nullptr};
+    bool adaptive_draft{false};
+    MoeDecodeTiming *timing{nullptr};
     bool *spec_request_active{nullptr};
     std::string *spec_request_reason{nullptr};
     bool *spec_done{nullptr};
@@ -73,6 +82,7 @@ struct SpeculativeEnvironment {
     int n_batch{512};
     int n_predict{8192};
     int spec_draft_n_max{0};
+    float temperature{0.0f};
     int overflow_headroom{4};
     long long completion_tokens{0};
 
@@ -99,6 +109,9 @@ struct SpecChunkResult {
 class LlamaSpeculativeEngine {
 public:
     static bool prepare_speculative_request(SpeculativeEnvironment &env);
+#if MCA_WITH_LLAMA_CPP
+    static bool process_prompt_batch(common_speculative *engine, const llama_batch &batch);
+#endif
     static SpecStepResult speculative_step(SpeculativeEnvironment &env);
     static SpecChunkResult generate_chunk(
             SpeculativeEnvironment &env,

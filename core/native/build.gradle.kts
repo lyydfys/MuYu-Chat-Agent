@@ -100,6 +100,13 @@ val mcaWithMnnDiffusion = when (mcaWithMnnDiffusionRequested) {
 }
 val mcaQnnSdkRoot = providers.gradleProperty("mcaQnnSdkRoot")
     .orElse(providers.environmentVariable("MCA_QNN_SDK_ROOT"))
+// llama.cpp Hexagon (HTP) backend for LLM layer offload. The host backend is
+// compiled against the checked-in IDL sources and the matching MCA DSP skeletons;
+// only the Hexagon SDK headers are read from this path, so the DSP toolchain is
+// not needed on the build machine. Without the property the backend stays off
+// and the APK keeps the CPU/OpenCL paths unchanged.
+val mcaHexagonSdkRoot = providers.gradleProperty("mcaHexagonSdkRoot")
+    .orElse(providers.environmentVariable("MCA_HEXAGON_SDK_ROOT"))
 val mcaQnnRuntimeRoot = providers.gradleProperty("mcaQnnRuntimeRoot")
     .orElse(providers.environmentVariable("MCA_QNN_RUNTIME_ROOT"))
 val mcaQnnRuntimeOverrideGenieX = strictBooleanProperty(
@@ -485,15 +492,53 @@ val verifyMcaMnnRuntimeStamp = tasks.register("verifyMcaMnnRuntimeStamp") {
 
 val mcaLlamaSourceRoot = rootProject.file("third_party/llama.cpp")
 val mcaLlamaStqPatch = rootProject.file("vendor/llama/llama-stq1_0.patch")
-val mcaLlamaVulkanPatch = rootProject.file("vendor/llama/llama-vulkan-no-coopmat.patch")
 // KleidiAI only provides packing/kernel paths for Q4_0, Q8_0 and F32.  Without this
 // patch the CPU_KLEIDIAI buffer callbacks leave a KleidiAI traits pointer on K-quant
 // tensors such as Q6_K, so an ordinary Q4_K_M GGUF can fail at graph compute time on
 // arm64.  The patch keeps those tensors on the regular CPU path and reports the
 // fallback as a warning instead of a failure.
 val mcaLlamaKleidiaiPatch = rootProject.file("vendor/llama/llama-kleidiai-kquant-fallback.patch")
-val mcaLlamaPatches = listOf(mcaLlamaStqPatch, mcaLlamaVulkanPatch, mcaLlamaKleidiaiPatch)
+// Lets the Android build consume checked-in HTP IDL sources.
+val mcaLlamaHexagonPrebuiltPatch = rootProject.file("vendor/llama/llama-hexagon-prebuilt.patch")
+val mcaLlamaMobileMoePatch = rootProject.file("vendor/llama/llama-mobile-moe.patch")
+// The Vulkan cooperative-matrix patch is gone: v1.1.1 probes glslc with
+// test_shader_extension_support() and gates the cooperative-matrix shaders on
+// GGML_VULKAN_COOPMAT_GLSLC_SUPPORT, which covers the NDK case natively.
+val mcaLlamaPatches = listOf(
+    mcaLlamaStqPatch,
+    mcaLlamaKleidiaiPatch,
+    mcaLlamaHexagonPrebuiltPatch,
+    mcaLlamaMobileMoePatch,
+)
 val mcaLlamaManifest = rootProject.file("vendor/llama/llama-vendor.properties")
+val mcaHtpBundle = file("prebuilt/hexagon")
+val verifyMcaHtpBundle = tasks.register("verifyMcaHtpBundle") {
+    group = "verification"
+    description = "Checks the MCA Hexagon skeletons against the pinned llama.cpp host."
+    inputs.dir(mcaHtpBundle)
+    inputs.file(mcaLlamaManifest)
+    doLast {
+        val htp = Properties().apply { mcaHtpBundle.resolve("hexagon-prebuilt.properties").inputStream().use(::load) }
+        val llama = Properties().apply { mcaLlamaManifest.inputStream().use(::load) }
+        check(htp.getProperty("llamaBaseCommit") == llama.getProperty("baseCommit")) {
+            "MCA HTP bundle and llama.cpp host use different source revisions."
+        }
+        val names = listOf(73, 75, 79, 81, 85).map { "libggml-htp-llm-v$it.so" }
+        val abi = mcaHtpBundle.resolve("arm64-v8a")
+        check(abi.listFiles().orEmpty().filter { it.extension == "so" }.map { it.name }.sorted() == names) {
+            "MCA HTP bundle has missing or unexpected libraries in $abi"
+        }
+        for (name in names) {
+            val bytes = abi.resolve(name).readBytes()
+            // ELF32 little-endian ET_DYN, EM_HEXAGON. Do not strip these as ARM libraries.
+            check(bytes.size >= 52 && bytes.take(6) == listOf<Byte>(127, 69, 76, 70, 1, 1) &&
+                bytes[16].toInt() == 3 && bytes[17].toInt() == 0 &&
+                bytes[18] == 164.toByte() && bytes[19].toInt() == 0) { "Unexpected HTP ELF format for $name" }
+            check(sha256Hex(bytes) == htp.getProperty(name)) { "MCA HTP checksum mismatch for $name" }
+        }
+    }
+}
+
 val applyMcaLlamaPatches = tasks.register("applyMcaLlamaPatches") {
     group = "verification"
     description = "Applies the audited MCA patches to the pinned llama.cpp checkout."
@@ -518,9 +563,15 @@ val applyMcaLlamaPatches = tasks.register("applyMcaLlamaPatches") {
             throw GradleException("llama.cpp provenance manifest is missing: ${mcaLlamaManifest.absolutePath}")
         }
         val llamaManifest = Properties().apply { mcaLlamaManifest.inputStream().use(::load) }
+        val mobileMoePatch = mcaLlamaMobileMoePatch.readText().withLfLineEndings().toByteArray(StandardCharsets.UTF_8)
+        check(sha256Hex(mobileMoePatch) == llamaManifest.getProperty("mobileMoePatchSha256")) {
+            "MCA mobile MoE patch checksum does not match llama-vendor.properties."
+        }
         val expectedLlamaBase = llamaManifest.getProperty("baseCommit")?.trim()?.lowercase()
             ?: throw GradleException("llama.cpp manifest is missing baseCommit.")
-        val llamaHead = String(gitResult("rev-parse", "HEAD").stdout, StandardCharsets.UTF_8)
+        val revision = gitResult("rev-parse", "HEAD")
+        check(revision.exitCode == 0) { "Unable to read llama.cpp revision: ${revision.stderr.trim()}" }
+        val llamaHead = String(revision.stdout, StandardCharsets.UTF_8)
             .trim().lowercase()
         if (llamaHead != expectedLlamaBase) {
             throw GradleException(
@@ -531,11 +582,8 @@ val applyMcaLlamaPatches = tasks.register("applyMcaLlamaPatches") {
             if (!patchFile.isFile) {
                 throw GradleException("llama.cpp patch is missing: ${patchFile.absolutePath}")
             }
-            val applyOptions = if (patchFile == mcaLlamaVulkanPatch) {
-                arrayOf("--ignore-whitespace", "--whitespace=nowarn")
-            } else {
-                arrayOf("--whitespace=nowarn")
-            }
+            // The checkout is CRLF on Windows; the patches are stored with LF line endings.
+            val applyOptions = arrayOf("--ignore-whitespace", "--whitespace=nowarn")
             val reverse = gitResult("apply", "--reverse", "--check", *applyOptions, patchFile.absolutePath)
             if (reverse.exitCode == 0) {
                 logger.lifecycle("MCA llama.cpp patch already applied: ${patchFile.name}")
@@ -662,6 +710,18 @@ android {
                 mcaQnnSdkRootForCMake?.absolutePath?.let {
                     cmakeArgs += "-DMCA_QNN_SDK_ROOT=$it"
                 }
+                if (mcaHexagonSdkRoot.isPresent) {
+                    val hexagonRoot = rootProject.file(mcaHexagonSdkRoot.get())
+                    if (!hexagonRoot.isDirectory) {
+                        throw GradleException(
+                            "mcaHexagonSdkRoot is not a directory: ${hexagonRoot.absolutePath}"
+                        )
+                    }
+                    cmakeArgs += "-DMCA_WITH_LLAMA_HEXAGON=ON"
+                    cmakeArgs += "-DMCA_HEXAGON_SDK_ROOT=${hexagonRoot.absolutePath}"
+                } else {
+                    cmakeArgs += "-DMCA_WITH_LLAMA_HEXAGON=OFF"
+                }
                 arguments += cmakeArgs
             }
         }
@@ -676,6 +736,9 @@ android {
 
     sourceSets {
         getByName("main") {
+            if (mcaWithLlamaCpp && mcaHexagonSdkRoot.isPresent) {
+                jniLibs.srcDir("prebuilt/hexagon")
+            }
             jniLibs.srcDir(mcaMnnGeneratedJniLibs)
             jniLibs.srcDir(mcaQnnGeneratedJniLibs)
         }
@@ -743,6 +806,7 @@ val prepareMcaMnnJniLibs = tasks.register("prepareMcaMnnJniLibs") {
 }
 tasks.named("preBuild") {
     dependsOn(prepareMcaMnnJniLibs)
+    if (mcaWithLlamaCpp && mcaHexagonSdkRoot.isPresent) dependsOn(verifyMcaHtpBundle)
 }
 
 // Always synchronize this generated directory, including when no external QNN

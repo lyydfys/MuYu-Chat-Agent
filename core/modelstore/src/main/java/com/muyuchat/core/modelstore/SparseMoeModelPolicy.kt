@@ -67,14 +67,30 @@ object SparseMoeModelPolicy {
         return SparseMoeModelInfo(isSparseMoe = false)
     }
 
+    private fun String?.normalizedArchitecture(): String =
+        this?.trim()?.lowercase(Locale.US)?.replace('-', '_').orEmpty()
+
     private fun String?.isSparseMoeArchitecture(): Boolean {
-        val normalized = this
-            ?.trim()
-            ?.lowercase(Locale.US)
-            ?.replace('-', '_')
-            .orEmpty()
+        val normalized = normalizedArchitecture()
         if (normalized.isBlank()) return false
         return "moe" in normalized || normalized in knownSparseArchitectures
+    }
+
+    /**
+     * Published full expert populations for families we ship pruned variants of.
+     * Used only to down-weight recommendation quality for pruned checkpoints; it
+     * never participates in load admission, so universal device admission stays intact.
+     */
+    private val fullExpertPopulation = mapOf(
+        "qwen4exp" to 256
+    )
+
+    fun fullExpertCount(architecture: String?): Int? =
+        fullExpertPopulation[architecture.normalizedArchitecture()]
+
+    fun isPrunedExperts(architecture: String?, expertCount: Int?): Boolean {
+        val full = fullExpertCount(architecture) ?: return false
+        return expertCount != null && expertCount in 1 until full
     }
 
     private val knownSparseArchitectures = setOf(
@@ -84,7 +100,8 @@ object SparseMoeModelPolicy {
         "deepseek_v2",
         "deepseek_v3",
         "grok",
-        "arctic"
+        "arctic",
+        "qwen4exp"
     )
 }
 

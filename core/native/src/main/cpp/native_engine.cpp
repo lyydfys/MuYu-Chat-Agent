@@ -33,6 +33,7 @@
 #include "sampling.h"
 #include "speculative.h"
 #include "llama_batch_compat.hpp"
+#include "mca/llm/llama_expert_prefetch.hpp"
 #else
 // Stub build: no llama.cpp headers on the include path.  The state helpers below only need the
 // forward declarations / baseline types of the types named by the surviving JNI entry points.
@@ -138,12 +139,21 @@ int decode_tokens(const llama_tokens &tokens, bool logits_last) {
             mca::llama::batchAdd(g_batch, tokens[offset + i], g_current_position + (llama_pos) i, {0}, need_logits);
         }
 
+        mca::llama::expert_prefetch_begin_step(g_context);
         const int rc = llama_decode(g_context, g_batch);
         if (rc != 0) {
             g_last_error = "llama_decode failed: " + std::to_string(rc);
             return rc;
         }
         record_gpu_decode_execution_locked();
+        if (g_spec_request_active && g_speculative) {
+            if (g_stop_requested.load(std::memory_order_acquire)) return COMPLETION_STOPPED;
+            if (!mca::llm::LlamaSpeculativeEngine::process_prompt_batch(g_speculative.get(), g_batch)) {
+                if (g_stop_requested.load(std::memory_order_acquire)) return COMPLETION_STOPPED;
+                g_last_error = g_effective_config.spec_type + " failed to process the target prompt batch.";
+                return 5;
+            }
+        }
         g_current_position += batch_size;
         g_prefill_computed_tokens += (long long) batch_size;
         advance_prefill_progress((size_t) batch_size);
@@ -209,6 +219,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_loadModel(
         g_prefill_started_ms = 0; g_prefill_finished_ms = 0;
         reset_prefill_progress();
         g_decode_started_ms = 0; g_decode_finished_ms = 0;
+        g_moe_decode_timing = {};
         clear_load_failure();
 #if MCA_WITH_LLAMA_CPP
         g_model_file_size_bytes = mca::llm::regular_file_size_bytes(path);
@@ -317,6 +328,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
         g_prefill_started_ms = now_ms(); g_prefill_finished_ms = g_prefill_started_ms;
         reset_prefill_progress();
         g_decode_started_ms = 0; g_decode_finished_ms = 0;
+        g_moe_decode_timing = {};
 
 #if MCA_WITH_LLAMA_CPP
         if (g_context == nullptr) return -2;
@@ -346,7 +358,8 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
             g_cache_reuse_reason = "cache_reuse_threshold_changed";
         }
         if (g_spec_requested && g_requested_config.cache_reuse > 0) {
-            g_cache_reuse_reason = "disabled_by_draft_mtp";
+            g_cache_reuse_reason = g_effective_config.spec_type == "draft-mtp"
+                    ? "disabled_by_draft_mtp" : "disabled_by_speculation";
         }
         if (plan_res.threads_changed) {
             llama_set_n_threads(g_context, plan_res.n_threads, plan_res.n_threads_batch);
@@ -395,7 +408,9 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
             size_t reused = 0;
             PersistentPrefixPreparation persistent_prefix;
             if (g_spec_requested) {
-                clear_target_context_locked("disabled_by_draft_mtp");
+                clear_target_context_locked(g_effective_config.spec_type == "draft-mtp"
+                        ? "disabled_by_draft_mtp" : "disabled_by_speculation");
+                if (g_mtp_context) llama_memory_clear(llama_get_memory(g_mtp_context), false);
                 if (!prepare_speculative_request_locked()) return -14;
             } else {
                 g_speculative.reset();
@@ -440,7 +455,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
                 }
                 if (g_spec_request_active) {
                     g_spec_prompt_tokens = tokens;
-                    common_speculative_begin(g_speculative.get(), 0, g_spec_prompt_tokens);
+                    if (g_speculative) common_speculative_begin(g_speculative.get(), 0, g_spec_prompt_tokens);
                 }
             } else {
                 if (g_spec_requested) {
@@ -556,6 +571,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
     }
 
     const long long token_started = now_ms();
+    mca::llm::MoeDecodeCall timing(g_effective_config.moe_cache_mib > 0 ? &g_moe_decode_timing : nullptr);
     if (g_completion_tokens == 0) {
         g_decode_started_ms = token_started;
         g_decode_finished_ms = token_started;
@@ -602,6 +618,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
         return nullptr;
     }
     common_sampler_accept(g_sampler, token, true);
+    timing.sampled();
     if (g_stop_requested.load(std::memory_order_acquire)) {
         finish_generation_if_active(GenerationStopReason::STOP_REQUESTED);
         return nullptr;
@@ -614,7 +631,10 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
 
     mca::llama::batchClear(g_batch);
     mca::llama::batchAdd(g_batch, token, g_current_position, {0}, true);
+    mca::llama::expert_prefetch_begin_step(g_context);
+    timing.begin_target();
     const int decode_rc = llama_decode(g_context, g_batch);
+    timing.end_target();
     if (decode_rc != 0) {
         g_last_error = "llama_decode failed: " + std::to_string(decode_rc);
         finish_generation_if_active(GenerationStopReason::DECODE_FAILED);

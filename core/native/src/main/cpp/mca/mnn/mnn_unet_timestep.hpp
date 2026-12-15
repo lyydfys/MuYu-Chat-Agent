@@ -4,7 +4,7 @@
 namespace mca {
 namespace mnn {
 
-// The Euler "trailing" timetable intentionally ends on the Local Dream sentinel
+// The Euler "trailing" timetable intentionally ends on the reference sentinel
 // -1: diffusion_scheduler.cpp:288-297 subtracts one ratio from every published
 // timestep and diffusion_scheduler.cpp:309-313 accepts -1 for trailing spacing so
 // the final step selects the terminal sigma entry. The sentinel is internal

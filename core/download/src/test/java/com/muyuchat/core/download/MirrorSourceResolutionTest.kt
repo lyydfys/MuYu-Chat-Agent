@@ -553,8 +553,8 @@ class MirrorSourceResolutionTest {
         assertEquals(expected.keys, mirrored.map { it.id }.toSet())
         // 14 newly wired entries plus the 2 pre-existing mirrors; no other card gained one.
         assertEquals(16, mirrored.size)
-        assertEquals(39, models.count { it.mirrorSources.isEmpty() })
-        assertEquals(55, models.size)
+        assertEquals(52, models.count { it.mirrorSources.isEmpty() })
+        assertEquals(68, models.size)
 
         mirrored.forEach { model ->
             val source = model.mirrorSources.single()

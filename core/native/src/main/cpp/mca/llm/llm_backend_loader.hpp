@@ -20,6 +20,19 @@ void load_mca_ggml_backends(
         const std::string &native_lib_dir,
         std::string &diagnostic);
 
+/**
+ * Registers MCA's own ggml-hexagon backend when the APK carries it.
+ *
+ * The DSP skeleton is resolved by adsprpc through ADSP_LIBRARY_PATH, so the
+ * native library directory has to be exported before the backend is loaded.
+ */
+bool load_mca_hexagon_backend(
+        const std::string &native_lib_dir,
+        std::string &diagnostic);
+
+/** True when the MCA ggml-hexagon host backend was registered in this process. */
+bool hexagon_backend_registered();
+
 bool load_android_opencl_runtime_if_available_locked(
         void *&android_opencl_handle,
         std::string &backend_load_diagnostic);

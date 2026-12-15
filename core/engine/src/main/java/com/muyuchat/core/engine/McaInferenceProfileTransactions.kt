@@ -48,6 +48,14 @@ internal fun McaInferenceService.stagePendingExecutionProfileImpl(
         return authorization
     }
 
+    /**
+     * 只清理“尚未被原生加载消费”的候选授权：提交、已消费或伪造的授权返回 false。
+     * 租约释放已经覆盖了 deferred 授权；这里专门收拾 canary 在 preflight 之前就失败的残留。
+     */
+internal fun McaInferenceService.abortStagedPendingExecutionProfileImpl(
+        authorization: LoadAuthorization
+    ): Boolean = parameterCoordinator.abortAuthorizedPending(authorization)
+
     /** Issues a value-bound HOT_EXECUTION lease; a public Boolean cannot replace it. */
 internal fun McaInferenceService.authorizeHotExecutionOverrideImpl(
         profile: ModelExecutionProfile,

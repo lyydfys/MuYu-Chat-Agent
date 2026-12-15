@@ -177,6 +177,18 @@ class McaInferenceService(
         authorization: LoadAuthorization,
         lease: EngineLifecycleLease
     ): String? = rollbackDeferredPendingExecutionProfileImpl(authorization, lease)
+
+    /**
+     * Drops a staged candidate authorization that never reached the native load.
+     *
+     * A candidate transaction can fail before its canary request defers the authorization to the
+     * lifecycle lease (for example a watchdog timeout during preflight). The lease release then has
+     * nothing to roll back and the coordinator keeps the staging forever, so every later candidate
+     * fails with "another pending profile transaction is already staged" until the process restarts.
+     * Identity-bound and idempotent: a committed, consumed or foreign authorization returns false.
+     */
+    fun abortStagedPendingExecutionProfile(authorization: LoadAuthorization): Boolean =
+        abortStagedPendingExecutionProfileImpl(authorization)
     suspend fun preflightChat(
         request: ChatRequest,
         executionContext: LocalChatExecutionContext = LocalChatExecutionContext()

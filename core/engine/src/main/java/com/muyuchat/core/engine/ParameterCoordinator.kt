@@ -320,11 +320,25 @@ class ParameterCoordinator(
         val activeSignature = active
             ?: return CompletionPreflight.Rejected("model_not_loaded", emptySet(), partition.quarantinedOverrides, "No active native load signature is published.")
         val staged = pending
-        val authorizedPendingIsActive = trustedAuthorization != null && staged != null &&
-            staged.authorization === trustedAuthorization && matches(staged.profile, trustedAuthorization) &&
-            activeSignature.identityHash == staged.profile.runtimeIdentity.identityHash &&
-            activeSignature.values.differences(staged.profile.resolvedLoadSignature.values).isEmpty()
-        val profile = if (authorizedPendingIsActive) staged!!.profile else committed
+        val trustedStaged = staged?.takeIf { candidate ->
+            trustedAuthorization != null &&
+                candidate.authorization === trustedAuthorization &&
+                matches(candidate.profile, trustedAuthorization) &&
+                candidate.profile.runtimeIdentity.identityHash == identity.identityHash
+        }
+        val authorizedPendingIsActive = trustedStaged != null &&
+            activeSignature.identityHash == trustedStaged.profile.runtimeIdentity.identityHash &&
+            activeSignature.values.differences(trustedStaged.profile.resolvedLoadSignature.values).isEmpty()
+        // 授权可信时，本次请求必须跑在它签名的 profile 上。请求不必逐字复述 load 字段
+        // （正确性 canary 只带 n_ctx/n_threads），所以这里直接比较 native 当前签名与授权
+        // profile：只要还停在别的 load 签名，就要求受控重载。否则会静默跑旧 profile，
+        // 之后在签名核对里报 mismatch，候选永远无法提交。
+        val stagedLoadDrift = if (trustedStaged != null && !authorizedPendingIsActive) {
+            activeSignature.values.differences(trustedStaged.profile.resolvedLoadSignature.values)
+        } else {
+            emptySet()
+        }
+        val profile = if (authorizedPendingIsActive) trustedStaged!!.profile else committed
         val activeDrift = activeSignature.values.differences(profile.resolvedLoadSignature.values)
         if (activeSignature.identityHash != identity.identityHash || activeDrift.isNotEmpty()) {
             if (!authorizedPendingIsActive) {
@@ -338,15 +352,13 @@ class ParameterCoordinator(
         }
         val changedLoad = partition.loadBound.differences(profile.resolvedLoadBoundValues)
             .filterTo(linkedSetOf()) { partition.loadBound.fields.contains(it) }
-        if (changedLoad.isNotEmpty()) {
-            val authorized = trustedAuthorization != null && staged != null &&
-                staged.authorization === trustedAuthorization && matches(staged.profile, trustedAuthorization) &&
-                staged.profile.runtimeIdentity.identityHash == identity.identityHash &&
-                requestedFieldsMatch(partition.loadBound, staged.profile.resolvedLoadBoundValues) &&
-                requestedFieldsMatch(partition.hotExecution, staged.profile.hotExecutionValues)
+        if (changedLoad.isNotEmpty() || stagedLoadDrift.isNotEmpty()) {
+            val authorized = trustedStaged != null &&
+                requestedFieldsMatch(partition.loadBound, trustedStaged.profile.resolvedLoadBoundValues) &&
+                requestedFieldsMatch(partition.hotExecution, trustedStaged.profile.hotExecutionValues)
             return CompletionPreflight.Rejected(
                 code = if (authorized) "model_reload_required_authorized" else "model_reload_required",
-                changedFields = changedLoad,
+                changedFields = if (changedLoad.isNotEmpty()) changedLoad else stagedLoadDrift,
                 quarantinedOverrides = partition.quarantinedOverrides,
                 message = if (authorized) "The authorized pending profile must be reloaded before generation."
                 else "Load-bound request fields cannot change the active model without an authorized pending transaction."

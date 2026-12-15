@@ -12,6 +12,11 @@
 
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
+#include "src/llama-ext.h"
+#if defined(__ANDROID__)
+#include <android/thermal.h>
+#include <dlfcn.h>
+#endif
 #include "speculative.h"
 #include "mtmd.h"
 
@@ -75,11 +80,37 @@ bool stop_speculative_request_if_requested_locked() {
 }
 
 namespace {
+// Resolve the optional API without imposing an API 30 requirement on MCA.
+// This status is advisory, including on devices without a thermal service.
+int thermal_status() {
+#if defined(__ANDROID__)
+    using Acquire = AThermalManager *(*)();
+    using Read = AThermalStatus (*)(AThermalManager *);
+    using Release = void (*)(AThermalManager *);
+    const auto acquire = reinterpret_cast<Acquire>(dlsym(RTLD_DEFAULT, "AThermal_acquireManager"));
+    const auto read = reinterpret_cast<Read>(dlsym(RTLD_DEFAULT, "AThermal_getCurrentThermalStatus"));
+    const auto release = reinterpret_cast<Release>(dlsym(RTLD_DEFAULT, "AThermal_releaseManager"));
+    if (acquire && read && release) {
+        if (auto *manager = acquire()) {
+            const int status = static_cast<int>(read(manager));
+            release(manager);
+            return status;
+        }
+    }
+#endif
+    return -1;
+}
+
+mca::llm::MoeDraftPolicy::Counters read_draft_counters(llama_context *context) {
+    const auto stats = llama_get_moe_cache_stats(context);
+    return {stats.upload_bytes, stats.plan_us, thermal_status()};
+}
+
 bool trim_speculative_contexts_locked(llama_pos position, const char *label) {
     const std::string target_label = std::string("target ") + label;
     const std::string mtp_label = std::string("MTP ") + label;
     const bool target_ok = trim_context_locked(g_context, position, target_label.c_str());
-    const bool mtp_ok = trim_context_locked(g_mtp_context, position, mtp_label.c_str());
+    const bool mtp_ok = !g_mtp_context || trim_context_locked(g_mtp_context, position, mtp_label.c_str());
     if (!target_ok || !mtp_ok) {
         invalidate_speculative_contexts_locked("speculative_context_recovery_failed");
         return false;
@@ -98,6 +129,11 @@ mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     // first generated chunk, leaving every later chunk without a speculative context (P1-01).
     env.speculative_owner = &g_speculative;
     env.speculative = g_speculative.get();
+    env.spec_type = g_effective_config.spec_type;
+    env.temperature = g_sampling_temp;
+    env.code_draft = &g_code_draft;
+    env.draft_policy = &g_draft_policy;
+    env.read_counters = read_draft_counters;
     env.spec_requested = g_spec_requested; env.spec_request_active = &g_spec_request_active;
     env.spec_request_reason = &g_spec_request_reason; env.spec_done = &g_spec_done;
     env.spec_pending_token = &g_spec_pending_token; env.spec_pending_valid = &g_spec_pending_valid;
@@ -113,6 +149,7 @@ mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     env.trim_speculative_contexts = [](llama_pos pos, const char *l) { return trim_speculative_contexts_locked(pos, l); };
     env.invalidate_speculative_contexts = [](const std::string &r) { invalidate_speculative_contexts_locked(r); };
     env.record_gpu_execution = []() { record_gpu_decode_execution_locked(); };
+    env.timing = g_effective_config.moe_cache_mib > 0 ? &g_moe_decode_timing : nullptr;
     return env;
 }
 
@@ -121,6 +158,12 @@ bool prepare_speculative_request_locked() {
     // env.speculative_owner, so the session owner is never moved through this temporary
     // environment and no return path can drop it.
     auto env = make_speculative_environment_locked();
+    if (env.spec_type == "draft-dflash2" && g_draft_model && env.timing) {
+        char policy[32]{};
+        const int bytes = llama_model_meta_val_str(g_draft_model.get(), "mca.draft.policy",
+                                                    policy, sizeof(policy));
+        env.adaptive_draft = bytes == 9 && std::string(policy, 9) == "window-v1";
+    }
     return mca::llm::LlamaSpeculativeEngine::prepare_speculative_request(env);
 }
 #else

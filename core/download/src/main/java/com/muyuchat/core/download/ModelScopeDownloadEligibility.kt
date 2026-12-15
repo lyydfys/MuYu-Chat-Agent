@@ -104,7 +104,14 @@ data class ModelScopeRecommendedModel(
     val remoteImageBundle: ImageEngineRemoteBundleSpec? = null,
     /** Typed route for an image package that is visible while its executable bundle is still in development. */
     val plannedImageAccelerator: ImageEngineAccelerator? = null,
-    val visionModelBundle: VisionModelBundleSpec? = null
+    val visionModelBundle: VisionModelBundleSpec? = null,
+    /**
+     * Split GGUF members in shard order, primary first. A non-empty list makes the
+     * download plan the whole set instead of `recommendedFileName` alone; installing
+     * one shard of a split model would leave a file llama.cpp cannot open.
+     */
+    val ggufShards: List<GgufShardSpec> = emptyList(),
+    val dflash2Draft: DFlash2DraftSpec? = null
 ) {
     init {
         if (kind == ModelScopeRecommendedKind.IMAGE) {
@@ -168,6 +175,30 @@ data class ModelScopeRecommendedModel(
         } else {
             require(plannedImageAccelerator == null) {
                 "Only image recommendations may declare a planned image accelerator."
+            }
+        }
+        if (dflash2Draft != null) {
+            require(kind == ModelScopeRecommendedKind.CHAT && ggufShards.isNotEmpty() &&
+                mnnModelBundle == null && visionModelBundle == null &&
+                ggufShards.all {
+                    (it.expectedSizeBytes ?: 0L) > 0L && normalizedRemoteSha256OrNull(it.sha256) != null &&
+                        !it.fileName.substringAfterLast('/').equals(DFlash2DraftSpec.FILE_NAME, ignoreCase = true)
+                }
+            ) { "DFlash2 needs a separately pinned GGUF target shard set." }
+        }
+        if (ggufShards.isNotEmpty()) {
+            require(chatRuntime == RecommendedChatRuntime.GGUF) {
+                "Multi-shard recommendations must use the GGUF chat runtime."
+            }
+            val primaryName = recommendedFileName.trim().replace('\\', '/').substringAfterLast('/')
+            val shardNames = ggufShards.map {
+                it.fileName.trim().replace('\\', '/').substringAfterLast('/')
+            }
+            require(primaryName.isNotBlank() && shardNames.first().equals(primaryName, ignoreCase = true)) {
+                "GGUF shard sets must list the primary shard first and bind it to recommendedFileName."
+            }
+            require(shardNames.size >= 2 && shardNames.distinct().size == shardNames.size) {
+                "GGUF shard sets must contain at least two distinct shards."
             }
         }
     }

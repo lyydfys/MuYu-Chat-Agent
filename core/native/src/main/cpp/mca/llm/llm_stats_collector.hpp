@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "mca/llm/llama_gpu_evaluator.hpp"
+#include "mca/llm/moe_decode_timing.hpp"
 
 namespace mca {
 namespace llm {
@@ -24,6 +25,8 @@ struct RuntimeConfig {
     int main_gpu = 0;
     std::string split_mode = "layer";
     int n_cpu_moe = 0;
+    int moe_cache_mib = 0;
+    bool moe_cache_elastic = false;
     std::string cache_type_k = "f16";
     std::string cache_type_v = "f16";
     std::string flash_attn = "auto";
@@ -34,6 +37,8 @@ struct RuntimeConfig {
     int spec_draft_n_max = 0;
     bool mmap = true;
     bool mlock = false;
+    // Experimental: prefetch the expert rows the router just selected.
+    bool expert_prefetch = false;
 };
 
 /**
@@ -65,6 +70,9 @@ struct GpuStatsSnapshot {
     bool auto_fallback_applied{false};
     std::string auto_fallback_reason{"not_attempted"};
     GpuExecutionEvidenceSnapshot execution_evidence;
+    bool htp_available = false;
+    uint64_t htp_submitted = 0;
+    uint64_t htp_completed = 0;
 };
 
 /**
@@ -156,8 +164,31 @@ struct SamplingStatsSnapshot {
 };
 
 /**
- * Complete snapshot of LLM native engine state and execution metrics.
+ * Device cache totals for the current target context, including prefill.
  */
+struct MoeCacheSnapshot {
+    uint64_t allocated_bytes = 0;
+    uint64_t slots = 0;
+    uint64_t layers = 0;
+    uint64_t hits = 0;
+    uint64_t misses = 0;
+    uint64_t upload_bytes = 0;
+    uint64_t upload_us = 0;
+    uint64_t router_us = 0;
+    uint64_t bulk_copies = 0;
+    uint64_t plan_hits = 0;
+    uint64_t plan_builds = 0;
+    uint64_t plan_us = 0;
+    uint64_t tiled_layers = 0;
+    uint64_t tiled_bytes = 0;
+    uint64_t tiled_faults = 0;
+    uint64_t victim_bytes = 0;
+    uint64_t victim_hits = 0;
+    uint64_t victim_writes = 0;
+    uint64_t victim_resizes = 0;
+};
+
+/** Complete snapshot of LLM native engine state and execution metrics. */
 struct LlmStatsSnapshot {
     std::string backend;
     bool loaded{false};
@@ -189,6 +220,8 @@ struct LlmStatsSnapshot {
 
     // Sub-structures
     GpuStatsSnapshot gpu;
+    MoeCacheSnapshot moe_cache;
+    MoeDecodeTiming decode_timing;
     RuntimeConfig requested_config;
     RuntimeConfig effective_config;
     SamplingStatsSnapshot sampling;

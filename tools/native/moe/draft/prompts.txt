@@ -1,0 +1,18 @@
+写一份单文件 HTML，使用 CSS 和行内 SVG 画一个带星空的夜景，三层山脉，月亮缓慢升起，给出完整代码。
+Implement a browser-based stopwatch with lap times in plain HTML, CSS and JavaScript. Include keyboard controls and inline styles. Output the complete page.
+用 SVG 的 path 和渐变创建一幅抽象的花园，六朵花缓慢摇摆。写成一个可离线打开的 HTML。
+实现一个 Python 标准库函数，对包含缺失字段的日期和金额记录进行分组汇总，带有单元测试与示例。
+Create a standalone HTML document with an animated SVG analog clock, ticks, hands, and readable numerals. No remote resources.
+请提供完整的 TypeScript 代码，实现有过期时间的 LRU 缓存，附上覆盖边界情况的示例。
+写一个网页展示几个可折叠的信息分组，使用纯 CSS 的过渡效果，包含简单的 JavaScript 搜索。
+写一份完整的行内 SVG 和 HTML，展示火车穿过森林，含轨道、树木、信号灯和循环动画。
+用 HTML、CSS 和少量 JS 做一个自适应日历，可以切换月份并高亮今天，请完整输出代码。
+用 Python 编写一个流式处理 CSV 表格的工具，支持统计每列的缺失率和数值分布，附用法与测试。
+写一个完整 HTML，用 SVG 描绘热气球飞过云朵和山谷的动画，不要使用外部文件。
+Write a small JS module for undo and redo of text edits. Include usage examples and test cases.
+请编写一个 SVG 天气图标集，晴天、阴天、雨天和下雪都有微动画。把代码放在一个完整 HTML 中。
+用 C++17 实现可扩容的循环队列，并给出一个完整示例和常见边界测试。
+用原生 Web 技术写一个颜色选择器，包含十六进制输入和对比度显示，给出包含样式与脚本的整页代码。
+创建一个独立 HTML，内联 SVG 显示海中的灯塔、光束和起伏的水面，使用循环动画。
+写一段 Kotlin 代码展示如何将随时间变化的温度数据计算成每小时滑动平均，包含测试用例。
+Create a standalone HTML page with inline SVG showing an animated miniature solar system. Include labels and a pause button.

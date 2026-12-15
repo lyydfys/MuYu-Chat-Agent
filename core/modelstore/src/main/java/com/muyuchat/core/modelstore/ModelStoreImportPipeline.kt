@@ -218,7 +218,8 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
                     ModelSource.LOCAL, fileName = destination.name, sizeBytes = destination.length(),
                     sha256 = cancellableImportSha256(destination, checkCancelled) { bytes ->
                         onProgress(ModelImportProgress("verifying", destination.name, 1, 1, bytes, destination.length()))
-                    }, quant = metadata?.quant ?: "LiteRT-LM", architecture = metadata?.architecture).let {
+                    }, quant = metadata?.quant ?: "LiteRT-LM", architecture = metadata?.architecture,
+                    expertCount = metadata?.expertCount, expertUsedCount = metadata?.expertUsedCount).let {
                         checkCancelled()
                         upsert(it)
                     }
@@ -343,7 +344,9 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
                 sizeBytes = target.length(),
                 sha256 = copiedDigest,
                 quant = copiedMetadata.quant,
-                architecture = copiedMetadata.architecture
+                architecture = copiedMetadata.architecture,
+                expertCount = copiedMetadata.expertCount,
+                expertUsedCount = copiedMetadata.expertUsedCount
             )
             upsert(manifest)
         } catch (error: Throwable) {

@@ -11,7 +11,8 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
         revision: String,
         license: String? = null,
         source: ModelSource = ModelSource.MODELSCOPE,
-        runtime: ChatModelRuntime = ChatModelRuntime.LLAMA_CPP
+        runtime: ChatModelRuntime = ChatModelRuntime.LLAMA_CPP,
+        displayName: String? = null
     ): ModelManifest {
         if (file.name.endsWith(".litertlm", ignoreCase = true) || file.hasLiteRtLmMagic()) {
             return registerDownloadedLiteRtLmModel(
@@ -33,7 +34,8 @@ import com.muyuchat.core.modelstore.ModelStoreRepository.Companion.MODEL_IMPORT_
         require(compatibility.canLoad) { compatibility.message }
         val manifest = ModelManifest(
             id = UUID.randomUUID().toString(),
-            displayName = file.name.removeSuffix(".gguf"),
+            displayName = displayName?.trim()?.takeIf { it.isNotBlank() }
+                ?: file.name.removeSuffix(".gguf"),
             path = file.absolutePath,
             runtime = runtime,
             source = source,

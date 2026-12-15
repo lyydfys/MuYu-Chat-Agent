@@ -26,7 +26,8 @@ bool qnn_ultrafix_noise_level(
     mca::image::UltraFixNoiseLevel resolved;
     const auto algorithm = scheduler.config().algorithm;
     if (algorithm == mca::diffusion::SchedulerAlgorithm::EulerDiscrete ||
-        algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2m) {
+        algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2m ||
+        algorithm == mca::diffusion::SchedulerAlgorithm::Dpmpp2mSde) {
         if (schedule_index >= scheduler.sigmas().size() - 1U) {
             *error = "UltraFix scheduler sigma index is unavailable.";
             return false;

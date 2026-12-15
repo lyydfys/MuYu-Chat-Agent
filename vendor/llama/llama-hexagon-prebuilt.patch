@@ -1,0 +1,70 @@
+﻿diff --git a/ggml/src/ggml-hexagon/CMakeLists.txt b/ggml/src/ggml-hexagon/CMakeLists.txt
+index f388e3335..c6d1f4de3 100644
+--- a/ggml/src/ggml-hexagon/CMakeLists.txt
++++ b/ggml/src/ggml-hexagon/CMakeLists.txt
+@@ -1,11 +1,13 @@
++set(GGML_HEXAGON_PREBUILT_DIR "" CACHE PATH "ggml-hexagon: prebuilt IDL sources and DSP skels")
++
+ file(TO_CMAKE_PATH "${HEXAGON_SDK_ROOT}"   HEXAGON_SDK_ROOT)
+ file(TO_CMAKE_PATH "${HEXAGON_TOOLS_ROOT}" HEXAGON_TOOLS_ROOT)
+ 
+-if (NOT IS_DIRECTORY "${HEXAGON_SDK_ROOT}")
++if (NOT GGML_HEXAGON_PREBUILT_DIR AND NOT IS_DIRECTORY "${HEXAGON_SDK_ROOT}")
+     message(FATAL_ERROR "Make sure HEXAGON_SDK_ROOT point to the correct Hexagon SDK installation.")
+ endif()
+ 
+-if (NOT IS_DIRECTORY "${HEXAGON_TOOLS_ROOT}")
++if (NOT GGML_HEXAGON_PREBUILT_DIR AND NOT IS_DIRECTORY "${HEXAGON_TOOLS_ROOT}")
+     message("Try to read HEXAGON_TOOLS_ROOT from hexagon_sdk.json")
+     file(READ "${HEXAGON_SDK_ROOT}/hexagon_sdk.json" HEXAGON_SDK_CONFIG_PATH)
+     string(JSON HEXAGON_TOOLS_PATH GET ${HEXAGON_SDK_CONFIG_PATH} "root" "tools" "info" 0 "path")
+@@ -17,9 +19,14 @@ if (NOT IS_DIRECTORY "${HEXAGON_TOOLS_ROOT}")
+     endif()
+ endif()
+ 
+-message(STATUS "hexagon: using ${HEXAGON_SDK_ROOT} and ${HEXAGON_TOOLS_ROOT} for building libggml-htp skels")
+-
+-include(${HEXAGON_SDK_ROOT}/build/cmake/hexagon_fun.cmake)
++if (GGML_HEXAGON_PREBUILT_DIR)
++    message(STATUS "hexagon: using prebuilt IDL and skels from ${GGML_HEXAGON_PREBUILT_DIR}")
++    file(COPY "${GGML_HEXAGON_PREBUILT_DIR}/htp_iface.h" "${GGML_HEXAGON_PREBUILT_DIR}/htp_iface_stub.c"
++         DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
++else()
++    message(STATUS "hexagon: using ${HEXAGON_SDK_ROOT} and ${HEXAGON_TOOLS_ROOT} for building libggml-htp skels")
++    include(${HEXAGON_SDK_ROOT}/build/cmake/hexagon_fun.cmake)
++endif()
+ include(ExternalProject)
+ find_package(Python3 REQUIRED COMPONENTS Interpreter)
+ 
+@@ -39,7 +46,9 @@ target_include_directories(htp_iface PUBLIC
+ target_include_directories(htp_iface PRIVATE
+     ${HEXAGON_SDK_ROOT}/incs/stddef)
+ 
+-build_idl(htp/htp_iface.idl htp_iface)
++if (NOT GGML_HEXAGON_PREBUILT_DIR)
++    build_idl(htp/htp_iface.idl htp_iface)
++endif()
+ 
+ if (CMAKE_SYSTEM_NAME MATCHES Android)
+     target_link_options(htp_iface PUBLIC -llog -ldl)
+@@ -99,11 +108,15 @@ function(build_htp_skel V)
+     set(HTP_PROJECTS ${HTP_PROJECTS} PARENT_SCOPE)
+ endfunction()
+ 
+-build_htp_skel(v73)
+-build_htp_skel(v75)
+-build_htp_skel(v79)
+-build_htp_skel(v81)
+-build_htp_skel(v85)
++if (GGML_HEXAGON_PREBUILT_DIR)
++    file(GLOB HTP_SKELS "${GGML_HEXAGON_PREBUILT_DIR}/libggml-htp-*.so")
++else()
++    build_htp_skel(v73)
++    build_htp_skel(v75)
++    build_htp_skel(v79)
++    build_htp_skel(v81)
++    build_htp_skel(v85)
++endif()
+ 
+ # Install Hexagon skels required at runtime
+ install(FILES ${HTP_SKELS} TYPE LIB)

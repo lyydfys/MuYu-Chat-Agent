@@ -194,6 +194,26 @@ class ModelCompatibilityTest {
     }
 
     @Test
+    fun recoveryRegistersOnlyTheSplitTargetAndNeverItsDflashDraft() {
+        val primary = ggufFile("Qwen4-HEXQ2K-00001-of-00002.gguf", "qwen4exp", 10)
+        val directory = primary.parentFile!!
+        try {
+            val draft = File(directory, "dflash2.gguf").apply { writeBytes(fakeGguf("dflash", 2)) }
+            assertFalse(ModelCompatibility.check(draft).canLoad)
+            assertTrue(findRecoverableManagedGgufFiles(directory, emptyList()).isEmpty())
+            File(directory, "Qwen4-HEXQ2K-00002-of-00002.gguf").writeBytes(fakeGguf("qwen4exp", 10))
+            assertEquals(
+                listOf(primary.canonicalFile),
+                findRecoverableManagedGgufFiles(directory, emptyList()).map { it.file }
+            )
+            draft.writeBytes(fakeGguf("qwen4exp", 10))
+            assertTrue(ModelCompatibility.check(draft).canLoad)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun splitPartIsAllowedToReachNativeLoader() {
         val file = ggufFile("Qwen3.6-27B-BF16-00001-of-00002.gguf", architecture = "qwen3", fileType = 32)
 

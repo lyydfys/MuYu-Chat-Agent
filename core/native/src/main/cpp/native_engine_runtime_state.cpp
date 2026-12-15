@@ -55,6 +55,7 @@ bool g_loaded = false;
 long long g_load_ms = 0, g_prompt_tokens = 0, g_prefill_computed_tokens = 0, g_completion_tokens = 0;
 long long g_context_shifts = 0, g_prefill_started_ms = 0, g_prefill_finished_ms = 0;
 long long g_decode_started_ms = 0, g_decode_finished_ms = 0;
+mca::llm::MoeDecodeTiming g_moe_decode_timing;
 std::uint64_t g_generation_sequence = 0;
 std::string g_model_path, g_last_error, g_last_warning, g_load_failure_code, g_native_lib_dir, g_backend_load_diagnostic;
 std::uint64_t g_model_file_size_bytes = 0;
@@ -212,6 +213,9 @@ long long now_ms() {
 }
 #if MCA_WITH_LLAMA_CPP
 llama_context *g_mtp_context = nullptr;
+llama_model_ptr g_draft_model;
+mca::llm::CodeDraft g_code_draft;
+mca::llm::MoeDraftPolicy g_draft_policy;
 llama_batch g_batch{};
 bool g_batch_ready = false;
 common_chat_templates_ptr g_chat_templates;
@@ -244,6 +248,7 @@ std::string g_cached_token_chars;
 #if MCA_WITH_LLAMA_CPP
 namespace {
 void reset_engine_runtime_state_locked() {
+    g_moe_decode_timing = {};
     g_chat_messages.clear(); g_context_tokens.clear();
     g_spec_prompt_tokens.clear(); g_spec_draft_tokens.clear();
     g_spec_pending_token = LLAMA_TOKEN_NULL; g_spec_pending_valid = false; g_spec_done = false;
@@ -274,13 +279,16 @@ void free_llama_locked() {
             g_model, g_context, g_mtp_context,
             g_batch, g_batch_ready, g_chat_templates,
             g_sampler, g_mtmd_context);
+    g_draft_model.reset();
+    g_code_draft = {};
+    g_draft_policy = {};
 #endif
     reset_engine_runtime_state_locked();
 }
 bool shift_context_locked() {
     if (g_context == nullptr) return false;
     if (g_spec_request_active) {
-        g_last_error += "\nContext shifting is not supported while draft-mtp is active.";
+        g_last_error += "\nContext shifting is not supported while speculative decoding is active.";
         return false;
     }
     const bool ok = mca::llm::LlamaContextManager::shift_context(

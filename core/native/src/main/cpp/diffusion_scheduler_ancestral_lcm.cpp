@@ -377,4 +377,27 @@ bool DiffusionScheduler::step_flow_match(
     return true;
 }
 
+bool DiffusionScheduler::step_dpmpp_2m_sde(
+        const SchedulerTensor& model_output,
+        size_t schedule_index,
+        const SchedulerTensor& sample,
+        SchedulerStepResult* result,
+        std::string* error,
+        const SchedulerStepOptions& options) {
+    SchedulerTensor noise;
+    const double sigma_next = sigmas_[schedule_index + 1U];
+    if (sigma_next > 0.0 || options.variance_noise != nullptr) {
+        noise = resolve_step_noise(sample.size(), schedule_index, options, error);
+        if (noise.empty()) return false;
+    }
+    return step_dpmpp_2m_core(
+            model_output,
+            schedule_index,
+            sample,
+            true,
+            noise.empty() ? nullptr : &noise,
+            result,
+            error);
+}
+
 }  // namespace mca::diffusion

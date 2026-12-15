@@ -1,7 +1,12 @@
 package com.muyuchat.core.engine
 
 import com.muyuchat.core.telemetry.MemorySnapshot
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
@@ -68,10 +73,24 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                 }
             }
 
+            // At most one real read can overlap a slow collector. Only the collecting
+            // coroutine handles filters, statistics, callbacks and request state.
+            val requestScope = CoroutineScope(currentCoroutineContext())
+            var pendingRead: Deferred<Result<String?>>? = null
+            fun stopRequested() = synchronized(generationStopGate) { stopRequestedToken == generationStopToken }
             try {
                 var decodePhaseEmitted = false
                 while (true) {
-                    val rawChunk = withContext(io) { runner.generateNextChunk() } ?: break
+                    requestScope.ensureActive()
+                    val read = pendingRead
+                    val rawChunk = if (read == null) {
+                        withContext(io) { runner.generateNextChunk() }
+                    } else {
+                        read.await().also { pendingRead = null }.getOrThrow()
+                    } ?: break
+                    // A one-way stop can race an in-flight read. Suppress late text,
+                    // retaining the runner's normal drain to its terminal null.
+                    if (stopRequested()) continue
                     if (rawChunk.isEmpty()) continue
                     if (!decodePhaseEmitted) {
                         emitGenerated(GenerateEvent.Phase(GenerationPhase.DECODE, _stats.value))
@@ -95,10 +114,40 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                         now - lastStatsSampleAt >= STATS_SAMPLE_INTERVAL_MS
                     val nativeStats = if (shouldSampleStats) {
                         lastStatsSampleAt = now
-                        runCatching { JSONObject(nativeStatsJsonOnIo()) }.getOrNull()
+                        runCatching { JSONObject(nativeStatsJsonOnIo()) }
+                            .onFailure { if (it is CancellationException) throw it }.getOrNull()
                             ?.also { cachedNativeStats = it }
                     } else {
                         cachedNativeStats
+                    }
+                    val filtered = reasoningFilter.filter(chunk)
+                    if (filtered.visible.any { !it.isWhitespace() }) {
+                        visibleOutputSeen = true
+                    }
+                    var stopForReasoningLoop = false
+                    if (filtered.reasoning.isNotEmpty() && !hideReasoning) {
+                        if (filtered.reasoning.any { !it.isWhitespace() }) {
+                            val reasoningStart = reasoningStartedAt ?: now.also { reasoningStartedAt = it }
+                            reasoningDurationMs = (now - reasoningStart).coerceAtLeast(0L)
+                            stopForReasoningLoop = reasoningLoopGuard.shouldStop(filtered.reasoning)
+                            if (stopForReasoningLoop) {
+                                mnnGenerationWasInterrupted = shouldRefreshMnnAfterRequest
+                                runner.requestStop()
+                            }
+                        }
+                    }
+                    if (!stopFilter.stopped && !stopForReasoningLoop &&
+                        runner.runtime == LocalChatRuntime.LLAMA_CPP &&
+                        (nativeStats?.optJSONObject("moeCache")?.optInt("layers") ?: 0) > 0
+                    ) {
+                        requestScope.ensureActive()
+                        if (stopRequested()) continue
+                        // Deliver a failed read at its own position, after the current
+                        // chunk. A failed native read must not cancel the collector.
+                        pendingRead = requestScope.async(io) {
+                            runCatching { runner.generateNextChunk() }
+                                .onFailure { if (it is CancellationException) throw it }
+                        }
                     }
                     val nativeCompletionTokens = if (shouldSampleStats) {
                         nativeStats?.optInt("completionTokens")?.takeIf { it > 0 }
@@ -199,22 +248,6 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                     if (shouldSampleStats) {
                         _stats.value = finalStats
                     }
-                    val filtered = reasoningFilter.filter(chunk)
-                    if (filtered.visible.any { !it.isWhitespace() }) {
-                        visibleOutputSeen = true
-                    }
-                    var stopForReasoningLoop = false
-                    if (filtered.reasoning.isNotEmpty() && !hideReasoning) {
-                        if (filtered.reasoning.any { !it.isWhitespace() }) {
-                            val reasoningStart = reasoningStartedAt ?: now.also { reasoningStartedAt = it }
-                            reasoningDurationMs = (now - reasoningStart).coerceAtLeast(0L)
-                            stopForReasoningLoop = reasoningLoopGuard.shouldStop(filtered.reasoning)
-                            if (stopForReasoningLoop) {
-                                mnnGenerationWasInterrupted = shouldRefreshMnnAfterRequest
-                                runner.requestStop()
-                            }
-                        }
-                    }
                     if (filtered.visible.isNotEmpty() || (filtered.reasoning.isNotEmpty() && !hideReasoning)) {
                         emitGenerated(
                             GenerateEvent.Chunk(
@@ -235,7 +268,7 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                     }
                     if (stopForReasoningLoop || stopFilter.stopped) break
                 }
-                if (synchronized(generationStopGate) { stopRequestedToken == generationStopToken }) {
+                if (stopRequested()) {
                     val cancelled = finalStats.copy(lastError = "Generation cancelled by its request owner.")
                     _stats.value = cancelled
                     emitGenerated(GenerateEvent.Error(cancelled.lastError.orEmpty(), cancelled, code = "REQUEST_CANCELLED"))
@@ -348,7 +381,16 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                 emitGenerated(GenerateEvent.Done(finalStats))
             } catch (t: Throwable) {
                 // Never let cleanup hide a downstream/cancellation exception.
-                runCatching { runner.requestStop() }
+                val pending = pendingRead
+                if (pending != null) {
+                    pending.cancel()
+                    withContext(NonCancellable + io) {
+                        runCatching { runner.requestStop() }
+                        pending.join()
+                    }
+                } else {
+                    runCatching { runner.requestStop() }
+                }
                 if (t is CancellationException || downstreamEmissionFailed) throw t
                 val message = t.message ?: "Generation failed."
                 val errorStats = errorStatsForRunnerFailure(runner, message)

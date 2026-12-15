@@ -112,6 +112,12 @@ void LlamaGpuEvaluator::refresh_evidence(GpuEvidenceState &state,
     if (state.allocation_observed) {
         state.offload_layers = -1;
     }
+    // OpenCL can be registered even when every offloaded layer ran on HTP.
+    // Only a completed batch inside this generation counts as DSP evidence.
+    if (state.allocation_observed && state.gpu_decode_succeeded &&
+        llama_get_htp_batches(context, false).completed > 0) {
+        state.execution_observed = true;
+    }
     reconcile_evidence(state);
 #else
     (void) model;

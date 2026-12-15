@@ -107,7 +107,7 @@ else()
 endif()
 add_test(NAME mnn_sd15_numeric_seam COMMAND mnn_sd15_numeric_seam_test)
 
-# T02 SD15: Euler+trailing ends on the Local Dream sentinel -1, which the UNet
+# T02 SD15: Euler+trailing ends on the reference sentinel -1, which the UNet
 # graph rejects. The device run executed 19 of 20 steps (~876 s) and aborted on
 # the last one ("UNet timestep must be finite and in [0, 999]."). This test drives
 # the real scheduler and asserts that the value published to the graph is clamped

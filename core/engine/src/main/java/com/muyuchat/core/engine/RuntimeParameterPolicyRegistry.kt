@@ -78,6 +78,7 @@ class ParameterFieldPolicyRegistry(
             )
 
         private fun llamaPolicies(runtime: LocalChatRuntime = LocalChatRuntime.LLAMA_CPP): Map<String, ParameterFieldPolicy> = buildMap {
+            if (runtime == LocalChatRuntime.LLAMA_CPP) loadFields("moe_cache_mib", "moe_cache_elastic")
             loadFields(
                 "n_ctx", "n_batch", "n_ubatch", "n_gpu_layers", "main_gpu", "split_mode",
                 "n_cpu_moe", "cache_type_k", "cache_type_v", "flash_attn", "perf", "n_parallel",

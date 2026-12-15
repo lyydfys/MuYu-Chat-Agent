@@ -55,8 +55,8 @@ void apply_load_result_locked(mca::llm::ModelLoadResult &res) {
     g_cache_reuse_hits = 0; g_cache_reuse_misses = 0;
     g_turn_cache_checkpoint_hits = 0; g_turn_cache_checkpoint_misses = 0;
     g_cache_reuse_hit = false; g_cache_reused_tokens = 0;
-    g_cache_reuse_reason = g_requested_config.spec_type == "draft-mtp" && g_requested_config.cache_reuse > 0
-                           ? "disabled_by_draft_mtp"
+    g_cache_reuse_reason = g_spec_requested && g_requested_config.cache_reuse > 0
+                           ? (g_requested_config.spec_type == "draft-mtp" ? "disabled_by_draft_mtp" : "disabled_by_speculation")
                            : (g_effective_config.cache_reuse > 0 ? "no_cached_prefix" : "disabled");
     g_mmap_fallback_allowed = res.mmap_fallback_allowed; g_mmap_prefetch_enabled = res.mmap_prefetch_enabled;
     g_gpu_auto_fallback_applied = res.gpu_auto_fallback_applied; g_gpu_auto_fallback_reason = res.gpu_auto_fallback_reason;
@@ -65,6 +65,7 @@ void apply_load_result_locked(mca::llm::ModelLoadResult &res) {
     if (res.model == nullptr) return;
 
     g_model = res.model; g_context = res.context; g_mtp_context = res.mtp_context;
+    g_draft_model = std::move(res.draft_model);
     g_batch = res.batch; g_batch_ready = res.batch_ready;
     g_chat_templates = std::move(res.chat_templates); g_sampler = res.sampler;
     g_mtmd_context = res.mtmd_context; g_vision_ready = res.vision_ready;
@@ -113,6 +114,11 @@ int perform_model_load_locked(const std::string &path, const std::string &params
 
         mca::llm::ModelLoadResult res;
         const int load_rc = mca::llm::LlamaModelLoader::load_model(req, res);
+        if (!res.warning_message.empty()) g_last_warning += res.warning_message;
+        if (load_rc == 0 && res.gpu_auto_fallback_applied && !g_last_error.empty()) {
+            g_last_warning += "\nAccelerator attempt: " + g_last_error;
+            g_last_error.clear();
+        }
         apply_load_result_locked(res);
         if (load_rc != 0) return load_rc;
 

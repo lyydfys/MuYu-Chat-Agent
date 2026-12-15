@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <fstream>
 #include <list>
+#include <memory>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -21,6 +22,14 @@
 #include "llama_load_failure_policy.hpp"
 #include "llama_model_device_policy.hpp"
 #include "llama_model_memory_policy.hpp"
+#include "mca/llm/llama_expert_prefetch.hpp"
+#include "mca/llm/llama_dflash.hpp"
+#include "mca/llm/moe_expert_mapping.hpp"
+#include "mca/llm/moe_cache_budget.hpp"
+#include "mca/llm/llama_resident_pin.hpp"
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 #endif
 
 #ifdef __ANDROID__
@@ -74,6 +83,7 @@ bool LlamaModelLoader::ensure_backends_loaded(
     backend_load_diagnostic.clear();
     const bool android_opencl_available =
             load_android_opencl_runtime_if_available_locked(android_opencl_handle, backend_load_diagnostic);
+    load_mca_hexagon_backend(native_lib_dir, backend_load_diagnostic);
     load_mca_ggml_backends(native_lib_dir, backend_load_diagnostic);
 
     if (!native_lib_dir.empty()) {
@@ -134,7 +144,7 @@ bool LlamaModelLoader::resolve_backend_config(
         return false;
     }
 
-    if (requested.n_cpu_moe > 0 && !gpu_offload_supported) {
+    if (requested.n_cpu_moe > 0 && (!gpu_offload_supported || requested.moe_cache_mib > 0)) {
         effective.n_cpu_moe = 0;
     } else if (requested.n_cpu_moe > 0 && requested.n_gpu_layers == 0) {
         error = "n_cpu_moe requires GPU offload; n_gpu_layers is 0.";
@@ -146,6 +156,7 @@ bool LlamaModelLoader::resolve_backend_config(
         return false;
     }
     if (!gpu_offload_supported) {
+        effective.moe_cache_mib = 0;
         if (requested.main_gpu != 0 && force_gpu && !allow_cpu_fallback) {
             error = "main_gpu must be 0 when no GPU backend is registered.";
             return false;
@@ -159,8 +170,13 @@ bool LlamaModelLoader::resolve_backend_config(
         effective.main_gpu = 0;
         effective.split_mode = "none";
     }
-    if (requested.spec_type == "draft-mtp" && requested.cache_reuse > 0) {
+    if (requested.spec_type != "none" && requested.cache_reuse > 0) {
         effective.cache_reuse = 0;
+    }
+    if (effective.moe_cache_mib > 0 &&
+        (effective.n_ubatch > 32 || effective.n_batch % effective.n_ubatch != 0)) {
+        effective.n_ubatch = std::min(effective.n_batch, 32);
+        while (effective.n_batch % effective.n_ubatch != 0) --effective.n_ubatch;
     }
     return true;
 }
@@ -234,6 +250,7 @@ void LlamaModelLoader::free_llama_resources(
         mtmd_context *&mtmd_context) {
 #if MCA_WITH_LLAMA_CPP
     if (mtp_context != nullptr) {
+        mca::llama::release_expert_prefetch(mtp_context);
         llama_free(mtp_context);
         mtp_context = nullptr;
     }
@@ -251,10 +268,12 @@ void LlamaModelLoader::free_llama_resources(
         batch_ready = false;
     }
     if (context != nullptr) {
+        mca::llama::release_expert_prefetch(context);
         llama_free(context);
         context = nullptr;
     }
     if (model != nullptr) {
+        mca::llama::release_resident_pin(model);
         llama_model_free(model);
         model = nullptr;
     }
@@ -263,6 +282,29 @@ void LlamaModelLoader::free_llama_resources(
     (void) batch_ready; (void) chat_templates; (void) sampler; (void) mtmd_context;
 #endif
 }
+
+#if MCA_WITH_LLAMA_CPP
+// Experimental switch. The runtime profile schema has no field for it yet, so a
+// sidecar file next to the model (or the legacy debug property) enables A/B runs
+// without rewriting persisted settings. The sidecar works because the app can
+// always read its own model directory; debug.* property reads are restricted for
+// untrusted app domains on newer Android builds.
+static bool expert_prefetch_requested(const RuntimeConfig &config, const std::string &model_path) {
+    if (config.expert_prefetch) return true;
+    const auto slash = model_path.find_last_of('/');
+    if (slash != std::string::npos && slash > 0) {
+        const std::string sidecar = model_path.substr(0, slash) + "/mca_expert_prefetch.on";
+        if (access(sidecar.c_str(), F_OK) == 0) return true;
+    }
+#ifdef __ANDROID__
+    char value[PROP_VALUE_MAX] = {0};
+    if (__system_property_get("debug.mca.expert_prefetch", value) <= 0) return false;
+    return value[0] == '1';
+#else
+    return false;
+#endif
+}
+#endif
 
 int LlamaModelLoader::load_model(
         const ModelLoadRequest &request,
@@ -306,7 +348,10 @@ int LlamaModelLoader::load_model(
         return 13;
     }
     result.effective_config = effective;
-    result.spec_requested = effective.spec_type == "draft-mtp";
+    result.spec_requested = effective.spec_type != "none";
+    if (effective.moe_cache_mib > 0 && requested.n_cpu_moe != 0) {
+        result.warning_message += "Expert cache maps all trunk experts. Ignoring partial n_cpu_moe.\n";
+    }
 
     {
         std::ifstream input(request.model_path, std::ios::binary);
@@ -341,6 +386,30 @@ int LlamaModelLoader::load_model(
         return 11;
     }
 
+    // A cache of mapped experts must use one HTP session. Generic layer
+    // splitting can also select OpenCL and allocate a second set of buffers.
+    ggml_backend_dev_t cache_devices[] = {nullptr, nullptr};
+    mca::llama::ExpertLayoutCheck cache_layout = nullptr;
+    mca::llama::ExpertMappingScope::SetLimit mapping_limit = nullptr;
+    size_t mapping_window_mib = 0;
+    if (effective.moe_cache_mib > 0) {
+        auto *reg = ggml_backend_reg_by_name("HTP");
+        if (reg && ggml_backend_reg_dev_count(reg) > 0) {
+            cache_devices[0] = ggml_backend_reg_dev_get(reg, 0);
+            auto window = reinterpret_cast<size_t (*)()>(
+                    ggml_backend_reg_get_proc_address(reg, "mca_htp_mapping_window_v1"));
+            if (window) mapping_window_mib = window() >> 20;
+            cache_layout = reinterpret_cast<mca::llama::ExpertLayoutCheck>(
+                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_layout_v1"));
+            mapping_limit = reinterpret_cast<mca::llama::ExpertMappingScope::SetLimit>(
+                    ggml_backend_reg_get_proc_address(reg, "mca_htp_moe_mapping_limit_v1"));
+        }
+        if (!cache_devices[0] && fallback_policy != "allow_cpu") {
+            result.failure_code = "MCA_REQUESTED_BACKEND_UNAVAILABLE";
+            result.error_message = "No registered HTP session for the expert cache. " + request.backend_load_diagnostic;
+            return 11;
+        }
+    }
     const bool auto_gpu_cpu_fallback_allowed =
             fallback_policy == "allow_cpu" &&
             effective.n_gpu_layers != 0 &&
@@ -354,7 +423,7 @@ int LlamaModelLoader::load_model(
     result.model_file_size_bytes = regular_file_size_bytes(request.model_path);
 
     auto restore_load_state_for_attempt = [&]() {
-        result.spec_requested = effective.spec_type == "draft-mtp";
+        result.spec_requested = effective.spec_type != "none";
         result.spec_context_ready = false;
         result.model_architecture.clear();
         result.model_mtp_layers = 0;
@@ -363,9 +432,10 @@ int LlamaModelLoader::load_model(
     };
 
     auto load_model_for_effective_config = [&]() -> bool {
+        mca::llama::ExpertMappingScope mapping(mapping_limit, effective.moe_cache_mib);
         llama_model_params model_params = llama_model_default_params();
         model_params.load_mode = load_mode_from_flags(effective.mmap, effective.mlock);
-        model_params.load_mtp = result.spec_requested;
+        model_params.load_mtp = effective.spec_type == "draft-mtp";
         model_params.n_gpu_layers = effective.n_gpu_layers;
         model_params.main_gpu = mca::llama::modelMainGpuForLoad(
                 request.gpu_offload_supported,
@@ -375,7 +445,21 @@ int LlamaModelLoader::load_model(
 
         std::list<std::string> moe_patterns;
         std::vector<llama_model_tensor_buft_override> tensor_overrides;
-        for (int i = 0; i < effective.n_cpu_moe; ++i) {
+        int mapped_layers = effective.n_cpu_moe;
+        if (effective.moe_cache_mib > 0) {
+            model_params.devices = cache_devices;
+            model_params.no_host = true;
+            model_params.use_extra_bufts = false;
+            model_params.lazy_mode = LLAMA_LAZY_MODE_ON;
+            // A partial CPU prefix would allocate full expert tensors for the
+            // remaining layers before the cache is built. Only exempt MTP heads.
+            mapped_layers = model_params.load_mtp
+                    ? mca::llama::expert_cache_trunk_layers(request.model_path) : 0;
+            if (mapped_layers == 0) {
+                tensor_overrides.push_back({LLM_FFN_EXPS_REGEX, ggml_backend_cpu_buffer_type()});
+            }
+        }
+        for (int i = 0; i < mapped_layers; ++i) {
             moe_patterns.push_back(llm_ffn_block_regex(i, LLM_FFN_EXPS_REGEX));
             tensor_overrides.push_back({moe_patterns.back().c_str(), ggml_backend_cpu_buffer_type()});
         }
@@ -384,10 +468,10 @@ int LlamaModelLoader::load_model(
             model_params.tensor_buft_overrides = tensor_overrides.data();
         }
 
-        result.mmap_fallback_allowed = mca::llama::shouldRetryModelLoadWithoutMmap(
+        result.mmap_fallback_allowed = requested.moe_cache_mib == 0 && mca::llama::shouldRetryModelLoadWithoutMmap(
                 load_mode_uses_mmap(model_params.load_mode),
                 result.model_file_size_bytes);
-        result.mmap_prefetch_enabled = load_mode_uses_mmap(model_params.load_mode) &&
+        result.mmap_prefetch_enabled = requested.moe_cache_mib == 0 && load_mode_uses_mmap(model_params.load_mode) &&
                 mca::llama::shouldPrefetchModelMmap(result.model_file_size_bytes);
         mca_llama_set_model_mmap_prefetch_enabled(result.mmap_prefetch_enabled);
         result.model = llama_model_load_from_file(request.model_path.c_str(), model_params);
@@ -422,7 +506,7 @@ int LlamaModelLoader::load_model(
         result.model_mtp_layers = model_mtp_layer_count(result.model);
         result.model_hybrid = llama_model_is_hybrid(result.model);
         result.model_recurrent = llama_model_is_recurrent(result.model);
-        if (result.spec_requested && !model_supports_requested_mtp(
+        if (effective.spec_type == "draft-mtp" && !model_supports_requested_mtp(
                 result.model_architecture,
                 result.model_mtp_layers)) {
             result.error_message = result.model_mtp_layers <= 0
@@ -452,6 +536,11 @@ int LlamaModelLoader::load_model(
     uint32_t speculative_rollback_window = 0;
     int n_threads = 0;
     auto create_contexts_for_effective_config = [&]() -> int {
+        mca::llama::ExpertMappingScope mapping(mapping_limit, effective.moe_cache_mib);
+        if (effective.moe_cache_mib > 0) {
+            result.error_message = mca::llama::incompatible_expert_layout(result.model, cache_layout);
+            if (!result.error_message.empty()) return 19;
+        }
         result.n_ctx = effective.n_ctx;
         n_threads = effective.n_threads;
         ctx_params = llama_context_default_params();
@@ -474,11 +563,55 @@ int LlamaModelLoader::load_model(
         result.n_threads_batch = effective.n_threads_batch;
         result.n_batch = effective.n_batch;
         result.n_ubatch = effective.n_ubatch;
-        result.context = llama_init_from_model(result.model, ctx_params);
+        std::shared_ptr<mca::llama::ExpertPrefetchState> pending_prefetch;
+        const bool mapped_fallback = requested.moe_cache_mib > 0 && effective.n_gpu_layers == 0;
+        if (effective.moe_cache_mib == 0 && (mapped_fallback || expert_prefetch_requested(effective, request.model_path))) {
+            pending_prefetch = mca::llama::create_expert_prefetch_state(result.model, mapped_fallback);
+            if (pending_prefetch != nullptr) {
+                ctx_params.cb_eval = &mca::llama::expert_prefetch_eval_callback;
+                ctx_params.cb_eval_user_data = pending_prefetch.get();
+#ifdef __ANDROID__
+            } else {
+                __android_log_print(ANDROID_LOG_WARN, "mca_expert_prefetch",
+                                    "requested but no complete expert layer was found");
+#endif
+            }
+        }
+        int budget = effective.moe_cache_mib;
+        const bool elastic = effective.moe_cache_elastic && budget > 0;
+        if (elastic) {
+            budget = mca::llama::expert_budget_mib(budget, mca::llama::available_memory_mib(),
+                    mapping_window_mib, result.n_ctx, effective.spec_type == "draft-dflash2");
+        }
+        for (;;) {
+            ctx_params.moe_cache_size = static_cast<size_t>(budget) << 20;
+            result.context = llama_init_from_model(result.model, ctx_params);
+            if (result.context || !elastic) break;
+            const int smaller = mca::llama::smaller_expert_budget(budget);
+            if (!smaller) break;
+            budget = smaller;
+        }
+        if (elastic && budget != effective.moe_cache_mib) {
+            result.warning_message += "Elastic expert cache budget: " + std::to_string(budget) + " MiB.\n";
+        }
+        if (result.context != nullptr && pending_prefetch != nullptr) {
+            mca::llama::install_expert_prefetch(result.context, std::move(pending_prefetch));
+        }
         if (result.context == nullptr) {
             result.error_message += "\nllama_init_from_model returned null for the requested context/KV/flash configuration.";
             return 2;
         }
+        if (effective.moe_cache_mib > 0 && llama_get_moe_cache_stats(result.context).layers == 0) {
+            result.error_message = "The selected HTP graph has no compatible mapped expert layers.";
+            return 2;
+        }
+        if (effective.moe_cache_mib > 0) {
+            // Only the unused part of an explicitly elastic ceiling can go
+            // into reclaimable host chunks. The graph retains its own banks.
+            const auto spare = elastic ? std::max(0, effective.moe_cache_mib - budget) : 0;
+            llama_configure_moe_staging(result.context, request.model_path, size_t(spare) << 20);
+        }
+        mca::llama::pin_dense_weights(result.model, request.model_path);
 
         result.n_ctx = (int) llama_n_ctx(result.context);
         result.n_batch = (int) llama_n_batch(result.context);
@@ -492,14 +625,29 @@ int LlamaModelLoader::load_model(
         if (seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_NO || seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
             (seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS &&
              llama_n_rs_seq(result.context) < speculative_rollback_window)) {
-            result.error_message = "draft-mtp requires bounded partial target-context rollback; this model/context does not provide it.";
+            result.error_message = effective.spec_type + " requires bounded partial target-context rollback.";
             return 15;
+        }
+        if (effective.spec_type == "draft-code" || effective.spec_type == "draft-dflash2") {
+            if (result.n_ubatch <= effective.spec_draft_n_max) {
+                result.error_message = "Speculative verification does not fit the effective microbatch.";
+                return 15;
+            }
+            if (effective.spec_type == "draft-dflash2" &&
+                !load_dflash2(request.model_path, ctx_params, cache_devices, result)) return 20;
+            result.spec_context_ready = true;
+            return 0;
         }
 
         llama_context_params mtp_params = ctx_params;
         mtp_params.ctx_type = LLAMA_CONTEXT_TYPE_MTP;
+        mtp_params.moe_cache_size = 0;
         mtp_params.n_rs_seq = 0;
         mtp_params.ctx_other = result.context;
+        // The draft context runs its own layer order; keep the target context's
+        // prefetch cursor untouched.
+        mtp_params.cb_eval = nullptr;
+        mtp_params.cb_eval_user_data = nullptr;
         result.mtp_context = llama_init_from_model(result.model, mtp_params);
         if (result.mtp_context == nullptr) {
             result.error_message = "draft-mtp was requested, but the model has no usable MTP head/context.";
@@ -514,22 +662,29 @@ int LlamaModelLoader::load_model(
         free_llama_resources(result.model, result.context, result.mtp_context,
                              result.batch, result.batch_ready, result.chat_templates,
                              result.sampler, result.mtmd_context);
+        result.draft_model.reset();
         effective.n_gpu_layers = 0;
         effective.main_gpu = 0;
         effective.split_mode = "none";
         effective.n_cpu_moe = 0;
+        effective.moe_cache_mib = 0;
         result.effective_config = effective;
         result.gpu_auto_fallback_applied = true;
         result.gpu_auto_fallback_reason = stage;
-        result.error_message = std::string("GPU auto initialization failed at ") + stage +
-                               "; retrying with the CPU backend.";
+        result.warning_message += std::string("GPU auto initialization failed at ") + stage +
+                                  ". Retrying with the CPU backend.";
         if (!gpu_error.empty()) {
-            result.error_message += "\nGPU attempt: " + gpu_error;
+            result.warning_message += "\nGPU attempt: " + gpu_error;
         }
+        result.error_message.clear();
         restore_load_state_for_attempt();
     };
 
     bool retried_auto_gpu_on_cpu = false;
+    if (effective.moe_cache_mib > 0 && !cache_devices[0]) {
+        fallback_to_cpu("htp_unavailable");
+        retried_auto_gpu_on_cpu = true;
+    }
     while (true) {
         if (!load_model_for_effective_config()) {
             if (auto_gpu_cpu_fallback_allowed && !retried_auto_gpu_on_cpu) {
@@ -550,9 +705,10 @@ int LlamaModelLoader::load_model(
 
         const int context_rc = create_contexts_for_effective_config();
         if (context_rc == 0) break;
-        if ((context_rc == 2 || context_rc == 16) &&
+        if ((context_rc == 2 || context_rc == 16 || context_rc == 19) &&
             auto_gpu_cpu_fallback_allowed && !retried_auto_gpu_on_cpu) {
-            fallback_to_cpu(context_rc == 2 ? "context_create" : "mtp_context_create");
+            fallback_to_cpu(context_rc == 19 ? "htp_expert_layout" :
+                            context_rc == 2 ? "context_create" : "mtp_context_create");
             retried_auto_gpu_on_cpu = true;
             continue;
         }
@@ -560,7 +716,7 @@ int LlamaModelLoader::load_model(
                 result.error_message + result.warning_message);
         result.failure_code = failure_code == "MCA_LOAD_OUT_OF_MEMORY"
                 ? "MCA_LOAD_OUT_OF_MEMORY"
-                : (context_rc == 15
+                : (context_rc == 15 || context_rc == 19
                    ? "MCA_LOAD_BUILD_UNSUPPORTED_QUANTIZATION_OR_OPERATION"
                    : "MCA_LOAD_CONTEXT_CREATION_FAILED");
         free_llama_resources(result.model, result.context, result.mtp_context,

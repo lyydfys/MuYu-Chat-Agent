@@ -62,7 +62,9 @@ data class LlamaAdvancedParams(
     val useJinja: Boolean? = null,
     val mmap: Boolean? = null,
     val mlock: Boolean? = null,
-    val preservedJson: String = "{}"
+    val preservedJson: String = "{}",
+    val moeCacheMib: Int? = null,
+    val moeCacheElastic: Boolean? = null
 ) {
     fun toJsonObject(): JSONObject {
         val root = runCatching { JSONObject(preservedJson) }.getOrElse { JSONObject() }
@@ -80,6 +82,8 @@ data class LlamaAdvancedParams(
             putIfNotNull(KEY_MAIN_GPU, mainGpu)
             putIfNotNull(KEY_SPLIT_MODE, splitMode)
             putIfNotNull(KEY_N_CPU_MOE, nCpuMoe)
+            putIfNotNull(KEY_MOE_CACHE_MIB, moeCacheMib)
+            putIfNotNull(KEY_MOE_CACHE_ELASTIC, moeCacheElastic)
             putIfNotNull(KEY_CACHE_TYPE_K, cacheTypeK)
             putIfNotNull(KEY_CACHE_TYPE_V, cacheTypeV)
             putIfNotNull(KEY_FLASH_ATTN, flashAttn)
@@ -110,6 +114,8 @@ data class LlamaAdvancedParams(
         KEY_MAIN_GPU -> mainGpu
         KEY_SPLIT_MODE -> splitMode
         KEY_N_CPU_MOE -> nCpuMoe
+        KEY_MOE_CACHE_MIB -> moeCacheMib
+        KEY_MOE_CACHE_ELASTIC -> moeCacheElastic
         KEY_CACHE_TYPE_K -> cacheTypeK
         KEY_CACHE_TYPE_V -> cacheTypeV
         KEY_FLASH_ATTN -> flashAttn
@@ -135,6 +141,8 @@ data class LlamaAdvancedParams(
         const val KEY_MAIN_GPU = "main_gpu"
         const val KEY_SPLIT_MODE = "split_mode"
         const val KEY_N_CPU_MOE = "n_cpu_moe"
+        const val KEY_MOE_CACHE_MIB = "moe_cache_mib"
+        const val KEY_MOE_CACHE_ELASTIC = "moe_cache_elastic"
         const val KEY_CACHE_TYPE_K = "cache_type_k"
         const val KEY_CACHE_TYPE_V = "cache_type_v"
         const val KEY_FLASH_ATTN = "flash_attn"
@@ -155,6 +163,8 @@ data class LlamaAdvancedParams(
             KEY_MAIN_GPU,
             KEY_SPLIT_MODE,
             KEY_N_CPU_MOE,
+            KEY_MOE_CACHE_MIB,
+            KEY_MOE_CACHE_ELASTIC,
             KEY_CACHE_TYPE_K,
             KEY_CACHE_TYPE_V,
             KEY_FLASH_ATTN,
@@ -179,6 +189,8 @@ data class LlamaAdvancedParams(
             "draft-simple",
             "draft-eagle3",
             "draft-mtp",
+            "draft-code",
+            "draft-dflash2",
             "ngram-simple",
             "ngram-map-k",
             "ngram-map-k4v",
@@ -214,6 +226,8 @@ data class LlamaAdvancedParams(
             val mainGpu = root.readInt(KEY_MAIN_GPU, 0, 127, issues)
             val splitMode = root.readEnum(KEY_SPLIT_MODE, SPLIT_MODES, issues)
             val nCpuMoe = root.readInt(KEY_N_CPU_MOE, 0, 4096, issues)
+            val moeCacheMib = root.readInt(KEY_MOE_CACHE_MIB, 0, 4096, issues)
+            val moeCacheElastic = root.readBoolean(KEY_MOE_CACHE_ELASTIC, issues)
             var cacheTypeK = root.readEnum(KEY_CACHE_TYPE_K, CACHE_TYPES, issues)
             var cacheTypeV = root.readEnum(KEY_CACHE_TYPE_V, CACHE_TYPES, issues)
             val flashAttn = root.readFlashAttn(issues)
@@ -262,6 +276,8 @@ data class LlamaAdvancedParams(
                 mainGpu = mainGpu,
                 splitMode = splitMode,
                 nCpuMoe = nCpuMoe,
+                moeCacheMib = moeCacheMib,
+                moeCacheElastic = moeCacheElastic,
                 cacheTypeK = cacheTypeK,
                 cacheTypeV = cacheTypeV,
                 flashAttn = flashAttn,

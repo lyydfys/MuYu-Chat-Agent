@@ -1,15 +1,54 @@
 #include "mca/llm/llama_speculative_engine.hpp"
 
 #include <algorithm>
-#include <string>
+#include <cmath>
+#include <numeric>
 
 #include "mca/request/llama_request_parser.hpp"
 #include <exception>
 #include <string>
 #include "sampling.h"
 #include "llama_batch_compat.hpp"
+#include "mca/llm/llama_expert_prefetch.hpp"
 
 namespace {
+
+#if MCA_WITH_LLAMA_CPP
+// The driver stores per-sequence parameters across calls, but q lives only
+// until this verification completes. Never leave a borrow past draft().
+void run_draft(common_speculative *engine, common_speculative_draft_params &params) {
+    struct Reset {
+        common_speculative_draft_params &params;
+        ~Reset() { params.result_q = nullptr; }
+    } reset{params};
+    common_speculative_draft(engine);
+}
+
+const char *draft_probability_error(const llama_tokens &tokens,
+                                    const std::vector<std::vector<llama_token_data>> &rows,
+                                    int32_t vocabulary_size) {
+    if (rows.size() != tokens.size()) return "row count";
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto &row = rows[i];
+        bool found = false;
+        double mass = 0.0;
+        for (size_t j = 0; j < row.size(); ++j) {
+            const auto &entry = row[j];
+            if (entry.id < 0 || entry.id >= vocabulary_size) return "token outside vocabulary";
+            if (!std::isfinite(entry.p)) return "nonfinite probability";
+            if (entry.p < 0.0f || entry.p > 1.0f) return "probability range";
+            for (size_t k = 0; k < j; ++k) {
+                if (row[k].id == entry.id) return "duplicate candidate";
+            }
+            mass += entry.p;
+            found |= entry.id == tokens[i] && entry.p > 0.0f;
+        }
+        if (!found) return "missing proposed token";
+        if (std::abs(mass - 1.0) > 1e-5) return "probability mass";
+    }
+    return nullptr;
+}
+#endif
 
 // llama.cpp v0.9.0 changed common_speculative_process() to take a common_batch instead of the raw
 // llama_batch that MCA fills for llama_decode().  The speculative implementation only reads the
@@ -36,10 +75,26 @@ common_batch to_common_batch(const llama_batch & batch) {
 namespace mca {
 namespace llm {
 
+#if MCA_WITH_LLAMA_CPP
+bool LlamaSpeculativeEngine::process_prompt_batch(common_speculative *engine, const llama_batch &batch) {
+    // The next decode overwrites the target's nextn rows. Catch the drafter
+    // up immediately while those rows still correspond to this prompt slice.
+    return engine && batch.n_tokens > 0 && batch.token &&
+           common_speculative_process(engine, to_common_batch(batch));
+}
+#endif
+
 bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment &env) {
     if (env.spec_pending_token) *env.spec_pending_token = LLAMA_TOKEN_NULL;
     if (env.spec_pending_valid) *env.spec_pending_valid = false;
     if (env.spec_done) *env.spec_done = false;
+    if (env.spec_steps) *env.spec_steps = 0;
+    if (env.spec_drafted_tokens) *env.spec_drafted_tokens = 0;
+    if (env.spec_accepted_tokens) *env.spec_accepted_tokens = 0;
+    if (env.draft_policy) {
+        env.draft_policy->reset(env.spec_draft_n_max, env.adaptive_draft &&
+                env.spec_type == "draft-dflash2" && env.timing && env.read_counters);
+    }
     if (env.spec_prompt_tokens) env.spec_prompt_tokens->clear();
     if (env.spec_draft_tokens) env.spec_draft_tokens->clear();
 
@@ -49,10 +104,16 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
     if (env.speculative_owner != nullptr) env.speculative_owner->reset();
     env.speculative = nullptr;
 
-    if (!env.spec_requested || env.mtp_context == nullptr) {
+    const bool code = env.spec_type == "draft-code";
+    if (!env.spec_requested || (!code && env.mtp_context == nullptr)) {
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) {
-            *env.spec_request_reason = env.spec_requested ? "mtp_context_missing" : "disabled";
+            *env.spec_request_reason = !env.spec_requested ? "disabled"
+                    : (env.spec_type == "draft-mtp" ? "mtp_context_missing" : "draft_context_missing");
+        }
+        if (env.spec_requested && env.spec_type == "draft-dflash2") {
+            if (env.last_error) *env.last_error = "Missing DFlash2 context.";
+            return false;
         }
         return true;
     }
@@ -65,25 +126,33 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
         (seq_rm_type == COMMON_CONTEXT_SEQ_RM_TYPE_RS &&
          llama_n_rs_seq(env.context) < rollback_window)) {
         if (env.last_error) {
-            *env.last_error = "draft-mtp requires bounded partial target-context rollback; this model/context does not provide it.";
+            *env.last_error = env.spec_type + " requires bounded partial target-context rollback.";
         }
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) *env.spec_request_reason = "insufficient_target_context_rollback_window";
         return false;
     }
 
-    // Mirrors qnn_native_bridge.cpp's prepare path (reference native_engine.cpp:3114-3125), which is
-    // the working formulation for the vendored llama.cpp: the params are default-constructed and the
-    // draft settings are written through `params.draft`, and common_speculative_init takes the
-    // sequence count as a second argument.  The previous formulation called
-    // common_speculative_default_params()/common_speculative_draft_default_params() and wrote
-    // `draft_params.n_draft`/`.ctx`, none of which exist in this llama.cpp revision.
+    if (code) {
+        if (!env.code_draft || !env.spec_prompt_tokens || !env.spec_draft_tokens || !env.spec_pending_token) {
+            if (env.last_error) *env.last_error = "Missing code prediction request state.";
+            if (env.spec_request_active) *env.spec_request_active = false;
+            return false;
+        }
+        *env.code_draft = {};
+        if (env.spec_request_active) *env.spec_request_active = true;
+        if (env.spec_request_reason) *env.spec_request_reason = "active";
+        return true;
+    }
     common_params_speculative spec_params{};
-    spec_params.types = {COMMON_SPECULATIVE_TYPE_DRAFT_MTP};
+    spec_params.types = {env.spec_type == "draft-dflash2"
+                         ? COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2 : COMMON_SPECULATIVE_TYPE_DRAFT_MTP};
     spec_params.draft.n_max = env.spec_draft_n_max;
     spec_params.draft.n_min = 0;
     spec_params.draft.p_min = 0.0f;
     spec_params.draft.backend_sampling = false;
+    spec_params.draft.probabilistic = env.spec_type == "draft-dflash2" &&
+                                      std::isfinite(env.temperature) && env.temperature > 0.0f;
     spec_params.draft.ctx_tgt = env.context;
     spec_params.draft.ctx_dft = env.mtp_context;
     common_speculative_ptr created;
@@ -91,14 +160,14 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
         created.reset(common_speculative_init(spec_params, 1));
     } catch (const std::exception &e) {
         if (env.last_error) {
-            *env.last_error = std::string("common_speculative_init(draft-mtp) failed: ") + e.what();
+            *env.last_error = "common_speculative_init(" + env.spec_type + ") failed: " + e.what();
         }
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) *env.spec_request_reason = "specification_init_failed";
         return false;
     } catch (...) {
         if (env.last_error) {
-            *env.last_error = "common_speculative_init(draft-mtp) failed with an unknown native error.";
+            *env.last_error = "common_speculative_init(" + env.spec_type + ") failed with an unknown native error.";
         }
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) *env.spec_request_reason = "specification_init_failed";
@@ -106,7 +175,7 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
     }
     if (created == nullptr) {
         if (env.last_error) {
-            *env.last_error = "common_speculative_init returned null for draft-mtp.";
+            *env.last_error = "common_speculative_init returned null for " + env.spec_type + ".";
         }
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) *env.spec_request_reason = "speculative_init_failed";
@@ -116,7 +185,7 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
         // Without a session slot the engine cannot outlive this call, so fail loudly instead of
         // handing out a borrow of an engine that is about to be destroyed.
         if (env.last_error) {
-            *env.last_error = "draft-mtp initialization requires a session owner slot for the speculative engine.";
+            *env.last_error = env.spec_type + " initialization requires a session owner slot for the speculative engine.";
         }
         if (env.spec_request_active) *env.spec_request_active = false;
         if (env.spec_request_reason) *env.spec_request_reason = "speculative_owner_missing";
@@ -135,10 +204,12 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
 
 SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &env) {
     SpecStepResult result;
+    const bool code = env.spec_type == "draft-code";
+    const bool dflash = env.spec_type == "draft-dflash2";
     if (!env.spec_request_active || !*env.spec_request_active ||
-        env.speculative == nullptr || env.mtp_context == nullptr) {
+        (code ? env.code_draft == nullptr : (env.speculative == nullptr || env.mtp_context == nullptr))) {
         if (env.last_error) {
-            *env.last_error = "draft-mtp step requested without an active speculative context.";
+            *env.last_error = env.spec_type + " step requested without an active speculative context.";
         }
         result.ok = false;
         return result;
@@ -156,7 +227,9 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     const auto *vocab = llama_model_get_vocab(env.model);
 
     if (env.spec_pending_valid && !*env.spec_pending_valid) {
+        MoePhaseTiming first(env.timing);
         const llama_token token = common_sampler_sample(env.sampler, env.context, -1);
+        first.finish(&MoeDecodeTiming::sample_us);
         if (env.is_stopped && env.is_stopped()) {
             result.done = true;
             return result;
@@ -179,7 +252,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
 
     if (env.current_position && *env.current_position >= env.n_ctx - env.overflow_headroom) {
         if (env.last_error) {
-            *env.last_error = "draft-mtp reached the context boundary; context shifting is disabled for synchronized target/MTP contexts.";
+            *env.last_error = env.spec_type + " reached the context boundary. Speculative decoding disables context shifting.";
         }
         result.ok = false;
         return result;
@@ -188,13 +261,44 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     const llama_pos base = env.current_position ? *env.current_position : 0;
     const int remaining = env.n_predict - (int) env.completion_tokens;
     const int context_room = env.n_ctx - env.overflow_headroom - (int) base - 1;
-    const int n_max = std::max(0, std::min({
+    const int allowed = std::max(0, std::min({
             env.spec_draft_n_max,
             std::max(0, remaining - 1),
             std::max(0, context_room)}));
 
+    // Width depends only on prior verification windows. Never inspect the
+    // current draw when choosing the proposal or deciding to skip it.
+    auto *policy = dflash && env.draft_policy && env.draft_policy->enabled() &&
+                   env.timing && env.read_counters ? env.draft_policy : nullptr;
+    if (policy && policy->due()) {
+        const auto counters = env.read_counters(env.context);
+        policy->update(counters);
+        env.timing->thermal = counters.thermal;
+        env.timing->width_switches = policy->switches();
+        env.timing->switch_excess_us = policy->switch_us();
+    }
+    const int n_max = policy ? policy->choose(allowed) : allowed;
+    using Clock = std::chrono::steady_clock;
+    const auto start = policy ? Clock::now() : Clock::time_point{};
+    const auto target_before = policy ? env.timing->target_us : 0;
+    auto observe = [&](int width, unsigned accepted) {
+        if (env.timing && dflash && width >= 0 && width <= MoeDraftPolicy::limit) {
+            ++env.timing->width_steps[width];
+        }
+        if (policy && width == policy->width()) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start);
+            policy->observe(width, accepted, elapsed.count(), env.timing->target_us - target_before);
+        }
+    };
+
     if (env.spec_draft_tokens) env.spec_draft_tokens->clear();
-    if (n_max > 0) {
+    const bool rejection = dflash && std::isfinite(env.temperature) && env.temperature > 0.0f;
+    MoePhaseTiming phases(env.timing);
+    std::vector<std::vector<llama_token_data>> draft_q;
+    if (n_max > 0 && code) {
+        env.code_draft->propose(*env.spec_prompt_tokens, *env.spec_pending_token,
+                                env.completion_tokens, n_max, *env.spec_draft_tokens);
+    } else if (n_max > 0) {
         auto &draft_params = common_speculative_get_draft_params(env.speculative, 0);
         draft_params = {
                 /* .drafting = */ true,
@@ -203,11 +307,14 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
                 /* .id_last  = */ env.spec_pending_token ? *env.spec_pending_token : LLAMA_TOKEN_NULL,
                 /* .prompt   = */ env.spec_prompt_tokens,
                 /* .result   = */ env.spec_draft_tokens,
+                /* .result_q = */ rejection ? &draft_q : nullptr,
+                /* .temp     = */ env.temperature,
+                /* .seed     = */ rejection ? common_sampler_get_seed(env.sampler) : LLAMA_DEFAULT_SEED,
         };
-        common_speculative_draft(env.speculative);
-        if (env.trim_context && !env.trim_context(base, "MTP draft pre-advance")) {
+        run_draft(env.speculative, draft_params);
+        if (env.trim_context && !env.trim_context(base, "draft pre-advance")) {
             if (env.invalidate_speculative_contexts) {
-                env.invalidate_speculative_contexts("mtp_draft_rollback_failed");
+                env.invalidate_speculative_contexts(dflash ? "dflash_rollback_failed" : "mtp_draft_rollback_failed");
             }
             result.ok = false;
             return result;
@@ -216,12 +323,30 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
             result.done = true;
             return result;
         }
+        if (dflash && env.spec_draft_tokens->empty()) {
+            if (env.last_error) *env.last_error = "DFlash2 did not produce a candidate block.";
+            if (env.invalidate_speculative_contexts) env.invalidate_speculative_contexts("dflash_draft_failed");
+            result.ok = false;
+            return result;
+        }
     }
 
+    if (env.spec_draft_tokens && env.spec_draft_tokens->size() > static_cast<size_t>(n_max)) {
+        env.spec_draft_tokens->resize(n_max);
+        if (draft_q.size() > static_cast<size_t>(n_max)) draft_q.resize(n_max);
+    }
     const size_t draft_size = env.spec_draft_tokens ? env.spec_draft_tokens->size() : 0;
+    const char *invalid = rejection ? draft_probability_error(
+            *env.spec_draft_tokens, draft_q, llama_vocab_n_tokens(vocab)) : nullptr;
+    if (invalid) {
+        if (env.last_error) *env.last_error = std::string("DFlash2 invalid proposal: ") + invalid + ".";
+        if (env.invalidate_speculative_contexts) env.invalidate_speculative_contexts("dflash_probabilities_missing");
+        result.ok = false;
+        return result;
+    }
     if ((int) draft_size + 1 > env.n_batch) {
         if (env.last_error) {
-            *env.last_error = "draft-mtp verification batch exceeds effective n_batch.";
+            *env.last_error = env.spec_type + " verification batch exceeds effective n_batch.";
         }
         result.ok = false;
         return result;
@@ -235,10 +360,13 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
             mca::llama::batchAdd(*env.batch, (*env.spec_draft_tokens)[i], base + 1 + (llama_pos) i, {0}, true);
         }
     }
+    mca::llama::expert_prefetch_begin_step(env.context);
+    phases.finish(&MoeDecodeTiming::draft_us);
     const int decode_rc = llama_decode(env.context, *env.batch);
+    phases.finish(&MoeDecodeTiming::target_us);
     if (decode_rc != 0) {
         if (env.last_error) {
-            *env.last_error = "llama_decode failed during draft-mtp verification: " + std::to_string(decode_rc);
+            *env.last_error = "llama_decode failed during " + env.spec_type + " verification: " + std::to_string(decode_rc);
         }
         if (env.trim_speculative_contexts) env.trim_speculative_contexts(base, "verification failure");
         result.ok = false;
@@ -246,9 +374,9 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     }
     if (env.record_gpu_execution) env.record_gpu_execution();
 
-    if (!common_speculative_process(env.speculative, to_common_batch(*env.batch))) {
+    if (!code && !common_speculative_process(env.speculative, to_common_batch(*env.batch))) {
         if (env.last_error) {
-            *env.last_error = "common_speculative_process failed during draft-mtp verification.";
+            *env.last_error = "common_speculative_process failed during " + env.spec_type + " verification.";
         }
         if (env.trim_speculative_contexts) env.trim_speculative_contexts(base, "process failure");
         result.ok = false;
@@ -260,6 +388,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     }
 
     const llama_token committed_pending = pending_tok;
+    phases.finish(&MoeDecodeTiming::inject_us);
     if (draft_size == 0) {
         const llama_token next = common_sampler_sample(env.sampler, env.context, 0);
         if (env.is_stopped && env.is_stopped()) {
@@ -267,6 +396,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
             return result;
         }
         common_sampler_accept(env.sampler, next, true);
+        phases.finish(&MoeDecodeTiming::sample_us);
         if (env.is_stopped && env.is_stopped()) {
             result.done = true;
             return result;
@@ -278,6 +408,8 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
             result.ok = false;
             return result;
         }
+        phases.finish(&MoeDecodeTiming::rollback_us);
+        observe(0, 0);
         if (llama_vocab_is_eog(vocab, next)) {
             if (env.spec_pending_token) *env.spec_pending_token = LLAMA_TOKEN_NULL;
             if (env.spec_pending_valid) *env.spec_pending_valid = false;
@@ -296,15 +428,23 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
         return result;
     }
 
-    llama_tokens sampled = common_sampler_sample_and_accept_n(
-            env.sampler, env.context, *env.spec_draft_tokens);
+    llama_tokens sampled;
+    if (rejection) {
+        std::vector<int> rows(draft_size + 1);
+        std::iota(rows.begin(), rows.end(), 0);
+        sampled = common_sampler_sample_and_accept_n_rejection(
+                env.sampler, env.context, rows, *env.spec_draft_tokens, draft_q);
+    } else {
+        sampled = common_sampler_sample_and_accept_n(env.sampler, env.context, *env.spec_draft_tokens);
+    }
+    phases.finish(&MoeDecodeTiming::sample_us);
     if (env.is_stopped && env.is_stopped()) {
         result.done = true;
         return result;
     }
     if (sampled.empty()) {
         if (env.last_error) {
-            *env.last_error = "draft-mtp verification returned no sampled tokens.";
+            *env.last_error = env.spec_type + " verification returned no sampled tokens.";
         }
         if (env.trim_speculative_contexts) env.trim_speculative_contexts(base, "empty verification result");
         result.ok = false;
@@ -319,7 +459,8 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
         }
     }
     const uint16_t accepted = (uint16_t) std::min(eog_index, sampled.size() - 1);
-    common_speculative_accept(env.speculative, 0, accepted);
+    if (code) env.code_draft->observe(static_cast<int>(draft_size), accepted);
+    else common_speculative_accept(env.speculative, 0, accepted);
     if (env.is_stopped && env.is_stopped()) {
         result.done = true;
         return result;
@@ -336,7 +477,9 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
         result.ok = false;
         return result;
     }
+    phases.finish(&MoeDecodeTiming::rollback_us);
 
+    observe(static_cast<int>(draft_size), accepted);
     if (env.spec_drafted_tokens && env.spec_draft_tokens) {
         *env.spec_drafted_tokens += (long long) env.spec_draft_tokens->size();
     }
@@ -375,7 +518,7 @@ SpecChunkResult LlamaSpeculativeEngine::generate_chunk(
         res.is_failed = true;
         res.error_message = env.last_error && !env.last_error->empty()
                 ? *env.last_error
-                : "draft-mtp generation failed.";
+                : env.spec_type + " generation failed.";
         return res;
     }
     if (env.is_stopped && env.is_stopped()) {

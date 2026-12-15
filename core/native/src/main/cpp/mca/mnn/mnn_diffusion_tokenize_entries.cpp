@@ -410,3 +410,25 @@ Java_com_muyuchat_core_nativebridge_NativeMnnDiffusionBridge_encodeSdxlPromptCon
 #endif
     return utf8_to_jstring(env, out);
 }
+
+#if MCA_WITH_MNN_DIFFUSION
+#include "mca/mnn/mnn_safetensors_converter.hpp"
+#endif
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_muyuchat_core_nativebridge_NativeMnnDiffusionBridge_convertSafeTensorsToMnnBundleJson(
+        JNIEnv* env,
+        jobject,
+        jstring requestJson) {
+#if MCA_WITH_MNN_DIFFUSION
+    const auto req = jstring_to_std(env, requestJson);
+    const auto out = ::mca::mnn::convert_safetensors_to_mnn_bundle_json(req);
+#else
+    (void)requestJson;
+    const auto out = json({
+        {"ok", false},
+        {"error", "MNN-Diffusion native converter is not linked in this APK."}
+    }).dump();
+#endif
+    return utf8_to_jstring(env, out);
+}
