@@ -38,6 +38,9 @@ android-sdk-cmdline-extract/
 # Logs
 *.log
 
+# Local generated media / promo exports (e.g. output/MCA-Pelican-*); kept on disk, never committed.
+/output/
+
 # Local verification scratch files
 .tmp/
 .tmp-*

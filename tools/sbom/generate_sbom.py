@@ -48,7 +48,7 @@ CORE_CONTRACT = {
     "onnxruntime": "1.17.1",
     "qairt-sdk": "2.45.0.260326",
     "alibaba-mnn": "3.6.1-mca-patched",
-    "llama-cpp": "v0.9.0-mca-patched",
+    "llama-cpp": "v1.1.1-mca-patched",
     "stable-diffusion-cpp": "master-mca-pinned",
     "androidx-workmanager": "2.11.0",
     "androidx-room": "2.8.4",
@@ -1073,8 +1073,13 @@ def build_sbom(root: Path, apk_path: Path | None = None) -> tuple[dict[str, Any]
     llama_commit = git_submodule_commit(root, "third_party/llama.cpp") or llama_props.get("baseCommit")
     llama_url = gitmodules.get("third_party/llama.cpp", {}).get("url") or git_remote(llama_dir) or "NOASSERTION"
     llama_files: list[Path] = [llama_props_path]
+    htp_build = root / "core" / "native" / "prebuilt" / "hexagon"
+    add_if_file(llama_files, htp_build / "hexagon-prebuilt.properties")
+    add_if_file(llama_files, root / "tools" / "native" / "moe" / "build-htp.sh")
+    llama_files.extend(sorted((htp_build / "arm64-v8a").glob("libggml-htp-llm-v*.so")))
     add_if_file(llama_files, root / ".gitmodules")
-    for patch_name in ("llama-stq1_0.patch", "llama-kleidiai-kquant-fallback.patch", "llama-vulkan-no-coopmat.patch"):
+    for patch_name in ("llama-stq1_0.patch", "llama-kleidiai-kquant-fallback.patch", "llama-hexagon-prebuilt.patch",
+                       "llama-mobile-moe.patch"):
         add_if_file(llama_files, root / "vendor" / "llama" / patch_name)
     llama_files.extend(submodule_files(llama_dir, [
         "LICENSE", "CMakeLists.txt", "README.md", ".gitmodules",
