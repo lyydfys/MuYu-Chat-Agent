@@ -1,10 +1,12 @@
-index 643d3765..85296bfb 100644
 --- a/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
 +++ b/@deepseek-ai/dsh-api-terminal-controller/lib/index.js
-@@ -1428,6 +1428,12 @@ let TerminalController = (() => {
+@@ -1498,7 +1498,14 @@
+ 		async userLaunch(agent, request, signal) {
  			const { subprocess, workingDirectory } = this.execution(agent);
  			const cwd = await workingDirectory.ensure(agent, signal);
- 			const shell = request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
+-			const shell = request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
++			// MCA Android 0.3.0 移植订正：原 0.2.2-rc.5 payload 中此处是 const，下面的回落赋值只会抛 TypeError；改为 let 后才真正生效。
++			let shell = request.shellPath === void 0 ? await resolveShell(subprocess, this.config.shell, signal) : (await this.shells(agent, signal)).find((candidate) => candidate.path === request.shellPath);
 +			// Android 适配（本项目补丁）：请求的 shell 不可用时回落默认，而不是直接报错。
 +			// 为什么必须这样：终端页把用户上次选的 shell 路径存在 localStorage（dsh.terminal.shell）
 +			// 并每次恢复时回传；那条路径一旦失效（如 Termux 已卸载/重装）就会**永久**打不开终端 ——

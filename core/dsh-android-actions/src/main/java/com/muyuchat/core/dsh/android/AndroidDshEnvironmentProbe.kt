@@ -31,7 +31,7 @@ class AndroidDshEnvironmentProbe(
         clipboardRead = clipboardPort.state(),
         clipboardWrite = clipboardPort.state(),
         rootShell = channelState(channels.rootAvailable()),
-        shizukuShell = channelState(channels.shizukuAvailable()),
+        externalPrivilegeShell = channelState(channels.externalPrivilegeAvailable()),
         consentAvailable = consentAvailable
     )
 

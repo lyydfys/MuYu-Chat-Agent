@@ -37,7 +37,7 @@ data class DshShellActionConfig(
 }
 
 /**
- * `POST /shell` — `dsh-tool-shizuku`'s `shizuku_shell` (and the app-process Shizuku transport of
+ * `POST /shell` — `dsh-tool-shizuku`'s `shizuku_shell` (and the app-process external privileged transport of
  * `dsh-tool-android`).
  *
  * Wire in: `{"command":"...","timeout_ms":30000,"token":"dshc_..."}`. The pinned client sends the
@@ -48,7 +48,7 @@ data class DshShellActionConfig(
  * `CODE: message` prefix and `exit_code:-1`.
  *
  * Invariants enforced here, all unit-tested without a device:
- *  - no channel (root or Shizuku) ⇒ CAPABILITY_UNAVAILABLE and the runner is never called;
+ *  - no channel (root or external privileged service) ⇒ CAPABILITY_UNAVAILABLE and the runner is never called;
  *  - consent must return [DshCapabilityConsentDecision.ALLOW]; DENY/TIMEOUT never run anything;
  *  - a second concurrent command is BUSY instead of queueing unbounded privileged work;
  *  - the deadline terminates the process (the handler always calls the handle before returning);
@@ -90,7 +90,7 @@ class DshShellAction(
         val channel = DshShellPolicy.selectChannel(channels)
             ?: return failure(
                 DshAndroidActionErrorCode.CAPABILITY_UNAVAILABLE,
-                "未授予 root 或 Shizuku 特权通道，无法执行特权命令"
+                "未授予 root 或外部特权通道，无法执行特权命令"
             )
 
         when (requestConsentDecision(command)) {

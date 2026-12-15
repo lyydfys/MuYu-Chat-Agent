@@ -14,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Health of the Shizuku transport, derived from a real execution and never from a stored flag.
+ * Health of the external privileged transport, derived from a real execution and never from a stored flag.
  *
  * `READY` means the loader answered as uid 2000 on this device. Every other value is a typed
  * reason, so the wire layer can explain the blocker without echoing a process environment.
@@ -26,13 +26,13 @@ enum class DshPrivilegedChannelState {
     /** The loader answered and the remote shell is uid 2000. */
     READY,
 
-    /** The Shizuku manager package is not installed. */
+    /** The external privileged service package is not installed. */
     NOT_INSTALLED,
 
-    /** Shizuku is installed but its server/binder is not running (or the request timed out). */
+    /** The external privileged service is installed but its server/binder is not running (or the request timed out). */
     SERVER_NOT_RUNNING,
 
-    /** The app has no Shizuku permission, or the user refused it. */
+    /** The app has no external privileged permission, or the user refused it. */
     PERMISSION_DENIED,
 
     /** The `rish_shizuku.dex` loader is missing, unreadable, writable, or incompatible. */
@@ -143,7 +143,7 @@ class DshPrivilegedProcessRunner(
             timedOut = false,
             stdoutTruncated = false,
             stderrTruncated = false,
-            startFailure = DshShizukuDiagnostics.sanitize(failure.message)
+            startFailure = DshExternalPrivilegeDiagnostics.sanitize(failure.message)
         )
 
     private fun writeStdin(process: Process, stdin: String?) {
@@ -235,26 +235,26 @@ internal class DshBoundedText(private val limit: Int) {
 }
 
 /** The argv/environment pair the pinned package's own `rish` script produces. */
-data class DshShizukuRishInvocation(
+data class DshExternalRishInvocation(
     val argv: List<String>,
     val environment: Map<String, String>
 )
 
 /**
- * One audited Shizuku invocation.
+ * One audited external privileged invocation.
  *
- * Shape (mirrors `manager/src/main/assets/rish` in RikkaApps/Shizuku):
+ * Shape (mirrors the upstream `manager/src/main/assets/rish` script shipped by the external privileged service):
  *
  * ```text
  * /system/bin/app_process -Djava.class.path=<dex> /system/bin --nice-name=<name> \
  *     rikka.shizuku.shell.ShizukuShellLoader -c <command>
  * ```
  *
- * with `RISH_APPLICATION_ID=<app id>` in the child environment. The loader binds to the Shizuku
- * server and runs `command` in the shell (uid 2000); the app id is how Shizuku attributes the
+ * with `RISH_APPLICATION_ID=<app id>` in the child environment. The loader binds to the external privileged service
+ * and runs `command` in the shell (uid 2000); the app id is how the service attributes the
  * permission request. No token ever appears here.
  */
-object DshShizukuRishCommand {
+object DshExternalRishCommand {
     const val APP_PROCESS = "/system/bin/app_process"
     const val LOADER_CLASS = "rikka.shizuku.shell.ShizukuShellLoader"
     const val APPLICATION_ID_KEY = "RISH_APPLICATION_ID"
@@ -268,9 +268,9 @@ object DshShizukuRishCommand {
         applicationId: String,
         shellCommand: String,
         niceName: String = DEFAULT_NICE_NAME
-    ): DshShizukuRishInvocation {
+    ): DshExternalRishInvocation {
         require(isUsableDexPath(dexPath)) { "the rish loader dex must be an absolute bounded path" }
-        require(APPLICATION_ID.matches(applicationId)) { "the Shizuku application id is not identifier-shaped" }
+        require(APPLICATION_ID.matches(applicationId)) { "the external privileged application id is not identifier-shaped" }
         require(NICE_NAME.matches(niceName)) { "the privileged process nice name is not identifier-shaped" }
         require(shellCommand.isNotBlank() && shellCommand.length <= DshVscreenLimits.MAX_COMMAND_ARG_CHARS) {
             "the privileged shell command must be non-empty and bounded"
@@ -278,7 +278,7 @@ object DshShizukuRishCommand {
         require(shellCommand.none { it.code < 0x20 || it.code in 0x7F..0x9F }) {
             "the privileged shell command must be a single line"
         }
-        return DshShizukuRishInvocation(
+        return DshExternalRishInvocation(
             argv = listOf(
                 APP_PROCESS,
                 "-Djava.class.path=$dexPath",
@@ -299,7 +299,7 @@ object DshShizukuRishCommand {
 }
 
 /** Turns loader output into a typed channel state. Never echoes a full line to the caller. */
-object DshShizukuDiagnostics {
+object DshExternalPrivilegeDiagnostics {
 
     /**
      * Classifies only *transport* signatures. An ordinary non-zero command (for example `input`
@@ -339,15 +339,15 @@ object DshShizukuDiagnostics {
 
     /** Fixed, secret-free explanation of one state. */
     fun detailOf(state: DshPrivilegedChannelState): String = when (state) {
-        DshPrivilegedChannelState.UNKNOWN -> "the Shizuku channel has not been probed yet"
-        DshPrivilegedChannelState.READY -> "the Shizuku shell answered as uid 2000"
-        DshPrivilegedChannelState.NOT_INSTALLED -> "the Shizuku manager package is not installed"
+        DshPrivilegedChannelState.UNKNOWN -> "the external privileged channel has not been probed yet"
+        DshPrivilegedChannelState.READY -> "the external privileged shell answered as uid 2000"
+        DshPrivilegedChannelState.NOT_INSTALLED -> "the external privileged service package is not installed"
         DshPrivilegedChannelState.SERVER_NOT_RUNNING ->
-            "Shizuku is installed but its service is not running; start Shizuku and retry"
+            "the external privileged service is installed but not running; start it and retry"
         DshPrivilegedChannelState.PERMISSION_DENIED ->
-            "MCA has no Shizuku permission; grant it in the Shizuku app and retry"
+            "MCA has no external privileged permission; grant it in the external privileged service app and retry"
         DshPrivilegedChannelState.DEX_UNUSABLE ->
-            "the rish loader dex is missing, unreadable, writable, or from an incompatible Shizuku"
+            "the rish loader dex is missing, unreadable, writable, or from an incompatible external privileged service"
         DshPrivilegedChannelState.LOST ->
             "the privileged channel stopped answering; re-probe before the next command"
     }
@@ -420,21 +420,21 @@ data class DshPrivilegedExecution(
 }
 
 /**
- * The real Shizuku execution channel.
+ * The real external privileged execution channel.
  *
  * Ownership: one instance per app process, created by the app composition. Every command is
  * serialized through [mutex] because the privileged lane is a user-visible, consent-gated
  * capability and two interleaved `input` sequences would be indistinguishable.
  *
- * Death and rebind: each invocation re-executes the loader, which re-binds to the Shizuku server.
+ * Death and rebind: each invocation re-executes the loader, which re-binds to the external privileged service.
  * [state] is therefore only a report of the last execution; a dead channel recovers on the next
  * [probe] without any cached "granted" flag being trusted.
  */
-class DshShizukuShellChannel(
+class DshExternalShellChannel(
     private val runner: DshPrivilegedProcessRunner,
     private val dexPath: () -> String?,
     private val applicationId: String,
-    private val niceName: String = DshShizukuRishCommand.DEFAULT_NICE_NAME
+    private val niceName: String = DshExternalRishCommand.DEFAULT_NICE_NAME
 ) {
 
     private val mutex = Mutex()
@@ -464,11 +464,11 @@ class DshShizukuShellChannel(
                 available = false,
                 uid = null,
                 state = state,
-                detail = "no rish loader dex is provisioned; " + DshShizukuDiagnostics.detailOf(state)
+                detail = "no rish loader dex is provisioned; " + DshExternalPrivilegeDiagnostics.detailOf(state)
             )
         }
         val invocation = try {
-            DshShizukuRishCommand.build(dex, applicationId, PROBE_COMMAND, niceName)
+            DshExternalRishCommand.build(dex, applicationId, PROBE_COMMAND, niceName)
         } catch (rejected: IllegalArgumentException) {
             state = DshPrivilegedChannelState.DEX_UNUSABLE
             provedAvailable = false
@@ -490,16 +490,16 @@ class DshShizukuShellChannel(
         val uid = outcome.stdout.trim().toIntOrNull()
         val available = outcome.started && !outcome.timedOut && outcome.exitCode == 0 && uid == SHELL_UID
         provedAvailable = available
-        val signal = DshShizukuDiagnostics.classify(outcome)
+        val signal = DshExternalPrivilegeDiagnostics.classify(outcome)
         state = when {
             available -> DshPrivilegedChannelState.READY
             signal != null && signal != DshPrivilegedChannelState.READY -> signal
             else -> DshPrivilegedChannelState.LOST
         }
-        val extra = DshShizukuDiagnostics.sanitize(outcome.stderr)
-        val base = DshShizukuDiagnostics.detailOf(state)
+        val extra = DshExternalPrivilegeDiagnostics.sanitize(outcome.stderr)
+        val base = DshExternalPrivilegeDiagnostics.detailOf(state)
         val detail = when {
-            available -> "Shizuku shell probe answered uid $SHELL_UID"
+            available -> "external privileged shell probe answered uid $SHELL_UID"
             uid != null && outcome.exitCode == 0 -> "$base (probe uid $uid)"
             extra != null -> "$base: $extra"
             else -> base
@@ -525,7 +525,7 @@ class DshShizukuShellChannel(
                 "no rish loader dex is provisioned"
             )
         val invocation = try {
-            DshShizukuRishCommand.build(dex, applicationId, shellCommand, niceName)
+            DshExternalRishCommand.build(dex, applicationId, shellCommand, niceName)
         } catch (rejected: IllegalArgumentException) {
             return@withLock unavailable(
                 DshPrivilegedChannelState.DEX_UNUSABLE,
@@ -571,7 +571,7 @@ class DshShizukuShellChannel(
             stdoutLimit = stdoutLimit,
             stderrLimit = stderrLimit
         )
-        DshShizukuDiagnostics.classify(outcome)?.let { signal -> state = signal }
+        DshExternalPrivilegeDiagnostics.classify(outcome)?.let { signal -> state = signal }
         if (outcome.started && !outcome.timedOut && outcome.exitCode == 0 &&
             state != DshPrivilegedChannelState.LOST && state != DshPrivilegedChannelState.PERMISSION_DENIED &&
             state != DshPrivilegedChannelState.SERVER_NOT_RUNNING && state != DshPrivilegedChannelState.DEX_UNUSABLE &&
@@ -579,7 +579,7 @@ class DshShizukuShellChannel(
         ) {
             provedAvailable = true
         }
-        val detail = DshShizukuDiagnostics.detailOf(state)
+        val detail = DshExternalPrivilegeDiagnostics.detailOf(state)
         return DshPrivilegedExecution(
             started = outcome.started,
             exitCode = outcome.exitCode,

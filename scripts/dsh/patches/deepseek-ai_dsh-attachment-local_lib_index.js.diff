@@ -1,16 +1,15 @@
-index a0c44c46..7f85dcbd 100644
 --- a/@deepseek-ai/dsh-attachment-local/lib/index.js
 +++ b/@deepseek-ai/dsh-attachment-local/lib/index.js
-@@ -4,7 +4,7 @@ import { AttachmentError, AttachmentId, AttachmentStore, ImageVariantId, request
+@@ -4,7 +4,7 @@
  import { dshCachePath, resolveDshHome } from "@deepseek-ai/dsh-home-paths";
  import { createHash, randomUUID } from "node:crypto";
  import { constants, createReadStream } from "node:fs";
 -import { chmod, link, mkdir, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 +import { chmod, copyFile, link, mkdir, open, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
+ import { brandString } from "@deepseek-ai/dsh-brand";
  import { createLazyRequire } from "@deepseek-ai/dsh-lazy-require";
  //#region lib/types/compression-limiter.js
- /** Instance-owned concurrency bound for native image transformations. */
-@@ -69,7 +69,21 @@ async function encode(pipeline, mediaType, quality) {
+@@ -70,7 +70,21 @@
  	}) : pipeline.jpeg({ quality })).toBuffer({ resolveWithObject: true });
  	return {
  		data: new Uint8Array(data),
@@ -33,7 +32,7 @@ index a0c44c46..7f85dcbd 100644
  		width: info.width,
  		height: info.height
  	};
-@@ -115,7 +129,17 @@ function isExhaustedEncoding(result) {
+@@ -116,7 +130,17 @@
  //#region lib/types/sharp.js
  /** Process-realm lazy access to Sharp's CommonJS-compatible entry. */
  /** Load Sharp on the first raster operation and retain its callable export. */
@@ -52,7 +51,7 @@ index a0c44c46..7f85dcbd 100644
  //#endregion
  //#region lib/types/image.js
  /** Raster inspection: full decode at admission, header-only probe on verified reads. */
-@@ -358,9 +382,41 @@ async function syncDirectory(path) {
+@@ -359,9 +383,41 @@
  	/* v8 ignore next -- Windows cannot open directory handles; NTFS metadata journaling owns entry durability there. */
  	if (process.platform === "win32") return;
  	/* v8 ignore start -- Windows cannot exercise directory fsync; POSIX behavior tests enforce this peer. */
@@ -95,7 +94,7 @@ index a0c44c46..7f85dcbd 100644
  	} finally {
  		await handle.close();
  	}
-@@ -479,9 +535,19 @@ async function publishImmutableAlias(root, source, target, sha256) {
+@@ -480,9 +536,19 @@
  		try {
  			await link(source, target);
  		} catch (error) {
@@ -118,7 +117,7 @@ index a0c44c46..7f85dcbd 100644
  		}
  		await chmod(target, 256);
  		const stop = resolve(root);
-@@ -540,9 +606,15 @@ async function publishStagedObject(root, target, staged) {
+@@ -541,9 +607,15 @@
  		try {
  			await link(staged.path, target);
  		} catch (error) {
@@ -137,10 +136,10 @@ index a0c44c46..7f85dcbd 100644
  		}
  		await unlink(staged.path);
  		await chmod(target, 256);
-@@ -870,10 +942,16 @@ async function readRequestImageFile(root, attachment, target, signal) {
+@@ -894,10 +966,16 @@
  	const path = cachePath(root, String(variantId).slice(7));
  	const cached = await readCached(path, target, source.hasAlpha, signal);
- 	const created = cached ?? await createRequestImage(attachment, target, source.hasAlpha);
+ 	const created = cached ?? await createRequestImage(attachment, target, source.hasAlpha, policy, signal);
 -	const version = cached ?? (created.data === attachment.data ? {
 -		...created,
 -		hasAlpha: source.hasAlpha

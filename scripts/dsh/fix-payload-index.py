@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Repair the malformed web-frontend index.html inside the packaged DSH payload.
 
-The packaged payload ships a SPA shell whose `<body>` ends with an orphan fragment
-(`  </bile.js"></script>`) left behind by a truncated injection step. The document is
-invalid HTML and cannot serve as a webserver tap target.
+The 0.2.2-era packaged payload shipped a SPA shell whose `<body>` ended with an orphan
+fragment (`  </bile.js"></script>`) left behind by a truncated injection step. The document
+was invalid HTML and could not serve as a webserver tap target. The 0.3.0-rc.2 payload is
+built from the official npm closure plus the viewport patch and ships a clean 892-byte shell,
+so `--check` on that generation reports "already conforms" (the accepted size range starts
+below the legacy 900-byte lower bound to keep both generations valid).
 
 This script removes exactly that orphan line and nothing else:
 
@@ -44,7 +47,8 @@ DEFAULT_ZIP = REPO_ROOT / "core" / "dsh-runtime" / "src" / "main" / "assets" / "
 TARGET_ENTRY = "dshroot/lib/node_modules/@deepseek-ai/dsh-web-frontend/dist/index.html"
 FRAGMENT_LINE = b'</bile.js"></script>'
 MOBILE_MARKER = b"mobile.js"
-MIN_BYTES = 900
+# 0.2.2-era shell was ~1046 B (malformed); the 0.3.0-rc.2 shell is 892 B (clean, viewport patched).
+MIN_BYTES = 700
 MAX_BYTES = 2000
 
 LOCAL_SIG = b"PK\x03\x04"

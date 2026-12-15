@@ -115,6 +115,14 @@ internal data class DshSeedContextWindowGap(
  * `<DSH_HOME>/.mca-profile-template.json`. An older or unmarked structurally complete home is
  * migrated by version: the MCA-managed `cordis.yml` is refreshed atomically while plugin-manager
  * and user-owned files are preserved.
+ *
+ * 0.3.0-rc.2 seed compatibility (verified against the official closure): the seeded template files
+ * (`profiles/web/cordis.yml`, `package.json`, `pnpm-workspace.yaml`, `settings.yaml`) are
+ * byte-identical to 0.2.2-rc.5, so [PROFILE_TEMPLATE_VERSION] stays 1 and an existing 0.2.2 home is
+ * classified as current instead of being forced through a meaningless migration. The overlay is
+ * regenerated per generation, and 0.3.0-rc.2 still imports a legacy `settings.yaml` into the
+ * profile patch then renames it to `settings.yaml.imported` (same behaviour as 0.2.2-rc.5), so the
+ * `settingsTarget.isFile` guard below keeps working unchanged.
  */
 internal class DshGatewayConfigSeeder(
     private val config: DshRuntimeConfig,

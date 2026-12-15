@@ -12,7 +12,7 @@ import com.muyuchat.core.dsh.android.DshAndroidActionFailure
 import com.muyuchat.core.dsh.android.DshAndroidActions
 import com.muyuchat.core.dsh.android.DshPrivilegedChannelProvider
 import com.muyuchat.core.dsh.android.DshShellRunResult
-import com.muyuchat.core.dsh.android.DshShizukuShellTransport
+import com.muyuchat.core.dsh.android.DshExternalShellTransport
 import com.muyuchat.core.dsh.browser.DshBrowserBinderTransport
 import com.muyuchat.core.dsh.browser.DshBrowserRouteAdapter
 import com.muyuchat.core.dsh.contract.capability.DshCapability
@@ -43,8 +43,8 @@ import com.muyuchat.core.dsh.vscreen.AndroidDshVscreenPreviewWindow
 import com.muyuchat.core.dsh.vscreen.AndroidDshVscreenPrivilegedPort
 import com.muyuchat.core.dsh.vscreen.DshPrivilegedChannelState
 import com.muyuchat.core.dsh.vscreen.DshPrivilegedProcessRunner
-import com.muyuchat.core.dsh.vscreen.DshShizukuDexProvisioner
-import com.muyuchat.core.dsh.vscreen.DshShizukuShellChannel
+import com.muyuchat.core.dsh.vscreen.DshExternalPrivilegeDexProvisioner
+import com.muyuchat.core.dsh.vscreen.DshExternalShellChannel
 import com.muyuchat.core.dsh.vscreen.DshVscreenCaptureService
 import com.muyuchat.feature.dsh.workspace.device.DshDeviceChannelHost
 import com.muyuchat.feature.dsh.workspace.device.DshDeviceChannelStatus
@@ -94,7 +94,7 @@ import kotlinx.coroutines.sync.withLock
  *   NOT_ENABLED rather than pretending to be available.
  *
  * Privileged lanes: `POST /shell` and the virtual-screen input/launch actions share one
- * [DshShizukuShellChannel] (real `rish` execution, uid 2000) with a root fallback for the shell
+ * [DshExternalShellChannel] (real `rish` execution, uid 2000) with a root fallback for the shell
  * route. Virtual-display creation is not a shell capability: it needs the app's screen-capture
  * consent ([grantScreenCapture]), which the Activity owns. Neither lane reports green without a
  * real execution, and the capture grant is never logged or written to disk. The terminal lane is
@@ -186,18 +186,18 @@ internal class DshCapabilityAssembly(
     /**
      * The real privileged shell channels.
      *
-     * The runner executes one child process under hard budgets; [shizukuChannel] is the `rish`
-     * transport that proves itself with a real `id -u` through Shizuku (uid 2000). Both the vscreen
+     * The runner executes one child process under hard budgets; [externalPrivilegeChannel] is the `rish`
+     * transport that proves itself with a real `id -u` through the external privileged service (uid 2000). Both the vscreen
      * lane and the official `/shell` route share this one channel, so the app never runs two
      * privileged commands at the same time.
      */
     private val privilegedRunner = DshPrivilegedProcessRunner()
 
-    private val shizukuDexProvisioner = DshShizukuDexProvisioner.forContext(appContext)
+    private val externalPrivilegeDexProvisioner = DshExternalPrivilegeDexProvisioner.forContext(appContext)
 
-    private val shizukuChannel = DshShizukuShellChannel(
+    private val externalPrivilegeChannel = DshExternalShellChannel(
         runner = privilegedRunner,
-        dexPath = { shizukuDexProvisioner.currentDexPath() },
+        dexPath = { externalPrivilegeDexProvisioner.currentDexPath() },
         applicationId = appContext.packageName
     )
 
@@ -294,8 +294,8 @@ internal class DshCapabilityAssembly(
             privilegedPort = AndroidDshVscreenPrivilegedPort(
                 context = appContext,
                 runner = privilegedRunner,
-                shizuku = shizukuChannel,
-                dexPath = { shizukuDexProvisioner.currentDexPath() },
+                externalPrivilege = externalPrivilegeChannel,
+                dexPath = { externalPrivilegeDexProvisioner.currentDexPath() },
                 captureProbe = { projectionHolder.evidence() }
             ),
             frameSink = AndroidDshVscreenFrameSink(appContext),
@@ -313,14 +313,14 @@ internal class DshCapabilityAssembly(
      *
      * 只有**特权通道被证明可用**时才按需创建；从没探测过就现场探测一次。
      * 返回 null 表示"现在确实用不了"，Agent 工具会用一句可执行的话回答用户
-     * （去启动 Shizuku），而不是在后台起一个必然失败的会话。
+     * （去启动外部特权服务），而不是在后台起一个必然失败的会话。
      */
     suspend fun virtualScreenOwnerForAgent(): VirtualScreenOwner? {
         // 探测策略：**短 TTL 缓存成功 + 失败重试一次**。
         //
         // 踩过的三个坑：
-        //  · 缓存 false 不放：Shizuku 在应用启动后才起来时，永远认为通道不可用；
-        //  · 缓存 true 不放：Shizuku 服务端重启过时，binder 已死但仍报可用；
+        //  · 缓存 false 不放：外部特权服务在应用启动后才起来时，永远认为通道不可用；
+        //  · 缓存 true 不放：外部特权服务端重启过时，binder 已死但仍报可用；
         //  · 每次都由一次探测定生死：MIUI 上 rish 子进程偶发拿不到输出，于是同一台设备上
         //    "刚授权过、下一分钟就说不可用"（真机 2026-11-14 实测）。
         //
@@ -336,14 +336,14 @@ internal class DshCapabilityAssembly(
                 if (attempt > 0) {
                     kotlinx.coroutines.delay(PRIVILEGE_PROBE_RETRY_DELAY_MILLIS * attempt)
                 }
-                proved = runCatching { shizukuChannel.probe().available }.getOrDefault(false)
+                proved = runCatching { externalPrivilegeChannel.probe().available }.getOrDefault(false)
                 attempt++
             }
             privilegeProvedAtMillis = if (proved) now else 0L
             if (!proved) return null
         }
         // 探测通过 ≠ owner 建得起来。构造失败必须留下证据，不能静默变成
-        // "VIRTUAL_SCREEN_UNAVAILABLE" —— 那会让人误以为是 Shizuku 没授权。
+        // "VIRTUAL_SCREEN_UNAVAILABLE" —— 那会让人误以为是外部特权服务没授权。
         val created = runCatching { vscreenOwner() }
         created.exceptionOrNull()?.let { failure ->
             Log.w(
@@ -356,20 +356,20 @@ internal class DshCapabilityAssembly(
     }
 
     /**
-     * The Shizuku half of `POST /shell`.
+     * The external privileged half of `POST /shell`.
      *
      * The runner owns consent, timeout, output limits and channel selection; this adapter only maps
      * the typed outcome onto the shell contract. A dead or ungranted channel is an infrastructure
      * failure, never a silent non-zero exit.
      *
-     * ADB fallback (additive): when the root/Shizuku channel is not usable and the process-level ADB
+     * ADB fallback (additive): when the root/external privileged channel is not usable and the process-level ADB
      * channel is READY, the same command is executed through [DshDeviceChannelHost] instead. The
      * channel choice is the pure [dshShellChannelChoice] function; a READY (or not-yet-classified)
-     * privileged channel always keeps the existing path, so the verified root/Shizuku behaviour is
+     * privileged channel always keeps the existing path, so the verified root/external privileged behaviour is
      * unchanged. The ADB branch runs through the same command policy, timeout and output ceiling.
      */
-    private val shizukuShellTransport = DshShizukuShellTransport { invocation ->
-        val execution = shizukuChannel.executeShell(
+    private val externalShellTransport = DshExternalShellTransport { invocation ->
+        val execution = externalPrivilegeChannel.executeShell(
             shellCommand = invocation.command,
             timeoutMillis = invocation.timeoutMillis,
             stdoutLimit = invocation.stdoutLimit,
@@ -385,7 +385,7 @@ internal class DshCapabilityAssembly(
             adbReady = adbReady
         )
         if (choice == DshShellChannelChoice.ADB && deviceHost != null) {
-            return@DshShizukuShellTransport deviceHost
+            return@DshExternalShellTransport deviceHost
                 .adbShell(
                     command = invocation.command,
                     timeoutMs = invocation.timeoutMillis,
@@ -559,9 +559,9 @@ internal class DshCapabilityAssembly(
         val bridgeRunning = server != null
         val vscreenRunning = vscreenServer != null
         // Package/binary presence is only a candidate. The console may claim GRANTED only after a
-        // real Shizuku `id -u` (or a successful later shell command) proved uid 2000; a root `su`
+        // real external privileged `id -u` (or a successful later shell command) proved uid 2000; a root `su`
         // file is reported as unproven until the first privileged command succeeds.
-        val shizukuProven = runCatching { shizukuChannel.lastProbeAvailable() }.getOrNull() == true
+        val externalPrivilegeProven = runCatching { externalPrivilegeChannel.lastProbeAvailable() }.getOrNull() == true
         val rootCandidate = runCatching { channels.rootAvailable() }.getOrDefault(false)
         // ADB counts only after a real CNXN handshake: `adbStatus()` is the channel's own READY state,
         // never a "configured" guess.
@@ -584,7 +584,7 @@ internal class DshCapabilityAssembly(
                     // prompt-free line"). Keep this short and clamp the variable tail so a longer
                     // device-access summary can never break the whole console again.
                     (
-                        "App-local system routes; root/Shizuku for package/input; " +
+                        "App-local system routes; root/external privileged for package/input; " +
                             AgentDeviceCapabilityRoutes.summaryDetail(deviceAccessStore)
                         ).take(DshConsoleLimits.MAX_DETAIL_CHARS)
                 } else {
@@ -595,7 +595,7 @@ internal class DshCapabilityAssembly(
                 capability = DshCapability.PRIVILEGED_SHELL,
                 state = when {
                     !bridgeRunning -> DshCapabilityState.NOT_ENABLED
-                    shizukuProven -> DshCapabilityState.GRANTED
+                    externalPrivilegeProven -> DshCapabilityState.GRANTED
                     // The ADB fallback really is a working /shell channel, so it is GRANTED too —
                     // but only after its handshake reached READY.
                     adbChannelReady -> DshCapabilityState.GRANTED
@@ -604,10 +604,10 @@ internal class DshCapabilityAssembly(
                 toolRegistered = bridgeRunning,
                 detail = when {
                     !bridgeRunning -> "App-local bridge is not running"
-                    shizukuProven -> "Shizuku answered uid 2000 in this process"
-                    adbChannelReady -> "ADB channel is connected (no root/Shizuku)"
+                    externalPrivilegeProven -> "the external privileged service answered uid 2000 in this process"
+                    adbChannelReady -> "ADB channel is connected (no root/external privileged service)"
                     rootCandidate -> "su binary present but not probed; the first /shell command proves it"
-                    else -> "no proven root or Shizuku channel yet; /shell probes on first use"
+                    else -> "no proven root or external privileged channel yet; /shell probes on first use"
                 }
             ),
             DshConsoleCapabilityProjection(
@@ -814,11 +814,11 @@ internal class DshCapabilityAssembly(
             generation = generation,
             localToken = token,
             rootAvailable = channels.rootAvailable(),
-            shizukuAvailable = channels.shizukuAvailable(),
+            shizukuAvailable = channels.externalPrivilegeAvailable(),
             // The pinned package launches its own rish loader from these two values; MCA now
             // provisions the very same loader, so the Node side gets a real, readable path.
             shizukuAppId = appContext.packageName,
-            shizukuDexPath = shizukuDexProvisioner.currentDexPath(),
+            shizukuDexPath = externalPrivilegeDexProvisioner.currentDexPath(),
             approvalAsk = true
         )
 
@@ -837,7 +837,7 @@ internal class DshCapabilityAssembly(
             overlayController = overlayController,
             channels = channels,
             consent = consent,
-            shizukuShellTransport = shizukuShellTransport
+            externalShellTransport = externalShellTransport
         )
         val builder = DshCapabilityRouteRegistry.builder()
         val androidTable = DshCapabilityRouteTable.builder()
@@ -872,7 +872,7 @@ internal class DshCapabilityAssembly(
         )
         // Terminal: the App process owns the only real PTY, so the official `terminal_*` tools
         // reach it through these POST routes. The family is deliberately NOT PRIVILEGED_SHELL:
-        // a PTY is an unprivileged child of the App uid, not a root/Shizuku channel.
+        // a PTY is an unprivileged child of the App uid, not a root/external privileged channel.
         val terminalRoutes = terminalLane.open(capabilityGeneration)
         if (terminalRoutes != null) {
             val mounted = mount(
@@ -941,8 +941,8 @@ internal class DshCapabilityAssembly(
     private class DevicePrivilegeProbe(private val context: Context) : DshPrivilegedChannelProvider {
         override fun rootAvailable(): Boolean = SU_PATHS.any { File(it).isFile }
 
-        override fun shizukuAvailable(): Boolean = runCatching {
-            context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
+        override fun externalPrivilegeAvailable(): Boolean = runCatching {
+            context.packageManager.getPackageInfo(EXTERNAL_PRIVILEGE_PACKAGE, 0)
             true
         }.getOrElse { false }
     }
@@ -969,7 +969,7 @@ internal class DshCapabilityAssembly(
         /** Home-level shell-env contributor; restores DSH_PAYLOAD_DIR for the bash dispatcher. */
         const val SHELL_ENV_CONTRIBUTOR_ASSET = "dsh-seam/shell-env-contributor.mjs"
 
-        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+        const val EXTERNAL_PRIVILEGE_PACKAGE = "moe.shizuku.privileged.api"
 
     /** 成功探测的缓存时长：一次工具序列内不必反复探，又不会把"刚被撤销"瞒太久。 */
     private const val PRIVILEGE_PROBE_TTL_MILLIS = 30_000L

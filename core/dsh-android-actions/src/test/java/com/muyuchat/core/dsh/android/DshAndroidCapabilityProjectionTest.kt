@@ -80,7 +80,7 @@ class DshAndroidCapabilityProjectionTest {
             clipboardRead = unsupported,
             clipboardWrite = unsupported,
             rootShell = unsupported,
-            shizukuShell = unsupported
+            externalPrivilegeShell = unsupported
         )
 
         assertEquals(
@@ -101,12 +101,12 @@ class DshAndroidCapabilityProjectionTest {
         assertEquals("root(su)", shell?.detail)
         assertEquals(DshPrivilegedChannel.ROOT, rootGranted.privilegedChannel())
 
-        val shizukuGranted = DshAndroidEnvironment(shizukuShell = DshCapabilityState.GRANTED)
+        val externalPrivilegeGranted = DshAndroidEnvironment(externalPrivilegeShell = DshCapabilityState.GRANTED)
         assertEquals(
             DshPrivilegedChannel.SHIZUKU,
-            shizukuGranted.privilegedChannel()
+            externalPrivilegeGranted.privilegedChannel()
         )
-        assertEquals("shizuku", shizukuGranted.statusOf(DshCapability.PRIVILEGED_SHELL)?.detail)
+        assertEquals("shizuku", externalPrivilegeGranted.statusOf(DshCapability.PRIVILEGED_SHELL)?.detail)
 
         val noConsent = DshAndroidEnvironment(
             rootShell = DshCapabilityState.GRANTED,
@@ -128,7 +128,7 @@ class DshAndroidCapabilityProjectionTest {
             clipboardRead = DshCapabilityState.NOT_ENABLED,
             clipboardWrite = DshCapabilityState.NOT_ENABLED,
             rootShell = DshCapabilityState.DENIED,
-            shizukuShell = DshCapabilityState.DENIED
+            externalPrivilegeShell = DshCapabilityState.DENIED
         )
         environment.project().forEach { status ->
             val detail = status.detail

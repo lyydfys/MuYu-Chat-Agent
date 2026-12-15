@@ -1,4 +1,4 @@
-﻿package com.muyuchat.mca.composition
+package com.muyuchat.mca.composition
 
 import android.app.Application
 import android.util.Log
@@ -488,7 +488,7 @@ internal class AgentHostAssembly(
             // 虚拟屏走 shell 建屏：MediaProjection 建出来的显示 canHostTasks=false，应用跑不上去
             // （真机证据见 docs/verification 的 AC/AE 两节）。shell 用 OWN_CONTENT_ONLY 建的屏
             // 才能真正承载应用，画面回到本进程的 ImageReader。
-            // 虚拟屏路由：内置特权通道优先，Shizuku 后备。两条路径是同一能力的两个实现，
+            // 虚拟屏路由：内置特权通道优先，外部特权服务后备。两条路径是同一能力的两个实现，
             // 会话一旦落在某条路径上，后续 see/tap/close 必须回到同一条（见 PrivVirtualScreenRouter）。
             deviceVirtualScreenPort = com.muyuchat.mca.priv.PrivVirtualScreenRouter(
                 embedded = com.muyuchat.mca.priv.EmbeddedVirtualScreenPort(
@@ -501,15 +501,15 @@ internal class AgentHostAssembly(
                         }
                     }
                 ),
-                shizuku = com.muyuchat.mca.agent.tools.ShellAgentVirtualScreenPort(
+                externalPrivilege = com.muyuchat.mca.agent.tools.ShellAgentVirtualScreenPort(
                 gatewayProvider = {
                     com.muyuchat.mca.VscreenShellClient.connect(application)
                         ?.let { service ->
-                            // 命令通道优先走 App 内置特权通道（不依赖 Shizuku），建屏仍走 Shizuku：
+                            // 命令通道优先走 App 内置特权通道（不依赖外部特权服务），建屏仍走外部特权服务：
                             // `input -d N ...` 只有 shell 身份能带 `-d`，而建屏依赖常驻在 shell 进程里的
-                            // AIDL 服务（M2 才搬到内置服务端）。内置通道不可用时这里会自动退回 Shizuku。
+                            // AIDL 服务（M2 才搬到内置服务端）。内置通道不可用时这里会自动退回外部特权服务。
                             com.muyuchat.mca.priv.EmbeddedFirstShellGateway(
-                                shizuku = com.muyuchat.mca.agent.tools.AidlShellDisplayGateway(service),
+                                externalPrivilege = com.muyuchat.mca.agent.tools.AidlShellDisplayGateway(service),
                                 embeddedAvailable = { true },
                                 embeddedRun = { command ->
                                     // 同样不能留在主线程：这里由虚拟屏端口的 runShellCommand 调用。

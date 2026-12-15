@@ -607,7 +607,7 @@ class DshRuntimeOwner(
             deps.log(
                 "dsh: capability bridge generation=${bridge.generation} " +
                     "appPort=${bridge.appLocalPort} a11yPort=${bridge.accessibilityPort ?: 0} " +
-                    "root=${bridge.rootAvailable} shizuku=${bridge.shizukuAvailable}"
+                    "root=${bridge.rootAvailable} externalPrivileged=${bridge.shizukuAvailable}"
             )
             environment.putAll(bridge.environment())
         } else {

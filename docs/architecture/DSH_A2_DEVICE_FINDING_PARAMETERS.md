@@ -19,7 +19,7 @@ TOTAL tools=10 families=5
 // browser（被接受）
 parameters: {}
 
-// android / shizuku / vscreen（被拒绝）
+// android / 外部特权 / vscreen（被拒绝）
 parameters: {"type":"object","properties":{"days":{"type":"number", ...}}}
 ```
 

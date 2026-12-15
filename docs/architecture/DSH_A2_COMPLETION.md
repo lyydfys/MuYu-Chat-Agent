@@ -4,7 +4,7 @@
 
 | # | 判据 | 状态 | 证据 |
 | --- | --- | --- | --- |
-| 1 | 工具清单以实测注册点为准（含工厂注册） | **PASS** | 39 工具：a11y 12（含工厂注册的 `android_back`/`android_home`）· android 5 · browser 10 · shizuku 5 · vscreen 7。清单来自对参考包 `apply()` 的运行时反射，不是字面量统计 |
+| 1 | 工具清单以实测注册点为准（含工厂注册） | **PASS** | 39 工具：a11y 12（含工厂注册的 `android_back`/`android_home`）· android 5 · browser 10 · 外部特权 5 · vscreen 7。清单来自对参考包 `apply()` 的运行时反射，不是字面量统计 |
 | 2 | 每族一个 `@mca/dsh-tool-*` 包 | **PASS** | 5 包，各含 `package.json`、生成源码、测试、`pins.json` |
 | 3 | 契约零漂移断言 | **PASS** | JS 40 suites / **334 assertions / 0 failures**；宿主规则检查 **39 tools / 0 problems**；`required` 关键字检查 0 |
 | 4 | 从 npm 闭包重建 payload、重 pin、check --all 绿 | **PASS** | `289,454,786 B / 8486d28f / 70,317 entries`；四处记录一致；`build-payload.py --check` → **CHECK OK**；`check --all` → **ok** |
@@ -16,7 +16,7 @@
 载荷标识      dsh-0.2.2-rc.1+mca-android-tools  archive=8486d28ff5f8
 启动链路      NODE_PROCESS_ALIVE → PORT_LISTENING → HTTP_AUTHENTICATED → PLUGINS_LOADED → FIRST_FRAME_RENDERED
 能力桥        capability bridge READY（36 路由）
-注册实测      FAMILY a11y=12 · android=5 · browser=10 · shizuku=5 · vscreen=7   TOTAL tools=39 families=5
+注册实测      FAMILY a11y=12 · android=5 · browser=10 · privileged=5 · vscreen=7   TOTAL tools=39 families=5
 真实调用      /status  → {"ok":true,"running":true,"nodeCount":23,"apiLevel":37,"canScreenshot":true}
               /home    → {"ok":true}     （设备确实回到桌面，/dump 随后显示 com.miui.home）
               /dump    → {"ok":true,"package":"com.miui.home",...}

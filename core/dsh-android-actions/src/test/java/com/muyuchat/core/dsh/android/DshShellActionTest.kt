@@ -58,7 +58,7 @@ class DshShellActionTest {
             result = DshShellRunResult(exitCode = 0, stdout = "uid=0(root)", stderr = "")
         )
         val consent = FakeConsent(decision = DshCapabilityConsentDecision.ALLOW)
-        val channels = FakeChannels(root = true, shizuku = false)
+        val channels = FakeChannels(root = true, externalPrivilege = false)
         val response = handle(DshShellAction(channels, consent, runner, config()), request())
 
         assertTrue(response.getBoolean("ok"))
@@ -126,7 +126,7 @@ class DshShellActionTest {
         val runner = FakeShellRunner()
         val consent = FakeConsent()
         val response = handle(
-            DshShellAction(FakeChannels(root = false, shizuku = false), consent, runner, config()),
+            DshShellAction(FakeChannels(root = false, externalPrivilege = false), consent, runner, config()),
             request()
         )
 
@@ -136,10 +136,10 @@ class DshShellActionTest {
     }
 
     @Test
-    fun falls_back_to_shizuku_when_root_is_missing() = runTest {
+    fun falls_back_to_the_external_privileged_service_when_root_is_missing() = runTest {
         val runner = FakeShellRunner()
         val response = handle(
-            DshShellAction(FakeChannels(root = false, shizuku = true), FakeConsent(), runner, config()),
+            DshShellAction(FakeChannels(root = false, externalPrivilege = true), FakeConsent(), runner, config()),
             request()
         )
 

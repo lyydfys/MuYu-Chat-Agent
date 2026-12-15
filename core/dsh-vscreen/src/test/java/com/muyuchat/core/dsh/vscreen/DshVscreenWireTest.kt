@@ -297,12 +297,12 @@ class DshVscreenWireTest {
         control.actionResult = DshVscreenResult.Failure(
             code = DshVscreenErrorCode.PRIVILEGE_UNAVAILABLE,
             message = "no privileged transport",
-            hint = "grant Shizuku or root"
+            hint = "grant external privileged access or root"
         )
         val (_, json) = invoke(table(control), DshVscreenAction.CLOSE.route)
         assertFalse(json.getBoolean("ok"))
         assertEquals("privilege_unavailable", json.getString("errorCode"))
-        assertEquals("grant Shizuku or root", json.getString("hint"))
+        assertEquals("grant external privileged access or root", json.getString("hint"))
     }
 
     @Test
@@ -337,7 +337,7 @@ class DshVscreenWireTest {
         control.createResult = DshVscreenResult.Failure(
             code = DshVscreenErrorCode.PRIVILEGE_UNAVAILABLE,
             message = "no privileged transport",
-            hint = "grant Shizuku or root"
+            hint = "grant external privileged access or root"
         )
         val (_, failureBody) = invoke(
             table,

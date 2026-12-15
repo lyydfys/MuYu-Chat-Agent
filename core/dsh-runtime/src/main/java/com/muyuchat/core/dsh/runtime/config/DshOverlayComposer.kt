@@ -25,6 +25,19 @@ internal data class DshOverlayModel(
  * The MCA provider row exists only for a generation with a concrete gateway endpoint. An
  * account-only generation writes no `llm-pi-ai` row: a placeholder baseURL/token for a gateway that
  * does not exist would be a dishonest composed configuration.
+ *
+ * Version contract (verified against the official 0.2.2-rc.5 and 0.3.0-rc.2 closures): every row id
+ * this composer targets still exists in 0.3.0-rc.2 with the same config schema. `bash-sandbox`,
+ * `pwsh-sandbox`, `session-telemetry-otel`, `permission`, `compaction-basic` and `insert` live in
+ * `dsh-base`; `session-log-download` (`@deepseek-ai/dsh-session-log-export`),
+ * `workspace-controller` and `compaction-basic`'s web override live in `dsh-web-app`. 0.3.0-rc.2
+ * moved the model-facing tool rows into agent presets, but host-plane registrations
+ * (`tools`/`ctx.tools.register`, `ctx.shell`, `ctx.shellEnv`) are inherited by preset scopes, so
+ * the MCA inserts below keep reaching every preset agent. New 0.3.0-rc.2 desktop-only rows
+ * (`desktop-product-telemetry`, `product-analytics`, `ui-cua`, `ui-sidebar-browser`,
+ * `workspace-dependencies`) are already disabled by the official bundle's platform/profileContext
+ * expressions for a non-desktop Web profile, so they need no MCA row and are not added to
+ * [DshManagedOverlay.MANAGED_ROW_IDS].
  */
 internal object DshOverlayComposer {
 
@@ -54,6 +67,8 @@ private const val COMPACTION_HEADROOM_TOKENS = 8192
         // backend) or replaced by the advisory bash-local executor. The marker line makes the
         // chosen fact machine-checkable by the honesty gate and readable by diagnostics: a
         // workspace-write preset without a kernel runner is advisory, never isolation.
+        // 0.3.0-rc.2 keeps the same two rows (`sandbox` still accepts runnerCommand /
+        // runnerFailureSignatures / probeTimeoutMs, and `bash-sandbox` still accepts timeoutMs).
         when (sandbox) {
             is DshSandboxEnforcement.Kernel -> {
                 appendLine("# mca-sandbox: kernel (landlock abi=${sandbox.landlockAbi})")
@@ -160,16 +175,15 @@ private const val COMPACTION_HEADROOM_TOKENS = 8192
             appendLine("        cwd: ${yamlScalar(config.workspaceDir.absolutePath)}")
             appendLine("        timeoutMs: 60000")
         }
-        // The five official mobile tool packages stay enabled exactly as the pinned payload's
-        // reference overlay does. They are the DSH-side tool definitions and schemas; MCA's
-        // capability bridge only replaces the App-side HTTP implementation they call. Without
-        // these inserts the agent never sees the android/shizuku/accessibility/vscreen/browser
-        // tool families, no matter how healthy the bridge is. Each package self-gates its roster
-        // on APP_NOTIFY_PORT / APP_A11Y_PORT / APP_LOCAL_TOKEN and the root/Shizuku flags.
-        // MCA's own tool packages. They ship INSIDE the payload (dshroot/lib/node_modules/@mca/dsh-tool-*), verified
+        // MCA's own tool packages. The five @deepseek-ai/dsh-tool-* reference packages were retired
+        // and do not exist in the 0.3.0-rc.2 closure, so the working row names are @mca/dsh-tool-*.
+        // They ship INSIDE the payload (dshroot/lib/node_modules/@mca/dsh-tool-*), verified
         // against their pins at assembly time, because a bare specifier resolves relative to the payload's node_modules -
-        // and the isolated trial runs the candidate payload directly. The reference @deepseek-ai/dsh-tool-* packages were
-        // never published to the registry, so a payload rebuilt from it cannot carry them.
+        // and the isolated trial runs the candidate payload directly.
+        // These are host-plane registrations (`ctx.tools.register` on the `tools` service); a preset
+        // agent's scope inherits them (see the version contract above). Each package self-gates its
+        // roster on APP_NOTIFY_PORT / APP_A11Y_PORT / APP_LOCAL_TOKEN and the external
+        // privileged-service flags.
         appendLine("    - id: mca-tool-shizuku")
         appendLine("      name: '@mca/dsh-tool-shizuku'")
         appendLine("    - id: mca-tool-a11y")

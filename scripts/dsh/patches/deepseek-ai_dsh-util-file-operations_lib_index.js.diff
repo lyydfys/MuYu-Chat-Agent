@@ -1,0 +1,48 @@
+--- a/@deepseek-ai/dsh-util-file-operations/lib/index.js
++++ b/@deepseek-ai/dsh-util-file-operations/lib/index.js
+@@ -233,6 +233,35 @@
+ 		if (existing !== void 0 || codeOf(error) === "EEXIST") throw fail("FS_NOT_OBSERVED", `cannot overwrite existing "${display}" without reading it first`, error);
+ 		throw fail("FS_IO_ERROR", `cannot write "${display}": ${messageOf(error)}`, error);
+ 	};
++	/*
++	 * MCA Android（本项目补丁；0.3.0 起原 dsh-fs-local 的 writeFileAtomic 迁到本包）：
++	 * app-private f2fs（SELinux untrusted_app）与部分 FUSE 目标上 link() 直接返回 EACCES/EPERM/
++	 * ENOTSUP/EOPNOTSUPP/EXDEV/EMLINK，而同目录的独占创建 + 写入可用。EEXIST 必须继续表示
++	 * 「并发创建者已胜出」，因此这里用 open(..., "wx") 保持 no-replace 契约：已存在时仍走
++	 * guardedCreateFailure → FS_NOT_OBSERVED。
++	 * 说明：旧 0.2.2-rc.5 payload 的 fs-local 补丁调用了从未定义的 publishCreateWithoutHardlink，
++	 * 并读取不存在的 createIfAbsent.displayPath；迁到本包时按原意把回落实现补齐。
++	 */
++	const isHardlinkUnsupported = (error) => {
++		const code = codeOf(error);
++		return code === "EACCES" || code === "EPERM" || code === "ENOTSUP" || code === "EOPNOTSUPP" || code === "EXDEV" || code === "EMLINK";
++	};
++	const publishCreateWithoutHardlink = async (tempPath, path, display, mode, linkError) => {
++		let handle;
++		try {
++			handle = await fs.open(path, "wx", mode ?? 384);
++		} catch (error) {
++			if (codeOf(error) === "EEXIST") return guardedCreateFailure(linkError, path, display);
++			throw error;
++		}
++		try {
++			await handle.writeFile(await fs.readFile(tempPath));
++			if (mode !== void 0) await handle.chmod(mode);
++			await handle.sync();
++		} finally {
++			await handle.close();
++		}
++	};
+ 	/**
+ 	* Atomically publish `content` at `path`. On Windows an existing destination keeps its security descriptor through
+ 	* the DACL and replacement hooks; a replaced destination that vanished during staging is recreated by rename.
+@@ -283,7 +312,8 @@
+ 			if (options.createIfAbsent === true) try {
+ 				await (hooks.linkFile ?? fs.link)(tempPath, path);
+ 			} catch (error) {
+-				await guardedCreateFailure(error, path, display);
++				if (isHardlinkUnsupported(error)) await publishCreateWithoutHardlink(tempPath, path, display, mode, error);
++				else await guardedCreateFailure(error, path, display);
+ 			}
+ 			else if (platform === "win32" && existingDestination && hooks.replaceFile !== void 0) try {
+ 				await hooks.replaceFile(path, tempPath);

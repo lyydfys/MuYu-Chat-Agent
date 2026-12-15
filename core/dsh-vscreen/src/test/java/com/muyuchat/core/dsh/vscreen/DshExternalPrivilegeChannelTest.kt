@@ -22,19 +22,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Shizuku channel is exercised end to end with a fake child process: argv shape, environment
+ * The external privileged channel is exercised end to end with a fake child process: argv shape, environment
  * filtering, bounded output, real-uid probe, serialization, timeout, cancellation and rebind.
  *
- * Device-only behavior (a real `app_process` talking to a real Shizuku server) is NOT_RUN here; the
+ * Device-only behavior (a real `app_process` talking to a real external privileged service) is NOT_RUN here; the
  * test double implements the `Process` contract, not the transport.
  */
-class DshShizukuChannelTest {
+class DshExternalPrivilegeChannelTest {
 
     private val dexPath = "/data/user/0/com.muyuchat.mca/files/dsh-shizuku/rish_shizuku.dex"
 
     @Test
     fun rishInvocationMirrorsTheShippedScript() {
-        val invocation = DshShizukuRishCommand.build(
+        val invocation = DshExternalRishCommand.build(
             dexPath = "/data/local/tmp/rish_shizuku.dex",
             applicationId = "com.muyuchat.mca",
             shellCommand = "id -u"
@@ -57,36 +57,36 @@ class DshShizukuChannelTest {
 
     @Test
     fun rishInvocationRejectsUnsafeArguments() {
-        assertRejected { DshShizukuRishCommand.build(dexPath, "com.muyuchat.mca", " ") }
-        assertRejected { DshShizukuRishCommand.build(dexPath, "com.muyuchat.mca", "id -u\nrm -rf /") }
-        assertRejected { DshShizukuRishCommand.build("relative/rish.dex", "com.muyuchat.mca", "id -u") }
-        assertRejected { DshShizukuRishCommand.build(dexPath, "not a package", "id -u") }
-        assertRejected { DshShizukuRishCommand.build(dexPath, "com.muyuchat.mca", "id -u", niceName = "bad name") }
+        assertRejected { DshExternalRishCommand.build(dexPath, "com.muyuchat.mca", " ") }
+        assertRejected { DshExternalRishCommand.build(dexPath, "com.muyuchat.mca", "id -u\nrm -rf /") }
+        assertRejected { DshExternalRishCommand.build("relative/rish.dex", "com.muyuchat.mca", "id -u") }
+        assertRejected { DshExternalRishCommand.build(dexPath, "not a package", "id -u") }
+        assertRejected { DshExternalRishCommand.build(dexPath, "com.muyuchat.mca", "id -u", niceName = "bad name") }
     }
 
     @Test
     fun onlyTransportSignaturesAreClassifiedAsChannelFailures() {
         assertNull(
             "a command the remote shell rejected says nothing about the channel",
-            DshShizukuDiagnostics.classify(outcome(stderr = "input: Invalid display id 9", exitCode = 1))
+            DshExternalPrivilegeDiagnostics.classify(outcome(stderr = "input: Invalid display id 9", exitCode = 1))
         )
         assertEquals(
             DshPrivilegedChannelState.PERMISSION_DENIED,
-            DshShizukuDiagnostics.classify(
+            DshExternalPrivilegeDiagnostics.classify(
                 outcome(stderr = "java.lang.SecurityException: Shizuku permission denied", exitCode = 1)
             )
         )
         assertEquals(
             DshPrivilegedChannelState.SERVER_NOT_RUNNING,
-            DshShizukuDiagnostics.classify(outcome(stderr = "Server is not running", exitCode = 1))
+            DshExternalPrivilegeDiagnostics.classify(outcome(stderr = "Server is not running", exitCode = 1))
         )
         assertEquals(
             DshPrivilegedChannelState.DEX_UNUSABLE,
-            DshShizukuDiagnostics.classify(outcome(stderr = "app_process: cannot load writable dex"))
+            DshExternalPrivilegeDiagnostics.classify(outcome(stderr = "app_process: cannot load writable dex"))
         )
         assertEquals(
             DshPrivilegedChannelState.DEX_UNUSABLE,
-            DshShizukuDiagnostics.classify(
+            DshExternalPrivilegeDiagnostics.classify(
                 outcome(
                     stderr = "",
                     started = false,
@@ -96,7 +96,7 @@ class DshShizukuChannelTest {
         )
         assertEquals(
             DshPrivilegedChannelState.LOST,
-            DshShizukuDiagnostics.classify(
+            DshExternalPrivilegeDiagnostics.classify(
                 outcome(
                     stderr = "",
                     started = false,
@@ -106,17 +106,17 @@ class DshShizukuChannelTest {
         )
         assertEquals(
             DshPrivilegedChannelState.LOST,
-            DshShizukuDiagnostics.classify(outcome(stderr = "", exitCode = -1, timedOut = true))
+            DshExternalPrivilegeDiagnostics.classify(outcome(stderr = "", exitCode = -1, timedOut = true))
         )
-        assertEquals(DshPrivilegedChannelState.READY, DshShizukuDiagnostics.classify(outcome(stderr = "", exitCode = 0)))
+        assertEquals(DshPrivilegedChannelState.READY, DshExternalPrivilegeDiagnostics.classify(outcome(stderr = "", exitCode = 0)))
     }
 
     @Test
     fun diagnosticsStaySingleLineAndBounded() {
-        assertEquals("a b c", DshShizukuDiagnostics.sanitize("a\nb\tc"))
-        assertNull(DshShizukuDiagnostics.sanitize("   \n  "))
-        assertNull(DshShizukuDiagnostics.sanitize(null))
-        val long = DshShizukuDiagnostics.sanitize("x".repeat(1_000))
+        assertEquals("a b c", DshExternalPrivilegeDiagnostics.sanitize("a\nb\tc"))
+        assertNull(DshExternalPrivilegeDiagnostics.sanitize("   \n  "))
+        assertNull(DshExternalPrivilegeDiagnostics.sanitize(null))
+        val long = DshExternalPrivilegeDiagnostics.sanitize("x".repeat(1_000))
         assertNotNull(long)
         assertEquals(DshVscreenLimits.MAX_PRIVILEGED_DIAGNOSTIC_CHARS, long!!.length)
     }
@@ -171,7 +171,7 @@ class DshShizukuChannelTest {
     @Test
     fun aMissingLoaderDexFailsBeforeSpawningAnything() = runBlocking {
         var launches = 0
-        val channel = DshShizukuShellChannel(
+        val channel = DshExternalShellChannel(
             runner = runnerWith { _, _ -> launches += 1; FakeProcess() },
             dexPath = { null },
             applicationId = "com.muyuchat.mca"
@@ -268,8 +268,8 @@ class DshShizukuChannelTest {
         }
     }
 
-    private fun channelWith(starter: (List<String>, Map<String, String>) -> FakeProcess): DshShizukuShellChannel =
-        DshShizukuShellChannel(
+    private fun channelWith(starter: (List<String>, Map<String, String>) -> FakeProcess): DshExternalShellChannel =
+        DshExternalShellChannel(
             runner = runnerWith(starter = starter),
             dexPath = { dexPath },
             applicationId = "com.muyuchat.mca"

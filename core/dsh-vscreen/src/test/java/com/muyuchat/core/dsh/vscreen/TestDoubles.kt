@@ -88,7 +88,7 @@ internal class FakePrivilegedPort(
     override fun targets(): DshVscreenPrivilegedTargets =
         DshVscreenPrivilegedTargets(
             privilegedDexPath = "/data/local/tmp/dsh-vscreen.jar",
-            shizukuAppId = "com.muyuchat.mca"
+            externalPrivilegeAppId = "com.muyuchat.mca"
         )
 }
 
@@ -119,11 +119,11 @@ internal fun captureEvidence(
 
 internal fun probeReport(
     rootProven: Boolean = false,
-    shizukuProven: Boolean = false,
+    externalPrivilegeProven: Boolean = false,
     capture: DshVscreenCaptureEvidence = captureEvidence()
 ): DshVscreenProbeReport = DshVscreenProbeReport(
     root = evidence(DshVscreenTransport.ROOT, rootProven),
-    shizuku = evidence(DshVscreenTransport.SHIZUKU, shizukuProven),
+    externalPrivilege = evidence(DshVscreenTransport.EXTERNAL_PRIVILEGE, externalPrivilegeProven),
     capture = capture
 )
 

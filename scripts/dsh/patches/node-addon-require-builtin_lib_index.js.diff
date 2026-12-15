@@ -1,4 +1,3 @@
-index 06df0439..a7e38a27 100644
 --- a/node-addon-require-builtin/lib/index.js
 +++ b/node-addon-require-builtin/lib/index.js
 @@ -1,4 +1,11 @@
@@ -13,7 +12,7 @@ index 06df0439..a7e38a27 100644
  var __importDefault = (this && this.__importDefault) || function (mod) {
      return (mod && mod.__esModule) ? mod : { "default": mod };
  };
-@@ -7,16 +14,35 @@ exports.requireBuiltin = requireBuiltin;
+@@ -7,16 +14,35 @@
  exports.isAllowedInternalId = isAllowedInternalId;
  exports.getBindingInfo = getBindingInfo;
  const node_path_1 = __importDefault(require("node:path"));

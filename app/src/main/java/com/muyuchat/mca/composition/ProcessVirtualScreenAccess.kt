@@ -16,7 +16,7 @@ import com.muyuchat.core.dsh.vscreen.VirtualScreenOwner
  *
  * ## 为什么 provider 是 suspend
  *
- * 取用时要判断特权通道（Shizuku）是否真的可用：可用性可能还没探测过，
+ * 取用时要判断特权通道（外部特权服务）是否真的可用：可用性可能还没探测过，
  * 而探测本身是 suspend 的 shell 调用。同步返回一个"大概可用"会在后台起一个必然失败的会话。
  */
 internal object ProcessVirtualScreenAccess {

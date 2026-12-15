@@ -1,7 +1,6 @@
-index bd8c7667..484e4100 100644
 --- a/@deepseek-ai/dsh-util-ripgrep/lib/index.js
 +++ b/@deepseek-ai/dsh-util-ripgrep/lib/index.js
-@@ -14,8 +14,18 @@ function resolveRgPath() {
+@@ -14,8 +14,18 @@
  		const executable = parse(process.execPath);
  		const executableSidecar = process.platform === "win32" ? join(executable.dir, `${executable.name}-rg.exe`) : `${process.execPath}-rg`;
  		if ("pkg" in process && existsSync(executableSidecar)) return executableSidecar;

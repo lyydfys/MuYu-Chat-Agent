@@ -737,7 +737,7 @@ class VirtualScreenOwner(
             return failure(
                 DshVscreenErrorCode.CHANNEL_LOST,
                 "the privileged channel stopped working",
-                hint = "re-grant root or start Shizuku and retry; nothing was injected"
+                hint = "re-grant root or start the external privileged service and retry; nothing was injected"
             )
         }
         if (result.exitCode != 0) {

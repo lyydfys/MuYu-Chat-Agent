@@ -19,7 +19,7 @@ enum class DshCapability {
     /** `dsh-tool-android`: package/app/setting/input/screenshot/usage/overlay/clipboard. */
     ANDROID_SYSTEM,
 
-    /** `dsh-tool-shizuku`: user-consented privileged shell through root or Shizuku. */
+    /** `dsh-tool-shizuku`: user-consented privileged shell through root or the external privileged service. */
     PRIVILEGED_SHELL,
 
     /** `dsh-tool-accessibility`: read screen, gesture, input and screenshot through the a11y service. */
@@ -36,7 +36,7 @@ enum class DshCapability {
      * `terminal_*` tools and the workspace shell.
      *
      * This is deliberately not [PRIVILEGED_SHELL]: a PTY child runs as the App uid through the
-     * closure's shell, while `PRIVILEGED_SHELL` means root or a Shizuku `rish` channel. A family
+     * closure's shell, while `PRIVILEGED_SHELL` means root or an external privileged `rish` channel. A family
      * that can only offer a pipe is reported NOT_ENABLED with its concrete reason, never granted.
      */
     WORKSPACE_TERMINAL,

@@ -1,7 +1,7 @@
 package com.muyuchat.core.dsh.vscreen
 
 /** Privileged transports MCA can probe. [NONE] means neither shell channel is proven. */
-enum class DshVscreenTransport { ROOT, SHIZUKU, NONE }
+enum class DshVscreenTransport { ROOT, EXTERNAL_PRIVILEGE, NONE }
 
 /**
  * How strongly one capability is established.
@@ -47,7 +47,7 @@ enum class DshVscreenDisplaySource {
 /**
  * Evidence for the *display* half of the capability.
  *
- * A shell (root/Shizuku) cannot create a display: `DisplayManager.createVirtualDisplay` is gated by
+ * A shell (root/external privileged service) cannot create a display: `DisplayManager.createVirtualDisplay` is gated by
  * the signature `CAPTURE_VIDEO_OUTPUT` permission or a MediaProjection token, and `cmd display` has
  * no add-display subcommand. The supported source is therefore an app-owned screen-capture consent
  * whose frames come back through an `ImageReader` on the display's surface.
@@ -81,12 +81,12 @@ data class DshVscreenCaptureEvidence(
 /** Both privileged-shell probe results plus the display-source evidence. */
 data class DshVscreenProbeReport(
     val root: DshVscreenTransportEvidence,
-    val shizuku: DshVscreenTransportEvidence,
+    val externalPrivilege: DshVscreenTransportEvidence,
     val capture: DshVscreenCaptureEvidence
 ) {
     init {
         require(root.transport == DshVscreenTransport.ROOT) { "root evidence must describe ROOT" }
-        require(shizuku.transport == DshVscreenTransport.SHIZUKU) { "shizuku evidence must describe SHIZUKU" }
+        require(externalPrivilege.transport == DshVscreenTransport.EXTERNAL_PRIVILEGE) { "external-privilege evidence must describe EXTERNAL_PRIVILEGE" }
     }
 
     companion object {
@@ -99,8 +99,8 @@ data class DshVscreenProbeReport(
                     shellProven = false,
                     shellDetail = bounded
                 ),
-                shizuku = DshVscreenTransportEvidence(
-                    transport = DshVscreenTransport.SHIZUKU,
+                externalPrivilege = DshVscreenTransportEvidence(
+                    transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
                     shellProven = false,
                     shellDetail = bounded
                 ),
@@ -145,7 +145,7 @@ data class DshVscreenTransportSelection(
             display = DshVscreenDisplaySource.NONE,
             displayProof = DshVscreenProof.UNSUPPORTED,
             fullyVerified = false,
-            warning = "No screen-capture path and no privileged shell (root/Shizuku) are available; " +
+            warning = "No screen-capture path and no privileged shell (root/external privileged service) are available; " +
                 "virtual-screen control is unavailable."
         )
     }
@@ -155,7 +155,7 @@ object DshVscreenTransportSelector {
     /**
      * Selection is conservative and never equates an environment boolean with a working display:
      *
-     * - the *shell* transport prefers root because `su -c` is the direct channel, then Shizuku;
+     * - the *shell* transport prefers root because `su -c` is the direct channel, then the external privileged service;
      * - the *display* source is the app-owned screen-capture consent, which a shell cannot replace;
      * - `fullyVerified` is true only when the display path itself reported `PROVEN` (a real create
      *   after consent), never from a flag.
@@ -163,7 +163,7 @@ object DshVscreenTransportSelector {
     fun select(report: DshVscreenProbeReport): DshVscreenTransportSelection {
         val shell = when {
             report.root.shellProven -> DshVscreenTransport.ROOT
-            report.shizuku.shellProven -> DshVscreenTransport.SHIZUKU
+            report.externalPrivilege.shellProven -> DshVscreenTransport.EXTERNAL_PRIVILEGE
             else -> DshVscreenTransport.NONE
         }
         val capture = report.capture
@@ -175,14 +175,14 @@ object DshVscreenTransportSelector {
         }
         val warning = when {
             display == DshVscreenDisplaySource.NONE && shell == DshVscreenTransport.NONE ->
-                "No screen-capture path and no privileged shell (root/Shizuku) are available; " +
+                "No screen-capture path and no privileged shell (root/external privileged service) are available; " +
                     "virtual-screen control is unavailable."
 
             display == DshVscreenDisplaySource.NONE ->
                 "A privileged shell exists, but no screen-capture path can create a virtual display."
 
             displayProof == DshVscreenProof.PROVEN && shell == DshVscreenTransport.NONE ->
-                "The display path is verified, but no privileged shell (root/Shizuku) is available: " +
+                "The display path is verified, but no privileged shell (root/external privileged service) is available: " +
                     "launch, tap, swipe and key will fail."
 
             displayProof == DshVscreenProof.PROVEN -> null
@@ -382,15 +382,15 @@ object DshVscreenCommandFactory {
                 environment = emptyMap()
             }
 
-            DshVscreenTransport.SHIZUKU -> {
+            DshVscreenTransport.EXTERNAL_PRIVILEGE -> {
                 val dex = requireNotNull(targets.privilegedDexPath) {
-                    "Shizuku transport needs SHIZUKU_DEX"
+                    "the external privileged transport needs SHIZUKU_DEX"
                 }
-                val appId = requireNotNull(targets.shizukuAppId) {
-                    "Shizuku transport needs SHIZUKU_APP_ID"
+                val appId = requireNotNull(targets.externalPrivilegeAppId) {
+                    "the external privileged transport needs SHIZUKU_APP_ID"
                 }
-                // One audited argv shape for every Shizuku invocation (probe, shell route, vscreen).
-                val invocation = DshShizukuRishCommand.build(
+                // One audited argv shape for every external privileged invocation (probe, shell route, vscreen).
+                val invocation = DshExternalRishCommand.build(
                     dexPath = dex,
                     applicationId = appId,
                     shellCommand = shellCommand

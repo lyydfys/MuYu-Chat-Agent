@@ -1,65 +1,65 @@
 {
-  "generatedAtUtc": "2026-11-19T13:27:38.443982Z",
-  "apkUrl": "npm:@deepseek-ai/dsh@0.2.2-rc.5",
-  "apkSize": 0,
-  "apkSha256": null,
-  "payloadSize": 380756081,
-  "payloadSha256": "50e2bad46daf098a6684334744c40a2f86364b915dfb2d4953ac6b01d1f05d1e",
-  "kernelVersion": "0.2.2-rc.5",
-  "kernelRevision": "npm-0.2.2-rc.5",
-  "executables": [
-    {
-      "size": 49715528,
-      "sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6",
-      "jniLibsPath": "jniLibs/arm64-v8a/libdshnode.so",
-      "payloadEntry": "runtime/bin/node",
-      "role": "node"
-    },
-    {
-      "size": 4868920,
-      "sha256": "5adfd20e4c350aecd718bbef048a57a3fbabe0402c9c39a25eb40a28f1b19543",
-      "jniLibsPath": "jniLibs/arm64-v8a/libdshrg.so",
-      "payloadEntry": "runtime/bin/rg",
-      "role": "ripgrep"
-    },
-    {
-      "size": 308272,
-      "sha256": "e9cd08920d448bb6aa448c87c5b84dc62e55b5ed654664684d79348a1b06de61",
-      "jniLibsPath": "jniLibs/arm64-v8a/libdshcurl.so",
-      "payloadEntry": "runtime/bin/curl",
-      "role": "curl"
-    }
-  ],
-  "criticalFiles": [
-    {
-      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
-      "sha256": "36f86742e0c3cc1c3b2dbaa6582ee00b0c37bc4f5a190f7531b5303bf3efb6d9",
-      "size": 1182
-    },
-    {
-      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/package.json",
-      "sha256": "2a694f0180a778c1c083fdc0369500d3638fa72457aee882e0aeedf14581f2ff",
-      "size": 8429
-    },
-    {
-      "path": "dshhome/profiles/web/package.json",
-      "sha256": "b07f71cba5c341f6bd6ebf1316573588817e3a15629a86f11d34d4a01a82c94b",
-      "size": 236
-    },
-    {
-      "path": "runtime/lib/libz.so.1",
-      "sha256": "c47748ed4b6ca6a2ecd664bab04795f3493956ab1f5cddc4ba0efa737ef3b711",
-      "size": 72880
-    },
-    {
-      "path": "runtime/lib/libc++_shared.so",
-      "sha256": "e09c2f45cf4cf8ae574f94b6c2650d99ead0d332d5396f6613f062a2d2d73540",
-      "size": 1374336
-    },
-    {
-      "path": "runtime/lib/libsqlite3.so",
-      "sha256": "2305d0c8f90757fef4be25314f69a7ad412a970a1ca4fba7ba85bbbf4a37708a",
-      "size": 1211232
-    }
-  ]
+    "generatedAtUtc": "2026-12-15T13:10:39.363873Z",
+    "apkUrl": "npm:@deepseek-ai/dsh@0.3.0-rc.2",
+    "apkSize": 0,
+    "apkSha256": null,
+    "payloadSize": 201535762,
+    "payloadSha256": "8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d",
+    "kernelVersion": "0.3.0-rc.2",
+    "kernelRevision": "npm-0.3.0-rc.2",
+    "executables": [
+        {
+            "size": 49715528,
+            "sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6",
+            "jniLibsPath": "jniLibs/arm64-v8a/libdshnode.so",
+            "payloadEntry": "runtime/bin/node",
+            "role": "node"
+        },
+        {
+            "size": 4868920,
+            "sha256": "5adfd20e4c350aecd718bbef048a57a3fbabe0402c9c39a25eb40a28f1b19543",
+            "jniLibsPath": "jniLibs/arm64-v8a/libdshrg.so",
+            "payloadEntry": "runtime/bin/rg",
+            "role": "ripgrep"
+        },
+        {
+            "size": 308272,
+            "sha256": "e9cd08920d448bb6aa448c87c5b84dc62e55b5ed654664684d79348a1b06de61",
+            "jniLibsPath": "jniLibs/arm64-v8a/libdshcurl.so",
+            "payloadEntry": "runtime/bin/curl",
+            "role": "curl"
+        }
+    ],
+    "criticalFiles": [
+        {
+            "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/lib/bin.js",
+            "sha256": "d35e3bd512c438ff509e4b0d0a39fc63d07076d340ea9d6a2a848c3a7c7e74ce",
+            "size": 1182
+        },
+        {
+            "path": "dshroot/lib/node_modules/@deepseek-ai/dsh/package.json",
+            "sha256": "362e3faa45ab8011a2fe5f2182f09fc5c508f4bcfeddc69fac1c16c75f273235",
+            "size": 9000
+        },
+        {
+            "path": "dshhome/profiles/web/package.json",
+            "sha256": "b07f71cba5c341f6bd6ebf1316573588817e3a15629a86f11d34d4a01a82c94b",
+            "size": 236
+        },
+        {
+            "path": "runtime/lib/libz.so.1",
+            "sha256": "c47748ed4b6ca6a2ecd664bab04795f3493956ab1f5cddc4ba0efa737ef3b711",
+            "size": 72880
+        },
+        {
+            "path": "runtime/lib/libc++_shared.so",
+            "sha256": "e09c2f45cf4cf8ae574f94b6c2650d99ead0d332d5396f6613f062a2d2d73540",
+            "size": 1374336
+        },
+        {
+            "path": "runtime/lib/libsqlite3.so",
+            "sha256": "2305d0c8f90757fef4be25314f69a7ad412a970a1ca4fba7ba85bbbf4a37708a",
+            "size": 1211232
+        }
+    ]
 }

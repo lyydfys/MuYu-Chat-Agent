@@ -1,6 +1,6 @@
 # 内置特权通道（Embedded Privileged Channel）
 
-> 目标：**不安装 Shizuku 也能让 Agent 拿到 shell 身份**，从而建虚拟屏、注入输入、截图取帧。
+> 目标：**不安装外部特权服务也能让 Agent 拿到 shell 身份**，从而建虚拟屏、注入输入、截图取帧。
 > 本文写清楚它是什么、边界在哪、怎么启动、失败怎么恢复。
 
 ## 1. 为什么需要它
@@ -10,7 +10,7 @@
 - `DisplayManager.createVirtualDisplay` 的隐藏重载只有 shell 能建出「可承载任务」的屏；
 - `input -d <displayId>` 的 `-d` 参数只有 shell 能带。
 
-Shizuku 能提供这个身份，但要用户**再装一个应用**。内置通道把服务端打进 APK，用户只需执行一次启动命令。
+外部特权服务能提供这个身份，但要用户**再装一个应用**。内置通道把服务端打进 APK，用户只需执行一次启动命令。
 
 ### 硬边界（不可绕过）
 
@@ -28,7 +28,7 @@ App(:app)                          shell 进程
 │  └ PrivProtocol        │127.0.0.1│   ├ EXEC  argv 白名单      │
 │ EmbeddedVirtualScreenPort       │   └ VCREATE/VSTART/…      │
 │ PrivVirtualScreenRouter ──┬─► 内置通道                    │
-│                           └─► Shizuku（后备）             │
+│                           └─► 外部特权服务（后备）             │
 └────────────────────────┘        └──────────────────────────┘
 ```
 
@@ -41,7 +41,7 @@ App(:app)                          shell 进程
 | `…/EmbeddedPrivilegeController.kt` | 生命周期、懒连接、重连一次、串行化 |
 | `…/EmbeddedPrivShellTransport.kt` + `SimpleShellCommandParser.kt` | 「命令字符串 → argv」窄通道 |
 | `…/EmbeddedVirtualScreenPort.kt` | 虚拟屏端口的内置通道实现 |
-| `…/PrivVirtualScreenRouter.kt` | 内置通道优先、Shizuku 后备 |
+| `…/PrivVirtualScreenRouter.kt` | 内置通道优先、外部特权服务后备 |
 | `…/McaPrivilegedChannelAccess.kt` | Android 入口（asset、外部目录、单例） |
 | `…/PrivChannelHints.kt` + `PrivChannelGuideCard` | 状态 → 动作，以及引导卡 |
 | `app/build.gradle.kts` 的 `buildPrivServerJar` | javac → d8 → `assets/priv/mca-priv.jar` |
@@ -102,7 +102,7 @@ adb shell sh /sdcard/Android/data/<pkg>/files/priv/start.sh
 | --- | --- |
 | CV | 可行性探测 + 服务端 8/8 |
 | CW–DB | 构建集成、客户端协议、控制器、面板接入、命令通道 |
-| DE | 不装 Shizuku 建虚拟屏并抓到帧（含帧图） |
+| DE | 不装外部特权服务建虚拟屏并抓到帧（含帧图） |
 | DF–DJ | 虚拟屏服务端落地、App 侧端口、会话并发与帧缓存 13/13 |
 | DK | 双向握手 4/4 |
 | DL | 「一条命令」全链路 7/7（含帧图） |

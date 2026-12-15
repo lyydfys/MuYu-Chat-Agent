@@ -7,14 +7,14 @@ import java.io.InputStream
 import java.util.zip.ZipFile
 
 /** Where a provisioned `rish` loader dex came from. */
-enum class DshShizukuDexSource {
+enum class DshExternalPrivilegeDexSource {
     /** Explicit `SHIZUKU_DEX` from the environment (the pinned package's own variable). */
     ENVIRONMENT,
 
     /** A read-only copy inside MCA's private directory. */
     APP_PRIVATE_COPY,
 
-    /** Extracted from the installed Shizuku manager APK's `assets/rish_shizuku.dex`. */
+    /** Extracted from the installed external privileged service APK's `assets/rish_shizuku.dex`. */
     MANAGER_APK_ASSET,
 
     /** A `/data/local/tmp` path the user created with `rish` from a terminal. */
@@ -22,36 +22,36 @@ enum class DshShizukuDexSource {
 }
 
 /** Typed outcome of loader provisioning. Never carries a token or a full environment. */
-sealed interface DshShizukuDexResolution {
-    data class Found(val path: String, val source: DshShizukuDexSource) : DshShizukuDexResolution
+sealed interface DshExternalPrivilegeDexResolution {
+    data class Found(val path: String, val source: DshExternalPrivilegeDexSource) : DshExternalPrivilegeDexResolution
 
-    data class Missing(val detail: String) : DshShizukuDexResolution
+    data class Missing(val detail: String) : DshExternalPrivilegeDexResolution
 
     val pathOrNull: String?
         get() = (this as? Found)?.path
 }
 
 /**
- * Provisions the `rish_shizuku.dex` loader that the Shizuku shell channel execs.
+ * Provisions the `rish_shizuku.dex` loader that the external privileged shell channel execs.
  *
- * MCA does not depend on the Shizuku AIDL artifact, so the transport is the loader the Shizuku
- * app itself ships (`manager/src/main/assets/rish_shizuku.dex`) driven exactly like its own `rish`
+ * MCA does not depend on the external privileged AIDL artifact, so the transport is the loader the
+ * external privileged service app itself ships (`manager/src/main/assets/rish_shizuku.dex`) driven exactly like its own `rish`
  * script. Order:
  *
  * 1. `SHIZUKU_DEX` (the pinned package's variable) when it points at a real file;
  * 2. an existing app-private copy;
- * 3. extraction from the installed Shizuku APK into `filesDir/dsh-shizuku/`;
+ * 3. extraction from the installed external privileged service APK into `filesDir/dsh-shizuku/`;
  * 4. well-known `/data/local/tmp` paths (usually unreadable for an app uid, last resort).
  *
  * Android 14+ refuses to load a *writable* dex through `app_process`, so every copy is made
- * read-only before it is handed to the channel — the same `chmod 400` step Shizuku's `rish` script
+ * read-only before it is handed to the channel — the same `chmod 400` step the external privileged service's `rish` script
  * performs. Only the fixed asset name is accepted, the copy is size-bounded, and the destination
  * path is constructed here (never taken from an argument).
  *
  * The resolved value is memoized for [MEMO_TTL_MILLIS] so a missing loader cannot trigger an APK
  * open on every privileged command.
  */
-class DshShizukuDexProvisioner(
+class DshExternalPrivilegeDexProvisioner(
     private val filesDir: File,
     private val managerApkPath: () -> String?,
     private val environment: () -> Map<String, String> = { System.getenv() },
@@ -61,7 +61,7 @@ class DshShizukuDexProvisioner(
 ) {
 
     @Volatile
-    private var memo: Pair<Long, DshShizukuDexResolution>? = null
+    private var memo: Pair<Long, DshExternalPrivilegeDexResolution>? = null
 
     fun currentDexPath(): String? = resolve().pathOrNull
 
@@ -69,7 +69,7 @@ class DshShizukuDexProvisioner(
         memo = null
     }
 
-    fun resolve(): DshShizukuDexResolution {
+    fun resolve(): DshExternalPrivilegeDexResolution {
         val now = clock()
         memo?.let { (resolvedAt, resolution) ->
             if (now - resolvedAt in 0..MEMO_TTL_MILLIS) return resolution
@@ -84,33 +84,33 @@ class DshShizukuDexProvisioner(
         }
     }
 
-    private fun resolveUncached(): DshShizukuDexResolution {
+    private fun resolveUncached(): DshExternalPrivilegeDexResolution {
         val override = environment()[ENVIRONMENT_KEY]?.trim().orEmpty()
         if (override.isNotEmpty() && exists(override)) {
-            return DshShizukuDexResolution.Found(override, DshShizukuDexSource.ENVIRONMENT)
+            return DshExternalPrivilegeDexResolution.Found(override, DshExternalPrivilegeDexSource.ENVIRONMENT)
         }
         val copy = File(File(filesDir, DIRECTORY), DEX_NAME)
         if (copy.isFile && copy.length() > 0L) {
             makeReadOnly(copy)
-            return DshShizukuDexResolution.Found(copy.absolutePath, DshShizukuDexSource.APP_PRIVATE_COPY)
+            return DshExternalPrivilegeDexResolution.Found(copy.absolutePath, DshExternalPrivilegeDexSource.APP_PRIVATE_COPY)
         }
         val extracted = extractFromManagerApk()
         if (extracted != null) return extracted
         knownShellPaths.firstOrNull(exists)?.let { path ->
-            return DshShizukuDexResolution.Found(path, DshShizukuDexSource.SHELL_TMP)
+            return DshExternalPrivilegeDexResolution.Found(path, DshExternalPrivilegeDexSource.SHELL_TMP)
         }
         val overrideDetail = if (override.isNotEmpty()) {
             " SHIZUKU_DEX is set but does not point at a readable file."
         } else {
             ""
         }
-        return DshShizukuDexResolution.Missing(
-            "no rish loader dex is available: install Shizuku 12+ (MCA extracts its " +
+        return DshExternalPrivilegeDexResolution.Missing(
+            "no rish loader dex is available: install external privileged service 12+ (MCA extracts its " +
                 "assets/$DEX_NAME into app storage) or set SHIZUKU_DEX.$overrideDetail"
         )
     }
 
-    private fun extractFromManagerApk(): DshShizukuDexResolution? {
+    private fun extractFromManagerApk(): DshExternalPrivilegeDexResolution? {
         val apkPath = managerApkPath() ?: return null
         val apk = File(apkPath)
         if (!apk.isFile) return null
@@ -140,7 +140,7 @@ class DshShizukuDexProvisioner(
                     temporary.delete()
                     return null
                 }
-                DshShizukuDexResolution.Found(target.absolutePath, DshShizukuDexSource.MANAGER_APK_ASSET)
+                DshExternalPrivilegeDexResolution.Found(target.absolutePath, DshExternalPrivilegeDexSource.MANAGER_APK_ASSET)
             }
         } catch (failure: IOException) {
             null
@@ -177,7 +177,7 @@ class DshShizukuDexProvisioner(
 
     companion object {
         const val ENVIRONMENT_KEY = "SHIZUKU_DEX"
-        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+        const val EXTERNAL_PRIVILEGE_PACKAGE = "moe.shizuku.privileged.api"
         const val ASSET_ENTRY = "assets/rish_shizuku.dex"
         const val DEX_NAME = "rish_shizuku.dex"
 
@@ -186,7 +186,7 @@ class DshShizukuDexProvisioner(
 
         private const val MEMO_TTL_MILLIS = 30_000L
 
-        /** Created by the Shizuku app / `rish` export; unreachable for most app uids. */
+        /** Created by the external privileged service app / `rish` export; unreachable for most app uids. */
         val SHELL_TMP_PATHS = listOf(
             "/data/local/tmp/rish_shizuku.dex",
             "/data/local/tmp/shizuku/rish_shizuku.dex",
@@ -194,13 +194,13 @@ class DshShizukuDexProvisioner(
         )
 
         private fun installedApkPath(context: Context): String? = try {
-            context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0).sourceDir
+            context.packageManager.getApplicationInfo(EXTERNAL_PRIVILEGE_PACKAGE, 0).sourceDir
         } catch (failure: Exception) {
             null
         }
 
         /** Production construction: app-private directory plus the installed manager APK. */
-        fun forContext(context: Context): DshShizukuDexProvisioner = DshShizukuDexProvisioner(
+        fun forContext(context: Context): DshExternalPrivilegeDexProvisioner = DshExternalPrivilegeDexProvisioner(
             filesDir = context.filesDir,
             managerApkPath = { installedApkPath(context) }
         )

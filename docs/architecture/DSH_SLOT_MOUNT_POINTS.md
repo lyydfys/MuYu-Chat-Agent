@@ -927,7 +927,7 @@ sooner"; it is that **writing them from memory would be the kind of work that lo
 | `@mca/dsh-tool-vscreen` | `@deepseek-ai/dsh-tool-vscreen` | 4 | **61,352** |
 | (also present, unlisted) | `@deepseek-ai/dsh-tool-shizuku` | 1 | 30,638 |
 
-So the three rewrites correspond to **154,834 bytes** of existing behaviour, plus 30,638 B if shizuku is
+So the three rewrites correspond to **154,834 bytes** of existing behaviour, plus 30,638 B if the external privileged tool package is
 folded in. That is not a scaffold task; each is larger than this project's entire `mca-dsh-slot` package
 (46.6 KB) and they encode device-interaction logic that cannot be validated without a device.
 

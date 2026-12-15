@@ -24,7 +24,7 @@ import android.widget.TextView
  * The agent's whole job is to leave MCA: it presses Home, launches QQ, taps in another app. During
  * exactly that window the transcript is off-screen, so an in-chat card is invisible precisely when
  * the user wants to know whether anything is happening. A notification is only read after pulling
- * the shade down. IRIDIS solves this the same way: a capsule floating **over other apps**.
+ * the shade down. A capsule floating **over other apps** solves this.
  *
  * ## Why the accessibility overlay window type
  *
@@ -300,7 +300,7 @@ internal class A11yAgentOverlay(private val service: DshA11yService) {
          *
          * The capsule floats over apps that do not share MCA's theme, so it cannot borrow either
          * side's colours: a dark surface with white ink stays legible over any background, which is
-         * the same reason IRIDIS keeps its frosted surface slightly more opaque than an in-app card.
+         * the same reason an overlay surface stays slightly more opaque than an in-app card.
          */
         val SURFACE: Int = Color.argb(0xEE, 0x1C, 0x1C, 0x1E)
         val HAIRLINE: Int = 0x22FFFFFF

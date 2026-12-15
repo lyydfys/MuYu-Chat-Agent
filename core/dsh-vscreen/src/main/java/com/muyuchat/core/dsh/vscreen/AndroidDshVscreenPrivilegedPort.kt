@@ -7,10 +7,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /**
- * Android implementation of the privileged port: one real root probe, one real Shizuku probe and
+ * Android implementation of the privileged port: one real root probe, one real external privileged probe and
  * one real execution path per transport.
  *
- * Root: `su -c 'id -u'`. Shizuku: the `rish` loader ([DshShizukuShellChannel]) — both execute and
+ * Root: `su -c 'id -u'`. External privileged service: the `rish` loader ([DshExternalShellChannel]) — both execute and
  * are judged by their real uid, never by an environment boolean. Input injection and app launching
  * replay the same typed command the pure factory built; the adapter only chooses the channel.
  *
@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 class AndroidDshVscreenPrivilegedPort(
     private val applicationId: String,
     private val runner: DshPrivilegedProcessRunner,
-    private val shizuku: DshShizukuShellChannel,
+    private val externalPrivilege: DshExternalShellChannel,
     private val dexPath: () -> String?,
     private val captureProbe: () -> DshVscreenCaptureEvidence,
     private val managerInstalled: () -> Boolean
@@ -29,37 +29,37 @@ class AndroidDshVscreenPrivilegedPort(
     constructor(
         context: Context,
         runner: DshPrivilegedProcessRunner,
-        shizuku: DshShizukuShellChannel,
+        externalPrivilege: DshExternalShellChannel,
         dexPath: () -> String?,
         captureProbe: () -> DshVscreenCaptureEvidence
     ) : this(
         applicationId = context.packageName,
         runner = runner,
-        shizuku = shizuku,
+        externalPrivilege = externalPrivilege,
         dexPath = dexPath,
         captureProbe = captureProbe,
-        managerInstalled = { isShizukuManagerInstalled(context) }
+        managerInstalled = { isExternalPrivilegeServiceInstalled(context) }
     )
 
     override fun targets(): DshVscreenPrivilegedTargets = DshVscreenPrivilegedTargets(
         privilegedDexPath = dexPath(),
-        shizukuAppId = applicationId
+        externalPrivilegeAppId = applicationId
     )
 
     /**
      * Probes both shell channels concurrently and reads the display-source evidence.
      *
      * The two probes are independent child processes, so running them in parallel keeps one dead
-     * channel from adding its full deadline to `android_vscreen_create` (the Shizuku loader waits up
+     * channel from adding its full deadline to `android_vscreen_create` (the external privileged loader waits up
      * to 5 s for its binder when the server is not running).
      */
     override suspend fun probe(): DshVscreenProbeReport = withContext(Dispatchers.IO) {
         coroutineScope {
             val root = async { probeRoot() }
-            val shizukuEvidence = async { probeShizuku() }
+            val externalPrivilegeEvidence = async { probeExternalPrivilege() }
             DshVscreenProbeReport(
                 root = root.await(),
-                shizuku = shizukuEvidence.await(),
+                externalPrivilege = externalPrivilegeEvidence.await(),
                 capture = captureProbe()
             )
         }
@@ -89,8 +89,8 @@ class AndroidDshVscreenPrivilegedPort(
                     )
                 }
 
-                DshVscreenTransport.SHIZUKU -> {
-                    val execution = shizuku.executeInvocation(
+                DshVscreenTransport.EXTERNAL_PRIVILEGE -> {
+                    val execution = externalPrivilege.executeInvocation(
                         argv = command.argv,
                         environment = command.environment,
                         stdin = command.stdin,
@@ -134,17 +134,17 @@ class AndroidDshVscreenPrivilegedPort(
         )
     }
 
-    private suspend fun probeShizuku(): DshVscreenTransportEvidence {
+    private suspend fun probeExternalPrivilege(): DshVscreenTransportEvidence {
         if (!managerInstalled()) {
             return DshVscreenTransportEvidence(
-                transport = DshVscreenTransport.SHIZUKU,
+                transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
                 shellProven = false,
-                shellDetail = "the Shizuku manager package is not installed"
+                shellDetail = "the external privileged service package is not installed"
             )
         }
-        val probe = shizuku.probe()
+        val probe = externalPrivilege.probe()
         return DshVscreenTransportEvidence(
-            transport = DshVscreenTransport.SHIZUKU,
+            transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
             shellProven = probe.available,
             shellDetail = probe.detail
         )
@@ -157,10 +157,10 @@ class AndroidDshVscreenPrivilegedPort(
         const val ROOT_PROBE_TIMEOUT_MILLIS = 4_000L
         const val PROBE_STDOUT_CHARS = 64
         const val PROBE_STDERR_CHARS = 800
-        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+        const val EXTERNAL_PRIVILEGE_PACKAGE = "moe.shizuku.privileged.api"
 
-        fun isShizukuManagerInstalled(context: Context): Boolean = try {
-            context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
+        fun isExternalPrivilegeServiceInstalled(context: Context): Boolean = try {
+            context.packageManager.getPackageInfo(EXTERNAL_PRIVILEGE_PACKAGE, 0)
             true
         } catch (failure: Exception) {
             false

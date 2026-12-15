@@ -1,7 +1,6 @@
-index 1367dc47..46d26c60 100644
---- a/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-CKTiL8M8.js
-+++ b/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-CKTiL8M8.js
-@@ -675,7 +675,9 @@ var MacProcessInspector = class extends PosixProcessInspector {
+--- a/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-2f_K_dxk.js
++++ b/@deepseek-ai/dsh-subprocess-local/lib/runner-launch-2f_K_dxk.js
+@@ -675,7 +675,9 @@
  * @returns Platform process inspector.
  */
  function createProcessInspector(platform = process.platform, arch = process.arch, internals = DEFAULT_INTERNALS) {

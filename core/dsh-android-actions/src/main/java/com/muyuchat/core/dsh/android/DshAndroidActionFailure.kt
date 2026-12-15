@@ -33,7 +33,7 @@ enum class DshAndroidActionErrorCode(
     /** The permission is granted but the platform service is switched off. */
     NOT_ENABLED("NOT_ENABLED", DshCapabilityErrorCode.NOT_ENABLED),
 
-    /** No usable channel/implementation exists (no root, no Shizuku, unsupported build). */
+    /** No usable channel/implementation exists (no root, no external privileged service, unsupported build). */
     CAPABILITY_UNAVAILABLE("CAPABILITY_UNAVAILABLE", DshCapabilityErrorCode.CAPABILITY_UNAVAILABLE),
 
     /** The user explicitly denied the consent prompt. Nothing was executed. */

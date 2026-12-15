@@ -5,7 +5,7 @@
 **内核已升级到官方 `0.2.2-rc.1`**（2026-11-04）：官方闭包 329 个包 + 从参考载荷移植的
 4 个 Android 工具包（`dsh-tool-android/shizuku/accessibility/vscreen@0.1.0`）。
 工具注册由 `scripts/dsh/probe-android-tools.mjs` 复现：18 个工具注册成功，
-vscreen 的 6 个在无 root/Shizuku 时按设计不注册。载荷 153.4 MB，APK 体积不变。
+vscreen 的 6 个在无 root/外部特权服务时按设计不注册。载荷 153.4 MB，APK 体积不变。
 本文只记录**可核对的事实**：每一条都指向本仓库的代码或明确写「未做」。
 
 图例：✅ 已具备 ｜ 🟡 部分（能力在、接线/资产缺） ｜ ❌ 未做 ｜ ⛔ 需要决策（资产/依赖）
@@ -52,9 +52,9 @@ vscreen 的 6 个在无 root/Shizuku 时按设计不注册。载荷 153.4 MB，A
 |---|---|---|
 | 无障碍读屏/点按/输入/滑动/截屏 | ✅ | `DshA11yService` + `DshA11yController`（app 只声明这一个无障碍服务） |
 | 独立虚拟屏 | ✅ | `DshVscreenProjectionHolder` |
-| ADB 无线配对（免 Shizuku） | 🟡 | 真实协议实现（证书 TLS + exporter + Curve25519 SPAKE2 + AES-GCM + protobuf）与实验性入口；**四条线格式假设待真机验证** |
+| ADB 无线配对（免外部特权服务） | 🟡 | 真实协议实现（证书 TLS + exporter + Curve25519 SPAKE2 + AES-GCM + protobuf）与实验性入口；**四条线格式假设待真机验证** |
 | 配对后保活 / 重启恢复 | 🟡 | 有自动重连与端点记忆；重启后的自动恢复未验证 |
-| Shizuku / Root 通道 | ✅ | 既有 |
+| 外部特权服务 / Root 通道 | ✅ | 既有 |
 | 通知 / 震动 / 弹窗 / 分享 | ✅ | 能力桥既有 |
 | 文件交换 + 凭据区拒绝 | ✅ | 工作区树 + 路径校验 |
 | 传感器与位置 | ✅ | 本轮新增（8 项，默认关，逐项授权，单次采样） |
@@ -624,13 +624,13 @@ Section 16 concluded that deleting the `third_party/dsh/android-tools` mirror ca
 This section addresses the plan's other - and much more substantive - point: that MCA runs two Android
 capability paths with two authentication models. That claim checks out.
 
-### Path 1: privileged shell (root or Shizuku), declared by environment
+### Path 1: privileged shell (root or external privileged service), declared by environment
 
 From `dsh-tool-android/lib/index.js` (30,350 B), quoted from its own header:
 
 > 特权通道（由 MainActivity 探测后通过环境变量告知）：
 > - `ROOT_AVAILABLE=1`：设备有 root（su 可用），走 `su -c` 通道
-> - `SHIZUKU_AVAILABLE=1`：Shizuku 已授权，走 `app_process rish` 通道
+> - `SHIZUKU_AVAILABLE=1`：外部特权服务已授权，走 `app_process rish` 通道
 > 两者都未授予时**不注册任何工具**：AI 工具列表里没有 `android_*`
 
 And the actual spawn:
@@ -645,7 +645,7 @@ child = spawn(APP_PROC, [
 ```
 
 So this path is a **direct process spawn** whose authorisation is "did the App set
-`ROOT_AVAILABLE`/`SHIZUKU_AVAILABLE`, and did Shizuku/the root prompt grant it". There is no token.
+`ROOT_AVAILABLE`/`SHIZUKU_AVAILABLE`, and did the external privileged service/the root prompt grant it". There is no token.
 
 ### Path 2: App-local loopback HTTP with a bearer token
 
@@ -673,7 +673,7 @@ than contradicting it.
 
 ### One honest counterweight
 
-The privileged-shell path is **gated by absence**: when neither root nor Shizuku is granted, the tools
+The privileged-shell path is **gated by absence**: when neither root nor the external privileged service is granted, the tools
 are simply not registered, which is a graceful and non-misleading failure mode. A rewrite onto the
 loopback bridge must preserve that property, or it will regress from "no tools, no confusion" to "tools
 present, failing per call". That is a design constraint for the rewrite, not a reason to keep the split.
@@ -2767,7 +2767,7 @@ State  S (sleeping), 21 threads, VmRSS 455 MB
 **Both reading and writing stop, so the process is waiting on something that is not I/O** - a lock, a binder
 transaction, or a scheduling/throttle condition. That is a genuinely different category from every theory so
 far, and it cannot be probed further without either app-internal logging or a privileged shell (this device
-has no `su`, no Shizuku, no `rish` - confirmed by probing).
+has no `su`, no external privileged service, no `rish` - confirmed by probing).
 
 ### Why this result is worth more than another attempt
 
@@ -6012,7 +6012,7 @@ The objective's stated reason to rewrite the 4 Android tool packages:
 | **`APP_A11Y_PORT`** | 2 (in `dsh-tool-accessibility`) |
 | **`APP_LOCAL_TOKEN`** | **11 across all 4 packages** |
 | `app_process` | 15 (privileged channel only) |
-| `rish` | 22 (Shizuku's own mechanism) |
+| `rish` | 22 (external privileged service's own mechanism) |
 | `su` | 8 (root fallback) |
 
 and the capability bridge defines both constants in **12 Kotlin files**, including
@@ -6060,14 +6060,14 @@ comes from reading the actual branches.
 The packages' own notes record that App-domain attempts at these operations **fail**:
 
 > "shell/app_process 在 Android 15 enforcing 下 `createVirtualDisplay` 被 Binder 拒：Bad fd"
-> "tap/swipe/key/launch 通过 Shizuku `input -d` / `am start --display` 注入（App 域注入被 InputDispatcher 拒）"
+> "tap/swipe/key/launch 通过外部特权服务 `input -d` / `am start --display` 注入（App 域注入被 InputDispatcher 拒）"
 
 So decision 1 is not "keep vs rewrite"; it is **"keep, because the two layers are load-bearing for different
 things"** - and the privileged channel should be declared a documented second layer rather than removed.
 
 ### What I still did not touch
 
-On this device **neither channel is granted** (no `su`, no Shizuku), so the packages register no tools and the
+On this device **neither channel is granted** (no `su`, no external privileged service), so the packages register no tools and the
 privileged path is **unverifiable here**. Editing it would mean changing code I cannot exercise.
 
 

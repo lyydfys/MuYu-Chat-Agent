@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Why not `DisplayManager.createVirtualDisplay` or a shell helper: that entry point is gated by the
  * signature `CAPTURE_VIDEO_OUTPUT` permission (or a MediaProjection token), so an app uid and a
- * root/Shizuku shell both fail, and `cmd display` has no add-display subcommand. The supported way
+ * root/external privileged shell both fail, and `cmd display` has no add-display subcommand. The supported way
  * for an app to own a real virtual display is the user-granted screen-capture projection:
  *
  * 1. [DshVscreenProjectionHolder] holds the projection the user consented to;

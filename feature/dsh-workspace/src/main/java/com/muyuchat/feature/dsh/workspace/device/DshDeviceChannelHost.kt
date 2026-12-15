@@ -6,7 +6,7 @@ import java.io.File
 /**
  * Which transport a privileged `/shell` call should use.
  *
- * Pure decision shared by the app-side fallback: an existing root/Shizuku channel always wins (that is
+ * Pure decision shared by the app-side fallback: an existing root/external privileged channel always wins (that is
  * the verified path), ADB only takes over when the privileged channel is not usable, and `NONE` means
  * the caller must report an unavailable capability.
  */
@@ -25,10 +25,10 @@ fun dshShellChannelChoice(privilegedReady: Boolean, adbReady: Boolean): DshShell
 
 /**
  * Detail for the "no channel" case: it must name both missing families so the console/tool result
- * explains the blocker instead of repeating only the root/Shizuku reason.
+ * explains the blocker instead of repeating only the root/external privileged reason.
  */
 fun dshShellUnavailableDetail(privilegedDetail: String): String =
-    "root/Shizuku 与 ADB 都不可用：$privilegedDetail"
+    "root/外部特权服务与 ADB 都不可用：$privilegedDetail"
 
 /**
  * Process-level owner of the device channels.

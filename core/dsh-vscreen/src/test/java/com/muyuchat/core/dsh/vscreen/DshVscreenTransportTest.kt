@@ -11,13 +11,13 @@ class DshVscreenTransportTest {
 
     private val targets = DshVscreenPrivilegedTargets(
         privilegedDexPath = "/data/local/tmp/dsh-vscreen.jar",
-        shizukuAppId = "com.muyuchat.mca"
+        externalPrivilegeAppId = "com.muyuchat.mca"
     )
 
     @Test
     fun selectorUsesTheCaptureConsentForTheDisplayPathAndNeverClaimsVerification() {
         val selection = DshVscreenTransportSelector.select(
-            probeReport(rootProven = true, shizukuProven = true)
+            probeReport(rootProven = true, externalPrivilegeProven = true)
         )
         assertEquals(DshVscreenTransport.ROOT, selection.shell)
         assertEquals(DshVscreenDisplaySource.PROJECTION, selection.display)
@@ -55,11 +55,11 @@ class DshVscreenTransportTest {
         val selection = DshVscreenTransportSelector.select(
             probeReport(
                 rootProven = false,
-                shizukuProven = true,
+                externalPrivilegeProven = true,
                 capture = captureEvidence(DshVscreenProof.UNSUPPORTED)
             )
         )
-        assertEquals(DshVscreenTransport.SHIZUKU, selection.shell)
+        assertEquals(DshVscreenTransport.EXTERNAL_PRIVILEGE, selection.shell)
         assertEquals(DshVscreenDisplaySource.NONE, selection.display)
         assertFalse(selection.canCreateDisplay)
         assertTrue(selection.warning.orEmpty().contains("no screen-capture path"))
@@ -69,7 +69,7 @@ class DshVscreenTransportTest {
     fun onlyAProvenCapturePathSetsFullyVerified() {
         val selection = DshVscreenTransportSelector.select(
             probeReport(
-                shizukuProven = true,
+                externalPrivilegeProven = true,
                 capture = captureEvidence(DshVscreenProof.PROVEN)
             )
         )
@@ -105,7 +105,7 @@ class DshVscreenTransportTest {
     }
 
     @Test
-    fun rootCommandUsesSuAndNeverTheShizukuLoader() {
+    fun rootCommandUsesSuAndNeverTheExternalLoader() {
         val command = DshVscreenCommandFactory.inputTap(
             transport = DshVscreenTransport.ROOT,
             targets = targets,
@@ -119,9 +119,9 @@ class DshVscreenTransportTest {
     }
 
     @Test
-    fun shizukuCommandUsesTheRishLoaderAndApplicationId() {
+    fun externalPrivilegeCommandUsesTheRishLoaderAndApplicationId() {
         val command = DshVscreenCommandFactory.inputKey(
-            transport = DshVscreenTransport.SHIZUKU,
+            transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
             targets = targets,
             displayId = 7,
             key = DshVscreenKey.BACK
@@ -134,10 +134,10 @@ class DshVscreenTransportTest {
     }
 
     @Test
-    fun shizukuWithoutADexFailsClosed() {
+    fun externalPrivilegeWithoutADexFailsClosed() {
         try {
             DshVscreenCommandFactory.inputTap(
-                transport = DshVscreenTransport.SHIZUKU,
+                transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
                 targets = DshVscreenPrivilegedTargets(null, "com.muyuchat.mca"),
                 displayId = 7,
                 x = 1,
@@ -153,7 +153,7 @@ class DshVscreenTransportTest {
     fun bridgeLaunchKeepsTheTokenInStdinAndOutOfArgvEnvironmentAndLogs() {
         val token = "dshc_" + "A".repeat(43)
         val command = DshVscreenCommandFactory.startDisplayBridge(
-            transport = DshVscreenTransport.SHIZUKU,
+            transport = DshVscreenTransport.EXTERNAL_PRIVILEGE,
             targets = targets,
             config = DshVscreenBridgeLaunchConfig(
                 bridgePort = 8_765,

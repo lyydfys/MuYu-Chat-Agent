@@ -12,9 +12,9 @@ import com.muyuchat.core.dsh.contract.capability.DshCapabilityConsentPort
  * val androidActions = AndroidDshActionsFactory.create(
  *     context = appContext,
  *     overlayController = dshOverlayController,
- *     channels = privilegedChannelProvider,   // root probe + Shizuku bridge state
+ *     channels = privilegedChannelProvider,   // root probe + external privileged service bridge state
  *     consent = capabilityConsentPort,        // shows the in-app consent card
- *     shizukuShellTransport = shizukuShellTransport // null ⇒ typed CAPABILITY_UNAVAILABLE
+ *     externalShellTransport = externalShellTransport // null ⇒ typed CAPABILITY_UNAVAILABLE
  * )
  * val routeTable = DshCapabilityRouteTable.builder()
  *     .also(androidActions::registerInto)
@@ -36,7 +36,7 @@ object AndroidDshActionsFactory {
         overlayController: DshOverlayWindowController,
         channels: DshPrivilegedChannelProvider,
         consent: DshCapabilityConsentPort,
-        shizukuShellTransport: DshShizukuShellTransport? = null,
+        externalShellTransport: DshExternalShellTransport? = null,
         smallNotificationIconResId: Int = android.R.drawable.ic_dialog_info,
         shellConfig: DshShellActionConfig = DshShellActionConfig(),
         consentAvailable: Boolean = true
@@ -64,7 +64,7 @@ object AndroidDshActionsFactory {
             settingsPort = settingsPort,
             channels = channels,
             consent = consent,
-            runner = RootProcessShellRunner(shizuku = shizukuShellTransport),
+            runner = RootProcessShellRunner(externalPrivilege = externalShellTransport),
             environmentProvider = environmentProbe::snapshot,
             shellConfig = shellConfig
         )

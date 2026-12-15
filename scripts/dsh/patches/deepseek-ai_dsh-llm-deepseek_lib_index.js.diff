@@ -1,20 +1,18 @@
-index 3651e4f7..d25ccb3b 100644
 --- a/@deepseek-ai/dsh-llm-deepseek/lib/index.js
 +++ b/@deepseek-ai/dsh-llm-deepseek/lib/index.js
-@@ -4,7 +4,7 @@
- import { isVolatile } from "@deepseek-ai/cosmokit";
+@@ -3,7 +3,7 @@
  import { assertNever, deepEqualJson } from "@deepseek-ai/dsh-util-values";
+ import { APP_IDENTITY, LlmAdapter, LlmError, RetryPolicySchema, attributionHeaders, contentHasImage, errorChain, isContextWindowExceededError, isQuotaExceededError, offloadedImageText, projectOffloadedImages, requestImageHandleText, resolveImageAttachmentAccess, resolveRetryPolicy, textOnlyImageText } from "@deepseek-ai/dsh-llm";
  import { MAX_TIMER_DELAY_MS, deadline, idleWatchdog, timeoutOf } from "@deepseek-ai/dsh-timeout";
--import { ImageVariantId, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
-+import { ImageVariantId, isAttachmentError, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
+-import { longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
++import { isAttachmentError, longEdgeDimensions, requestImageDimensions } from "@deepseek-ai/dsh-attachment";
+ import { brandString } from "@deepseek-ai/dsh-brand";
+ import { setTimeout as setTimeout$1 } from "node:timers/promises";
  import { createHash } from "node:crypto";
- import { mkdir, readFile } from "node:fs/promises";
- import { dirname, join } from "node:path";
-@@ -2230,7 +2230,15 @@
+@@ -2303,6 +2303,18 @@
  				if (timeoutOf(watchdog.signal, "MESSAGES_IDLE") !== void 0) throw new LlmError("DeepSeek Messages stream idle timeout", "TIMEOUT", { cause: error });
  				if (options.signal?.aborted) throw new LlmError("DeepSeek Messages request aborted", "ABORTED", { cause: error });
  				if (error instanceof LlmError) throw error;
--				throw new LlmError("DeepSeek Messages transport failed", "TRANSPORT", { cause: error });
 +				const detail = error instanceof Error ? error.message : String(error);
 +				/*
 +				Android 适配（本项目，v1.15.2 起）：附件层失败是确定性的本地失败（解码/编码/写盘的校验拒绝），
@@ -22,8 +20,11 @@ index 3651e4f7..d25ccb3b 100644
 +				且 TRANSPORT 在默认可重试码里（dsh-llm 的 DEFAULT_RETRYABLE_CODES）→
 +				一条消息白等 5 次退避重试（实测约 15 秒），失败发生在 fetch 之前，重试注定无效。
 +				改成：附件层错误如实归类（INVALID_REQUEST 不在可重试列表里，立即失败）。
++				0.3.0 移植说明（2026-12）：旧 0.2.2-rc.5 payload 的这份补丁在这里只留下下面那个 if、漏掉了兜底 throw，
++				非附件错误（例如 fetch 失败）会被 catch 吞掉并让流静默结束；本次移植补回 TRANSPORT 兜底，并按上述意图
++				把附件错误归为 INVALID_REQUEST（0.3.0 中同样不在 DEFAULT_RETRYABLE_CODES 内）。
 +				*/
-+				if (isAttachmentError(error)) throw new LlmError("DeepSeek Messages transport failed", "TRANSPORT", { cause: error });
++				if (isAttachmentError(error)) throw new LlmError(detail, "INVALID_REQUEST", { cause: error });
+ 				throw new LlmError("DeepSeek Messages transport failed", "TRANSPORT", { cause: error });
  			} finally {
  				consumer.abort();
- 				/* v8 ignore next -- the detached drain only rejects while unwinding an abandoned request. */

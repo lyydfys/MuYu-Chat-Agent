@@ -427,7 +427,7 @@ class VirtualScreenOwnerTest {
     }
 
     @Test
-    fun aDeadShizukuChannelIsReportedAsChannelLost() = runTest {
+    fun aDeadExternalPrivilegeChannelIsReportedAsChannelLost() = runTest {
         val display = FakeDisplayPort()
         val privileged = FakePrivilegedPort()
         val screen = owner(display, privileged)

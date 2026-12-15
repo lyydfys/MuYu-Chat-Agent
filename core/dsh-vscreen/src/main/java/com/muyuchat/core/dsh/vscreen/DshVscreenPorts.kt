@@ -159,18 +159,18 @@ data class DshVscreenCommandResult(
  * What the privileged adapter needs to build a transport-specific launch line.
  *
  * [privilegedDexPath] is the jar/dex the reference executes with `app_process`; the path is data,
- * not a secret. [shizukuAppId] is the application id the Shizuku loader binds to.
+ * not a secret. [externalPrivilegeAppId] is the application id the external privileged loader binds to.
  */
 data class DshVscreenPrivilegedTargets(
     val privilegedDexPath: String?,
-    val shizukuAppId: String?
+    val externalPrivilegeAppId: String?
 ) {
     init {
         require(privilegedDexPath == null || (privilegedDexPath.startsWith("/") && privilegedDexPath.length <= 240)) {
             "privileged dex path must be an absolute bounded path"
         }
-        require(shizukuAppId == null || (shizukuAppId.length <= DshVscreenLimits.MAX_PACKAGE_CHARS && shizukuAppId.isNotBlank())) {
-            "shizuku application id must be bounded"
+        require(externalPrivilegeAppId == null || (externalPrivilegeAppId.length <= DshVscreenLimits.MAX_PACKAGE_CHARS && externalPrivilegeAppId.isNotBlank())) {
+            "external privileged application id must be bounded"
         }
     }
 }

@@ -163,9 +163,9 @@ class DshDeviceChannelHostTest {
 
     @Test
     fun `the unavailable detail names both missing families`() {
-        val detail = dshShellUnavailableDetail("shizuku: not installed")
+        val detail = dshShellUnavailableDetail("external-privilege: not installed")
 
-        assertTrue(detail.contains("root/Shizuku"))
+        assertTrue(detail.contains("root/外部特权服务"))
         assertTrue(detail.contains("ADB"))
         assertTrue(detail.contains("not installed"))
     }

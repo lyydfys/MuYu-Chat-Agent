@@ -1,9 +1,15 @@
 # DSH 载荷来源与漂移（Provenance）
 
-版本：1.4 · 记录日期：2026-11-10 · 性质：**事实记录 + Phase 3 计划**
+版本：1.5 · 记录日期：2026-11-10 · 最近更新：2026-12-15 · 性质：**事实记录 + Phase 3 计划**
 规范入口：[MCA_PROJECT_HARD_LOCK.md](MCA_PROJECT_HARD_LOCK.md) · 相关：[DSH_CONTAINER.md](DSH_CONTAINER.md) / [DSH_MOBILE_ADAPTATION.md](DSH_MOBILE_ADAPTATION.md) / [DSH_MOBILE_PARITY.md](DSH_MOBILE_PARITY.md)
 
-**中文摘要。** 当前 `payload.zip` 是**参考 APK 派生**的（提取、裁剪、再打 17 个 Android 补丁），不是从官方 npm 源直接构建，因此与官方闭包之间存在**已实测的漂移**：2/6 关键文件哈希不符、7 个 pinned 可执行文件中 4 个不在 zip 内、17 个 0 字节 `.merge-conflict` 残留。索引缺陷与锁漂移**已修复并核实**（两个脚本 `--check` 均退出 0），仅剩 `third_party/dsh/MANIFEST.json` 未同步；长期方案（Phase 3）改为“官方 npm 源构建 + 自有 diff 集合 + `pins.json`”，让漂移变成可审计的显式补丁。
+> **当前状态（2026-12-15 更新）**：工作区 payload 已由 `0.2.2-rc.5` 升级到 **`@deepseek-ai/dsh@0.3.0-rc.2`**，来源改为**官方 npm 闭包 + 17 个本地补丁**，不再是 reference-APK 派生（仅 `runtime/bin/node` 26.4.0、`rg`、`curl` 与 `runtime/lib/*` 仍来自参考 APK 的 `v1.20.1` 运行时）。当前 payload 为 **42,491 条目 / 201,535,762 字节 / sha256 `8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d`**；`build-payload.py --check` 与 `relock-payload.py --check` 均通过；**真机未验证**。详见文末「2026-12-15 内核升级：0.2.2-rc.5 → 0.3.0-rc.2」章节。
+>
+> 下文 §1–§7 及其后所有日期章节（2026-11-11 至 2026-11-19）是各阶段的历史记录，保留当时事实；其中“当前”均指其所属章节的时点。
+
+> 说明：以下摘要记录 2026-11-10 的 reference-APK-derived 阶段；当前来源与数字已变化，见上方「当前状态」与文末 2026-12-15 章节。
+
+**中文摘要。** 当时 `payload.zip` 是**参考 APK 派生**的（提取、裁剪、再打 17 个 Android 补丁），不是从官方 npm 源直接构建，因此与官方闭包之间存在**已实测的漂移**：2/6 关键文件哈希不符、7 个 pinned 可执行文件中 4 个不在 zip 内、17 个 0 字节 `.merge-conflict` 残留。索引缺陷与锁漂移**已修复并核实**（两个脚本 `--check` 均退出 0），仅剩 `third_party/dsh/MANIFEST.json` 未同步；长期方案（Phase 3）改为“官方 npm 源构建 + 自有 diff 集合 + `pins.json`”，让漂移变成可审计的显式补丁。
 
 ---
 
@@ -1425,3 +1431,71 @@ project ages.
 **门禁状态。** `build-payload.py --check` 输出 `CHECK OK`（0 版本漂移、0 pin 漂移）；`DshCompletionRuntimeClosureTest` 通过；`:app:assembleDebug` 成功。`payload.zip`、`MANIFEST.json`、`third_party/dsh/` 都是 gitignore 的构建产物，仓库里只提交 pin 与事实记录。
 
 **尚未验证。** 真机未验收：会话能否启动、审批卡是否可读、控制台是否正常。上次 rc.3 升级正是在这一步暴露过「载荷起不了会话」，因此本节的数字只证明**构建与自洽**，不证明**能跑**。
+
+---
+
+## 2026-12-15 内核升级：0.2.2-rc.5 → 0.3.0-rc.2
+
+**触发与来源。** 官方 `@deepseek-ai/dsh@0.3.0-rc.2`（MIT，仓库 `deepseek-ai/deepseek-harness`）是本次升级目标。该版本 `engines.node` 为 `^24.22.3 || >=26.13.1`；npm 闭包含 **386 个 `@deepseek-ai/*` 包**（9 个 `versionExceptions`，如 `@deepseek-ai/cordis@4.2.0`，其余统一 `0.3.0-rc.2`）+ **254 个第三方包**（`closureReproducible: true`）。本轮内核树不再取自参考 APK：`payload-sources.json` 的 `generatedBy` 记为 “2026-12-15 DSH 0.3.0-rc.2 upgrade: scripts/dsh/build-payload.py --apply over the official npm closure, then measured archive facts and knownDifferences (not hand-typed)”，`third_party/dsh/MANIFEST.json` 的 `source.origin` 也写明 “assembled from the official npm closure + scripts/dsh/patches; not derived from a reference APK”。运行时（`runtime/bin/node` 26.4.0 Termux bionic、`rg`、`curl`、`runtime/lib/*`）**未变**，仍来自参考 APK `woaiys3/deepseek-harness-android-app` `v1.20.1`（sha256 `c324272b…`）；`payload-lock.json` 的 `apkUrl` 为 `npm:@deepseek-ai/dsh@0.3.0-rc.2`，`apkSize` 0、`apkSha256` null。
+
+**新 payload 身份（实测）。**
+
+| 项 | 0.2.2-rc.5（上一代） | 0.3.0-rc.2（当前） |
+| --- | --- | --- |
+| 条目 | 59,716 | **42,491** |
+| 归档字节 | 380,756,081 | **201,535,762** |
+| 归档 sha256 | `50e2bad4…` | **`8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d`** |
+| 本地补丁 | 19 | **17** |
+| `@deepseek-ai` / 第三方包 | — | **386 / 254**（9 个 `versionExceptions`） |
+
+`knownDifferences` = **17**（16 `modify` + 1 `added`；`unaccounted` 0；`placeholder` 6；`merge-conflict-leftover` 0；`mobile-adaptation` 0；`payloadOnly` 1）。6 个 0 字节占位为 `bin`、`git`、`npm`、`pnpm`、`python`、`rish`（普通文件条目，不是目录）；上一代 17 个 `.merge-conflict` 残留在本轮干净的 npm 重建中**未复现**。实测 `core/dsh-runtime/src/main/assets/dsh/payload.zip` 为 201,535,762 B / `8254dddf…`，与 `payload-sources.json` 的 `archive` / `targets.archive`、`scripts/dsh/payload-lock.json`、`core/dsh-runtime/src/main/assets/dsh/MANIFEST.json`（`payloadVersion: dsh-0.3.0-rc.2+mca-android-tools`，`fileCount: 42491`）及 `third_party/dsh/MANIFEST.json`（`source.androidPatches: 17`，`payload.fileCount: 42491`）一致。`payload.zip` 由 `scripts/dsh/build-payload.py --apply`（`--npm-root` 指向官方 0.3.0-rc.2 npm 闭包、`--runtime-from` 指向上代 payload 以复用未变的 `runtime/`）组装，再由 `scripts/dsh/relock-payload.py --apply` 重写锁与清单；**不是** `stage.ps1` 从参考 APK 提取。
+
+**补丁变化（`scripts/dsh/patches/` 现 17 个 `.diff`；`pins.json` 17 条）。**
+
+| 处理 | 目标 | 说明 |
+| --- | --- | --- |
+| 移除 | `dsh-web-frontend/dist/mobile.css`、`dist/mobile.js` | 0.3.0 dist 不再携带这两个文件（实测 `dist/` 只有 `index.html`、`manifest.webmanifest`、图标与 `assets/`）；窄屏/键盘适配由 MCA 自己的 `@mca/dsh-mobile` seam（`core/dsh-runtime/src/main/assets/dsh-seam/mca-mobile/`）承担。旧补丁成为死目标 |
+| 移除 | `dsh-fs-local/lib/index.js` | 0.3.0 把 `writeFileAtomic`/发布逻辑迁到 `dsh-util-file-operations`；旧 fs-local 补丁调用了从未定义的 `publishCreateWithoutHardlink`，并读取不存在的 `createIfAbsent.displayPath`，属旧补丁缺陷，不再保留 |
+| 新增 | `dsh-util-file-operations/lib/index.js` | 承接 hardlink 回退：仅对 `EACCES/EPERM/ENOTSUP/EOPNOTSUPP/EXDEV/EMLINK` 改为同目录 `open(..., "wx")` 独占创建 + 写入；`EEXIST` 仍表示并发创建者胜出并走 `FS_NOT_OBSERVED`，保持 no-replace 契约 |
+| 改名 | `runner-launch-CKTiL8M8.js` → `runner-launch-2f_K_dxk.js` | 补丁 body 不变（`createProcessInspector` 把 `android` 当作 Linux，启用 `/proc` inspector）；`dsh-subprocess-local/lib/index.js` 的 import 同步指向新文件名 |
+| 保留 | `dsh-attachment-local/lib/sharp-shim.js`（`added`） | 纯 JS sharp 替身逐字保留（24,595 B） |
+| 保留 | `dsh-web-frontend/dist/index.html` viewport | `maximum-scale=1.0, user-scalable=no` 保留，防止 WebView 双指缩放 |
+| 保留 | `dsh-bash-local` `sandboxMode` | `get sandboxMode() { return 'workspace-write'; }` 保留；0.3.0 `permission` 构造仍要求 `ctx.shell.sandboxMode`，缺失即 fail closed |
+| 保留 | `dsh-session-persistence-jsonl` link→rename | 会话发布在 `/data`/FUSE 不支持 hardlink 时改 `rename()`；目标路径由上游不存在性守卫保证，语义等价 |
+| **缺陷修复** | `dsh-llm-deepseek` | 旧 0.2.2-rc.5 payload 的这份补丁只留下 `if (isAttachmentError(error))` 分支、漏掉兜底 `throw`：非附件错误（例如 fetch 失败）会被 catch 吞掉并让流静默结束。本次移植补回 `TRANSPORT` 兜底，并按原注释意图把附件错误归为 `INVALID_REQUEST`（不在 `DEFAULT_RETRYABLE_CODES` 内，立即失败） |
+| **缺陷修复** | `dsh-api-terminal-controller` | 旧补丁把 `shell` 声明为 `const`，随后又在回落分支赋值（运行时只会抛 TypeError）；改为 `let` 后回落才真正生效 |
+| 仅上下文更新 | 其余 8 个：`api-session-controller`、`app-boot`、`attachment-local/lib/index.js`、`ptc-runtime-node`、`storage-json`、`util-ripgrep`、`node-addon-system/lib/flock.js`、`node-addon-require-builtin` | 补丁 body 语义不变；仅按 0.3.0 行号、上下文与 import 变化重生成 diff、before/after 哈希与 `afterSize` |
+
+> 注：`dsh-llm-deepseek` 与 `dsh-api-terminal-controller` 的两处修复是**对旧 payload 既有补丁缺陷的最小修复**，会在 0.2.2-rc.5 上改变对应错误分支行为（旧 payload 未重新构建，历史结论不变）。
+
+**Overlay 变化（`dshhome/cordis.patch.yml`）。** 新参考 overlay **7,232 B**，sha256 `ce62c0180619ec0649ae5932713377cab23486b5fd84c56a191fdbbaa62ba36e`（上一代 4,686 B）。与 0.3.0-rc.2 的差异：
+- `insert` 的 5 个工具行从 `@deepseek-ai/dsh-tool-*` 改为 `@mca/dsh-tool-*`（id：`mca-tool-shizuku/a11y/android/vscreen/browser`），因为官方 0.3.0 闭包没有 `@deepseek-ai/dsh-tool-*`；
+- `permission` 仍为 `presets` + `defaultPreset`，默认值由 `danger-full-access` 改为 `workspace-write`，三个预设的 `approval` 均为 `ask`；
+- 新增 `desktop-product-telemetry`、`product-analytics` 的显式 `disabled: true`（0.3.0 新增的桌面行，双保险）；`bash-sandbox`、`pwsh-sandbox`、`session-log-download`、`session-telemetry-otel` 继续禁用；
+- 保留 `otel`、`message-feedback`/`ui-message-feedback`；不写 `llm-pi-ai` 行（运行时 composer 按代写入 loopback baseURL/token）；
+- 含 `workspace-controller.documentsDirectory`、`compaction-basic.headroomTokens: 8192`、`insert` 的 `bash-local` 与 `mca-shell-env`（`payloadDir: process.env.DSH_PAYLOAD_DIR`）；
+- 参考 overlay 仍**不**写入运行时 home；真实 home overlay 由 `DshOverlayComposer` 按设备 probe 生成（kernel 或 advisory 形态）。其余 5 个 `dshhome` 模板（`profiles/web/cordis.patch.yml`、`cordis.yml`、`package.json`、`pnpm-workspace.yaml`、`settings.yaml`）在 0.3.0 下 sha256 不变。
+
+**校验（2026-12-15 升级执行记录）。**
+
+| 命令 | 结果 |
+| --- | --- |
+| `python scripts/dsh/build-payload.py --check --npm-root D:\tmp\dsh-030\node_modules` | `CHECK OK: the npm closure matches payload-sources.json`（0 版本漂移、0 pin 漂移） |
+| `python scripts/dsh/relock-payload.py --check` | `CHECK OK: payload lock and manifest are current`（`payload-lock.json` + runtime `MANIFEST.json` + `third_party/dsh/MANIFEST.json`） |
+| `node D:\tmp\dsh-030\validate-overlay.mjs`（官方 0.3.0-rc.2 真实 cordis include 合成） | composed bundle entries **238**；bundle graph warnings **0**；overlay rows **10**；apply warnings **0** |
+| `node D:\tmp\dsh-030\validate-profile-patch.mjs` | bundle+overlay+profile-patch warnings **0**；`ui-settings-general.welcomeNoticeVersion`、`ui-conversation.busyEnter: steer` 生效 |
+| 本文对 `payload.zip` 的 SHA-256/大小复核，及 `payload-sources.json` `archive`/`targets.archive`、`payload-lock.json`、两份 MANIFEST 交叉核对 | 201,535,762 B / `8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d`，全部一致 |
+
+**兼容性核对。** `third_party/mca-dsh` 在本轮**无需修改**：0.3.0 的 `@deepseek-ai/dsh-tools` 的 `defineTool`/`ToolDefinition`/`ctx.tools.register` 与 0.2.2-rc.5 同形；`@mca/dsh-tool-*` 通过 0.3.0 新增的插件兼容预检（`peerDependencies` 的 `>=0.1.0-rc.6` 在 `includePrerelease` 下满足）。`@mca/dsh-tool-*` 在 0.3.0 `dsh-tools` 下做过 import/apply 冒烟（无特权环境 28 工具；带特权 env 39 工具，execute 失败路径 0–13 ms 内 settled），**未**在 Android 真机验证 bridge 成功路径。应用侧 `core/dsh-runtime` 的 `DshOverlayComposer`、`DshConfigCompositionPolicy`、`DshGatewayConfigSeeder`、`DshMcpPayloadSurface`、`DshNodeCommand` 仅做 KDoc/注释更新，未改行为。
+
+**0.3.0 破坏性/重要变化（本轮适配依据）。** `@deepseek-ai/cordis` 4.1.0 → 4.2.0；新增插件兼容预检（`engines.dsh` / peer semver，`includePrerelease`）；`permission` 行仍为 `presets` + `defaultPreset`，但构造强依赖 `ctx.shell.sandboxMode`；plugin id 有增删/改名（`tool-working-directory`→`working-directory-context`、`tool-executor-native`→`tool-registry-native`、`tool-executor-ptc`→`tool-registry-ptc`；`cordis-inspect-providers`/`ui-settings-plugin-inventory`/`ui-settings-plugins` 移除）；`@deepseek-ai/dsh-tool-*` 不在闭包；session 仍为 v4（header `origin` 新增 `side`/`rewind`）；`dsh-web-frontend` 资源文件名变化，`mobile.css`/`mobile.js` 不再存在。
+
+**未验证项 / 未做（NOT_RUN）。**
+- 真机启动 0.3.0 内核、WebView 渲染与 DOM 交互、客户端 bundle（`@mca/dsh-client-*`/slot/`mca-mobile`）加载、`@mca` bridge 成功路径均**未验证**；`data-composer-card`/`data-rightbar-collapsed`/`data-sidebar-drawer`、审批按钮文案、`__DSH_BOOT__`/`__ModuleLoader__` 仅做静态核对。
+- **Node engines 正式不满足**：旧 0.2.2-rc.5 声明 `>=24.9.0`；0.3.0-rc.2 改为 `^24.22.3 || >=26.13.1`，内置 26.4.0 落在区间外。本地 Node 24.19 / Windows 上 CLI `--version` 可运行只说明 CLI 能启动，不等于 Android 运行时兼容。
+- Landlock kernel 模式（`bash-sandbox` + `sandbox.runnerCommand` + `sandbox-policy`）未在 0.3.0 下真机运行；advisory 形态（`bash-sandbox` 禁用 + `bash-local`）为参考 overlay 形态。
+- 新增桌面/远端/前端行（`desktop-product-telemetry`、`product-analytics`、`cua*`、`remote-connection`、`message-feedback` 等）为静态核对，未验证真机 UI 行为。
+- `stage.ps1` 仍是旧的参考 APK staging 前端：静态 `$executables` 仍把 `bin/git`、`git-remote-http(s)` 标为 required，而当前 npm-built payload 只有 6 个 0 字节占位、不含这些 ELF，因此它会对当前 payload fail-closed（已知限制，脚本未改）。当前 payload 的验证路径是 `build-payload.py --check` + `relock-payload.py --check`。
+- 本节的 `--check`/合成校验只证明**构建与自洽**，不证明**能跑**；上一代 rc.3→rc.5 正是在真机启动这一步暴露过「载荷起不了会话」。
+
+**回退点。** 上一代 0.2.2-rc.5 的 `payload.zip` 备份在 `D:\tmp\dsh-030\payload-old.zip`（380,756,081 B / `50e2bad4…`）；`scripts/dsh/patches/`、`pins.json`、`payload-sources.json`、`payload-lock.json` 均在工作树（未提交），旧版本可由 `git show HEAD:<path>` 取回。`payload.zip`、`MANIFEST.json`、`third_party/dsh/MANIFEST.json` 是 gitignore 生成物，回退时需与补丁/lock 同步恢复，并重跑两份 `--check` 确认自洽。

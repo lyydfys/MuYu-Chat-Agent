@@ -21,7 +21,7 @@ data class DshAndroidEnvironment(
     val clipboardRead: DshCapabilityState = DshCapabilityState.DENIED,
     val clipboardWrite: DshCapabilityState = DshCapabilityState.DENIED,
     val rootShell: DshCapabilityState = DshCapabilityState.DENIED,
-    val shizukuShell: DshCapabilityState = DshCapabilityState.DENIED,
+    val externalPrivilegeShell: DshCapabilityState = DshCapabilityState.DENIED,
     /** False when the app composition has no [com.muyuchat.core.dsh.contract.capability.DshCapabilityConsentPort]. */
     val consentAvailable: Boolean = true
 ) {
@@ -29,7 +29,7 @@ data class DshAndroidEnvironment(
     /** The transport the `/shell` route will use, or null when no real channel is granted. */
     fun privilegedChannel(): DshPrivilegedChannel? = when {
         rootShell == DshCapabilityState.GRANTED -> DshPrivilegedChannel.ROOT
-        shizukuShell == DshCapabilityState.GRANTED -> DshPrivilegedChannel.SHIZUKU
+        externalPrivilegeShell == DshCapabilityState.GRANTED -> DshPrivilegedChannel.SHIZUKU
         else -> null
     }
 
@@ -104,7 +104,7 @@ data class DshAndroidEnvironment(
     private fun privilegedShellStatus(): DshCapabilityStatus {
         val channel = privilegedChannel()
         val bothUnsupported = rootShell == DshCapabilityState.UNSUPPORTED &&
-            shizukuShell == DshCapabilityState.UNSUPPORTED
+            externalPrivilegeShell == DshCapabilityState.UNSUPPORTED
         val state = when {
             channel != null && consentAvailable -> DshCapabilityState.GRANTED
             channel != null -> DshCapabilityState.DENIED
@@ -114,8 +114,8 @@ data class DshAndroidEnvironment(
         val detail = when {
             channel != null && consentAvailable -> channel.displayName
             channel != null -> "特权通道可用但审批端口（DshCapabilityConsentPort）未接入"
-            bothUnsupported -> "当前构建不支持 root/Shizuku 特权通道"
-            else -> "未授予 root 或 Shizuku 特权通道"
+            bothUnsupported -> "当前构建不支持 root/外部特权通道"
+            else -> "未授予 root 或外部特权通道"
         }
         return DshCapabilityStatus(
             capability = DshCapability.PRIVILEGED_SHELL,

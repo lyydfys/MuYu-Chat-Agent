@@ -96,7 +96,7 @@ class RootProcessShellRunnerTest {
     }
 
     @Test
-    fun shizuku_without_a_transport_degrades_honestly() = runTest {
+    fun external_privilege_without_a_transport_degrades_honestly() = runTest {
         val starter = RecordingProcessStarter(FakeProcess())
         val result = RootProcessShellRunner(starter = starter).run(
             invocation(channel = DshPrivilegedChannel.SHIZUKU)
@@ -108,10 +108,10 @@ class RootProcessShellRunnerTest {
     }
 
     @Test
-    fun shizuku_delegates_to_the_injected_transport() = runTest {
-        val transport = RecordingShizukuTransport()
+    fun external_privilege_delegates_to_the_injected_transport() = runTest {
+        val transport = RecordingExternalTransport()
         val starter = RecordingProcessStarter(FakeProcess())
-        val result = RootProcessShellRunner(starter = starter, shizuku = transport).run(
+        val result = RootProcessShellRunner(starter = starter, externalPrivilege = transport).run(
             invocation(channel = DshPrivilegedChannel.SHIZUKU, command = "echo hi")
         ) { }
 
@@ -142,11 +142,11 @@ class RootProcessShellRunnerTest {
     }
 }
 
-private class RecordingShizukuTransport : DshShizukuShellTransport {
+private class RecordingExternalTransport : DshExternalShellTransport {
     var seen: DshShellInvocation? = null
 
     override suspend fun execute(invocation: DshShellInvocation): DshShellRunResult {
         seen = invocation
-        return DshShellRunResult(exitCode = 0, stdout = "shizuku", stderr = "")
+        return DshShellRunResult(exitCode = 0, stdout = "external-privilege", stderr = "")
     }
 }

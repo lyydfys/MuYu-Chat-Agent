@@ -201,12 +201,12 @@ internal class FakeSettingsPort(
 
 internal class FakeChannels(
     var root: Boolean = true,
-    var shizuku: Boolean = false
+    var externalPrivilege: Boolean = false
 ) : DshPrivilegedChannelProvider {
 
     override fun rootAvailable(): Boolean = root
 
-    override fun shizukuAvailable(): Boolean = shizuku
+    override fun externalPrivilegeAvailable(): Boolean = externalPrivilege
 }
 
 internal class FakeConsent(

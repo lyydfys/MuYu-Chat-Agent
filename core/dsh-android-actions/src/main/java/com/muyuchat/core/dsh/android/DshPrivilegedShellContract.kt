@@ -10,8 +10,8 @@ package com.muyuchat.core.dsh.android
  * explicit `ALLOW` from the consent port, one command at a time, a bounded deadline, a bounded
  * output and a process group kill on timeout/cancel.
  *
- * This lane does not bind Shizuku itself. It exposes [DshPrivilegedChannelProvider] and a runner
- * port; the app composition (or the Shizuku bridge lane) supplies the real transport and this lane
+ * This lane does not bind the external privileged service itself. It exposes [DshPrivilegedChannelProvider] and a runner
+ * port; the app composition (or the external privileged bridge lane) supplies the real transport and this lane
  * degrades honestly when no channel is granted.
  */
 
@@ -20,7 +20,7 @@ enum class DshPrivilegedChannel(val displayName: String) {
     /** `su`/root: `spawn("su", ["-c", command])`. */
     ROOT("root(su)"),
 
-    /** Shizuku: the App-process Shizuku API (preferred) or the `rish` fallback. */
+    /** External privileged service: the App-process privileged API (preferred) or the `rish` fallback. */
     SHIZUKU("shizuku")
 }
 
@@ -28,18 +28,18 @@ enum class DshPrivilegedChannel(val displayName: String) {
  * Reports which privileged channels the device/app currently has.
  *
  * Implementations come from the app composition: the root probe is a real `su` check, and the
- * Shizuku half is owned by the Shizuku bridge, never guessed from a stale flag. The projection maps
+ * external privileged half is owned by the external privileged bridge, never guessed from a stale flag. The projection maps
  * these booleans onto capability states so DSH only registers a privileged tool when one is real.
  */
 interface DshPrivilegedChannelProvider {
     fun rootAvailable(): Boolean
 
-    fun shizukuAvailable(): Boolean
+    fun externalPrivilegeAvailable(): Boolean
 
-    /** The reference prefers root and falls back to Shizuku, then `rish`. */
+    /** The reference prefers root and falls back to the external privileged service, then `rish`. */
     fun preferredChannel(): DshPrivilegedChannel? = when {
         rootAvailable() -> DshPrivilegedChannel.ROOT
-        shizukuAvailable() -> DshPrivilegedChannel.SHIZUKU
+        externalPrivilegeAvailable() -> DshPrivilegedChannel.SHIZUKU
         else -> null
     }
 }

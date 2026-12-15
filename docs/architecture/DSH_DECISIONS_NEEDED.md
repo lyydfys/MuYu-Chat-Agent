@@ -85,7 +85,7 @@
 > | 闭包核对 | `build-payload.py --check` → **CHECK OK**（330 个 `@deepseek-ai` 包版本匹配，34 项已知差异复核） |
 > | 包清单 | 5 个 `@mca/dsh-tool-*`（56 个文件）按 `pins.json` 逐文件校验后入包 |
 > | 参考工具包 | 设备载荷内 **0** 个；overlay 5 条 `mca-tool-*`、0 条参考行 |
-> | 真机注册 | **39 工具 / 5 族**（a11y 12 · android 5 · browser 10 · shizuku 5 · vscreen 7） |
+> | 真机注册 | **39 工具 / 5 族**（a11y 12 · android 5 · browser 10 · 外部特权 5 · vscreen 7） |
 > | 真机调用 | `/status` → `{"ok":true,…}`；`/home` → `{"ok":true}`；`/dump` → `{"ok":true,"package":"com.miui.home"}` |
 > | 启动链路 | `NODE_PROCESS_ALIVE → PORT_LISTENING → HTTP_AUTHENTICATED → PLUGINS_LOADED → FIRST_FRAME_RENDERED` |
 >

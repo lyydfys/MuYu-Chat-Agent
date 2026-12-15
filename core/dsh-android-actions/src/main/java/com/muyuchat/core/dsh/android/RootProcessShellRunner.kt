@@ -18,19 +18,19 @@ internal fun interface DshShellProcessStarter {
 }
 
 /**
- * Shizuku transport port.
+ * External privileged transport port.
  *
- * This lane deliberately does not bind Shizuku (the Shizuku bridge/app-process API lane owns it),
+ * This lane deliberately does not bind the external privileged service (the bridge/app-process API lane owns it),
  * so the runner exposes this seam and degrades with a typed `CAPABILITY_UNAVAILABLE` result when it
  * is not wired. An implementation must be cancellation-cooperative: when the calling coroutine is
  * cancelled it must terminate the remote command before returning.
  */
-fun interface DshShizukuShellTransport {
+fun interface DshExternalShellTransport {
     suspend fun execute(invocation: DshShellInvocation): DshShellRunResult
 }
 
 /**
- * Privileged shell runner for the root channel (`su -c <command>`), delegating Shizuku to an
+ * Privileged shell runner for the root channel (`su -c <command>`), delegating the external privileged service to an
  * injected transport.
  *
  * Behaviour that matters and is covered by JVM tests with a fake [Process]:
@@ -46,7 +46,7 @@ fun interface DshShizukuShellTransport {
  */
 class RootProcessShellRunner internal constructor(
     private val starter: DshShellProcessStarter = DefaultProcessStarter,
-    private val shizuku: DshShizukuShellTransport? = null,
+    private val externalPrivilege: DshExternalShellTransport? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val environment: () -> Map<String, String> = { System.getenv() }
 ) : DshPrivilegedShellRunner {
@@ -57,8 +57,8 @@ class RootProcessShellRunner internal constructor(
     ): DshShellRunResult = when (invocation.channel) {
         DshPrivilegedChannel.ROOT -> runRoot(invocation, onStarted)
         DshPrivilegedChannel.SHIZUKU -> {
-            val transport = shizuku ?: return unavailable(
-                "Shizuku 传输未接线：本模块只暴露端口，未实现 Shizuku 绑定"
+            val transport = externalPrivilege ?: return unavailable(
+                "外部特权服务传输未接线：本模块只暴露端口，未实现外部特权服务绑定"
             )
             withContext(dispatcher) { transport.execute(invocation) }
         }

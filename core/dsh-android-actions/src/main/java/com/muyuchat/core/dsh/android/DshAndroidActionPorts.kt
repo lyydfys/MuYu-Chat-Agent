@@ -147,7 +147,7 @@ sealed interface DshSettingWriteResult {
  *
  * The reference App read the old value through its privileged shell and wrote through
  * `WRITE_SETTINGS`; MCA reads and writes `Settings.System` directly, so the before/after check does
- * not depend on root/Shizuku. Global/Secure writes stay on the privileged `/shell` route, which is
+ * not depend on root/external privileged service. Global/Secure writes stay on the privileged `/shell` route, which is
  * explicit about its broad power.
  */
 interface DshAppSettingsPort {

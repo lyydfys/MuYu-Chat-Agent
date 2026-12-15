@@ -1,7 +1,6 @@
-index 0fda9d37..4656638e 100644
 --- a/@deepseek-ai/dsh-app-boot/lib/index.js
 +++ b/@deepseek-ai/dsh-app-boot/lib/index.js
-@@ -5281,15 +5281,39 @@ async function boot(binName, absoluteConfigPath, patches, prepare, bareModuleBas
+@@ -5872,15 +5872,39 @@
  	const startupLogs = [];
  	const diagnostics = new Context();
  	diagnostics.logger = ctx.logger;

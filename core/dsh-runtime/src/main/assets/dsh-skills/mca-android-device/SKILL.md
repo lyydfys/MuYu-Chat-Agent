@@ -1,6 +1,6 @@
 ---
 name: mca-android-device
-description: Inspect and operate this Android device through MCA's official mobile tool families without assuming root, Shizuku, accessibility, or an active screen-capture grant.
+description: Inspect and operate this Android device through MCA's official mobile tool families without assuming root, an external privileged service, accessibility, or an active screen-capture grant.
 whenToUse: Use when the user asks about this phone's state, notifications, UI, screen capture, browser tabs, or on-device shell commands.
 ---
 
@@ -21,7 +21,7 @@ mobile tool packages the host composes; there is no separate MCA-only control ch
 
 ## Permissions and consent
 
-- Root and Shizuku are optional. Never claim, imply, or retry with elevated privileges that the
+- Root and an external privileged service are optional. Never claim, imply, or retry with elevated privileges that the
   user did not grant. If `shizuku_shell` reports an unauthenticated channel, tell the user the
   exact permission that is missing and stop.
 - Accessibility actions require the user to enable the accessibility service in system settings.

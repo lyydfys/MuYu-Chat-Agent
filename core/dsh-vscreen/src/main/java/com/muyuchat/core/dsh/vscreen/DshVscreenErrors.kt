@@ -53,7 +53,7 @@ enum class DshVscreenErrorCode(val wire: String) {
     /** The owner could not report its own state (kept for wire parity with the package). */
     STATUS_UNAVAILABLE("status_unavailable"),
 
-    /** Neither root nor Shizuku gives a usable privileged shell. */
+    /** Neither root nor the external privileged service gives a usable privileged shell. */
     PRIVILEGE_UNAVAILABLE("privilege_unavailable"),
 
     /** The real create path needs a user-granted screen-capture consent that is not present. */

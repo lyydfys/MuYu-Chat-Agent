@@ -12,7 +12,7 @@ import com.muyuchat.core.dsh.contract.capability.DshCapabilityStatus
  *
  * `POST /notify`, `GET /overlay`, `GET /usage`, `POST /clipboard`, `POST /setting`,
  * `POST /shell` — every path the two pinned official packages actually call on
- * `127.0.0.1:$APP_NOTIFY_PORT` (`dsh-tool-android` and `dsh-tool-shizuku`). The shizuku package
+ * `127.0.0.1:$APP_NOTIFY_PORT` (`dsh-tool-android` and `dsh-tool-shizuku`). The external privileged tool package
  * sends `/shell` with its token only in the JSON body; `DshCapabilityServerCore` accepts that
  * body token for this one route/method while the header remains the primary transport for every
  * other request. The token is never echoed or logged.
@@ -26,7 +26,7 @@ import com.muyuchat.core.dsh.contract.capability.DshCapabilityStatus
  *     usagePort = AndroidDshUsageStatsPort(context),
  *     clipboardPort = AndroidDshClipboardPort(context),
  *     settingsPort = AndroidDshSettingsPort(context),
- *     channels = RootAndShizukuChannelProvider(rootProbe, shizukuBridge),
+ *     channels = RootAndExternalPrivilegeChannelProvider(rootProbe, externalPrivilegeBridge),
  *     consent = DshCapabilityConsentPort { prompt -> consentUi.request(prompt) },
  *     runner = RootProcessShellRunner(),
  *     environmentProvider = { AndroidDshEnvironmentProbe(context, channels).snapshot() }
