@@ -7,7 +7,7 @@
 - 本次执行：仅静态阅读源码/文档 + 只读列目录；**未**运行 Gradle、`verify-code.ps1`、`agent-verify.ps1`、`adb`、任何测试、APK、模拟器、真机、模型推理、MCP server 或 third-party 构建。
 - 阅读范围：third-party `app/src/main/java/com/ai/assistance/thirdparty/{api,core,data,plugins,services,integrations,ui}` 中与 Agent/工具/记忆/工作流/MCP/权限/会话/插件直接相关的文件，以及 `app/build.gradle.kts`、`settings.gradle.kts`、`quickjs/`、`docs/doc-src/**`、`examples/**`。**不是** 1,300+ Kotlin 文件的逐行 100% 覆盖；结论以本文引用的 `path:line` 为界。
 
-> **English summary.** This is a source-level (static) inventory of third-party's agent stack against the current MCA checkout. Nothing was built or run: every runtime/device/model conclusion is `NOT_RUN`. third-party is stronger than MCA in breadth — chat-native agent loop, an installable ToolPkg/QuickJS extension runtime, workflows with triggers, bidirectional MCP, semantic memory, 39 model-provider branches, and a 5-level device-permission ladder (standard/accessibility/debugger/admin/root + Shizuku). MCA is stronger in durable task semantics — task→run→attempt journal, frozen commands, one-shot approvals, egress grants, quotas, task-package export. Gaps and MCA priorities are ranked per capability in §2–§12; the Top 8 adoption order is §15. third-party is LGPL-3.0 and reference-only.
+> **English summary.** This is a source-level (static) inventory of third-party's agent stack against the current MCA checkout. Nothing was built or run: every runtime/device/model conclusion is `NOT_RUN`. third-party is stronger than MCA in breadth — chat-native agent loop, an installable ToolPkg/QuickJS extension runtime, workflows with triggers, bidirectional MCP, semantic memory, 39 model-provider branches, and a 5-level device-permission ladder (standard/accessibility/debugger/admin/root + external privileged service). MCA is stronger in durable task semantics — task→run→attempt journal, frozen commands, one-shot approvals, egress grants, quotas, task-package export. Gaps and MCA priorities are ranked per capability in §2–§12; the Top 8 adoption order is §15. third-party is LGPL-3.0 and reference-only.
 
 > 结论先行：third-party 的 Agent 不是“聊天里外挂一个循环”，而是**聊天即 Agent**——工具调用、工具结果、回合重开、记忆写入都在同一条消息流内完成；扩展性来自 **ToolPkg（QuickJS 包）** 这一层；自动化来自**工作流 + 触发器**；设备能力来自**五级权限阶梯**。MCA 已有更严谨的任务/审批/egress 内核，但**能力面窄**：4 个内置工具、无 JS 运行时、无工作流、无语义记忆、无设备控制。差距是“广度 + 运行时”，不是“安全”。
 
@@ -40,14 +40,14 @@ MCA parity 优先级（本文件唯一排序口径）：
 | `P2` | 有明确用户价值，但成本/风险高，须单独立项与门禁 |
 | `P3` | 仅作参考，不建议本轮或近期采纳（合规/安全/维护成本不划算） |
 
-**运行时声明（全文有效）**：third-party 的任何行为——工具执行、QuickJS 沙箱、工作流触发、MCP 连接、记忆检索、Root/Shizuku 授权——在本任务中一律 `NOT_RUN`。本文只证明“源码里存在该机制及其形态”，不证明“它在真机上按描述工作”。MCA 侧同样只做静态对照，未运行其测试或设备链路。
+**运行时声明（全文有效）**：third-party 的任何行为——工具执行、QuickJS 沙箱、工作流触发、MCP 连接、记忆检索、Root/外部特权服务授权——在本任务中一律 `NOT_RUN`。本文只证明“源码里存在该机制及其形态”，不证明“它在真机上按描述工作”。MCA 侧同样只做静态对照，未运行其测试或设备链路。
 
 ---
 
 ## 1. 执行摘要
 
 1. **形态差异**：third-party 是“聊天 + 工具 + 扩展 + 自动化 + 设备控制”一体化的通用 Agent 平台；MCA 是“聊天/图片 + 独立 Agent 任务工作区”的双入口产品。third-party 的 Agent 循环直接长在聊天流里（`EnhancedAIService.sendMessage`），MCA 的 Agent 循环在 `core/agent-runtime`，与聊天生成是两套链路。
-2. **能力面差异**：third-party 静态可见约 **180 个默认工具注册项**、**39 个模型提供方分支**、**十余类 Hook + 4 类 UI 扩展点**、**6 种工作流触发器**、**双向 MCP**、**语义记忆（远端 embedding + HNSW）**、**五级 Android 权限（含 Root/Shizuku）**。MCA 当前是 **4 个内置工具 + MCP 客户端 + Skills**，无 JS/包运行时、无工作流、无语义记忆、无设备控制。
+2. **能力面差异**：third-party 静态可见约 **180 个默认工具注册项**、**39 个模型提供方分支**、**十余类 Hook + 4 类 UI 扩展点**、**6 种工作流触发器**、**双向 MCP**、**语义记忆（远端 embedding + HNSW）**、**五级 Android 权限（含 Root/外部特权服务）**。MCA 当前是 **4 个内置工具 + MCP 客户端 + Skills**，无 JS/包运行时、无工作流、无语义记忆、无设备控制。
 3. **真正的差距不在安全**：MCA 的“任务→run→attempt 日志 + 冻结命令 + 一次性审批 + egress grant + 配额 + 任务包导出”在可核验范围内比 third-party 的“全局/单工具三档权限 + 运行中弹窗”更细。**差距在“Agent 能接触到的世界有多宽”**：工具生态、扩展运行时、自动化、记忆、设备通道。
 
 ### 1.1 能力总表（仅结构判定）
@@ -61,7 +61,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 | 5 | MCP | 强 | Streamable HTTP 客户端（仅出站） | `PARTIAL` | **P1** |
 | 6 | Memory / library | 强 | 角色级长期记忆，无检索/组织/跨任务 | `PARTIAL` | **P1** |
 | 7 | Model providers | 强（39 个预设） | 3 种 API 格式 + 本地 MNN/GGUF | `PARTIAL` | **P2** |
-| 8 | Permissions / root / Shizuku | 强 | 审批 + egress 更强；无设备执行层 | `PARTIAL` | **P2**（A11y）/ **P3**（Root/Shizuku） |
+| 8 | Permissions / root / 外部特权服务 | 强 | 审批 + egress 更强；无设备执行层 | `PARTIAL` | **P2**（A11y）/ **P3**（Root/外部特权服务） |
 | 9 | UI chat/agent surfaces | 强 | 聊天 UI 完整 + 独立 Agent 工作区；无悬浮/插件 UI | `PARTIAL` | **P1**（整合）/ **P2**（悬浮） |
 | 10 | Task / session model | 中 | 任务/run/journal 更强；聊天会话分支弱 | `DIFFERENT` | **P2** |
 | 11 | Plugins / hooks | 强 | 无插件 host（仅 Skills/MCP 扩展点） | `MISSING` | **P3** |
@@ -353,7 +353,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 
 ---
 
-## 9. Permissions / root / Shizuku（权限与设备通道）
+## 9. Permissions / root / 外部特权服务（权限与设备通道）
 
 ### 9.1 它做什么
 
@@ -361,7 +361,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 - 运行中权限弹窗/悬浮遮罩；权限检查结果类型化；未决请求可刷新/恢复。
 - **五级 Android 权限阶梯**：`STANDARD / ACCESSIBILITY / DEBUGGER / ADMIN / ROOT`，`ToolGetter` 按首选级别选择文件/UI/系统/设备信息工具实现。`[OPR-SRC] core/tools/system/AndroidPermissionLevel.kt`、`core/tools/defaultTool/ToolGetter.kt:20-86`
 - **Root**：libsu + `su -c`（可配自定义 su 命令、AUTO/FORCE_EXEC 模式），Root 状态 Flow + 监听器。`[OPR-SRC] core/tools/system/RootAuthorizer.kt:20,30,88-101`
-- **Shizuku**：`rikka.shizuku` binder 授权，作为 ADB 级调试通道；配合 `DebuggerShellExecutor`/`AdminShellExecutor`。`[OPR-SRC] core/tools/system/ShizukuAuthorizer.kt:15-80`
+- **外部特权服务**：`rikka.shizuku` binder 授权，作为 ADB 级调试通道；配合 `DebuggerShellExecutor`/`AdminShellExecutor`。`[OPR-SRC] core/tools/system/ShizukuAuthorizer.kt:15-80`
 - Shell 执行器工厂按级别分派；无障碍动作监听器（tap/swipe/click/input）同构分派。
 - 角色卡可进一步限制工具集合（`CharacterCardToolAccessResolver`）。`[OPR-SRC] api/chat/enhance/ToolExecutionManager.kt:524-534`
 
@@ -372,7 +372,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 | 工具权限 | `ui/permissions/ToolPermissionSystem.kt:55`、`:169`、`:192`；`ToolPermissionDialog.kt`、`PermissionRequestOverlay.kt`、`ToolPermissionCheckResult.kt` |
 | 权限级别 | `core/tools/system/AndroidPermissionLevel.kt`、`ToolGetter.kt` |
 | Root | `RootAuthorizer.kt`、`shell/RootShellExecutor.kt`、`action/RootActionListener.kt` |
-| Shizuku | `ShizukuAuthorizer.kt`、`ShizukuInstaller.kt`、`shell/DebuggerShellExecutor.kt`、`shell/AdminShellExecutor.kt` |
+| 外部特权服务 | `ShizukuAuthorizer.kt`、`ShizukuInstaller.kt`、`shell/DebuggerShellExecutor.kt`、`shell/AdminShellExecutor.kt` |
 | 无障碍 | `shell/AccessibilityShellExecutor.kt`、`action/AccessibilityActionListener.kt`、`AccessibilityProviderInstaller.kt` |
 | 系统执行 | `shell/ShellExecutorFactory.kt`、`ShellExecutor.kt`、`StandardShellExecutor.kt`、`AndroidShellExecutor.kt` |
 
@@ -380,18 +380,18 @@ MCA parity 优先级（本文件唯一排序口径）：
 
 - `app/.../agent/security/AgentPermissionBroker.kt:43`（`decide`/`authorize`/`resolveApproval`）、`RoomAgentApprovalStore.kt`、`AgentApprovalStorePort.kt`。
 - `AgentNetworkEgressPolicy.kt:187` + `AgentEgressGrantStore` + `AgentFrozenCommandFactory`：网络/工具副作用的数据分级与 run-scoped grant。
-- **没有** Android 设备执行层：无 AccessibilityService、无 Shizuku、无 libsu，未发现 Root/Shell 执行层（本任务扫描的 1,442 个 Kotlin 文件中上述符号命中均为 0）。
+- **没有** Android 设备执行层：无 AccessibilityService、无外部特权服务、无 libsu，未发现 Root/Shell 执行层（本任务扫描的 1,442 个 Kotlin 文件中上述符号命中均为 0）。
 
 ### 9.4 差距
 
 - **设备通道**：third-party 能真正操作手机（点击/输入/截图/装应用/改设置/蓝牙）；MCA 只能读写任务工作区 + 联网 MCP。
 - **权限表达**：third-party 用“权限等级 + 工具三档”表达“这个工具需要什么通道”；MCA 用“工具声明 sideEffect + 审批”表达“这次调用要不要放行”。两者可组合，但 MCA 缺“通道”这一维。
-- **风险对比**：third-party 的 Root/Shizuku/无障碍组合权限极大；MCA 现有的冻结命令 + 一次性审批 + egress 更符合移动端最小授权。**不应为 parity 降级 MCA 的安全模型。**
+- **风险对比**：third-party 的 Root/外部特权服务/无障碍组合权限极大；MCA 现有的冻结命令 + 一次性审批 + egress 更符合移动端最小授权。**不应为 parity 降级 MCA 的安全模型。**
 
 ### 9.5 优先级与采纳建议
 
 - **Accessibility（截图/点击/输入/返回）**：**P2**。必须逐动作审批 + 可见的“正在控制设备”状态 + 可一键停止；默认关闭。
-- **Root / Shizuku**：**P3**。不建议采纳：与 MCA 目标设备/合规/支持成本冲突，且会破坏现有“无特权执行”叙事。
+- **Root / 外部特权服务**：**P3**。不建议采纳：与 MCA 目标设备/合规/支持成本冲突，且会破坏现有“无特权执行”叙事。
 - 若未来做设备控制，应新增“通道能力”到 `AgentToolDescriptor`（而非复用 sideEffect 字符串），并让 broker 按通道授权。
 
 ---
@@ -529,7 +529,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 ## 14. 不可照搬项与风险
 
 1. **许可证**：third-party 为 LGPL-3.0（`LICENSE:1-3`）。本文只作参考；不复制其源码、不引入其 Gradle 模块（`:quickjs`、`:showerclient`、`:terminal`、`:mnn`、`:llama`、`avator/*`）。
-2. **特权通道**：Root（libsu）、Shizuku、无障碍、虚拟屏组合起来等于“远程控制整机”。MCA 若采纳，必须逐动作审批 + 可见状态 + 可停止；Root/Shizuku 建议不做。
+2. **特权通道**：Root（libsu）、外部特权服务、无障碍、虚拟屏组合起来等于“远程控制整机”。MCA 若采纳，必须逐动作审批 + 可见状态 + 可停止；Root/外部特权服务建议不做。
 3. **QuickJS 长超时**：脚本工具超时 1800s（`JsTimeoutConfig.kt:4`），与 MCA 现有 30s 工具超时/预算模型冲突；必须重新设计超时与取消，不可直接沿用。
 4. **远端 embedding**：third-party 语义记忆依赖用户配置的云端 embedding endpoint；MCA 若默认出网会破坏“本地离线”叙事，必须可选/本地优先。
 5. **插件可改提示词**：third-party 的 Prompt Hook 能让第三方改变系统提示词与工具提示词；这与 MCA 架构硬锁“插件不能绕过核心策略”冲突，不能照搬。
@@ -553,7 +553,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 | 7 | **Accessibility 设备控制** | P2 | 真正“手机 Agent”的差异点；风险可控（无 root） | 截图/点击/输入/返回 4 个工具 + 逐动作审批 + 前台可见 + 一键停止 |
 | 8 | **Provider 预设 + 功能级模型路由** | P2 | 让总结/标题/翻译/记忆各用合适模型；降低云端单点 | provider 预设目录（Gemini/Ollama/LM Studio）+ per-function binding + 失败回退 |
 
-> 不建议采纳：Root/Shizuku、虚拟屏/Shower、PRoot Ubuntu、通用 JS Hook host、插件 UI 模块。它们是 third-party 的形态选择，不是 MCA 的必要条件。
+> 不建议采纳：Root/外部特权服务、虚拟屏/Shower、PRoot Ubuntu、通用 JS Hook host、插件 UI 模块。它们是 third-party 的形态选择，不是 MCA 的必要条件。
 
 ---
 
@@ -566,7 +566,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 | third-party 构建/安装/启动 | `NOT_RUN` | 只读克隆，未执行 Gradle/ADB |
 | third-party 工具执行、QuickJS、工作流、MCP | `NOT_RUN` | 无设备/无构建；仅静态阅读 |
 | third-party 记忆检索/embedding | `NOT_RUN` | 无 endpoint/无数据 |
-| third-party Root/Shizuku/无障碍 | `NOT_RUN` | 无设备 |
+| third-party Root/外部特权服务/无障碍 | `NOT_RUN` | 无设备 |
 | MCA 构建/测试/设备 | `NOT_RUN` | 本任务为只读文档，未运行任何门禁 |
 | MCA Agent 真实模型/MCP/云 | `NOT_RUN` | 沿用既有交接文档的 `NOT_RUN` 状态（`MCA_AGENT_V1_HANDOFF.md:14-17`） |
 
@@ -575,7 +575,7 @@ MCA parity 优先级（本文件唯一排序口径）：
 - third-party ToolPkg 在真机上的加载成功率、QuickJS 内存/崩溃边界。
 - third-party 工作流在 Doze/后台限制下的真实触发可靠性。
 - third-party 记忆检索的实际召回质量（依赖 embedding 模型与数据）。
-- third-party Shizuku/Root 在非 MIUI/AOSP 设备上的一致性。
+- third-party 外部特权服务/Root 在非 MIUI/AOSP 设备上的一致性。
 - MCA `AgentCloudModelAdapter` 的真实云链路（交接文档标注 egress 未接，云选项隐藏）。
 
 ### 16.3 明确的证据边界

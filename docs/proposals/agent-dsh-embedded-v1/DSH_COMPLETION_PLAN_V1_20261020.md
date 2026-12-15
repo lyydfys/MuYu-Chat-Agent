@@ -206,7 +206,7 @@ commandId 相同且身份/请求一致：进行中返回 IN_PROGRESS，完成后
 | `session-log-download: disabled: true` / `session-telemetry-otel: disabled: true` | 保留为显式平台裁剪，登记入能力清单 | 移动端不提供 ZIP 日志下载与遥测；若产品要求保留，删除该行并单独验收，不能默认当作官方通用行为 |
 | `permission`（`defaultPreset: danger-full-access`） | 不继承，以 MCA 的 `permission` 条为唯一权威：三档 preset 均 `approval: ask`，`defaultPreset: workspace-write` | 危险默认不得进入 V1；`danger-full-access` 仍可作为显式未隔离模式存在，但 UI/能力清单必须写明“无沙箱”，且不得作为默认或对标完成证据 |
 | `insert: bash-local` | 保留；`cwd` 取 MCA 注入的 `DSH_WORKSPACE`；缺失时拒绝启动或回退到已定义工作区，不能让 `process.cwd()` 的偶然值决定 | 该行让 `ctx.shell` 由 bash-local 提供；`timeoutMs` 是超时不是沙箱；实际执行体仍是 `/system/bin/sh`（mksh），不得宣称 GNU Bash |
-| `insert: tool-shizuku/tool-android/tool-accessibility/tool-vscreen/tool-browser` | 先核对包可加载性与 Android 授权/依赖，再决定是否并入；缺包、缺依赖或启动 pending 的行不得进入有效树 | payload 内存在这些包（归档可确认），但工具可用性依赖 Shizuku、Accessibility、vscreen/root 等外部条件，属于 C11 平台能力的前置，不是本次配置层的完成证据 |
+| `insert: tool-shizuku/tool-android/tool-accessibility/tool-vscreen/tool-browser` | 先核对包可加载性与 Android 授权/依赖，再决定是否并入；缺包、缺依赖或启动 pending 的行不得进入有效树 | payload 内存在这些包（归档可确认），但工具可用性依赖外部特权服务、Accessibility、vscreen/root 等外部条件，属于 C11 平台能力的前置，不是本次配置层的完成证据 |
 
 合并与迁移约束：
 

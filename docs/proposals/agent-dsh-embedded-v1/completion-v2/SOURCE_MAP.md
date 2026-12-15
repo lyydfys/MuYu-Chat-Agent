@@ -51,10 +51,10 @@ Android MainActivity / 控制台
     ├─ ProcessBuilder → Node → DSH 官方内核 + Android overlay + 五插件
     │                  ├─ 官方 Web UI / Web token / cookie
     │                  ├─ 官方账号与普通 provider / 模型选择
-    │                  └─ 插件 HTTP → Android / Shizuku / A11y / VScreen / Browser
+    │                  └─ 插件 HTTP → Android / 外部特权服务 / A11y / VScreen / Browser
     ├─ EngineService：前台通知（不等于独立、完整的 Node owner）
     ├─ BrowserService：:browser 进程中的 WebView + DOM 自动化
-    └─ VScreen bridge → Shizuku app_process 特权服务端
+    └─ VScreen bridge → 外部特权服务 app_process 服务端
 ```
 
 | 路径 | 读取到的实现 | 借鉴重点 |
@@ -91,7 +91,7 @@ Android MainActivity / 控制台
 
 | # | 工具 / 固定源码 | action / 核心行为 | 验收关注 |
 | --- | --- | --- | --- |
-| S01 | [shizuku_shell#L247](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-shizuku/lib/index.js#L247) | root 或 Shizuku 执行 shell；无授权时条件注册 | root/Shizuku 状态与撤权；显式审批、超时/取消、子进程终止 |
+| S01 | [shizuku_shell#L247](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-shizuku/lib/index.js#L247) | root 或外部特权服务执行 shell；无授权时条件注册 | root/外部特权服务状态与撤权；显式审批、超时/取消、子进程终止 |
 | S02 | [shizuku_status#L309](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-shizuku/lib/index.js#L309) | 通道/授权/原因查询 | 缺权限状态仍可查询，不能假装通道可用 |
 | S03 | [android_notify#L412](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-shizuku/lib/index.js#L412) | Android 通知 | 普通通知权限，不能强绑 root；posted/visible 与证据 |
 | S04 | [android_setting_app#L500](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-shizuku/lib/index.js#L500) | `get / put` 应用设置 | old/new、错误语义、必要系统授权 |
@@ -123,7 +123,7 @@ Android MainActivity / 控制台
 
 | # | 工具 / 固定源码 | action / 核心行为 | 验收关注 |
 | --- | --- | --- | --- |
-| V01 | [android_vscreen_create#L292](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L292) | 创建指定尺寸/方向/dpi独立虚拟屏 | Shizuku/root真实条件、display身份与资源所有权 |
+| V01 | [android_vscreen_create#L292](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L292) | 创建指定尺寸/方向/dpi独立虚拟屏 | 外部特权服务/root真实条件、display身份与资源所有权 |
 | V02 | [android_vscreen_status#L372](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L372) | 虚拟屏状态 | 未创建/已关闭/进程死/权限失效区分 |
 | V03 | [android_vscreen_launch#L418](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L418) | 将应用启动到指定display | 实际display与目标包；不支持多显示的应用错误 |
 | V04 | [android_vscreen_see#L498](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L498) | 截图/视觉附件；attachments条件注册 | `no_display / not_rendered / no_frame`、waitMs与图像引用 |
@@ -134,7 +134,7 @@ Android MainActivity / 控制台
 
 宿主由 [VsreenBridgeService.java#L48](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L48) 桥接到 shell `app_process` 核心；[#L743](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L743) 附近有加载前 jar SHA256 检查和重提取；这类特权加载完整性是应保留的设计。但 MCA 仍须绑定最终加载文件身份、所有权和启动参数，避免校验与复制/加载之间替换。
 
-插件在 [index.js#L282](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L282) 按root/Shizuku可用性整族条件注册，而宿主 [bridge#L735](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L735) 实际等待Shizuku、[#L779](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L779) 直接通过其binder拉起core，未见root-only宿主launcher分支。因此README“root或Shizuku”不能证明root-only已跑通；D18单独验证/适配两条真实transport。授权变化后工具roster是否更新也需验证，不能仅改UI权限状态。参照 [bridge#L776](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L776) 还把token拼进命令并记录整个cmd；MCA必须避免该凭据暴露路径。
+插件在 [index.js#L282](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/plugins/dsh-tool-vscreen/lib/index.js#L282) 按root/外部特权服务可用性整族条件注册，而宿主 [bridge#L735](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L735) 实际等待外部特权服务、[#L779](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L779) 直接通过其binder拉起core，未见root-only宿主launcher分支。因此README“root或外部特权服务”不能证明root-only已跑通；D18单独验证/适配两条真实transport。授权变化后工具roster是否更新也需验证，不能仅改UI权限状态。参照 [bridge#L776](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L776) 还把token拼进命令并记录整个cmd；MCA必须避免该凭据暴露路径。
 
 实际图像路径为 [vscreen/Main.java#L169](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/vscreen/Main.java#L169) 的 `ImageReader` + frame pump，[#L396](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/vscreen/Main.java#L396) 创建 RGBA reader，[#L590](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/vscreen/Main.java#L590) 编码 JPEG 预览；[bridge#L575](https://github.com/woaiys3/deepseek-harness-android-app/blob/98162a23b39eeeb75b8d4608b3e773bbb13be43d/android-app/src/com/deepseek/harness/VsreenBridgeService.java#L575) 是 JPEG 预览轮询。README/许可说明中的 MediaCodec/H264 描述不能当这份源码已实现的视频链。H264可作为后续性能优化，不作为本次复用已完成项。
 
@@ -195,7 +195,7 @@ Android MainActivity / 控制台
 | 内核原样程度 | Android overlay会替换subprocess、附件、持久化原子操作和UI；不是完全原版未改 | D00/D02列每补丁的来源/目的/差异/退出条件；官方行为变化有明确fixture与验收 |
 | PTY | native尝试和pipe fallback，resize no-op；不具备完整配对证明 | D12补真PTY；不能把参考app终端当等价性金标准 |
 | 虚拟屏预览 | 当前源码ImageReader/JPEG；README/notice H264说法落后 | D18按实际功能验收；不把未来优化写成已实现 |
-| 虚拟屏root-only | 插件接受root可用条件，但宿主core启动实际依赖Shizuku binder | D18单独验证root-only/仅Shizuku两条transport；不将README并列声明当真机证据 |
+| 虚拟屏root-only | 插件接受root可用条件，但宿主core启动实际依赖外部特权服务 binder | D18单独验证root-only/仅外部特权服务两条transport；不将README并列声明当真机证据 |
 | 账号登录 | Java里的web token/cookie是本地认证，未发现独立Android账号协议；官方包/模型UI保留账号集成 | D03–D05跟官方账号源码做外部浏览器完整闭环，不把本地Web认证算登录完成 |
 | 默认权限 | `defaultPreset: danger-full-access` + approval never；特权shell默认自动执行 | D02保留MCA受控策略，运行不可静默提升；对标能力无需复制该默认值 |
 | 官方功能删减 | patch禁session-log-download与telemetry等 | session导出仍须在本次完整对标中有等效入口；遥测需独立明确策略，不能无记录删能力 |
@@ -226,7 +226,7 @@ Android MainActivity / 控制台
 | --- | --- | --- |
 | App壳、五自研插件、补丁/脚本 | 根MIT，notice摘要仍残留“四插件”的旧说明 | 固定实际文件清单，保留notice/作者；不按旧摘要漏掉browser |
 | `android-app/src/com/deepseek/harness/vscreen/` | notice按保守口径整目录视为LGPL-3.0；FakeContext/Workarounds直接源自第三方 | 拷贝或衍生前确认对应源码/修改/编译重链接等具体分发义务；不得以自研wrapper是MIT推导整个vscreen是MIT |
-| Shizuku SDK/rish | Apache-2.0 | 固定版本、原LICENSE/NOTICE与对应二进制来源/hash |
+| 外部特权服务 SDK/rish | Apache-2.0 | 固定版本、原LICENSE/NOTICE与对应二进制来源/hash |
 | 官方DSH与依赖 | 官方根MIT；逐npm/native/vendor条款分别适用 | 最终实际组合闭包SBOM、原许可及notice；存在未声明字段的包需单独查明 |
 | Node/Python/OpenSSL/curl/git等runtime | 各组件及其依赖许可 | 固定来源/编译输入/patch/ABI/API/散列；不能以Node的MIT覆盖Git/GNU等独立组件 |
 | GeckoView兼容变体 | 兼容构建另有GeckoView依赖及MPL等组件条款 | 只有采用时纳入最终闭包，不按WebView主变体泛称已适配/已完成分发审查 |

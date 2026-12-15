@@ -1,6 +1,6 @@
 # 最终交付清单（Round 205）
 
-> 目标：**把 agent 页完全融入聊天页，且能力和体验对标 Mika 和 IRIDIS**
+> 目标：**把 agent 页完全融入聊天页，且能力和体验对标同类产品 A（手机 Agent 类）和 B（本地 AI 平台类）**
 >
 > 本清单按三类归档：**A. 真机已验证** / **B. 代码完成待真机验证** / **C. 判定不做（附理由）**。
 > 所有数字均为本轮实测。
@@ -17,7 +17,7 @@
 | 多任务并发（默认 2） | `DEFAULT_MAX_CONCURRENT_RUNS` + `AgentRunOwner.activeExecutions` | `AgentRunConcurrencyTest`(4) | **BD**：同一时刻 `RUNNING×2 + QUEUED×1` | ✅ |
 | 本地模型争用准入 | `AgentModelResourceKeyResolver` + `AgentOwnerModelAdmission.kt` | `AgentModelResourceKeyResolverTest`(5) + `AgentModelConcurrencyAdmissionTest`(3) | **CA**：同绑定两 run → `RUNNING×1 + QUEUED×1`（容量 2） | ✅ |
 | 物理屏互斥 | `AgentDeviceResourceKeyResolver`（通配键） | `AgentDeviceResourceKeyResolverTest`(7) + `AgentToolResourceExclusionTest`(4) | 工具层裁决（AT） | ✅ |
-| 后台虚拟屏 | `ShellAgentVirtualScreenPort` + `VscreenShellService`（Shizuku） | `ShellAgentVirtualScreenPortTest`(16) + `AgentVirtualScreenToolTest`(17) | **AV**：建屏/启动/抓帧/点击/按键/关闭，id=17 与 id=18 两会话 | ✅ |
+| 后台虚拟屏 | `ShellAgentVirtualScreenPort` + `VscreenShellService`（外部特权服务） | `ShellAgentVirtualScreenPortTest`(16) + `AgentVirtualScreenToolTest`(17) | **AV**：建屏/启动/抓帧/点击/按键/关闭，id=17 与 id=18 两会话 | ✅ |
 | 用户接管（暂停/继续） | `AgentLiveRunCard` 动作条 + `pauseAgentRun`/`continueAgentRun` | `AgentLiveRunActionsTest`(5) + `AgentInlineInteractionWiringContractTest`(5) | **BF**：`PAUSED(USER_REQUESTED)` → 后继 run `RUNNING`，原 run `SUPERSEDED` + `successorRunId` | ✅ |
 | 排队可见性 | `RoomAgentLiveRunLoader.queueAheadOf` | `RoomAgentLiveRunLoaderTest`(8) | **BD**：`QUEUED` 状态 | ✅ |
 | 双时钟（墙钟/单调钟） | `wallClockMillis` 贯穿 run/task/event/tool | `AgentWallClockSemanticsTest`(2) + `AgentEventWallClockTest`(2) | **BC**：9 轮 run，三张表时间戳全为墙钟 | ✅ |
@@ -235,7 +235,7 @@ data class AgentModelMessage(messageId, role, content: String, kind, callId, too
 | --- | --- | --- |
 | **工具调用体验** | Qwen3.5-0.8B 被调用 2 次，返回格式无法被 `PROMPTED_V1` 解析 → `MODEL_PROTOCOL_ERROR` → **正确暂停并给出可操作提示** | **更强的模型**（本地 4B+ 或云端凭据） |
 | **OCR 兜底** | 接口/策略/6 条链路测试就绪，`AgentOcrEngine.None` 为默认 | **依赖选型**（PP-OCR 建议，未引入） |
-| **虚拟屏操作** | 实现完整（8 个动作），但两条特权通道都不可用 | **装 Shizuku（推荐）或 root**。R225 实测：`uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装 Shizuku |
+| **虚拟屏操作** | 实现完整（8 个动作），但两条特权通道都不可用 | **装外部特权服务（推荐）或 root**。R225 实测：`uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装外部特权服务 |
 | **用户接管** | 判定 + 采集 + 拒绝接线完成，13 条测试全绿 | ✅ **无障碍已启用且持久（R227 实证）** |
 
 #### ⚠️ R224：无障碍能启用，但**重启后被系统重置**——仍需用户手动开启
@@ -359,7 +359,7 @@ adb shell settings delete secure enabled_accessibility_services   # 清掉 adb p
 
 ```kotlin
 rootShell   = channelState(channels.rootAvailable())      // root 通道
-shizukuShell = channelState(channels.shizukuAvailable())  // Shizuku 通道
+externalPrivilegeShell = channelState(channels.externalPrivilegeAvailable())  // 外部特权通道
 ```
 
 **两条独立通道，任一 `GRANTED` 即可**；都不可用 → `CAPABILITY_UNAVAILABLE`。
@@ -371,11 +371,11 @@ shizukuShell = channelState(channels.shizukuAvailable())  // Shizuku 通道
 | `id` | `uid=2000(shell)` — 非 root |
 | `su` | 不存在 |
 | Magisk / KernelSU | 未安装 |
-| Shizuku | 未安装 |
+| 外部特权服务 | 未安装 |
 
-**所以虚拟屏确实需要外部条件**——但 **Shizuku 的门槛远低于 root**：
+**所以虚拟屏确实需要外部条件**——但 **外部特权服务的门槛远低于 root**：
 安装一个 App，再用 adb 授权一次即可，**不需要刷机、不需要解锁 BL**。
-8 个虚拟屏动作的代码是完整的，装上 Shizuku 后即可验证。
+8 个虚拟屏动作的代码是完整的，装上外部特权服务后即可验证。
 
 #### R225 核实：小模型失败是**协议的刻意严格**，不是缺陷，也不该为它放松
 
@@ -817,11 +817,11 @@ tool.proposed: 3   tool.started: 3   tool.result: 3   （全部 SUCCEEDED，跨 
 
 | 缺口 | 真实性质 | 证据 |
 | --- | --- | --- |
-| 后台隐形屏接给 Agent | **待环境**：代码已实现，缺设备装 Shizuku | `DshShizukuChannel.kt`（618 行）+ `DshShizukuDexProvisioner.kt`（208 行）+ `tap`/`swipe`/`key` 三动作都在；本机未装 Shizuku |
+| 后台隐形屏接给 Agent | **待环境**：代码已实现，缺设备装外部特权服务 | `DshExternalPrivilegeChannel.kt`（618 行）+ `DshExternalPrivilegeDexProvisioner.kt`（208 行）+ `tap`/`swipe`/`key` 三动作都在；本机未装外部特权服务 |
 | 本地 TTS 发声 | **待环境**：代码路径已跑通，缺可用引擎 | `MCA-TTS: init failed status=-1`；`chars=302` 证明调用链正确 |
 | 技能自动沉淀的**入口** | **待开发，但只是"少一个按钮"**：`AgentSkillsScreen.kt`（461 行，含 2 个专属测试）已经存在，`AgentSkillDistiller`（12 条测试）也已存在，**只差把两者连起来** | 一个"从这次运行提炼技能"的操作 |
 
-**只有第三项是真正的开发工作。** 前两项在当前设备上无法推进，但换设备/装 Shizuku 即可生效，
+**只有第三项是真正的开发工作。** 前两项在当前设备上无法推进，但换设备/装外部特权服务即可生效，
 不需要再改代码。
 
 > 这个区分很重要：把「需要装一个 App」和「需要写一个页面」混为一谈，会让剩余工作看起来比实际重得多。
@@ -942,8 +942,8 @@ AudioTrack: start(1876): … packageName: com.xiaomi.mibrain.speech
 
 | 层 | 状态 |
 | --- | --- |
-| **看/操作当前屏幕** | ✅ **无需 Shizuku** —— `device.screen`（`screenshot`/`tap`/`input`/`scroll`/`back`/`home`/`launch`）由**无障碍通道**驱动，已在 `AgentHostAssembly:459` 接通。真机实测：Agent 主动提议「读取或操作屏幕」并进入审批 |
-| **后台隐形屏（不打扰用户）** | ✅ **特权通道已打通** —— Shizuku 装上并运行，MCA 已获授权，`run-as` 到 MCA 的 uid 跑 rish 返回 `uid=2000(shell)` |
+| **看/操作当前屏幕** | ✅ **无需外部特权服务** —— `device.screen`（`screenshot`/`tap`/`input`/`scroll`/`back`/`home`/`launch`）由**无障碍通道**驱动，已在 `AgentHostAssembly:459` 接通。真机实测：Agent 主动提议「读取或操作屏幕」并进入审批 |
+| **后台隐形屏（不打扰用户）** | ✅ **特权通道已打通** —— 外部特权服务装上并运行，MCA 已获授权，`run-as` 到 MCA 的 uid 跑 rish 返回 `uid=2000(shell)` |
 
 #### H3.1 怎么绕过 MIUI 的新包安装限制
 
@@ -972,25 +972,25 @@ adb shell 'pm_path=$(pm path moe.shizuku.privileged.api) && apk_path=${pm_path#p
 
 #### H3.2 MCA 侧缺的四样东西（都已补齐）
 
-只把 Shizuku 装上是不够的 —— 真机上它一路拒绝 MCA，报的是
+只把外部特权服务装上是不够的 —— 真机上它一路拒绝 MCA，报的是
 `Request timeout. The connection ... may be blocked by your system`
 （看起来像省电策略，实际是**从未申请过授权**）。逐层补齐：
 
 | # | 缺什么 | 缺了会怎样 | 补法 |
 | --- | --- | --- | --- |
-| 1 | `<queries><package moe.shizuku.privileged.api/></queries>` | Android 11+ 下 `PackageManager` 查不到 Shizuku，探测永远回答"未安装" | manifest 加包可见性 |
-| 2 | `<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />` | Shizuku 不知道有应用想用它 | manifest 加权限 |
-| 3 | `dev.rikka.shizuku:provider` + `<provider ShizukuProvider>` | Shizuku「应用管理」页始终为空，用户**没有地方**开开关 | 加依赖与 provider 声明 |
-| 4 | `dev.rikka.shizuku:api` + `Shizuku.requestPermission()` | 前三样齐了列表**仍然为空** —— Shizuku 只登记真正调用过请求的应用 | 新增 `McaShizukuAccess`，在 `MainActivity.onCreate` 申请一次 |
+| 1 | `<queries><package moe.shizuku.privileged.api/></queries>` | Android 11+ 下 `PackageManager` 查不到外部特权服务，探测永远回答"未安装" | manifest 加包可见性 |
+| 2 | `<uses-permission android:name="moe.shizuku.manager.permission.API_V23" />` | 外部特权服务不知道有应用想用它 | manifest 加权限 |
+| 3 | `dev.rikka.shizuku:provider` + `<provider ShizukuProvider>` | 外部特权服务「应用管理」页始终为空，用户**没有地方**开开关 | 加依赖与 provider 声明 |
+| 4 | `dev.rikka.shizuku:api` + `Shizuku.requestPermission()` | 前三样齐了列表**仍然为空** —— 外部特权服务只登记真正调用过请求的应用 | 新增 `McaExternalPrivilegeAccess`，在 `MainActivity.onCreate` 申请一次 |
 
-第 4 步的落点是新文件 `app/.../McaShizukuAccess.kt`：`pingBinder` → `checkSelfPermission`
-→ `requestPermission`，失败一律静默降级（没装 Shizuku 时不影响任何现有功能）。
+第 4 步的落点是新文件 `app/.../McaExternalPrivilegeAccess.kt`：`pingBinder` → `checkSelfPermission`
+→ `requestPermission`，失败一律静默降级（没装外部特权服务时不影响任何现有功能）。
 
 #### H3.3 真机验证
 
 ```
 MCA-SHIZUKU: permission requested sent=<ok>
-（Shizuku 弹出「要允许 MCA 使用 Shizuku 吗？」→ 始终允许）
+（外部特权服务弹出「要允许 MCA 使用外部特权服务吗？」→ 始终允许）
 MCA-SHIZUKU: permission result code=23063 granted=true
 
 $ adb shell run-as com.muyuchat.mca sh rish_shizuku_loader -c id
@@ -999,10 +999,10 @@ context=u:r:shell:s0
 ```
 
 **MCA 以自己的 uid 拿到了 shell 级执行能力** —— 这正是 `core:dsh-vscreen` 特权通道
-（`AndroidDshVscreenPrivilegedPort` → `DshShizukuShellChannel`）一直缺的那一环。
+（`AndroidDshVscreenPrivilegedPort` → `DshExternalShellChannel`）一直缺的那一环。
 
-> 附注：Shizuku 自己的首页此时仍显示「已授权 0 个应用」，但授权确实生效了
-> （`granted=true` 且 rish 可用）。这是 Shizuku 13.6.0 界面的统计口径问题，不影响功能。
+> 附注：外部特权服务自己的首页此时仍显示「已授权 0 个应用」，但授权确实生效了
+> （`granted=true` 且 rish 可用）。这是外部特权服务 13.6.0 界面的统计口径问题，不影响功能。
 
 ### H4. 过程中另外发现的两个界面缺陷
 
@@ -1083,7 +1083,7 @@ UI 也如实区分：`已存入技能库（未启用）`。
 ### I5. 行数硬上限遵守情况
 
 `MainViewModel.kt` 999 行（上限 1000）—— **本轮零改动**；
-`MainActivity.kt` 一度因为我加了一行 Shizuku 调用到 812 行，已把那 3 行**全部移除**并改挂到
+`MainActivity.kt` 一度因为我加了一行外部特权服务调用到 812 行，已把那 3 行**全部移除**并改挂到
 `McaApplication` 已有的 `onActivityResumed` 钩子上（该文件 149 行）。当前 `MainActivity` 809 行，
 是其他协作者重构后的既有状态。
 
@@ -2051,7 +2051,7 @@ MCA-WIRE: attachments=1 imageUrlParts=1 jsonLen=54827   # 请求里真的带上�
 | `status` | ✅ `active=false, displayId=-1`，Agent 复述准确并主动提议下一步 |
 | `open`（`com.android.settings`） | ✅ **SUCCEEDED** —— 在隐藏显示上创建并启动了设置 |
 | `see` | ✅ **SUCCEEDED** —— 返回一帧 720×1280 画面（含截图），模型据此描述出画面内容 |
-| `open` 的"在虚拟屏上启动应用" | ⚠️ `PRIVILEGE_UNAVAILABLE`：Shizuku 授权在多次重装后失效 |
+| `open` 的"在虚拟屏上启动应用" | ⚠️ `PRIVILEGE_UNAVAILABLE`：外部特权服务授权在多次重装后失效 |
 
 Agent 对这一步的解释是准确且可执行的（真机原话）：
 
@@ -2073,15 +2073,15 @@ Agent 对这一步的解释是准确且可执行的（真机原话）：
 现象链：`open` 一直返回 `PRIVILEGE_UNAVAILABLE`，但 `shizuku_server` 进程明明在跑。
 
 排查中先踩了一个**自己挖的坑**：用 `adb shell pm grant com.muyuchat.mca moe.shizuku.manager.permission.API_V23` 直接授权 —— 结果 `Shizuku.checkSelfPermission()`
-返回已授权，**MCA 于是不再发起 `requestPermission`**，而 Shizuku 服务端的授权表仍然是
+返回已授权，**MCA 于是不再发起 `requestPermission`**，而外部特权服务端的授权表仍然是
 「已授权 0 个应用」，通道照样不可用。（已撤销该 grant，让应用走正常请求流程。）
 
 真正的两个原因：
 
 | # | 原因 | 修复 |
 | --- | --- | --- |
-| 1 | **探测结果被缓存**：缓存为 `false` 时 Shizuku 后起、缓存为 `true` 时服务端被重启 —— 两种情况都会让通道状态永远错下去 | 改为**每次调用都重新探测**；一次 shell 探测很轻，而「一次误判 = 整个虚拟屏不可用」 |
-| 2 | Shizuku 服务端本身需要重启：重启后 rish dex 重新解包，通道恢复 | `kill <shizuku_server>` 后用 `libshizuku.so` 重新拉起 |
+| 1 | **探测结果被缓存**：缓存为 `false` 时外部特权服务后起、缓存为 `true` 时服务端被重启 —— 两种情况都会让通道状态永远错下去 | 改为**每次调用都重新探测**；一次 shell 探测很轻，而「一次误判 = 整个虚拟屏不可用」 |
+| 2 | 外部特权服务端本身需要重启：重启后 rish dex 重新解包，通道恢复 | `kill <shizuku_server>` 后用 `libshizuku.so` 重新拉起 |
 
 修完之后的错误码变化就是证据：
 
@@ -2109,7 +2109,7 @@ MediaProjection 的确认框正是为了让人看见「谁在录屏」。
 ### Y4. 顺带修掉的一个坑：探测缓存
 
 第一次真机测试直接 `VIRTUAL_SCREEN_UNAVAILABLE`，但当时 `shizuku_server` 明明在跑。
-原因：可用性探测结果被**缓存成 false**，而旧代码信任缓存不再重探 —— Shizuku 在应用启动之后才起来时，
+原因：可用性探测结果被**缓存成 false**，而旧代码信任缓存不再重探 —— 外部特权服务在应用启动之后才起来时，
 就会永远认为通道不可用。现在缓存为 false 时仍会重探一次。
 
 ### Y5. 验证
@@ -2139,7 +2139,7 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 | 行 | 状态 | 动作 |
 | --- | --- | --- |
 | 截屏授权（MediaProjection） | 已授权 / 未授权（并说明「每次重启应用需重新授权」） | 「去授权」→ **就地拉起系统对话框** |
-| 特权通道（Shizuku） | 已就绪 / 未就绪 | 「去授权」→ 请求 Shizuku 授权；服务没起则直接打开 Shizuku |
+| 特权通道（外部特权服务） | 已就绪 / 未就绪 | 「去授权」→ 请求外部特权服务授权；服务没起则直接打开外部特权服务 |
 
 实现要点：
 
@@ -2156,7 +2156,7 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 屏幕控制（无障碍）   已开启：Agent 可以截屏、点击和滑动屏幕
 虚拟屏（隐藏屏幕）
   截屏授权          未授权 · 隐藏屏幕无法抓帧（每次重启应用需重新授权）  [去授权]
-  特权通道（Shizuku） 已就绪 · 可在隐藏屏幕上启动应用并操作
+  特权通道（外部特权服务） 已就绪 · 可在隐藏屏幕上启动应用并操作
 ```
 
 点「去授权」后系统对话框**确实从这一页弹出**：「要开始使用MCA录制或投放吗？」→ 下一步 →
@@ -2168,10 +2168,10 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 
 **这一半的需求已经达成**：截屏与特权通道都能在 Agent 配置页看到并授予。
 
-### Z4. 仍未解决：Shizuku 探测本身不稳定
+### Z4. 仍未解决：外部特权服务探测本身不稳定
 
 配好两项授权后重跑 `open`，本次返回 `VIRTUAL_SCREEN_UNAVAILABLE`（探测失败），
-而几分钟前配置页刚显示「已就绪」。也就是说：**同一台设备上，Shizuku 探测时好时坏**。
+而几分钟前配置页刚显示「已就绪」。也就是说：**同一台设备上，外部特权服务探测时好时坏**。
 
 日志里能看到根因线索：rish 子进程会打出
 `ClassLoaderContext classpath size mismatch` / `Unsupported class loader` 然后
@@ -2189,7 +2189,7 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 | 架构门禁 | 仅既有 Rule 4；`MainViewModel` 999 / 1000 |
 | i18n 门禁 | OK |
 | 真机 | 配置页两项状态正确；系统授权对话框从配置页弹出；授权后状态变「已授权」 |
-| 真机 | `open` 仍受 Shizuku 探测抖动影响（见 Z4） |
+| 真机 | `open` 仍受外部特权服务探测抖动影响（见 Z4） |
 ## AA. Agent 配置页重做（R334）
 
 ### AA1. 原来的问题：这一页根本没有背景
@@ -2262,7 +2262,7 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 以前模型只能先撞一次 `PRIVILEGE_UNAVAILABLE` 才知道通道没通，再回头解释；
 现在它在 `status` 阶段就能读到 `privilegeReady=false`，直接说明原因，少一次无效调用和一轮往返。
 
-真机背景：通道缺失的常见原因不是「没授权」，而是 Shizuku 服务端没起或被重启过；
+真机背景：通道缺失的常见原因不是「没授权」，而是外部特权服务端没起或被重启过；
 配上本轮的探测策略（成功 30s TTL、失败先重探一次）与动作层瞬时重试（250ms，只重试一次），
 同一台设备上「刚授权过却说不可用」的抖动被压到最小。
 
@@ -2270,7 +2270,7 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 
 ### AB1. 能力面板改用它同一条探测（同样重要）
 
-面板原先用 `McaShizukuAccess.isAuthorized()`（binder 在 + 权限已授）判断「特权通道已就绪」。
+面板原先用 `McaExternalPrivilegeAccess.isAuthorized()`（binder 在 + 权限已授）判断「特权通道已就绪」。
 但真机上出现过**权限在、binder 在、rish 子进程却拿不到输出**的状态 —— 面板会显示「已就绪」，
 而 `open` 必然失败。**这等于面板替系统撒谎。**
 
@@ -2280,11 +2280,11 @@ Agent 配置页新增「虚拟屏（隐藏屏幕）」块（`McaAgentVirtualScre
 | 状态 | 文案 |
 | --- | --- |
 | 探测通过 | 可在隐藏屏幕上启动应用并输入 |
-| 已授权但探测失败 | Shizuku 已授权，但特权通道探测失败（请重启 Shizuku 服务） |
-| 未授权 | 需要 Shizuku 运行并授权本应用 |
+| 已授权但探测失败 | 外部特权服务已授权，但特权通道探测失败（请重启外部特权服务） |
+| 未授权 | 需要外部特权服务运行并授权本应用 |
 
 中间那行是为真机那个状态专门写的 —— 它是最容易让人困惑的一种：看起来都授权好了，就是不能用。
-第二台设备（无 Shizuku）实测：页面正常加载、显示「需要 Shizuku 运行并授权本应用」，无卡顿。
+第二台设备（无外部特权服务）实测：页面正常加载、显示「需要外部特权服务运行并授权本应用」，无卡顿。
 ## AC. 虚拟屏：从「报成功」改成「说真话」（R338–R340）
 
 ### AC1. 先修好的三件事（真机验证）
@@ -2359,7 +2359,7 @@ screencap -d 7 -p /data/local/tmp/ov7.png
 两条独立的安全检查（启动到副屏、按显示抓屏）都拒绝普通应用与 shell。
 
 **结论**：在 Android 14+ / 本 ROM 上，「应用自己在隐藏屏上跑别的应用并读它的画面」
-不是本应用或 Shizuku 权限范围内的能力，需要系统签名或 root 级组件。
+不是本应用或外部特权服务权限范围内的能力，需要系统签名或 root 级组件。
 这不是接线缺陷，继续在本仓库里改代码也解决不了。
 
 测试用的副屏已清理（`overlay_display_devices` 置空，副屏数归 0）。
@@ -2401,7 +2401,7 @@ Agent 配置
 ```
 
 平台说明这句是本轮新加的，目的就是**不让「已就绪」骗人**：它只代表前置条件齐了。
-首次安装时 Shizuku 会正常弹「要允许MCA使用 Shizuku 吗？」，点「始终允许」后
+首次安装时外部特权服务会正常弹「要允许MCA使用外部特权服务吗？」，点「始终允许」后
 面板当即从 `1/3` 变为 `2/3 就绪`——这条链路在干净状态下也成立。
 
 ### AD2. 最终测试数（`--continue` 全量）
@@ -2433,7 +2433,7 @@ Agent 配置
 ### AE1. 结论先行
 
 之前的结论（「平台不让普通应用在隐藏屏跑别的应用」）**只对 `MediaProjection` 那条路成立**。
-换成 Mika / scrcpy 的做法后，**只凭 shell 权限（Shizuku 给的 uid 2000）就在本机做到了**：
+换成同类产品 A / scrcpy 的做法后，**只凭 shell 权限（外部特权服务给的 uid 2000）就在本机做到了**：
 
 ```
 PROBE displayId=9   flags(display)=18560   name=dsh-probe
@@ -2450,7 +2450,7 @@ PROBE wrote /data/local/tmp/vd.png
 | | 建屏方式 | 能否承载应用 | 抓到的是什么 |
 | --- | --- | --- | --- |
 | 我们原来的 | `MediaProjection.createVirtualDisplay` | ❌ `canHostTasks=false` | 主屏镜像 |
-| Mika / scrcpy | shell 进程里 `DisplayManager.createVirtualDisplay(… OWN_CONTENT_ONLY \| TRUSTED …)` | ✅ | 这块屏自己的内容 |
+| 同类产品 A / scrcpy | shell 进程里 `DisplayManager.createVirtualDisplay(… OWN_CONTENT_ONLY \| TRUSTED …)` | ✅ | 这块屏自己的内容 |
 
 ### AE3. 复现步骤（探针，已提交到 `.probe/`）
 
@@ -2470,12 +2470,12 @@ PROBE wrote /data/local/tmp/vd.png
 
 ### AE4. 落地到应用还需要什么
 
-探针是**一次性进程**：显示随进程退出而销毁（scrcpy 要常驻 server、Mika 要常驻 shell 服务）。
+探针是**一次性进程**：显示随进程退出而销毁（scrcpy 要常驻 server、同类产品 A 要常驻 shell 服务）。
 所以要真正接进 MCA，需要：
 
-1. 一个 **Shizuku UserService**（跑在 shell 进程里）暴露 AIDL：
+1. 一个 **外部特权服务 UserService**（跑在 shell 进程里）暴露 AIDL：
    `createDisplay(Surface, w, h, dpi): Int` / `startApp(displayId, pkg): Int` / `destroyDisplay(Int)`；
-   `Surface` 是 Parcelable，App 进程的 `ImageReader.getSurface()` 可以直接过 Binder（Mika 就是这么做的）；
+   `Surface` 是 Parcelable，App 进程的 `ImageReader.getSurface()` 可以直接过 Binder（同类产品 A 就是这么做的）；
 2. App 侧把 `AgentVirtualScreenPort` 的显示实现从 MediaProjection 换成这条；
 3. 现有 `device.virtual_screen` 的 `open/tap/swipe/key/see` 语义可以保持不变 ——
    `open` 后面接 `am start --display`，`see` 直接读 ImageReader。
@@ -2484,13 +2484,13 @@ PROBE wrote /data/local/tmp/vd.png
 
 - 探针源码：`.probe/VdProbe.java`（可重复执行，不依赖本仓库其余代码）；
 - 抓到的帧：`.probe/vd.png`（720×1280，系统设置首页）；
-- 参考实现：[Mika `ShellService.kt`](https://github.com/wangzan101/Mika)、
+- 参考实现：同类产品 A 的 `ShellService.kt`、
   [scrcpy `NewDisplayCapture.java`](https://github.com/Genymobile/scrcpy/blob/master/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java)。
 ## AF. 虚拟屏已在应用内跑通（R345）
 
 ### AF1. 结果
 
-Shizuku `bindUserService` 拉起常驻 shell 服务，服务里建屏、启动应用、把画面写进 App 进程的
+外部特权服务 `bindUserService` 拉起常驻 shell 服务，服务里建屏、启动应用、把画面写进 App 进程的
 `ImageReader`，全链路真机通过：
 
 ```
@@ -2508,7 +2508,7 @@ McaVscreenShell: probe: wrote .../cache/vscreen-probe.png (96210 bytes)
 ### AF2. 踩到的关键坑：服务类不能是 `android.app.Service`
 
 第一版把服务写成 `class VscreenShellService : Service()`，manifest 里也声明了 `<service>`，
-结果 Shizuku starter 在 shell 进程里实例化后报：
+结果外部特权服务 starter 在 shell 进程里实例化后报：
 
 ```
 ShizukuServiceStarter: unable to start service ...VscreenShellService
@@ -2571,9 +2571,9 @@ probe: close  -> Done(已关闭虚拟屏。)
 ### AG3. 与旧实现的行为差异
 
 - `status().hostsTasks` 恒为 true（shell 建的屏真的能承载应用），不再是「假成功」；
-- `privilegeReady` 反映 Shizuku 常驻服务是否可用，而不是截屏授权；
+- `privilegeReady` 反映外部特权服务常驻服务是否可用，而不是截屏授权；
 - `see` 不再依赖 MediaProjection 的截屏授权，也不需要用户点「共享整个屏幕」；
-- 授权面从「截屏授权 + Shizuku」收敛成**只需要 Shizuku**。
+- 授权面从「截屏授权 + 外部特权服务」收敛成**只需要外部特权服务**。
 
 ### AG4. 仍需处理
 
@@ -2652,7 +2652,7 @@ LaunchedEffect(visible) {
     if (!visible) return@LaunchedEffect
     screenControlOn = McaScreenAccess.isEnabled(context)
     captureOn = viewModel.isDshScreenCaptureGranted()
-    privilegeOn = McaShizukuAccess.isAuthorized()
+    privilegeOn = McaExternalPrivilegeAccess.isAuthorized()
     privilegeOn = withContext(Dispatchers.IO) { probeVirtualScreenPrivilege() }
     privilegeProbed = true
 }
@@ -2712,7 +2712,7 @@ internal interface FrameSink {             // 帧接收器
 
 | 断言 | 立场 |
 | --- | --- |
-| 没有 gateway → `Unavailable` 且提到 Shizuku | 不假装可用 |
+| 没有 gateway → `Unavailable` 且提到外部特权服务 | 不假装可用 |
 | 建屏前 `status.active=false` | 状态不猜 |
 | `open` 建屏一次、`hostsTasks=true` | 与 MediaProjection 的假成功区分开 |
 | 第二次 `open` 复用同一块屏 | 重建会打断用户正在看的会话 |
@@ -2750,7 +2750,7 @@ elsewhere and see keeps showing the mirrored main screen. ... use device.screen 
 ### AK2. 改成什么
 
 ```
-Requires the privileged channel (Shizuku); status reports whether it is available.
+Requires the privileged channel (external privileged service); status reports whether it is available.
 
 The display is created by a shell-side service, so apps launched with open really
 run and render on it, and see shows that display own content rather than a copy
@@ -2824,7 +2824,7 @@ tool[{"action":"close"}]                   -> SUCCEEDED | 已关闭虚拟屏。
 
 | 原表述 | 实际 | 证据 |
 | --- | --- | --- |
-| 后台虚拟屏 未实现 | **已实现** | `ShellAgentVirtualScreenPort` + Shizuku UserService，AE–AL 节 |
+| 后台虚拟屏 未实现 | **已实现** | `ShellAgentVirtualScreenPort` + 外部特权服务 UserService，AE–AL 节 |
 | per-App 互斥 未实现 | **已实现** | `AgentDeviceResourceLock` + `AgentDeviceResourceKeyResolver`，已接 `AgentToolExecutionPipeline`（L63/L115），组合根 `AgentRuntimeAssembly:362` 与 `PipelineWorkflowToolGateway:128` 启用 `device.screen` |
 | 排队可见性 | **已实现** | `RoomAgentLiveRunLoader.queueAheadCount` + `AgentLiveRunCard` 的 plurals |
 | 真机证据 0 | **9 条** | AE / AF / AG / AH / AJ / AK / AL |
@@ -3334,13 +3334,13 @@ LaunchedEffect(visible) {
         screenControlOn = McaScreenAccess.isEnabled(context)      // Settings.Secure 直读，廉价
         captureOn = viewModel.isDshScreenCaptureGranted()          // 进程内标记
         if (probe) { privilegeOn = probeVirtualScreenPrivilege() } // binder 调用，只做一次
-        else { privilegeOn = McaShizukuAccess.isAuthorized() }
+        else { privilegeOn = McaExternalPrivilegeAccess.isAuthorized() }
         delay(CAPABILITY_REFRESH_INTERVAL_MILLIS)                  // 1.5 s
     }
 }
 ```
 
-为什么可以轮询：两个廉价读口都是进程内/Settings 直读；要起 binder 的 Shizuku 探测只在
+为什么可以轮询：两个廉价读口都是进程内/Settings 直读；要起 binder 的外部特权服务探测只在
 每次可见时做一次。"用户在系统设置里改了权限、回到应用"是这类页面的常态，靠事件拿不到信号时，
 1.5 秒的读取代价远小于"显示错误状态"。
 
@@ -5805,11 +5805,11 @@ seq=22  run.terminal    已读取 … 随后用 terminal.exec 执行 echo hi，�
 真实云端模型自主调用工具（闭环）   ✅ CT2 + CU1（含自纠）
 云端 NATIVE 工具协议             ⏸ 当前网关按 OPENAI_COMPATIBLE 走 PROMPTED_V1
 ```
-## CV. 内置特权通道（去 Shizuku）—— M1 服务端真机跑通（R412）
+## CV. 内置特权通道（不依赖外部特权服务）—— M1 服务端真机跑通（R412）
 
 ### CV1. 目标与硬约束
 
-用户要求把 Shizuku **内置进 App**，能力不变、不装第二个应用。
+用户要求把外部特权能力**内置进 App**，能力不变、不装第二个应用。
 
 能做到，但有硬边界：**非 root 应用无法自行获得 shell(uid 2000) 身份**，所以「一次 adb 命令」免不掉；
 能免掉的是**第二个 App**。内置通道 = 我们把服务端打进 APK，用户执行一次启动脚本，之后 App 直接与它通信。
@@ -5844,13 +5844,13 @@ MCA-PRIV-READY uid=2000 port=39001
   结果: 8 通过, 0 失败
 ```
 
-也就是说：**不开 Shizuku，Agent 也能拿到 shell 身份执行 input / screencap** —— M1 的核心已经成立。
+也就是说：**不开外部特权服务，Agent 也能拿到 shell 身份执行 input / screencap** —— M1 的核心已经成立。
 
 ### CV5. 还没做的（M1 剩余 + M2/M3）
 
 1. App 侧客户端（token 生成、启动脚本、状态自检、连接与协议）；
 2. Gradle 集成：把 `priv-server` 编译成 dex 并塞进 assets（本轮用 javac+d8 手工验证）；
-3. `terminal.exec` / 虚拟屏 input 改走内置通道（保留 Shizuku 作为后备）；
+3. `terminal.exec` / 虚拟屏 input 改走内置通道（保留外部特权服务作为后备）；
 4. M2：虚拟屏改由同一 server 承载；M3：一条命令的图文引导。
 
 ### CV6. 本轮遇到的设备障碍
@@ -5907,7 +5907,7 @@ jar 变化才覆盖、状态机四态、服务端错误映射。
 ### CW5. M1 剩余
 
 1. App 启动时 stage（把 asset 落到外部目录）并把状态接进能力面板；
-2. `terminal.exec` 与虚拟屏 `input` 改走内置通道，Shizuku 保留为后备；
+2. `terminal.exec` 与虚拟屏 `input` 改走内置通道，外部特权服务保留为后备；
 3. 真机端到端复验（依赖安装解除）。
 ## CX. 内置特权通道 M1（三）：命令拆解 + shell 适配器（R414）
 
@@ -5955,7 +5955,7 @@ e: FileAnalysisException: While analysing DshApprovalPreviewReceiver.kt:
 ### CX5. M1 剩余
 
 1. App 启动时 stage（asset → 外部目录）并把状态接进「能力与权限」面板；
-2. 虚拟屏的 `input` 注入改走内置通道，Shizuku 保留为后备；
+2. 虚拟屏的 `input` 注入改走内置通道，外部特权服务保留为后备；
 3. 真机复验（依赖安装解除 + 无并发构建）。
 ## CY. 内置特权通道 M1（四）：控制器与重连（R415）
 
@@ -6009,17 +6009,17 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 | `PrivChannelHints.kt` | 把 `PrivChannelState` 翻成**动作**（NONE / RUN_SCRIPT / REPORT_ASSET_MISSING / RETRY_OR_CHECK）+ 稳定原因码，纯函数 |
 | `McaPrivilegedChannelAccess.kt` | 唯一的 Android 壳：asset 读取、外部私有目录、进程内单例、探活 |
 
-UI 不直接读 channel 状态：它要的是「接下来做什么」。把这段语义抽出来，四种状态 × 是否装过 Shizuku
+UI 不直接读 channel 状态：它要的是「接下来做什么」。把这段语义抽出来，四种状态 × 是否装过外部特权服务
 的组合就能在 JVM 上全部钉住，不必为改一句文案去真机点一遍。
 
 ### CZ2. 面板语义的一处修正
 
-设置页 `privilegeOn` 原来只认 Shizuku 授权。现在：
+设置页 `privilegeOn` 原来只认外部特权服务授权。现在：
 
 ```kotlin
-val shizuku = probeVirtualScreenPrivilege()
+val externalPrivilege = probeVirtualScreenPrivilege()
 val embedded = McaPrivilegedChannelAccess.state(context)
-PrivChannelHints.satisfied(embedded, shizuku)   // 任一可用即算这一项就绪
+PrivChannelHints.satisfied(embedded, externalPrivilege)   // 任一可用即算这一项就绪
 ```
 
 两条路径是**同一能力的不同实现**，不是两个能力 —— 只认其中一条，另一条已跑通的用户会永远看到「还差一项」。
@@ -6039,7 +6039,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 
 ### CZ5. M1 剩余
 
-1. 虚拟屏 `input` 注入改走内置通道（当前仍走 Shizuku 的 shell）；
+1. 虚拟屏 `input` 注入改走内置通道（当前仍走外部特权服务的 shell）；
 2. 「复制启动命令」按钮（M3）；
 3. 真机复验 —— 依赖安装解除（`INSTALL_FAILED_USER_RESTRICTED` 仍在）。
 ## DA. 提交口径提醒：我改了别人的未跟踪文件（R416 附带）
@@ -6048,7 +6048,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 
 ```
 L117  com.muyuchat.mca.priv.McaPrivilegedChannelAccess.state(context)
-L119  com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, shizuku)
+L119  com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, externalPrivilege)
 ```
 
 但这个文件**尚未被 git 跟踪**（`git ls-files` 报未跟踪）—— 整页「Agent 配置」是他人未提交的新代码。
@@ -6068,10 +6068,10 @@ L119  com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, shizuku)
 
 | 操作 | 走哪条路 |
 | --- | --- |
-| `runShellCommand` | **优先内置通道**；返回非 0 时退回 Shizuku |
-| `createDisplay` / `startApp` / `destroyDisplay` / `isAlive` | 仍走 Shizuku（M1 边界） |
+| `runShellCommand` | **优先内置通道**；返回非 0 时退回外部特权服务 |
+| `createDisplay` / `startApp` / `destroyDisplay` / `isAlive` | 仍走外部特权服务（M1 边界） |
 
-为什么建屏还不能搬：`createDisplay` 依赖常驻在 shell 进程里的 AIDL 服务（Shizuku `bindUserService`），
+为什么建屏还不能搬：`createDisplay` 依赖常驻在 shell 进程里的 AIDL 服务（外部特权服务 `bindUserService`），
 而 `input -d` 只有 shell 身份能带 `-d`。命令通道先搬，是 M2 之前的最大一块收益。
 
 ### DB2. 装配点
@@ -6089,7 +6089,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
   priv 测试: 37 用例, 0 失败
 ```
 
-新增 4 条：内置可用时不再调 Shizuku、内置失败时退回、不可用时不尝试、建屏操作仍委托 Shizuku。
+新增 4 条：内置可用时不再调外部特权服务、内置失败时退回、不可用时不尝试、建屏操作仍委托外部特权服务。
 
 ### DB4. 口径提醒
 
@@ -6125,7 +6125,7 @@ echo "MCA 内置特权通道已启动（port 39001）"
 
 | 状态 | 用户看到 |
 | --- | --- |
-| Ready | 已就绪，不需要 Shizuku |
+| Ready | 已就绪，不需要外部特权服务 |
 | AwaitingStart | 一条可直接复制的命令 + 「为什么需要这条命令」 |
 | NotStaged | 安装包缺少服务端文件，请重装（这是构建问题，不是用户问题） |
 
@@ -6164,10 +6164,10 @@ PrivChannelGuideCard(
 
 1. 放置引导卡（依赖他人文件入库）；
 2. 真机复验 —— `INSTALL_FAILED_USER_RESTRICTED` 仍在。
-## DE. M2 关键验证：**不装 Shizuku 也能建虚拟屏并抓到帧**（R419）
+## DE. M2 关键验证：**不装外部特权服务也能建虚拟屏并抓到帧**（R419）
 
 这一节是本轮最重要的结果。三个探测全部在真机（Xiaomi Pad 8 Pro / Android 16）上完成，
-进程都是 `app_process` 直接以 shell 身份跑的，**与 Shizuku 无关**。
+进程都是 `app_process` 直接以 shell 身份跑的，**与外部特权服务无关**。
 
 ### DE1. 三个探测
 
@@ -6222,7 +6222,7 @@ M2 不再有未知：
 
 1. `PrivServer` 增加命令：`VCREATE w h dpi` / `VSTART id pkg` / `VFRAME id` / `VDESTROY id`；
 2. `VFRAME` 返回 base64 JPEG（服务端 `ImageReader` + `Bitmap.compress`）；
-3. App 侧 `ShellAgentVirtualScreenPort` 增加「内置通道优先」实现，Shizuku 保留为后备；
+3. App 侧 `ShellAgentVirtualScreenPort` 增加「内置通道优先」实现，外部特权服务保留为后备；
 4. 真机端到端复验（仍需先解除安装限制）。
 ## DF. M2 落地：虚拟屏搬进内置服务端（R420）
 
@@ -6272,7 +6272,7 @@ MCA-PRIV-READY uid=2000 port=39001
 
 ### DF4. 结论
 
-M2 的服务端已经**全部跑通**，而且不依赖 Shizuku：建屏、上屏、注入、取帧、销毁五件事都在
+M2 的服务端已经**全部跑通**，而且不依赖外部特权服务：建屏、上屏、注入、取帧、销毁五件事都在
 我们自己的 shell 进程里完成。App 侧只需要：
 
 1. 调 `VCREATE` 拿 displayId；
@@ -6281,15 +6281,15 @@ M2 的服务端已经**全部跑通**，而且不依赖 Shizuku：建屏、上�
 
 ### DF5. 剩余
 
-1. App 侧 `ShellAgentVirtualScreenPort` 增加内置通道实现（Shizuku 保留为后备）；
+1. App 侧 `ShellAgentVirtualScreenPort` 增加内置通道实现（外部特权服务保留为后备）；
 2. 真机端到端复验 —— 仍需先解除 `INSTALL_FAILED_USER_RESTRICTED`。
 ## DG. M2 App 侧：内置通道虚拟屏端口（R421）
 
 ### DG1. 新增 `EmbeddedVirtualScreenPort`
 
-与 Shizuku 版分工完全一致（按 sessionKey 分会话、每个会话独占一块屏），只是四件事换了执行者：
+与外部特权服务版分工完全一致（按 sessionKey 分会话、每个会话独占一块屏），只是四件事换了执行者：
 
-| 事情 | Shizuku 版 | 内置通道版 |
+| 事情 | 外部特权服务版 | 内置通道版 |
 | --- | --- | --- |
 | 建屏 | `bindUserService` 里的 AIDL 服务 | 服务端 `VCREATE`（自带 ImageReader） |
 | 上屏 | 服务端 `am start --display` | `VSTART`（包名自动解析 launcher 组件） |
@@ -6303,7 +6303,7 @@ M2 的服务端已经**全部跑通**，而且不依赖 Shizuku：建屏、上�
 
 `VSTART` 原来只接受 `pkg/component`；现在只给包名也可以 —— 先跑
 `cmd package resolve-activity --brief <pkg>` 取最后一行（launcher 组件）再 `am start`。
-这样 App 侧传 `packageName` 就够了，和 Shizuku 版的调用形状一致。
+这样 App 侧传 `packageName` 就够了，和外部特权服务版的调用形状一致。
 
 ### DG3. 编译期抓到的一个错
 
@@ -6322,7 +6322,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 
 ### DG5. 剩余
 
-1. 装配：在 `AgentHostAssembly` 里按「内置通道优先、Shizuku 后备」选端口（需要一个路由实现）；
+1. 装配：在 `AgentHostAssembly` 里按「内置通道优先、外部特权服务后备」选端口（需要一个路由实现）；
 2. 真机端到端复验 —— 仍需先解除 `INSTALL_FAILED_USER_RESTRICTED`。
 ## DH. M2 装配：虚拟屏路由（R422）
 
@@ -6333,7 +6333,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 | 场景 | 行为 |
 | --- | --- |
 | 内置通道能建屏 | 用内置；后续 see/tap/close 都回内置 |
-| 内置通道 `Unavailable` | 退回 Shizuku，并把会话记在 Shizuku 上 |
+| 内置通道 `Unavailable` | 退回外部特权服务，并把会话记在外部特权服务上 |
 | 内置通道 `Failed` | **原样返回**，不去试后备 |
 
 第三条是刻意的：`Failed` 说明这条路径**能用但这次没成**（参数错、建屏被拒），
@@ -6348,7 +6348,7 @@ app:testDebugUnitTest --tests com.muyuchat.mca.priv.*
 ### DH3. 装配点
 
 `AgentHostAssembly.kt` 的 `deviceVirtualScreenPort` 从单一 `ShellAgentVirtualScreenPort`
-改成 `PrivVirtualScreenRouter(embedded = EmbeddedVirtualScreenPort(...), shizuku = ShellAgentVirtualScreenPort(...))`。
+改成 `PrivVirtualScreenRouter(embedded = EmbeddedVirtualScreenPort(...), externalPrivilege = ShellAgentVirtualScreenPort(...))`。
 
 ### DH4. 测试
 
@@ -6414,7 +6414,7 @@ MCA-PRIV-READY uid=2000 port=39001
   VDESTROY: OK destroyed 22
 ```
 
-也就是说 App 侧 `EmbeddedVirtualScreenPort` 只需要传 `packageName`，与 Shizuku 版调用形状一致。
+也就是说 App 侧 `EmbeddedVirtualScreenPort` 只需要传 `packageName`，与外部特权服务版调用形状一致。
 
 ### DI4. 现在的状态
 
@@ -6974,7 +6974,7 @@ android-all-instrumented 镜像      未缓存（Robolectric 在测试运行期�
 | 阶段 | 交付物 | 状态 |
 | --- | --- | --- |
 | **M1** | `priv-server/`（服务端）+ `priv/`（客户端 12 文件）+ 双向握手 + 命令通道 | ✅ 完成 |
-| **M2** | `EmbeddedVirtualScreenPort` + `PrivVirtualScreenRouter`（内置优先/Shizuku 后备） | ✅ 完成 |
+| **M2** | `EmbeddedVirtualScreenPort` + `PrivVirtualScreenRouter`（内置优先/外部特权服务后备） | ✅ 完成 |
 | **M3** | `PrivChannelHints` + `PrivChannelGuideCard` + 中英资源 + 设置页接入 | ✅ 完成 |
 
 规模：新增 45 个文件（`priv-server` 20、客户端 12、测试 9、卡片 1、资源 2、架构文档 1），
@@ -6983,7 +6983,7 @@ android-all-instrumented 镜像      未缓存（Robolectric 在测试运行期�
 ### DW2. 单测：57 条，10 个测试类
 
 ```
-EmbeddedFirstShellGatewayTest    4     命令通道优先/失败退回/建屏仍走 Shizuku
+EmbeddedFirstShellGatewayTest    4     命令通道优先/失败退回/建屏仍走外部特权服务
 EmbeddedPrivChannelTest          6     落盘幂等、token/proof 稳定、状态机四态
 EmbeddedPrivilegeControllerTest  7     懒连接、重连一次、并发只建一条连接、脚本路径
 EmbeddedPrivShellTransportTest   4     命令→argv、截断、元字符拒绝、不可用映射
@@ -7001,7 +7001,7 @@ SimpleShellCommandParserTest     4     引号、元字符拒绝、换行拒绝
 | --- | --- | --- |
 | 服务端命令/握手/白名单 | 8/8 | CV |
 | 双向握手（含假服务端不可伪造） | 4/4 | DK |
-| 虚拟屏建屏/上屏/取帧（无 Shizuku） | displayId=19，96202 B 帧 | DE |
+| 虚拟屏建屏/上屏/取帧（无外部特权服务） | displayId=19，96202 B 帧 | DE |
 | 服务端虚拟屏 + 点击交互 | 7/7 + 帧图 | DF |
 | 多会话 / 静止帧缓存 | 13/13 | DJ |
 | 「一条命令」全链路 | 7/7 | DL |
@@ -7066,7 +7066,7 @@ lastUpdateTime=2026-11-18 16:12:20
 
 | 通道未启动 | 执行完 `start.sh` 后（≤2 秒轮询） |
 | --- | --- |
-| 「还差一步：在电脑上执行一次下面的命令」+ 真实外部路径 + 复制按钮 | 「已就绪：Agent 能以 shell 身份执行 input / screencap，不需要安装 Shizuku」 |
+| 「还差一步：在电脑上执行一次下面的命令」+ 真实外部路径 + 复制按钮 | 「已就绪：Agent 能以 shell 身份执行 input / screencap，不需要安装外部特权服务」 |
 
 同时「能力与权限」从 **0/2 就绪 → 1/2 就绪**，「特权通道」一行变成「可在隐藏屏上启动应用、抓帧并注入输入 · 已就绪」。
 
@@ -7074,7 +7074,7 @@ lastUpdateTime=2026-11-18 16:12:20
 
 **① 卡片状态只刷新一次。** `embeddedState` 原本只在首次轮询（`if (probe)` 分支）里赋值，
 于是用户执行完启动命令后卡片**永远停在「还差一步」**。真机实测复现。
-已改为**每轮都刷新**，并把 `privilegeOn` 改成每轮用 `satisfied(embedded, shizuku)` 重算 ——
+已改为**每轮都刷新**，并把 `privilegeOn` 改成每轮用 `satisfied(embedded, externalPrivilege)` 重算 ——
 否则即使通道就绪，面板那一行也不会翻转。
 
 **② 首次渲染误报「请重新安装」。** 初始状态用的是 `NotStaged`，而它对应文案是
@@ -7132,7 +7132,7 @@ W MCA-PRIV: channel not running: NetworkOnMainThreadException:null (line=VCREATE
 ```
 
 虚拟屏工具在主线程上调通道，Android 严格模式直接抛异常，被 `runCatching` 吞成「连接失败」。
-**这条错误会把人引向完全错误的方向**（用户按提示去开 Shizuku 也永远不会好）。
+**这条错误会把人引向完全错误的方向**（用户按提示去开外部特权服务也永远不会好）。
 
 修复：
 
@@ -7305,7 +7305,7 @@ seq=18 tool.result   :: {"status":"SUCCEEDED","tool":"device.virtual_screen"}
 
 ### EC3. 结论
 
-- App 内**不需要 Shizuku** 就能建虚拟屏（内置通道，shell 身份，OWN_CONTENT_ONLY）；
+- App 内**不需要外部特权服务**就能建虚拟屏（内置通道，shell 身份，OWN_CONTENT_ONLY）；
 - 建的屏能承载第三方应用（`hostsTasks=true`），并能取回真实像素帧；
 - 取帧失败的历史（`no-frame`）是**空会话**的正常回答，不是缺陷——先 `open` 带 `pkg` 或 `tap` 触发首帧即可。
 
@@ -7444,12 +7444,12 @@ modelAcceptsImages = {
 
 **目标的前半（"把 agent 页完全融入聊天页"）已在真机端到端验证完成**（A1–A6）。
 
-**后半（"能力对标 Mika / IRIDIS"）的四项差距全部卡在外部条件**（C1），不是代码能解决的。
+**后半（"能力对标"）的四项差距全部卡在外部条件**（C1），不是代码能解决的。
 
 **若要继续，唯一需要你提供的是以下之一**：
 
 1. **更强的模型**（导入 4B+ 本地模型，或提供云端凭据）→ 立刻能重测工具调用闭环
    （顺带也能让本地视觉从"已接线"变成"已生效"，因为视觉判定要求模型已加载）
 2. **无障碍服务启用**（「设置 → 无障碍 → 已下载的应用 → MCA Agent UI」）→ 立刻能真机验证用户接管
-3. **Shizuku 安装授权** → 才能谈虚拟屏接入
+3. **外部特权服务安装授权** → 才能谈虚拟屏接入
 4. **模型 schema 结构化的授权** → 才能清掉历史文本残留

@@ -6,7 +6,7 @@
 
 ## 背景
 
-生成参数此前实际上绑定在角色卡上：`AssistantRecord.paramsJson` 保存完整快照，聊天页参数面板和“导入酒馆预设”都会把整套参数写入当前角色卡；模型侧的 `ModelGenerationProfileStore` 虽然存在，但两条写入路径互相覆盖，无法表达“模型默认值 + 角色卡个别覆盖”。
+生成参数此前实际上绑定在角色卡上：`AssistantRecord.paramsJson` 保存完整快照，聊天页参数面板和“导入 Tavern 预设”都会把整套参数写入当前角色卡；模型侧的 `ModelGenerationProfileStore` 虽然存在，但两条写入路径互相覆盖，无法表达“模型默认值 + 角色卡个别覆盖”。
 
 ## 决策
 

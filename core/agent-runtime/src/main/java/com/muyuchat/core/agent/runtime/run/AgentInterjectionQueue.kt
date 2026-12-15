@@ -3,7 +3,7 @@ package com.muyuchat.core.agent.runtime.run
 /**
  * Bounded, thread-safe queue of user interjections for a running agent loop.
  *
- * The point is Mika's "reads it before its next step" semantics: text typed while a run is in flight
+ * The point is the "reads it before its next step" semantics: text typed while a run is in flight
  * must not be delivered mid-tool-call. It is buffered here and only consumed at a step boundary via
  * [drainAtStepBoundary].
  *

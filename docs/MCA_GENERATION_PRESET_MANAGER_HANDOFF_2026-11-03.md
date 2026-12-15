@@ -7,7 +7,7 @@
 
 ## 1. 任务 / 范围
 
-把酒馆（SillyTavern）文本生成预设变成可管理的资产：导入、命名、绑定本地/云端对话模型、删除，并把绑定结果落到模型级生成参数。
+把 Tavern 文本生成预设变成可管理的资产：导入、命名、绑定本地/云端对话模型、删除，并把绑定结果落到模型级生成参数。
 
 用户能力变化：
 
@@ -45,7 +45,7 @@
 | [state_write_authorities.json:532](../tools/architecture/state_write_authorities.json#L532) | `GenerationPresetFields` → `generationPresets` / `params` / `statusMessage` |
 | [shared-preferences-files.golden.txt:23](../app/src/test/resources/shared-preferences-files.golden.txt#L23) | 登记新增私有文件名 |
 
-门禁测试是**加强**而非放宽：`MainShellMotionContractTest` 的 CrossfadeTabPage 计数 7→8，并把 `PresetManagerScreen(` 加入必须存在的宿主清单；`AppForegroundRecoveryContractTest` 把 `CloudModelUiMapping.kt` 纳入 displayName 回退断言的读取范围；`SillyTavernPresetCodecTest` 只把挤在一行的语句拆成两行，断言未变。
+门禁测试是**加强**而非放宽：`MainShellMotionContractTest` 的 CrossfadeTabPage 计数 7→8，并把 `PresetManagerScreen(` 加入必须存在的宿主清单；`AppForegroundRecoveryContractTest` 把 `CloudModelUiMapping.kt` 纳入 displayName 回退断言的读取范围；`TavernPresetCodecTest` 只把挤在一行的语句拆成两行，断言未变。
 
 ### 3.2 同一工作树内的其他未提交改动（不属于本切片，勿混入提交）
 
@@ -55,7 +55,7 @@
 
 - 功能：只新增入口与页面；模型管理、下载、聊天、Local API 的既有行为未改。旧「预设只读展示」没有缩水——模型枢纽原分节仍在，独立页共享同一批记录。
 - 数据：新增独立命名空间 `mca_generation_presets_v1`，不改写任何既有文件。带 `schema` 版本字段，读侧 schema 不匹配即视为空，不猜测旧格式。既有模型级参数仍是运行权威：应用预设是把语义字段复制进 `ModelGenerationProfileStore`，非迁移。删除预设不回退已应用到模型的参数，弹窗与状态栏均已写明。
-- 协议：HTTP/SSE、导入导出格式、角色卡覆盖优先级均未变化；`SillyTavernPresetCodec` 输入输出不变。
+- 协议：HTTP/SSE、导入导出格式、角色卡覆盖优先级均未变化；`TavernPresetCodec` 输入输出不变。
 - 视觉：沿用现有 `McaDialog`/`McaButton`/`McaChip`/`FlowRow` 与既有页面留白、字号；菜单行插在「模型管理」与「智能调优」之间，其余顺序不动；页面进入仍走既有 `CrossfadeTabPage` + `McaMotion.fade`。属冻结合同内的新增页面，无重排无换肤。
 
 ## 5. owner、状态与资源边界

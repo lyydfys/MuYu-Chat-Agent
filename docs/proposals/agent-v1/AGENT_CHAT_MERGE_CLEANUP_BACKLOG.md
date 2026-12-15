@@ -39,7 +39,7 @@
 - 本轮实测：抽取 N04 段落后**净增 21 行**（831 → 852），已回滚。详见 `docs/exceptions/EX-002-agent-loop-coordinator-over-budget.md` 第 5 条。
 - 真修法：按状态机阶段拆独立协作者类型（跨状态边界重构），需独立授权与验证窗口。
 
-## 仍未实现（与 Mika/IRIDIS 的真实差距）
+## 仍未实现（与同类产品的真实差距）
 
 > 逐项实现/测试/真机证据的**唯一索引**见 `docs/verification/FINAL_DELIVERY_2026-11-13-v2.md` 的「0.0 Agent 能力完成度总览」。
 
@@ -47,7 +47,7 @@
 | --- | --- | --- |
 | 多任务并发（N 并发调度） | **已实现（默认 2）** | `DEFAULT_MAX_CONCURRENT_RUNS = 2`；`activeExecutions` 多槽 + 容量准入；物理屏由工具层通配互斥裁决；隐藏屏按 sessionKey 分块。证据见 FINAL_DELIVERY 的 AS/AT/AU 三节 |
 | 物理屏互斥（原 per-App 互斥） | **已实现** | `AgentDeviceResourceLock` + `AgentDeviceResourceKeyResolver`，已接进 `AgentToolExecutionPipeline`，组合根在 `AgentRuntimeAssembly` / `PipelineWorkflowToolGateway` 启用 `device.screen`；单测 `AgentDeviceResourceLockTest`、`AgentDeviceResourceKeyResolverTest` |
-| 后台虚拟屏（Mika 体验地基） | **已实现** | `ShellAgentVirtualScreenPort` + Shizuku UserService；真机验证见 `docs/verification/FINAL_DELIVERY_2026-11-13-v2.md` AE–AL 节 |
+| 后台虚拟屏（同类产品体验地基） | **已实现** | `ShellAgentVirtualScreenPort` + 外部特权服务 UserService；真机验证见 `docs/verification/FINAL_DELIVERY_2026-11-13-v2.md` AE–AL 节 |
 | 本地模型争用准入（并发 2 的前置） | **已完成（真机验证）** | `AgentModelResourceKeyResolver` + `AgentOwnerModelAdmission.kt` + `promoteNextWaiting` 让位；7 条单测（含让位分支）。真机：同绑定两条 run → `RUNNING×1 + QUEUED×1`（容量 2），见 FINAL_DELIVERY 的 CA 节 |
 | OCR 兜底 | **已完成（真机验证）** | `MlKitAgentOcrEngine`（bundled 中文模型，+2.0 MB）；6 条 JVM 单测 + 2 条 instrumentation（设备上识别代码绘制的中文位图，`OK (2 tests)`）。见 FINAL_DELIVERY 的 BW / BV / BZ2 节 |
 | 用户接管语义（登录/验证码/支付） | **已实现（真机闭环）** | 聊天运行卡「暂停，我来操作 / 继续」→ `PauseAgentRun` / `ContinueAgentTask`；真机：`PAUSED(USER_REQUESTED)` → 后继 run `RUNNING`、原 run `SUPERSEDED` 且带 `successorRunId`。证据见 FINAL_DELIVERY 的 AY / BF 两节 |

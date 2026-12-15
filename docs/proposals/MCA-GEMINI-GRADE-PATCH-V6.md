@@ -1,6 +1,6 @@
 # MCA 旗舰级质感与性能落地手册 (V6.0)
 
-> **对标基准**：Google Gemini Android App / OpenAI ChatGPT Android App  
+> **对标基准**：Google Gemini Android App / 主流聊天产品 Android App  
 > **约束铁律**：**不改任何色值，不改设计语言。** `McaTheme.kt` 的 Light/Dark `ColorScheme`、`ChatColorTokens.kt` 的 7 个 token、用户气泡 20/6 圆角、助手全宽无气泡、`CircleShape` 输入栏、`McaLogoMark` 手绘标记——全部原样保留。
 >
 > **本文档与前序 V5 方案的根本区别**：
@@ -247,7 +247,7 @@ internal fun rememberChatImageBitmap(
 **为什么**：三处问题叠加。
 
 1. `scrollToItem` 是瞬时跳转，用户看到的是列表「突兀地弹一下」。`animateScrollToItem` 命中 0。
-2. 无 `isScrollInProgress` 判断 —— **用户在生成过程中向上翻看历史，下一条 token 到达时会被强行拉回底部**。这是聊天 App 最令人反感的体验缺陷，Gemini 与 ChatGPT 都用「上滑即暂停跟随」解决。
+2. 无 `isScrollInProgress` 判断 —— **用户在生成过程中向上翻看历史，下一条 token 到达时会被强行拉回底部**。这是聊天 App 最令人反感的体验缺陷，Gemini 与主流聊天产品都用「上滑即暂停跟随」解决。
 3. 没有「回到最新」按钮，用户上滑后只能手动再滑回去。
 
 **新建** `feature/chat/src/main/java/com/muyuchat/feature/chat/ChatAutoScroll.kt`：
@@ -619,7 +619,7 @@ fun rememberMcaHaptics(): McaHaptics {
 
 ## P1-4 空态重构（复用 `McaLogoMark`，不动色）
 
-**为什么**：`EmptyChatPanel`（`ChatBackgroundScreens.kt:339`）是 `Surface(8.dp 圆角)` + 标题 + 三个全宽按钮。这是「设置面板」的结构，但空态应该是「对话的邀请」。Gemini 是居中问候 + 建议 chip 网格；ChatGPT 是居中问候 + 宽输入框 + 图标化建议。
+**为什么**：`EmptyChatPanel`（`ChatBackgroundScreens.kt:339`）是 `Surface(8.dp 圆角)` + 标题 + 三个全宽按钮。这是「设置面板」的结构，但空态应该是「对话的邀请」。Gemini 是居中问候 + 建议 chip 网格；主流聊天产品是居中问候 + 宽输入框 + 图标化建议。
 
 **核心差异**：旗舰空态给的是**内容和话题**，你给的是**配置动作**。
 

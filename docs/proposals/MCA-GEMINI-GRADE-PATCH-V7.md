@@ -1,6 +1,6 @@
 # MCA 旗舰级质感与性能方案 V7 —— S 级落地手册
 
-> **对标基准**：Google Gemini Android / OpenAI ChatGPT Android 的**可感知质量**，不是它们的实现。
+> **对标基准**：Google Gemini Android / 主流聊天产品 Android 的**可感知质量**，不是它们的实现。
 > **硬约束**：不改色系、不改设计语言。`McaTheme.kt` 的 Light/Dark `ColorScheme`、`ChatColorTokens.kt` 的 7 个 token、用户气泡 20/6 圆角、助手全宽无气泡、`CircleShape` 输入栏、`McaLogoMark` —— 全部原样保留。
 > **文档性质**：**只写方案，不改任何代码。** 本文所有 `文件:行号` 均为 2026-10-17 对工作区 `E:\MAC` 的实测结果。
 > **与 V6 的关系**：V7 保留 V6 中经复核成立的 7 项，修正其 6 处硬伤，删去其 2 项无效工作，并补上 V6 完全缺失的**架构层根因**、**测量体系**、**仓库真实约束**。
@@ -76,7 +76,7 @@
 
 ### 1.2 差距 100% 在执行层
 
-| 维度 | 现状 | 与 Gemini/ChatGPT 的差距 |
+| 维度 | 现状 | 与 Gemini/主流聊天产品的差距 |
 |---|---|---|
 | **每帧预算** | 生成期间每帧重建 159 字段状态树 + 96 回调 bundle ×2 | 旗舰应用在流式期间**不重建状态树**，只更新变化的叶子 |
 | **渲染跳过** | 消息链路 `skippable` = 0，每秒约 104 次完整消息重组 | 旗舰应用只重组变化的 item，其余全部跳过 |
@@ -1180,7 +1180,7 @@ private val McaTypography = Typography(
 
 **两处层级错误（必须同时修正）**：
 
-1. **用户文字比助手文字大**：用户气泡 16sp/24sp（`ChatMessageBubbleScreens.kt:280`），助手正文 15sp/23sp（`ChatMarkdownBlockRenderers.kt:128-129`）。Gemini/ChatGPT 用户消息**不超过**助手字号 —— 用户已经知道自己打了什么，答案才是内容。
+1. **用户文字比助手文字大**：用户气泡 16sp/24sp（`ChatMessageBubbleScreens.kt:280`），助手正文 15sp/23sp（`ChatMarkdownBlockRenderers.kt:128-129`）。Gemini/主流聊天产品用户消息**不超过**助手字号 —— 用户已经知道自己打了什么，答案才是内容。
 2. **输入框行高 1.33 vs 气泡 1.50**：输入 15sp/20sp（`ChatComposerScreens.kt:429-430`），气泡 15sp/23sp。打字时 3 行的行距比发送后更紧 —— 文字在发送瞬间"跳"一下。
 
 **落地批次（不要一次性删 73 处）**：

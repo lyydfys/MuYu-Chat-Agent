@@ -75,7 +75,7 @@
 
 ### 2.3 后续能力，有设计接口但不在 V1.0 冒充完成
 
-浏览器操作、现有生图能力的 Agent 工具适配、本地 MCP stdio host、终端/PRoot、Android 无障碍/Shizuku、子 Agent、任务工作流、定时自动化、DSH Cordis JS 插件 Host。
+浏览器操作、现有生图能力的 Agent 工具适配、本地 MCP stdio host、终端/PRoot、Android 无障碍/外部特权服务、子 Agent、任务工作流、定时自动化、DSH Cordis JS 插件 Host。
 
 V1 不预建没有生产调用者的空接口。后续能力只保留必要的工具/模型/权限扩展点，进入相应阶段时再建具体实现。
 
@@ -563,7 +563,7 @@ argsHash=SHA-256(length-prefixed UTF-8 fields)。固定顺序为domain=`mca.froz
 | SAF 导出到用户选定位置 | 明确用户操作 | 只导出选中产物；不能借此任意写共享目录 |
 | 云模型 egress | 用户开启联网并授予本 run 的 provider/context 类别 | provider fingerprint、数据类别和资料范围 |
 | MCP 网络调用 | ASK/明确连接授权 | server identity、URL origin、tool、数据类别 |
-| 终端/系统/无障碍/Shizuku | V1 不注册 | 后续逐能力设计与撤销 |
+| 终端/系统/无障碍/外部特权服务 | V1 不注册 | 后续逐能力设计与撤销 |
 | Skill/插件安装 | 用户明确导入并预览 | 安装不等于授予工具/网络权限 |
 
 ALLOW_FOR_TASK 只适用于 broker 允许的范围，不可用于自动批准未限定目标的写操作/命令执行。用户拒绝操作要形成 DENIED tool result；模型可继续给建议，但重复请求同一操作不产生无限弹窗。连续 2 次相同 denied proposal 转 PAUSED(reason=PERMISSION_DENIED_LOOP)，不伪造模型questionId。
@@ -897,7 +897,7 @@ Service/notification stop action 带 runId/epoch，由 owner 校验。一个陈�
 | 浏览器/网页交互 | 不在V1 | DOM refs、操作验证、进程隔离 | 页面 generation、错误目标保护 |
 | 本地生图工具 | 不在V1 | 正式 memory handoff + reload | 本地 LLM→图像→精确恢复 |
 | 终端/代码执行 | 不在V1 | 可选受限执行环境 | kill/timeout/path/sandbox |
-| Android自动化 | 不在V1 | Accessibility/Shizuku/vscreen | 明确权限、撤销、目标验证 |
+| Android自动化 | 不在V1 | Accessibility/外部特权服务/vscreen | 明确权限、撤销、目标验证 |
 | 子Agent/工作流 | 不在V1 | 共享预算、父子取消、结果汇总 | 无循环委派、资源预算 |
 | Cordis插件原样复用 | 不在V1 | DSH Host决策门通过后 | 指定插件版本兼容矩阵 |
 
@@ -931,7 +931,7 @@ MCA 原生路线的收益在于复用已有手机推理、Compose、资源lease�
 | E01 本地生图工具 | app ImageToolAdapter调用既有ImageExecutionOwner；AgentRunOwner仍是任务owner | 捕获本地binding→既有exclusive handoff/unload→确切image worker退出→既有load owner恢复原模型/profile→核对fingerprint再继续；取消不影响其他图像/模型；完整链实测10次，失败明确暂停 |
 | E02 手机浏览器工具 | 独立浏览器组件/进程owner，工具仅通过broker桥接 | tabId+documentGeneration+origin+nodeRef绑定；导航后旧ref失效，点击后检验目标结果；HTTP(S)/URL与凭据策略、下载/上传独立授权；Web崩溃只回收自有进程，登录/cookie不暴露模型；跨tab/ref/重定向/弹窗fixture和真实网页任务通过 |
 | E03 脚本/终端环境 | 专门ExecutionHostOwner，进程组/会话/IO有界 | 先做targetSdk36+ABI+打包执行可行性；任意代码要有独立身份或可证明的WASM/hostcall隔离。仅同UID子进程/PRoot只能标可信代码模式，不能承诺broker阻止旁路。timeout/kill整个自有进程组、文件挂载/网络权限/密钥边界和崩溃恢复通过后才注册；不为运行Node/Python降低target |
-| E04 Android控制 | Accessibility/Shizuku各自窄platform adapter，用户可随时吊销 | 用户明确系统授权；app/window/display/snapshot版本绑定，操作前目标重核对，敏感支付/安装/删除/权限变更逐项确认；锁屏/前台变化/授权撤销拒绝旧动作；Shizuku非默认依赖、普通设备不因此失去文件Agent能力 |
+| E04 Android控制 | Accessibility/外部特权服务各自窄platform adapter，用户可随时吊销 | 用户明确系统授权；app/window/display/snapshot版本绑定，操作前目标重核对，敏感支付/安装/删除/权限变更逐项确认；锁屏/前台变化/授权撤销拒绝旧动作；外部特权服务非默认依赖、普通设备不因此失去文件Agent能力 |
 | E05 子Agent | 父任务图由同一Agent runtime管理，child有独立run与会话 | 首版最多2个child、深度1，共用父预算，授予权限只能缩小；本地推理仍串行共享同一engine，云并行有界；父取消传播但不伪撤销已提交副作用；循环委派、预算超额、旧child回调测试100%通过 |
 | E06 工作流/调度 | 版本化DAG与平台调度adapter，不另建循环owner | 每节点复用现有模型/工具合同，失败/重试有幂等边界；定时/开机仅用户显式创建并受Android限制，过期批准不能自动使用；中断/重复触发/设备重启不会重复外部副作用 |
 | E07 完整DSH插件Host | 第12.3节门全部通过后的独立adapter | 锁定插件+DSH+runtime版本与许可；桥接tool而非隐含第二loop；10个真实需求插件先建兼容清单，按文件/网络/进程/持久化逐项测试；不能安全承载的插件明确不支持，不能把Skill导入包装成Cordis兼容 |

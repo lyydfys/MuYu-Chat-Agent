@@ -30,7 +30,7 @@
 - 官方 DSH：commit `687f282e8625c6b8d11ff58211a90524be2e4317`、包版本、`pnpm-lock.yaml` SHA-256、`.mca-review-sha`。
 - payload：APK 下载 URL、最终大小、SHA-256、包名/versionCode/versionName、解包文件 manifest（路径/大小/SHA-256）、许可证文本、所有替换/补丁。
 - Android 产物：APK 路径、SHA-256、签名证书 SHA-256、applicationId、versionCode/versionName、minSdk/targetSdk、ABI 列表、依赖 closed set。
-- 设备：厂商/型号、Android 版本/API、build fingerprint、ABI、内存/存储、屏幕、当前时间与时区、是否 root/Shizuku 等与结论相关的状态。
+- 设备：厂商/型号、Android 版本/API、build fingerprint、ABI、内存/存储、屏幕、当前时间与时区、是否 root/外部特权服务等与结论相关的状态。
 - 工具链：JDK、Gradle、AGP、Kotlin、SDK platforms/build-tools、NDK。
 - 一个 `run.json`（见证据规范）保存以上全部身份；后续所有证据必须引用同一 `runId`。
 

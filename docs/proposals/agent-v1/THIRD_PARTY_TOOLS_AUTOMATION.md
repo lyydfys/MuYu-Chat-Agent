@@ -100,7 +100,7 @@ MCA 侧观察基线：`codex/enterprise-refactor` @ `98eb8e4`，工作区存在�
 | 包监控 | `core/tools/packTool/ToolPkgRuntimeMonitor.kt` | `beginCall/finishCall/snapshot` | 调用时长/内存采样（仅观测） |
 | 设备权限 | `core/tools/system/AndroidPermissionLevel.kt`、`defaultTool/ToolGetter.kt` | 5 级枚举、按级选实现 | 同一逻辑工具的 5 套实现 |
 | Shell | `core/tools/system/shell/*` | `ShellExecutorFactory`、`Root/Admin/Debugger/Accessibility/StandardShellExecutor` | 命令执行通道 |
-| 授权 | `system/ShizukuAuthorizer.kt`、`system/RootAuthorizer.kt` | Shizuku/libsu | 系统级特权桥 |
+| 授权 | `system/ShizukuAuthorizer.kt`、`system/RootAuthorizer.kt` | 外部特权服务/libsu | 系统级特权桥 |
 | UI 控制 | `defaultTool/accessbility/AccessibilityUITools.kt`、`standard/StandardUITools.kt`、`system/action/*` | 节点树简化、点击/输入/滑动、`ActionManager` | 无障碍/特权 UI 自动化 |
 | UI 子代理 | `core/tools/agent/PhoneAgent.kt`（1297 行）、`VirtualDisplayManager.kt`、`Shower*` | 截图→文本模型→`do(action=…)` | 视觉驱动的手机代理 |
 | 工作流 | `core/workflow/WorkflowExecutor.kt`（1320 行）、`WorkflowScheduler.kt`、`WorkflowWorker.kt` | `executeWorkflow`、`executeNode`、周期/一次性任务 | DAG 执行与调度 |
@@ -362,7 +362,7 @@ AndroidPermissionLevel = STANDARD, ACCESSIBILITY, DEBUGGER, ADMIN, ROOT
 | --- | --- | --- | --- |
 | STANDARD | App 自身 | 应用私有目录、SAF、Intent、通知 | 无系统特权 |
 | ACCESSIBILITY | 无障碍服务 | 读节点树、点击、输入、全局手势 | 用户需开启无障碍；节点树泄露屏幕内容 |
-| DEBUGGER | ADB/Shizuku（`ShizukuAuthorizer`） | shell、`pm`、截图、虚拟屏 | 需 Shizuku/Sui；`PhoneAgent` 明确要求该级别 |
+| DEBUGGER | ADB/外部特权服务（`ShizukuAuthorizer`） | shell、`pm`、截图、虚拟屏 | 需外部特权服务/Sui；`PhoneAgent` 明确要求该级别 |
 | ADMIN | 设备管理员/DeviceOwner | 改系统设置、静默安装等 | 企业级授权 |
 | ROOT | libsu | 全权 | 最高风险 |
 
@@ -378,7 +378,7 @@ AndroidPermissionLevel = STANDARD, ACCESSIBILITY, DEBUGGER, ADMIN, ROOT
 
 ### 8.4 PhoneAgent（视觉子代理）
 
-`PhoneAgent` 是一个独立的、**同一进程内**的循环：截图（`captureScreenshotForAgent`）→ 文本模型 → 解析 `do(action=…)` / `finish(message=…)` → 执行 → 下一步；依赖 Shizuku 提供虚拟屏与注入（`resolvePrivilegedExecutionState`，`:68-117`）。它的工具体是脚本化的 `do(action=click\|swipe\|type\|…)` DSL，与主工具面并行存在。
+`PhoneAgent` 是一个独立的、**同一进程内**的循环：截图（`captureScreenshotForAgent`）→ 文本模型 → 解析 `do(action=…)` / `finish(message=…)` → 执行 → 下一步；依赖外部特权服务提供虚拟屏与注入（`resolvePrivilegedExecutionState`，`:68-117`）。它的工具体是脚本化的 `do(action=click\|swipe\|type\|…)` DSL，与主工具面并行存在。
 
 对 MCA 的意义：这是“一个 run 内再跑一个循环”的典型反例。MCA 架构 §15.3 E05 明确要求子 Agent 由同一 runtime 管理、共用预算、深度受限；third-party 的实现没有父子预算、没有深度限制、也没有把子循环的副作用纳入主审计。
 
@@ -537,7 +537,7 @@ val result = toolHandler.executeTool(tool)   // WorkflowExecutor.kt:1275
 | P3 | 审批只 ALLOW_ONCE | 不允许持久 ALLOW、不允许 “always allow”、不允许 `autoApprove` 语义；任务级 grant 仅限只读范围 | S4、`autoApprove` |
 | P4 | 冻结即不可变 | 审批前完成默认值、路径规范化、资源解析；审批后只执行冻结对象；`argsHash`/`schemaHash`/`resourceFingerprint` 绑定 | third-party 审批只绑工具名 |
 | P5 | egress 与工具解耦但强制 | 工具结果带 `dataClass`；发送云/MCP 前按 run grant 复核来源；工具调用不是豁免理由 | third-party 无数据分级 |
-| P6 | 能力选择 ≠ 设备准入 | 按 root/无障碍/Shizuku **是否存在**选择工具集是允许的；按设备型号/芯片阻止任何用户可见动作是禁止的 | third-party 用 `states` + 能力快照（这部分可借鉴） |
+| P6 | 能力选择 ≠ 设备准入 | 按 root/无障碍/外部特权服务 **是否存在**选择工具集是允许的；按设备型号/芯片阻止任何用户可见动作是禁止的 | third-party 用 `states` + 能力快照（这部分可借鉴） |
 | P7 | 结果大小与时间有界 | 每个工具 `timeoutMillis`；结果超出阈值转产物 + 指引，不静默截断 | `MAX_TEXT_RESULT_LENGTH` 落盘（可借鉴）；1800 s 超时（不可借鉴） |
 | P8 | 失败语义是事实 | 多段结果不得拼接后升级成功；未知副作用记 UNKNOWN | `aggregateToolResults` 取最后一段 |
 | P9 | 任意外部代码必须显式声明 | 未隔离的脚本/终端只能标“可信代码模式”，UI 明示；不得宣称 broker 能阻止旁路 | `DexClassLoader` + 反射桥 |
@@ -624,7 +624,7 @@ P2/P3 可与 P1 并行做**设计**，但**不得在 P1 验收前把任何新工
 
 | 项 | 内容 |
 | --- | --- |
-| 前置 | E04 条件；用户系统授权（无障碍/Shizuku）；普通设备不得因此失去文件 Agent |
+| 前置 | E04 条件；用户系统授权（无障碍/外部特权服务）；普通设备不得因此失去文件 Agent |
 | third-party 对照 | 借鉴：五级权限抽象、按级选实现、动作前“隐藏自身 UI + 状态指示”（`executeUiToolWithVisibility` 的思路）；**不借鉴**：无目标复核的 `tap(x,y)`、把节点树整棵交给模型、`run_ui_subagent` 式内嵌第二循环 |
 | 设计要点 | 每次动作绑定 `app/window/display/snapshotVersion`；执行前重核目标；敏感动作（支付/安装/删除/权限变更）逐项确认；授权撤销/锁屏/前台变化使旧动作拒绝 |
 | 验收 | 目标漂移 → 拒绝而非误点；授权撤销后旧请求不执行；无障碍关闭 → 明确不可用而非静默失败 |
@@ -736,7 +736,7 @@ P2/P3 可与 P1 并行做**设计**，但**不得在 P1 验收前把任何新工
 | --- | --- | --- |
 | third-party 构建/运行 | `NOT_RUN` | 未执行 Gradle/native 构建；`quickjs` 需构建期联网克隆 |
 | third-party 工具/Pkg 实测 | `NOT_RUN` | 未安装 APK、未导入任何 `.toolpkg` |
-| third-party 设备控制 | `NOT_RUN` | 未连接设备；Shizuku/root/无障碍均未验证 |
+| third-party 设备控制 | `NOT_RUN` | 未连接设备；外部特权服务/root/无障碍均未验证 |
 | third-party 工作流/调度 | `NOT_RUN` | 未触发广播、未运行 Worker |
 | third-party MCP | `NOT_RUN` | 未连接任何 server |
 | `ExecuteNode.jsCode` 是否有其他执行点 | 待复核 | 本次只读检索执行器与 workflow 包，未发现执行路径；不能据此断言全仓不存在 |

@@ -541,7 +541,7 @@
               <h4 class="mini-h">能力注册去哪看</h4>
               <dl class="rows">
                 <div><dt>Android 系统</dt><dd>可用 · 工具已注册</dd></div>
-                <div><dt>特权 Shell</dt><dd>未启用 · 无 root 或 Shizuku 通道</dd></div>
+                <div><dt>特权 Shell</dt><dd>未启用 · 无 root 或外部特权通道</dd></div>
                 <div><dt>无障碍</dt><dd>未启用 · 服务未开启</dd></div>
                 <div><dt>虚拟屏</dt><dd>未启用 · 桥接未运行</dd></div>
                 <div><dt>工作区终端</dt><dd>可用 · real pty · seam=active</dd></div>
@@ -552,7 +552,7 @@
               <h4 class="mini-h">设备接入通道</h4>
               <ul class="channel-list">
                 <li><span class="ch-name">Root</span><span class="ch-desc">可获得高信任执行与虚拟屏；没有 root 时如实报不可用。</span></li>
-                <li><span class="ch-name">Shizuku</span><span class="ch-desc">通知、剪贴板、改系统设置等 4 个工具经授权通道调用。</span></li>
+                <li><span class="ch-name">外部特权服务</span><span class="ch-desc">通知、剪贴板、改系统设置等 4 个工具经授权通道调用。</span></li>
                 <li><span class="ch-name">ADB 配对</span><span class="ch-desc">无线调试 + 6 位配对码；可自动配置端点、断开与重连。</span></li>
                 <li><span class="ch-name">无障碍</span><span class="ch-desc">点按、滑动、输入、返回等 12 个屏幕操作工具，需单独授权。</span></li>
               </ul>
@@ -560,7 +560,7 @@
               <h4 class="mini-h">工具总量</h4>
               <div class="tool-tally">
                 <div><b>2</b><span>系统工具</span></div>
-                <div><b>4</b><span>Shizuku</span></div>
+                <div><b>4</b><span>外部特权服务</span></div>
                 <div><b>12</b><span>无障碍</span></div>
                 <div><b>6</b><span>虚拟屏</span></div>
               </div>
@@ -568,7 +568,7 @@
               <h4 class="mini-h">维护与边界</h4>
               <ul class="plain-list">
                 <li>控制台可备份、恢复、移入回收站、彻底删除与补丁回滚。</li>
-                <li>虚拟屏 6 个工具只在 root 或 Shizuku 下注册，否则打警告。</li>
+                <li>虚拟屏 6 个工具只在 root 或外部特权服务下注册，否则打警告。</li>
                 <li>内核 0.2.2-rc.1 仍有上游破坏性变更，第三方插件升级需注意。</li>
               </ul>
 
@@ -744,11 +744,11 @@
           <figure class="shot-wide">
             <div class="shot-box is-wide">
               <img src="assets/video-nodes.webp" width="720" height="713" loading="lazy" decoding="async"
-                   alt="视频工作台节点列表真机截图：文生视频/图生视频切换、导入 ComfyUI 入口，以及文字输入、Wan2.2 TI2V-5B 模型、条件构建、采样器、视频解码、MP4 编码、保存视频七行节点。">
+                   alt="视频工作台节点列表真机截图：文生视频/图生视频切换、导入工作流入口，以及文字输入、Wan2.2 TI2V-5B 模型、条件构建、采样器、视频解码、MP4 编码、保存视频七行节点。">
                 <span class="shot-chrome" aria-hidden="true"></span>
                 <span class="shot-name">节点列表</span>
               </div>
-            <figcaption><span class="mono">FIG. 14</span> 节点列表 · 真机，七行节点与「导入 ComfyUI」入口</figcaption>
+            <figcaption><span class="mono">FIG. 14</span> 节点列表 · 真机，七行节点与「导入工作流」入口</figcaption>
           </figure>
 
           <div class="graph" role="img" aria-label="视频工作流的七段节点链：文字输入、Wan2.2 TI2V-5B 模型、条件构建、采样器、视频解码、MP4 编码、保存视频；图生视频另有一路输入图片">
@@ -804,7 +804,7 @@
                 <div><dt>步数</dt><dd>4 步，24 fps</dd></div>
                 <div><dt>采样</dt><dd>euler · guidance 6.0 · flow shift 3.0</dd></div>
                 <div><dt>LoRA</dt><dd>Wan 2.2 Turbo LoRA（可选）</dd></div>
-                <div><dt>导入</dt><dd>ComfyUI API 格式工作流，单文件 ≤ 4 MiB</dd></div>
+                <div><dt>导入</dt><dd>API 格式工作流，单文件 ≤ 4 MiB</dd></div>
               </dl>
 
               <h4 class="mini-h">运行状态是逐阶段记录的</h4>
@@ -1355,7 +1355,7 @@ val value = match.groupValues[3]
 <p class="cl-p">反向验证证明这个测试确实能抓住该缺陷，不是形式化断言。</p>
 <p class="cl-p"><strong>全仓排查</strong>：扫描 <code class="cl-code">groupValues[N]</code> / <code class="cl-code">.group(N)</code> 共 23 处引用，逐处核对所属正则的组数——只有这一处越界，其余均在范围内。</p>
 <h3 class="cl-h">7. 预设正则清空输入导致「消息为空」</h3>
-<p class="cl-p"><strong>现象</strong>：导入某个预设后，输入某些内容（例如只输入一个 <code class="cl-code">4</code>）会被拒绝发送，提示「酒馆宏展开后消息为空，请修改输入后再发送」，用户既发不出去也看不出原因。</p>
+<p class="cl-p"><strong>现象</strong>：导入某个预设后，输入某些内容（例如只输入一个 <code class="cl-code">4</code>）会被拒绝发送，提示「Tavern 宏展开后消息为空，请修改输入后再发送」，用户既发不出去也看不出原因。</p>
 <p class="cl-p"><strong>根因</strong>：预设里带一条 <code class="cl-code">placement = 1</code>（作用于用户输入）的正则脚本，把整段输入替换成了空字符串。常见来源是「去掉纯数字」一类的规则：</p>
 <pre class="cl-pre"><code>findRegex: ^[0-9]+$
 replaceString: ""
@@ -1366,13 +1366,13 @@ placement: 1</code></pre>
 <p class="cl-p"><strong>验证</strong>：新增 4 个回归测试；反向验证（临时撤掉保护）→ 目标测试 FAILED（10 tests / 1 failed），恢复后 10 个全过。</p>
 <h3 class="cl-h">8. 聊天正文行高</h3>
 <p class="cl-p">上一版为消除「段落之间像空了一行」把行高压到 1.27×（19sp/15sp），中文看起来字挤在一起——汉字字身撑满 em 框，同样倍数下明显比拉丁文拥挤。按业界实测值重新校准：</p>
-<div class="cl-tablewrap"><table class="cl-table"><thead><tr><th>产品</th><th>字号 / 行高</th><th>倍数</th></tr></thead><tbody><tr><td>ChatGPT 正文</td><td>16px / 28px</td><td>1.75×</td></tr><tr><td>Gemini 正文</td><td>16px / 24px</td><td>1.5×</td></tr><tr><td>Material 3 bodyLarge</td><td>16sp / 24sp</td><td>1.5×</td></tr></tbody></table></div>
+<div class="cl-tablewrap"><table class="cl-table"><thead><tr><th>产品</th><th>字号 / 行高</th><th>倍数</th></tr></thead><tbody><tr><td>主流聊天产品正文</td><td>16px / 28px</td><td>1.75×</td></tr><tr><td>Gemini 正文</td><td>16px / 24px</td><td>1.5×</td></tr><tr><td>Material 3 bodyLarge</td><td>16sp / 24sp</td><td>1.5×</td></tr></tbody></table></div>
 <div class="cl-tablewrap"><table class="cl-table"><thead><tr><th>位置</th><th>上一版</th><th>本版</th></tr></thead><tbody><tr><td>助手正文 15sp</td><td>19sp（1.27×）</td><td><strong>22sp（1.47×）</strong></td></tr><tr><td>用户气泡 16sp</td><td>20sp（1.25×）</td><td><strong>24sp（1.5×）</strong></td></tr></tbody></table></div>
 <p class="cl-p">列表（15/22）、引用（14/21）本就一致未动；代码块与表格为等宽/独立排版，不受影响。</p>
 <h3 class="cl-h">9. 升级建议</h3>
 <ul class="cl-list">
 <li>凡在 0.3.7 ~ 0.4.1 之间被"某会话打不开"困扰的用户，升级即可恢复</li>
-<li>导入过酒馆预设、遇到"发不出去"的用户，升级后该消息会按原文发出</li>
+<li>导入过 Tavern 预设、遇到"发不出去"的用户，升级后该消息会按原文发出</li>
 <li>数据无需迁移：崩溃发生在渲染期，预设改写只影响发送瞬间，均未写入任何损坏状态</li>
 <li>数据无需迁移：崩溃发生在渲染期，未写入任何损坏状态</li>
 </ul>
@@ -1401,7 +1401,7 @@ placement: 1</code></pre>
 <p class="cl-p">输入框统计可展开查看完整值、工作步骤收起后保留助手文字、侧栏触摸与键盘操作改善、</p>
 <p class="cl-p">图片上传进输入框即开始、搜索优先长摘要等。</p>
 <h3 class="cl-h">3. 能力核对（"不丢失能力"的证据）</h3>
-<div class="cl-tablewrap"><table class="cl-table"><thead><tr><th>能力</th><th>状态</th><th>证据</th></tr></thead><tbody><tr><td>内核启动</td><td>✅</td><td>真机六阶段：<code class="cl-code">NODE_PROCESS_ALIVE → PORT_LISTENING → HTTP_AUTHENTICATED → PLUGINS_LOADED → READY → FIRST_FRAME_RENDERED</code></td></tr><tr><td>Android 系统工具</td><td>✅ 2 个</td><td><code class="cl-code">android_usage</code>, <code class="cl-code">android_overlay</code></td></tr><tr><td>Shizuku 工具</td><td>✅ 4 个</td><td><code class="cl-code">shizuku_status</code>, <code class="cl-code">android_notify</code>, <code class="cl-code">android_setting_app</code>, <code class="cl-code">android_clipboard</code></td></tr><tr><td>无障碍工具</td><td>✅ 12 个</td><td><code class="cl-code">android_a11y_status</code>, <code class="cl-code">android_screen</code>, <code class="cl-code">android_tap</code>, <code class="cl-code">android_type</code>, <code class="cl-code">android_back</code>, <code class="cl-code">android_home</code>, <code class="cl-code">android_scroll</code>, <code class="cl-code">android_swipe</code>, <code class="cl-code">android_hold</code>, <code class="cl-code">android_touch</code>, <code class="cl-code">android_gesture</code>, <code class="cl-code">android_touch_status</code></td></tr><tr><td>虚拟屏工具</td><td>⚠️ 条件注册</td><td>6 个，仅当 <code class="cl-code">ROOT_AVAILABLE=1</code> 或 <code class="cl-code">SHIZUKU_AVAILABLE=1</code>；无特权时按设计不注册并打警告</td></tr><tr><td>双内核 Web UI</td><td>✅</td><td>GeckoView / 系统 WebView 切换与回落不变</td></tr><tr><td>终端、Agent、插件管理</td><td>✅</td><td>未改动，沿用</td></tr></tbody></table></div>
+<div class="cl-tablewrap"><table class="cl-table"><thead><tr><th>能力</th><th>状态</th><th>证据</th></tr></thead><tbody><tr><td>内核启动</td><td>✅</td><td>真机六阶段：<code class="cl-code">NODE_PROCESS_ALIVE → PORT_LISTENING → HTTP_AUTHENTICATED → PLUGINS_LOADED → READY → FIRST_FRAME_RENDERED</code></td></tr><tr><td>Android 系统工具</td><td>✅ 2 个</td><td><code class="cl-code">android_usage</code>, <code class="cl-code">android_overlay</code></td></tr><tr><td>外部特权服务工具</td><td>✅ 4 个</td><td><code class="cl-code">shizuku_status</code>, <code class="cl-code">android_notify</code>, <code class="cl-code">android_setting_app</code>, <code class="cl-code">android_clipboard</code></td></tr><tr><td>无障碍工具</td><td>✅ 12 个</td><td><code class="cl-code">android_a11y_status</code>, <code class="cl-code">android_screen</code>, <code class="cl-code">android_tap</code>, <code class="cl-code">android_type</code>, <code class="cl-code">android_back</code>, <code class="cl-code">android_home</code>, <code class="cl-code">android_scroll</code>, <code class="cl-code">android_swipe</code>, <code class="cl-code">android_hold</code>, <code class="cl-code">android_touch</code>, <code class="cl-code">android_gesture</code>, <code class="cl-code">android_touch_status</code></td></tr><tr><td>虚拟屏工具</td><td>⚠️ 条件注册</td><td>6 个，仅当 <code class="cl-code">ROOT_AVAILABLE=1</code> 或 <code class="cl-code">SHIZUKU_AVAILABLE=1</code>；无特权时按设计不注册并打警告</td></tr><tr><td>双内核 Web UI</td><td>✅</td><td>GeckoView / 系统 WebView 切换与回落不变</td></tr><tr><td>终端、Agent、插件管理</td><td>✅</td><td>未改动，沿用</td></tr></tbody></table></div>
 <p class="cl-p">工具注册可用 <code class="cl-code">scripts/dsh/probe-android-tools.mjs</code> 在任何机器上复现。</p>
 <h3 class="cl-h">4. 为 Android 做的两处适配（官方包不为 Android 设计）</h3>
 <p class="cl-p"><strong>① <code class="cl-code">node-addon-require-builtin</code> 无 Android 产物</strong></p>
@@ -1454,7 +1454,7 @@ python scripts/dsh/regenerate-payload-manifest.py &lt;zip&gt; &lt;payload-dir&gt
 <p class="cl-p">本次双机（平板 <code class="cl-code">98a37aa7</code>、手机 <code class="cl-code">f9d98aa3</code>）均满足。</p>
 <h3 class="cl-h">8. 已知限制</h3>
 <ul class="cl-list">
-<li>虚拟屏需要 root 或 Shizuku；<code class="cl-code">/data/local/tmp/vscreen_shizuku.jar</code> 不在载荷内（参考仓库已不可用），</li>
+<li>虚拟屏需要 root 或外部特权服务；<code class="cl-code">/data/local/tmp/vscreen_shizuku.jar</code> 不在载荷内（参考仓库已不可用），</li>
 </ul>
 <p class="cl-p">因此该能力的<strong>执行</strong>会如实报不可用，<strong>注册</strong>不受影响。</p>
 <ul class="cl-list">

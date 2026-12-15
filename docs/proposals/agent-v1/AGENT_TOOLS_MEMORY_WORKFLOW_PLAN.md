@@ -53,7 +53,7 @@ These are the source facts this proposal is built on. Line numbers are a snapsho
 
 ### 1.1 What this plan explicitly does not do
 
-- It does not copy third-party code, modules, QuickJS, `ToolPkg` scripts, `package_proxy`, `use_package`, hooks, UI modules, model-provider plugins, device control, Root/Shizuku or exported workflow triggers.
+- It does not copy third-party code, modules, QuickJS, `ToolPkg` scripts, `package_proxy`, `use_package`, hooks, UI modules, model-provider plugins, device control, Root/external privileged service or exported workflow triggers.
 - It does not add a second Agent loop, a second run owner, a second tool registry, a second execution queue or a second approval mechanism.
 - It does not add a model-callable “enable package”, “install package”, “approve tool” or “disable safety” action.
 - It does not claim that a manifest, a compile or a JVM test proves a device/runtime path. Those stay `NOT_RUN` until separately evidenced.

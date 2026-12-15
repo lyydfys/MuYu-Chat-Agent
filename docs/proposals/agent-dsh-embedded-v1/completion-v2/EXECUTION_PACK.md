@@ -204,13 +204,13 @@ D01未知态结算和D07身份契约按`D01a→D07a→D01后续→D07b/c`合入�
 
 **验收：** 未认证/旧代拒绝、重复请求、动作后进程死、权限撤销、后台交互、文件写后读/通知实际可见、停止取消。**回退：** 撤端点/注册和凭据，保留账本和用户文件，不把UNKNOWN改失败后自动重试。
 
-### D16：Android结构化工具及Shizuku/root
+### D16：Android结构化工具及外部特权服务/root
 
-**依赖：** D15a、D11、D02a。**Owner/写集：** 系统平台工作者持PLATFORM android/shizuku与受管两插件传输适配；权限/Manifest整合者。
+**依赖：** D15a、D11、D02a。**Owner/写集：** 系统平台工作者持PLATFORM android/外部特权与受管两插件传输适配；权限/Manifest整合者。
 
-**步骤：** 从参照源码逐tool/action保留schema/result，覆盖包/应用/设置/输入/截图/通知/overlay及shell。采用App内Shizuku API服务，支持连接/授权/撤销/死亡重连；root单独通道、显式状态。标准API可做的优先标准API，不为普通动作强要高权限。结构化动作读取前后状态；通用shell明确广权限，不假装精细隔离。设备检测只供建议/transport，不做入口准入名单。
+**步骤：** 从参照源码逐tool/action保留schema/result，覆盖包/应用/设置/输入/截图/通知/overlay及shell。采用 App 内调用的外部特权服务 API，支持连接/授权/撤销/死亡重连；root单独通道、显式状态。标准API可做的优先标准API，不为普通动作强要高权限。结构化动作读取前后状态；通用shell明确广权限，不假装精细隔离。设备检测只供建议/transport，不做入口准入名单。
 
-**验收：** 普通权限、拒绝、Shizuku未装/未运行/已授权/撤销、root可用/不可用；设置写前后核验、真实启动/输入/截图、shell超时和子进程终止。**回退：** 仅撤相关能力实现并说明具体依赖缺口；不禁整个DSH、不删除权限状态历史。
+**验收：** 普通权限、拒绝、外部特权服务未装/未运行/已授权/撤销、root可用/不可用；设置写前后核验、真实启动/输入/截图、shell超时和子进程终止。**回退：** 仅撤相关能力实现并说明具体依赖缺口；不禁整个DSH、不删除权限状态历史。
 
 ### D17：Accessibility工具完整行为
 
@@ -226,7 +226,7 @@ D01未知态结算和D07身份契约按`D01a→D07a→D01后续→D07b/c`合入�
 
 **步骤：** 固定参照及LGPL组件来源义务，不直接整包复制Activity。参照实际为ImageReader+JPEG帧泵/预览轮询，先对齐该链路；control/core/帧采集压缩/surface分别有资源owner，不把README的H.264当实现事实。动态认证端点替代固定8999，启动校验core hash且敏感token不公开在日志/命令行。create/status/launch/see/tap/swipe/key/close逐项连真实display；记录尺寸/dpi/orientation及坐标变换。first frame有限等待，no_display/not_rendered/no_frame区分；预览标帧时间及陈旧状态。悬浮预览权限可撤销，关闭释放display/ImageReader/缓冲/FD/socket/overlay/子进程。H.264优化另立测量切片，不阻塞JPEG能力对齐。
 
-**验收：** 屏幕创建→目标App上屏→see真实帧→触控/按键效果→关闭；Shizuku与root-only单独验收，参照bridge实际上依赖Shizuku的缺口不得由ROOT_AVAILABLE布尔值掩盖。另验旋转、首帧超时、权限撤销、Shizuku死、主进程死和循环开关资源稳定；core启动token不出现在命令行/日志。**回退：** 停止并释放本域资源，保留明确不支持的具体App/系统行为，不误宣称支持安全内容截图。
+**验收：** 屏幕创建→目标App上屏→see真实帧→触控/按键效果→关闭；外部特权服务与root-only单独验收，参照bridge实际上依赖外部特权服务的缺口不得由ROOT_AVAILABLE布尔值掩盖。另验旋转、首帧超时、权限撤销、外部特权服务进程死亡、主进程死亡和循环开关资源稳定；core启动token不出现在命令行/日志。**回退：** 停止并释放本域资源，保留明确不支持的具体App/系统行为，不误宣称支持安全内容截图。
 
 ### D19：独立AI Browser、多tab与稳定引用
 

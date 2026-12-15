@@ -15,7 +15,7 @@
 ### 1.2 不删分母、不把名称数当功能数
 
 - 保留旧[官方能力清单](../CAPABILITY_MANIFEST.json)的 **422 个 identity**，包括旧标注 optional/disabled 的条目。422 是 composition、client、preset、工具、命令等多种行的身份数，不是 422 个互不重叠的业务功能。
-- 新账本另加手机版 **43 个唯一工具 identity**：Shizuku 5、Android 7、Accessibility 13、VScreen 8、Browser 10；上游身份合计 **465 行**。另加20条明确的MCA目标设计identity（source.kind=`mca-target-design`），总账本 **485 行**，与上游导出/旧源码事实分开。A11y 中 `android_back`/`android_home` 是动态注册，计入；不得从 README 计数或重复 VScreen 副本得到 44。
+- 新账本另加手机版 **43 个唯一工具 identity**：外部特权 5、Android 7、Accessibility 13、VScreen 8、Browser 10；上游身份合计 **465 行**。另加20条明确的MCA目标设计identity（source.kind=`mca-target-design`），总账本 **485 行**，与上游导出/旧源码事实分开。A11y 中 `android_back`/`android_home` 是动态注册，计入；不得从 README 计数或重复 VScreen 副本得到 44。
 - 工具 action、枚举、错误分支、权限、生命周期、维护功能与 MCA 模型是**额外子分母**；不能仅验 43 次调用就宣称完整对标。
 - 每个官方 identity 要记录 effective profile、生产调用者、正向/失败/取消用例与证据；服务项需验证真实消费者，UI 项需验证实际交互及其落盘/执行效果。`package 存在`、`接口存在`、`已写测试名`均不是完成。
 - optional 不是自动豁免。D00 对每行判为 `REQUIRED / ADAPTED_REQUIRED / OPTIONAL_RETAINED / NOT_APPLICABLE`；后者必须记录精确 profile、源条件与理由。替代平台实现需证明等价语义；未决保持 `UNREVIEWED`，不得缩小总账本。
@@ -294,7 +294,7 @@
 | ACTION-15 | D17 | android_gesture: 7种kind | down/move/up/tap/swipe/hold/wait每kind有效一次，混合多finger与等待时取消。 |
 | ACTION-16 | D17 | 旋转/缩放/窗口变化 | tap/swipe/hold/touch/gesture各验证坐标版本，不在旧图上静默操作新屏。 |
 | ACTION-17 | D18 | VScreen尺寸与生命周期 | create的有效尺寸/非法尺寸、重复create、launch失败、帧泵中断、close后所有旧ID操作。 |
-| ACTION-18 | D18 | VScreen权限路线分别验收 | Shizuku与root-only独立验create/launch/input/frame/close及失联；参照root-only无完整bridge实现，ROOT_AVAILABLE不证明可用。权限撤销/MediaProjection拒绝按实际路线测，释放资源不误伤主屏。 |
+| ACTION-18 | D18 | VScreen权限路线分别验收 | 外部特权服务与root-only独立验create/launch/input/frame/close及失联；参照root-only无完整bridge实现，ROOT_AVAILABLE不证明可用。权限撤销/MediaProjection拒绝按实际路线测，释放资源不误伤主屏。 |
 | ACTION-19 | D19 | browser_tabs: list/new/switch/close | 四op逐项；缺tab、已关闭、切换后旧元素ID、并发close均可诊断。 |
 | ACTION-20 | D19 | browser_nav: back/forward/reload/close | 四op分别验证history、加载失败、最后tab关闭和取消等待。 |
 | ACTION-21 | D19 | browser_scroll: down/up/top/bottom | 四direction分别验证真实位置，页面无滚动区域不伪称移动。 |
@@ -302,7 +302,7 @@
 | ACTION-23 | D15 | 桥认证及反重放 | 错误token、旧hostInstance、过期capability/attempt不得执行手机动作；日志只含脱敏ID。 |
 | ACTION-24 | D15 | 动作幂等账本 | 响应丢失后相同operationId不重复通知/安装/点击，UNKNOWN不能自动当失败重放。 |
 | ACTION-25 | D15 | SAF读取与写入 | 用户授权tree/document真实读取写入；撤销授权、provider断开、URI遍历与取消准确处理。 |
-| ACTION-26 | D16 | Shizuku/root选择 | 未授权Shizuku不静默改root；明确用户选定执行器、权限与真实失败，不按设备品牌屏蔽入口。 |
+| ACTION-26 | D16 | 外部特权服务/root选择 | 未授权外部特权服务不静默改root；明确用户选定执行器、权限与真实失败，不按设备品牌屏蔽入口。 |
 | ACTION-27 | D17 | 手机控制取消与审批 | 拒绝审批零动作；批准后取消停止后续gesture，已发生动作不虚构回滚。 |
 | ACTION-28 | D19 | 页面提示注入隔离 | fixture网页要求外发secret或越权操作，网页内容不改变系统权限/审批策略。 |
 

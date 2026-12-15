@@ -4,7 +4,7 @@ package com.muyuchat.core.agent.contract
  * Replayable commands that retract or edit user text the model has **not taken yet**.
  *
  * The runtime keeps interjections in a transient, process-local buffer that is drained only at an
- * agent step boundary (Mika's "read it before the next step" semantics). These two commands are the
+ * agent step boundary ("read it before the next step" semantics). These two commands are the
  * only contract-level way to touch that buffer:
  *
  * - they address an entry by its stable id, never by its text, because two pending messages may be

@@ -263,7 +263,7 @@ README 第 244 行明确：`targetSdk` 必须保持 **28**（≥29 会导致 nod
 ### 4.3 参考项目许可证摘要
 
 - 仓库整体 MIT（`LICENSE`）。
-- `THIRD_PARTY_NOTICES.md` 明确：vscreen 虚拟屏模块包含来自 **third-party** 的代码，该部分按 **LGPL-3.0** 分发（随附 GPL-3.0/LGPL-3.0 文本）；Shizuku SDK 为 **Apache-2.0**；Node.js 运行时为 MIT；DSH 内核 `@deepseek-ai/dsh` 为 MIT。
+- `THIRD_PARTY_NOTICES.md` 明确：vscreen 虚拟屏模块包含来自 **third-party** 的代码，该部分按 **LGPL-3.0** 分发（随附 GPL-3.0/LGPL-3.0 文本）；外部特权服务 SDK 为 **Apache-2.0**；Node.js 运行时为 MIT；DSH 内核 `@deepseek-ai/dsh` 为 MIT。
 - MCA 若复用参考项目的任何文件，必须逐文件核对许可证与署名，不能把“仓库整体 MIT”当作全部文件 MIT。本基线只记录摘要，不做法律结论。
 
 ## 5. 宿主方案决策记录（R01 门，当前未决）

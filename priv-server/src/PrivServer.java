@@ -243,7 +243,7 @@ public final class PrivServer {
     /**
      * 虚拟屏会话表。
      *
-     * 与 Shizuku 路径的区别：`ImageReader` 就在本进程，帧压缩后直接回传，
+     * 与外部特权服务路径的区别：`ImageReader` 就在本进程，帧压缩后直接回传，
      * 不需要把 `Surface` 传过进程边界。
      */
     private static final class VirtualScreens {

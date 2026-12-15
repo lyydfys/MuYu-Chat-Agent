@@ -74,7 +74,7 @@ mount(
 
 ### 4.2 capability 家族（contract + composition）
 
-`core:dsh-contract` 的 `DshCapability` 需要新增 `WORKSPACE_TERMINAL`（或所有者批准的等价家族）；`DshCapabilityAssembly.CAPABILITIES` 加同值；`consoleCapabilities()` 增加一行投影（GRANTED 仅当桥运行且 PTY 可用，`PipeFallback` 时如实显示 transport 与原因）。不在 `PRIVILEGED_SHELL` 下挂载：终端不是 root/Shizuku。
+`core:dsh-contract` 的 `DshCapability` 需要新增 `WORKSPACE_TERMINAL`（或所有者批准的等价家族）；`DshCapabilityAssembly.CAPABILITIES` 加同值；`consoleCapabilities()` 增加一行投影（GRANTED 仅当桥运行且 PTY 可用，`PipeFallback` 时如实显示 transport 与原因）。不在 `PRIVILEGED_SHELL` 下挂载：终端不是 root/外部特权服务。
 
 ### 4.3 官方 subprocess seam（EXT）
 

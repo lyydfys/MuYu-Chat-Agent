@@ -8,7 +8,7 @@
 ## 1. 本轮交付
 
 1. **能力家族**：`DshCapability.WORKSPACE_TERMINAL`（contract enum）；不与 `PRIVILEGED_SHELL` 混用——PTY 子进程是
-   App uid，不是 root/Shizuku。console 投影新增"工作区终端"行，只有"桥在跑 + 真 PTY"才 GRANTED，pipe 回退如实显示
+   App uid，不是 root/外部特权服务。console 投影新增"工作区终端"行，只有"桥在跑 + 真 PTY"才 GRANTED，pipe 回退如实显示
    transport 与原因。
 2. **App 装配**：`DshCapabilityAssembly` 每个 capability 生成代创建一个 `DshTerminalLane`（内含且仅含一个
    `DshTerminalAssembly`），把 9 条固定路由以 **POST + WORKSPACE_TERMINAL** 挂载；生成代停止时**先**跑

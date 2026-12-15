@@ -8,8 +8,8 @@
 
 | 你的目的 | 读这份 | 大小 |
 | --- | --- | --- |
-| **我要动手做点什么**（启无障碍 / 导模型 / 装 Shizuku） | [`NEXT_ACTIONS_FOR_OWNER.md`](NEXT_ACTIONS_FOR_OWNER.md) | 7 KB |
-| **Agent 有哪些能力、证据在哪、和 Mika 差什么** | [`CAPABILITY_EVIDENCE_TABLE.md`](CAPABILITY_EVIDENCE_TABLE.md) | 62 KB |
+| **我要动手做点什么**（启无障碍 / 导模型 / 装外部特权服务） | [`NEXT_ACTIONS_FOR_OWNER.md`](NEXT_ACTIONS_FOR_OWNER.md) | 7 KB |
+| **Agent 有哪些能力、证据在哪、和同类产品差什么** | [`CAPABILITY_EVIDENCE_TABLE.md`](CAPABILITY_EVIDENCE_TABLE.md) | 62 KB |
 | **目标完成了多少、什么已验证/未验证/判定不做** | [`FINAL_DELIVERY_2026-11-13-v2.md`](FINAL_DELIVERY_2026-11-13-v2.md) | 43 KB |
 | **要看某一轮的完整推理与真机 dump 原文** | [`DELIVERY_AGENT_IN_CHAT_2026-11-13.md`](DELIVERY_AGENT_IN_CHAT_2026-11-13.md)（§1–§7.4x） | 88 KB |
 | **视觉能力（让 Agent 看截图）怎么设计** | [`../proposals/AGENT_VISION_CHANNEL_DESIGN.md`](../proposals/AGENT_VISION_CHANNEL_DESIGN.md) | — |
@@ -33,7 +33,7 @@
 
 **目标前半「把 agent 页完全融入聊天页」：已完成，有真机端到端证据（A1–A9）。**
 
-**目标后半「能力对标」：10 项与 Mika 对等。**
+**目标后半「能力对标」：10 项与同类产品对等。**
 
 **体验层（R313–R322）：Agent 闭环已全部打通并逐项真机验证** —— 见下方「体验层十轮」。
 
@@ -53,7 +53,7 @@
 | --- | --- |
 | **技能自动沉淀** | ✅ **已实现并真机验证**：Agent 总结卡片新增「沉淀为技能」，点了会读该 run 的目标、提炼、装进技能库并启用。真机产物 `enabled=true`、`declaredToolPatterns=[workspace.list, workspace.read_text]` |
 | **本地 TTS 发声** | ✅ **已修好，真机有声音**。根因不是设备：`AndroidManifest.xml` 缺 `<queries>`，Android 11+ 下 TTS 引擎不可见导致初始化 `-1`。修复后 `init ok` + `AudioTrack.start` 真机确认 |
-| **后台隐形屏** | ✅ **已打通**：Shizuku 已装上并运行（绕过了 MIUI 的新包安装限制），MCA 已获授权，真机 `run-as` 到 MCA 的 uid 跑 rish 返回 `uid=2000(shell)`；同时 `device.screen` 走无障碍**本就不需要** Shizuku |
+| **后台隐形屏** | ✅ **已打通**：外部特权服务已装上并运行（绕过了 MIUI 的新包安装限制），MCA 已获授权，真机 `run-as` 到 MCA 的 uid 跑 rish 返回 `uid=2000(shell)`；同时 `device.screen` 走无障碍**本就不需要**外部特权服务 |
 
 **三项已全部闭环。** 后台隐形屏的绕过步骤、MCA 侧需要补的四样东西
 （包可见性 / API_V23 权限 / ShizukuProvider / requestPermission）与真机日志，

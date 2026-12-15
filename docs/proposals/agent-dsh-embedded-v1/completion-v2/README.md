@@ -67,7 +67,7 @@ V1中真实锁、原子发布、输入完整性、tool_choice/终态等风险仍
 验收分三套固定清单，取并集，不能只对首页功能：
 
 1. **官方内核能力**：保留既有 [422行能力manifest](../CAPABILITY_MANIFEST.json) 的identity，逐项记录适用profile、依赖、生产路径与证据；V2重新审查旧`requiredForV1`，不能因以前选修就从本次完整目标删除。
-2. **指定手机版增量**：五手机插件实际43个唯一工具（Android 7、Shizuku 5、Accessibility 13、VScreen 8、Browser 10）的每个action，以及浏览器多tab、虚拟屏预览、控制台、权限、命令环境、会话回收修复、自检/救援、备份、用户补丁、主题和悬浮动作。以源码注册点计数，README表格不作为完整分母。
+2. **指定手机版增量**：五手机插件实际43个唯一工具（Android 7、外部特权 5、Accessibility 13、VScreen 8、Browser 10）的每个action，以及浏览器多tab、虚拟屏预览、控制台、权限、命令环境、会话回收修复、自检/救援、备份、用户补丁、主题和悬浮动作。以源码注册点计数，README表格不作为完整分母。
 3. **MCA增量**：MCA本地/云模型并存、动态目录/重绑、共享lease、取消、targetSdk兼容及聊天/生图/原生Agent/DSH共存。
 
 | 领域 | 必须补到的行为 |
@@ -75,7 +75,7 @@ V1中真实锁、原子发布、输入完整性、tool_choice/终态等风险仍
 | 账号 | 官方登录入口、外部浏览器授权、回调、取消/失败/重启、状态、退出、401恢复；账号和API Key两条方式不混淆 |
 | 模型 | 官方账号与MCA路由同时可选，主/辅助/子Agent路由明确，native/prompted/视觉能力诚实，运行中固定配置 |
 | 工具与生态 | read/write/edit/search、命令、终端、jobs/子Agent/skills、MCP、官方插件来源/依赖/审批/启停/更新/卸载与恢复 |
-| 手机 | Shizuku/root、结构化Android、Accessibility、vscreen、AI浏览器五族全部有生产链和逐项工具清单 |
+| 手机 | 外部特权服务/root、结构化Android、Accessibility、vscreen、AI浏览器五族全部有生产链和逐项工具清单 |
 | 数据与运维 | session v4/jsonl.zstd等实际格式、回收站与精准附件修复、安全模式、备份/恢复、自检/补丁、整闭包升级 |
 | 使用体验 | 官方UI、输入/键盘/附件/下载/长内容、DSH内宿主管理、通知/后台、权限与异常可恢复 |
 

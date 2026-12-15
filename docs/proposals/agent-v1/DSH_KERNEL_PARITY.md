@@ -116,7 +116,7 @@ turn/start|end, user/message, web/deepseek-search-llm-request
 - 插件 = npm 包，核心是 `ctx.tools.register(defineTool({...}))`，在 `cordis.patch.yml` 的 `insert:` 注入。`[DSH-REPO] docs/开发指南.md:192-199`、`plugins/README.md:14-25`
 - 组合配置里可见的工具体：`bash-local`、`tool-shizuku`、`tool-android`、`tool-accessibility`、`tool-vscreen`、`tool-browser`；`bash` 的 `cwd` 来自 `DSH_WORKSPACE`，`timeoutMs: 60000`。`[DSH-REPO] config/cordis.patch.yml:59-79`
 - Bash 语义：每条命令 fresh non-login `bash -c`，无 rc；应用 cwd/timeout/output caps，超限输出落 spill file；**不提供隔离**，需要隔离时另配 `dsh-bash-sandbox`。`[DSH-REPO] .../dsh-bash-local/README.md:12`
-- Android 工具走 Shizuku 特权通道，shell 权限上限是 uid=2000（不能读其他 App 私有数据、不能改 /system）。`[DSH-REPO] plugins/README.md:38-41`、`docs/开发指南.md:209-213`
+- Android 工具走外部特权通道，shell 权限上限是 uid=2000（不能读其他 App 私有数据、不能改 /system）。`[DSH-REPO] plugins/README.md:38-41`、`docs/开发指南.md:209-213`
 - `fs-search` 工具包（read/glob/grep）存在。`[DSH-REPO] dsh-patches/overlay/.../dsh-tool-fs-search/README.md`
 
 ### CL-04 Tool approval + permissions

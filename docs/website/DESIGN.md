@@ -1846,7 +1846,7 @@ a=.62 -> 246   （留出 9 级给高光）
 | FIG. 11 | 作品库：25 个 480×832 · 24 fps 视频 | `assets/device/v-library-tablet.png`（平板真机） |
 | FIG. 12 | 输出预览：状态「已完成」、阶段「收尾」、资源已释放 | `assets/device/v-nodegraph.png`（平板真机） |
 | FIG. 13 | 组件下载中：字节进度与暂停 | `assets/device/v-mid.png`（手机真机） |
-| FIG. 14 | 节点列表：七行节点 + 导入 ComfyUI 入口 | `build/evidence/v1-06/98a-video-workspace.png` |
+| FIG. 14 | 节点列表：七行节点 + 导入工作流入口 | `build/evidence/v1-06/98a-video-workspace.png` |
 | FIG. 15 | 七节点链路示意图（SVG，非截图） | 页面内联 |
 
 **写作纪律：** 三个工作台都先写能力，再在下方的 `ws-note` 里写边界（预览 / 实验性 / 不内置权重）。
@@ -1863,7 +1863,7 @@ a=.62 -> 246   （留出 9 级给高光）
 |---|---|---|
 | DSH | 六阶段启动链路、0.2.2-rc.1、双 Web 内核、能力注册状态、2+4+12+6 工具、维护动作 | Release `v0.4.1` 说明；`AppTab.kt`；`DshWebKernelSection.kt`；`DshContainerSection.kt`；`A12-console` 真机 |
 | 生图 | 本地 5 类引擎 + 云端 2 类；三种生成方式；四阶段流程；八项图库筛选与备份恢复；提示词翻译为可选组件（未装时如实显示） | `README` Local image engines；`CloudImageProvider.kt`；平板 `img-ws-tablet` / `cur-tablet` 真机 |
-| 生视频 | Wan 2.2 TI2V-5B、480×832 / 4 步 / 24fps / 4k+1、七节点、ComfyUI ≤4 MiB、逐阶段运行状态 | `VideoWorkflowTemplates.kt`、`VideoUsageCopy.kt`、`VideoNodePresentations.kt`；平板 `v-ready-tablet` / `v-library-tablet` / `v-nodegraph` 真机 |
+| 生视频 | Wan 2.2 TI2V-5B、480×832 / 4 步 / 24fps / 4k+1、七节点、工作流导入 ≤4 MiB、逐阶段运行状态 | `VideoWorkflowTemplates.kt`、`VideoUsageCopy.kt`、`VideoNodePresentations.kt`；平板 `v-ready-tablet` / `v-library-tablet` / `v-nodegraph` 真机 |
 
 ### 图片资产清单
 

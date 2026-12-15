@@ -1,4 +1,4 @@
-﻿package com.muyuchat.core.agent.runtime.run
+package com.muyuchat.core.agent.runtime.run
 
 /**
  * 设备资源互斥锁的纯逻辑原语：按**资源键**串行化。
@@ -7,8 +7,8 @@
  *
  * 单执行槽只能保证"同一时刻只跑一个 run"，但**一个 run 内部**仍可能并发触碰同一块设备资源
  * （批量工具调用会重叠执行，`AgentPromptedLoopCoordinator.MAX_BATCH_CALLS` 允许 ≤4 个并行）。
- * 两个并发调用同时点同一屏幕，会互相打断对方 —— 这是 Mika 用 per-App 排队解决的问题，
- * 也是将来放开多 run 并发的前置条件（见 `docs/adr/0013-agent-multi-task-concurrency.md` §6）。
+ * 两个并发调用同时点同一屏幕，会互相打断对方 —— 需要在 per-App 级别排队解决，
+ * 这也是将来放开多 run 并发的前置条件（见 `docs/adr/0013-agent-multi-task-concurrency.md` §6）。
  *
  * ## 为什么先只做原语、不接线
  *

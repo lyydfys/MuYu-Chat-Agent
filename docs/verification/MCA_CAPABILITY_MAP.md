@@ -4,6 +4,8 @@
 >
 > 此前我长期只盯着 `agent` 子目录，得出"MCA 能力有限、需要对标别人"的结论。
 > 这份清点推翻了那个偏见 —— **MCA 是一个完整的端侧 AI 平台，不是"聊天 App 加了 Agent"**。
+>
+> 说明：文中「同类产品 A」指手机 Agent 类同类产品，「同类产品 B」指本地 AI 平台类同类产品。
 
 ## 0. 规模
 
@@ -326,7 +328,7 @@ MNN / LLAMA_CPP + libmtmd + Qwen3-VL-4B   ← 原生多模态能力已在 APK �
 | `/v1/mca/capabilities` | 能力清单 |
 | `/v1/mca/runtime` | 运行时状态 |
 
-**注意：比 IRIDIS 的局域网 API 更全** —— IRIDIS 只有 chat 兼容，MCA 连**生图、生视频**都有端点。
+**注意：比同类产品 B 的局域网 API 更全** —— 同类产品 B 只有 chat 兼容，MCA 连**生图、生视频**都有端点。
 
 ## 4. 生成能力（图像 + 视频）
 
@@ -341,7 +343,7 @@ MNN / LLAMA_CPP + libmtmd + Qwen3-VL-4B   ← 原生多模态能力已在 APK �
 | 视频工作区 | `feature:video-workspace`（27 文件 / 7215 行） |
 
 **MCA 支持文生图、图生图、文生视频/图生视频**，且有多条硬件加速路径。
-这是 Mika（纯 Agent）和 IRIDIS（SD1.5/Anything V5）都**不具备或不及**的。
+这是同类产品 A（纯 Agent）和同类产品 B（SD1.5/Anything V5）都**不具备或不及**的。
 
 ## 5. Agent 能力（已在本会话逐项验证）
 
@@ -389,7 +391,7 @@ MNN / LLAMA_CPP + libmtmd + Qwen3-VL-4B   ← 原生多模态能力已在 APK �
 
 | 能力 | 实现 |
 | --- | --- |
-| **知识库** | `AgentKnowledgeIndex`、`KnowledgeLibraryOperations`（文件夹/编辑/粘贴）、`BundledAgentKnowledgePort`（内置知识）、含**相关性门控**（IRIDIS 也有类似） |
+| **知识库** | `AgentKnowledgeIndex`、`KnowledgeLibraryOperations`（文件夹/编辑/粘贴）、`BundledAgentKnowledgePort`（内置知识）、含**相关性门控**（同类产品 B 也有类似） |
 | **记忆** | `AgentPreferenceMemory`、`MemoryAgentPreferencePort`（偏好记忆） |
 | **翻译** | `HyMt2PromptTranslationRuntime`（**HY-MT2 翻译模型**）、`ThirdPartyToolPackageTranslationService`、`ChatImagePromptTranslation` |
 | **语音输入** | `McaVoiceInputPort`（系统 STT）+ 按住说话 + 手稿编辑 |
@@ -464,9 +466,9 @@ MCA-CLOCK: agent wall clock first call: value=1794542065907 kind=wall
 | 能力 | 实现 |
 | --- | --- |
 | **无障碍服务** | `DshA11yService`（显示名「DeepSeek Harness 屏幕助手」）—— 本会话已真机启用 |
-| **虚拟屏** | `AndroidDshVscreenDisplayPort`（`VirtualDisplay`）+ `tap` / `swipe` + 帧持久化 + **特权探测（root / Shizuku 双通道）** |
+| **虚拟屏** | `AndroidDshVscreenDisplayPort`（`VirtualDisplay`）+ `tap` / `swipe` + 帧持久化 + **特权探测（root / 外部特权服务双通道）** |
 | **浏览器** | `core:dsh-browser` |
-| 设备动作 | 通知、悬浮窗、剪贴板、使用统计、设置写入、root/Shizuku shell |
+| 设备动作 | 通知、悬浮窗、剪贴板、使用统计、设置写入、root/外部特权服务 shell |
 | 网关 | `api:dsh-gateway` |
 
 **虚拟屏是实现存在的**（R53 的记录正确），只是**Agent 侧还没接**（R235/R237 的记录也正确）——
@@ -498,19 +500,19 @@ MCA-CLOCK: agent wall clock first call: value=1794542065907 kind=wall
 工程层   设备画像 · 调优 · 基准 · 顾问 · 遥测 · 设计系统
 ```
 
-**与两个对标对象相比，MCA 在"广度"上明显更宽**：
-- Mika 强在 Agent 执行体验（后台隐形屏、技能沉淀），但**不做生图/生视频/翻译**；
-- IRIDIS 强在本地 AI 平台（多引擎、角色卡、生图），但**Agent 侧只到"GUI 智能体（测试）"**；
-- **MCA 两者都做，且生图/生视频的模型规格更高**（SDXL/QwenImage/Wan2.2 vs IRIDIS 的 SD1.5）。
+**与两个同类产品相比，MCA 在"广度"上明显更宽**：
+- 同类产品 A 强在 Agent 执行体验（后台隐形屏、技能沉淀），但**不做生图/生视频/翻译**；
+- 同类产品 B 强在本地 AI 平台（多引擎、角色卡、生图），但**Agent 侧只到"GUI 智能体（测试）"**；
+- **MCA 两者都做，且生图/生视频的模型规格更高**（SDXL/QwenImage/Wan2.2 vs 同类产品 B 的 SD1.5）。
 
-**此前我的判断偏差**：我把"MCA 缺 Mika 的两个 Agent 特性"误读成"MCA 能力不足"，
+**此前我的判断偏差**：我把"MCA 缺同类产品 A 的两个 Agent 特性"误读成"MCA 能力不足"，
 而实际上**MCA 的能力面更宽，只是在两个具体的 Agent 体验点上有缺口**。
 
-## 9.5 与 Mika / IRIDIS 的差异（基于代码清点，不是印象）
+## 9.5 与同类产品 A / B 的差异（A＝手机 Agent，B＝本地 AI 平台）
 
 ### MCA 有、它们没有或不及的
 
-| 能力 | MCA | Mika | IRIDIS |
+| 能力 | MCA | 同类产品 A | 同类产品 B |
 | --- | --- | --- | --- |
 | **5 个推理后端**（含 2 条高通 NPU 路径） | ✅ | 未提 | ✅ 4 种（llama.cpp/MNN/LiteRT/GenieX） |
 | **本地 API 含生图/生视频端点** | ✅ | ❌ | 仅 chat 兼容 |
@@ -526,19 +528,19 @@ MCA-CLOCK: agent wall clock first call: value=1794542065907 kind=wall
 
 | 缺口 | 对象 | 影响 | 性质 |
 | --- | --- | --- | --- |
-| **后台隐形屏接给 Agent** | Mika | Agent 无法"边用手机边干活" | 接线（底层已有） |
-| **技能自动沉淀** | Mika | 完成任务不能变成可复用技能 | 功能缺失 |
-| **本地 TTS** | IRIDIS | 只能听用户说，不能读给用户听 | 功能缺失 |
-| **角色卡**（SillyTavern PNG/JSON/CHARX + 世界书） | IRIDIS | 无角色扮演生态 | 功能缺失 |
-| **模型在线搜索**（GGUF 关键词搜索 + 多源） | IRIDIS | MCA 只有"推荐/广场"，不能按名搜 | 功能差异 |
+| **后台隐形屏接给 Agent** | 同类产品 A | Agent 无法"边用手机边干活" | 接线（底层已有） |
+| **技能自动沉淀** | 同类产品 A | 完成任务不能变成可复用技能 | 功能缺失 |
+| **本地 TTS** | 同类产品 B | 只能听用户说，不能读给用户听 | 功能缺失 |
+| **角色卡**（Tavern 角色卡 PNG/JSON/CHARX + 世界书） | 同类产品 B | 无角色扮演生态 | 功能缺失 |
+| **模型在线搜索**（GGUF 关键词搜索 + 多源） | 同类产品 B | MCA 只有"推荐/广场"，不能按名搜 | 功能差异 |
 | **Agent 图像通道** | 两者 | 截图只能变 base64 文本 | 契约演进 |
-| 浏览器内唤起 Agent | Mika | 无页内唤起 | 产品形态差异（可能不需要） |
+| 浏览器内唤起 Agent | 同类产品 A | 无页内唤起 | 产品形态差异（可能不需要） |
 
 ### 一句话总结
 
 **MCA 在"平台能力"上最宽（模型后端、生成能力、API 端点、工程设施），
-在两个具体的 Agent 交互体验上不如 Mika（后台隐形屏、技能沉淀），
-在"角色生态 + TTS + 模型搜索"上不如 IRIDIS。**
+在两个具体的 Agent 交互体验上不如同类产品 A（后台隐形屏、技能沉淀），
+在"角色生态 + TTS + 模型搜索"上不如同类产品 B。**
 
 **此前的偏差**：我把 2 个 Agent 体验缺口误读成"MCA 能力不足"。
 
@@ -549,7 +551,7 @@ MCA-CLOCK: agent wall clock first call: value=1794542065907 kind=wall
 | 项 | 结论 |
 | --- | --- |
 | **`feature:agent` 是什么** | **Agent 的调参/硬件诊断页**：`AgentScreen.kt` + `AgentAdvancedParams` + `AgentTuningCards` + `AgentDebugAndHardwareCards`。**不是任务页** —— 这进一步证实"Agent 任务只在聊天页"（§5） |
-| **TTS / 朗读** | `grep 'TextToSpeech|ttsEnabled|tts'` **没有命中** —— **MCA 目前只有语音输入（系统 STT），没有本地 TTS**。这是与 IRIDIS 的一个真实差距（IRIDIS 明确有"离线识别与合成"） |
+| **TTS / 朗读** | `grep 'TextToSpeech|ttsEnabled|tts'` **没有命中** —— **MCA 目前只有语音输入（系统 STT），没有本地 TTS**。这是与同类产品 B 的一个真实差距（同类产品明确有"离线识别与合成"） |
 
 ### 仍然未验证（诚实标注）
 

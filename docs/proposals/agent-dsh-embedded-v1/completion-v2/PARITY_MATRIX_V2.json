@@ -17724,7 +17724,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "R3 device: Shizuku is not installed; /shell refused before consent/execution with typed CAPABILITY_UNAVAILABLE."
+        "notes": "R3 device: the external privileged service is not installed; /shell refused before consent/execution with typed CAPABILITY_UNAVAILABLE."
       },
       "runtime": {
         "status": "BLOCKED",
@@ -17764,7 +17764,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "R3 device: Shizuku is not installed; the privileged channel answers typed CAPABILITY_UNAVAILABLE, as designed."
+        "notes": "R3 device: the external privileged service is not installed; the privileged channel answers typed CAPABILITY_UNAVAILABLE, as designed."
       },
       "runtime": {
         "status": "BLOCKED",
@@ -17805,7 +17805,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN. Device evidence 2026-10-23 (candidate 114E13F1): PHONE-TOOLS.md -> /notify without POST_NOTIFICATIONS returned typed PERMISSION_DENIED; after pm grant, posted=true and dumpsys notification showed android.title='MCA notify 114f1'. Scope: notify action; the user-facing permission-request flow is still missing. Current-candidate rebind 2026-10-25 (candidate 7F790A16): /notify returned {ok:true,posted:true} and dumpsys notification showed android.title='MCA notify 7F790A16'. Scope: notify action; user-facing permission flow unchanged. Evidence: artifacts/dsh-v2/verification/PHONE-ROUTES-7F790A16.md."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN. Device evidence 2026-10-23 (candidate 114E13F1): PHONE-TOOLS.md -> /notify without POST_NOTIFICATIONS returned typed PERMISSION_DENIED; after pm grant, posted=true and dumpsys notification showed android.title='MCA notify 114f1'. Scope: notify action; the user-facing permission-request flow is still missing. Current-candidate rebind 2026-10-25 (candidate 7F790A16): /notify returned {ok:true,posted:true} and dumpsys notification showed android.title='MCA notify 7F790A16'. Scope: notify action; user-facing permission flow unchanged. Evidence: artifacts/dsh-v2/verification/PHONE-ROUTES-7F790A16.md."
       },
       "runtime": {
         "status": "PASS",
@@ -17842,7 +17842,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -17880,7 +17880,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN. Device evidence 2026-10-23 (candidate 114E13F1): PHONE-TOOLS.md 'Re-verified on the current build' -> /clipboard write 'mca-clip-114f1' then read returned the same content; the earlier 83943124 candidate round-tripped 'mca-clipboard-test-42'. Scope: both clipboard actions; no agent-initiated call in this proof. Current-candidate rebind 2026-10-25 (candidate 7F790A16): direct authenticated /clipboard write 'mca-7f790a16' then read returned the same content (both HTTP 200). Scope: both actions; no agent-initiated call. Evidence: artifacts/dsh-v2/verification/PHONE-ROUTES-7F790A16.md."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN. Device evidence 2026-10-23 (candidate 114E13F1): PHONE-TOOLS.md 'Re-verified on the current build' -> /clipboard write 'mca-clip-114f1' then read returned the same content; the earlier 83943124 candidate round-tripped 'mca-clipboard-test-42'. Scope: both clipboard actions; no agent-initiated call in this proof. Current-candidate rebind 2026-10-25 (candidate 7F790A16): direct authenticated /clipboard write 'mca-7f790a16' then read returned the same content (both HTTP 200). Scope: both actions; no agent-initiated call. Evidence: artifacts/dsh-v2/verification/PHONE-ROUTES-7F790A16.md."
       },
       "runtime": {
         "status": "PASS",
@@ -17917,7 +17917,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -17954,7 +17954,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -17991,7 +17991,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -18028,7 +18028,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -18065,7 +18065,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -18102,7 +18102,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -18139,7 +18139,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "core/dsh-android-actions DshAndroidActions#registerInto (six routes /notify /overlay /usage /clipboard /setting /shell) created by AndroidDshActionsFactory and mounted by app/src/main/java/com/muyuchat/mca/composition/DshCapabilityAssembly.kt:253-271; overlay controller wired at :74-76, merged manifest carries the runtime service",
-        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The Shizuku transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
+        "notes": "Android action/shell tool identity; the six official routes are implemented, mounted and unit-tested (82 tests, 0 failures). The external privileged service transport is intentionally null, so that path answers typed CAPABILITY_UNAVAILABLE; device execution is NOT_RUN."
       },
       "runtime": {
         "status": "NOT_RUN",
@@ -18651,7 +18651,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18722,7 +18722,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18774,7 +18774,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18783,7 +18783,7 @@
       "implementation": {
         "status": "IMPLEMENTED_UNVERIFIED",
         "productionEntry": "com.muyuchat.core.dsh.vscreen.DshVscreenRoutes#install(VirtualScreenOwner) mounted by DshCapabilityAssembly.startVscreenServer() on the official fixed port 8999",
-        "notes": "R3 device: launch refused with privilege_unavailable (no root/Shizuku)."
+        "notes": "R3 device: launch refused with privilege_unavailable (no root/external privileged service)."
       },
       "runtime": {
         "status": "BLOCKED",
@@ -18822,7 +18822,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18893,7 +18893,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18941,7 +18941,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -18989,7 +18989,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"
@@ -19037,7 +19037,7 @@
         "profilesToReview": [
           "android-mca"
         ],
-        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/Shizuku path NOT_RUN. profiles=[android-mca]",
+        "reason": "Reviewed for android-mca: vscreen route table mounted on 8999; unit gate green (62 tests, 0 failures); device/external-privilege path NOT_RUN. profiles=[android-mca]",
         "reviewEvidence": [
           "SOURCE_MAP.md:122-140",
           "artifacts/dsh-v2/gates/lane-vscreen.log"

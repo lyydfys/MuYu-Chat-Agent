@@ -19,7 +19,7 @@ flowchart TD
   MCA --> CLOUD[MCA云配置]
   DSH --> TOOLS[官方工具/命令/插件]
   TOOLS --> CAP[独立认证能力bridge]
-  CAP --> AND[Android / Shizuku / A11y / VScreen / Browser owners]
+  CAP --> AND[Android / external privileged service / A11y / VScreen / Browser owners]
 ```
 
 核心决策：**官方代码直接复用，平台差异集中适配，MCA只增加模型来源和宿主能力**。不把DSH业务转换成Kotlin Agent，不让Kotlin镜像session、审批或插件管理事实。没有必要为每个箭头新增Gradle模块。
@@ -211,11 +211,11 @@ Skills、MCP、本地jobs/长任务、子Agent、user questions、presets、附�
 
 Android权限与用户审批两次校验，审批后目标/selector/系统状态变化重新验证。OS权限请求在真实resumed页面发生；后台需要交互时返回USER_PRESENCE_REQUIRED，不强拉Activity。owner不缓存Activity；晚结果不能提交新代。
 
-### 7.2 系统与Shizuku
+### 7.2 系统与外部特权服务
 
-结构化应用/包/setting/input/截图/通知/overlay与特权shell分别实现。标准权限能做的先用标准API；root/Shizuku是可选真实授权通道，缺失只影响该能力，不阻断DSH模型/文件工作。
+结构化应用/包/setting/input/截图/通知/overlay与特权shell分别实现。标准权限能做的先用标准API；root/外部特权服务是可选真实授权通道，缺失只影响该能力，不阻断DSH模型/文件工作。
 
-Shizuku bridge参考App内API执行而不是不可靠的rish子进程；设置写前读oldValue、写后读newValue，通知区分posted/visible/evidence，输入返回坐标/屏幕/前台包并拒越界。通用shell是广权限能力，不伪装结构化精确授权。
+外部特权服务 bridge参考App内API执行而不是不可靠的rish子进程；设置写前读oldValue、写后读newValue，通知区分posted/visible/evidence，输入返回坐标/屏幕/前台包并拒越界。通用shell是广权限能力，不伪装结构化精确授权。
 
 ### 7.3 Accessibility
 
@@ -229,9 +229,9 @@ tap返回命中、clickable ancestor和页面变化证据；scroll区分已到�
 
 动态受认证端口替代固定8999；启动core校验hash，token不在公开命令行/日志，descriptor继承按可用原语验证。显示尺寸/dpi/orientation、真实displayId和坐标变换；launch用前后画面/前台状态验证，不将am命令退出码当应用已上屏。see区分no_display/not_rendered/no_frame，first-frame等待有上界。
 
-参照插件的`ROOT_AVAILABLE`能力宣告不等于root-only宿主闭环：固定Java bridge启动仍无条件等待/使用Shizuku，未见独立root launcher。MCA将Shizuku与root-only分别实现准入/启动/停止并分别验收；root-only未验证时标具体缺口，不能由插件布尔值宣称已通过。参照还将本地token拼入core命令行并记录整条命令；MCA采用可验证的受控传递原语并移除这类输出，不把它复制进诊断。
+参照插件的`ROOT_AVAILABLE`能力宣告不等于root-only宿主闭环：固定Java bridge启动仍无条件等待/使用外部特权服务，未见独立root launcher。MCA将外部特权服务与root-only分别实现准入/启动/停止并分别验收；root-only未验证时标具体缺口，不能由插件布尔值宣称已通过。参照还将本地token拼入core命令行并记录整条命令；MCA采用可验证的受控传递原语并移除这类输出，不把它复制进诊断。
 
-关闭释放display、ImageReader/图像缓冲、FD、socket、surface、overlay和shell子进程；rotation/服务死亡/撤销Shizuku/Android后台限制可恢复。预览有帧时间戳与过期标记，轮询不能伪装连续实时视频；不能保证所有App/安全内容/系统弹窗均支持虚拟显示。
+关闭释放display、ImageReader/图像缓冲、FD、socket、surface、overlay和shell子进程；rotation/服务死亡/撤销外部特权服务/Android后台限制可恢复。预览有帧时间戳与过期标记，轮询不能伪装连续实时视频；不能保证所有App/安全内容/系统弹窗均支持虚拟显示。
 
 ### 7.5 AI Browser
 

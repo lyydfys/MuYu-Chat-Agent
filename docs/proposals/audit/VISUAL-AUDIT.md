@@ -1,6 +1,6 @@
 # MCA Visual / UX Craft Audit
 
-**Scope:** the shipped Compose UI of MCA, measured against Google Gemini Android and OpenAI ChatGPT Android.
+**Scope:** the shipped Compose UI of MCA, measured against Google Gemini Android and mainstream chat apps.
 **Constraint honoured:** every finding below is a *craft* change. None requires altering `McaTheme.kt` light/dark `ColorScheme`, the seven `ChatColorTokens.kt` values, the user-bubble `20/6` corner radius, the full-width no-bubble assistant block, the `CircleShape` input bar, or `McaLogoMark`.
 **Date:** 2026-10-17 · **Method:** static read of live sources + computed WCAG ratios + measured dp/sp histograms.
 
@@ -10,9 +10,9 @@
 
 ## 0. Scorecard
 
-Gap severity: **1** = parity with Gemini/ChatGPT · **5** = reads as indie prototype.
+Gap severity: **1** = parity with Gemini/mainstream chat apps · **5** = reads as indie prototype.
 
-| # | Axis | MCA now | Gemini | ChatGPT | Gap | Root cause (file:line) |
+| # | Axis | MCA now | Gemini | Mainstream chat app | Gap | Root cause (file:line) |
 |---|---|---|---|---|---|---|
 | 1 | Type scale | 18 distinct `fontSize` literals (8→25sp), 16 `lineHeight` literals; **0** `letterSpacing`; no `Typography(...)` object at all | 5-step scale, optical tracking, 1.55–1.6 body leading | 4-step scale, 1.5 body leading | **4** | `McaTheme.kt:84-87` passes only `colorScheme`, never `typography`; `ChatMarkdownBlockRenderers.kt:128-129` (15/23) vs `ChatMessageBubbleScreens.kt:280` (16/24) vs `ChatReasoningPerformanceScreens.kt:128-129` (13/20) |
 | 2 | Spacing rhythm | 27 distinct padding dp values in `feature/chat` alone; 4/6/7/8/9/10/12/13/14/18 all in active use | 4dp base, 8/12/16/24 only | 4dp base, 8/12/16/24 only | **4** | `ChatMessageListSection.kt:63-65` (18/26/18) vs `ChatComposerScreens.kt:260` (16/10) vs `ChatStatusBarHeader.kt:69` (18/14/10) vs `ChatMessageBubbleScreens.kt:228` (17/13) |
@@ -84,7 +84,7 @@ Assistant body, user bubble body, and reasoning body are three *different* text 
 
 Two things stand out:
 
-1. **User text is larger than assistant text** (16 vs 15). Gemini and ChatGPT both render the user's own message *at or below* the assistant's size — the user already knows what they typed; the answer is the content. This inverts the hierarchy.
+1. **User text is larger than assistant text** (16 vs 15). Gemini and mainstream chat apps both render the user's own message *at or below* the assistant's size — the user already knows what they typed; the answer is the content. This inverts the hierarchy.
 2. **Composer line-height is 1.33** while the bubble is 1.50. Typing a 3-line draft is visibly tighter than reading the same text after send — the text "jumps" in leading at the moment of send. `ChatComposerScreens.kt:432` vs `ChatMessageBubbleScreens.kt:280`.
 
 ### 1.3 Measure (line length) is uncontrolled
@@ -173,7 +173,7 @@ ChatDeviceStatusScreens.kt:464     shadowElevation = 8.dp
 ImageGenerationResultScreens.kt:91,144 shadowElevation = 7.dp
 ```
 
-All of these are **default black shadows**. Compose's `Surface(shadowElevation = n)` draws `DefaultShadowColor` = pure black at Material's ambient/spot alphas. At 14dp and 18dp on a `#F8F9FA` background this produces the soft grey halo that reads as "web app card circa 2016". Gemini and ChatGPT both either (a) stay at 0–3dp and use tonal layering, or (b) use a colour-tinted shadow.
+All of these are **default black shadows**. Compose's `Surface(shadowElevation = n)` draws `DefaultShadowColor` = pure black at Material's ambient/spot alphas. At 14dp and 18dp on a `#F8F9FA` background this produces the soft grey halo that reads as "web app card circa 2016". Gemini and mainstream chat apps both either (a) stay at 0–3dp and use tonal layering, or (b) use a colour-tinted shadow.
 
 **Zero tinted shadows in the project.** The fix is a 3-line helper — no colour value changes, because the shadow tint is derived from `colorScheme.onSurface` at low alpha, not from the palette.
 
@@ -264,7 +264,7 @@ Duration histogram: `60, 80, 90x2, 100x5, 120x7, 140x4, 160x6, 180x7, 240x2, 260
 
 Three structural reasons:
 
-1. **Zero springs.** Every user-initiated transition is a fixed-duration `tween`. A `tween` has no velocity and no interruption behaviour: grab a page mid-dismiss and it restarts from zero. Gemini/ChatGPT use `spring(stiffness = ...)` so a gesture that's already moving continues at its current velocity. `spring(` = 0 project-wide is the single most legible "not native" signal in this app.
+1. **Zero springs.** Every user-initiated transition is a fixed-duration `tween`. A `tween` has no velocity and no interruption behaviour: grab a page mid-dismiss and it restarts from zero. Gemini/mainstream chat apps use `spring(stiffness = ...)` so a gesture that's already moving continues at its current velocity. `spring(` = 0 project-wide is the single most legible "not native" signal in this app.
 2. **No named easing.** `FastOutSlowInEasing`, `LinearOutSlowInEasing`, `CubicBezierEasing`, `EaseOut` — all 0. The only `easing =` (5 occurrences) are `LinearEasing` for infinite spinners. So all 64 tweens use `tween`'s default curve, which is `FastOutSlowInEasing` — not wrong, but it means a 60ms collapse and a 260ms page entry share the same curve regardless of distance travelled. Physical motion uses a shorter, snappier curve for short distances.
 3. **Two dead animations.** `ChatComposerActionMenuViews.kt:126` and `ChatComposerResearchModeViews.kt:114` both declare `AnimatedVisibility(visible = true, enter = ...)`. When the composable first enters composition with `visible` already `true`, `AnimatedVisibility` does **not** run the `enter` transition — the initial state is the target state. So the carefully written `fadeIn(120) + slideInHorizontally(180, -it/5)` **never plays**. The action sheet pops in with zero animation, which is exactly the "cheap" feel the code was trying to avoid.
 
@@ -276,7 +276,7 @@ Ranked by perceived-quality-per-line:
 |---|---|---|---|
 | 1 | **Send button** | Static `FloatingActionButton`, no press scale, no icon crossfade to Stop | The most-tapped control in the app. Gemini scales the FAB ~0.92 on press and crossfades send<->stop. |
 | 2 | **Dead menu enters** | `AnimatedVisibility(visible = true)` -> no animation | Two one-line fixes (`MutableTransitionState(false).apply { targetState = true }`) restore motion the author already wrote. |
-| 3 | **Message appear** | New message is inserted with no transition; `animateItem` = 0 | ChatGPT's list settles with a 180ms item-placement animation; MCA jumps. |
+| 3 | **Message appear** | New message is inserted with no transition; `animateItem` = 0 | Mainstream chat apps' lists settle with a 180ms item-placement animation; MCA jumps. |
 | 4 | **Page transitions** | `tween(240)` slide, `tween(180)` dismiss, no velocity | `spring(stiffness = Spring.StiffnessMediumLow)` + predictive-back velocity is the Gemini feel. |
 | 5 | **Streaming text** | No cursor/caret at all; text just grows | A 1.2s blink or a 2dp fading caret makes generation legible as "alive". |
 | 6 | **Stop button** | Instant icon swap to `Icons.Default.Stop` | Should crossfade from Send over ~150ms; the abrupt swap is the "did it register?" moment. |
@@ -347,7 +347,7 @@ Beyond the i18n fragility, the visual treatment is a 16dp `Info` icon + `labelSm
 
 ### 5.6 Optimistic UI: none
 
-`ChatScreen.kt:170-202` (`submitChatMessage`) does an async preflight (`chatAttachmentPreflightRunning`) before calling `onSend`. During that window the send button shows a spinner **inside** the FAB (`ChatComposerScreens.kt:453-457`) and the input stays populated. There is no optimistic user-message echo — the user's own message does not appear until the send pipeline produces it. ChatGPT appends the user message instantly and shows the failure on the bubble if it fails.
+`ChatScreen.kt:170-202` (`submitChatMessage`) does an async preflight (`chatAttachmentPreflightRunning`) before calling `onSend`. During that window the send button shows a spinner **inside** the FAB (`ChatComposerScreens.kt:453-457`) and the input stays populated. There is no optimistic user-message echo — the user's own message does not appear until the send pipeline produces it. Mainstream chat apps append the user message instantly and show the failure on the bubble if it fails.
 
 ---
 
@@ -355,7 +355,7 @@ Beyond the i18n fragility, the visual treatment is a 16dp `Info` icon + `labelSm
 
 Complete inventory of what separates flagship from indie:
 
-| Detail | Gemini | ChatGPT | MCA | Evidence |
+| Detail | Gemini | Mainstream chat app | MCA | Evidence |
 |---|---|---|---|---|
 | Haptic feedback | yes | yes | **no** | `HapticFeedback` / `LocalHapticFeedback` = 0 |
 | Custom ripple | tonal, subtle | tonal | default M3 | `ripple(` = 0, `LocalIndication` = 0 |
@@ -496,7 +496,7 @@ Three different circular shapes at three different fills, plus a 36dp-radius she
 
 ### 8.3 Message action row is 3x32dp of low-contrast icons
 
-`ChatAssistantActionViews.kt:101-205` — regenerate / copy / more, each `32.dp` with 17dp icons at `tint.copy(alpha = 0.78f)`. On light this is **3.71:1** (§7.2) at 17dp. The row is `Arrangement.End` and always visible for the last assistant message (no hover/long-press reveal). ChatGPT/Gemini show actions on long-press or with a subtle fade; always-on 32dp icons at 3.7:1 look like toolbar leftovers.
+`ChatAssistantActionViews.kt:101-205` — regenerate / copy / more, each `32.dp` with 17dp icons at `tint.copy(alpha = 0.78f)`. On light this is **3.71:1** (§7.2) at 17dp. The row is `Arrangement.End` and always visible for the last assistant message (no hover/long-press reveal). Mainstream chat apps/Gemini show actions on long-press or with a subtle fade; always-on 32dp icons at 3.7:1 look like toolbar leftovers.
 
 ### 8.4 Chrome vs content ratio
 
@@ -655,7 +655,7 @@ These are correct calls that already match or beat the reference apps. Any refac
 4. **`McaLogoMark`** (`McaBrandMarks.kt:267-315`) — hand-drawn bubble + 4-point star + 3 dot highlights, pure `Canvas`, no bitmap. It scales cleanly (used at 12–66dp) and is genuinely good. Its one problem is that it appears *too small and too rarely*; fix by using it larger in the empty state and startup screen, not by redrawing it.
 5. **`AnimatedMcaAssistantMark`** (`McaBrandMarks.kt:318-358`) — 1300ms linear ring with a blue arc + green accent arc. This is the app's most "designed" motion asset. It is currently only used for reasoning/generating. Keep the asset; consider using it as the first-token indicator.
 6. **Table horizontal-overflow gradient** (`ChatMarkdownBlockRenderers.kt:325-338`) — a *functional* edge fade gated on `scrollState.canScrollForward`, with a comment explaining it exists to signal truncation rather than decorate. This is exactly the right instinct and the pattern should be copied to the message list edge.
-7. **Code block chrome** (`ChatMarkdownBlockRenderers.kt:207-275`) — language/file label + copy button with a 1400ms confirmation + `FontFamily.Monospace`. Matches ChatGPT. Only the dark-mode background colour needs attention.
+7. **Code block chrome** (`ChatMarkdownBlockRenderers.kt:207-275`) — language/file label + copy button with a 1400ms confirmation + `FontFamily.Monospace`. Matches mainstream chat apps. Only the dark-mode background colour needs attention.
 8. **Markdown renderer depth** — headings (`:105-120`), ordered/unordered lists (`:137-182`), quotes (`:185-204`), tables with header row + cell dividers (`:278-339`), dividers. Most indie chat apps have none of this.
 9. **Paged long-text rendering** (`MESSAGE_RENDER_PAGE_CHARS = 16_384`, `ChatMarkdownRenderSupport.kt:313`) with a "show more (n/N)" affordance. A real performance decision that protects the frame budget on long answers.
 10. **Predictive back** — `SystemBackMotionHandler` (`BackMotion.kt:26-67`) wired to both `SwipeBackPage.kt:60-83` and `MainActivity`, with IME-awareness (`SwipeBackPage` guards on `WindowInsets.isImeVisible`). Most apps never implement this.

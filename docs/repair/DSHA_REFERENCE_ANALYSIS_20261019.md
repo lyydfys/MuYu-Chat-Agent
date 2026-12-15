@@ -636,7 +636,7 @@ MCA 侧行号来自本次只读阅读，可直接跳转核对。
 | proot（`termux/proot`） | 上游 GPL-2.0；仓库内 `app/src/low/assets/licenses/proot-COPYING.txt` 19,106 B | 文件存在已确认（文件清单）；**未逐字核对** |
 | bxroot（`qiannianhuanxiang/bxroot`） | 独立项目，DSHA 以 `tools/bxroot/lock.json` 锁定 | **未核对许可证** |
 | GeckoView（Low 版） | MPL-2.0（Maven 坐标 `org.mozilla.geckoview:geckoview-arm64-v8a`） | **未核对** |
-| Shizuku | Apache-2.0（BASELINE 已记录；DSHA `standardImplementation dev.rikka.shizuku:*`） | 已读依赖声明 |
+| 外部特权服务 | Apache-2.0（BASELINE 已记录；DSHA `standardImplementation dev.rikka.shizuku:*`） | 已读依赖声明 |
 | 第三方汇总 | `THIRD_PARTY_NOTICES.md`（7,458 B，存在） | 文件存在已确认；**内容未读** |
 
 **结论**：“DSHA 是 MIT 仓库”只在“仓库自有代码”这一层成立。proot 是 GPL-2.0，任何把 proot 二进制与其启动脚本一起再分发的方案都要单独评估义务；bxroot / GeckoView 的许可证需要逐项核对后才能进 MCA 的 `THIRD_PARTY_NOTICES`。
@@ -649,7 +649,7 @@ MCA 现有 `payload.zip` 的 `MANIFEST.json` 已经声明了一串许可证，�
 |---|---|---|
 | `@deepseek-ai/dsh` | MIT | `officialCommit 687f282e…` |
 | Node.js v26（Termux bionic build） | MIT | 来源 `nodejs.org` |
-| `woaiys3/deepseek-harness-android-app` payload assembly | MIT | **第三方二次打包**，其自身还含 LGPL-3.0（third-party 代码）与 Apache-2.0（Shizuku SDK）片段（BASELINE §4.3 记录） |
+| `woaiys3/deepseek-harness-android-app` payload assembly | MIT | **第三方二次打包**，其自身还含 LGPL-3.0（third-party 代码）与 Apache-2.0（外部特权服务 SDK）片段（BASELINE §4.3 记录） |
 | ICU | Unicode-3.0 | |
 | OpenSSL 3 | Apache-2.0 | |
 | **readline** | **GPL-3.0**（原文标注 “review: redistribution obligations”） | 已在清单里显式标黄 |
@@ -739,7 +739,7 @@ MCA 现有 `payload.zip` 的 `MANIFEST.json` 已经声明了一串许可证，�
 | `README.md` | 产品面、包体、已知限制、默认权限档、LAN 说明 |
 | `AGENTS.md` | 分层职责、启动契约、踩坑（pidfile/sentinel/link2symlink/PROOT_L2S/nativeLibraryDir） |
 | `BUILD.md` | 工具链、flavor、资产生成、验证与签名 |
-| `app/build.gradle` | targetSdk 37、arm64、jniLibs 打包、noCompress、签名、依赖（Termux/Gecko/Shizuku） |
+| `app/build.gradle` | targetSdk 37、arm64、jniLibs 打包、noCompress、签名、依赖（Termux/Gecko/外部特权服务） |
 | `app/src/main/assets/runtime-descriptor.json` | 运行时身份、launcher 输入 sha256、native 库 sha256 |
 | `app/src/main/assets/startup-observer.cjs` | Node 侧启动观察器全貌 |
 | `app/src/main/assets/web-integration/manifest.json` | GeckoView content-script 注入清单 |

@@ -33,7 +33,7 @@ host seeder 在生成 overlay 前运行 `libdshsandbox.so --probe`。探针不�
 - 探针通过：overlay 保留官方 `bash-sandbox`，给 `sandbox` 行写绝对 `runnerCommand` 与 `runnerFailureSignatures`，**不插入** `bash-local`；overlay 写 `# mca-sandbox: kernel (landlock abi=N)`。
 - 探针失败/runner 缺失：禁用 `bash-sandbox`，插入 `bash-local`，overlay 写 `# mca-sandbox: advisory (REASON)`。这只保留兼容入口；控制台不得再把该组合描述为工作区隔离。
 - 两种组合都经过 `DshComposedConfigInspector` 的诚实门：kernel 模式必须有绝对 runner 路径且不能有 `bash-local`；advisory 模式必须有 advisory 标记且不能宣称 runner。
-- 控制台 `PRIVILEGED_SHELL` 只在真实 `id -u`/成功 shell 证明后显示 GRANTED；`VIRTUAL_SCREEN` 需要 capture consent；`BROWSER` 需要 overlay 权限；`ANDROID_SYSTEM` 的详情明确哪些子动作仍走 payload 自己的 root/Shizuku 路径。
+- 控制台 `PRIVILEGED_SHELL` 只在真实 `id -u`/成功 shell 证明后显示 GRANTED；`VIRTUAL_SCREEN` 需要 capture consent；`BROWSER` 需要 overlay 权限；`ANDROID_SYSTEM` 的详情明确哪些子动作仍走 payload 自己的 root/外部特权服务路径。
 
 ### D3：临时目录与命令环境
 

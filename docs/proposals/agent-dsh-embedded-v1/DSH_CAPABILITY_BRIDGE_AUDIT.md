@@ -31,7 +31,7 @@ What exists is narrower than "bridge":
 | File save | PARTIAL | Page download -> `DownloadManager` or `ACTION_CREATE_DOCUMENT`; bounded `data:` only | No |
 | Notification | PARTIAL | Foreground-service status notification for the `:dsh` host | No |
 | Accessibility | ABSENT | No `AccessibilityService`, no service config, no action adapter | No |
-| Device actions / Shizuku / root | ABSENT | No Shizuku dependency, no privileged shell, no screenshot/global-action adapter | No |
+| Device actions / external privileged service / root | ABSENT | No external privileged service dependency, no privileged shell, no screenshot/global-action adapter | No |
 | Capability discovery / auth | ABSENT | No capability token, no capability route, no state API | No |
 
 The positive side of the current design is real: the DSH page does **not** depend on
@@ -287,7 +287,7 @@ the first blocker.
 declares the foreground-service and notification permissions
 (`core/dsh-runtime/src/main/AndroidManifest.xml:4-7`) and the `:dsh` service
 (`:10-25`). The app manifest has no storage permission, no accessibility service, no overlay
-permission, and no Shizuku SDK.
+permission, and no external privileged service SDK.
 
 ### 4.2 No runtime permission request flow
 
@@ -341,10 +341,10 @@ anyway.
 
 There is no `AccessibilityService` declaration, no `BIND_ACCESSIBILITY_SERVICE`, no
 `res/xml/accessibility_service_config.xml`, no `ACTION_ACCESSIBILITY_SETTINGS` flow, no
-`MediaProjection`, no Shizuku/root dependency, and no device-action adapter. The only
+`MediaProjection`, no external privileged service/root dependency, and no device-action adapter. The only
 DSH-runtime mention of the reference accessibility tooling is a seeder comment saying the
 reference Android accessibility/virtual-screen/browser tool inserts are deliberately **not**
-copied (`DshGatewayConfigSeeder.kt:21-24`). A search for `Shizuku`,
+copied (`DshGatewayConfigSeeder.kt:21-24`). A search for external privileged service SDK references,
 `BIND_ACCESSIBILITY_SERVICE`, `AccessibilityService`, `MediaProjection`, and
 `SYSTEM_ALERT_WINDOW` across the requested scopes returns no production implementation.
 (`app/src/androidTest/**` uses instrumentation `AccessibilityNodeInfo` and
@@ -373,7 +373,7 @@ that claims "the bridge secures DSH plugins" would be false. This matches ADR 00
 | M5 | Notification permission state/request | ABSENT | `POST_NOTIFICATIONS` check/request from visible Activity, settings deep link, state in capability API | `app/AndroidManifest.xml:9`; `core/dsh-runtime/AndroidManifest.xml:7`; zero permission-request hits |
 | M6 | Accessibility actions | ABSENT | `AccessibilityService`, config XML, enablement state, target verification, read/tap/type/scroll | `DshGatewayConfigSeeder.kt:21-24`; no manifest service/config |
 | M7 | Screenshot | ABSENT | Accessibility screenshot or MediaProjection with consent, staging, redaction | No production screenshot/`MediaProjection` capability; `app/src/androidTest/**` uses UiAutomation for test evidence only |
-| M8 | Device/global actions / Shizuku / root | ABSENT | Separate opt-in adapter, per-command approval, availability state; not in V1 | No Shizuku dependency; seeder comment `DshGatewayConfigSeeder.kt:21-24` |
+| M8 | Device/global actions / external privileged service / root | ABSENT | Separate opt-in adapter, per-command approval, availability state; not in V1 | No external privileged service dependency; seeder comment `DshGatewayConfigSeeder.kt:21-24` |
 | M9 | Capability discovery/status | ABSENT | Authenticated `GET capabilities`, per-family state, no fake tools when unavailable | `DshRuntimeIpc.kt:21-30`; `DshGatewayServer.kt:460-471` |
 | M10 | Consent, rate limit, audit | ABSENT | App-level consent surface, per-action confirmation, bounded audit, dedupe | No capability code |
 | M11 | Foreground/user-presence contract | ABSENT | `USER_PRESENCE_REQUIRED` semantics, Activity-resumed check, process-death behavior | Activity Result launchers are page-local; `McaApplication.kt:12-47` has a foreground relay but it is not exposed to DSH |
@@ -770,7 +770,7 @@ The server owns a per-generation capability token, separate from both existing c
 | File save | None (SAF) | System picker per call | `DshCapabilityPort.saveFile` + app host | Request a save from a workspace file or small inline bytes |
 | Notification | `POST_NOTIFICATIONS` (already declared) | Runtime permission API 33+; channel enabled | `DshNotificationSink` + app permission flow | Request a bounded notification; no custom PendingIntent |
 | Accessibility | `BIND_ACCESSIBILITY_SERVICE` (not declared) | User enables in system Settings; service connected | `DshAccessibilityService` + broker | Request a typed action after session consent |
-| Device/Shizuku/root | None (not declared) | Separate external grant | Not in V1 | None in V1 |
+| Device/external privileged service/root | None (not declared) | Separate external grant | Not in V1 | None in V1 |
 
 Ownership rules:
 
@@ -788,7 +788,7 @@ Ownership rules:
 - **Accessibility is opt-in and revocable.** When the service disconnects or the user disables
   it, the broker transitions to `NOT_ENABLED` and rejects all subsequent actions; in-flight
   actions are completed or rejected, never replayed.
-- **Shizuku/root is not in V1.** If later required, it must be a separate capability family with
+- **External privileged service/root is not in V1.** If later required, it must be a separate capability family with
   its own user grant, per-command approval, and a clear "not available on ordinary devices"
   state. It must never be a default dependency or a silent fallback.
 
@@ -889,7 +889,7 @@ The DSH side needs exactly one first-party adapter plugin (for example
 ### 6.10 V1 non-goals
 
 - Generic shell/`exec`/reflection bridge, arbitrary file read/write, arbitrary `Intent` dispatch.
-- Shizuku/root by default; virtual-screen/`vscreen`; ADB/desktop control.
+- External privileged service/root by default; virtual-screen/`vscreen`; ADB/desktop control.
 - Arbitrary accessibility automation, background screen control, or password-field reading.
 - A JS bridge for `blob:` downloads; the existing rejection stays
   (`DshDownloads.kt:48-58`, `README.md:248-249`).
@@ -967,7 +967,7 @@ source revision, APK, device, and evidence. This audit's result for all runtime 
    (`app/AndroidManifest.xml:9`; `core/dsh-runtime/AndroidManifest.xml:7`; zero permission-request
    hits), and the only DSH notification is the FGS status notification
    (`DshRuntimeNotifications.kt:13-19`, `:35-59`). There is no `AccessibilityService`, no
-   accessibility config, no Shizuku/device-action adapter, and the payload's reference Android
+   accessibility config, no external privileged service/device-action adapter, and the payload's reference Android
    tools expect missing `APP_NOTIFY_PORT`/`APP_A11Y_PORT` services
    (`payload.zip!.../dsh-tool-android/lib/index.js:65-66`;
    `.../dsh-tool-accessibility/lib/index.js:3`, `:20`). Third slice: add a notification sink with
@@ -1089,7 +1089,7 @@ Searches included, at minimum:
 - `notification`, `NotificationChannel`, `POST_NOTIFICATIONS`, `areNotificationsEnabled`,
   `RequestPermission`, `requestPermissions(`, `checkSelfPermission`;
 - `AccessibilityService`, `BIND_ACCESSIBILITY_SERVICE`, `MediaProjection`, `SYSTEM_ALERT_WINDOW`,
-  `Shizuku`, `vscreen`;
+  external privileged service SDK references, `vscreen`;
 - `APP_NOTIFY_PORT`, `APP_A11Y_PORT`, `APP_LOCAL_TOKEN`, `X-DSH-Token`, `3081`, `3181`;
 - `addJavascriptInterface`, `evaluateJavascript`, `WebMessageListener`.
 

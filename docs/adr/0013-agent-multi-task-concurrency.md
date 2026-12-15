@@ -3,7 +3,7 @@
 - 状态：**草案，待决策**（未实施任何代码）
 - 日期：2026-11-11
 - 关联：[ADR 0002](0002-agent-v1-runtime-and-delivery.md)（单槽是它当初的刻意选择）、[MCA_PROJECT_HARD_LOCK.md](../architecture/MCA_PROJECT_HARD_LOCK.md) §5（所有权）、§6（状态写权限）
-- 触发原因：对标 Mika / IRIDIS 时，**「第二个任务不开始」**是用户感知最强的体验差距。Mika 支持多任务并行、同 App 互斥排队（"Waiting for another task to finish with…"）、互相等待即时检出。
+- 触发原因：对标同类产品 A（手机 Agent 类）/ B（本地 AI 平台类）时，**「第二个任务不开始」**是用户感知最强的体验差距。同类产品 A 支持多任务并行、同 App 互斥排队（"Waiting for another task to finish with…"）、互相等待即时检出。
 
 ---
 
@@ -30,16 +30,16 @@ internal suspend fun AgentRunOwner.schedule(run: AgentRun) {
 - 收益：消除"没反应"的误解，但**用户仍然要等前面的任务跑完**。
 - 风险：不解决本质问题，只是把等待说清楚。
 
-### 方案 B：N 并发 + per-App 互斥（对标 Mika，推荐）
+### 方案 B：N 并发 + per-App 互斥（对标同类产品 A，推荐）
 
 - 做法：
   - `active: String?` → `activeRuns: MutableSet<String>`（上限 `MAX_CONCURRENT_RUNS`，建议 2，可配）；
   - 引入 **per-App 资源锁**：run 声明它要操作的 App（`device.screen` 目标包名等），同包的 run 串行、不同包并行；
-  - 互相等待检测：A 等 B 且 B 等 A 时立即以 typed 原因拒绝（Mika 的 "two tasks waiting on each other" 行为）；
+  - 互相等待检测：A 等 B 且 B 等 A 时立即以 typed 原因拒绝（同类产品 A 的 "two tasks waiting on each other" 行为）；
   - 排队文案：「等待另一个任务用完 X」；
   - 槽释放语义要改：`promoteNextWaiting` 变成"按资源可用性挑下一个能跑的"，而不是 FIFO 无脑推进。
 - 成本：**大**（调度器重写 + per-App 锁 + 死锁检测 + 490 条既有用例语义复核 + 新增并发用例）。
-- 收益：真正追平 Mika 的核心体验。
+- 收益：真正追平同类产品 A 的核心体验。
 - 风险：高。涉及 `AgentRunOwner` 的 `active`/`waiting`/`pendingResumes`/`promote*` 全套语义，且 §5.1 要求"谁创建/使用/取消/释放/恢复"都能定位——并发后取消与终态幂等的复杂度显著上升。
 
 ### 方案 C：并发但**不**做 per-App 互斥（只放开数量）
@@ -47,7 +47,7 @@ internal suspend fun AgentRunOwner.schedule(run: AgentRun) {
 - 做法：只把单槽换成 N 并发，不做资源锁。
 - 成本：中。
 - 收益：多任务能同时跑。
-- **不建议**：两个 run 同时点同一个屏幕/同一个 App，会互相打断对方，产生"谁也做不成"的坏体验，比排队更糟。Mika 的 per-App 互斥正是为了避免这个。
+- **不建议**：两个 run 同时点同一个屏幕/同一个 App，会互相打断对方，产生"谁也做不成"的坏体验，比排队更糟。同类产品 A 的 per-App 互斥正是为了避免这个。
 
 ## 3. 建议
 
@@ -78,7 +78,7 @@ internal suspend fun AgentRunOwner.schedule(run: AgentRun) {
 - `AgentRunPolicy` 字段：`networkPolicy / policyVersion / enabledToolKeys / skillIds / offlineForced / memorySpaceIds` —— **没有包名或设备资源标识**；
 - `AgentRun` 同样没有。
 
-原因是结构性的：**"要操作哪个 App"由模型在运行时通过 `device.launch` / `device.screen` 的参数决定**，任务创建时不可能知道。Mika 的"同一 App 排队"依赖的是运行时动态资源获取，而不是 run 上的静态声明。
+原因是结构性的：**"要操作哪个 App"由模型在运行时通过 `device.launch` / `device.screen` 的参数决定**，任务创建时不可能知道。同类产品 A 的"同一 App 排队"依赖的是运行时动态资源获取，而不是 run 上的静态声明。
 
 ### 6.2 因此方案 B 需要先补一层：运行时资源申请—释放协议
 

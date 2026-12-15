@@ -218,7 +218,7 @@ val chatUiState = remember(
 ) { buildChatUiState(...) }
 ```
 
-并把 `exportJson` / `parameterShareJson` 从"每帧构造的 UI 模型字段"改成**按需计算**：UI 里存 `assistantId`，复制时再 `viewModel.assistantExportJson(id)`。这是 Gemini/ChatGPT 那种规模的应用一定会做的分层——**UI 模型只装"渲染需要的东西"，不装"导出需要的东西"**。
+并把 `exportJson` / `parameterShareJson` 从"每帧构造的 UI 模型字段"改成**按需计算**：UI 里存 `assistantId`，复制时再 `viewModel.assistantExportJson(id)`。这是 Gemini/主流聊天产品那种规模的应用一定会做的分层——**UI 模型只装"渲染需要的东西"，不装"导出需要的东西"**。
 
 预期收益：生成期间每帧省下**数毫秒**，且随会话数/图片数线性增长。这比 V6 全部 P0 项加起来都大。
 
@@ -320,7 +320,7 @@ safeDrawing               : 0
 
 而 `app/build.gradle.kts` 里 `targetSdk = 36`（`gradle/libs.versions.toml:7`）。**Android 15（API 35）起，targetSdk ≥ 35 强制 edge-to-edge**：应用被强制画到状态栏和导航栏底下，系统不再自动加 inset。
 
-后果：在 Android 15/16 手机上，`ChatStatusBar` 会**顶到状态栏里**，被时钟、信号、电池图标压住。这不是"不够精致"，这是**在最新旗舰机上直接错版**——而 Gemini/ChatGPT 早就是 edge-to-edge + `WindowInsets` 分层。
+后果：在 Android 15/16 手机上，`ChatStatusBar` 会**顶到状态栏里**，被时钟、信号、电池图标压住。这不是"不够精致"，这是**在最新旗舰机上直接错版**——而 Gemini/主流聊天产品早就是 edge-to-edge + `WindowInsets` 分层。
 
 `MainActivity.kt:233-234` 是 `Scaffold { padding -> Box(Modifier.padding(padding)) }`，而 `Scaffold` 的 `contentWindowInsets` 用的是默认值，`ChatScreen` 内部又自己 `imePadding()`（`ChatScreen.kt:319`）——**inset 责任被拆给平台 theme、Scaffold、Compose 三方，没有唯一 owner**。
 
@@ -343,7 +343,7 @@ app/src/main/res/values/styles.xml:2
 
 所以深色模式用户冷启动会看到：**白色启动窗口 → 白色状态栏 → 白闪一帧 → 突然变黑**。这是用户对"档次"下判断的第一个 0.5 秒。
 
-Gemini 和 ChatGPT 都有：`androidx.core:core-splashscreen`、`windowSplashScreenBackground` 跟随深色、`values-night` 完整主题。
+Gemini 和主流聊天产品都有：`androidx.core:core-splashscreen`、`windowSplashScreenBackground` 跟随深色、`values-night` 完整主题。
 
 **修法**（不改色系，只是把已有的深色值补到 XML）：
 - 新建 `values-night/styles.xml`，`parent="android:style/Theme.Material.NoActionBar"`，`windowLightStatusBar=false`，状态栏色 `#121212`、导航栏色 `#202124`（**都是 `McaTheme.kt:54,56` 里已有的值**）；
@@ -500,7 +500,7 @@ V6 的执行顺序（第 1055–1069 行）把触觉、derivedStateOf、key 排�
 4. **`McaLogoMark`**（`McaBrandMarks.kt:267-315`）——纯 `Canvas` 手绘气泡 + 四角星 + 三点高光，能干净缩放到 12–66dp。这是全项目最好的资产，问题只是**用得太小太少**。
 5. **`AnimatedMcaAssistantMark`**（`McaBrandMarks.kt:318-358`）——1300ms 线性环，蓝弧 + 绿弧。全项目最有"设计感"的动效资产。保留；可以拿来当首 token 指示器。
 6. **表格横向滚动渐隐**（`ChatMarkdownBlockRenderers.kt:325-338`）——带 `canScrollForward` 门控的**功能性**边缘渐隐，还写了注释说明它是为了提示截断而非装饰。这个直觉应该复制到消息列表边缘。
-7. **代码块 chrome**（`ChatMarkdownBlockRenderers.kt:217-275`）——语言标签 + 复制按钮 + 1400ms 确认态 + `FontFamily.Monospace`，和 ChatGPT 同级。只有深色背景色要改。
+7. **代码块 chrome**（`ChatMarkdownBlockRenderers.kt:217-275`）——语言标签 + 复制按钮 + 1400ms 确认态 + `FontFamily.Monospace`，和主流聊天产品同级。只有深色背景色要改。
 8. **分页渲染**（`MESSAGE_RENDER_PAGE_CHARS = 16_384`，`ChatMarkdownRenderSupport.kt:313`）。这是真实的性能决策。
 9. **预测式返回**——`SystemBackMotionHandler`（`BackMotion.kt:26-67`）接到 `SwipeBackPage` 和 `MainActivity`，还处理了 IME 可见性。大多数应用没做。
 10. **`McaInputField #F3F7FF` / `McaInputText #1F2937`**——13.67:1 对比度，舒服的输入面。保持。

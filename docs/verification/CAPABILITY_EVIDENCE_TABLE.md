@@ -1,4 +1,4 @@
-# 能力对标证据表（vs Mika / IRIDIS）
+# 能力对标证据表（vs 同类产品 A / B；A＝手机 Agent 类，B＝本地 AI 平台类）
 
 > 2026-11-13 · Round 235 · MCA `enterprise-refactor`
 >
@@ -27,7 +27,7 @@
 | **输入** | `input` 原样转发 | ✅ | ✅ | |
 | **滑动 / back / home** | `scroll` / 全局动作 | ✅ | ✅ | |
 | **截图** | `screenshot`；视觉 run 上限 56 KB，非视觉 run 仍 8 KB | ✅ `AgentScreenPortImageFallbackTest` + `AgentToolOutputImageExtractionTest` + `AgentChatCompletionsWireTest` | ✅ | ✅ **云端模型能看见**（浅色→`light`、深色→`Dark`，双向对照）；本地模型仍看不见（见 §5.2） |
-| 虚拟屏 | ✅ `device.virtual_screen`（status/open/see/tap/swipe/key/close） | ✅ 工具 12 条 + 归一化 | ✅ `status`/`see`（含截图）真机通过；`launch` 待 Shizuku 重新授权 |
+| 虚拟屏 | ✅ `device.virtual_screen`（status/open/see/tap/swipe/key/close） | ✅ 工具 12 条 + 归一化 | ✅ `status`/`see`（含截图）真机通过；`launch` 待外部特权服务重新授权 |
 | MCP 工具 | `AgentHttpToolCatalogProvider` | ✅ | — | 支持 `mcp:` 前缀 |
 | 记忆工具 | `AgentMemoryToolCatalogProvider` | ✅ | — | |
 | 工具 schema 校验 | `SupportedToolSchemaValidator` | ✅ | — | 拒绝未声明字段 |
@@ -143,17 +143,17 @@ core/dsh-vscreen/…/DshVscreenPorts.kt
 **只有 `tap` 与 `swipe` 两个操作，不是 8 个。**
 
 所以"虚拟屏"**不是 Agent 的能力差距**，不该列在 Agent 的对标表里。
-DSH 侧要用它仍需 Shizuku/root（R225 实测 `uid=2000(shell)`、无 `su`、
-无 Magisk/KernelSU、未装 Shizuku），但那是 **DSH 的事**，与"Agent 融入聊天页"无关。
+DSH 侧要用它仍需外部特权服务/root（R225 实测 `uid=2000(shell)`、无 `su`、
+无 Magisk/KernelSU、未装外部特权服务），但那是 **DSH 的事**，与"Agent 融入聊天页"无关。
 
 **这条纠正的意义**：把"Agent 能力对标"的范围收窄到真实存在的三块
 （工具调用闭环 / 视觉能力 / 长期稳定性），避免拿不属于 Agent 的功能去比。
 
 ---
 
-## 6. 与 Mika / IRIDIS 的对位（按维度）
+## 6. 与同类产品 A / B 的对位（按维度）
 
-| 维度 | Mika | IRIDIS | MCA |
+| 维度 | 同类产品 A | 同类产品 B | MCA |
 | --- | --- | --- | --- |
 | Agent 与聊天同界面 | — | — | ✅ **已实现并真机验证** |
 | 轨迹/步骤可视化 | — | — | ✅ 逐行 + 成本行 + 详情页 |
@@ -165,7 +165,7 @@ DSH 侧要用它仍需 Shizuku/root（R225 实测 `uid=2000(shell)`、无 `su`�
 | 视觉理解 | — | — | ✅ 云端已打通（真机双向对照）；本地仍缺 |
 | 长任务稳定性 | — | — | ✅ journal 重放 + 预算硬限 |
 
-> 说明：本表**不填 Mika / IRIDIS 的具体实现细节**——我没有它们的一手代码，
+> 说明：本表**不填同类产品 A / B 的具体实现细节**——我没有它们的一手代码，
 > 凭回忆填会制造假证据。此表的作用是**把 MCA 侧逐项钉死**，
 > 便于你按维度去比对，而不是替它们下结论。
 
@@ -212,11 +212,11 @@ DSH 侧要用它仍需 Shizuku/root（R225 实测 `uid=2000(shell)`、无 `su`�
 R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实并修正为：
 **Agent 下 `grep vscreen` 无命中；虚拟屏属 `core:dsh-vscreen`（DSH 侧），且只有 `tap` / `swipe` 两个操作。**
 
-## 6.6 基于一手资料的对标（R237）：读了 Mika 的 README 之后
+## 6.6 基于一手资料的对标（R237）：读了同类产品 A 的 README 之后
 
-前面 §6 我刻意没填 Mika/IRIDIS 的细节（避免造假）。R237 补上了——**读了 `wangzan101/Mika` 的 README 原文**。
+前面 §6 我刻意没填同类产品 A/B 的细节（避免造假）。R237 补上了——**读了同类产品 A 的 README 原文**。
 
-### Mika 的自我描述（原文要点）
+### 同类产品 A 的自我描述（原文要点）
 
 > An on-device AI agent for Android that operates apps and the web.
 > **It works on a hidden background screen, so you can keep using your phone.**
@@ -224,7 +224,7 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 
 它的能力清单（README 原文）与 MCA 的对照：
 
-| Mika 能力（原文） | MCA 现状 | 判定 |
+| 同类产品 A 能力（原文） | MCA 现状 | 判定 |
 | --- | --- | --- |
 | **hidden background screen**（隐形后台屏，边用手机边干活） | `AndroidDshVscreenDisplayPort` 有 `VirtualDisplay`（**在 `core:dsh-vscreen`，DSH 侧**） | ⚠️ **技术已在，Agent 用不上** |
 | **turns tasks it finishes into skills**（成功任务自动沉淀为技能） | 只有**导入式**技能（`AgentSkillSnapshot` + `RunScopedSkillCatalogProvider`） | ❌ **完全缺失** |
@@ -243,7 +243,7 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 
 ### 因此"能力对标"的真实结论（本轮才站得住）
 
-**MCA 在 10 项上是与 Mika 对等的**（工具操作、浏览器、记忆、定时、插话、语音、沙箱、MCP、
+**MCA 在 10 项上是与同类产品 A 对等的**（工具操作、浏览器、记忆、定时、插话、语音、沙箱、MCP、
 双模式、权限接管）。
 
 **真实差距只有 2 项**：
@@ -253,17 +253,17 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 | **1. 后台隐形屏没接给 Agent** | **接线问题，不是技术缺失** | `VirtualDisplay` 在 `core:dsh-vscreen` 已实现（`tap`/`swipe`），但 `app/.../agent` 下 `grep vscreen` 无命中——Agent 没有这个工具 |
 | **2. 技能自动沉淀** | **功能缺失** | MCA 的 skill 是用户导入的；没有"把成功任务转成 skill"的机制 |
 
-**另外 1 项是产品差异（不是缺陷）**：Mika 有"内置浏览器里直接唤起 Agent"，MCA 没有——
+**另外 1 项是产品差异（不是缺陷）**：同类产品 A 有"内置浏览器里直接唤起 Agent"，MCA 没有——
 但 MCA 的形态是"Agent 在聊天页"，从产品定位上不必然需要这一项。
 
 ### 差距 1 的价值判断
 
 这一条**可能是整个对标中最值得做的一项**：
 - 技术基础已存在（`core:dsh-vscreen` 的 `VirtualDisplay` + `tap`/`swipe`）
-- 只需**给 Agent 一个 `device.vscreen.*` 工具**，并要求特权通道（Shizuku/root）
-- 做完后 Agent 就能"在后台屏操作，不打扰用户用手机"——这正是 Mika 的首要不卖点
+- 只需**给 Agent 一个 `device.vscreen.*` 工具**，并要求特权通道（外部特权服务/root）
+- 做完后 Agent 就能"在后台屏操作，不打扰用户用手机"——这正是同类产品 A 的首要不卖点
 
-**但因为需要 Shizuku，真机验证仍受 R225 记录的门槛限制。**
+**但因为需要外部特权服务，真机验证仍受 R225 记录的门槛限制。**
 
 ## 6.7 差距 1（后台隐形屏）的接入评估（R238）：**技术上可做，本轮不实施**
 
@@ -273,7 +273,7 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 | --- | --- |
 | 虚拟屏 API 完整 | ✅ `start(geometry)` / `latestFrame(timeout)` / `persist` / `release` / `tap` / `swipe` |
 | **特权不可用时安全降级** | ✅ `DshVscreenTransport.NONE` 有专门分支返回 typed 失败（`AndroidDshVscreenPrivilegedPort.kt:108`），**不会崩** |
-| 探测接口 | ✅ `probe(): DshVscreenProbeReport(root / shizuku / capture)` 三路证据 |
+| 探测接口 | ✅ `probe(): DshVscreenProbeReport(root / externalPrivilege / capture)` 三路证据 |
 | Agent 工具注册链 | ✅ `AgentHostAssembly → RunScopedAgentToolCatalogProvider(delegate = memoryCatalogProvider)`，逐层委托，加一个工具是常规动作 |
 
 ### 要做的三步（估算）
@@ -287,8 +287,8 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 
 **与 R209 的纪律一致：无法验证的功能不实施。**
 
-- 这个工具的**全部意义**在于"在后台隐形屏上真操作"，而那条能力**必须有 Shizuku 或 root**
-  （R225 实测本机 `uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装 Shizuku）；
+- 这个工具的**全部意义**在于"在后台隐形屏上真操作"，而那条能力**必须有外部特权服务或 root**
+  （R225 实测本机 `uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装外部特权服务）；
 - 没有特权通道时，工具只能永远返回 `CAPABILITY_UNAVAILABLE` —— 一个**只能失败**的工具
   对 Agent 是负资产（占目录预算、诱导模型调用）；
 - 也不能只写一半（写工具但不接线），那会重演 R207 那种"打开开关但没有管道"的错误。
@@ -299,9 +299,9 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 | --- | --- |
 | 虚拟屏底层（`core:dsh-vscreen`，`tap`/`swipe`/帧/持久化/探测） | ✅ 完整且有测试 |
 | Agent 侧工具 | ❌ 未建（**刻意**，等特权通道） |
-| 前置条件 | 装 Shizuku 或 root |
+| 前置条件 | 装外部特权服务或 root |
 
-**一旦装上 Shizuku，这一步是"三天内能做完"的常规接线工作，不是研究性任务。**
+**一旦装上外部特权服务，这一步是"三天内能做完"的常规接线工作，不是研究性任务。**
 
 ## 6.8 差距 2（技能自动沉淀）的评估（R239）：**技术上可做，且没有外部前置**
 
@@ -343,7 +343,7 @@ R235 写表时把「虚拟屏」当成 Agent 的 8 个动作。R235 当场核实
 
 | | 差距 1（隐形屏） | 差距 2（技能沉淀） |
 | --- | --- | --- |
-| 前置条件 | **需要 Shizuku/root** | **无** |
+| 前置条件 | **需要外部特权服务/root** | **无** |
 | 能不��验证 | ❌ 装了特权才能验 | ✅ **可以在 JVM 里端到端验证**（给一个假 run 的轨迹，断言生成与安装成功） |
 | 风险 | 中（接线 + 特权） | 中（新增写入路径，但写入目标是用户可见的 skill 列表，可撤销） |
 
@@ -433,7 +433,7 @@ tool.catalog_resolved      ← 只有"目录解析"，没有 tool.started / tool
 | # | 事项 | 前置 | 能否现在做 |
 | --- | --- | --- | --- |
 | 1 | **强模型**（4B+ 或云端凭据） | 无（只需导入/配置） | ✅ **只有你能做** |
-| 2 | 隐形屏接给 Agent | 强模型 **且** Shizuku | ❌ 等 1 与 Shizuku |
+| 2 | 隐形屏接给 Agent | 强模型 **且** 外部特权服务 | ❌ 等 1 与外部特权服务 |
 | 3 | 技能沉淀 | 强模型（否则无输入） | ❌ 等 1 |
 | 4 | 视觉通道 | — | ✅ **已完成**（云端；见 §5.2） |
 
@@ -488,9 +488,9 @@ tool.catalog_resolved      ← 只有"目录解析"，没有 tool.started / tool
 | 2 | `device.screen` 端到端 | 同 1 |
 | 3 | 技能沉淀 | 同 1 |
 | 4 | 视觉通道 | ✅ 云端已完成；补本地视觉只需给 MNN 适配器接图片通道 |
-| 5 | 隐形屏接 Agent | 仍需 Shizuku |
+| 5 | 隐形屏接 Agent | 仍需外部特权服务 |
 
-**所以真正的"外部条件"只剩 Shizuku 一项。** 其余都可以在 App 里自己完成。
+**所以真正的"外部条件"只剩外部特权服务一项。** 其余都可以在 App 里自己完成。
 
 ### R243 补充：下载能力的代码证据 + 走了一半的 UI 路径
 
@@ -546,13 +546,13 @@ store.showStatus("推荐模型尚未在本机。请先到模型页下载或导�
 
 | 缺口 | 对象 | 性质 | 前置 |
 | --- | --- | --- | --- |
-| **后台隐形屏接给 Agent** | Mika | 接线（`core:dsh-vscreen` 底层已有 `VirtualDisplay` + **`tap`/`swipe`/`key` 三个动作**，且 **Shizuku 通道已实现**） | 需 **设备已装 Shizuku**（R225 实测本机未装，`root`/`shizuku` 两条通道都不可用） |
-| **技能自动沉淀** | Mika | 功能缺失（MCA 只有导入式 `SKILL.md`） | 现在**已具备输入条件**（云端能跑通多步任务），可实施 |
-| **本地 TTS（仅此一项）** | IRIDIS | **功能缺失**（`grep android.speech.tts` / `TextToSpeech(` / `.speak(` 全部无命中） | 无硬前置，属工作量 |
+| **后台隐形屏接给 Agent** | 同类产品 A | 接线（`core:dsh-vscreen` 底层已有 `VirtualDisplay` + **`tap`/`swipe`/`key` 三个动作**，且 **外部特权通道已实现**） | 需 **设备已装外部特权服务**（R225 实测本机未装，`root` 与外部特权服务两条通道都不可用） |
+| **技能自动沉淀** | 同类产品 A | 功能缺失（MCA 只有导入式 `SKILL.md`） | 现在**已具备输入条件**（云端能跑通多步任务），可实施 |
+| **本地 TTS（仅此一项）** | 同类产品 B | **功能缺失**（`grep android.speech.tts` / `TextToSpeech(` / `.speak(` 全部无命中） | 无硬前置，属工作量 |
 
 > **R273 更正**：早前把「角色卡 + 本地 TTS」合并记为缺失，**其中角色卡一项是错的**。
 > 实际核实：MCA 有完整的角色卡子系统 —— `CharacterCardCodec.kt` 支持 `chara` / `ccv3`
-> （SillyTavern V2/V3 PNG 角色卡）+ JSON，另有 27 个 `Assistant*` 文件（记忆、图像续写、
+> （Tavern V2/V3 PNG 角色卡）+ JSON，另有 27 个 `Assistant*` 文件（记忆、图像续写、
 > 生成参数、会话快照、旧数据归一化）。**只有本地 TTS 确实不存在。**
 
 ### 一项已知缺陷（偶发，已被探针覆盖）
@@ -1029,7 +1029,7 @@ Agent 的回答**内联在对话流里**，以「Agent 总结」卡片形式出�
 
 ## 6.20 R282：把「对标 10 项」从 README 说法升级为**代码验证**
 
-此前的对标结论部分依据 Mika / IRIDIS 的 README 描述。本轮抽查了几项**容易虚**的能力，
+此前的对标结论部分依据同类产品 A / B 的 README 描述。本轮抽查了几项**容易虚**的能力，
 逐一到生产代码（排除 `src/test`）里确认它们真的存在：
 
 | 能力 | 代码证据 | 结论 |
@@ -1045,7 +1045,7 @@ Agent 的回答**内联在对话流里**，以「Agent 总结」卡片形式出�
 
 考虑过给「技能沉淀」加一个 Local API 端点（`api/dsh-gateway` 的 `route()` 结构清晰，加一个分支不难）。
 **放弃**，理由是：端点服务的是**外部调用者**，而应用内的用户仍然点不到 ——
-不改善「对标 Mika」所要求的**应用内体验**，属于为了"做了点什么"而做。
+不改善「对标同类产品 A」所要求的**应用内体验**，属于为了"做了点什么"而做。
 
 ## 6.21 R283：继续代码验证 —— 并**精确化**了「沙箱」这个说法
 
@@ -1193,16 +1193,16 @@ assertTrue(rowOf(section, "说明").value.contains("Landlock"))
 
 **结论：代码与测试侧完好**；被重置的只有设备上的运行时数据。
 
-## 6.24 R290：精确化「隐形屏」缺口 —— **代码已实现，只缺设备端的 Shizuku**
+## 6.24 R290：精确化「隐形屏」缺口 —— **代码已实现，只缺设备端的外部特权服务**
 
-此前把这项写成「需 Shizuku/root」，容易被读成"代码还没写"。查 `core/dsh-vscreen` 后应当改口：
+此前把这项写成「需外部特权服务/root」，容易被读成"代码还没写"。查 `core/dsh-vscreen` 后应当改口：
 
 ### 模块实况（17 个源文件）
 
 | 文件 | 行数 | 说明 |
 | --- | --- | --- |
-| `DshShizukuChannel.kt` | **618** | Shizuku 通道**已实现** |
-| `DshShizukuDexProvisioner.kt` | **208** | Shizuku dex 供给**已实现** |
+| `DshExternalPrivilegeChannel.kt` | **618** | 外部特权通道**已实现** |
+| `DshExternalPrivilegeDexProvisioner.kt` | **208** | 外部特权服务 dex 供给**已实现** |
 | `DshVscreenPorts.kt` | 283 | 端口定义 |
 | `AndroidDshVscreenDisplayPort.kt` | 224 | `VirtualDisplay` 承载 |
 | `AndroidDshVscreenPrivilegedPort.kt` | 169 | 特权通道实现 |
@@ -1219,7 +1219,7 @@ suspend fun key(request: DshVscreenKeyRequest): …
 
 ### 所以缺口的准确表述
 
-**不是"要写 Shizuku 集成"，而是"本机没装 Shizuku，所以特权通道拿不到授权"。**
+**不是"要写外部特权服务集成"，而是"本机没装外部特权服务，所以特权通道拿不到授权"。**
 代码侧的两条路（`AndroidDshVscreenDisplayPort` / `AndroidDshVscreenPrivilegedPort`）都在。
 
 这把这一项从「待开发」改判为「待环境」—— 和 TTS 一样，是**设备条件**而非实现缺失。
@@ -1245,7 +1245,7 @@ suspend fun key(request: DshVscreenKeyRequest): …
 - 可通过 `skillAdminService()` 完整增删改查
 - 缺的只是一个界面：列表 / 预览 / 启用开关 / 导入按钮
 
-**这把这一项从"功能缺失"改成"缺一个页面的壳"** —— 与 R290 的隐形屏（缺设备装 Shizuku）、
+**这把这一项从"功能缺失"改成"缺一个页面的壳"** —— 与 R290 的隐形屏（缺设备装外部特权服务）、
 R276 的 TTS（缺可用引擎）一起，三项缺口的性质都比我早前记的轻。
 
 ### 🔴 更正（R293）：**MCA 有完整的技能管理 UI —— 我此前说"没有"是错的**

@@ -7,7 +7,7 @@
 ## 1. 一句话状态
 
 **目标前半「把 agent 页完全融入聊天页」= 已完成，有真机端到端证据。**
-**后半「能力对标 Mika / IRIDIS」= 10 项对等或更强，3 项真实差距。**
+**后半「能力对标」= 10 项对等或更强，3 项真实差距。**
 
 > **R277 更正**：原句尾的「1 项卡在模型能力」是错的，已删除。
 > 云端模型从来够用（R259 手工直连即得完整协议信封）；真阻塞是**设备断网** + **Base URL 缺 `/v1`**，
@@ -47,7 +47,7 @@
 
 ## 4. 目标后半：对标结论（基于**一手资料**）
 
-读过 `wangzan101/Mika` 与 `WWRJ3321/IRIDIS` 的 README 原文后做的对照。
+读过同类产品 A（手机 Agent 类）与 B（本地 AI 平台类）的公开 README 原文后做的对照。
 
 ### MCA 对等或更强的 10 项
 
@@ -59,21 +59,21 @@
 | 能力 | 说明 |
 | --- | --- |
 | **5 个推理后端 × 4 条硬件路径** | MNN / llama.cpp / GenieX×2 / LiteRT-LM；CPU / OpenCL / 高通 HTP / QAIRT |
-| **本地 API 含生图 + 生视频端点** | `/v1/images/generations`、`/v1/video`（IRIDIS 只有 chat 兼容） |
-| **SDXL / QwenImage 生图** | IRIDIS 只有 SD1.5 / Anything V5 |
+| **本地 API 含生图 + 生视频端点** | `/v1/images/generations`、`/v1/video`（同类产品 B 只有 chat 兼容） |
+| **SDXL / QwenImage 生图** | 同类产品 B 只有 SD1.5 / Anything V5 |
 | **Wan2.2 TI2V-5B 生视频** | 两个对象都没有 |
 | **journal 重放（进程重启恢复）** | 未见对方实现 |
-| **工具审批 + 参数绑定授权** | 比 Mika 的 Ask/Autonomous 两档更细 |
+| **工具审批 + 参数绑定授权** | 比同类产品 A 的 Ask/Autonomous 两档更细 |
 
 ### 三项真实差距
 
 | 缺口 | 对象 | 性质 |
 | --- | --- | --- |
-| **后台隐形屏没接给 Agent** | Mika | **接线**（`core:dsh-vscreen` 底层已有 `VirtualDisplay` + `tap`/`swipe`，需 Shizuku） |
-| **技能自动沉淀** | Mika | **功能缺失**（MCA 只有导入式 `SKILL.md`） |
-| **本地 TTS（仅此一项）** | IRIDIS | 功能缺失（`android.speech.tts` / `TextToSpeech(` / `.speak(` 全部无命中） |
+| **后台隐形屏没接给 Agent** | 同类产品 A | **接线**（`core:dsh-vscreen` 底层已有 `VirtualDisplay` + `tap`/`swipe`，需外部特权服务） |
+| **技能自动沉淀** | 同类产品 A | **功能缺失**（MCA 只有导入式 `SKILL.md`） |
+| **本地 TTS（仅此一项）** | 同类产品 B | 功能缺失（`android.speech.tts` / `TextToSpeech(` / `.speak(` 全部无命中） |
 
-> **R273 更正**：角色卡**不是**缺失项。`CharacterCardCodec.kt` 支持 `chara`/`ccv3`（SillyTavern
+> **R273 更正**：角色卡**不是**缺失项。`CharacterCardCodec.kt` 支持 `chara`/`ccv3`（Tavern
 > V2/V3 PNG 角色卡）+ JSON，另有 27 个 `Assistant*` 文件（记忆、图像续写、生成参数等）。
 > 此前把它与 TTS 合并记为缺失是错的，已更正。
 
@@ -857,7 +857,7 @@ PROMPTED_V1 要求**恰好一个完整 JSON 对象**（拒绝 prose / Markdown �
 | --- | --- | --- | --- |
 | **1** | **模型管理 → 推荐 → 下载 9B**（或配云端凭据） | 15 分钟 | **工具调用闭环** + `device.screen` 端到端 |
 | 2 | 设置 → 无障碍 → 启用「**DeepSeek Harness 屏幕助手**」 | 2 分钟 | 读屏/点击可用（**每次装包后要重开**） |
-| 3 | 装 Shizuku | 15 分钟 | 把虚拟屏接给 Agent（接线工作，非研究） |
+| 3 | 安装外部特权服务 | 15 分钟 | 把虚拟屏接给 Agent（接线工作，非研究） |
 
 > 无障碍的坑（都踩过）：点**整行空白处**而不是开关本身；风险确认的两个复选框要用
 > **键盘确认**（`input tap` 点不动）；`adb settings put` 会被系统重置，
@@ -879,5 +879,5 @@ PROMPTED_V1 要求**恰好一个完整 JSON 对象**（拒绝 prose / Markdown �
 | 视觉通道真机效果 | 没有能读图的模型（Qwen3-VL-4B 未下载） |
 | 9B 的协议能力 | 下载卡在 61.9% |
 | 生图 / 生视频真机运行 | 未下载对应模型 |
-| 虚拟屏接给 Agent | 需 Shizuku |
+| 虚拟屏接给 Agent | 需外部特权服务 |
 | 技能自动沉淀 | 需先有能跑通工具调用的模型（否则无输入，R240 已实证） |

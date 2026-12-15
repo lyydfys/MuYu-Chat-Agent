@@ -1,6 +1,6 @@
 # MCA 旗舰级质感与性能方案 V8 —— 10 分 S 级最终版
 
-> **对标基准**：Google Gemini Android / OpenAI ChatGPT Android 的**物理级交互手感、流式阅读呼吸感、120Hz 满帧**。
+> **对标基准**：Google Gemini Android / 主流聊天产品 Android 的**物理级交互手感、流式阅读呼吸感、120Hz 满帧**。
 > **铁律约束**：不改色系（`McaTheme.kt` Light/Dark `ColorScheme`、`ChatColorTokens.kt` 7 token）、不改设计语言（助手全宽无气泡、用户气泡 20/6、`CircleShape` 输入栏、`McaLogoMark`）。
 > **文档性质**：**只写方案，不改仓库代码。** 所有 `文件:行号` 为 2026-10-18 对 `E:\MAC` 工作区实测。
 > **本文的由来**：V7 之后，另一个 AI 提交了它的 V8。本文先**逐条裁决它对 V7 的六条指控**（五条成立，我认），再**指出它自己的 11 处缺陷**（5 处编译不过 + 1 处重犯 V7 的错），最后给出**修复后的真正 10 分方案**。
@@ -369,7 +369,7 @@ CHAT_STREAM_PUBLISH_INTERVAL_MS = 75  → 13.3 Hz 文本更新
 全仓 withFrameNanos 命中 = 0 → 没有任何帧驱动插值
 ```
 
-Gemini 说的「丝滑涌出」的真正来源，不是滚动，而是**文本显现节奏**。ChatGPT 的做法是把网络到达的 token 放进缓冲，用 `withFrameNanos` **按帧**从缓冲里"吐"，让每一帧都有一点点新字符。MCA 现在是「攒 75ms → 一次性出现一大段」，所以视觉上是**跳变**。
+Gemini 说的「丝滑涌出」的真正来源，不是滚动，而是**文本显现节奏**。主流聊天产品的做法是把网络到达的 token 放进缓冲，用 `withFrameNanos` **按帧**从缓冲里"吐"，让每一帧都有一点点新字符。MCA 现在是「攒 75ms → 一次性出现一大段」，所以视觉上是**跳变**。
 
 **这一项的风险与收益**：收益是主观流畅度的最大来源；风险是引入一帧级协程循环，若写错会持续重组。**必须用 `graphicsLayer`/`drawBehind` 或独立的 `State<Int>` 只驱动单个 Text 的 recompose scope**。
 
@@ -921,7 +921,7 @@ LazyColumn(
 
 #### W5-1 触觉矩阵（含 TTFT 首字）【P0】
 
-V7 的 5 触点 + Gemini 的「首 Token 到达微震动」共 6 触点。**TTFT 触感确实是 ChatGPT 的细节，值得加**（Gemini 这条是对的）：
+V7 的 5 触点 + Gemini 的「首 Token 到达微震动」共 6 触点。**TTFT 触感确实是主流聊天产品的细节，值得加**（Gemini 这条是对的）：
 
 ```kotlin
 // 在最后一条助手消息内容首次非空时触发一次

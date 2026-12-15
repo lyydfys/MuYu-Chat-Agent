@@ -10,9 +10,9 @@ package com.muyuchat.core.chat.agent.surface
  * between, a working agent and a dead one look identical — the user's report was "仿佛卡死"
  * (feels frozen), and that is the correct read of an empty waiting screen.
  *
- * Mika and IRIDIS both answer this the same way: the running turn is *visible from the moment it is
- * accepted*, with its state and step progress, and the finished summary replaces it. This type is the
- * small, flat window the transcript needs to do that.
+ * The running turn is *visible from the moment it is accepted*, with its state and step progress,
+ * and the finished summary replaces it. This type is the small, flat window the transcript needs to
+ * do that.
  *
  * Display-only; it never enters a `ChatMessage`, same as [ChatAgentStepUi].
  */
@@ -120,7 +120,7 @@ data class ChatAgentLiveRunUi(
      *
      * 单执行槽下，用户在另一个会话发起任务时，那个 run 会停在 `QUEUED` 直到前面的任务结束。
      * 只显示「排队中」和显示「排队中 · 前面还有 2 个任务」是完全不同的两件事：前者和卡死
-     * 无法区分（这正是 Mika 用「Waiting for another task to finish with…」解决的问题），
+     * 无法区分（用「Waiting for another task to finish with…」这类提示说明等待原因，解决的正是这个问题），
      * 后者告诉用户「它在等别人，不是我坏了」。
      *
      * ## 为什么是 null 而不是 0

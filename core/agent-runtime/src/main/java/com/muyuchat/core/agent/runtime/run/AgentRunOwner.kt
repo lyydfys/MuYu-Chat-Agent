@@ -1,4 +1,4 @@
-﻿package com.muyuchat.core.agent.runtime.run
+package com.muyuchat.core.agent.runtime.run
 
 import com.muyuchat.core.agent.contract.AgentApproval
 import com.muyuchat.core.agent.contract.AgentApprovalStatus
@@ -320,7 +320,7 @@ class AgentRunOwner(
 
     /**
      * Buffers text the user typed while [runId] is running; the loop reads it at the next step
-     * boundary (Mika's "interject, read before the next step").
+     * boundary ("interject, read before the next step").
      *
      * Lives on the owner because it is the only object the UI/host holds for a live run: the queue
      * itself is process-wide ([AgentInterjectionQueues.global]) so the loop coroutine can reach the

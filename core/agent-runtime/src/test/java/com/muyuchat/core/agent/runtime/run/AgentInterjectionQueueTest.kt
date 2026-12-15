@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Interjection buffering for a running agent loop (Mika's "reads it before its next step").
+ * Interjection buffering for a running agent loop ("reads it before its next step").
  *
  * The queue is pure state, so these cases are plain JUnit: no scheduler, no clock, no Android.
  */

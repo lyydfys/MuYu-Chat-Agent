@@ -23,7 +23,7 @@
 | 已注册进构建 | `settings.gradle.kts:68` `include(":core:dsh-vscreen")` |
 | 显示端口实现 | `AndroidDshVscreenDisplayPort.kt:44` `start(geometry)` |
 | 采集服务 | `DshVscreenCaptureService.kt:94` `start(context)` |
-| 特权通道 | `DshShizukuChannel.kt`（`DshPrivilegedProcessStarter`） |
+| 特权通道 | `DshExternalPrivilegeChannel.kt`（`DshPrivilegedProcessStarter`） |
 | **装配处已启动** | `DshCapabilityAssembly.kt:451` `vscreenServer = startVscreenServer()` |
 | 启动日志 | 同文件 `:459` 打印 `routes=… vscreen=…` |
 
@@ -34,7 +34,7 @@
 
 - 能力：✅ 有；
 - Agent 使用：❌ 没有；
-- 差距本质：Mika 用虚拟屏把 Agent 的操作与用户视线隔离（后台多任务的前提）；
+- 差距本质：同类手机 Agent 产品用虚拟屏把 Agent 的操作与用户视线隔离（后台多任务的前提）；
   我们目前是"直接操作真实屏幕"。
 
 ### 1.2 OCR —— **确实没有**
@@ -78,7 +78,7 @@ per-App 互斥所需的运行时资源申请层已在 Round 20–23 落地并有
 
 ## 3. 已完成的对照（供判断"还差多少"）
 
-| 能力 | Mika / IRIDIS | 我们 |
+| 能力 | 同类产品 A / B（手机 Agent / 本地 AI 平台） | 我们 |
 | --- | --- | --- |
 | 聊天内 Agent 运行卡 | 有 | ✅ 有（真机确认） |
 | 轨迹（步骤 / 耗时 / 成本） | 有 | ✅ 有（真机确认：人话标题、步间耗时、token+往返） |

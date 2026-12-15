@@ -3,7 +3,7 @@
 > MCA `enterprise-refactor`
 >
 > **这份文档在 R232 写过一版，已严重过时**（那时云端尚未验证、基线是 7535）。
-> 本次按实测重写。上一版最有价值的部分（无障碍服务的三个坑、Shizuku 的对比）保留。
+> 本次按实测重写。上一版最有价值的部分（无障碍服务的三个坑、外部特权服务的对比）保留。
 
 ---
 
@@ -95,19 +95,19 @@ adb shell ping -c 1 -W 3 8.8.8.8        # 应变 0% loss
 
 ---
 
-## 🟡 动作 3（可选，15 分钟）：装 Shizuku 以启用后台虚拟屏
+## 🟡 动作 3（可选，15 分钟）：装外部特权服务以启用后台虚拟屏
 
-**为什么需要**：虚拟屏的 8 个动作代码完整，但需要**特权通道**（root 或 Shizuku）。
+**为什么需要**：虚拟屏的 8 个动作代码完整，但需要**特权通道**（root 或外部特权服务）。
 
-**当前实测**：`uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装 Shizuku —— 两条通道都不可用。
+**当前实测**：`uid=2000(shell)`、无 `su`、无 Magisk/KernelSU、未装外部特权服务 —— 两条通道都不可用。
 
-| | Shizuku | root |
+| | 外部特权服务 | root |
 | --- | --- | --- |
 | 需要刷机 | ❌ | ✅ |
 | 需要解锁 BL | ❌ | 通常需要 |
 | 步骤 | 装 App → adb 授权一次 | 刷 Magisk / KernelSU |
 
-**注意**：这是**后台**隐形屏。前台读屏（动作 1）不需要 Shizuku。
+**注意**：这是**后台**隐形屏。前台读屏（动作 1）不需要外部特权服务。
 
 ---
 
@@ -170,7 +170,7 @@ Agent 的「Agent 总结」卡片头部现在有三个入口：
 | --- | --- | --- | --- |
 | 🔴 1 | 开无障碍服务 | 2 分钟 | `dumpsys accessibility \| grep "Enabled services"` |
 | 🔴 2 | 确认设备出网 + Base URL 带 `/v1` | 1 分钟 | `ping 8.8.8.8` 应 0% loss；Agent 轨迹应出现工具调用行 |
-| 🟡 3 | 装 Shizuku（可选） | 15 分钟 | `DshEnvironmentProbe` 的 `shizukuShell = GRANTED` |
+| 🟡 3 | 装外部特权服务（可选） | 15 分钟 | `DshEnvironmentProbe` 的 `externalPrivilegeShell = GRANTED` |
 | ✅ 4 | 视觉通道 | — | **云端已完成**（真机双向验证）；本地视觉需本地视觉模型 |
 
 ---

@@ -17,8 +17,8 @@ import java.nio.ByteBuffer;
 /**
  * 探测 3（M2 的关键）：**我们自己的 shell 进程**能否建虚拟屏并抓到帧。
  *
- * 与 Shizuku 路径的差别只有一处：这里没有 `bindUserService`，进程是 `app_process` 直接起的，
- * 所以能证明「不需要 Shizuku 也能建屏」。
+ * 与外部特权服务路径的差别只有一处：这里没有 `bindUserService`，进程是 `app_process` 直接起的，
+ * 所以能证明「不需要安装外部特权服务也能建屏」。
  */
 public final class VDProbe {
 
