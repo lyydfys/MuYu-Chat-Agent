@@ -142,6 +142,7 @@ internal fun ImageGenerationHistoryMetadata.executionFacets(): ImageHistoryExecu
     val backendMode = exactString("backendMode")?.lowercase()
     val deviceLabel = when {
         transportHtpArch != null -> "HTP V$transportHtpArch"
+        backendMode == "hexagon" -> "Hexagon NPU"
         backendMode == "opencl" -> "OpenCL GPU"
         backendMode == "cpu" -> "CPU"
         runtime == LocalImageRuntime.QNN_HTP && root.optBoolean("npuActive", false) -> "NPU"

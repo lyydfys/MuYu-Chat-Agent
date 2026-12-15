@@ -1,6 +1,7 @@
 package com.muyuchat.core.tuning
 
 import com.muyuchat.core.deviceprofile.DeviceProfile
+import com.muyuchat.core.deviceprofile.ThermalStatus
 import com.muyuchat.core.engine.CanonicalParameterSet
 import com.muyuchat.core.engine.LlamaAdvancedParams
 import com.muyuchat.core.engine.LlamaCppRuntimeParameterAdapter
@@ -16,7 +17,12 @@ fun TuningPlan.toAdaptive(
     runtimeIdentity: ModelRuntimeIdentity,
     capabilities: ModelTuningCapabilities,
     profileKind: ExecutionProfileKind,
-    device: DeviceProfile
+    device: DeviceProfile,
+    /**
+     * 整个分片组的权重字节数；只有它能区分「权重可常驻」与「mmap 边算边读」。
+     * 为 null 时沿用原有默认（不改变既有调用方的行为）。
+     */
+    modelSizeBytes: Long? = null
 ): AdaptiveTuningRecommendation {
     require(capabilities.runtime.accepts(runtimeIdentity.runtime)) {
         "Runtime mismatch: identity=${runtimeIdentity.runtime} capabilities=${capabilities.runtime}"
@@ -30,12 +36,24 @@ fun TuningPlan.toAdaptive(
     } else {
         val advanced = LlamaAdvancedParams.parse(advancedJson).params
         val requestedSpeculativeType = advanced?.specType
+        // 权重放不进常驻内存时必须靠 mmap 边算边读，此时推测解码（draft-mtp）和
+        // 前缀缓存复用互斥：原生层在 spec_requested 时把 cache_reuse 强制归零，
+        // 多轮对话每一轮都要重新预填充整段上下文。真机实测（12GB / 19.8GB 稀疏
+        // MoE / 8192 上下文）：关闭 MTP 后第二轮 642 token 的 TTFT 由 60–79s 降到
+        // 5–6s，decode 没有下降；权重可常驻的模型保持原默认。
+        val cannotBeResident = modelSizeBytes != null && modelSizeBytes > 0L &&
+            modelSizeBytes > device.availableRamBytes
         val speculativeType = when {
+            runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
+                requestedSpeculativeType in setOf("draft-code", "draft-dflash2") -> requestedSpeculativeType
             !capabilities.supportsSpeculativeMtp -> null
             requestedSpeculativeType != null -> requestedSpeculativeType
+            cannotBeResident -> null
             else -> "draft-mtp"
         }
         val speculativeDraftMax = when {
+            speculativeType == "draft-code" -> advanced?.specDraftNMax ?: 2
+            speculativeType == "draft-dflash2" -> advanced?.specDraftNMax ?: 3
             !capabilities.supportsSpeculativeMtp -> null
             speculativeType == "draft-mtp" -> advanced?.specDraftNMax ?: 2
             else -> 0
@@ -59,11 +77,16 @@ fun TuningPlan.toAdaptive(
                 mainGpu = advanced?.mainGpu.takeIf { capabilities.supportsGpuOffload }
                     ?: if (llamaRuntime) 0 else null,
                 cpuMoeLayers = advanced?.nCpuMoe.takeIf { capabilities.supportsCpuMoeTuning },
+                moeCacheMib = advanced?.moeCacheMib.takeIf { runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP },
+                moeCacheElastic = advanced?.moeCacheElastic.takeIf { runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP },
                 speculativeType = speculativeType,
                 speculativeDraftMax = speculativeDraftMax,
                 nParallel = advanced?.nParallel ?: 1,
                 mmap = advanced?.mmap ?: mmap,
                 mlock = advanced?.mlock ?: mlock,
+                extensions = advanced?.splitMode
+                    ?.takeIf { runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP && capabilities.supportsGpuOffload }
+                    ?.let { mapOf(LlamaAdvancedParams.KEY_SPLIT_MODE to it) }.orEmpty(),
                 backend = capabilities.preferredBackend
                     ?.takeIf { runtimeIdentity.runtime == LocalChatRuntime.LITERT_LM }
                     ?.takeIf(::isSupportedLiteRtBackend)
@@ -75,7 +98,11 @@ fun TuningPlan.toAdaptive(
             ),
             hotExecution = HotExecutionParams(
                 nThreads = nThreads,
+                // prefill 是算力密集型，瓶颈和 decode 不同：权重放不进内存时 decode 必须
+                // 少线程（真机 8 线程只有 5 线程的六成），但 batch matmul 仍应吃满大核，
+                // 否则首字延迟被白白拉长。热/低电状态与 PowerSave 继续跟 decode 对齐。
                 nThreadsBatch = advanced?.nThreadsBatch
+                    ?: prefillThreads(device = device, decodeThreads = nThreads, kind = profileKind)
             ),
             reason = reason,
             profileId = "${profileKind.name.lowercase()}-${runtimeIdentity.identityHash.take(16)}"
@@ -136,6 +163,10 @@ internal fun buildTuningExecutionProfile(
             putIfNotNull("n_gpu_layers", loadBound.gpuLayers)
             putIfNotNull("main_gpu", loadBound.mainGpu)
             putIfNotNull("n_cpu_moe", loadBound.cpuMoeLayers)
+            if (runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP) {
+                putIfNotNull("moe_cache_mib", loadBound.moeCacheMib)
+                putIfNotNull("moe_cache_elastic", loadBound.moeCacheElastic)
+            }
             putIfNotNull("spec_type", loadBound.speculativeType)
             putIfNotNull("spec_draft_n_max", loadBound.speculativeDraftMax)
             put("n_parallel", loadBound.nParallel)
@@ -178,6 +209,8 @@ internal fun buildTuningExecutionProfile(
         gpuLayers = engineProfile.resolvedLoadBoundValues.intValue("n_gpu_layers") ?: loadBound.gpuLayers,
         mainGpu = engineProfile.resolvedLoadBoundValues.intValue("main_gpu") ?: loadBound.mainGpu,
         cpuMoeLayers = engineProfile.resolvedLoadBoundValues.intValue("n_cpu_moe") ?: loadBound.cpuMoeLayers,
+        moeCacheMib = engineProfile.resolvedLoadBoundValues.intValue("moe_cache_mib"),
+        moeCacheElastic = engineProfile.resolvedLoadBoundValues.booleanValue("moe_cache_elastic"),
         speculativeType = engineProfile.resolvedLoadBoundValues.stringValue("spec_type") ?: loadBound.speculativeType,
         speculativeDraftMax = engineProfile.resolvedLoadBoundValues.intValue("spec_draft_n_max") ?: loadBound.speculativeDraftMax,
         nParallel = engineProfile.resolvedLoadBoundValues.intValue("n_parallel") ?: loadBound.nParallel,
@@ -226,6 +259,22 @@ internal fun LocalChatRuntime.toTuningRuntime(): TuningRuntime = when (this) {
     LocalChatRuntime.MNN_CPU -> TuningRuntime.MNN
     LocalChatRuntime.GENIEX_QAIRT -> TuningRuntime.QAIRT
     LocalChatRuntime.LITERT_LM -> TuningRuntime.UNKNOWN
+}
+
+/**
+ * prefill（batch matmul）的线程数：算力受限，按大核吃满；
+ * PowerSave、温控吃紧或低电时退回 decode 线程数，避免额外发热和耗电。
+ */
+private fun prefillThreads(
+    device: DeviceProfile,
+    decodeThreads: Int,
+    kind: ExecutionProfileKind
+): Int {
+    if (kind == ExecutionProfileKind.POWER_SAVE) return decodeThreads
+    if (device.thermalStatus >= ThermalStatus.Moderate) return decodeThreads
+    if (device.batteryPercent in 0..19 && !device.isCharging) return decodeThreads
+    val cores = device.cpuCores.coerceAtLeast(1)
+    return maxOf(decodeThreads, device.estimatedBigCores.coerceIn(1, cores)).coerceAtMost(cores)
 }
 
 internal fun HotExecutionParams.toCanonicalParameterSet(): CanonicalParameterSet = CanonicalParameterSet.of(

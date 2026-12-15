@@ -496,12 +496,16 @@ private val SHA256_HEX = Regex("^[0-9a-f]{64}$")
 
 private fun isMcaPrivateImageModelBundleRoot(root: File): Boolean {
     val path = runCatching { root.canonicalPath.replace('\\', '/') }.getOrNull() ?: return false
+    val pkgPattern = "(?:com\\.muyuchat\\.mca|${Regex.escape(BuildConfig.APPLICATION_ID)})"
     val allowedPrefixes = listOf(
-        Regex("^/data/user/[^/]+/com\\.muyuchat\\.mca/files/image_models/"),
-        Regex("^/data/data/com\\.muyuchat\\.mca/files/image_models/"),
-        Regex("^/storage/emulated/[^/]+/Android/data/com\\.muyuchat\\.mca/files/image_models/"),
-        Regex("^/storage/self/primary/Android/data/com\\.muyuchat\\.mca/files/image_models/"),
-        Regex("^/mnt/user/[^/]+/primary/Android/data/com\\.muyuchat\\.mca/files/image_models/")
+        Regex("^/data/user/[^/]+/$pkgPattern/files/image_models/"),
+        Regex("^/data/data/$pkgPattern/files/image_models/"),
+        Regex("^/storage/emulated/[^/]+/Android/data/$pkgPattern/files/image_models/"),
+        Regex("^/storage/self/primary/Android/data/$pkgPattern/files/image_models/"),
+        Regex("^/mnt/user/[^/]+/primary/Android/data/$pkgPattern/files/image_models/"),
+        Regex("^/storage/emulated/[^/]+/Download/MCA/image_models/"),
+        Regex("^/storage/self/primary/Download/MCA/image_models/"),
+        Regex("^/mnt/user/[^/]+/primary/Download/MCA/image_models/")
     )
     return allowedPrefixes.any { it.containsMatchIn(path) }
 }

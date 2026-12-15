@@ -98,7 +98,7 @@ private fun openableDisplayNameReader(application: Application): (Uri) -> String
  * caller sees "已导入 N 个，M 个失败" instead of a single error.
  *
  * Both dialects are accepted: a Tavern chat-completion preset goes through
- * [SillyTavernPresetAdapter] (clamped values, recorded ignored/unsupported keys) and an MCA preset
+ * [TavernPresetAdapter] (clamped values, recorded ignored/unsupported keys) and an MCA preset
  * file is parsed with the same parameter contract the runtime uses. The file name is the preset
  * name in both cases (the existing `GenerationPresetNaming` rules); a name declared inside the JSON
  * is reported by the adapter but never overrides the file name.
@@ -128,7 +128,7 @@ internal fun importGenerationPresetsFor(
                     "无法读取所选预设文件。"
                 }.use { readGenerationPresetJson(it) }
                 val name = GenerationPresetNaming.recordName(fallbackName)
-                when (val parsed = SillyTavernPresetAdapter.adapt(raw)) {
+                when (val parsed = TavernPresetAdapter.adapt(raw)) {
                     is GenerationPresetParseResult.Rejected -> error(parsed.reason)
                     is GenerationPresetParseResult.Tavern -> {
                         val mapping = parsed.mapping

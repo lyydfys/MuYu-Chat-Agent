@@ -227,7 +227,7 @@ internal class ShellAgentVirtualScreenPort(
                 created.close()
                 return@withLock AgentVirtualScreenOutcome.Failed(
                     code = "DISPLAY_CREATE_FAILED",
-                    message = "shell 建屏被拒（code=$id）；请确认 Shizuku 正在运行且已授权本应用"
+                    message = "shell 建屏被拒（code=$id）；请确认外部特权服务正在运行且已授权本应用"
                 )
             }
             session = Session(displayId = id, sink = created, geometry = requested)
@@ -351,7 +351,7 @@ internal class ShellAgentVirtualScreenPort(
 
     private fun unavailable(): AgentVirtualScreenOutcome =
         AgentVirtualScreenOutcome.Unavailable(
-            "虚拟屏需要 Shizuku 常驻服务：请确认 Shizuku 正在运行并已授权本应用"
+            "虚拟屏需要外部特权服务常驻：请确认外部特权服务正在运行并已授权本应用"
         )
 
     companion object {

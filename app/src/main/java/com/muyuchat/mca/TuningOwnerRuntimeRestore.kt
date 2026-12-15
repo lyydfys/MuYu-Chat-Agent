@@ -22,6 +22,7 @@ import com.muyuchat.core.engine.ModelRuntimeIdentity
 import com.muyuchat.core.engine.PendingProfileDisposition
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
+import com.muyuchat.core.modelstore.ModelShardSet
 import com.muyuchat.core.modelstore.ModelStoreRepository
 import com.muyuchat.core.tuning.AdaptiveTuningRecommendation
 import com.muyuchat.core.tuning.CanaryEvaluationParams
@@ -120,12 +121,18 @@ internal fun TuningOwner.buildAdaptiveTuningRecommendation(
         capabilities: ModelTuningCapabilities,
         preference: UserPreference = store.current.preference
     ): AdaptiveTuningRecommendation {
+        // 清单只登记被导入的那个分片；内存常驻判断要用整组分片的真实占用。
+        val modelSizeBytes = model.path
+            .takeIf { it.isNotBlank() }
+            ?.let { ModelShardSet.totalBytes(File(it)) }
+            ?.takeIf { it > 0L }
         return advisor.recommendAdaptiveForModel(
             device = device,
             model = model,
             runtimeIdentity = identity,
             capabilities = capabilities,
             preference = preference,
-            lastDecodeTps = null
+            lastDecodeTps = null,
+            modelSizeBytes = modelSizeBytes
         )
     }

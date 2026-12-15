@@ -132,7 +132,7 @@ data class ChatUiState(
     val visionCapabilityDetail: String = "请加载云端多模态模型，或绑定本地 mmproj 视觉投影器。",
     val visionCapabilityReady: Boolean = false,
     /**
-     * 安全富文本块（`<details>`/`<status>`/`<StatusBlock>` 等酒馆预设输出）渲染开关。
+     * 安全富文本块（`<details>`/`<status>`/`<StatusBlock>` 等 Tavern 预设输出）渲染开关。
      *
      * 只影响展示：脚本/样式/事件属性永远不会执行或进入结果。feature 层默认 `false`，让直接构造
      * （预览/测试）保持既有 Markdown 外观；实际值由设置层投影：`MainUiState.richBlocksEnabled`
@@ -214,6 +214,8 @@ data class ChatModelChoice(
     val supportsImageUltraFix: Boolean = false,
     val supportsImageLora: Boolean = false,
     val isQwenImage21Gguf: Boolean = false,
+    val supportsImageConvRotWeight: Boolean = false,
+    val supportsImageMultiReferenceEdit: Boolean = false,
     val maxImageBatchCount: Int = 1,
     val imageDefaultWidth: Int = 512,
     val imageDefaultHeight: Int = 512,

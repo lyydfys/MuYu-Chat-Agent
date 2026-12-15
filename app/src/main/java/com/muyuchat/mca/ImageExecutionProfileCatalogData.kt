@@ -127,6 +127,24 @@ internal val identityRules: List<BuiltInImageProfileIdentityRule> = listOf(
         artifacts = setOf("flux-2-klein-4b-Q4_0.gguf")
     ),
     ImageExecutionProfileResolver.identityRule(
+        "flux2_klein_9b_q4",
+        repositories = setOf("leejet/FLUX.2-klein-9B-GGUF"),
+        artifacts = setOf("flux-2-klein-9b-Q4_0.gguf"),
+        fingerprints = setOf("a7e77afa96871d16679ff7b949bd25f20c8179f219c4b662cac91e81ed99b944")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "flux3_klein",
+        repositories = setOf("unsloth/flux-3-image-klein"),
+        artifacts = setOf("variants/fp8r/model.safetensors", "flux3_image_klein_sd_int4_convrot.safetensors"),
+        fingerprints = setOf("30054053f630725b488aead9a81b422793cee18027856a16bd17b902ad612018")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "krea2_turbo",
+        repositories = setOf("gguf-org/krea-2-gguf"),
+        artifacts = setOf("krea2_turbo-mxfp4_moe.gguf", "krea2_turbo_int4.safetensors"),
+        fingerprints = setOf("902c89a3de295eaeedd5841b2335de838d9b883b3e38b92026ea269f77de0e55")
+    ),
+    ImageExecutionProfileResolver.identityRule(
         "qwen_image_2512_q2",
         repositories = setOf("unsloth/Qwen-Image-2512-GGUF"),
         artifacts = setOf("qwen-image-2512-Q2_K.gguf"),
@@ -137,6 +155,18 @@ internal val identityRules: List<BuiltInImageProfileIdentityRule> = listOf(
         repositories = setOf("unsloth/Qwen-Image-2.1-GGUF"),
         artifacts = setOf("qwen-image-2.1-Q4_K_M.gguf"),
         fingerprints = setOf("631d532e7ca71e8d90a87c71d3699761a812039d22e3370e87498d87754660fe")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "qwen_image_21_turbo",
+        repositories = setOf("unsloth/Qwen-Image-2.1-Turbo-FP8"),
+        artifacts = setOf("Qwen-Image-2.1-Turbo-FP8.safetensors", "qwen_image_2.1_turbo_int4_convrot.safetensors"),
+        fingerprints = setOf("e76adc43f2b3e9bd70455583d717bbdba2670c78bfd7421cf155b779e340cbac")
+    ),
+    ImageExecutionProfileResolver.identityRule(
+        "qwen_image_21_fp8",
+        repositories = setOf("unsloth/Qwen-Image-2.1-FP8"),
+        artifacts = setOf("Qwen-Image-2.1-FP8.safetensors", "qwen_image_2.1-int4_convrot.safetensors"),
+        fingerprints = setOf("70e151cfbedd37de7f4a11bda8f58180965c85f4960584c3d10acff599fcd205")
     ),
     ImageExecutionProfileResolver.identityRule(
         "qwen_image_21_mnn_opencl",

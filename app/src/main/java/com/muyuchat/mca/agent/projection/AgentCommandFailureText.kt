@@ -1,4 +1,4 @@
-﻿package com.muyuchat.mca.agent.projection
+package com.muyuchat.mca.agent.projection
 
 import com.muyuchat.core.agent.contract.AgentError
 import com.muyuchat.core.agent.contract.AgentErrorCodes
@@ -15,7 +15,7 @@ import com.muyuchat.core.agent.contract.AgentErrorCodes
  * ```
  *
  * 这是**内部标识 + 内部措辞**（命令 id、content hash 冲突），对用户毫无意义：他既不知道该改
- * 什么，也看不出"再发一次"这类正常动作为什么会失败。Mika/IRIDIS 不会这样暴露内部术语。
+ * 什么，也看不出"再发一次"这类正常动作为什么会失败。面向用户的失败提示不应暴露这类内部术语。
  *
  * ## 为什么不直接用 `safeMessage`
  *

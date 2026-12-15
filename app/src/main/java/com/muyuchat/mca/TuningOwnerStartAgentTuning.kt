@@ -89,6 +89,8 @@ internal fun TuningOwner.startAgentTuning(
             var staged = false
             var retainStagedJob = false
             var lease: com.muyuchat.core.engine.EngineLifecycleLease? = null
+            // 失败路径要显式清掉引擎协调器里的候选授权：租约释放只覆盖已被请求消费的 deferred 授权。
+            var stagedAuthorization: LoadAuthorization? = null
             try {
                 val device = deviceProfileReader.read()
                 val capabilities = modelTuningCapabilities(
@@ -282,6 +284,7 @@ internal fun TuningOwner.startAgentTuning(
                             }
                             CandidateProcessBoundary.CALLER_PROCESS_ALLOWED -> {
                                 var probeLease: com.muyuchat.core.engine.EngineLifecycleLease? = null
+                                var probeAuthorization: LoadAuthorization? = null
                                 try {
                                     probeLease = engine.acquireExclusiveLifecycleLease()
                                     val authorization = engine.stagePendingExecutionProfile(
@@ -289,6 +292,7 @@ internal fun TuningOwner.startAgentTuning(
                                         profile = candidate.profile.engineProfile,
                                         rollbackTargetProfileId = committed.profileId
                                     )
+                                    probeAuthorization = authorization
                                     runCandidateCanary(
                                         candidate = candidate.profile,
                                         canaryParams = probeCanaryParams,
@@ -298,6 +302,9 @@ internal fun TuningOwner.startAgentTuning(
                                     )
                                 } finally {
                                     runCatching { probeLease?.release() }
+                                    runCatching {
+                                        probeAuthorization?.let { engine.abortStagedPendingExecutionProfile(it) }
+                                    }
                                     // Hot-only probes still return to the committed execution values
                                     // before the next stage candidate starts.
                                     if (engine.activeExecutionProfile()?.profileId != committed.profileId) {
@@ -448,6 +455,7 @@ internal fun TuningOwner.startAgentTuning(
                     profile = candidateProfile.engineProfile,
                     rollbackTargetProfileId = committed.profileId
                 )
+                stagedAuthorization = authorization
                 runtimeProfileStore.updateJournalStage(transactionId, TuningJournalState.VALIDATING, "CORRECTNESS_CANARY")
                 runtimeProfileStore.transitionTuningJob(job.jobId, PersistedTuningJobState.VALIDATING, "CORRECTNESS_CANARY")
                 val result = runCandidateCanary(
@@ -472,6 +480,25 @@ internal fun TuningOwner.startAgentTuning(
                 if (!commitScore.eligible) {
                     error(commitScore.reason ?: result.detail)
                 }
+                // 30 题质量门禁：只对将要自动落库的最终候选跑一次；未达标/未跑出证据都不提交。
+                val qualityGate = runCandidateQualityGate(
+                    jobId = job.jobId,
+                    profile = candidateProfile.engineProfile,
+                    authorization = authorization,
+                    lifecycleLease = lease
+                )
+                runtimeProfileStore.recordMeasurement(
+                    candidateMeasurement(
+                        profileId = candidateProfile.profileId,
+                        jobId = job.jobId,
+                        phase = "QUALITY_GATE",
+                        result = result,
+                        qualityGate = qualityGate.evidence
+                    )
+                )
+                qualityGate.failureMessage?.let { error(it) }
+                // 门禁可能跑十几分钟；期间用户按下的暂停/取消在这里生效，不带着未确认的状态直接提交。
+                awaitTuningBoundary(job.jobId)
                 engine.commitDeferredPendingExecutionProfile(authorization, lease ?: error("调优 lease 已释放"))
                 admission.activeAdaptiveRecommendation = recommendation.copy(executionProfile = candidateProfile)
                 val signatures = engine.parameterSignatureSnapshot()
@@ -557,6 +584,9 @@ internal fun TuningOwner.startAgentTuning(
                             )
                             lease?.release()
                             lease = null
+                            runCatching {
+                                stagedAuthorization?.let { engine.abortStagedPendingExecutionProfile(it) }
+                            }
                             val restoredProfileId = recovery.rollbackProfileId?.let { rollbackId ->
                                 val rollback = runtimeProfileStore.reconstructedProfile(rollbackId)
                                     ?: committed.takeIf { it.profileId == rollbackId }

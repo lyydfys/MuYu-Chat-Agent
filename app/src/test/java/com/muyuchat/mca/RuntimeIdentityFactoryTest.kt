@@ -1,6 +1,8 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.deviceprofile.DeviceProfile
+import com.muyuchat.core.download.DFlash2DraftSpec
+import com.muyuchat.core.download.QWEN4_HEXQ2K_DFLASH2
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
@@ -19,6 +21,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeIdentityFactoryTest {
+    @Test
+    fun pairedDflashRequiresMatchingPrimaryAndReadableUnmodifiedSibling() {
+        val root = tempDirectory().canonicalFile
+        try {
+            val card = QWEN4_HEXQ2K_DFLASH2
+            val first = File(root, card.recommendedFileName).apply { writeText("target") }
+            val last = File(root, card.ggufShards.last().fileName).apply { writeText("second") }
+            val draft = File(root, "dflash2.gguf").apply { writeText("draft") }
+            val hashes = HashSession()
+            val fixture = card.copy(
+                ggufShards = card.ggufShards.map {
+                    it.copy(expectedSizeBytes = 6L, sha256 = hashes.fileSha256(File(root, it.fileName)))
+                },
+                dflash2Draft = DFlash2DraftSpec(draft.length(), hashes.fileSha256(draft))
+            )
+            val primarySha = hashes.fileSha256(first)
+            assertTrue(fixture.matchesDFlash2Pair(first, primarySha, HashSession()))
+            assertFalse(card.matchesDFlash2Pair(first, primarySha, HashSession()))
+            assertFalse(fixture.matchesDFlash2Pair(first, "0".repeat(64), HashSession()))
+            draft.writeText("wrong")
+            assertFalse(fixture.matchesDFlash2Pair(first, primarySha, HashSession()))
+            assertTrue(draft.delete())
+            assertFalse(fixture.matchesDFlash2Pair(first, primarySha, HashSession()))
+            draft.writeText("draft")
+            assertTrue(last.delete())
+            assertFalse(fixture.matchesDFlash2Pair(first, primarySha, HashSession()))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun sameSizeMainArtifactMutationChangesIdentityEvenWithManifestSha() {
         val root = tempDirectory()

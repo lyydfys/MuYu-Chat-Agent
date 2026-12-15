@@ -107,6 +107,7 @@ internal fun ImageGenerationApiRequest.toLocalImageApiDispatch(): LocalImageApiD
             sampleMethod = sampler,
             clipSkip = clipSkip,
             batchCount = imageCount,
+            increaseRefIndex = increaseRefIndex,
             inpaintCropStitch = false,
             strength = effectiveStrength,
             vaeTiling = vaeTiling?.let { tiling ->
@@ -137,7 +138,9 @@ internal fun ImageGenerationApiRequest.toLocalImageApiDispatch(): LocalImageApiD
             maskImageReference = maskImage,
             controlImageReference = controlImage,
             strength = effectiveStrength,
-            controlStrength = controlStrength
+            controlStrength = controlStrength,
+            referenceImageReferences = referenceImages,
+            increaseRefIndex = increaseRefIndex
         )
     )
 }

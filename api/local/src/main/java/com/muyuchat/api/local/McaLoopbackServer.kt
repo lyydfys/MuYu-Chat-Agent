@@ -70,6 +70,10 @@ class McaLoopbackServer(
     internal val activeImageRequestJobs = linkedMapOf<String, Job>()
     internal var imageRequestCancellationEpoch: Long = 0L
     internal var imageRequestAdmissionPauseCount: Int = 0
+
+    /** Default checkpoint for SD WebUI requests that omit one; set by an authenticated peer controller. */
+    @Volatile
+    internal var peerSelectedModelId: String? = null
     internal val clientRequestIdLock = Any()
     internal val usedClientRequestIds = mutableSetOf<String>()
 
@@ -302,6 +306,16 @@ class McaLoopbackServer(
                         clientRequestId = validatedClientRequestId(headers)
                     )
                 }
+                method == "POST" && path == "/v1/images/upscale" -> {
+                    handleImageUpscale(client, body, validatedClientRequestId(headers))
+                }
+                method == "POST" && path == "/upscale" -> {
+                    handleImageUpscale(client, body, validatedClientRequestId(headers))
+                }
+                method == "GET" && path == "/v1/mca/peer/models" -> handlePeerModels(client)
+                method == "POST" && path == "/v1/mca/peer/select" -> handlePeerSelect(client, body)
+                method == "GET" && path == "/v1/mca/peer/status" -> handlePeerStatus(client)
+                method == "POST" && path == "/v1/mca/peer/stop" -> handlePeerStop(client)
                 method == "POST" && path == "/v1/video" -> {
                     handleVideoGeneration(client, body, validatedClientRequestId(headers))
                 }
@@ -391,7 +405,8 @@ class McaLoopbackServer(
         val normalizedPath = path.substringBefore("?")
         return when {
             method.equals("POST", ignoreCase = true) &&
-                (normalizedPath in IMAGE_GENERATION_PATHS || normalizedPath in SD_WEBUI_GENERATION_PATHS) ->
+                (normalizedPath in IMAGE_GENERATION_PATHS || normalizedPath in SD_WEBUI_GENERATION_PATHS ||
+                    normalizedPath == "/v1/images/upscale" || normalizedPath == "/upscale") ->
                 MAX_IMAGE_REQUEST_BODY_BYTES
             method.equals("POST", ignoreCase = true) &&
                 (normalizedPath in GENERATION_PATHS || normalizedPath in RESPONSES_PATHS) ->

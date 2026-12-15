@@ -60,10 +60,13 @@ data class LoadBoundExecutionParams(
     val mmap: Boolean = true,
     val mlock: Boolean = false,
     val backend: String = "cpu",
-    val extensions: Map<String, String> = emptyMap()
+    val extensions: Map<String, String> = emptyMap(),
+    val moeCacheMib: Int? = null,
+    val moeCacheElastic: Boolean? = null
 ) {
     init {
         require(nCtx > 0) { "nCtx must be positive" }
+        require(moeCacheMib == null || moeCacheMib in 0..4096) { "moeCacheMib is out of range" }
         require(nParallel > 0) { "nParallel must be positive" }
         require(nBatch == null || nBatch > 0) { "nBatch must be positive" }
         require(nUbatch == null || nUbatch > 0) { "nUbatch must be positive" }
@@ -252,6 +255,8 @@ data class AdaptiveTuningRecommendation(
             nGpuLayers = load.gpuLayers,
             mainGpu = load.mainGpu,
             nCpuMoe = load.cpuMoeLayers,
+            moeCacheMib = load.moeCacheMib,
+            moeCacheElastic = load.moeCacheElastic,
             cacheTypeK = load.cacheTypeK,
             cacheTypeV = load.cacheTypeV,
             flashAttn = load.flashAttention,

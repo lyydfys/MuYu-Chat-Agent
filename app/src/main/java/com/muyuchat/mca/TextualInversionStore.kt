@@ -3,6 +3,9 @@ package com.muyuchat.mca
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.muyuchat.mca.storage.ModelStorageCategory
+import com.muyuchat.mca.storage.ModelStorageLocationStore
+import com.muyuchat.mca.storage.ModelStorageMode
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -53,7 +56,8 @@ class TextualInversionStore private constructor(
     internal val afterSelectionLeaseAcquired: () -> Unit,
     internal val maxTotalBytes: Long,
     internal val minFreeSpaceReserveBytes: Long,
-    internal val usableSpaceProvider: (File) -> Long
+    internal val usableSpaceProvider: (File) -> Long,
+    private val storageLocationStore: ModelStorageLocationStore? = null
 ) {
     constructor(
         context: Context,
@@ -66,7 +70,8 @@ class TextualInversionStore private constructor(
         afterSelectionLeaseAcquired = {},
         maxTotalBytes = MAX_TOTAL_BYTES,
         minFreeSpaceReserveBytes = MIN_FREE_SPACE_RESERVE_BYTES,
-        usableSpaceProvider = { file -> file.usableSpace }
+        usableSpaceProvider = { file -> file.usableSpace },
+        storageLocationStore = ModelStorageLocationStore(context.applicationContext ?: context)
     )
 
     internal constructor(
@@ -85,7 +90,8 @@ class TextualInversionStore private constructor(
         afterSelectionLeaseAcquired = afterSelectionLeaseAcquired,
         maxTotalBytes = maxTotalBytes,
         minFreeSpaceReserveBytes = minFreeSpaceReserveBytes,
-        usableSpaceProvider = usableSpaceProvider
+        usableSpaceProvider = usableSpaceProvider,
+        storageLocationStore = null
     )
 
     init {
@@ -97,10 +103,24 @@ class TextualInversionStore private constructor(
         }
     }
 
-    internal val root = File(noBackupRoot, DIRECTORY).canonicalFile
-    internal val manifest = File(root, MANIFEST_NAME).absoluteFile
-    internal val manifestBackup = File(root, MANIFEST_BACKUP_NAME).absoluteFile
-    internal val lockFile = File(root, LOCK_NAME).absoluteFile
+    private var lastVerifiedRootPath: String? = null
+
+    private fun resolveExternalRootIfEnabled(): File? {
+        val store = storageLocationStore ?: return null
+        if (store.currentMode() != ModelStorageMode.EXTERNAL_DOWNLOADS || !store.hasExternalStorageAccess()) {
+            return null
+        }
+        return store.externalCategoryDir(ModelStorageCategory.IMAGE_TEXTUAL_INVERSIONS).canonicalFile
+    }
+
+    internal val root: File
+        get() = resolveExternalRootIfEnabled() ?: File(noBackupRoot, DIRECTORY).canonicalFile
+    internal val manifest: File
+        get() = File(root, MANIFEST_NAME).absoluteFile
+    internal val manifestBackup: File
+        get() = File(root, MANIFEST_BACKUP_NAME).absoluteFile
+    internal val lockFile: File
+        get() = File(root, LOCK_NAME).absoluteFile
     internal val verifiedFileCache = mutableMapOf<String, ArtifactFileVerification>()
 
     val rootPath: String
@@ -244,18 +264,30 @@ class TextualInversionStore private constructor(
     }
 
     internal fun ensureRoot() {
-        require(root.parentFile == noBackupRoot && root.name == DIRECTORY) {
-            "Textual inversion root escaped no-backup storage."
+        val externalRoot = resolveExternalRootIfEnabled()
+        val currentRoot = root
+        if (externalRoot == null) {
+            require(currentRoot.parentFile == noBackupRoot && currentRoot.name == DIRECTORY) {
+                "Textual inversion root escaped no-backup storage."
+            }
+        } else {
+            require(currentRoot == externalRoot) {
+                "Textual inversion root escaped active external storage."
+            }
         }
-        if (!root.exists() && !root.mkdirs()) throw IOException("Unable to create textual inversion root.")
-        require(root.isDirectory) { "Textual inversion root is not a directory." }
+        if (lastVerifiedRootPath != null && lastVerifiedRootPath != currentRoot.path) {
+            verifiedFileCache.clear()
+        }
+        lastVerifiedRootPath = currentRoot.path
+        if (!currentRoot.exists() && !currentRoot.mkdirs()) throw IOException("Unable to create textual inversion root.")
+        require(currentRoot.isDirectory) { "Textual inversion root is not a directory." }
         listOf(manifest, manifestBackup, lockFile).forEach { metadata ->
-            require(metadata.parentFile == root) { "Textual inversion metadata escaped its root." }
+            require(metadata.parentFile == currentRoot) { "Textual inversion metadata escaped its root." }
             if (metadata.exists()) {
                 require(!Files.isSymbolicLink(metadata.toPath())) {
                     "Textual inversion metadata must not be a symbolic link."
                 }
-                require(metadata.canonicalFile.parentFile == root) {
+                require(metadata.canonicalFile.parentFile == currentRoot) {
                     "Textual inversion metadata escaped its root."
                 }
             }

@@ -2625,6 +2625,54 @@ class ImageGenerationApiContractTest {
         )
     }
 
+    @Test
+    fun `request parser accepts dpmpp_2m_sde sampler and multi-reference edit images`() {
+        val request = ImageGenerationApiContract.parseRequest(
+            JSONObject()
+                .put("prompt", "keep both characters on a beach")
+                .put("task_mode", "edit")
+                .put(
+                    "reference_images",
+                    JSONArray()
+                        .put("data:image/png;base64,AAAA")
+                        .put("data:image/png;base64,BBBB")
+                )
+                .put("increase_ref_index", true)
+                .put("sampler", "DPM++ 2M SDE Karras")
+                .toString()
+        )
+
+        assertEquals("DPM++ 2M SDE Karras", request.sampler)
+        assertEquals("dpmpp_2m_sde", imageGenerationApiCanonicalSampler(request.sampler!!))
+        assertEquals(ImageGenerationApiTaskMode.EDIT, request.taskMode)
+        assertEquals(2, request.referenceImages.size)
+        assertTrue(request.increaseRefIndex)
+        assertEquals(2, request.requestedControlsJson().getInt("referenceImagesCount"))
+        assertTrue(request.requestedControlsJson().getBoolean("increaseRefIndex"))
+
+        val tooManyRefs = JSONArray().apply {
+            repeat(17) { put("data:image/png;base64,AAAA") }
+        }
+        assertRejected("invalid_image_input_contract") {
+            ImageGenerationApiContract.parseRequest(
+                JSONObject()
+                    .put("prompt", "edit")
+                    .put("task_mode", "edit")
+                    .put("reference_images", tooManyRefs)
+                    .toString()
+            )
+        }
+        assertRejected("invalid_image_input_contract") {
+            ImageGenerationApiContract.parseRequest(
+                JSONObject()
+                    .put("prompt", "txt")
+                    .put("task_mode", "text_to_image")
+                    .put("reference_images", JSONArray().put("data:image/png;base64,AAAA"))
+                    .toString()
+            )
+        }
+    }
+
     private fun assertRejected(code: String, block: () -> Unit) {
         try {
             block()

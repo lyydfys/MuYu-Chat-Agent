@@ -3,6 +3,7 @@ package com.muyuchat.mca
 import android.content.Context
 import com.muyuchat.core.download.*
 import com.muyuchat.core.modelstore.ModelManifest
+import com.muyuchat.core.modelstore.ModelShardSet
 import com.muyuchat.core.modelstore.ModelStoreRepository
 import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.deviceprofile.DeviceProfileReader
@@ -67,6 +68,73 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedQairtChatB
                 registered
         }
     }
+
+internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardSet(model: ModelScopeRecommendedModel): ModelManifest {
+        return run {
+                val components = modelScopeClient.recommendedGgufShardFiles(model)
+                val shardCount = model.ggufShards.size
+                val hasDraft = model.dflash2Draft != null
+                require(shardCount >= 2 && components.size == shardCount + (if (hasDraft) 1 else 0)) {
+                    "GGUF 模型包组件不完整。"
+                }
+                val primary = components.first()
+                val bundleDir = modelStore.managedBundleDirFor(modelBundleSourceIdentity(components, "gguf-shards"))
+                val installer = ModelBundleInstaller(
+                    BundleComponentDownloader { remote, tempFile, stagedFile, onProgress ->
+                        downloader.download(remote, tempFile, stagedFile, onProgress)
+                    }
+                )
+                val plan = installer.plan(bundleDir, components)
+                val knownTotalBytes = knownManagedBundleDownloadSize(components)
+                val downloadedBytesByPath = mutableMapOf<String, Long>()
+                val installed = installer.install(bundleRoot = bundleDir, components = components) { snapshot ->
+                    val targetIndex = plan.targets.indexOfFirst { target ->
+                        target.finalFile.canonicalFile == snapshot.finalFile.canonicalFile
+                    }
+                    val target = plan.targets.getOrNull(targetIndex)
+                    val progressPath = target?.relativePath ?: snapshot.fileName
+                    downloadedBytesByPath[progressPath] = snapshot.downloadedBytes
+                    _uiState.update {
+                        it.copy(
+                            phase = com.muyuchat.feature.modelhub.ModelHubDownloadPhase.DOWNLOADING,
+                            downloadFileName = progressPath,
+                            downloadedBytes = downloadedBytesByPath.values.sum(),
+                            downloadTotalBytes = knownTotalBytes.takeIf { total -> total > 0L } ?: snapshot.expectedLength,
+                            downloadSpeedBytesPerSecond = snapshot.speedBytesPerSecond,
+                            downloadRemainingSeconds = estimateDownloadRemainingSeconds(
+                                knownTotalBytes, downloadedBytesByPath.values.sum(), snapshot.speedBytesPerSecond
+                            ),
+                            downloadStatus = if (snapshot.status == DownloadStatus.DONE) DownloadStatus.RUNNING else snapshot.status,
+                            statusMessage = if (hasDraft && progressPath == DFlash2DraftSpec.FILE_NAME) {
+                                "正在下载 DFlash2 草稿模型：$progressPath"
+                            } else {
+                                "正在下载分片 ${(targetIndex + 1).coerceAtLeast(1)}/$shardCount：$progressPath"
+                            }
+                        )
+                    }
+                }
+                busy("下载完成，正在校验分片组并自动导入本地模型…")
+                require(installer.verifyInstalledBundle(installed.bundleRoot).isVerified) {
+                    "GGUF 分片组安装后的组件校验失败，请重新下载。"
+                }
+                val primaryFile = File(installed.bundleRoot, primary.relativePath)
+                require(ModelShardSet.isCompleteSet(primaryFile)) {
+                    "GGUF 分片组不完整，缺少必需分片：${primary.relativePath}"
+                }
+                val verified = if (hasDraft) "全部分片及 DFlash2 草稿" else "全部分片"
+                integrityPassed("${verified}已完成大小、SHA-256 和安装审计校验。")
+                modelStore.withCatalogTransaction {
+                    modelStore.registerDownloadedModel(
+                        file = primaryFile,
+                        repoId = model.repoId,
+                        revision = model.revision,
+                        license = primary.license,
+                        source = primary.provider.toModelSource(),
+                        displayName = model.title
+                    )
+                }
+        }
+}
 
 internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedMnnBundle(model: ModelScopeRecommendedModel): ModelManifest {
         return run {

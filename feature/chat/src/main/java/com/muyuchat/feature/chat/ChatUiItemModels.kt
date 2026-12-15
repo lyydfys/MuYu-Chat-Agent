@@ -41,7 +41,9 @@ data class ImageUpscaleUiJob(
     val failed: Boolean,
     val terminal: Boolean,
     val resultImageAssetId: String? = null,
-    val message: String = ""
+    val message: String = "",
+    val step: Int = 0,
+    val totalSteps: Int = 0
 )
 
 internal val IMAGE_UPSCALE_TARGET_SCALES: List<Int> = listOf(2, 3, 4)

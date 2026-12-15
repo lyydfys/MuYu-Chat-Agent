@@ -50,6 +50,7 @@ import com.muyuchat.feature.dsh.workspace.ui.DshPipPort
 import com.muyuchat.feature.video.workspace.VideoWorkspaceRoute
 import com.muyuchat.feature.modelhub.*
 import com.muyuchat.feature.settings.*
+import com.muyuchat.mca.peer.rememberMcaPeerTakeoverBinding
 import com.muyuchat.mca.presentation.*
 import com.muyuchat.mca.video.model.Wan22Ti2v5bProfiles
 import com.muyuchat.mca.video.settings.VideoDraftFileStore
@@ -506,6 +507,7 @@ private fun McaApp(
                     ),
                     onScan = viewModel::scanAgent, onPreferenceChange = viewModel::updateAgentPreference,
                     onApplyRecommendation = viewModel::applyAgentRecommendation, onBenchmark = viewModel::runAgentBenchmark,
+                    onRunQualityGate = viewModel::runQualityGate,
                     onQuickDebug = viewModel::runAgentQuickDebug, onStandardDebug = viewModel::runAgentStandardDebug,
                     onDeepDebug = viewModel::runAgentDeepDebug, onPowerDebug = viewModel::runAgentPowerDebug,
                     onStabilitySmoke = viewModel::runAgentStabilitySmoke, onStartTuning = viewModel::startAgentTuning,
@@ -753,12 +755,11 @@ private fun McaApp(
                 onDismissStart = { if (appMenuOpen) appMenuOpen = true },
                 onDismiss = { onTab(AppTab.CHAT) }
             ) { pageModifier, closePage ->
+                val peer = rememberMcaPeerTakeoverBinding(viewModel::showStatus)
                 LocalApiToolScreen(
-                    state = state.settingsUiState(),
-                    onApiToggle = viewModel::toggleApi,
-                    onRestToggle = viewModel::toggleRest,
-                    onBack = closePage,
-                    modifier = pageModifier
+                    state = state.settingsUiState(), onApiToggle = viewModel::toggleApi, onRestToggle = viewModel::toggleRest, onBack = closePage, modifier = pageModifier,
+                    peerTakeoverEnabled = peer.enabled, peerTakeoverUrl = peer.url, peerTakeoverApiKey = peer.apiKey,
+                    peerTakeoverModelId = peer.modelId, peerTakeoverUpscalerId = peer.upscalerId, onPeerTakeoverChange = peer.onChange
                 )
             }
 

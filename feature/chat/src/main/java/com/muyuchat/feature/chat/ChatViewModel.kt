@@ -273,6 +273,9 @@ class ChatViewModel(
     fun upscaleImageAsset(assetId: String, targetScale: Int) =
         capabilities.image.onUpscaleImageAsset(assetId, targetScale)
 
+    fun upscaleExternalPhoto(sourceUri: String, targetScale: Int) =
+        capabilities.image.onUpscaleExternalPhoto(sourceUri, targetScale)
+
     fun cancelImageUpscale() = capabilities.image.onCancelImageUpscale()
 
     fun recreateImageAsset(assetId: String) = capabilities.image.onRecreateImageAsset(assetId)
@@ -456,6 +459,7 @@ class ChatViewModel(
             onSelectImageUpscaler = ::selectImageUpscaler,
             onSetImageAssetFavorite = ::setImageAssetFavorite,
             onUpscaleImageAsset = ::upscaleImageAsset,
+            onUpscaleExternalPhoto = ::upscaleExternalPhoto,
             onCancelImageUpscale = ::cancelImageUpscale,
             onRecreateImageAsset = ::recreateImageAsset,
             onRetryImageGeneration = ::retryImageGeneration,

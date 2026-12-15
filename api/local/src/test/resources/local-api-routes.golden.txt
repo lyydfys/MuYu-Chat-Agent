@@ -3,9 +3,14 @@
 /v1/generate/stop
 /v1/images/generations
 /v1/images/textual-inversions
+/v1/images/upscale
 /v1/mca/benchmark
 /v1/mca/capabilities
 /v1/mca/device
+/v1/mca/peer/models
+/v1/mca/peer/select
+/v1/mca/peer/status
+/v1/mca/peer/stop
 /v1/mca/profile
 /v1/mca/recommend
 /v1/mca/runtime

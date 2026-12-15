@@ -78,14 +78,19 @@ class RemoteLocalChatRunnerStateTest {
             assertFalse(deferred.getBoolean("visionReady"))
             assertEquals(7L, deferred.getLong("loadGeneration"))
             assertTrue(deferred.getBoolean("runtimeStatsDeferred"))
-            assertFalse(workerStatsConfirmLoadedModelLoss(true, deferred.toString()))
+            assertFalse(workerStatsConfirmLoadedModelLoss(true, deferred))
         }
 
         val decode = JSONObject(buildDeferredRuntimeStatsJson(stable, "decode"))
         assertTrue(decode.getBoolean("visionReady"))
         assertEquals(7L, decode.getLong("loadGeneration"))
-        assertTrue(workerStatsConfirmLoadedModelLoss(true, "{\"loaded\":false}"))
-        assertFalse(workerStatsConfirmLoadedModelLoss(false, "{\"loaded\":false}"))
+        val unloaded = JSONObject("{\"loaded\":false}")
+        assertTrue(workerStatsConfirmLoadedModelLoss(true, unloaded))
+        assertFalse(workerStatsConfirmLoadedModelLoss(false, unloaded))
+        assertFalse(workerStatsConfirmLoadedModelLoss(true, JSONObject("{\"loaded\":true}")))
+        assertTrue(workerStatsConfirmLoadedModelLoss(true, null))
+        assertFalse(workerStatsConfirmLoadedModelLoss(false, null))
+        assertTrue(workerStatsConfirmLoadedModelLoss(true, JSONObject()))
     }
 
     @Test

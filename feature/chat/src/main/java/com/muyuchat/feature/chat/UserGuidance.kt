@@ -283,13 +283,13 @@ private fun failureForTransitionalStatusText(message: String): GuidanceFailure? 
         message.containsAnyOf(statusProcessIdentifiers, ignoreCase = true)
     if (!looksLikeFailure) return null
     return when {
+        message.containsAnyOf(statusProcessWords) ||
+            message.containsAnyOf(statusProcessIdentifiers, ignoreCase = true) ->
+            GuidanceFailure.LOCAL_PROCESS
         message.containsAnyOf(statusIntegrityWords) -> GuidanceFailure.MODEL_INTEGRITY
         message.startsWithAnyOf(statusEnglishPromptPrefixes) -> GuidanceFailure.PROMPT_LANGUAGE
         message.containsAnyOf(statusSettingsWords) -> GuidanceFailure.GENERATION_SETTINGS
         message.containsAnyOf(statusInputWords) -> GuidanceFailure.GENERATION_INPUT
-        message.containsAnyOf(statusProcessWords) ||
-            message.containsAnyOf(statusProcessIdentifiers, ignoreCase = true) ->
-            GuidanceFailure.LOCAL_PROCESS
         else -> GuidanceFailure.UNSPECIFIED
     }
 }

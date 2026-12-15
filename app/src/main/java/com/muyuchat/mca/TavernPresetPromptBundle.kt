@@ -39,7 +39,7 @@ internal fun List<ChatMessage>.withPresetUserQuotes(enabled: Boolean): List<Chat
 }
 
 /**
- * Structured Tavern prompt bundle: the part of a SillyTavern chat-completion preset that decides
+ * Structured Tavern prompt bundle: the part of a Tavern chat-completion preset that decides
  * *what* is sent, not just the sampler.
  *
  * `prompts` is stored in `prompt_order` order with disabled rows removed at import time. Marker rows

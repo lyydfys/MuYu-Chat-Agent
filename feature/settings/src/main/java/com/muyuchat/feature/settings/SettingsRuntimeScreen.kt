@@ -98,6 +98,18 @@ internal fun RuntimeScreen(
     onDownloadOfflineTranslation: () -> Unit = {},
     onCancelOfflineTranslationDownload: () -> Unit = {},
 
+    modelStorage: SettingsModelStorageUiState? = null,
+    onRelocateModelStorageToExternal: () -> Unit = {},
+    onRelocateModelStorageToInternal: () -> Unit = {},
+    onRequestAllFilesAccess: () -> Unit = {},
+
+    imageSafetyFilter: SettingsImageSafetyUiState? = null,
+    onImageSafetyEnabledChange: (Boolean) -> Unit = {},
+    onImageSafetyThresholdChange: (Float) -> Unit = {},
+    onImageSafetyActionModeChange: (Boolean) -> Unit = {},
+    onImportImageSafetyModel: () -> Unit = {},
+    onDownloadImageSafetyModel: () -> Unit = {},
+
     /** Row-level reveal channel owned by the settings host; null keeps the page unchanged. */
     reveal: SettingsRevealState? = null
 ) {
@@ -550,6 +562,28 @@ internal fun RuntimeScreen(
                 SettingsCloudSpeechEntryRow(
                     state = entry,
                     onClick = onOpenCloudSpeech
+                )
+            }
+        }
+        modelStorage?.let { storage ->
+            item {
+                SettingsRuntimeStorageCard(
+                    state = storage,
+                    onRelocateToExternal = onRelocateModelStorageToExternal,
+                    onRelocateToInternal = onRelocateModelStorageToInternal,
+                    onRequestAllFilesAccess = onRequestAllFilesAccess
+                )
+            }
+        }
+        imageSafetyFilter?.let { safety ->
+            item {
+                SettingsImageSafetyCard(
+                    state = safety,
+                    onEnabledChange = onImageSafetyEnabledChange,
+                    onThresholdChange = onImageSafetyThresholdChange,
+                    onActionModeChange = onImageSafetyActionModeChange,
+                    onImportModel = onImportImageSafetyModel,
+                    onDownloadModel = onDownloadImageSafetyModel
                 )
             }
         }

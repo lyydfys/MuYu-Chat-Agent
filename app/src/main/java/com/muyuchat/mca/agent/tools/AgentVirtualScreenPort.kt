@@ -79,7 +79,7 @@ sealed interface AgentVirtualScreenOutcome {
          */
         val hostsTasks: Boolean = true,
         /**
-         * 特权通道（内置通道优先、Shizuku 后备）当前是否可用。
+         * 特权通道（内置通道优先、外部特权服务后备）当前是否可用。
          *
          * 为 false 时 `open/tap/swipe/key` **必然**失败（在隐藏显示上启动应用与注入输入都走特权 shell），
          * 而 `see` 仍可能成功（它只依赖截屏授权）。把这件事放进 status，模型就能先说明原因，

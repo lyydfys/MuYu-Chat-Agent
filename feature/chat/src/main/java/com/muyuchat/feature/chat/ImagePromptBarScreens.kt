@@ -145,7 +145,7 @@ private fun rememberImagePromptTokenUiState(
     if (normalizedModelId == null || onMeasureTokens == null) {
         return ImagePromptTokenUiState.Unavailable
     }
-    // Match Local Dream's empty-field behavior: do not surface BOS/EOS-only
+    // Match the reference empty-field behavior: do not surface BOS/EOS-only
     // counts or a transient spinner before the user has entered a prompt.
     if (prompt.isBlank()) {
         return ImagePromptTokenUiState.Unavailable

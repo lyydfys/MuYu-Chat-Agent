@@ -45,7 +45,6 @@ internal data class LocalImageUiExecutionDefaults(
  */
 internal data class LocalImageUiCapabilitiesSnapshot(
     val supportedTaskModes: Set<ImageGenerationUiTaskMode>,
-    val isQwenImage21Gguf: Boolean,
     val supportsNegativePrompt: Boolean,
     val supportsClipSkip: Boolean,
     val supportsVaeTiling: Boolean,
@@ -56,6 +55,9 @@ internal data class LocalImageUiCapabilitiesSnapshot(
     val previewMode: ImageGenerationUiPreviewMode?,
     val defaultPreviewInterval: Int,
     val supportsLora: Boolean,
+    val isQwenImage21Gguf: Boolean,
+    val supportsConvRotWeight: Boolean = false,
+    val supportsMultiReferenceEdit: Boolean = false,
     val nativeMaxBatchCount: Int,
     val maxBatchCount: Int,
     val executionDefaults: LocalImageUiExecutionDefaults,
@@ -183,10 +185,17 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
         hasSharedQnnVaePreviewTopology = resolution
             ?.profile
             ?.hasSharedQnnVaePreviewTopology() == true,
-        hasStableDiffusionPreviewTopology = resolution?.profile?.variant != ImageModelVariant.QWEN_IMAGE_21,
+        hasStableDiffusionPreviewTopology = resolution?.profile?.profileId != "sdcpp.qwen-image-2.1",
     )
     val supportsLora = resolvedCapabilities?.supportsLora
         ?: legacyStableDiffusionCpp
+    val bundleRootDir = installedImageBundleRootForUi()
+    val supportsConvRotWeight = effectiveRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+        (File(path).name.contains("convrot", ignoreCase = true) ||
+            File(path).name.contains("_w4a4", ignoreCase = true) ||
+            bundleRootDir?.let { File(it, "dit-convrot.safetensors").isFile } == true)
+    val supportsMultiReferenceEdit = effectiveRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP &&
+        ImageGenerationUiTaskMode.EDIT in supportedTaskModes
     val nativeMaxBatchCount = resolvedCapabilities?.maxBatchCount
         ?: if (legacyStableDiffusionCpp) 8 else 1
     val normalizedNativeMaxBatchCount = nativeMaxBatchCount.coerceIn(
@@ -210,7 +219,6 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
     }
     return LocalImageUiCapabilitiesSnapshot(
         supportedTaskModes = supportedTaskModes,
-        isQwenImage21Gguf = resolution?.profile?.profileId == "sdcpp.qwen-image-2.1",
         supportsNegativePrompt = supportsNegativePrompt,
         supportsClipSkip = supportsClipSkip,
         supportsVaeTiling = supportsVaeTiling,
@@ -221,6 +229,9 @@ internal fun LocalImageModelRecord.imageCapabilitiesForUi(): LocalImageUiCapabil
         previewMode = previewTopology.previewMode,
         defaultPreviewInterval = previewTopology.defaultPreviewInterval,
         supportsLora = supportsLora,
+        isQwenImage21Gguf = resolution?.profile?.profileId == "sdcpp.qwen-image-2.1",
+        supportsConvRotWeight = supportsConvRotWeight,
+        supportsMultiReferenceEdit = supportsMultiReferenceEdit,
         nativeMaxBatchCount = normalizedNativeMaxBatchCount,
         // QNN and MNN remain physically single-output. The app coordinator exposes a truthful
         // product batch by issuing those native requests sequentially. Native-batch runtimes keep

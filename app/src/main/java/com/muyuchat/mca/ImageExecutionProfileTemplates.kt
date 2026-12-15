@@ -88,8 +88,35 @@ internal fun profileTemplate(
     "sdcpp.sd-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.SD_TURBO, ImageModelVariant.SD_TURBO, 4, 1.0, ImageSchedulerAlgorithm.EULER_A, supportsNegativePrompt = false)
     "sdcpp.z-image-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.Z_IMAGE, ImageModelVariant.Z_IMAGE_TURBO, 8, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, supportsNegativePrompt = false, maxPromptTokens = 512)
     "sdcpp.flux2-klein" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.FLUX, ImageModelVariant.FLUX2_KLEIN, 4, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)
+    "sdcpp.flux2-klein-9b" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.FLUX, ImageModelVariant.FLUX2_KLEIN, 4, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)
+    "sdcpp.flux3-klein" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.FLUX, ImageModelVariant.FLUX3_KLEIN, 4, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)
+    "sdcpp.krea2-turbo" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.FLUX, ImageModelVariant.KREA_2, 4, 1.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, supportsNegativePrompt = false, maxPromptTokens = 512)
     "sdcpp.qwen-image" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.QWEN_IMAGE, ImageModelVariant.QWEN_IMAGE, 40, 2.5, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, RecommendedImageDefaults.QWEN_IMAGE_2512_NEGATIVE_PROMPT, maxPromptTokens = 512)
     "sdcpp.qwen-image-2.1" -> qwenImage21GgufProfile(profileId, fingerprint)
+    "sdcpp.qwen-image-2.1-turbo" -> qwenImage21GgufProfile(
+        profileId = profileId,
+        fingerprint = fingerprint,
+        steps = 8,
+        cfgScale = 1.0,
+        supportsNegativePrompt = false,
+        defaultNegativePrompt = null,
+        size = 1024,
+        textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+        unet = "dit.safetensors",
+        supportsLivePreview = true
+    )
+    "sdcpp.qwen-image-2.1-fp8" -> qwenImage21GgufProfile(
+        profileId = profileId,
+        fingerprint = fingerprint,
+        steps = 20,
+        cfgScale = 4.0,
+        supportsNegativePrompt = true,
+        defaultNegativePrompt = "",
+        size = 1024,
+        textEncoder = "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+        unet = "dit.safetensors",
+        supportsLivePreview = true
+    )
     "sdcpp.longcat-image" -> sdcppProfile(profileId, fingerprint, LocalImageModelFamily.LONGCAT_IMAGE, ImageModelVariant.LONGCAT_IMAGE, 20, 5.0, ImageSchedulerAlgorithm.FLOW_MATCH, 1024, RecommendedImageDefaults.LONGCAT_IMAGE_NEGATIVE_PROMPT, maxPromptTokens = 512)
     "sdcpp.anima-preview" -> animaCatalogProfile(profileId, fingerprint)
     else -> error("Unknown built-in image profile target: $profileId")

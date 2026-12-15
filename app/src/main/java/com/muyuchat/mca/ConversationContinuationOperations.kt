@@ -12,8 +12,8 @@ import kotlinx.coroutines.Job
  *
  * A continuation is not a regeneration: the last assistant turn stays in place, the request ends
  * with that partial text, and the streamed tokens are appended to it by the chat stream
- * accumulator. That is exactly what SillyTavern's Continue button does, and unlike regenerate it
- * never throws away text the user already paid for.
+ * accumulator. That is exactly what a Tavern preset's Continue action does, and unlike regenerate
+ * it never throws away text the user already paid for.
  *
  * Admission is deliberately identical to [regenerateConversationResponseFor] so the two actions
  * can never interleave: one writer, one in-flight generation, one persisted mutation.

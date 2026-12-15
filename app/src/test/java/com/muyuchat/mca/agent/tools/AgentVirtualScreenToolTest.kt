@@ -244,7 +244,7 @@ class AgentVirtualScreenToolTest {
     @Test
     fun `an unavailable privileged channel fails with an actionable code`() {
         val port = FakePort(
-            statusOutcome = AgentVirtualScreenOutcome.Unavailable("Shizuku 未运行")
+            statusOutcome = AgentVirtualScreenOutcome.Unavailable("外部特权服务未运行")
         )
 
         val result = run(port, """{"action":"status"}""")
@@ -253,12 +253,12 @@ class AgentVirtualScreenToolTest {
         assertEquals(AgentVirtualScreenTool.ERROR_UNAVAILABLE, result.errorCode)
         assertTrue(
             "必须说清「怎么才能用」，而不是只说不可用",
-            result.summary.contains("Shizuku")
+            result.summary.contains("外部特权服务")
         )
     }
 
     @Test
-    fun `an embedded channel failure does not tell the user to start Shizuku`() {
+    fun `an embedded channel failure does not tell the user to start the external privileged service`() {
         // 主路径是 App 内置特权通道；这句写死的话 2026-11-18 真机把用户引去过一个不存在的开关。
         val port = FakePort(
             statusOutcome = AgentVirtualScreenOutcome.Unavailable(
@@ -270,8 +270,8 @@ class AgentVirtualScreenToolTest {
 
         assertEquals(AgentToolResultStatus.FAILED, result.status)
         assertFalse(
-            "内置通道的失败原因里不该出现写死的 Shizuku 指引：${result.summary}",
-            result.summary.contains("请告诉用户需要先启动 Shizuku")
+            "内置通道的失败原因里不该出现写死的外部特权服务指引：${result.summary}",
+            result.summary.contains("请告诉用户需要先启动外部特权服务")
         )
         assertTrue(
             "必须原样转述真正的原因与下一步：${result.summary}",

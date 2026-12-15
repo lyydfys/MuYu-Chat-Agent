@@ -30,11 +30,13 @@ mca_dsh_runtime
 mca_generation_params
 mca_generation_presets_v1
 mca_image_generation_ui_parameters
+mca_image_safety_filter_prefs
 mca_import_receipts
 mca_local_api_idempotency_journal
 mca_local_image_models
 mca_mcp_credentials
 mca_model_generation_profiles_v1
+mca_model_storage_prefs
 mca_onboarding
 mca_speech
 mca_video_settings

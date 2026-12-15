@@ -39,6 +39,7 @@ internal class ImagesWorkspaceOverlayBindings(
     val onDownloadRecommendedUpscaler: (String) -> Unit = {},
     val onDeleteImageUpscaler: (String) -> Unit,
     val onUpscaleImageAsset: (String, Int) -> Unit,
+    val onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
     val onCancelImageUpscale: () -> Unit,
     val onUseImageAsset: (String) -> Unit,
     val onDeleteImageAsset: (String) -> Unit,
@@ -87,6 +88,9 @@ internal class ImagesWorkspaceOverlayBindings(
     imageInputUriVar: ImagesWorkspaceBoundVar<String?>,
     imageMaskUriVar: ImagesWorkspaceBoundVar<String?>,
     imageControlUriVar: ImagesWorkspaceBoundVar<String?>,
+    imageReferenceUrisJsonVar: ImagesWorkspaceBoundVar<String>,
+    imageIncreaseRefIndexVar: ImagesWorkspaceBoundVar<Boolean>,
+    imageUseConvRotWeightVar: ImagesWorkspaceBoundVar<Boolean?>,
     imageInputDimensionsUriVar: ImagesWorkspaceBoundVar<String?>,
     imageInputSourceWidthVar: ImagesWorkspaceBoundVar<Int>,
     imageInputSourceHeightVar: ImagesWorkspaceBoundVar<Int>,
@@ -163,6 +167,9 @@ internal class ImagesWorkspaceOverlayBindings(
     var imageInputUri by imageInputUriVar
     var imageMaskUri by imageMaskUriVar
     var imageControlUri by imageControlUriVar
+    var imageReferenceUrisJson by imageReferenceUrisJsonVar
+    var imageIncreaseRefIndex by imageIncreaseRefIndexVar
+    var imageUseConvRotWeight by imageUseConvRotWeightVar
     var imageInputDimensionsUri by imageInputDimensionsUriVar
     var imageInputSourceWidth by imageInputSourceWidthVar
     var imageInputSourceHeight by imageInputSourceHeightVar

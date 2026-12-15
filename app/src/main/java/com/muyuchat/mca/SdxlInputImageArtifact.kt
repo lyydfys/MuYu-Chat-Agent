@@ -359,7 +359,7 @@ internal fun resolveQnnImg2ImgSchedule(
     require(strength.isFinite() && strength >= 0.0 && strength <= 1.0) {
         "QNN img2img strength must be finite and in [0, 1]."
     }
-    // Local Dream v2.8.0 parses denoise strength as float and derives the
+    // The reference implementation (v2.8.0) parses denoise strength as float and derives the
     // first visited timetable entry from the retained-image fraction. Keep
     // those float32/truncation semantics exactly: algebraically replacing
     // this with floor(steps * strength) is observably different at values

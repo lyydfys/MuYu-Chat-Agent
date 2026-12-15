@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modelhub_safetensors_converter_title">SafeTensors (+ LoRA) → MNN Weight Converter</string>
+    <string name="modelhub_safetensors_converter_description">Convert local SD1.5 / SDXL .safetensors checkpoints with optional LoRA weight merging into MNN weight packs, optionally reusing graphs from an installed MNN template directory.</string>
+    <string name="modelhub_safetensors_bundle_name_label">Output Bundle Name</string>
+    <string name="modelhub_safetensors_bundle_name_placeholder">Leave blank to reuse checkpoint filename</string>
+    <string name="modelhub_safetensors_pick_base">Pick Base (.safetensors)</string>
+    <string name="modelhub_safetensors_pick_lora_optional">Optional LoRA (.safetensors)</string>
+    <string name="modelhub_safetensors_clear_lora">Clear LoRA</string>
+    <string name="modelhub_safetensors_lora_strength">LoRA Merge Strength: %1$s</string>
+    <string name="modelhub_safetensors_precision_fp16">FP16 Weights</string>
+    <string name="modelhub_safetensors_precision_fp32">FP32 Weights</string>
+    <string name="modelhub_safetensors_template_dir_label">Optional MNN Graph Template Dir</string>
+    <string name="modelhub_safetensors_template_dir_placeholder">Optional path to installed MNN bundle to copy .mnn graphs</string>
+    <string name="modelhub_safetensors_action_convert">Convert &amp; Stage Bundle</string>
+    <string name="modelhub_safetensors_action_cancel">Cancel</string>
+    <string name="modelhub_safetensors_clip_skip_1">CLIP Skip 1</string>
+    <string name="modelhub_safetensors_clip_skip_2">CLIP Skip 2</string>
+    <string name="modelhub_safetensors_quant_int8">INT8 Block Quant</string>
+    <string name="modelhub_safetensors_quant_fp16">FP16 External</string>
+    <string name="modelhub_safetensors_import_sdnative">Import Directly as sd-native Model</string>
+    <string name="modelhub_safetensors_remove_lora">Remove</string>
+</resources>

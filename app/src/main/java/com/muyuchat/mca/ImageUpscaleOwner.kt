@@ -1,16 +1,22 @@
 package com.muyuchat.mca
 
 import android.app.Application
+import android.util.Base64
+import com.muyuchat.api.local.ImageGenerationProviderException
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 
 /**
@@ -88,6 +94,8 @@ internal class ImageUpscaleOwner(private val port: ImageUpscalePort) {
     @Volatile
     private var activeImageUpscaleSourceImageId: String? = null
 
+    private val pendingExternalSources = java.util.concurrent.ConcurrentHashMap<String, ImageAssetRecord>()
+
     /** Runs [block] under the lifecycle lock, reporting whether an upscale job is running. */
     fun <T> withUpscaleLifecycleLock(block: (upscaleRunning: Boolean) -> T): T =
         synchronized(localImageUpscaleLifecycleLock) { block(activeImageUpscaleJobId != null) }
@@ -102,12 +110,13 @@ internal class ImageUpscaleOwner(private val port: ImageUpscalePort) {
 private fun LocalImageProgress.toImageUpscaleMessage(): String {
         val elapsedSeconds = (elapsedMs / 1_000L).coerceAtLeast(0L)
         val size = if (width > 0 && height > 0) " · ${width}x$height" else ""
+        val tileTag = if (steps > 1 && step in 0..steps) " ($step/$steps 块)" else ""
         return when {
             cancelRequested || phase == "cancelling" -> "正在停止图片放大 · ${elapsedSeconds}s"
             phase == "loading" || phase == "loading_upscaler" ->
                 "正在加载 ESRGAN 放大模型 · ${elapsedSeconds}s"
             phase == "upscaling" || phase == "sampling" ->
-                "正在分块放大图片 · ${elapsedSeconds}s$size"
+                "正在分块放大图片$tileTag · ${elapsedSeconds}s$size"
             phase == "writing" -> "正在写入放大结果 · ${elapsedSeconds}s$size"
             phase == "completed" -> "图片放大完成 · ${elapsedSeconds}s$size"
             phase == "failed" -> message.ifBlank { "图片放大失败" }
@@ -129,17 +138,19 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
         }
         val spec = synchronized(localImageUpscaleLifecycleLock) {
             val state = port.uiState()
-            val source = state.images.firstOrNull { it.id == imageId }
+            val externalSource = pendingExternalSources.remove(imageId)
+            val source = externalSource ?: state.images.firstOrNull { it.id == imageId }
             val selectedUpscalerId = state.selectedLocalImageUpscalerId
-            val upscaler = port.localImageUpscalerStore.load()
-                .firstOrNull { it.id == selectedUpscalerId }
+            val upscalers = port.localImageUpscalerStore.load()
+            val upscaler = upscalers.firstOrNull { it.id == selectedUpscalerId }
+                ?: if (externalSource != null) upscalers.firstOrNull() else null
             if (source == null || upscaler == null) {
                 check(port.releaseObservedImageGenerationLease(lease)) {
                     "Upscale lease was replaced during request admission."
                 }
                 port.updateUiState {
                     it.copy(
-                        localImageUpscalers = port.localImageUpscalerStore.load(),
+                        localImageUpscalers = upscalers,
                         selectedLocalImageUpscalerId = upscaler?.id,
                         localImageUpscalerMessage = if (source == null) {
                             "源图片已不存在。"
@@ -161,7 +172,12 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
                 activeImageUpscaleSourceImageId = source.id
                 port.updateUiState {
                     it.copy(
-                        localImageUpscalers = port.localImageUpscalerStore.load(),
+                        localImageUpscalers = upscalers,
+                        selectedLocalImageUpscalerId = if (externalSource != null) {
+                            upscaler.id
+                        } else {
+                            it.selectedLocalImageUpscalerId
+                        },
                         activeLocalImageUpscalerId = upscaler.id,
                         imageUpscaleJob = ImageUpscaleJobRecord(
                             id = requestId,
@@ -215,7 +231,9 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
                             if (job?.id == requestId && !job.status.terminal) {
                                 state.copy(
                                     imageUpscaleJob = job.copy(
-                                        message = progress.toImageUpscaleMessage()
+                                        message = progress.toImageUpscaleMessage(),
+                                        step = progress.step.coerceAtLeast(0),
+                                        totalSteps = progress.steps.coerceAtLeast(0)
                                     )
                                 )
                             } else {
@@ -426,6 +444,129 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
                 imageUpscaleJob
                     ?.takeIf { activeImageUpscaleJobId == requestId }
                     ?.cancel(CancellationException("Image upscale cancelled by user."))
+            }
+        }
+    }
+
+    /** Upscales an external gallery/file URI directly through the single upscale owner. */
+    fun upscaleExternalPhotoUri(sourceUri: String, targetScale: Int, scope: CoroutineScope) {
+        val trimmedUri = sourceUri.trim()
+        if (trimmedUri.isEmpty()) {
+            port.showStatus("未选择可放大的图片。")
+            return
+        }
+        val externalId = UUID.randomUUID().toString()
+        pendingExternalSources[externalId] = ImageAssetRecord(
+            id = externalId,
+            name = "相册导入图片",
+            uriString = trimmedUri,
+            source = "gallery:upscale",
+            prompt = ""
+        )
+        try {
+            upscaleImageAsset(externalId, targetScale, scope)
+        } finally {
+            pendingExternalSources.remove(externalId)
+        }
+    }
+
+    /** Executes authenticated Local API `/upscale` and `/v1/images/upscale` under the single owner. */
+    suspend fun upscaleExternalImage(requestId: String, bodyJson: String): String {
+        val root = JSONObject(bodyJson)
+        val imageRef = root.optString("image").trim()
+        if (imageRef.isEmpty()) {
+            throw ImageGenerationProviderException("invalid_input_image", 400, "image is required.")
+        }
+        val scale = root.optInt("scale", 2)
+        if (scale !in setOf(2, 3, 4)) {
+            throw ImageGenerationProviderException("unsupported_scale", 400, "scale must be 2, 3 or 4.")
+        }
+        val upscalerHint = root.optString("upscaler").trim()
+        val lease = port.tryAcquireObservedImageGenerationLease(requestId)
+            ?: throw ImageGenerationProviderException(
+                "image_generation_busy",
+                409,
+                "Another UI or Local API image request is already running."
+            )
+        val selectedUpscaler = synchronized(localImageUpscaleLifecycleLock) {
+            if (activeImageUpscaleJobId != null) {
+                port.releaseObservedImageGenerationLease(lease)
+                throw ImageGenerationProviderException(
+                    "image_generation_busy",
+                    409,
+                    "Another image upscale job is already running."
+                )
+            }
+            val records = port.localImageUpscalerStore.load()
+            val selectedId = port.uiState().selectedLocalImageUpscalerId
+            val match = when {
+                upscalerHint.isNotEmpty() -> records.firstOrNull {
+                    it.id.equals(upscalerHint, ignoreCase = true) ||
+                        it.name.equals(upscalerHint, ignoreCase = true) ||
+                        it.fileName.equals(upscalerHint, ignoreCase = true)
+                } ?: throw ImageGenerationProviderException(
+                    "image_model_not_ready",
+                    404,
+                    "Requested ESRGAN upscaler '$upscalerHint' is not installed."
+                )
+                else -> records.firstOrNull { it.id == selectedId } ?: records.firstOrNull()
+            }
+            if (match == null) {
+                port.releaseObservedImageGenerationLease(lease)
+                throw ImageGenerationProviderException(
+                    "image_model_not_ready",
+                    409,
+                    "No ESRGAN upscaler model is installed. Import or download an upscaler first."
+                )
+            }
+            activeImageUpscaleJobId = requestId
+            activeImageUpscaleSourceImageId = null
+            match
+        }
+        val foregroundLease = McaGenerationForegroundService.acquire(
+            port.context,
+            McaGenerationForegroundService.KIND_IMAGE
+        )
+        return try {
+            val result = try {
+                port.localImageWorkerClient.upscale(
+                    inputImageReference = imageRef,
+                    upscaler = selectedUpscaler.toPrepared(),
+                    targetScale = scale,
+                    tileSize = IMAGE_UPSCALE_TILE_SIZE,
+                    threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 5),
+                    requestId = requestId,
+                    allowRemotePeer = false
+                )
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { port.localImageWorkerClient.cancel(requestId) }
+                throw cancelled
+            }
+            JSONObject()
+                .put("created", System.currentTimeMillis() / 1000L)
+                .put("request_id", requestId)
+                .put(
+                    "data",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("index", 0)
+                            .put("b64_json", Base64.encodeToString(result.bytes, Base64.NO_WRAP))
+                            .put("mime_type", result.mimeType)
+                            .put("scale", scale)
+                            .put("upscaler", selectedUpscaler.name)
+                    )
+                )
+                .toString()
+        } finally {
+            withContext(NonCancellable) {
+                synchronized(localImageUpscaleLifecycleLock) {
+                    if (activeImageUpscaleJobId == requestId) {
+                        activeImageUpscaleJobId = null
+                        activeImageUpscaleSourceImageId = null
+                    }
+                    port.releaseObservedImageGenerationLease(lease)
+                }
+                McaGenerationForegroundService.release(port.context, foregroundLease)
             }
         }
     }

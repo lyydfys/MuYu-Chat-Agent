@@ -202,6 +202,44 @@ class StableDiffusionComponentSelectionTest {
         assertTrue(error.message.orEmpty().contains("VAE role"))
     }
 
+    @Test
+    fun `multimodal bundle binds llm vision projector from manifest and compatibility filenames`() =
+        withTempBundle { root ->
+            val diffusion = root.touch("dit.safetensors")
+            val vae = root.touch("ae.safetensors")
+            val text = root.touch("Qwen3-VL-4B-Q4_0.gguf")
+            val vision = root.touch("llm_vision.gguf")
+            writeRoleManifest(
+                root,
+                family = LocalImageModelFamily.FLUX,
+                components = listOf(
+                    component("DIFFUSION", diffusion.name),
+                    component("VAE", vae.name),
+                    component("TEXT_ENCODER", text.name),
+                    component("LLM_VISION", vision.name)
+                )
+            )
+
+            val manifestSelection = resolveStableDiffusionComponentSelection(
+                model(root, diffusion, LocalImageModelFamily.FLUX)
+            )
+            val params = manifestSelection.putIntoNativeParams(JSONObject())
+            assertEquals(vision.canonicalPath, manifestSelection.llmVisionPath)
+            assertEquals(vision.canonicalPath, params.getString("componentLlmVisionPath"))
+            val echoed = manifestSelection.verifyNativeEcho(
+                JSONObject().put("componentSelection", manifestSelection.toAuditJson())
+            )
+            assertEquals(vision.canonicalPath, echoed.getString("llmVisionPath"))
+
+            File(root, "manifest.json").delete()
+            vision.delete()
+            val mmproj = root.touch("mmproj-Qwen3-VL-4B-F16.gguf")
+            val fallbackSelection = resolveStableDiffusionComponentSelection(
+                model(root, diffusion, LocalImageModelFamily.FLUX)
+            )
+            assertEquals(mmproj.canonicalPath, fallbackSelection.llmVisionPath)
+        }
+
     private fun model(
         root: File,
         primary: File,

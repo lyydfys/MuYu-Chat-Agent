@@ -79,8 +79,8 @@ internal fun AgentSettingsScreen(
 
     var screenControlOn by remember { mutableStateOf(McaScreenAccess.isEnabled(context)) }
     var captureOn by remember { mutableStateOf(viewModel.isDshScreenCaptureGranted()) }
-    var privilegeOn by remember { mutableStateOf(McaShizukuAccess.isAuthorized()) }
-    // 授权了不等于通道通了：真机上出现过 Shizuku 在、权限在，但 rish 子进程拿不到输出。
+    var privilegeOn by remember { mutableStateOf(McaExternalPrivilegeAccess.isAuthorized()) }
+    // 授权了不等于通道通了：真机上出现过外部特权服务在、权限在，但 rish 子进程拿不到输出。
     // 这里与工具用同一条探测，避免面板替系统撒谎。
     var privilegeProbed by remember { mutableStateOf(false) }
     // 内置特权通道的状态：既用于「特权通道」那一行的就绪判断，也用于下方引导卡。
@@ -100,7 +100,7 @@ internal fun AgentSettingsScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 screenControlOn = McaScreenAccess.isEnabled(context)
                 captureOn = viewModel.isDshScreenCaptureGranted()
-                privilegeOn = McaShizukuAccess.isAuthorized()
+                privilegeOn = McaExternalPrivilegeAccess.isAuthorized()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -113,7 +113,7 @@ internal fun AgentSettingsScreen(
     // 用户明明去系统设置开了无障碍，回来仍显示「需要开启」。
     //
     // 两个读口（Settings.Secure 与授权标记）都是进程内廉价读，轮询成本可以忽略；
-    // Shizuku 探测要起 binder 调用，所以只在每次可见时做一次。
+    // 外部特权服务探测要起 binder 调用，所以只在每次可见时做一次。
     LaunchedEffect(visible) {
         if (!visible) return@LaunchedEffect
         var probe = true
@@ -130,16 +130,16 @@ internal fun AgentSettingsScreen(
             embeddedState = embedded
             embeddedScriptPath = com.muyuchat.mca.priv.McaPrivilegedChannelAccess.startScriptPath(context)
 
-            // Shizuku 的探测要起 binder 调用，只在首次可见时做一次；之后读进程内授权标记。
-            val shizukuAuthorized = if (probe) {
+            // 外部特权服务的探测要起 binder 调用，只在首次可见时做一次；之后读进程内授权标记。
+            val externalPrivilegeAuthorized = if (probe) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { viewModel.probeVirtualScreenPrivilege() }.getOrDefault(privilegeOn)
                 }.also { privilegeProbed = true; probe = false }
             } else {
-                McaShizukuAccess.isAuthorized()
+                McaExternalPrivilegeAccess.isAuthorized()
             }
             // 两条实现路径任一可用，这一项就算就绪 —— 必须每轮重算，否则通道刚起来时不会翻转。
-            privilegeOn = com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, shizukuAuthorized)
+            privilegeOn = com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, externalPrivilegeAuthorized)
             kotlinx.coroutines.delay(CAPABILITY_REFRESH_INTERVAL_MILLIS)
         }
     }
@@ -193,7 +193,7 @@ internal fun AgentSettingsScreen(
                             detail = when {
                                 privilegeOn -> stringResource(R.string.agent_capability_privilege_ready)
                                 // 已授权但探测失败：这才是真机上最常见的状态，说清楚该做什么。
-                                privilegeProbed && McaShizukuAccess.isAuthorized() ->
+                                privilegeProbed && McaExternalPrivilegeAccess.isAuthorized() ->
                                     stringResource(R.string.agent_capability_privilege_stalled)
                                 else -> stringResource(R.string.agent_capability_privilege_missing)
                             },
@@ -201,10 +201,10 @@ internal fun AgentSettingsScreen(
                             actionLabel = stringResource(R.string.agent_capability_privilege_action),
                             onAction = {
                                 val host = activity ?: return@CapabilityState
-                                if (McaShizukuAccess.isBinderAlive()) {
-                                    McaShizukuAccess.requestNow(host)
+                                if (McaExternalPrivilegeAccess.isBinderAlive()) {
+                                    McaExternalPrivilegeAccess.requestNow(host)
                                 } else {
-                                    // 服务没起：直接打开 Shizuku，而不是点了没反应。
+                                    // 服务没起：直接打开外部特权服务，而不是点了没反应。
                                     runCatching {
                                         host.startActivity(
                                             host.packageManager.getLaunchIntentForPackage(

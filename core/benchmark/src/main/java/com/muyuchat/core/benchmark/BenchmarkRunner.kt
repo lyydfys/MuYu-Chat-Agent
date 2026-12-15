@@ -147,7 +147,9 @@ class BenchmarkRunner(
                     .put("ttftMs", result.ttftMs)
                     .put("decodeMs", result.decodeMs)
                     .put("genTokens", result.genTokens)
-                    .put("score", scoreThreadResult(threads, result, config))
+                    // 无效候选的排序分是 -Infinity，JSON 不接受非有限数值；
+                    // 对外只写有限哨兵值，排序本身仍用原始分数。
+                    .put("score", scoreThreadResult(threads, result, config).let { if (it.isFinite()) it else -1.0 })
                     .put("stable", result.stable)
                     .put("error", result.error)
             )

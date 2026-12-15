@@ -19,14 +19,14 @@
     <string name="generation_preset_manager_section_back_to_chat">返回聊天</string>
     <string name="generation_preset_manager_section_title">预设管理</string>
     <string name="generation_preset_manager_section_subtitle">预设只保存采样与输出参数</string>
-    <string name="generation_preset_manager_section_header_import_hint">可一次选择多个预设文件（酒馆预设 JSON 或 MCA 预设）；酒馆的提示词、模板和宏仍请在角色卡中导入，导入结果会列出忽略与不支持的字段。</string>
+    <string name="generation_preset_manager_section_header_import_hint">可一次选择多个预设文件（Tavern 预设 JSON 或 MCA 预设）；Tavern 预设的提示词、模板和宏仍请在角色卡中导入，导入结果会列出忽略与不支持的字段。</string>
     <string name="generation_preset_manager_section_import_action">批量导入</string>
 
     <!-- 列表头与空态 -->
     <string name="generation_preset_manager_section_saved_title">已保存的预设</string>
     <string name="generation_preset_manager_section_saved_count">%1$d 个</string>
     <string name="generation_preset_manager_section_empty_title">还没有预设</string>
-    <string name="generation_preset_manager_section_empty_body">点击右上角「批量导入」，一次可以选择多个预设文件（酒馆预设 JSON 或 MCA 预设）；导入后即可在这里管理绑定的本地 / 云端模型。</string>
+    <string name="generation_preset_manager_section_empty_body">点击右上角「批量导入」，一次可以选择多个预设文件（Tavern 预设 JSON 或 MCA 预设）；导入后即可在这里管理绑定的本地 / 云端模型。</string>
 
     <!-- 预设卡片 -->
     <string name="generation_preset_manager_section_unnamed">未命名预设</string>

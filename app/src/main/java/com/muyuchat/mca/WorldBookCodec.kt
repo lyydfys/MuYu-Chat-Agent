@@ -37,7 +37,7 @@ object WorldBookCodec {
         onSuccess = { it },
         onFailure = { error ->
             val message = when (error) {
-                is org.json.JSONException -> "世界书文件不是有效的 JSON，请重新从酒馆导出 World Info JSON。"
+                is org.json.JSONException -> "世界书文件不是有效的 JSON，请重新导出 Tavern World Info JSON。"
                 else -> error.message ?: "世界书导入失败，请检查文件格式后重试。"
             }
             WorldBookImportResult(error = message)

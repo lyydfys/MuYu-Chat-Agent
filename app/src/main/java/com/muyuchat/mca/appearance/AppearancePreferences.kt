@@ -1,6 +1,7 @@
 package com.muyuchat.mca.appearance
 
 import android.content.Context
+import com.muyuchat.core.designsystem.McaAccentPreset
 import com.muyuchat.core.designsystem.McaChatReading
 import com.muyuchat.core.designsystem.appearance.McaChatTextAppearance
 
@@ -117,6 +118,16 @@ internal class AppearancePreferences(private val store: AppearancePreferenceStor
         store.write(KEY_CHAT_SPEECH_RATE, McaChatReading.formatSpeechRate(reading.speechRate))
     }
 
+    fun loadAccentPreset(): McaAccentPreset =
+        McaAccentPreset.fromWire(store.read(KEY_ACCENT_PRESET))
+
+    fun saveAccentPreset(preset: McaAccentPreset) {
+        store.write(
+            KEY_ACCENT_PRESET,
+            if (preset == McaAccentPreset.DEFAULT) null else preset.wireName
+        )
+    }
+
     internal companion object {
         const val KEY_THEME_MODE: String = "appearance_theme_mode"
 
@@ -131,5 +142,8 @@ internal class AppearancePreferences(private val store: AppearancePreferenceStor
 
         /** 正文颜色，线格式 `#AARRGGBB`；缺省表示跟随主题。 */
         const val KEY_CHAT_TEXT_COLOR: String = "appearance_chat_text_color"
+
+        /** 可选强调色预设，线格式见 `McaAccentPreset.wireName`；缺省表示默认蓝。 */
+        const val KEY_ACCENT_PRESET: String = "appearance_accent_preset"
     }
 }

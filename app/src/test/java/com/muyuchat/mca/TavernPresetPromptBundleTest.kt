@@ -71,7 +71,7 @@ class TavernPresetPromptBundleTest {
     fun systemPromptCanBeExcludedWhenTheCallerPlacesItBeforeTheCard() {
         val bundle = requireNotNull(TavernPresetPromptBundleCodec.fromPresetRoot(tavernRoot()))
         val plan = TavernPresetPromptPlan(
-            presetName = "酒馆预设",
+            presetName = "Tavern 预设",
             systemPrompt = bundle.systemPrompt,
             jailbreakPrompt = bundle.jailbreakPrompt,
             entries = bundle.entries
@@ -108,7 +108,7 @@ class TavernPresetPromptBundleTest {
     fun renderPlacesWorldBookAtItsAnchorExactlyOnce() {
         val bundle = requireNotNull(TavernPresetPromptBundleCodec.fromPresetRoot(tavernRoot()))
         val plan = TavernPresetPromptPlan(
-            presetName = "酒馆预设",
+            presetName = "Tavern 预设",
             systemPrompt = bundle.systemPrompt,
             jailbreakPrompt = bundle.jailbreakPrompt,
             entries = bundle.entries

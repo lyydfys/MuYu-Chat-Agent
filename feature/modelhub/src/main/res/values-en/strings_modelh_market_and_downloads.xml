@@ -130,7 +130,7 @@
 
     <!-- Community QNN repository explorer (CommunityQnnRepoExplorer) -->
     <string name="community_qnn_shelf_title">Community QNN image repositories</string>
-    <string name="community_qnn_shelf_subtitle">Browse Local Dream-compatible Hugging Face bundles with automatic topology import.</string>
+    <string name="community_qnn_shelf_subtitle">Browse community QNN Hugging Face bundles with automatic topology import.</string>
     <string name="community_qnn_preset_sdxl_desc">1024px SDXL collection including Pony, Illustrious, NoobAI, and photorealistic builds</string>
     <string name="community_qnn_preset_sd15_desc">Lightweight 512px SD 1.5 classics for fast on-device generation</string>
     <string name="community_qnn_preset_animagine_desc">Animagine XL · curated QNN 2.28 anime bundles</string>

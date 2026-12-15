@@ -553,7 +553,17 @@ fun SettingsHubScreen(
      * D6: the experiments page's read-only "联网检索" card points at the canonical SEARCH section
      * instead of restating its state a third way. Defaulted so existing callers keep compiling.
      */
-    onOpenWebSearch: () -> Unit = {}
+    onOpenWebSearch: () -> Unit = {},
+    modelStorage: SettingsModelStorageUiState? = null,
+    onRelocateModelStorageToExternal: () -> Unit = {},
+    onRelocateModelStorageToInternal: () -> Unit = {},
+    onRequestAllFilesAccess: () -> Unit = {},
+    imageSafetyFilter: SettingsImageSafetyUiState? = null,
+    onImageSafetyEnabledChange: (Boolean) -> Unit = {},
+    onImageSafetyThresholdChange: (Float) -> Unit = {},
+    onImageSafetyActionModeChange: (Boolean) -> Unit = {},
+    onImportImageSafetyModel: () -> Unit = {},
+    onDownloadImageSafetyModel: () -> Unit = {}
 ) {
     val startSection = when {
         startInWebSearch -> SettingsSection.SEARCH
@@ -696,6 +706,16 @@ fun SettingsHubScreen(
                                 onCancelOfflineTranslationImport = onCancelOfflineTranslationImport,
                                 onDownloadOfflineTranslation = onDownloadOfflineTranslation,
                                 onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
+                                modelStorage = modelStorage,
+                                onRelocateModelStorageToExternal = onRelocateModelStorageToExternal,
+                                onRelocateModelStorageToInternal = onRelocateModelStorageToInternal,
+                                onRequestAllFilesAccess = onRequestAllFilesAccess,
+                                imageSafetyFilter = imageSafetyFilter,
+                                onImageSafetyEnabledChange = onImageSafetyEnabledChange,
+                                onImageSafetyThresholdChange = onImageSafetyThresholdChange,
+                                onImageSafetyActionModeChange = onImageSafetyActionModeChange,
+                                onImportImageSafetyModel = onImportImageSafetyModel,
+                                onDownloadImageSafetyModel = onDownloadImageSafetyModel,
                                 reveal = reveal,
                                 modifier = Modifier.fillMaxSize()
                             )

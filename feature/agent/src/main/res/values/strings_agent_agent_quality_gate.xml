@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AgentQualityGateCard.kt 的界面文案（简体中文，默认资源集）。
+
+  质量门禁是 30 题一致性跑批：用当前生效参数直接驱动本地引擎，不经过聊天 UI，
+  结果逐题写入 files/logs/mca-quality-gate.jsonl。英文集在
+  values-en/strings_agent_agent_quality_gate.xml，名字一一对应，两边必须同时增删。
+-->
+<resources>
+
+    <string name="agent_quality_gate_title">质量门禁</string>
+    <string name="agent_quality_gate_summary">用当前参数与本地模型跑 30 题一致性题集：算式、格式、长文抽取、代码、多轮记忆与未知拒答。全程不写聊天记录，逐题结果落到 logs/mca-quality-gate.jsonl。智能调参在自动落库前也会强制跑一次，未达标的候选不会提交。</string>
+    <string name="agent_quality_gate_cost">耗时约 20–40 分钟，期间可以继续其他页面；运行中请勿切换或卸载模型。</string>
+    <string name="agent_quality_gate_action">运行 30 题门禁</string>
+
+</resources>

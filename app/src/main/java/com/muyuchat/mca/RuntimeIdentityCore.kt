@@ -3,6 +3,7 @@ package com.muyuchat.mca
 import android.content.Context
 import android.os.Build
 import com.muyuchat.core.deviceprofile.DeviceProfile
+import com.muyuchat.core.download.QWEN4_HEXQ2K_DFLASH2
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelRuntimeIdentity
 import com.muyuchat.core.engine.ParameterFieldPolicyRegistry
@@ -116,7 +117,7 @@ import java.io.File
             )
         )
 
-        val capabilities = capabilities(
+        val baseCapabilities = capabilities(
             model = model,
             root = root,
             runtime = runtime,
@@ -127,6 +128,15 @@ import java.io.File
             qairtAdmissionState = admissionState,
             bundleFiles = bundleFiles
         )
+        // The companion is part of the profile identity. A removed or replaced
+        // draft must not inherit a previously committed speculative profile.
+        val capabilities = if (runtime == LocalChatRuntime.LLAMA_CPP &&
+            QWEN4_HEXQ2K_DFLASH2.matchesDFlash2Pair(root, artifactFingerprint, session)
+        ) {
+            baseCapabilities + "hexq2k_dflash2"
+        } else {
+            baseCapabilities
+        }
         val runtimeVersion = runtimeVersion(runtime, platform)
         val ruleSetFingerprint = session.textDigest(
             "rule-set-v1",

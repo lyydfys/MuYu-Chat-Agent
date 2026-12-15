@@ -15,7 +15,7 @@ import kotlin.coroutines.resume
  *
  * 为什么是「常驻服务」而不是一次性的 `rish` 命令：虚拟显示的生命周期绑在**创建它的进程**上 ——
  * 探针实测，建屏进程一退出，那块屏立刻从 `dumpsys display` 里消失。所以必须有一个长期活着的
- * shell 进程持有它，这也正是 Mika 用 ShellService、scrcpy 用常驻 server 的原因。
+ * shell 进程持有它，这也是常驻 shell 服务（以及 scrcpy 的常驻 server）如此设计的原因。
  */
 internal object VscreenShellClient {
 

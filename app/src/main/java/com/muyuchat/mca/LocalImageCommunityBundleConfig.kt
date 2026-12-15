@@ -115,6 +115,8 @@ internal fun parseCommunitySchedulerName(raw: String): Pair<ImageSchedulerAlgori
     val isKarras = normalized.endsWith("_karras")
     val base = if (isKarras) normalized.removeSuffix("_karras") else normalized
     val algorithm = when (base) {
+        "dpm_sde", "dpmpp_2m_sde", "dpm++2m_sde", "dpm++_2m_sde" ->
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE
         "dpm", "dpmpp", "dpmpp_2m", "dpm++2m", "dpm++_2m", "dpm_plus_plus_2m" ->
             ImageSchedulerAlgorithm.DPMPP_2M
         "euler", "euler_discrete" -> ImageSchedulerAlgorithm.EULER

@@ -6,7 +6,6 @@ import com.muyuchat.mca.presentation.OwnerBackedLocalApiImageGenerationPort
 import com.muyuchat.mca.presentation.generateLocalApiImageOperations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** Image intents and cancellation share the existing owners; composition supplies each port. */
 internal class ChatImageWorkflowCoordinator(
@@ -95,6 +94,10 @@ internal class ChatImageWorkflowCoordinator(
         imageUpscaleOwner.upscaleImageAsset(imageId, targetScale, scope)
     }
 
+    fun upscaleExternalPhoto(sourceUri: String, targetScale: Int) {
+        imageUpscaleOwner.upscaleExternalPhotoUri(sourceUri, targetScale, scope)
+    }
+
     fun cancelImageUpscale() {
         imageUpscaleOwner.cancelImageUpscale(scope)
     }
@@ -111,9 +114,12 @@ internal class ChatImageWorkflowCoordinator(
         spec: ImageUpscaleJobSpec,
         result: LocalImageResult,
         requestId: String
-    ): ImageAssetRecord = imageAssetWriteMutex.withLock {
-        createUpscaledAsset(port = imageAssetCreationPort, spec = spec, result = result, requestId = requestId)
-    }
+    ): ImageAssetRecord = createUpscaledAsset(
+        port = imageAssetCreationPort,
+        spec = spec,
+        result = result,
+        requestId = requestId
+    )
 
     fun cancelImageGeneration() = cancelImageGenerationForJob(expectedJobId = null)
 

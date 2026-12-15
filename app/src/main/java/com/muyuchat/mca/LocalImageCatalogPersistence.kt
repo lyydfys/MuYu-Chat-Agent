@@ -294,3 +294,71 @@ fun LocalImageModelStore.deleteModel(id: String): Boolean = synchronized(imageMo
         persistModels(remaining, suppressedImageModelPaths() + target.catalogPhysicalKeys(), selected)
         return@synchronized true
     }
+
+internal fun LocalImageModelStore.rewriteModelStorageRoot(oldRoot: File, newRoot: File): Int =
+    synchronized(imageModelCatalogLock) {
+        val oldCanonical = runCatching { oldRoot.canonicalFile }.getOrNull() ?: return@synchronized 0
+        val newCanonical = runCatching { newRoot.canonicalFile }.getOrNull() ?: return@synchronized 0
+        if (oldCanonical.path == newCanonical.path) return@synchronized 0
+
+        fun rewritePath(rawPath: String?): String? {
+            if (rawPath.isNullOrBlank()) return rawPath
+            val candidate = runCatching { File(rawPath).canonicalFile }.getOrNull() ?: return rawPath
+            return when {
+                candidate.path == oldCanonical.path -> newCanonical.path
+                candidate.path.startsWith(oldCanonical.path + File.separator) -> {
+                    val rel = candidate.relativeTo(oldCanonical).path
+                    File(newCanonical, rel).path
+                }
+                else -> rawPath
+            }
+        }
+
+        val models = loadModels(discover = false)
+        var rewrittenCount = 0
+        val updatedModels = models.map { record ->
+            val newPath = rewritePath(record.path) ?: record.path
+            val newBundleRoot = rewritePath(record.bundleRoot)
+            val newCopies = record.physicalCopies.map { copy ->
+                val copyPath = rewritePath(copy.path) ?: copy.path
+                val copyRoot = rewritePath(copy.bundleRoot)
+                if (copyPath != copy.path || copyRoot != copy.bundleRoot) {
+                    copy.copy(path = copyPath, bundleRoot = copyRoot)
+                } else {
+                    copy
+                }
+            }
+            if (newPath != record.path || newBundleRoot != record.bundleRoot || newCopies != record.physicalCopies) {
+                rewrittenCount += 1
+                record.copy(
+                    path = newPath,
+                    bundleRoot = newBundleRoot,
+                    physicalCopies = newCopies,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else {
+                record
+            }
+        }
+        if (rewrittenCount > 0) {
+            persistModels(updatedModels, suppressedImageModelPaths(), loadSelectedModelId())
+        }
+        rewrittenCount
+    }
+
+fun LocalImageModelStore.renameModel(id: String, newDisplayName: String): LocalImageModelRecord? =
+    synchronized(imageModelCatalogLock) {
+        val trimmed = newDisplayName.trim()
+        require(trimmed.isNotEmpty() && trimmed.length <= 80) {
+            "Image model display name must be 1..80 characters."
+        }
+        val models = loadModels(discover = false)
+        val target = models.firstOrNull { it.matchesCatalogId(id) } ?: return@synchronized null
+        val updated = target.copy(
+            displayName = trimmed,
+            updatedAt = System.currentTimeMillis()
+        )
+        val updatedModels = models.map { if (it.id == target.id) updated else it }
+        persistModels(updatedModels, suppressedImageModelPaths(), loadSelectedModelId())
+        updated
+    }

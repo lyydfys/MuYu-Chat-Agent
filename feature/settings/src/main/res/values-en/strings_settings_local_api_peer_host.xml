@@ -13,4 +13,22 @@
     <string name="local_api_peer_host_test_action">Test /sdapi/v1/sd-models</string>
     <string name="local_api_peer_host_test_init">Test the authenticated SD WebUI peer model catalog endpoint (requires Bearer API Key).</string>
     <string name="local_api_peer_host_testing">Testing peer image endpoint…</string>
+    <string name="local_api_peer_controller_title">LAN Peer Controller &amp; OLED Standby</string>
+    <string name="local_api_peer_controller_subtitle">Connect to another MCA host on your LAN to browse models, switch its default checkpoint or stop active jobs, and switch into burn-in-safe OLED standby.</string>
+    <string name="local_api_peer_controller_url_label">Peer Host URL</string>
+    <string name="local_api_peer_controller_key_label">Peer API Key</string>
+    <string name="local_api_peer_controller_refresh">Sync Models &amp; Status</string>
+    <string name="local_api_peer_controller_stop">Stop Remote Job</string>
+    <string name="local_api_peer_controller_status_idle">Not connected to a peer yet</string>
+    <string name="local_api_peer_controller_bad_url">Enter a valid http:// or https:// peer address</string>
+    <string name="local_api_peer_controller_state_busy">Peer busy · Active requests</string>
+    <string name="local_api_peer_controller_state_free">Peer idle · Active requests</string>
+    <string name="local_api_peer_controller_standby_button">Open OLED Standby Screen</string>
+    <string name="local_api_peer_controller_standby_exit_hint">Tap anywhere or press Back to exit</string>
+    <string name="local_api_peer_host_oled_shield_button">Open 0-Pixel OLED Standby Shield</string>
+    <string name="local_api_peer_host_oled_shield_hint">Screen fades completely off in 5s · Tap to wake / Double-tap to exit</string>
+    <string name="local_api_peer_controller_upscalers_label">Peer Upscalers</string>
+    <string name="local_api_peer_controller_takeover_enable">Use This Remote Host for Image &amp; Upscale</string>
+    <string name="local_api_peer_controller_takeover_disable">Disable Remote Takeover (Return Local)</string>
+    <string name="local_api_peer_controller_takeover_active_badge">Remote host active: %1$s</string>
 </resources>

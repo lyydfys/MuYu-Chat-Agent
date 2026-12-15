@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_preset_title">Theme Accent Color</string>
+    <string name="settings_accent_preset_description">Customize button and highlight accents; defaults to MCA Classic Blue.</string>
+    <string name="settings_accent_preset_default">Classic Blue</string>
+    <string name="settings_accent_preset_emerald">Emerald</string>
+    <string name="settings_accent_preset_amber">Amber</string>
+    <string name="settings_accent_preset_coral">Coral</string>
+    <string name="settings_accent_preset_violet">Violet</string>
+    <string name="settings_accent_preset_slate">Slate</string>
+</resources>

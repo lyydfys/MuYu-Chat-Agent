@@ -12,7 +12,7 @@
   来源行由 Kotlin 侧 buildString 逐段拼接，「 · 」分隔符留在代码里，
   因此「来源：」「模型 %1$s」「模式 %1$s」分别成条。
 
-  纯动态数据不属文案，未抽取：来源枚举的显示名（MCA / Local Dream 是产品名）、
+  纯动态数据不属文案，未抽取：来源枚举的显示名（MCA / LDPARAMS 是格式名）、
   currentModelName、currentTaskMode.label、字段 chip 的 field.label。
 -->
 <resources>

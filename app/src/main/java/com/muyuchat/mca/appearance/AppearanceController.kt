@@ -1,5 +1,6 @@
 package com.muyuchat.mca.appearance
 
+import com.muyuchat.core.designsystem.McaAccentPreset
 import com.muyuchat.core.designsystem.appearance.McaAppearanceThemeChoice
 import com.muyuchat.core.designsystem.McaChatReading
 import com.muyuchat.core.designsystem.appearance.McaChatTextAppearance
@@ -95,6 +96,10 @@ internal class AppearanceController(
 
     private val mutableChatReading: MutableStateFlow<McaChatReading>
 
+    val accentPreset: StateFlow<McaAccentPreset>
+
+    private val mutableAccentPreset: MutableStateFlow<McaAccentPreset>
+
     init {
         // An unreadable store must not take the first frame down with it: this is a cosmetic
         // preference, and a throwing read is the same situation as "nothing was ever saved". The
@@ -122,6 +127,13 @@ internal class AppearanceController(
         }
         mutableChatReading = MutableStateFlow(initialReading)
         chatReading = mutableChatReading.asStateFlow()
+        val initialAccent = try {
+            preferences.loadAccentPreset()
+        } catch (error: Exception) {
+            McaAccentPreset.DEFAULT
+        }
+        mutableAccentPreset = MutableStateFlow(initialAccent)
+        accentPreset = mutableAccentPreset.asStateFlow()
     }
 
     /**
@@ -168,6 +180,20 @@ internal class AppearanceController(
      */
     fun setChatTextColor(argb: Int?): AppearanceSelectionOutcome =
         updateChatText { current -> current.copy(textColorArgb = argb) }
+
+    fun selectAccentPreset(preset: McaAccentPreset): AppearanceSelectionOutcome = synchronized(lock) {
+        mutableAccentPreset.value = preset
+        try {
+            preferences.saveAccentPreset(preset)
+            AppearanceSelectionOutcome.Persisted
+        } catch (error: Exception) {
+            AppearanceSelectionOutcome.KeptInMemoryOnly(
+                mode = mutableThemeMode.value,
+                userMessage = "主题强调色未能保存，本次运行仍会按所选颜色显示；重启后会回到上次保存的颜色。",
+                diagnostic = error.describeForDiagnostics()
+            )
+        }
+    }
 
     /** 打开/关闭自动朗读。 */
     fun setAutoReadAloud(enabled: Boolean): AppearanceSelectionOutcome =

@@ -74,4 +74,23 @@
     <string name="image_input_generation_panels_overlap_ratio_label">Overlap ratio</string>
     <string name="image_input_generation_panels_restore_defaults_action">Restore defaults</string>
 
+    <!-- Multi-reference image editing and ConvRot W4A4 weight options -->
+    <string name="image_input_generation_panels_reference_images_title">Reference images (up to 4 for multi-ref edit)</string>
+    <string name="image_input_generation_panels_reference_image_slot_label">Reference %1$d</string>
+    <string name="image_input_generation_panels_increase_ref_index_label">Increase ref index</string>
+    <string name="image_input_generation_panels_convrot_npu_weight_label">ConvRot W4A4 NPU weight</string>
+    <string name="image_input_generation_panels_convrot_npu_weight_hint">Use optional INT4 ConvRot quantized weights with NPU / RAM parameter cache (falls back automatically if unsupported).</string>
+
+    <!-- External photo UltraFix import wizard -->
+    <string name="image_input_generation_panels_ultrafix_import_action">Import Photo for UltraFix</string>
+    <string name="image_ultrafix_import_dialog_title">Import Photo for UltraFix</string>
+    <string name="image_ultrafix_import_dialog_description">Pick a gallery photo (EXIF orientation aware, bounded to 4096 px long edge and aligned to multiples of 8) to launch tiled UltraFix refinement.</string>
+    <string name="image_ultrafix_import_pick_photo">Choose Gallery Photo…</string>
+    <string name="image_ultrafix_import_size_summary">Source %1$dx%2$d → Target %3$dx%4$d</string>
+    <string name="image_ultrafix_import_scale_label">Output scale slider (minimum 1024 px long edge)</string>
+    <string name="image_ultrafix_import_small_hint">Long edge is at or below 1024 px; 2× upscale first before UltraFix is recommended.</string>
+    <string name="image_ultrafix_import_cancel">Cancel</string>
+    <string name="image_ultrafix_import_pre_upscale_action">2x Upscale Before UltraFix</string>
+    <string name="image_ultrafix_import_confirm_action">Load &amp; Enable UltraFix</string>
+
 </resources>

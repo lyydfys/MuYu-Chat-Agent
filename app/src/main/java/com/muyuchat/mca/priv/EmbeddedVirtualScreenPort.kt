@@ -14,12 +14,12 @@ internal fun interface PrivCommandChannel {
 }
 
 /**
- * 内置通道版的虚拟屏端口：**不经过 Shizuku**。
+ * 内置通道版的虚拟屏端口：**不经过外部特权服务**。
  *
  * 与 [com.muyuchat.mca.agent.tools.ShellAgentVirtualScreenPort] 的分工一样（按 sessionKey 分会话、
  * 每个会话独占一块屏），区别只在下面这四件事由谁做：
  *
- * | 事情 | Shizuku 版 | 本实现 |
+ * | 事情 | 外部特权服务版 | 本实现 |
  * | --- | --- | --- |
  * | 建屏 | `bindUserService` 里的 AIDL 服务 | 服务端 `VCREATE`（自带 ImageReader） |
  * | 上屏 | 服务端 `am start --display` | `VSTART`（包名自动解析 launcher 组件） |

@@ -47,7 +47,7 @@ class PrivChannelHintsTest {
 
     @Test
     fun `satisfied is true when either implementation path works`() {
-        assertTrue("Shizuku 已授权", PrivChannelHints.satisfied(PrivChannelState.AwaitingStart("/x"), true))
+        assertTrue("外部特权服务已授权", PrivChannelHints.satisfied(PrivChannelState.AwaitingStart("/x"), true))
         assertTrue("内置通道已就绪", PrivChannelHints.satisfied(PrivChannelState.Ready, false))
         assertFalse(PrivChannelHints.satisfied(PrivChannelState.AwaitingStart("/x"), false))
         assertFalse(PrivChannelHints.satisfied(PrivChannelState.Failed("x"), false))

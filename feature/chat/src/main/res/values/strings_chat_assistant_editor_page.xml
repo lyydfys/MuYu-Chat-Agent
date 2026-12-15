@@ -72,7 +72,7 @@
 
     <!-- 生成参数 -->
     <string name="assistant_editor_page_section_generation">生成参数</string>
-    <string name="assistant_editor_page_import_preset">导入酒馆预设</string>
+    <string name="assistant_editor_page_import_preset">导入 Tavern 预设</string>
     <string name="assistant_editor_page_import_loading">读取中</string>
     <string name="assistant_editor_page_generation_overrides_hint">未修改的字段跟随当前模型预设；修改的字段会作为角色卡覆盖。</string>
     <string name="assistant_editor_page_use_model_preset">使用模型预设</string>
@@ -85,14 +85,14 @@
     <string name="assistant_editor_page_field_stop_words">停止词 JSON 数组</string>
     <string name="assistant_editor_page_generation_scope_hint">助手只保存生成参数；上下文、线程和 native 加载参数属于当前模型配置。</string>
 
-    <!-- 酒馆预设导入的运行期消息（在 ActivityResult 回调里使用） -->
-    <string name="assistant_editor_page_preset_reading">正在读取酒馆预设…</string>
+    <!-- Tavern 预设导入的运行期消息（在 ActivityResult 回调里使用） -->
+    <string name="assistant_editor_page_preset_reading">正在读取 Tavern 预设…</string>
     <string name="assistant_editor_page_preset_file_unreadable">无法读取所选文件。</string>
     <string name="assistant_editor_page_preset_fallback_name">Tavern 预设</string>
-    <string name="assistant_editor_page_preset_imported_plain">已导入酒馆采样参数：%1$s</string>
-    <string name="assistant_editor_page_preset_imported_merged">已导入酒馆采样参数：%1$s；已合并纯文本提示内容</string>
-    <string name="assistant_editor_page_preset_imported_template_skipped">已导入酒馆采样参数：%1$s；模板字段未应用，继续使用模型原生聊天模板</string>
-    <string name="assistant_editor_page_preset_import_failed">酒馆预设导入失败：%1$s</string>
+    <string name="assistant_editor_page_preset_imported_plain">已导入 Tavern 采样参数：%1$s</string>
+    <string name="assistant_editor_page_preset_imported_merged">已导入 Tavern 采样参数：%1$s；已合并纯文本提示内容</string>
+    <string name="assistant_editor_page_preset_imported_template_skipped">已导入 Tavern 采样参数：%1$s；模板字段未应用，继续使用模型原生聊天模板</string>
+    <string name="assistant_editor_page_preset_import_failed">Tavern 预设导入失败：%1$s</string>
     <string name="assistant_editor_page_preset_import_failed_hint">请确认选择的是生成参数 JSON 文件。</string>
 
     <!-- 保存被拒时的行内错误（submitDraft 不是 composable，文案在页面顶层解析后由它捕获） -->

@@ -80,7 +80,7 @@ class ImageGenerationParameterImportTest {
     }
 
     @Test
-    fun `Local Dream raw and Base64 parameters interoperate`() {
+    fun `LDPARAMS raw and Base64 parameters interoperate`() {
         val raw = JSONObject()
             .put("_localdream_params", true)
             .put("v", 1)
@@ -99,7 +99,7 @@ class ImageGenerationParameterImportTest {
 
         listOf(raw, encoded).forEach { payload ->
             val imported = ImageGenerationParameterImportCodec.decode(payload).getOrThrow()
-            assertEquals(ImageGenerationParameterImportSource.LOCAL_DREAM, imported.source)
+            assertEquals(ImageGenerationParameterImportSource.LDPARAMS, imported.source)
             assertEquals("castle above clouds", imported.preset.prompt)
             assertEquals(24, imported.preset.steps)
             assertEquals(123, imported.preset.seed)
@@ -145,12 +145,12 @@ class ImageGenerationParameterImportTest {
             assertTrue(ImageGenerationParameterImportCodec.decode(payload.toString()).isFailure)
         }
 
-        val localDream = JSONObject()
+        val ldParams = JSONObject()
             .put("_localdream_params", true)
             .put("v", 1)
             .put("prompt", "x")
             .put("seed", 8.75)
-        assertTrue(ImageGenerationParameterImportCodec.decode(localDream.toString()).isFailure)
+        assertTrue(ImageGenerationParameterImportCodec.decode(ldParams.toString()).isFailure)
     }
 
     @Test
@@ -172,14 +172,14 @@ class ImageGenerationParameterImportTest {
             assertTrue(ImageGenerationParameterImportCodec.decode(payload.toString()).isFailure)
         }
 
-        val localDream = JSONObject()
+        val ldParams = JSONObject()
             .put("_localdream_params", true)
             .put("v", 1)
             .put("prompt", "x")
         listOf(
-            JSONObject(localDream.toString()).put("denoise_strength", -0.01),
-            JSONObject(localDream.toString()).put("denoise_strength", 1.01),
-            JSONObject(localDream.toString()).put("denoise_strength", "0.5")
+            JSONObject(ldParams.toString()).put("denoise_strength", -0.01),
+            JSONObject(ldParams.toString()).put("denoise_strength", 1.01),
+            JSONObject(ldParams.toString()).put("denoise_strength", "0.5")
         ).forEach { payload ->
             assertTrue(ImageGenerationParameterImportCodec.decode(payload.toString()).isFailure)
         }
@@ -187,7 +187,7 @@ class ImageGenerationParameterImportTest {
         assertEquals(
             0.0,
             ImageGenerationParameterImportCodec.decode(
-                JSONObject(localDream.toString()).put("denoise_strength", 0.0).toString()
+                JSONObject(ldParams.toString()).put("denoise_strength", 0.0).toString()
             ).getOrThrow().strength ?: Double.NaN,
             0.0
         )

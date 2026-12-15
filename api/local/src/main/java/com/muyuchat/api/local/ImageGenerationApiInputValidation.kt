@@ -61,11 +61,37 @@ object ImageGenerationApiContract {
             ?.also(ImageGenerationApiEvidenceValidation::validateImageReference)
         val controlImage = root.optionalText("control_image")
             ?.also(ImageGenerationApiEvidenceValidation::validateImageReference)
+        val referenceImages = if (root.has("reference_images")) {
+            val array = root.opt("reference_images") as? JSONArray
+                ?: reject("invalid_image_input_contract", "reference_images must be an array of image references.")
+            if (array.length() > 16) {
+                reject("invalid_image_input_contract", "reference_images supports at most 16 images.")
+            }
+            buildList {
+                for (index in 0 until array.length()) {
+                    val value = (array.opt(index) as? String)?.trim().orEmpty()
+                    if (value.isBlank()) {
+                        reject("invalid_image_input_contract", "reference_images[$index] must be a non-blank string.")
+                    }
+                    ImageGenerationApiEvidenceValidation.validateImageReference(value)
+                    add(value)
+                }
+            }
+        } else {
+            emptyList()
+        }
+        val increaseRefIndex = if (root.has("increase_ref_index")) {
+            val raw = root.opt("increase_ref_index")
+            raw as? Boolean ?: reject("invalid_image_input_contract", "increase_ref_index must be a boolean.")
+        } else {
+            false
+        }
         val explicitTask = root.imageGenerationApiOptionalString("task_mode", allowEmpty = false)
             ?.let(ImageGenerationApiTaskMode::parse)
         val taskMode = explicitTask ?: when {
             maskImage != null -> ImageGenerationApiTaskMode.INPAINT
             controlImage != null -> ImageGenerationApiTaskMode.CONTROL
+            referenceImages.isNotEmpty() -> ImageGenerationApiTaskMode.EDIT
             inputImage != null -> ImageGenerationApiTaskMode.IMG2IMG
             else -> ImageGenerationApiTaskMode.TEXT_TO_IMAGE
         }
@@ -157,7 +183,15 @@ object ImageGenerationApiContract {
         val vaeTiling = ultraFix?.let {
             ImageGenerationApiVaeTiling(tileSize = it.tileSize, overlap = it.overlap)
         } ?: requestedVaeTiling
-        ImageGenerationApiEvidenceValidation.validateInputShape(taskMode, inputImage, maskImage, controlImage, strength, controlStrength)
+        ImageGenerationApiEvidenceValidation.validateInputShape(
+            taskMode,
+            inputImage,
+            maskImage,
+            controlImage,
+            strength,
+            controlStrength,
+            referenceImages.size
+        )
         if (root.has("preview")) {
             reject("unsupported_preview", "Synchronous local image API requests do not support preview.")
         }
@@ -179,6 +213,8 @@ object ImageGenerationApiContract {
             inputImage = inputImage,
             maskImage = maskImage,
             controlImage = controlImage,
+            referenceImages = referenceImages,
+            increaseRefIndex = increaseRefIndex,
             strength = strength,
             controlStrength = controlStrength,
             clipSkip = clipSkip,
@@ -872,6 +908,7 @@ object ImageGenerationApiContract {
         "ddim",
         "pndm",
         "dpmpp_2m",
+        "dpmpp_2m_sde",
         "lcm",
         "flow_match"
     )
@@ -892,6 +929,8 @@ object ImageGenerationApiContract {
         "mask_image",
         "mask",
         "control_image",
+        "reference_images",
+        "increase_ref_index",
         "strength",
         "control_strength",
         "clip_skip",

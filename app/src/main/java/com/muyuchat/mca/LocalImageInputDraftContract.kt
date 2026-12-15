@@ -16,25 +16,12 @@ data class LocalImageInputDraft(
     val maskImageReference: String? = null,
     val controlImageReference: String? = null,
     val strength: Double? = null,
-    val controlStrength: Double? = null
+    val controlStrength: Double? = null,
+    val referenceImageReferences: List<String> = emptyList(),
+    val increaseRefIndex: Boolean = false
 ) {
     fun validate() {
-        localImageInputValidateShape(
-            taskMode = taskMode,
-            inputPresent = !inputImageReference.isNullOrBlank(),
-            maskPresent = !maskImageReference.isNullOrBlank(),
-            controlPresent = !controlImageReference.isNullOrBlank(),
-            strength = strength,
-            controlStrength = controlStrength
-        )
-        listOfNotNull(inputImageReference, maskImageReference, controlImageReference).forEach { reference ->
-            require(reference.length <= MAX_REFERENCE_CHARS) {
-                "Image input reference exceeds the $MAX_REFERENCE_CHARS character limit."
-            }
-        }
-    }
-
-    internal fun validateForHistory() {
+        val cleanedRefs = referenceImageReferences.map(String::trim).filter(String::isNotEmpty)
         localImageInputValidateShape(
             taskMode = taskMode,
             inputPresent = !inputImageReference.isNullOrBlank(),
@@ -42,9 +29,28 @@ data class LocalImageInputDraft(
             controlPresent = !controlImageReference.isNullOrBlank(),
             strength = strength,
             controlStrength = controlStrength,
-            allowMissingRequiredInputs = true
+            referenceImageCount = cleanedRefs.size
         )
-        listOfNotNull(inputImageReference, maskImageReference, controlImageReference).forEach { reference ->
+        (listOfNotNull(inputImageReference, maskImageReference, controlImageReference) + cleanedRefs).forEach { reference ->
+            require(reference.length <= MAX_REFERENCE_CHARS) {
+                "Image input reference exceeds the $MAX_REFERENCE_CHARS character limit."
+            }
+        }
+    }
+
+    internal fun validateForHistory() {
+        val cleanedRefs = referenceImageReferences.map(String::trim).filter(String::isNotEmpty)
+        localImageInputValidateShape(
+            taskMode = taskMode,
+            inputPresent = !inputImageReference.isNullOrBlank(),
+            maskPresent = !maskImageReference.isNullOrBlank(),
+            controlPresent = !controlImageReference.isNullOrBlank(),
+            strength = strength,
+            controlStrength = controlStrength,
+            allowMissingRequiredInputs = true,
+            referenceImageCount = cleanedRefs.size
+        )
+        (listOfNotNull(inputImageReference, maskImageReference, controlImageReference) + cleanedRefs).forEach { reference ->
             require(reference.length <= MAX_REFERENCE_CHARS) {
                 "Image input reference exceeds the $MAX_REFERENCE_CHARS character limit."
             }
@@ -53,8 +59,9 @@ data class LocalImageInputDraft(
 
     internal fun hasRequiredInputReferences(): Boolean = when (taskMode) {
         LocalImageTaskMode.TEXT_TO_IMAGE -> true
-        LocalImageTaskMode.IMG2IMG,
-        LocalImageTaskMode.EDIT -> !inputImageReference.isNullOrBlank()
+        LocalImageTaskMode.IMG2IMG -> !inputImageReference.isNullOrBlank()
+        LocalImageTaskMode.EDIT ->
+            !inputImageReference.isNullOrBlank() || referenceImageReferences.any { it.isNotBlank() }
         LocalImageTaskMode.INPAINT ->
             !inputImageReference.isNullOrBlank() && !maskImageReference.isNullOrBlank()
         LocalImageTaskMode.CONTROL -> !controlImageReference.isNullOrBlank()
@@ -72,8 +79,12 @@ internal fun localImageInputValidateShape(
     controlPresent: Boolean,
     strength: Double?,
     controlStrength: Double?,
-    allowMissingRequiredInputs: Boolean = false
+    allowMissingRequiredInputs: Boolean = false,
+    referenceImageCount: Int = 0
 ) {
+    require(referenceImageCount in 0..16) {
+        "referenceImages supports at most 16 images."
+    }
     strength?.let { value ->
         require(value.isFinite() && value >= 0.0 && value <= 1.0) {
             "strength must be finite and in the interval [0, 1]."
@@ -86,8 +97,8 @@ internal fun localImageInputValidateShape(
     }
     when (taskMode) {
         LocalImageTaskMode.TEXT_TO_IMAGE -> {
-            require(!inputPresent && !maskPresent && !controlPresent) {
-                "text_to_image does not accept input, mask, or control images."
+            require(!inputPresent && !maskPresent && !controlPresent && referenceImageCount == 0) {
+                "text_to_image does not accept input, mask, control, or reference images."
             }
             require(strength == null && controlStrength == null) {
                 "text_to_image does not accept strength controls."
@@ -95,24 +106,34 @@ internal fun localImageInputValidateShape(
         }
         LocalImageTaskMode.IMG2IMG -> {
             require(inputPresent || allowMissingRequiredInputs) { "img2img requires inputImage." }
-            require(!maskPresent && !controlPresent) { "img2img accepts only inputImage." }
+            require(!maskPresent && !controlPresent && referenceImageCount == 0) {
+                "img2img accepts only inputImage."
+            }
             require(controlStrength == null) { "img2img does not accept controlStrength." }
         }
         LocalImageTaskMode.INPAINT -> {
             require(inputPresent && maskPresent || allowMissingRequiredInputs) {
                 "inpaint requires inputImage and maskImage."
             }
-            require(!controlPresent) { "inpaint does not accept controlImage." }
+            require(!controlPresent && referenceImageCount == 0) {
+                "inpaint does not accept control or reference images."
+            }
             require(controlStrength == null) { "inpaint does not accept controlStrength." }
         }
         LocalImageTaskMode.CONTROL -> {
             require(controlPresent || allowMissingRequiredInputs) { "control requires controlImage." }
-            require(!inputPresent && !maskPresent) { "control accepts only controlImage." }
+            require(!inputPresent && !maskPresent && referenceImageCount == 0) {
+                "control accepts only controlImage."
+            }
             require(strength == null) { "control does not accept img2img strength." }
         }
         LocalImageTaskMode.EDIT -> {
-            require(inputPresent || allowMissingRequiredInputs) { "edit requires inputImage." }
-            require(!maskPresent && !controlPresent) { "edit accepts only inputImage." }
+            require(inputPresent || referenceImageCount in 1..16 || allowMissingRequiredInputs) {
+                "edit requires inputImage or at least one reference image."
+            }
+            require(!maskPresent && !controlPresent) {
+                "edit does not accept mask or control images."
+            }
             require(controlStrength == null) { "edit does not accept controlStrength." }
         }
     }

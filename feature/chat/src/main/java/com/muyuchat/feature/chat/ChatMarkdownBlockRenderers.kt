@@ -207,6 +207,11 @@ private fun rememberMarkdownBlocks(
     visibleCharacters: Int,
     isStreaming: Boolean = false
 ): List<MarkdownBlock>? {
+    if (contentIdentity != null) {
+        remember(content, fullContent, isStreaming) {
+            standaloneChatMarkupBlock(content, fullContent, isStreaming)
+        }?.let { return listOf(it) }
+    }
     if (isStreaming && content == fullContent) {
         val incrementalCache = remember(contentIdentity) { IncrementalStreamingMarkdownCache() }
         val split = remember(content) { splitStableMarkdownPrefix(content) }

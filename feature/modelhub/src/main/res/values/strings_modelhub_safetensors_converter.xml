@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="modelhub_safetensors_converter_title">SafeTensors (+ LoRA) → MNN 权重转换</string>
+    <string name="modelhub_safetensors_converter_description">将本地 SD1.5 / SDXL .safetensors 检查点（可选融合 LoRA）转换并打包为 MNN 权重包；如已填写现有 MNN 图模板目录，则同步打包可运行计算图。</string>
+    <string name="modelhub_safetensors_bundle_name_label">输出模型名称</string>
+    <string name="modelhub_safetensors_bundle_name_placeholder">留空则沿用源文件名</string>
+    <string name="modelhub_safetensors_pick_base">选择底模 (.safetensors)</string>
+    <string name="modelhub_safetensors_pick_lora_optional">可选 LoRA (.safetensors)</string>
+    <string name="modelhub_safetensors_clear_lora">清除 LoRA</string>
+    <string name="modelhub_safetensors_lora_strength">LoRA 融合强度：%1$s</string>
+    <string name="modelhub_safetensors_precision_fp16">FP16 权重</string>
+    <string name="modelhub_safetensors_precision_fp32">FP32 权重</string>
+    <string name="modelhub_safetensors_template_dir_label">可选 MNN 计算图模板目录</string>
+    <string name="modelhub_safetensors_template_dir_placeholder">填入已安装的同架构 MNN 包目录路径以复用 .mnn 图</string>
+    <string name="modelhub_safetensors_action_convert">转换并写入本地库</string>
+    <string name="modelhub_safetensors_action_cancel">取消</string>
+    <string name="modelhub_safetensors_clip_skip_1">CLIP Skip 1</string>
+    <string name="modelhub_safetensors_clip_skip_2">CLIP Skip 2</string>
+    <string name="modelhub_safetensors_quant_int8">INT8 分块量化</string>
+    <string name="modelhub_safetensors_quant_fp16">FP16 外部权重</string>
+    <string name="modelhub_safetensors_import_sdnative">直接作为 sd-native 原生模型导入</string>
+    <string name="modelhub_safetensors_remove_lora">移除</string>
+</resources>

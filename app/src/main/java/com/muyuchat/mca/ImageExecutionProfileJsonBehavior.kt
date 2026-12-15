@@ -140,7 +140,10 @@ internal fun parseBehaviorFields(
 private fun packageBehaviorScheduler(value: String, field: String): ImageSchedulerAlgorithm {
     val normalized = value.normalizeBehaviorToken()
     return when (normalized) {
-        "dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "dpmpp_2m",
+        "dpm_sde", "dpm_sde_karras", "dpmpp_2m_sde", "dpmpp_2m_sde_karras",
+        "dpm_2m_sde", "sde_dpmsolver++" ->
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE
+        "dpm", "dpm_karras", "dpmpp_2m",
         "dpmpp_2m_karras", "dpm_2m", "dpm_plus_plus_2m", "dpmsolvermultistepscheduler" ->
             ImageSchedulerAlgorithm.DPMPP_2M
         "euler", "k_euler", "euler_karras", "euler_discrete", "eulerdiscretescheduler" ->
@@ -183,6 +186,8 @@ private fun packageBehaviorVariant(value: String): ImageModelVariant? {
         "turbo", "sd_turbo" -> ImageModelVariant.SD_TURBO
         "z_image_turbo", "zimage_turbo" -> ImageModelVariant.Z_IMAGE_TURBO
         "flux2", "flux_2", "flux2_klein" -> ImageModelVariant.FLUX2_KLEIN
+        "flux3", "flux_3", "flux3_klein", "flux3_image_klein" -> ImageModelVariant.FLUX3_KLEIN
+        "krea_2", "krea2", "krea2_turbo" -> ImageModelVariant.KREA_2
         "qwen_image_2512" -> ImageModelVariant.QWEN_IMAGE
         "longcat" -> ImageModelVariant.LONGCAT_IMAGE
         "sana_edit_v2" -> ImageModelVariant.SANA_EDIT

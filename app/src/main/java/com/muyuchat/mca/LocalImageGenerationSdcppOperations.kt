@@ -38,6 +38,17 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         val effectiveFamily = componentSelection.family
         val bundleRoot = File(componentSelection.bundleRoot).takeIf(File::isDirectory)
             ?: error("stable-diffusion.cpp requires a complete model bundle directory.")
+        val convRotCompanion = File(bundleRoot, "dit-convrot.safetensors").takeIf(File::isFile)
+        val selectedPrimaryPath = if (options.isConvRot == true && convRotCompanion != null) {
+            convRotCompanion.canonicalPath
+        } else {
+            componentSelection.primaryPath
+        }
+        val effectiveComponentSelection = if (selectedPrimaryPath != componentSelection.primaryPath) {
+            componentSelection.copy(primaryPath = selectedPrimaryPath)
+        } else {
+            componentSelection
+        }
         val fallbackSeed = (System.currentTimeMillis() and Int.MAX_VALUE.toLong()).toInt()
         var effectiveOptions = options.copy(seed = options.seed ?: fallbackSeed)
             .normalizedForPromptExecutionProfile(LocalImageRuntime.STABLE_DIFFUSION_CPP)
@@ -103,7 +114,7 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
                     )
                 }
             }
-        val nativeComponentSelection = componentSelection
+        val nativeComponentSelection = effectiveComponentSelection
             .withControlNetPath(resolveProfileControlNetPath(bundleRoot, profile))
             .let { selection ->
                 if (profile.textEncoderLanguageCapability() ==
@@ -153,6 +164,13 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         )
         val sampleMethod = imageSchedulerProductName(resolved.scheduler)
         val backendMode = resolveStableDiffusionBackendMode(effectiveOptions.backendMode)
+        val primaryNameLower = File(nativeComponentSelection.primaryPath).name.lowercase()
+        val inferredConvRot = "convrot" in primaryNameLower || "_w4a4" in primaryNameLower
+        val effectiveConvRot = effectiveOptions.isConvRot ?: inferredConvRot
+        val effectiveParamsBackend = effectiveOptions.paramsBackend
+            ?.trim()
+            ?.lowercase()
+            ?.takeIf { it.isNotBlank() }
         val effectiveNegativePrompt = resolveLocalImageFinalNegativePromptForExecution(
             finalNegativePrompt = resolveLocalImageFinalNegativePrompt(
                 userNegativePrompt = effectiveOptions.negativePrompt,
@@ -193,6 +211,12 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             .put("sampleMethod", sampleMethod)
             .put("backendMode", backendMode)
         effectiveOptions.putProductInputNativeParams(params)
+        if (!params.has("isConvRot")) {
+            params.put("isConvRot", effectiveConvRot)
+        }
+        if (!params.has("paramsBackend") && effectiveParamsBackend != null) {
+            params.put("paramsBackend", effectiveParamsBackend)
+        }
         val qwenTurboSchedule = if (useViggleTimetable) {
             QwenImage21TurboSchedule.selectedFor(profile, effectiveOptions.loras, steps)
         } else {
@@ -217,8 +241,8 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         }
         val raw = try {
             bridge.generate(
-                componentSelection.primaryPath,
-                componentSelection.bundleRoot,
+                nativeComponentSelection.primaryPath,
+                effectiveComponentSelection.bundleRoot,
                 params.toString(),
                 outputFile.canonicalPath
             )
@@ -283,10 +307,7 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             "stable-diffusion.cpp did not execute the resolved negative prompt."
         }
         val actualBackendMode = json.optString("backendMode").trim().lowercase()
-        val backendModeValid = when (backendMode) {
-            "auto" -> actualBackendMode == "opencl" || actualBackendMode == "cpu"
-            else -> actualBackendMode == backendMode
-        }
+        val backendModeValid = stableDiffusionBackendModeMatches(backendMode, actualBackendMode)
         require(backendModeValid) {
             "stable-diffusion.cpp did not execute on backendMode=$backendMode (actual=$actualBackendMode)."
         }

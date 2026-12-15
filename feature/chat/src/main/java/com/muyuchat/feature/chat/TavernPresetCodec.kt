@@ -5,8 +5,8 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
-/** The sampler subset of SillyTavern generation presets that MCA can apply per assistant. */
-data class SillyTavernGenerationPreset(
+/** The sampler subset of Tavern generation presets that MCA can apply per assistant. */
+data class TavernGenerationPreset(
     val name: String,
     val temperature: Float? = null,
     val topP: Float? = null,
@@ -92,7 +92,7 @@ object RoleplayStylePresets {
  * resulting text is merged into the assistant's system prompt while MCA keeps
  * the selected model's native chat template.
  */
-object SillyTavernPresetCodec {
+object TavernPresetCodec {
     // Real Tavern presets (long prompt lists, embedded reference material) routinely pass 1 MiB;
     // the per-prompt and merged-prompt char caps below remain the actual safety net.
     private const val MAX_JSON_BYTES = 8_388_608
@@ -109,7 +109,7 @@ object SillyTavernPresetCodec {
     private val CRLF_PATTERN = Regex("\\r\\n?")
     private val PROMPT_MACRO_PATTERN = Regex("\\{\\{[^}]{1,160}\\}\\}")
 
-    fun parse(rawJson: String, fallbackName: String = "Tavern 预设"): SillyTavernGenerationPreset {
+    fun parse(rawJson: String, fallbackName: String = "Tavern 预设"): TavernGenerationPreset {
         require(rawJson.toByteArray(Charsets.UTF_8).size <= MAX_JSON_BYTES) {
             "预设文件超过 8 MiB。"
         }
@@ -168,7 +168,7 @@ object SillyTavernPresetCodec {
             .trim()
             .take(96)
 
-        return SillyTavernGenerationPreset(
+        return TavernGenerationPreset(
             name = name,
             temperature = temperature,
             topP = topP,
@@ -187,17 +187,28 @@ object SillyTavernPresetCodec {
 
     /** Merges imported plain text once, without replacing the user's character card. */
     fun mergePromptAppendix(currentPrompt: String, appendix: String): String {
-        val marker = "【MCA 酒馆预设提示内容】"
-        val base = currentPrompt.substringBefore(marker).trimEnd()
+        val base = currentPrompt.cutBeforeAnyPromptAppendixMarker().trimEnd()
         val clean = appendix.trim().takeIf(String::isNotBlank) ?: return base
-        return listOf(base, marker, clean)
+        return listOf(base, PROMPT_APPENDIX_MARKER, clean)
             .filter(String::isNotBlank)
             .joinToString("\n\n")
             .take(MAX_PROMPT_CHARS)
     }
 
     /**
-     * Extracts only bounded plain text from common SillyTavern preset shapes.
+     * Prompt text merged by an earlier build still carries the old heading. Cut at whichever marker
+     * appears first so re-importing replaces the previous appendix instead of stacking a second copy.
+     */
+    private fun String.cutBeforeAnyPromptAppendixMarker(): String {
+        val index = PROMPT_APPENDIX_MARKERS
+            .map(::indexOf)
+            .filter { it >= 0 }
+            .minOrNull()
+        return if (index == null) this else substring(0, index)
+    }
+
+    /**
+     * Extracts only bounded plain text from common Tavern preset shapes.
      * `prompt_order` is honored when it references entries in `prompts`; otherwise
      * the source array order is used. No macro, script, or extension is executed.
      */
@@ -311,6 +322,10 @@ object SillyTavernPresetCodec {
 
     private data class PromptMaterial(val text: String?, val identifiers: List<String>)
 
+    private const val PROMPT_APPENDIX_MARKER = "【MCA Tavern 预设提示内容】"
+
+    /** Earlier persisted heading; kept so prompts merged by old builds are replaced, not duplicated. */
+    private val PROMPT_APPENDIX_MARKERS = listOf(PROMPT_APPENDIX_MARKER, "【MCA 酒馆预设提示内容】")
     private const val MAX_PROMPT_ENTRY_CHARS = 8_000
     private const val MAX_PROMPT_CHARS = 24_000
 
@@ -346,7 +361,7 @@ object SillyTavernPresetCodec {
     }
 }
 
-fun readSillyTavernPresetJson(input: InputStream, maxBytes: Int = 8_388_608): String {
+fun readTavernPresetJson(input: InputStream, maxBytes: Int = 8_388_608): String {
     require(maxBytes > 0)
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)
@@ -354,7 +369,7 @@ fun readSillyTavernPresetJson(input: InputStream, maxBytes: Int = 8_388_608): St
     while (true) {
         val read = input.read(buffer)
         if (read < 0) break
-        require(read <= maxBytes - total) { "酒馆预设文件超过 8 MiB。" }
+        require(read <= maxBytes - total) { "Tavern 预设文件超过 8 MiB。" }
         output.write(buffer, 0, read)
         total += read
     }

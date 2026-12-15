@@ -220,7 +220,7 @@ class SdxlInputImageArtifactTest {
     }
 
     @Test
-    fun `qnn img2img tail schedule matches Local Dream float32 semantics`() {
+    fun `qnn img2img tail schedule matches reference float32 semantics`() {
         data class Case(
             val steps: Int,
             val strength: Double,

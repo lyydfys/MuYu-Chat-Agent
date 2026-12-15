@@ -57,6 +57,7 @@ internal class ChatStreamAccumulator(
     private var bufferGenerationId: Long? = null
     private var lastPublishedAtMs = 0L
     private var publishJob: Job? = null
+    private var sealedRunId: Long? = null
 
     /**
      * Appends a delta and publishes it if the buffer is full, the interval elapsed, or the caller
@@ -86,6 +87,11 @@ internal class ChatStreamAccumulator(
                 pendingReasoning.setLength(0)
                 pendingReasoningDurationMs = 0L
             }
+            val effectiveRunId = generationRunId ?: currentRunId()
+            if (sealedRunId == effectiveRunId) {
+                return@synchronized false
+            }
+            sealedRunId = null
             if (generationRunId != null) {
                 bufferGenerationId = generationRunId
             }
@@ -134,6 +140,13 @@ internal class ChatStreamAccumulator(
     /** Publishes accumulated stream text once, preserving message metadata. */
     fun flush(generationRunId: Long? = null): Boolean {
         val pending = synchronized(lock) {
+            if (generationRunId == null) {
+                // The stop path flushes without a run id: publish what is buffered and drop
+                // any later delta of this run instead of appending it after the stop.
+                sealedRunId = currentRunId()
+                publishJob?.cancel()
+                publishJob = null
+            }
             if (generationRunId != null && currentRunId() != generationRunId) {
                 null
             } else if (generationRunId != null &&

@@ -112,6 +112,9 @@ internal fun ImageGalleryHome(
     inputImageHeight: Int,
     maskImageUri: String?,
     controlImageUri: String?,
+    referenceImageUris: List<String> = emptyList(),
+    increaseRefIndex: Boolean = false,
+    useConvRotWeight: Boolean? = null,
     inputRestoreWarning: String?,
     strengthText: String,
     controlStrengthText: String,
@@ -144,9 +147,12 @@ internal fun ImageGalleryHome(
     onCropImageRole: (String) -> Unit,
     onDrawImageMask: () -> Unit,
     onSketchImage: () -> Unit = {},
+    onUseImageAsGenerationInput: (String, Int, Int) -> Unit = { _, _, _ -> },
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
+    onIncreaseRefIndexChange: (Boolean) -> Unit = {},
+    onUseConvRotWeightChange: (Boolean?) -> Unit = {},
     onNegativePromptChange: (String) -> Unit,
     onDisableModelNegativePromptChange: (Boolean) -> Unit,
     onClipSkipTextChange: (String) -> Unit,
@@ -195,7 +201,16 @@ internal fun ImageGalleryHome(
     onSelectAllVisible: () -> Unit,
     onBatchSave: () -> Unit,
     onBatchDelete: () -> Unit,
-    onOpenBackup: () -> Unit
+    onOpenBackup: () -> Unit,
+    upscalers: List<ImageUpscalerUiItem> = emptyList(),
+    selectedUpscalerId: String? = null,
+    upscalerImporting: Boolean = false,
+    upscalerMessage: String = "",
+    upscaleJob: ImageUpscaleUiJob? = null,
+    onImportUpscaler: () -> Unit = {},
+    onSelectUpscaler: (String) -> Unit = {},
+    onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
+    onCancelUpscale: () -> Unit = {}
 ) {
     val darkTheme = LocalMcaDarkTheme.current
     val softGlass = LocalMcaSoftGlassTheme.current
@@ -275,6 +290,9 @@ internal fun ImageGalleryHome(
                 inputImageHeight = inputImageHeight,
                 maskImageUri = maskImageUri,
                 controlImageUri = controlImageUri,
+                referenceImageUris = referenceImageUris,
+                increaseRefIndex = increaseRefIndex,
+                useConvRotWeight = useConvRotWeight,
                 inputRestoreWarning = inputRestoreWarning,
                 strengthText = strengthText,
                 controlStrengthText = controlStrengthText,
@@ -307,6 +325,8 @@ internal fun ImageGalleryHome(
                 onClearImageRole = onClearImageRole,
                 onStrengthTextChange = onStrengthTextChange,
                 onControlStrengthTextChange = onControlStrengthTextChange,
+                onIncreaseRefIndexChange = onIncreaseRefIndexChange,
+                onUseConvRotWeightChange = onUseConvRotWeightChange,
                 onNegativePromptChange = onNegativePromptChange,
                 onDisableModelNegativePromptChange = onDisableModelNegativePromptChange,
                 onClipSkipTextChange = onClipSkipTextChange,
@@ -333,7 +353,9 @@ internal fun ImageGalleryHome(
                 onStepsTextChange = onStepsTextChange,
                 onCfgScaleTextChange = onCfgScaleTextChange,
                 onSeedTextChange = onSeedTextChange,
-                onSamplerChange = onSamplerChange
+                onSamplerChange = onSamplerChange,
+                onUseImageAsGenerationInput = onUseImageAsGenerationInput,
+                onUpscaleExternalPhoto = onUpscaleExternalPhoto
             )
         }
         item {
@@ -367,6 +389,23 @@ internal fun ImageGalleryHome(
         }
         item {
             Spacer(modifier = Modifier.height(58.dp))
+        }
+        item {
+            val resultImageUri = upscaleJob?.resultImageAssetId?.let { resultId ->
+                images.firstOrNull { it.id == resultId }?.uriString
+            }
+            ImageStandaloneUpscaleCard(
+                upscalers = upscalers,
+                selectedUpscalerId = selectedUpscalerId,
+                upscalerImporting = upscalerImporting,
+                upscalerMessage = upscalerMessage,
+                upscaleJob = upscaleJob,
+                resultImageUri = resultImageUri,
+                onImportUpscaler = onImportUpscaler,
+                onSelectUpscaler = onSelectUpscaler,
+                onUpscaleExternalPhoto = onUpscaleExternalPhoto,
+                onCancelUpscale = onCancelUpscale
+            )
         }
         item {
             Text(

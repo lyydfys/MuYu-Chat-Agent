@@ -74,6 +74,8 @@ data class ImageGenerationApiRequest(
     val inputImage: String?,
     val maskImage: String?,
     val controlImage: String?,
+    val referenceImages: List<String> = emptyList(),
+    val increaseRefIndex: Boolean = false,
     val strength: Double?,
     val controlStrength: Double?,
     val clipSkip: Int?,
@@ -99,6 +101,8 @@ data class ImageGenerationApiRequest(
         put("inputImageSpecified", inputImage != null)
         put("maskImageSpecified", maskImage != null)
         put("controlImageSpecified", controlImage != null)
+        if (referenceImages.isNotEmpty()) put("referenceImagesCount", referenceImages.size)
+        if (increaseRefIndex) put("increaseRefIndex", true)
         strength?.let { put("strength", it) }
         controlStrength?.let { put("controlStrength", it) }
         clipSkip?.let { put("clipSkip", it) }

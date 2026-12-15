@@ -85,10 +85,10 @@ import org.json.JSONObject
 /**
  * Debug-only isolated on-device verification host (`android:process=":parity_probe"`).
  *
- * Exercises all Local Dream parity capabilities on physical ARM64/NPU hardware without touching
+ * Exercises the full image-generation feature set on physical ARM64/NPU hardware without touching
  * real user SharedPreferences, real API keys, or existing chat models. Never packaged into release.
  */
-class LocalDreamParityProbeActivity : ComponentActivity() {
+class ImageParityProbeActivity : ComponentActivity() {
 
     private val runId = UUID.randomUUID().toString()
     private val isolatedPrefNames = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())

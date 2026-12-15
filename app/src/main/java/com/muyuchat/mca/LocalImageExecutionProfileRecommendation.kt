@@ -236,6 +236,8 @@ internal fun discoverLocalImageExecutionCapabilities(
         else -> ImageEmbeddingConversionStrategy.RUNTIME_NATIVE
     }
     val workerStrategy = when {
+        isAnimaQnn && textEncoderName == "clip.bin" -> ImageWorkerStrategy.SHARED_TEXT_UNET_VAE
+        isAnimaQnn -> ImageWorkerStrategy.SHARED_UNET_VAE
         runtime == LocalImageRuntime.QNN_HTP &&
             isSdxl &&
             textEncoderName == "clip.mnn" -> ImageWorkerStrategy.SPLIT_UNET_VAE
@@ -270,6 +272,7 @@ internal fun discoverLocalImageExecutionCapabilities(
     val defaultAlgorithm = when {
         isAnimaQnn -> ImageSchedulerAlgorithm.FLOW_MATCH
         bundleConfig?.defaultScheduler != null -> bundleConfig.defaultScheduler
+        qnnGraphInternalVae -> ImageSchedulerAlgorithm.PNDM_PLMS
         isSdxl -> ImageSchedulerAlgorithm.EULER
         else -> ImageSchedulerAlgorithm.DPMPP_2M
     }
@@ -314,7 +317,9 @@ internal fun discoverLocalImageExecutionCapabilities(
             minSteps = minSteps,
             maxSteps = 50,
             timestepSpacing = ImageTimestepSpacing.LEADING,
-            order = if (defaultAlgorithm == ImageSchedulerAlgorithm.DPMPP_2M) 2 else 1
+            order = if (defaultAlgorithm == ImageSchedulerAlgorithm.DPMPP_2M ||
+                defaultAlgorithm == ImageSchedulerAlgorithm.DPMPP_2M_SDE
+            ) 2 else 1
         ).copy(useKarrasSigmas = bundleConfig?.useKarrasSigmas == true)
     }
     val supportedSchedulers = when {
@@ -323,10 +328,12 @@ internal fun discoverLocalImageExecutionCapabilities(
             ImageSchedulerAlgorithm.EULER,
             ImageSchedulerAlgorithm.EULER_A,
             ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageSchedulerAlgorithm.LCM
         )
         else -> setOf(
             ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageSchedulerAlgorithm.EULER,
             ImageSchedulerAlgorithm.EULER_A,
             ImageSchedulerAlgorithm.DDIM,

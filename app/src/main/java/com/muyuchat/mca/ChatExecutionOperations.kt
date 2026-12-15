@@ -74,6 +74,11 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
     }
 
     val generationUiPublisher = ChatGenerationUiPublisher(chatRuns, generationRunId, generationUiWriter)
+    // A cancelled coroutine otherwise enters the cleanup below with a pending
+    // CancellationException. ART's interpreter aborts while resolving a field in
+    // that state (AssertNoPendingException), so catch cancellation first, clean up
+    // normally, and rethrow afterwards to keep structured cancellation semantics.
+    var pendingCancellation: CancellationException? = null
 
     try {
     if (!generationStillOwnsUi()) return
@@ -726,7 +731,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
         promptedToolRounds += 1
     }
     } catch (error: CancellationException) {
-        throw error
+        pendingCancellation = error
     } catch (error: Throwable) {
         chatRuns.markPhase(
             generationRunId,
@@ -751,7 +756,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
             if (!generationStillOwnsUi()) return
             persistChatSessions(generationRunId = generationRunId)
         } catch (finalizationError: CancellationException) {
-            throw finalizationError
+            pendingCancellation = finalizationError
         } catch (_: Throwable) {
             // The UI has already been released; do not let a secondary
             // persistence failure leave the generation lock behind.
@@ -791,6 +796,7 @@ internal suspend fun ChatGenerationExecutionPort.runChatGeneration(
             )
         }
     }
+    pendingCancellation?.let { throw it }
 }
 
 /**

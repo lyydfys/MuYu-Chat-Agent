@@ -71,7 +71,7 @@
     <string name="recommended_models_section_collapse_models">Collapse models</string>
 
     <!-- Community QNN image repositories shortcut -->
-    <string name="recommended_models_section_community_qnn_title">More Local Dream community QNN models</string>
+    <string name="recommended_models_section_community_qnn_title">More community QNN models</string>
     <string name="recommended_models_section_community_qnn_body">Browse the full xororz/sdxl-qnn and xororz/sd-qnn repositories with advisory chip ranking and one-tap auto-import.</string>
     <string name="recommended_models_section_community_qnn_browse_sdxl">Browse SDXL QNN</string>
     <string name="recommended_models_section_community_qnn_browse_sd15">Browse SD 1.5 QNN</string>

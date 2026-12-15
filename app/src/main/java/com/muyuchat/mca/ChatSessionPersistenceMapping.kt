@@ -217,7 +217,7 @@ internal fun ChatSessionRecord.toEntity(): ChatSessionEntity =
 /**
  * The single funnel that keeps one persisted session row below the SQLite `CursorWindow` ceiling.
  *
- * A large character card (SillyTavern cards can embed a whole lorebook) used to push this row past
+ * A large character card (Tavern character cards can embed a whole lorebook) used to push this row past
  * ~2 MB, after which *every* `SELECT * FROM chat_sessions` failed — including the chat send path.
  * Funnelling here means no other write site can reintroduce an oversized row.
  */

@@ -40,7 +40,7 @@ data class TavernRegexParseResult(
 )
 
 /**
- * Compatibility parser for SillyTavern `extensions.regex_scripts`.
+ * Compatibility parser for Tavern `extensions.regex_scripts`.
  *
  * Field aliases: `findRegex`/`find_regex`, `replaceString`/`replace_string`, `disabled` or
  * `enabled`, and `placement` as a single integer or an array of integers/strings. A missing
@@ -64,7 +64,7 @@ object TavernRegexScriptParser {
     fun parseParamsJson(paramsJson: String): TavernRegexParseResult {
         val root = runCatching { JSONObject(paramsJson) }.getOrNull()
             ?: return TavernRegexParseResult(
-                warnings = listOf("预设 JSON 不可解析，酒馆正则未启用。"),
+                warnings = listOf("预设 JSON 不可解析，Tavern 正则未启用。"),
                 hasKey = false
             )
         if (!root.has(TAVERN_REGEX_SCRIPTS_KEY)) return TavernRegexParseResult(hasKey = false)

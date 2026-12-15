@@ -127,6 +127,47 @@ class ExecutionProfileMergingTest {
     // ---- mergeUserRequestedIntoProfile -------------------------------------------------
 
     @Test
+    fun disablingMtpWithoutADraftLengthResetsOnlyTheResolvedDraftLimit() {
+        val base = profile(
+            resolvedLoadBoundValues = CanonicalParameterSet.of(
+                mapOf("spec_type" to "draft-mtp", "spec_draft_n_max" to 1, "moe_cache_mib" to 1472)
+            )
+        )
+        val requested = profile(
+            resolvedLoadBoundValues = CanonicalParameterSet.of(
+                mapOf("spec_type" to "none", "spec_draft_n_max" to 0, "moe_cache_mib" to 0)
+            ),
+            userOverrides = setOf("spec_type")
+        )
+
+        val merged = mergeUserRequestedIntoProfile(base, requested, setOf("spec_type"))
+
+        assertEquals("none", merged.resolvedLoadBoundValues.value("spec_type"))
+        assertEquals(0, merged.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals(1472, merged.resolvedLoadBoundValues.value("moe_cache_mib"))
+        assertEquals(setOf("spec_type"), merged.userOverrides)
+        assertEquals(1, merged.desiredLoadBoundValues.value("spec_draft_n_max"))
+        assertSame(merged, mergeUserRequestedIntoProfile(merged, requested, setOf("spec_type")))
+    }
+
+    @Test
+    fun unrelatedChangesKeepTheActiveMtpDraftLimit() {
+        val base = profile(resolvedLoadBoundValues = CanonicalParameterSet.of(
+            mapOf("spec_type" to "draft-mtp", "spec_draft_n_max" to 1, "n_ctx" to 8192)
+        ))
+        val requested = profile(
+            resolvedLoadBoundValues = CanonicalParameterSet.of(
+                mapOf("spec_type" to "none", "spec_draft_n_max" to 0, "n_ctx" to 12288)
+            ),
+            userOverrides = setOf("spec_type", "n_ctx")
+        )
+        val merged = mergeUserRequestedIntoProfile(base, requested, setOf("n_ctx"))
+        assertEquals("draft-mtp", merged.resolvedLoadBoundValues.value("spec_type"))
+        assertEquals(1, merged.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals(12288, merged.resolvedLoadBoundValues.value("n_ctx"))
+    }
+
+    @Test
     fun `merging a candidate from another runtime identity is refused`() {
         val base = profile(modelId = "model-a")
         val requested = profile(modelId = "model-b")

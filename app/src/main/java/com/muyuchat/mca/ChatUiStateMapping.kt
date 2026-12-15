@@ -305,6 +305,8 @@ internal fun buildChatUiState(
                                             supportsImageUltraFix = imageCapabilities.supportsUltraFix,
                                             supportsImageLora = imageCapabilities.supportsLora,
                                             isQwenImage21Gguf = imageCapabilities.isQwenImage21Gguf,
+                                            supportsImageConvRotWeight = imageCapabilities.supportsConvRotWeight,
+                                            supportsImageMultiReferenceEdit = imageCapabilities.supportsMultiReferenceEdit,
                                             supportsImageLivePreview = imageCapabilities.supportsLivePreview,
                                             imagePreviewMode = imageCapabilities.previewMode,
                                             imageDefaultPreviewInterval = imageCapabilities.defaultPreviewInterval,
@@ -457,7 +459,9 @@ internal fun buildChatUiState(
                             failed = job.status.failed,
                             terminal = job.status.terminal,
                             resultImageAssetId = job.resultImageAssetId,
-                            message = job.message
+                            message = job.message,
+                            step = job.step,
+                            totalSteps = job.totalSteps
                         )
                     },
                     deferGenerationImageGrantRelease = state.deferGenerationImageGrantRelease,
@@ -498,7 +502,7 @@ internal fun buildChatUiState(
                     selectedModelRuntimeLabel = if (state.selectedChatBackend == ChatBackend.CLOUD) {
                         state.cloudModels.firstOrNull { it.id == state.selectedCloudChatModelId }?.apiFormat?.label
                     } else {
-                        state.models.firstOrNull { it.id == state.loadedModelId }?.runtime?.label
+                        state.localChatRuntimeLabel()
                     },
                     selectedImageModelId = if (state.selectedImageBackend == ImageBackend.CLOUD) {
                         state.selectedCloudImageModelId?.let { MainViewModel.CLOUD_IMAGE_MODEL_CHOICE_PREFIX + it }
@@ -508,7 +512,13 @@ internal fun buildChatUiState(
                     selectedImageModelName = if (state.selectedImageBackend == ImageBackend.CLOUD) {
                         state.cloudModels.firstOrNull { it.id == state.selectedCloudImageModelId && it.kind == CloudModelKind.IMAGE }?.modelName
                     } else {
-                        state.localImageModels.firstOrNull { it.id == state.selectedLocalImageModelId }?.displayName
+                        val localName = state.localImageModels.firstOrNull { it.id == state.selectedLocalImageModelId }?.displayName
+                        val remotePeer = com.muyuchat.mca.peer.PeerImageRemoteSession.currentIfInitialized()?.takeIf { it.active }
+                        if (remotePeer != null) {
+                            "远程主机：${remotePeer.hostLabel()} (${remotePeer.remoteModelId ?: localName ?: "默认"})"
+                        } else {
+                            localName
+                        }
                     },
                     selectedImageModelIsCloud = state.selectedImageBackend == ImageBackend.CLOUD,
                     assistantImageToolAvailable = assistantImageToolPermission.available,

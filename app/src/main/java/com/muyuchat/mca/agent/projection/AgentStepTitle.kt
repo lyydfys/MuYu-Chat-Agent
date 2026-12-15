@@ -1,7 +1,7 @@
 package com.muyuchat.mca.agent.projection
 
 /**
- * 把工具 key 与步骤种类折成一个**稳定的标题 token**（不是文案），模型沿用 IRIDIS 的 `StepTitle`。
+ * 把工具 key 与步骤种类折成一个**稳定的标题 token**（不是文案），作为渲染层翻译步骤标题的稳定标识。
  *
  * ## 为什么只产出 token，不产出中文
  *

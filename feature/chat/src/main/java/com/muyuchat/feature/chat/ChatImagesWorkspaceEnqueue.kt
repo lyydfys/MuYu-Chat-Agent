@@ -28,10 +28,15 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
             imageValidationError = "当前模型不支持此生成方式"
             return
         }
+        val referenceUris = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
+            imageReferenceUrisFromJson(imageReferenceUrisJson)
+        } else {
+            emptyList()
+        }
         val requiredInputMissing = when (imageTaskMode) {
             ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> false
-            ImageGenerationUiTaskMode.IMG2IMG,
-            ImageGenerationUiTaskMode.EDIT -> imageInputUri == null
+            ImageGenerationUiTaskMode.IMG2IMG -> imageInputUri == null
+            ImageGenerationUiTaskMode.EDIT -> imageInputUri == null && referenceUris.isEmpty()
             ImageGenerationUiTaskMode.INPAINT -> imageInputUri == null || imageMaskUri == null
             ImageGenerationUiTaskMode.CONTROL -> imageControlUri == null
         }
@@ -56,6 +61,22 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
             imageValidationError = message
             notify(message)
             return
+        }
+        if (referenceUris.isNotEmpty()) {
+            val validRefs = referenceUris.filter { reference ->
+                preflightGenerationImageReference(context, reference) == ImageAssetPreflightReason.OK
+            }
+            if (validRefs.size != referenceUris.size) {
+                imageReferenceUrisJson = imageReferenceUrisToJson(validRefs)
+                val staleMsg = staleGenerationInputWarning(listOf(ImageInputRole.INPUT))
+                    ?.localizedText(context)
+                    .orEmpty()
+                if (staleMsg.isNotEmpty()) {
+                    imageValidationError = staleMsg
+                    notify(staleMsg)
+                }
+                return
+            }
         }
         val strengthValue = imageStrengthText.toDoubleOrNull()
         if (imageTaskMode in setOf(
@@ -306,6 +327,21 @@ internal fun imagesWorkspaceEnqueueImagePrompt(
                 inputImageUri = imageInputUri,
                 maskImageUri = imageMaskUri,
                 controlImageUri = imageControlUri,
+                referenceImageUris = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
+                    referenceUris
+                } else {
+                    emptyList()
+                },
+                increaseRefIndex = if (selectedImageModelChoice?.supportsImageMultiReferenceEdit == true) {
+                    imageIncreaseRefIndex
+                } else {
+                    false
+                },
+                useConvRotWeight = if (selectedImageModelChoice?.supportsImageConvRotWeight == true) {
+                    imageUseConvRotWeight
+                } else {
+                    null
+                },
                 strength = if (imageTaskMode in setOf(
                         ImageGenerationUiTaskMode.IMG2IMG,
                         ImageGenerationUiTaskMode.INPAINT

@@ -36,6 +36,13 @@ internal interface LocalApiAuxProviderPort {
 
     /** Cancels the video run bound to one Local API request id (client disconnect). */
     suspend fun stopVideo(requestId: String): Boolean
+
+    /** Authenticated `POST /v1/images/upscale` and `/upscale`. */
+    suspend fun upscaleImage(requestId: String, body: String): String
+
+    fun upscalersJsonText(): String = "[]"
+
+    fun imageProgressSnapshotJsonText(): String = "{}"
 }
 
 internal fun installLocalApiAuxProviders(port: LocalApiAuxProviderPort) {
@@ -58,4 +65,9 @@ internal fun installLocalApiAuxProviders(port: LocalApiAuxProviderPort) {
     LocalApiRuntime.videoStopProvider = { requestId ->
         port.stopVideo(requestId)
     }
+    LocalApiRuntime.imageUpscaleProvider = { requestId, body ->
+        port.upscaleImage(requestId, body)
+    }
+    LocalApiRuntime.imageUpscalersJsonProvider = { port.upscalersJsonText() }
+    LocalApiRuntime.imageProgressSnapshotJsonProvider = { port.imageProgressSnapshotJsonText() }
 }

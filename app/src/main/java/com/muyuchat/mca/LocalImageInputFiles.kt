@@ -40,6 +40,9 @@ internal class LocalImageInputDispatcher(context: Context) {
             check(mkdirs()) { "Unable to create the image input dispatch directory." }
         }
         return try {
+            val cleanedReferences = draft.referenceImageReferences
+                .map(String::trim)
+                .filter(String::isNotEmpty)
             val options = baseOptions.copy(
                 taskMode = draft.taskMode,
                 inputImage = draft.inputImageReference?.let { reference ->
@@ -51,6 +54,10 @@ internal class LocalImageInputDispatcher(context: Context) {
                 controlImage = draft.controlImageReference?.let { reference ->
                     stageReference(directory, "control", reference)
                 },
+                referenceImages = cleanedReferences.mapIndexed { index, reference ->
+                    stageReference(directory, "ref_$index", reference)
+                },
+                increaseRefIndex = draft.increaseRefIndex,
                 strength = draft.strength,
                 controlStrength = draft.controlStrength
             ).withCanonicalUltraFixControls().also { it.validateProductInputContract() }
@@ -155,10 +162,22 @@ internal class LocalImageUpscalerLease(
 /** Copies dispatch inputs into the worker-owned request directory and revalidates every byte. */
 internal class LocalImageWorkerInputStore(context: Context) {
     private val appContext = context.applicationContext
+    private val storageLocationStore = com.muyuchat.mca.storage.ModelStorageLocationStore(appContext)
     private val root = File(appContext.cacheDir, WORKER_INPUT_DIRECTORY)
     private val dispatchRoot = File(appContext.cacheDir, LocalImageInputDispatcher.DISPATCH_DIRECTORY)
     private val loraRoot = File(appContext.filesDir, "image_loras")
     private val upscalerRoot = File(appContext.filesDir, LocalImageUpscalerStore.DIRECTORY)
+
+    private fun allowedCategoryRoots(
+        internalRoot: File,
+        category: com.muyuchat.mca.storage.ModelStorageCategory
+    ): List<File> = buildList {
+        add(internalRoot.canonicalFile)
+        runCatching { storageLocationStore.externalCategoryDir(category).canonicalFile }
+            .getOrNull()
+            ?.takeIf { candidate -> none { it == candidate } }
+            ?.let(::add)
+    }
 
     fun materialize(requestId: String, options: LocalImageGenerationOptions): LocalImageWorkerInputs {
         options.validateProductInputContract()
@@ -172,6 +191,9 @@ internal class LocalImageWorkerInputStore(context: Context) {
                 inputImage = options.inputImage?.let { copyPrepared(directory, "input", it) },
                 maskImage = options.maskImage?.let { copyPrepared(directory, "mask", it) },
                 controlImage = options.controlImage?.let { copyPrepared(directory, "control", it) },
+                referenceImages = options.referenceImages.mapIndexed { index, ref ->
+                    copyPrepared(directory, "ref_$index", ref)
+                },
                 loras = options.loras.map(::validateLora)
             ).also { it.validateProductInputContract() }
             LocalImageWorkerInputs(materialized, directory)
@@ -257,8 +279,11 @@ internal class LocalImageWorkerInputStore(context: Context) {
 
     private fun validateLora(expected: LocalImagePreparedLora): LocalImagePreparedLora {
         val source = File(expected.path).canonicalFile
-        val canonicalRoot = loraRoot.canonicalFile
-        require(source.parentFile == canonicalRoot) {
+        val allowedRoots = allowedCategoryRoots(
+            loraRoot,
+            com.muyuchat.mca.storage.ModelStorageCategory.IMAGE_LORAS
+        )
+        require(source.parentFile in allowedRoots) {
             "LoRA adapter must be a direct child of the app-owned LoRA directory."
         }
         require(source.isFile && source.canRead() && source.length() == expected.sizeBytes) {
@@ -276,18 +301,21 @@ internal class LocalImageWorkerInputStore(context: Context) {
         isCancelled: () -> Boolean
     ): LockedUpscaler {
         val source = File(expected.path).canonicalFile
-        val canonicalRoot = upscalerRoot.canonicalFile
-        require(source.parentFile == canonicalRoot) {
+        val matchedRoot = allowedCategoryRoots(
+            upscalerRoot,
+            com.muyuchat.mca.storage.ModelStorageCategory.IMAGE_UPSCALERS
+        ).firstOrNull { source.parentFile == it }
+        require(matchedRoot != null) {
             "Upscaler model must be a direct child of the app-owned upscaler directory."
         }
         require(source.name == "upscaler-${expected.id}.${source.extension.lowercase()}") {
             "Upscaler model id does not match its app-owned file identity."
         }
         val lockFile = File(
-            canonicalRoot,
+            matchedRoot,
             LocalImageUpscalerStore.lockFileName(source.name)
         ).canonicalFile
-        require(lockFile.parentFile == canonicalRoot) { "Upscaler model lock path is invalid." }
+        require(lockFile.parentFile == matchedRoot) { "Upscaler model lock path is invalid." }
         val channel = RandomAccessFile(lockFile, "rw").channel
         val lease = try {
             acquireUpscalerLease(channel, isCancelled)

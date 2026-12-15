@@ -568,12 +568,12 @@ class LocalImageUiCapabilitiesTest {
                 assertEquals("$recommendationId product batch", 8, capabilities.maxBatchCount)
                 assertEquals(
                     "$recommendationId global samplers",
-                    listOf("dpmpp_2m", "euler", "pndm"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler", "pndm"),
                     capabilities.executionDefaults.supportedSamplers
                 )
                 assertEquals(
                     "$recommendationId img2img samplers",
-                    listOf("dpmpp_2m", "euler"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                     capabilities.executionDefaults.img2ImgSupportedSamplers
                 )
             } finally {
@@ -672,7 +672,7 @@ class LocalImageUiCapabilitiesTest {
                 4,
                 1.0,
                 false,
-                listOf("dpmpp_2m", "euler"),
+                listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                 setOf(
                     ImageGenerationUiTaskMode.TEXT_TO_IMAGE,
                     ImageGenerationUiTaskMode.IMG2IMG,
@@ -685,7 +685,7 @@ class LocalImageUiCapabilitiesTest {
                 8,
                 2.0,
                 true,
-                listOf("dpmpp_2m", "euler", "pndm"),
+                listOf("dpmpp_2m", "dpmpp_2m_sde", "euler", "pndm"),
                 setOf(
                     ImageGenerationUiTaskMode.TEXT_TO_IMAGE,
                     ImageGenerationUiTaskMode.IMG2IMG,
@@ -698,7 +698,7 @@ class LocalImageUiCapabilitiesTest {
                 28,
                 5.0,
                 true,
-                listOf("dpmpp_2m", "euler"),
+                listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                 setOf(
                     ImageGenerationUiTaskMode.TEXT_TO_IMAGE,
                     ImageGenerationUiTaskMode.IMG2IMG,
@@ -775,7 +775,8 @@ class LocalImageUiCapabilitiesTest {
                     setOf(
                         ImageGenerationUiTaskMode.TEXT_TO_IMAGE,
                         ImageGenerationUiTaskMode.IMG2IMG,
-                        ImageGenerationUiTaskMode.INPAINT
+                        ImageGenerationUiTaskMode.INPAINT,
+                        ImageGenerationUiTaskMode.EDIT
                     ),
                     model.supportedImageTaskModesForUi()
                 )

@@ -77,7 +77,7 @@ data class TavernMacroContext(
 )
 
 /**
- * Deterministic, bounded implementation of the SillyTavern text macros MCA activates for a preset.
+ * Deterministic, bounded implementation of the Tavern text macros MCA activates for a preset.
  *
  * Supported syntax (unknown commands are preserved verbatim so a missing feature is visible instead
  * of silently deleting prompt text):
@@ -96,7 +96,7 @@ data class TavernMacroContext(
  * | `{{// comment}}` | removed |
  * | `\{{...}}` | the opening braces become literal; the macro is **not** expanded |
  *
- * Differences from SillyTavern: `{{pick}}` is treated as uniform random (Tavern some releases use
+ * Differences from some Tavern releases: `{{pick}}` is treated as uniform random (some releases use
  * a seeded/weighted variant); `addvar` is numeric only when both operands parse as numbers; `incvar`
  * and `decvar` return the new value; `{{time}}`/`{{date}}` use the device clock and a fixed ISO-like
  * date format. Variables are per session and process-local.

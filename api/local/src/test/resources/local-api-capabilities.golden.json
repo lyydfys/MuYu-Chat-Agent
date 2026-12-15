@@ -820,6 +820,117 @@
       "path": "/sdapi/v1/img2img",
       "stream": false,
       "support": "partial"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated stand-alone image upscaling backed by the single local ESRGAN worker owner.",
+      "error_codes": [
+        "invalid_json",
+        "invalid_input_image",
+        "unsupported_scale",
+        "image_control_plane_failed",
+        "image_generation_busy",
+        "image_generation_cancelled",
+        "image_model_not_ready",
+        "image_runtime_unavailable",
+        "image_upscale_failed",
+        "invalid_provider_response",
+        "unauthorized"
+      ],
+      "fields": [
+        "image",
+        "scale",
+        "upscaler"
+      ],
+      "method": "POST",
+      "notes": [
+        "Accepts base64 or data:image/* URL inputs and upscales by 2x, 3x or 4x using an installed ESRGAN model."
+      ],
+      "path": "/v1/images/upscale",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Alias of /v1/images/upscale.",
+      "error_codes": [
+        "invalid_json",
+        "invalid_input_image",
+        "unsupported_scale",
+        "image_control_plane_failed",
+        "image_generation_busy",
+        "image_generation_cancelled",
+        "image_model_not_ready",
+        "image_runtime_unavailable",
+        "image_upscale_failed",
+        "invalid_provider_response",
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "POST",
+      "notes": [
+        "Same handler, accepted fields and error semantics as /v1/images/upscale."
+      ],
+      "path": "/upscale",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Lists installed image models and the active LAN peer default checkpoint selection.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/v1/mca/peer/models",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Sets or clears the default image checkpoint used by peer SD-WebUI requests that omit override_settings.",
+      "error_codes": [
+        "invalid_json",
+        "model_not_found",
+        "unauthorized"
+      ],
+      "fields": [
+        "model"
+      ],
+      "method": "POST",
+      "notes": [],
+      "path": "/v1/mca/peer/select",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Reports LAN peer host busy state, active image request count and selected checkpoint.",
+      "error_codes": [
+        "image_control_plane_failed",
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/v1/mca/peer/status",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Cancels running Local API image requests on this LAN peer without disabling future request admission.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "POST",
+      "notes": [],
+      "path": "/v1/mca/peer/stop",
+      "stream": false,
+      "support": "supported"
     }
   ],
   "generated_by": "McaLoopbackServer",

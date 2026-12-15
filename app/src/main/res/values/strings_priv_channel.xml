@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="priv_channel_title">内置特权通道</string>
-    <string name="priv_channel_ready">已就绪：Agent 能以 shell 身份执行 input / screencap，不需要安装 Shizuku。</string>
+    <string name="priv_channel_ready">已就绪：Agent 能以 shell 身份执行 input / screencap，不需要安装外部特权服务。</string>
     <string name="priv_channel_awaiting">还差一步：在电脑上执行一次下面的命令。重启设备后需要再执行一次。</string>
     <string name="priv_channel_copy">复制命令</string>
     <string name="priv_channel_copied">已复制</string>

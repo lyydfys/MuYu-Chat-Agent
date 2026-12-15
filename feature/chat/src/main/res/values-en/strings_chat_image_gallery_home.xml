@@ -23,4 +23,20 @@
     <string name="image_gallery_home_empty_generated_hint">Generated images are saved here automatically</string>
     <string name="image_gallery_home_empty_filtered_hint">No images match the current filters</string>
 
+    <!-- Standalone gallery photo upscale card -->
+    <string name="image_standalone_upscale_title">Standalone Gallery Upscale (ESRGAN)</string>
+    <string name="image_standalone_upscale_subtitle">Pick any photo from your gallery to run local 2x–4x ESRGAN upscaling and save it straight to the library.</string>
+    <string name="image_standalone_upscale_pick_photo">Pick Photo</string>
+    <string name="image_standalone_upscale_change_photo">Change Photo</string>
+    <string name="image_standalone_upscale_selected_photo">Selected: %1$s</string>
+    <string name="image_standalone_upscale_no_model">No ESRGAN upscaler model installed</string>
+    <string name="image_standalone_upscale_import_model">Import Upscaler</string>
+    <string name="image_standalone_upscale_run">Run %1$dx Upscale</string>
+    <string name="image_standalone_upscale_cancel">Cancel Upscale</string>
+    <string name="image_standalone_upscale_tile_progress">Tile %1$d/%2$d (%3$d%%)</string>
+    <string name="image_standalone_upscale_compare_title">Synced Before/After Compare (Pinch to zoom · Double-tap reset)</string>
+    <string name="image_standalone_upscale_compare_before">Original</string>
+    <string name="image_standalone_upscale_compare_after">Upscaled</string>
+    <string name="image_standalone_upscale_compare_reset">Reset 1.0x</string>
+
 </resources>

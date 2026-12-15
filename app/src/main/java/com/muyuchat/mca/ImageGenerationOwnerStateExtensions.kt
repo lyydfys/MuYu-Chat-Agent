@@ -50,15 +50,16 @@ internal fun LocalImageProgress.toImageGenerationMessage(): String {
         phase == "encoding" -> "正在准备初始图像 · ${elapsedSeconds}s$size$threadText"
         phase == "decoding" -> "正在解码图片 · ${elapsedSeconds}s$size"
         phase == "preparing" -> "正在准备采样 · ${elapsedSeconds}s$size$threadText"
-        phase == "sampling" && step <= 0 -> {
+        (phase == "sampling" || phase == "generating" || phase == "denoising") && step <= 0 -> {
             if (elapsedSeconds >= 60L) {
                 "首步计算中 · ${elapsedSeconds}s$size$threadText"
             } else {
                 "即将开始采样 · ${elapsedSeconds}s$size$threadText"
             }
         }
-        phase == "sampling" -> "本地生图 $progress · ${elapsedSeconds}s$size$threadText"
-        phase == "writing" -> "正在写入图片 · ${elapsedSeconds}s"
+        phase == "sampling" || phase == "generating" || phase == "denoising" ->
+            "本地生图 $progress · ${elapsedSeconds}s$size$threadText"
+        phase == "writing" || phase == "saving" -> "正在写入图片 · ${elapsedSeconds}s"
         phase == "completed" -> "本地生图完成 · ${elapsedSeconds}s"
         phase == "failed" -> detailMessage.ifBlank { "本地生图失败" }
         else -> "正在准备本地生图 · ${elapsedSeconds}s$threadText"

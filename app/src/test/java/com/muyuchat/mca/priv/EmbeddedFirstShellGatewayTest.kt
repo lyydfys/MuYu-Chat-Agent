@@ -31,54 +31,54 @@ class EmbeddedFirstShellGatewayTest {
 
     @Test
     fun `command goes through the embedded channel when it is available`() {
-        val shizuku = FakeGateway()
+        val externalPrivilege = FakeGateway()
         val seen = mutableListOf<String>()
         val gateway = EmbeddedFirstShellGateway(
-            shizuku = shizuku,
+            externalPrivilege = externalPrivilege,
             embeddedAvailable = { true },
             embeddedRun = { cmd -> seen += cmd; 0 }
         )
         assertEquals(0, gateway.runShellCommand("input -d 3 tap 1 2"))
         assertEquals(listOf("input -d 3 tap 1 2"), seen)
-        assertTrue("内置通道成功后不应再调用 Shizuku", shizuku.shellCalls.isEmpty())
+        assertTrue("内置通道成功后不应再调用外部特权服务", externalPrivilege.shellCalls.isEmpty())
     }
 
     @Test
-    fun `falls back to shizuku when the embedded channel fails`() {
-        val shizuku = FakeGateway(shellExit = 0)
+    fun `falls back to the external privileged service when the embedded channel fails`() {
+        val externalPrivilege = FakeGateway(shellExit = 0)
         val gateway = EmbeddedFirstShellGateway(
-            shizuku = shizuku,
+            externalPrivilege = externalPrivilege,
             embeddedAvailable = { true },
             embeddedRun = { 1 }
         )
         assertEquals(0, gateway.runShellCommand("input -d 3 keyevent KEYCODE_BACK"))
-        assertEquals(listOf("input -d 3 keyevent KEYCODE_BACK"), shizuku.shellCalls)
+        assertEquals(listOf("input -d 3 keyevent KEYCODE_BACK"), externalPrivilege.shellCalls)
     }
 
     @Test
     fun `skips the embedded channel entirely when it is unavailable`() {
-        val shizuku = FakeGateway()
+        val externalPrivilege = FakeGateway()
         var embeddedCalled = false
         val gateway = EmbeddedFirstShellGateway(
-            shizuku = shizuku,
+            externalPrivilege = externalPrivilege,
             embeddedAvailable = { false },
             embeddedRun = { embeddedCalled = true; 0 }
         )
         gateway.runShellCommand("input -d 1 tap 5 6")
         assertTrue(!embeddedCalled)
-        assertEquals(1, shizuku.shellCalls.size)
+        assertEquals(1, externalPrivilege.shellCalls.size)
     }
 
     @Test
-    fun `display operations always stay on shizuku in M1`() {
-        val shizuku = FakeGateway()
-        val gateway = EmbeddedFirstShellGateway(shizuku, { true }, { 0 })
+    fun `display operations always stay on the external privileged service in M1`() {
+        val externalPrivilege = FakeGateway()
+        val gateway = EmbeddedFirstShellGateway(externalPrivilege, { true }, { 0 })
         assertEquals(7, gateway.createDisplay(Any(), 720, 1280, 320))
-        assertTrue(shizuku.created)
+        assertTrue(externalPrivilege.created)
         assertEquals(0, gateway.startApp(7, "com.tencent.mm", ""))
-        assertTrue(shizuku.started)
+        assertTrue(externalPrivilege.started)
         gateway.destroyDisplay(7)
-        assertEquals(7, shizuku.destroyed)
+        assertEquals(7, externalPrivilege.destroyed)
         assertTrue(gateway.isAlive())
     }
 }

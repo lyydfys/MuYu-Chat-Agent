@@ -13,6 +13,8 @@ import org.json.JSONObject
 internal fun LocalImageModelStore.discoverInstalledImageBundles(persisted: List<LocalImageModelRecord>): List<LocalImageModelRecord> {
         val roots = listOfNotNull(
             managedDir,
+            storageLocationStore.internalImageModelsDir().takeIf { it.isDirectory && it.canRead() },
+            storageLocationStore.externalDownloadsImageModelsDir().takeIf { it.isDirectory && it.canRead() },
             appContext.getExternalFilesDir("models"),
             File(appContext.filesDir, "models")
         ).distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }

@@ -13,4 +13,22 @@
     <string name="local_api_peer_host_test_action">测试 /sdapi/v1/sd-models</string>
     <string name="local_api_peer_host_test_init">点击测试本机 SD WebUI 对等生图模型目录接口（需 Bearer API Key）。</string>
     <string name="local_api_peer_host_testing">正在测试对等生图接口…</string>
+    <string name="local_api_peer_controller_title">局域网对等控制台与 OLED 待机时钟</string>
+    <string name="local_api_peer_controller_subtitle">连接局域网另一台 MCA 算力端，远程查看模型列表、切换默认生图模型或停止当前任务，也可切换防烧屏熄屏待机界面。</string>
+    <string name="local_api_peer_controller_url_label">对端主机地址</string>
+    <string name="local_api_peer_controller_key_label">对端 API Key</string>
+    <string name="local_api_peer_controller_refresh">同步模型与状态</string>
+    <string name="local_api_peer_controller_stop">停止远端生图</string>
+    <string name="local_api_peer_controller_status_idle">尚未连接对端设备</string>
+    <string name="local_api_peer_controller_bad_url">请填写有效的 http:// 或 https:// 对端地址</string>
+    <string name="local_api_peer_controller_state_busy">对端运行中 · 活跃请求</string>
+    <string name="local_api_peer_controller_state_free">对端空闲 · 活跃请求</string>
+    <string name="local_api_peer_controller_standby_button">进入防烧屏待机显示</string>
+    <string name="local_api_peer_controller_standby_exit_hint">轻触任意位置或按返回键退出</string>
+    <string name="local_api_peer_host_oled_shield_button">开启 OLED 纯黑护屏待机</string>
+    <string name="local_api_peer_host_oled_shield_hint">5 秒后彻底息屏保活 · 单击唤醒 / 双击退出</string>
+    <string name="local_api_peer_controller_upscalers_label">对端超分模型</string>
+    <string name="local_api_peer_controller_takeover_enable">使用该远程主机执行生图与超分</string>
+    <string name="local_api_peer_controller_takeover_disable">断开远程接管（切回本机推理）</string>
+    <string name="local_api_peer_controller_takeover_active_badge">远程主机接管已启用：%1$s</string>
 </resources>

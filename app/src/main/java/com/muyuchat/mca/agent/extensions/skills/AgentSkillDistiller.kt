@@ -29,7 +29,7 @@ data class AgentSkillDraft(
 )
 
 /**
- * 从成功轨迹里提炼候选 Skill（对齐 Mika 的"技能沉淀"能力）。
+ * 从成功轨迹里提炼候选 Skill。
  *
  * ## 为什么是"候选"而不是直接安装
  *

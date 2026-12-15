@@ -203,6 +203,9 @@ internal class CreateLocalGeneratedImageAssetPortAdapter(
 
     override val imageAssetDirectory: File
         get() = assetDirectory
+
+    override fun applyOptionalSafetyFilter(bytes: ByteArray): ByteArray =
+        com.muyuchat.mca.safety.OpenNsfw2SafetyChecker(application).filterIfEnabled(bytes).bytes
 }
 
 /**

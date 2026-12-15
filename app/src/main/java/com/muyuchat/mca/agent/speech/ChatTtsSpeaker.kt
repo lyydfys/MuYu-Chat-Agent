@@ -18,7 +18,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 本地朗读（IRIDIS 有、MCA 此前没有的能力）。
+ * 本地朗读。
  *
  * ## 为什么单独一个类
  *

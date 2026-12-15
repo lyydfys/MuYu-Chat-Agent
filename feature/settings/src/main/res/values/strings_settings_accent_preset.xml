@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_accent_preset_title">主题强调色</string>
+    <string name="settings_accent_preset_description">按需切换按钮与高亮强调色；默认保持标准经典蓝配色。</string>
+    <string name="settings_accent_preset_default">经典蓝</string>
+    <string name="settings_accent_preset_emerald">翡翠绿</string>
+    <string name="settings_accent_preset_amber">琥珀橙</string>
+    <string name="settings_accent_preset_coral">珊瑚红</string>
+    <string name="settings_accent_preset_violet">紫罗兰</string>
+    <string name="settings_accent_preset_slate">岩板灰</string>
+</resources>

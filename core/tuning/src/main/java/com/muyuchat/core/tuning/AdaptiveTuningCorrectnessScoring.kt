@@ -73,12 +73,14 @@ data class CandidateHardGate(
     val outputVisible: Boolean,
     val templateValid: Boolean,
     val safetyPassed: Boolean,
-    val signaturesMatch: Boolean
+    val signaturesMatch: Boolean,
+    /** 30 题质量门禁证据；未运行时保持中性，只有 FAILED 才阻断候选。 */
+    val qualityGate: QualityGateEvidence = QualityGateEvidence()
 ) {
     val passed: Boolean
         get() = correctnessPassed && crashCount == 0 && anrCount == 0 &&
             nativeFatalSignalCount == 0 && !lowMemoryTriggered && outputVisible &&
-            templateValid && safetyPassed && signaturesMatch
+            templateValid && safetyPassed && signaturesMatch && !qualityGate.blocksAdmission
 }
 
 data class CandidateScore(

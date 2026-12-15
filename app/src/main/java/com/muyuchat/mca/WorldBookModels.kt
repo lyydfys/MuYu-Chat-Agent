@@ -18,7 +18,7 @@ enum class WorldBookScope(val wireName: String) {
     }
 }
 
-/** Tavern World Info insertion point. Wire values match SillyTavern's `world_info_position`. */
+/** Tavern World Info insertion point. Wire values match the Tavern `world_info_position` format. */
 enum class WorldBookPosition(val stValue: Int, val wireName: String) {
     BEFORE_CHARACTER(0, "before_character"),
     AFTER_CHARACTER(1, "after_character"),
@@ -38,7 +38,7 @@ enum class WorldBookPosition(val stValue: Int, val wireName: String) {
     }
 }
 
-/** Tavern secondary-key logic. Wire values match SillyTavern's `world_info_logic`. */
+/** Tavern secondary-key logic. Wire values match the Tavern `world_info_logic` format. */
 enum class WorldBookSelectiveLogic(val stValue: Int, val wireName: String) {
     AND_ANY(0, "and_any"),
     NOT_ALL(1, "not_all"),

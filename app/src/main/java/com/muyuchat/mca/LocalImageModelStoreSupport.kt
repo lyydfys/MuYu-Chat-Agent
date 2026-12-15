@@ -281,8 +281,12 @@ internal fun inferLocalImageRuntimeForBundle(root: File, primary: File, discover
             it.isFile && (
                 listOf("qnn", "qairt", "htp").any { token -> token in it.invariantSeparatorsPath.lowercase() } ||
                     it.name.endsWith(".ctx", ignoreCase = true) ||
-                    it.name.equals("unet.bin", ignoreCase = true) &&
-                        (if (discovery) imageDiscoveryWalk(root) else root.walkTopDown()).any { sibling -> sibling.name.contains("clip", true) }
+                    (it.name.equals("unet.bin", ignoreCase = true) ||
+                        it.name.equals("unet_part1.bin", ignoreCase = true)) &&
+                        (if (discovery) imageDiscoveryWalk(root) else root.walkTopDown()).any { sibling ->
+                            sibling.name.contains("clip", true) ||
+                                sibling.name.equals("unet_part2.bin", ignoreCase = true)
+                        }
             )
         } -> LocalImageRuntime.QNN_HTP
         primary.extension.equals("mnn", ignoreCase = true) -> LocalImageRuntime.MNN_DIFFUSION
@@ -443,6 +447,7 @@ internal fun String.isPrimaryImageModelName(): Boolean {
                 lower == "unet.ctx" ||
                 lower == "unet.qnn" ||
                 lower.endsWith("unet.bin") ||
+                lower == "unet_part1.bin" ||
                 lower.endsWith("unet.ctx") ||
                 lower.endsWith("unet.qnn") ||
                 lower.endsWith("diffusion.bin") ||
@@ -468,6 +473,10 @@ internal fun String.isPrimaryImageModelName(): Boolean {
                 "longcat_image" in lower ||
                 "dreamlite" in lower ||
                 "flux" in lower ||
+                "krea" in lower ||
+                "convrot" in lower ||
+                lower == "dit.safetensors" ||
+                lower == "dit-convrot.safetensors" ||
                 "sd-turbo" in lower ||
                 "sd_turbo" in lower
             ) &&
@@ -475,7 +484,10 @@ internal fun String.isPrimaryImageModelName(): Boolean {
         "clip" !in lower &&
         "text" !in lower &&
         "tokenizer" !in lower &&
-        "encoder" !in lower
+        "encoder" !in lower &&
+        "mmproj" !in lower &&
+        "llm_vision" !in lower &&
+        "llm-vision" !in lower
 }
 internal const val QWEN_IMAGE_21_RECOMMENDATION_ID = "qwen_image_21_mnn_opencl"
 

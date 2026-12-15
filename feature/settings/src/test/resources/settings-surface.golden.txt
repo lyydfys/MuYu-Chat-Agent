@@ -646,3 +646,58 @@ MCA 局域网生图对等地址
 正在测试对等生图接口…
 对等生图模型目录请求成功
 请确认本地 API 已开启且携带有效 Bearer API Key。
+# LAN-PEER-CONTROLLER: Local API tool gained the LAN peer controller card and OLED standby clock.
+局域网对等控制台与 OLED 待机时钟
+连接局域网另一台 MCA 算力端，远程查看模型列表、切换默认生图模型或停止当前任务，也可切换防烧屏熄屏待机界面。
+对端主机地址
+对端 API Key
+同步模型与状态
+停止远端生图
+尚未连接对端设备
+请填写有效的 http:// 或 https:// 对端地址
+对端运行中 · 活跃请求
+对端空闲 · 活跃请求
+进入防烧屏待机显示
+轻触任意位置或按返回键退出
+开启 OLED 纯黑护屏待机
+5 秒后彻底息屏保活 · 单击唤醒 / 双击退出
+对端超分模型
+使用该远程主机执行生图与超分
+断开远程接管（切回本机推理）
+远程主机接管已启用：%1$s
+# MODEL-STORAGE-RELOCATION: Settings Runtime screen gained transactional storage relocation card.
+图像模型存储位置
+应用私有目录
+公共下载目录
+可在应用私有目录与公共 Download/MCA 目录间事务性迁移图像模型（校验 SHA-256 后提交；原生 .so 运行库始终保留在应用私有目录）。
+当前模型目录：%1$s
+公共存储访问权限：已授权
+公共存储访问权限：未授权（仅迁入 Download/MCA 时需要）
+授予文件访问权限
+迁移至 Download/MCA
+迁回应用私有目录
+# OPENNSFW2-SAFETY: Optional Apache-2.0 OpenNSFW2 local image safety filter card in Settings -> Runtime.
+可选图像安全过滤（OpenNSFW2）
+已开启
+默认关闭
+基于 Apache-2.0 OpenNSFW2 本地 MNN 模型在成图写入相册前检测敏感内容；需自行导入 open_nsfw2.mnn 模型，默认完全关闭。
+启用本地 NSFW 安全过滤
+安全模型已就绪：%1$s
+未安装 open_nsfw2.mnn（启用时跳过拦截）
+拦截阈值：%1$s
+# OPENNSFW2-INSTALLER: Non-silent warning banner + one-tap verified download.
+安全过滤开关已开启但模型尚未下载，当前不会拦截内容，请一键下载 open_nsfw2.mnn 后生效。
+一键下载 OpenNSFW2 模型（11.4 MB）
+正在下载 OpenNSFW2 安全模型… %1$d%%
+模糊处理
+遮罩占位图
+导入 open_nsfw2.mnn 模型
+# ACCENT-PRESET: Optional theme accent color selector card in Settings -> Appearance.
+主题强调色
+按需切换按钮与高亮强调色；默认保持标准经典蓝配色。
+经典蓝
+翡翠绿
+琥珀橙
+珊瑚红
+紫罗兰
+岩板灰

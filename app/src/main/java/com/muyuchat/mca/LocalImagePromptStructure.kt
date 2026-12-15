@@ -135,7 +135,7 @@ internal fun Char.promptSeparatorKindOrNull(): PromptSeparatorKind? = when (this
  * Keep the punctuation program stable while still allowing the translator to replace Chinese
  * punctuation with its ASCII counterpart. Decimal points and escaped punctuation are literals,
  * not clause boundaries. The all-depth signature also covers intentionally unclosed attention
- * syntax that Local Dream accepts as literal prompt text.
+ * syntax accepted as literal prompt text by the reference image generator.
  */
 internal fun String.promptSeparatorSignature(topLevelOnly: Boolean): List<PromptSeparatorKind> {
     val signature = mutableListOf<PromptSeparatorKind>()

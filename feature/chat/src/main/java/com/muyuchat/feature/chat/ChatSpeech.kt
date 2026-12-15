@@ -11,7 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.muyuchat.core.designsystem.LocalMcaChatReading
 
 /**
- * 朗读能力（IRIDIS 有、MCA 此前没有的能力）。
+ * 朗读能力。
  *
  * ## 为什么用 CompositionLocal 而不是参数
  *

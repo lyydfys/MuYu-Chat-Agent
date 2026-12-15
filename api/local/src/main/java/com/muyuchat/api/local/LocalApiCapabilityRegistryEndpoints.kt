@@ -560,5 +560,77 @@ internal val mcaLocalApiCapabilityEntries: List<LocalApiEndpointCapability> = li
             "image_model_not_ready", "image_generation_busy", "image_worker_unavailable",
             "image_native_execution_failed", "unauthorized"
         )
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/v1/images/upscale",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated stand-alone image upscaling backed by the single local ESRGAN worker owner.",
+        acceptedFields = listOf("image", "scale", "upscaler"),
+        notes = listOf(
+            "Accepts base64 or data:image/* URL inputs and upscales by 2x, 3x or 4x using an installed ESRGAN model."
+        ),
+        errorCodes = listOf(
+            "invalid_json", "invalid_input_image", "unsupported_scale",
+            "image_control_plane_failed", "image_generation_busy", "image_generation_cancelled",
+            "image_model_not_ready", "image_runtime_unavailable", "image_upscale_failed",
+            "invalid_provider_response", "unauthorized"
+        )
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/upscale",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Alias of /v1/images/upscale.",
+        notes = listOf(
+            "Same handler, accepted fields and error semantics as /v1/images/upscale."
+        ),
+        errorCodes = listOf(
+            "invalid_json", "invalid_input_image", "unsupported_scale",
+            "image_control_plane_failed", "image_generation_busy", "image_generation_cancelled",
+            "image_model_not_ready", "image_runtime_unavailable", "image_upscale_failed",
+            "invalid_provider_response", "unauthorized"
+        )
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/v1/mca/peer/models",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Lists installed image models and the active LAN peer default checkpoint selection.",
+        errorCodes = listOf("unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/v1/mca/peer/select",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Sets or clears the default image checkpoint used by peer SD-WebUI requests that omit override_settings.",
+        acceptedFields = listOf("model"),
+        errorCodes = listOf("invalid_json", "model_not_found", "unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/v1/mca/peer/status",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Reports LAN peer host busy state, active image request count and selected checkpoint.",
+        errorCodes = listOf("image_control_plane_failed", "unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "POST",
+        path = "/v1/mca/peer/stop",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Cancels running Local API image requests on this LAN peer without disabling future request admission.",
+        errorCodes = listOf("unauthorized")
     )
 )

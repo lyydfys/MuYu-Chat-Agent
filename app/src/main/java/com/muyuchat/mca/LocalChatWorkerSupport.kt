@@ -16,10 +16,12 @@ internal fun isRuntimeStatsSnapshotCurrent(
 ): Boolean = sameRunner && capturedEpoch == currentEpoch
 
 internal fun withRuntimeStatsLoadGeneration(statsJson: String, loadGeneration: Long): String =
+    parseRuntimeStatsWithLoadGeneration(statsJson, loadGeneration).toString()
+
+internal fun parseRuntimeStatsWithLoadGeneration(statsJson: String, loadGeneration: Long): JSONObject =
     (runCatching { JSONObject(statsJson) }.getOrNull()
         ?: JSONObject().put("loaded", false).put("runnerReady", true))
         .put("loadGeneration", loadGeneration)
-        .toString()
 
 internal fun buildDeferredRuntimeStatsJson(stableStatsJson: String, stage: String): String =
     runCatching {

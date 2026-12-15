@@ -16,6 +16,97 @@ import org.junit.Test
 
 class AdaptiveTuningContractsTest {
     @Test
+    fun pairedHexq2kDefaultsAreScopedAndRespectCpuFallbackAndPowerSave() {
+        val engine = TuningEngine()
+        fun recommend(paired: Boolean, offload: Boolean, mode: PerformanceMode = PerformanceMode.Balanced): AdaptiveTuningRecommendation {
+            val flags = buildSet {
+                add("sparse_moe")
+                if (paired) add("hexq2k_dflash2")
+                if (offload) add("gpu_offload")
+            }
+            return engine.recommendAdaptive(
+                device = device(), modelParametersB = 35.0, modelName = "Qwen4-35B-A3B HEXQ2K + DFlash2",
+                runtimeIdentity = identity("qwen4", flags),
+                capabilities = ModelTuningCapabilities(
+                    runtime = TuningRuntime.LLAMA_CPP, supportsBatchTuning = true, supportsGpuOffload = offload
+                ),
+                preference = UserPreference(mode), modelSizeBytes = 24_443_228_448L
+            )
+        }
+        val paired = recommend(paired = true, offload = true)
+        val profile = paired.executionProfile
+        assertEquals("draft-dflash2", profile.loadBound.speculativeType)
+        assertEquals(3, profile.loadBound.speculativeDraftMax)
+        assertEquals(-1, profile.loadBound.gpuLayers)
+        assertEquals(3072, profile.loadBound.moeCacheMib)
+        assertEquals(true, profile.loadBound.moeCacheElastic)
+        assertEquals(32, profile.loadBound.nUbatch)
+        assertEquals(6, profile.hotExecution.nThreads)
+        assertEquals("none", profile.engineProfile.resolvedLoadBoundValues.value("split_mode"))
+        assertEquals(0, profile.engineProfile.hotExecutionValues.value("cache_reuse"))
+        val cpu = recommend(paired = true, offload = false).executionProfile.loadBound
+        assertEquals(0, cpu.gpuLayers)
+        assertEquals(0, cpu.moeCacheMib)
+        val plain = recommend(paired = false, offload = true)
+        assertEquals("none", plain.executionProfile.loadBound.speculativeType)
+        assertEquals(plain.generationRecommendation, paired.generationRecommendation)
+        val saving = recommend(true, true, PerformanceMode.PowerSave)
+        assertEquals("none", saving.executionProfile.loadBound.speculativeType)
+        assertTrue(saving.executionProfile.hotExecution.nThreads <= 4)
+    }
+
+    @Test
+    fun explicitPredictionAndElasticCeilingSurviveTuningWithoutMtp() {
+        for (type in listOf("draft-code", "draft-dflash2")) {
+            val params = LlamaAdvancedParams(
+                nGpuLayers = -1, nBatch = 512, nUbatch = 32, moeCacheMib = 3072, moeCacheElastic = true,
+                specType = type, specDraftNMax = 3
+            )
+            val adaptive = TuningPlan(
+                nCtx = 16384, nPredict = 8192, nThreads = 6, temperature = 0.6f,
+                topK = 20, topP = 0.9f, minP = 0f, repeatPenalty = 1.05f, presencePenalty = 0f,
+                advancedJson = params.toJsonString()
+            ).toAdaptive(
+                runtimeIdentity = identity("mapped-experts", setOf("gpu_offload", "sparse_moe")),
+                capabilities = ModelTuningCapabilities(
+                    runtime = TuningRuntime.LLAMA_CPP, supportsBatchTuning = true, supportsGpuOffload = true
+                ),
+                profileKind = ExecutionProfileKind.BALANCED,
+                device = device()
+            )
+            val legacy = LlamaAdvancedParams.parse(adaptive.toLegacyPlan().advancedJson).params
+            assertEquals(true, legacy?.moeCacheElastic)
+            assertEquals(3072, legacy?.moeCacheMib)
+            assertEquals(type, legacy?.specType)
+            assertEquals(3, legacy?.specDraftNMax)
+        }
+    }
+
+    @Test
+    fun mappedExpertsSurviveAdaptiveAndLegacyPlanRoundTrip() {
+        val plan = TuningPlan(
+            nCtx = 4096, nPredict = 128, nThreads = 6, temperature = 0.0f,
+            topK = 1, topP = 1f, minP = 0f, repeatPenalty = 1f, presencePenalty = 0f,
+            advancedJson = LlamaAdvancedParams(
+                nGpuLayers = -1, nBatch = 512, nUbatch = 256, moeCacheMib = 1904
+            ).toJsonString()
+        )
+        val adaptive = plan.toAdaptive(
+            runtimeIdentity = identity("mapped-experts", setOf("gpu_offload", "sparse_moe")),
+            capabilities = ModelTuningCapabilities(
+                runtime = TuningRuntime.LLAMA_CPP, supportsBatchTuning = true, supportsGpuOffload = true
+            ),
+            profileKind = ExecutionProfileKind.BALANCED,
+            device = device()
+        )
+        assertEquals(1904, adaptive.executionProfile.loadBound.moeCacheMib)
+        assertEquals(32, adaptive.executionProfile.loadBound.nUbatch)
+        val legacy = LlamaAdvancedParams.parse(adaptive.toLegacyPlan().advancedJson).params
+        assertEquals(1904, legacy?.moeCacheMib)
+        assertEquals(32, legacy?.nUbatch)
+    }
+
+    @Test
     fun adaptiveOutputSeparatesExecutionGenerationAndCanaryValues() {
         val plan = TuningPlan(
             nCtx = 8192,
@@ -91,6 +182,43 @@ class AdaptiveTuningContractsTest {
 
         assertEquals("draft-mtp", adaptive.executionProfile.loadBound.speculativeType)
         assertEquals(2, adaptive.executionProfile.loadBound.speculativeDraftMax)
+    }
+
+    /**
+     * 权重放不进常驻内存时，默认档位必须保留前缀缓存复用而不是 speculative MTP：
+     * 原生层在 spec_requested 时把 cache_reuse 归零，多轮对话每轮都要重算整段上下文
+     * （真机 12GB / 19.8GB 稀疏 MoE：第二轮 642 token 的 TTFT 60–79s 对 5–6s）。
+     */
+    @Test
+    fun nonResidentWeightsKeepPrefixCacheInsteadOfSpeculativeMtp() {
+        fun recommend(modelSizeBytes: Long): AdaptiveTuningRecommendation =
+            TuningEngine().recommendAdaptive(
+                device = device(),
+                modelParametersB = 3.0,
+                modelName = "qwen4 sparse moe",
+                runtimeIdentity = identity("sparse-moe", setOf("draft_mtp")),
+                capabilities = ModelTuningCapabilities(
+                    runtime = TuningRuntime.LLAMA_CPP,
+                    supportsSpeculativeMtp = true
+                ),
+                modelSizeBytes = modelSizeBytes
+            )
+
+        // 5GB 可用内存：20GB 权重只能 mmap 边算边读，MTP 与前缀复用互斥时选前缀复用。
+        val thrashing = recommend(20L * GB)
+        assertEquals("none", thrashing.executionProfile.loadBound.speculativeType)
+        assertEquals(0, thrashing.executionProfile.loadBound.speculativeDraftMax)
+        assertNotEquals(
+            "draft-mtp",
+            LlamaAdvancedParams.parse(thrashing.toLegacyPlan().advancedJson).params?.specType
+        )
+        // 权重可常驻时保持原有 MTP 默认，避免改动已有收益档位。
+        val resident = recommend(2L * GB)
+        assertEquals("draft-mtp", resident.executionProfile.loadBound.speculativeType)
+        assertEquals(
+            "draft-mtp",
+            LlamaAdvancedParams.parse(resident.toLegacyPlan().advancedJson).params?.specType
+        )
     }
 
     @Test
@@ -223,6 +351,60 @@ class AdaptiveTuningContractsTest {
         assertNotEquals(
             committedBefore.effectiveExecution,
             profile.expectedSignatures(override).effectiveExecution
+        )
+    }
+
+    @Test
+    fun adaptiveBalancedProfileUsesSixtyPercentOfBigCoresWhenModelCannotBeResident() {
+        // 加载时的自适应 profile 必须知道真实模型体积，否则放不进内存的模型仍会占满大核。
+        val engine = TuningEngine()
+        val identity = identity("sharded-qwen")
+        val fits = engine.recommendAdaptive(
+            device = device(),
+            modelParametersB = 3.0,
+            runtimeIdentity = identity,
+            modelSizeBytes = 3L * GB
+        )
+        val streamed = engine.recommendAdaptive(
+            device = device(),
+            modelParametersB = 3.0,
+            runtimeIdentity = identity,
+            modelSizeBytes = 21L * GB
+        )
+
+        assertEquals(6, fits.executionProfile.hotExecution.nThreads)
+        assertEquals(4, streamed.executionProfile.hotExecution.nThreads)
+    }
+
+    @Test
+    fun adaptiveProfileGivesPrefillMoreThreadsThanCacheBoundDecode() {
+        // 权重放不进内存时 decode 要少线程，但 prefill 是算力受限，仍应吃满大核。
+        val engine = TuningEngine()
+        val recommendation = engine.recommendAdaptive(
+            device = device(),
+            modelParametersB = 3.0,
+            runtimeIdentity = identity("streaming-qwen"),
+            modelSizeBytes = 21L * GB
+        )
+
+        assertEquals(4, recommendation.executionProfile.hotExecution.nThreads)
+        assertEquals(6, recommendation.executionProfile.hotExecution.nThreadsBatch)
+    }
+
+    @Test
+    fun powerSaveKeepsPrefillThreadsAlignedWithDecode() {
+        val engine = TuningEngine()
+        val recommendation = engine.recommendAdaptive(
+            device = device(),
+            modelParametersB = 3.0,
+            runtimeIdentity = identity("streaming-qwen"),
+            modelSizeBytes = 21L * GB,
+            preference = UserPreference(PerformanceMode.PowerSave)
+        )
+
+        assertEquals(
+            recommendation.executionProfile.hotExecution.nThreads,
+            recommendation.executionProfile.hotExecution.nThreadsBatch
         )
     }
 

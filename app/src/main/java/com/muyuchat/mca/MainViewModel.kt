@@ -887,7 +887,7 @@ class MainViewModel @JvmOverloads internal constructor(
         store = uiStateStore, imageGenerationOwner = imageGenerationOwner,
         chatImageCommitJournalProvider = { container.chatImageCommitJournal }, localApiPayloadPortProvider = { localApiControlPlaneCoordinator.localApiPayloadPort },
         benchmarkRunner = benchmarkRunner, buildRecommendationAction = ::buildRecommendation, generateLocalApiImageAction = ::generateLocalApiImage,
-        generateLocalApiVideoAction = ::generateLocalApiVideo, stopLocalApiVideoAction = ::stopLocalApiVideo,
+        generateLocalApiVideoAction = ::generateLocalApiVideo, stopLocalApiVideoAction = ::stopLocalApiVideo, upscaleLocalApiImageAction = ::upscaleLocalApiImage,
         cancelActiveLocalApiImageGenerationAction = ::cancelActiveLocalApiImageGeneration, chatContextComposer = chatContextComposer, showStatus = ::showStatus,
         chatImageOptionsForCurrentSelection = ::chatImageOptionsForCurrentSelection, offlinePromptTranslationServiceProvider = { offlinePromptTranslationService },
         verifiedOfflineTranslationBundleRef = { offlinePromptTranslationAndChatImageCoordinator.verifiedOfflineTranslationBundle() },

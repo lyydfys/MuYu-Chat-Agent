@@ -37,11 +37,25 @@ class AdaptiveTuningPolicyTest {
     @Test
     fun quickCandidatesUseBigCoresWhenRecommendationIsMissing() {
         assertEquals(
-            listOf(6, 5, 7, 4),
+            listOf(6, 5, 4, 3),
             TuningCandidatePolicy.quickThreadCandidates(
                 cpuCores = 8,
                 estimatedBigCores = 6,
                 recommendedThreads = null
+            )
+        )
+    }
+
+    @Test
+    fun quickCandidatesSweepBelowAnAllBigCoreAnchor() {
+        // 8 核设备上按大核数给出 8 线程时，快速扫描必须仍然探到 5 线程一侧：
+        // 实测该机型 8 线程只有 5 线程的六成吞吐。
+        assertEquals(
+            listOf(8, 7, 6, 5),
+            TuningCandidatePolicy.quickThreadCandidates(
+                cpuCores = 8,
+                estimatedBigCores = 8,
+                recommendedThreads = 8
             )
         )
     }

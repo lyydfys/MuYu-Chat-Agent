@@ -4,6 +4,7 @@ import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.deviceprofile.ThermalStatus
 import com.muyuchat.core.download.RemoteModelFile
 import com.muyuchat.core.modelstore.ModelManifest
+import com.muyuchat.core.modelstore.SparseMoeModelPolicy
 import com.muyuchat.core.tuning.AdaptiveTuningRecommendation
 import com.muyuchat.core.tuning.ModelTuningCapabilities
 import com.muyuchat.core.engine.ModelRuntimeIdentity
@@ -44,6 +45,8 @@ data class ModelProfile(
     val quant: String?,
     val architecture: String?,
     val license: String?,
+    val expertCount: Int? = null,
+    val expertUsedCount: Int? = null,
     val totalParametersB: Double? = parametersB,
     val activeParametersB: Double? = parametersB,
     val repoId: String? = null,
@@ -63,6 +66,8 @@ data class ModelProfile(
         .put("activeParametersB", activeParametersB)
         .put("quant", quant)
         .put("architecture", architecture)
+        .put("expertCount", expertCount)
+        .put("expertUsedCount", expertUsedCount)
         .put("license", license)
         .put("repoId", repoId)
         .put("revision", revision)
@@ -84,6 +89,8 @@ data class ModelProfile(
                 activeParametersB = scale.active,
                 quant = model.quant ?: inferQuant(model.displayName),
                 architecture = model.architecture,
+                expertCount = model.expertCount,
+                expertUsedCount = model.expertUsedCount,
                 license = model.license,
                 repoId = model.repoId,
                 revision = model.revision,
@@ -223,6 +230,9 @@ class AgentAdvisor(
      * This must not reuse the globally recommended candidate: a smaller model may
      * win the recommendation ranking while the requested model needs family-specific
      * load parameters such as Qwen3.6 A3B MTP.
+     *
+     * [modelSizeBytes] lets the caller pass the whole split-shard footprint; the manifest
+     * only records the shard that was imported, which understates a multi-shard model.
      */
     fun recommendAdaptiveForModel(
         device: DeviceProfile,
@@ -230,7 +240,8 @@ class AgentAdvisor(
         runtimeIdentity: ModelRuntimeIdentity,
         capabilities: ModelTuningCapabilities = ModelTuningCapabilities.forIdentity(runtimeIdentity),
         preference: UserPreference = UserPreference(),
-        lastDecodeTps: Double? = null
+        lastDecodeTps: Double? = null,
+        modelSizeBytes: Long? = null
     ): AdaptiveTuningRecommendation {
         val target = ModelProfile.fromLocal(model)
         return tuningEngine.recommendAdaptive(
@@ -241,7 +252,8 @@ class AgentAdvisor(
             modelKnowledge = capabilities.knowledgeLevel,
             capabilities = capabilities,
             preference = preference,
-            lastDecodeTps = lastDecodeTps
+            lastDecodeTps = lastDecodeTps,
+            modelSizeBytes = (modelSizeBytes ?: target.sizeBytes).takeIf { it > 0L }
         )
     }
 
@@ -275,7 +287,8 @@ class AgentAdvisor(
             modelKnowledge = capabilities.knowledgeLevel,
             capabilities = capabilities,
             preference = preference,
-            lastDecodeTps = lastDecodeTps
+            lastDecodeTps = lastDecodeTps,
+            modelSizeBytes = legacy.recommended?.model?.sizeBytes?.takeIf { it > 0L }
         )
         return AdaptiveAgentRecommendation(legacy = legacy, adaptive = adaptive)
     }
@@ -300,7 +313,8 @@ class AgentAdvisor(
             modelParametersB = recommended?.model?.parametersB ?: targetB,
             modelName = recommended?.model?.displayName,
             preference = preference,
-            lastDecodeTps = lastDecodeTps
+            lastDecodeTps = lastDecodeTps,
+            modelSizeBytes = recommended?.model?.sizeBytes?.takeIf { it > 0L }
         )
         val confirmations = buildList {
             if (recommended?.model?.source == "modelscope") add("下载 ${recommended.model.displayName}")
@@ -369,7 +383,13 @@ class AgentAdvisor(
             preference.mode.name == "LongContext" && parametersB <= 3.5 -> 6
             else -> 0
         }
-        val score = 100 + quantBonus + sourceBonus + chatBonus + preferenceBonus - fitPenalty - riskPenalty
+        val qualityPenalty =
+            if (SparseMoeModelPolicy.isPrunedExperts(model.architecture, model.expertCount)) {
+                PRUNED_EXPERT_QUALITY_PENALTY
+            } else {
+                0
+            }
+        val score = 100 + quantBonus + sourceBonus + chatBonus + preferenceBonus - fitPenalty - riskPenalty - qualityPenalty
         return AgentCandidate(
             model = model,
             score = score,
@@ -438,7 +458,17 @@ class AgentAdvisor(
             RiskLevel.High -> "可能发热或速度偏慢"
             RiskLevel.Blocked -> "当前设备条件不建议运行"
         }
-        return "${device.socFamily.name} 设备目标档位约 ${targetB}B；该模型为 $scale、${model.quant ?: "未知量化"}、$size，$riskText。"
+        val experts = if (model.expertCount != null && model.expertUsedCount != null) {
+            "、专家 ${model.expertCount} 选 ${model.expertUsedCount}"
+        } else {
+            ""
+        }
+        val pruned = if (SparseMoeModelPolicy.isPrunedExperts(model.architecture, model.expertCount)) {
+            "；剪枝专家（${model.expertCount}/${SparseMoeModelPolicy.fullExpertCount(model.architecture)}），质量降权"
+        } else {
+            ""
+        }
+        return "${device.socFamily.name} 设备目标档位约 ${targetB}B；该模型为 $scale、${model.quant ?: "未知量化"}、$size$experts$pruned，$riskText。"
     }
 
     private fun expectedSpeedRange(device: DeviceProfile, model: ModelProfile): String {
@@ -511,5 +541,13 @@ class AgentAdvisor(
     private companion object {
         const val MB = 1024L * 1024L
         const val GB = 1024L * 1024L * 1024L
+
+        /**
+         * Advisory ranking down-weight for checkpoints whose expert population was pruned
+         * below the family's published full count. Isolated-session A/B showed pruned MoE
+         * loses reasoning/instruction/code quality; this keeps full-expert models preferred
+         * on capable devices. It never blocks load admission.
+         */
+        const val PRUNED_EXPERT_QUALITY_PENALTY = 60
     }
 }

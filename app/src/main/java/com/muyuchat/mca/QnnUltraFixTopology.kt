@@ -13,6 +13,7 @@ internal const val QNN_SPLIT_SDXL_ULTRAFIX_DIMENSION_MULTIPLE = 64
 
 private val QNN_ULTRAFIX_SCHEDULERS = setOf(
     ImageSchedulerAlgorithm.DPMPP_2M,
+    ImageSchedulerAlgorithm.DPMPP_2M_SDE,
     ImageSchedulerAlgorithm.EULER,
     ImageSchedulerAlgorithm.DDIM
 )

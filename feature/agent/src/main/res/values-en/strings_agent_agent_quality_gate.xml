@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English resources for AgentQualityGateCard.kt; keep names in sync with
+     values/strings_agent_agent_quality_gate.xml. -->
+<resources>
+
+    <string name="agent_quality_gate_title">Quality gate</string>
+    <string name="agent_quality_gate_summary">Run the 30-question consistency suite against the local model with the current parameters: arithmetic, format, long-document extraction, code, multi-turn memory and unknown-answer refusal. Chat history is never written; per-question results go to logs/mca-quality-gate.jsonl. Adaptive tuning runs the same gate once before auto-commit, and a candidate below the floor is not applied.</string>
+    <string name="agent_quality_gate_cost">Takes about 20–40 minutes; other pages stay usable. Do not switch or unload the model while it runs.</string>
+    <string name="agent_quality_gate_action">Run 30-question gate</string>
+
+</resources>

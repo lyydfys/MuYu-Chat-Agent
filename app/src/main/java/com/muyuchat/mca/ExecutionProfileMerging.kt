@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.LoadParams
+import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelExecutionProfile
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
@@ -67,12 +68,19 @@ internal fun mergeUserRequestedIntoProfile(
     }
     val selected = requested.userOverrides.intersect(authoritativeFields)
     if (selected.isEmpty()) return base
+    // The llama adapter resolves the draft limit to zero when MTP is switched off.
+    // Carry that dependent value across a partial edit without claiming a user override
+    // or replacing unrelated tuning values with the new request's defaults.
+    val resolvedFields = if (
+        base.runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
+        "spec_type" in selected && requested.resolvedLoadBoundValues.value("spec_type") == "none"
+    ) selected + "spec_draft_n_max" else selected
     val merged = requested.copy(
         desiredLoadBoundValues = base.desiredLoadBoundValues.plus(
             requested.desiredLoadBoundValues.only(selected)
         ),
         resolvedLoadBoundValues = base.resolvedLoadBoundValues.plus(
-            requested.resolvedLoadBoundValues.only(selected)
+            requested.resolvedLoadBoundValues.only(resolvedFields)
         ),
         hotExecutionValues = base.hotExecutionValues.plus(
             requested.hotExecutionValues.only(selected)

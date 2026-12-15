@@ -53,3 +53,6 @@ internal fun MainViewModel.startApiServer(bindHost: String) =
 
 internal fun MainViewModel.stopApiServer() =
     localApiServerCoordinator.stopApiServer()
+
+internal suspend fun MainViewModel.upscaleLocalApiImage(requestId: String, body: String): String =
+    imageUpscaleOwner.upscaleExternalImage(requestId, body)

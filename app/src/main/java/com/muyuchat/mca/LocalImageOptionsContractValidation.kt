@@ -18,7 +18,8 @@ internal fun LocalImageGenerationOptions.validateProductInputContract(
         maskPresent = maskImage != null,
         controlPresent = controlImage != null,
         strength = strength,
-        controlStrength = controlStrength
+        controlStrength = controlStrength,
+        referenceImageCount = referenceImages.size
     )
     require(batchCount in 1..8) { "batchCount must be between 1 and 8." }
     require(loras.size <= LocalImagePreparedLora.MAX_COUNT) {
@@ -41,7 +42,7 @@ internal fun LocalImageGenerationOptions.validateProductInputContract(
         }
     }
     if (requirePreparedPaths) {
-        listOfNotNull(inputImage, maskImage, controlImage).forEach { input ->
+        (listOfNotNull(inputImage, maskImage, controlImage) + referenceImages).forEach { input ->
             require(input.path.isNotBlank()) { "Prepared image input path must not be blank." }
         }
     }
@@ -70,7 +71,7 @@ internal fun LocalImageGenerationOptions.validateProductInputContract(
 /** Validates path-free persisted controls before a history item is shown or restaged. */
 internal fun LocalImageGenerationOptions.validateHistoryProductInputContract() {
     require(inputImage == null && maskImage == null && controlImage == null &&
-        loras.isEmpty() && preview == null
+        referenceImages.isEmpty() && loras.isEmpty() && preview == null
     ) { "Image history must not retain transient execution artifacts." }
     localImageInputValidateShape(
         taskMode = taskMode,

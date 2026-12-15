@@ -12,7 +12,7 @@ import org.junit.Test
  * Tavern presets are mostly *prompts*, not samplers.
  *
  * The real files users sent carry 180-400 prompt rows and a `prompt_order` list; importing only the
- * sampler values is why they "work in SillyTavern but not here". These cases pin the prompt bundle
+ * sampler values is why they "work in Tavern but not here". These cases pin the prompt bundle
  * extraction (order, enabled flag, marker rows, storage cap) and the output-length cap that keeps an
  * imported 30k-60k token preset from failing MCA's own context admission immediately.
  */
@@ -45,7 +45,7 @@ class GenerationPresetPromptBundleTest {
                 )
             )
 
-        val parsed = SillyTavernPresetAdapter.adapt(json.toString())
+        val parsed = TavernPresetAdapter.adapt(json.toString())
 
         assertTrue(parsed is GenerationPresetParseResult.Tavern)
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
@@ -60,7 +60,7 @@ class GenerationPresetPromptBundleTest {
             JSONArray().put(prompt("sys", "stay in character", enabled = true))
         )
 
-        val parsed = SillyTavernPresetAdapter.adapt(json.toString())
+        val parsed = TavernPresetAdapter.adapt(json.toString())
 
         assertTrue(parsed is GenerationPresetParseResult.Tavern)
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
@@ -69,7 +69,7 @@ class GenerationPresetPromptBundleTest {
 
     @Test
     fun `an empty prompt list still rejects as before`() {
-        val parsed = SillyTavernPresetAdapter.adapt(
+        val parsed = TavernPresetAdapter.adapt(
             JSONObject().put("prompts", JSONArray()).toString()
         )
 
@@ -82,7 +82,7 @@ class GenerationPresetPromptBundleTest {
             .put("temperature", 1.0)
             .put("openai_max_tokens", 60000)
 
-        val parsed = SillyTavernPresetAdapter.adapt(json.toString())
+        val parsed = TavernPresetAdapter.adapt(json.toString())
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         // Import keeps the author's value; the per-model budget decides what a local model may use.
@@ -91,18 +91,18 @@ class GenerationPresetPromptBundleTest {
 
     @Test
     fun `a large prompt bundle is truncated with an ellipsis but keeps the real length`() {
-        val long = "p".repeat(SillyTavernPresetAdapter.MAX_PROMPT_APPENDIX_CHARS + 100)
+        val long = "p".repeat(TavernPresetAdapter.MAX_PROMPT_APPENDIX_CHARS + 100)
         val json = JSONObject().put(
             "prompts",
             JSONArray().put(prompt("sys", long, enabled = true))
         )
 
-        val parsed = SillyTavernPresetAdapter.adapt(json.toString())
+        val parsed = TavernPresetAdapter.adapt(json.toString())
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         assertNotNull(mapping.promptAppendix)
         assertTrue(mapping.promptAppendix!!.endsWith("…"))
-        assertEquals(SillyTavernPresetAdapter.MAX_PROMPT_APPENDIX_CHARS + "\n…".length, mapping.promptAppendix!!.length)
+        assertEquals(TavernPresetAdapter.MAX_PROMPT_APPENDIX_CHARS + "\n…".length, mapping.promptAppendix!!.length)
         assertEquals(long.length, mapping.promptChars)
     }
 
@@ -122,7 +122,7 @@ class GenerationPresetPromptBundleTest {
                 )
             )
 
-        val parsed = SillyTavernPresetAdapter.adapt(json.toString())
+        val parsed = TavernPresetAdapter.adapt(json.toString())
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals("first\n\nsecond", mapping.promptAppendix)
@@ -131,7 +131,7 @@ class GenerationPresetPromptBundleTest {
     @Test
     fun `the stored params json keeps the bundle under its own key`() {
         val params = GenerationParamsDefaults.withPrompt(
-            SillyTavernPresetAdapter.adapt(
+            TavernPresetAdapter.adapt(
                 JSONObject()
                     .put("temperature", 1.0)
                     .put("prompts", JSONArray().put(prompt("sys", "bundle", enabled = true)))

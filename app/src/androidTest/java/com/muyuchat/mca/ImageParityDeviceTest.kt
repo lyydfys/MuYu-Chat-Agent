@@ -18,6 +18,9 @@ import com.muyuchat.api.local.ImageGenerationApiContract
 import com.muyuchat.api.local.LocalApiRuntime
 import com.muyuchat.api.local.McaLoopbackServer
 import com.muyuchat.api.local.imagePromptExecutionSha256
+import com.muyuchat.core.download.ImageEngineBundleComponentRole
+import com.muyuchat.core.download.ModelScopeClient
+import com.muyuchat.core.download.RemoteModelFile
 import com.muyuchat.core.nativebridge.NativeMnnDiffusionBridge
 import com.muyuchat.core.nativebridge.NativeQnnBridge
 import com.muyuchat.core.sdnative.NativeStableDiffusionBridge
@@ -43,11 +46,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-class LocalDreamParityDeviceTest {
+class ImageParityDeviceTest {
 
     @Test
     fun nativeBridgesLoadAndReportArm64Capabilities() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        keepTestProcessForeground(instrumentation)
         val fixtureRoot = File(context.cacheDir, "parity-native-${UUID.randomUUID()}").apply { check(mkdirs()) }
         try {
             assertTrue(
@@ -65,7 +70,9 @@ class LocalDreamParityDeviceTest {
                 NativeStableDiffusionBridge.isAvailable
             )
 
+            android.system.Os.setenv("MCA_PROBE_OPENCL_PARITY", "1", true)
             val sdConfig = JSONObject(NativeStableDiffusionBridge().getNativeConfig())
+            android.util.Log.i("ImageParityTest", "nativeConfig=$sdConfig")
             assertTrue("getNativeConfig must expose hexagonBuilt", sdConfig.has("hexagonBuilt"))
             assertTrue("getNativeConfig must expose hexagonAvailable", sdConfig.has("hexagonAvailable"))
             if (sdConfig.optString("arch") == "arm64") {
@@ -356,7 +363,7 @@ class LocalDreamParityDeviceTest {
         try {
             // Avoid Espresso/ActivityScenario InputManager.getInstance() reflection crash on Android 17 (SDK 37).
             device.executeShellCommand(
-                "am start -W --activity-clear-task -n ${context.packageName}/com.muyuchat.mca.debug.LocalDreamParityProbeActivity " +
+                "am start -W --activity-clear-task -n ${context.packageName}/com.muyuchat.mca.debug.ImageParityProbeActivity " +
                     "--ez run_suites false --es ui_mode sketch"
             )
             val openHistoryBtn = device.wait(Until.findObject(By.desc(openHistoryDesc)), 15_000L)
@@ -593,6 +600,372 @@ class LocalDreamParityDeviceTest {
         } finally {
             server.shutdown()
             LocalApiRuntime.releaseOwner(owner)
+        }
+    }
+
+    @Test
+    fun qnnCommunityZstdPatchExecutesAcrossResolutionsOnDevice() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        keepTestProcessForeground(instrumentation)
+        val zipFile = File("/data/local/tmp/mca-parity-verify/NaiAnimeV2_qnn2.28_8gen2.zip")
+        require(zipFile.isFile) { "Missing Zstd-patch community zip at ${zipFile.absolutePath}" }
+        val artifactDir = parityVerifyArtifactDir(context)
+        val privateRoot = File(context.filesDir, "image_models/junit-qnn-zstd-${UUID.randomUUID()}").apply { check(mkdirs()) }
+        try {
+            android.util.Log.i("ImageParityTest", "Extracting Zstd QNN bundle: ${zipFile.length()} bytes")
+            extractImageBundleZipIntoDirectory(zipFile, privateRoot)
+            val unetFile = privateRoot.walkTopDown().firstOrNull { it.isFile && it.name == "unet.bin" }
+                ?: error("Extracted NaiAnimeV2 bundle missing unet.bin in ${privateRoot.absolutePath}")
+            android.util.Log.i("ImageParityTest", "Extracted Zstd QNN bundle cleanly: unet=${unetFile.canonicalPath}")
+            val patchInventory = scanCommunityQnnPatchInventory(
+                bundleRoot = privateRoot,
+                artifactDirectory = unetFile.parentFile!!,
+                family = LocalImageModelFamily.SD15
+            )
+            val patchedDims = patchInventory.supportedPatchedDimensions
+            assertTrue(
+                "Expected Zstd patch dimensions including 512x768, found=$patchedDims",
+                patchedDims.contains(512 to 768)
+            )
+            assertTrue(
+                "Expected Zstd square/768 patch dimension, found=$patchedDims",
+                patchedDims.contains(768 to 768) || patchedDims.contains(768 to 512)
+            )
+
+            val model = LocalImageModelRecord(
+                id = "junit-qnn-zstd",
+                displayName = "NaiAnimeV2 QNN2.28 Zstd",
+                path = unetFile.canonicalPath,
+                fileName = unetFile.name,
+                sizeBytes = unetFile.length(),
+                sha256 = "",
+                runtime = LocalImageRuntime.QNN_HTP,
+                family = LocalImageModelFamily.SD15,
+                imageSize = "512x512",
+                source = "android-test-parity",
+                bundleRoot = privateRoot.canonicalPath,
+                componentCount = privateRoot.walkTopDown().count { it.isFile },
+                verificationStatus = LocalImageVerificationStatus.PASSED,
+                verificationMessage = "Parity androidTest community Zstd QNN bundle verified",
+                verifiedAt = System.currentTimeMillis(),
+                qnnVerificationStamp = qnnImageVerificationStampFor(context, privateRoot)
+            )
+            val provider = LocalImageProvider(context)
+            val options512x768 = LocalImageGenerationOptions(
+                negativePrompt = "lowres, blurry, bad anatomy, extra limbs",
+                width = 512,
+                height = 768,
+                steps = 12,
+                cfgScale = 7.0,
+                seed = 20261211,
+                sampleMethod = "dpmpp_2m",
+                allowLowStepSmoke = true
+            )
+            val t0 = SystemClock.elapsedRealtime()
+            val runPortrait = runBlocking {
+                provider.generate(
+                    model,
+                    "1girl, anime portrait, glowing street lantern, cherry blossoms, night sky, masterpiece",
+                    options512x768
+                )
+            }
+            val elapsedPortraitMs = SystemClock.elapsedRealtime() - t0
+            File(artifactDir, "zstd_512x768_htp.png").writeBytes(runPortrait.bytes)
+            assertDecodedPngNonBlank(runPortrait.bytes, 512, 768, "Zstd 512x768")
+            val metaPortrait = JSONObject(requireNotNull(runPortrait.executionMetadataJson))
+            assertTrue("Portrait expected QNN_HTP nativeExecution=true: $metaPortrait", metaPortrait.optBoolean("nativeExecution", false))
+            assertTrue("Portrait expected npuActive=true: $metaPortrait", metaPortrait.optBoolean("npuActive", false))
+            assertEquals("QNN_HTP", metaPortrait.optString("runtime"))
+            assertFalse("Portrait expected fallback=false: $metaPortrait", metaPortrait.optBoolean("fallback", true))
+
+            val t1 = SystemClock.elapsedRealtime()
+            val run768 = runBlocking {
+                provider.generate(
+                    model,
+                    "anime crystal library interior, sunlight beams, detailed architecture, masterpiece",
+                    options512x768.copy(width = 768, height = 768, seed = 20261212)
+                )
+            }
+            val elapsed768Ms = SystemClock.elapsedRealtime() - t1
+            File(artifactDir, "zstd_768x768_htp.png").writeBytes(run768.bytes)
+            assertDecodedPngNonBlank(run768.bytes, 768, 768, "Zstd 768x768")
+            val meta768 = JSONObject(requireNotNull(run768.executionMetadataJson))
+            assertTrue("768x768 expected QNN_HTP nativeExecution=true: $meta768", meta768.optBoolean("nativeExecution", false))
+            assertTrue("768x768 expected npuActive=true: $meta768", meta768.optBoolean("npuActive", false))
+            assertEquals("QNN_HTP", meta768.optString("runtime"))
+
+            val report = JSONObject()
+                .put("resolutionPatches", JSONObject(patchInventory.resolutionPatches))
+                .put("tokenChunkPatches", JSONObject(patchInventory.tokenChunkPatches))
+                .put("elapsedPortrait512x768Ms", elapsedPortraitMs)
+                .put("elapsed768x768Ms", elapsed768Ms)
+                .put("metaPortrait", metaPortrait)
+                .put("meta768", meta768)
+            File(artifactDir, "zstd_patch_report.json").writeText(report.toString(2))
+        } finally {
+            privateRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun qnnSdxlCommunityBundleAndAspectPadExecuteOnDevice() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        keepTestProcessForeground(instrumentation)
+        val zipFile = File("/data/local/tmp/mca-parity-verify/realvis_xl_v5_dmd2_qnn2.28_8gen3.zip")
+        require(zipFile.isFile) { "Missing community SDXL QNN zip at ${zipFile.absolutePath}" }
+        val artifactDir = parityVerifyArtifactDir(context)
+        val privateRoot = File(
+            context.filesDir,
+            "image_models/junit-realvis_xl_v5_dmd2_qnn-${UUID.randomUUID()}"
+        ).apply { check(mkdirs()) }
+        try {
+            android.util.Log.i("ImageParityTest", "Extracting SDXL QNN bundle: ${zipFile.length()} bytes")
+            extractImageBundleZipIntoDirectory(zipFile, privateRoot)
+            val unetFile = privateRoot.walkTopDown().firstOrNull { it.isFile && it.name == "unet.bin" }
+                ?: error("Extracted SDXL bundle missing unet.bin in ${privateRoot.absolutePath}")
+            android.util.Log.i("ImageParityTest", "Extracted SDXL QNN bundle cleanly: unet=${unetFile.canonicalPath}")
+            val model = LocalImageModelRecord(
+                id = "junit-qnn-sdxl-dmd2",
+                displayName = "RealVisXL v5 DMD2 QNN2.28",
+                path = unetFile.canonicalPath,
+                fileName = unetFile.name,
+                sizeBytes = unetFile.length(),
+                sha256 = "",
+                runtime = LocalImageRuntime.QNN_HTP,
+                family = LocalImageModelFamily.SDXL,
+                imageSize = "1024x1024",
+                source = "android-test-parity",
+                bundleRoot = privateRoot.canonicalPath,
+                componentCount = privateRoot.walkTopDown().count { it.isFile },
+                verificationStatus = LocalImageVerificationStatus.PASSED,
+                verificationMessage = "Parity androidTest community SDXL DMD2 bundle verified",
+                verifiedAt = System.currentTimeMillis(),
+                qnnVerificationStamp = qnnImageVerificationStampFor(context, privateRoot)
+            )
+            val resolution = resolveLocalImageExecutionProfile(
+                model = model,
+                options = LocalImageGenerationOptions(allowLowStepSmoke = true),
+                bundleRoot = privateRoot,
+                familyOverride = LocalImageModelFamily.SDXL
+            )
+            val profile = resolution.profile
+            val dmdSteps = profile.scheduler.defaultSteps.coerceAtMost(8)
+            val schedulerName = imageSchedulerProductName(profile.scheduler.algorithm)
+            val provider = LocalImageProvider(context)
+            val baseOptions = LocalImageGenerationOptions(
+                negativePrompt = if (profile.capabilities.supportsNegativePrompt) "blurry, lowres, deformed" else null,
+                width = 1024,
+                height = 1024,
+                steps = dmdSteps,
+                cfgScale = profile.defaults.cfgScale,
+                useCfg = profile.defaults.useCfg,
+                seed = 20261213,
+                sampleMethod = schedulerName,
+                allowLowStepSmoke = true
+            )
+            val t0 = SystemClock.elapsedRealtime()
+            val run1024 = runBlocking {
+                provider.generate(
+                    model,
+                    "photorealistic alpine mountain cabin by emerald lake at golden hour, dramatic clouds, sharp focus, 8k",
+                    baseOptions
+                )
+            }
+            val elapsed1024Ms = SystemClock.elapsedRealtime() - t0
+            File(artifactDir, "sdxl_1024x1024_htp.png").writeBytes(run1024.bytes)
+            assertDecodedPngNonBlank(run1024.bytes, 1024, 1024, "SDXL 1024x1024")
+            val meta1024 = JSONObject(requireNotNull(run1024.executionMetadataJson))
+            assertTrue("SDXL 1024x1024 expected nativeExecution=true: $meta1024", meta1024.optBoolean("nativeExecution", false))
+            assertTrue("SDXL 1024x1024 expected npuActive=true: $meta1024", meta1024.optBoolean("npuActive", false))
+            assertEquals("QNN_HTP", meta1024.optString("runtime"))
+            assertFalse("SDXL 1024x1024 expected fallback=false: $meta1024", meta1024.optBoolean("fallback", true))
+
+            val t1 = SystemClock.elapsedRealtime()
+            val runAspectPad = runBlocking {
+                provider.generate(
+                    model,
+                    "cinematic street photography of rainy Tokyo alley with neon reflections, ultra detailed",
+                    baseOptions.copy(width = 768, height = 1024, seed = 20261214)
+                )
+            }
+            val elapsedAspectPadMs = SystemClock.elapsedRealtime() - t1
+            File(artifactDir, "sdxl_768x1024_aspectpad_htp.png").writeBytes(runAspectPad.bytes)
+            assertDecodedPngNonBlank(runAspectPad.bytes, 768, 1024, "SDXL 768x1024 AspectPad")
+            val metaAspectPad = JSONObject(requireNotNull(runAspectPad.executionMetadataJson))
+            assertTrue("SDXL AspectPad expected nativeExecution=true: $metaAspectPad", metaAspectPad.optBoolean("nativeExecution", false))
+            assertEquals("QNN_HTP", metaAspectPad.optString("runtime"))
+
+            val report = JSONObject()
+                .put("profileId", profile.profileId)
+                .put("workerStrategy", profile.graph.workerStrategy.name)
+                .put("steps", dmdSteps)
+                .put("cfgScale", profile.defaults.cfgScale)
+                .put("useCfg", profile.defaults.useCfg)
+                .put("scheduler", schedulerName)
+                .put("elapsed1024x1024Ms", elapsed1024Ms)
+                .put("elapsed768x1024AspectPadMs", elapsedAspectPadMs)
+                .put("meta1024", meta1024)
+                .put("metaAspectPad", metaAspectPad)
+            File(artifactDir, "sdxl_qnn_report.json").writeText(report.toString(2))
+        } finally {
+            privateRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun sdcppFlux2KleinDitExecutesWithHexagonAndOpenClOnDevice() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        keepTestProcessForeground(instrumentation)
+        val stagedDir = File("/data/local/tmp/mca-parity-verify/flux2_klein_4b_q4")
+        require(stagedDir.isDirectory) { "Missing staged FLUX.2 Klein bundle dir at ${stagedDir.absolutePath}" }
+        val catalogModel = ModelScopeClient().recommendedModels()
+            .first { it.id == "flux2_klein_4b_q4" }
+        val bundle = requireNotNull(catalogModel.imageEngineBundle)
+        val artifactDir = parityVerifyArtifactDir(context)
+        val privateRoot = File(
+            context.filesDir,
+            "image_models/junit-flux2_klein-${UUID.randomUUID()}"
+        ).apply { check(mkdirs()) }
+        try {
+            android.util.Log.i("ImageParityTest", "Staging FLUX.2 Klein 4B bundle into privateRoot")
+            val targets = bundle.components.map { component ->
+                val stagedFile = File(stagedDir, component.relativePath)
+                    .takeIf(File::isFile)
+                    ?: File(stagedDir, component.fileName)
+                require(stagedFile.isFile) {
+                    "Missing staged component ${component.fileName} (${component.relativePath}) in ${stagedDir.absolutePath}"
+                }
+                val dst = File(privateRoot, component.relativePath)
+                dst.parentFile?.mkdirs()
+                stagedFile.copyTo(dst, overwrite = true)
+                RemoteModelFile(
+                    repoId = component.repoId,
+                    revision = component.revision,
+                    path = component.fileName,
+                    name = component.fileName.substringAfterLast('/'),
+                    sizeBytes = component.expectedSizeBytes,
+                    sha256 = component.sha256,
+                    downloadUrl = "",
+                    provider = component.provider,
+                    bundleRole = component.role,
+                    relativePath = component.relativePath
+                ) to dst
+            }
+            val primaryTarget = targets.first { it.first.bundleRole == ImageEngineBundleComponentRole.DIFFUSION }
+            val manifest = downloadedImageBundleManifestJson(
+                displayName = catalogModel.title,
+                bundle = bundle,
+                targets = targets,
+                primarySha256 = primaryTarget.first.sha256,
+                bundleRoot = privateRoot
+            )
+            File(privateRoot, "manifest.json").writeText(manifest.toString(2))
+
+            val model = LocalImageModelRecord(
+                id = "junit-flux2-klein",
+                displayName = catalogModel.title,
+                path = primaryTarget.second.canonicalPath,
+                fileName = primaryTarget.second.name,
+                sizeBytes = primaryTarget.second.length(),
+                sha256 = primaryTarget.first.sha256.orEmpty(),
+                runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                family = LocalImageModelFamily.FLUX,
+                imageSize = "1024x1024",
+                source = "android-test-parity",
+                bundleRoot = privateRoot.canonicalPath,
+                componentCount = targets.size,
+                recommendationId = "flux2_klein_4b_q4",
+                verificationStatus = LocalImageVerificationStatus.PASSED,
+                verificationMessage = "Parity androidTest FLUX.2 Klein 4B bundle verified",
+                verifiedAt = System.currentTimeMillis()
+            )
+            val provider = LocalImageProvider(context)
+            val prompt = "a ceramic Fox teapot on a sunlit wooden table, botanical watercolor illustration, crisp detail"
+
+            val hexOptions = LocalImageGenerationOptions(
+                negativePrompt = null,
+                width = 512,
+                height = 512,
+                steps = 4,
+                cfgScale = 1.0,
+                useCfg = false,
+                seed = 20261215,
+                sampleMethod = "flow_match",
+                backendMode = "hexagon",
+                allowLowStepSmoke = true
+            )
+            val tHex = SystemClock.elapsedRealtime()
+            val hexResult = runBlocking { provider.generate(model, prompt, hexOptions) }
+            val elapsedHexMs = SystemClock.elapsedRealtime() - tHex
+            File(artifactDir, "flux2_klein_512x512_hexagon.png").writeBytes(hexResult.bytes)
+            assertDecodedPngNonBlank(hexResult.bytes, 512, 512, "FLUX.2 Klein Hexagon/Fallback")
+            val metaHex = JSONObject(requireNotNull(hexResult.executionMetadataJson))
+
+            val clOptions = hexOptions.copy(backendMode = "opencl", seed = 20261216)
+            val tCl = SystemClock.elapsedRealtime()
+            val clResult = runBlocking { provider.generate(model, prompt, clOptions) }
+            val elapsedClMs = SystemClock.elapsedRealtime() - tCl
+            File(artifactDir, "flux2_klein_512x512_opencl.png").writeBytes(clResult.bytes)
+            assertDecodedPngNonBlank(clResult.bytes, 512, 512, "FLUX.2 Klein OpenCL")
+            val metaCl = JSONObject(requireNotNull(clResult.executionMetadataJson))
+
+            val report = JSONObject()
+                .put("requestedHexagonActualBackend", metaHex.optString("backendMode"))
+                .put("requestedHexagonFallback", metaHex.optBoolean("fallback", false))
+                .put("elapsedHexagonMs", elapsedHexMs)
+                .put("metaHexagon", metaHex)
+                .put("requestedOpenClActualBackend", metaCl.optString("backendMode"))
+                .put("requestedOpenClFallback", metaCl.optBoolean("fallback", false))
+                .put("elapsedOpenClMs", elapsedClMs)
+                .put("metaOpenCl", metaCl)
+            File(artifactDir, "flux2_dit_report.json").writeText(report.toString(2))
+        } finally {
+            privateRoot.deleteRecursively()
+        }
+    }
+
+    private fun keepTestProcessForeground(instrumentation: android.app.Instrumentation) {
+        val context = instrumentation.targetContext
+        File(context.filesDir, "image_models").listFiles()?.forEach { child ->
+            if (child.isDirectory && child.name.startsWith("junit-")) {
+                runCatching { child.deleteRecursively() }
+            }
+        }
+        val device = UiDevice.getInstance(instrumentation)
+        runCatching { device.executeShellCommand("input keyevent KEYCODE_WAKEUP") }
+        runCatching { device.executeShellCommand("wm dismiss-keyguard") }
+        runCatching {
+            device.executeShellCommand(
+                "am start -W --activity-clear-task -n ${context.packageName}/com.muyuchat.mca.MainActivity"
+            )
+        }
+    }
+
+    private fun parityVerifyArtifactDir(context: android.content.Context): File =
+        File(
+            context.getExternalFilesDir(null) ?: context.filesDir,
+            "parity_verify"
+        ).apply { mkdirs() }
+
+    private fun assertDecodedPngNonBlank(bytes: ByteArray, expectedW: Int, expectedH: Int, label: String) {
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        assertNotNull("$label PNG must decode cleanly", bmp)
+        try {
+            assertEquals("$label width", expectedW, bmp!!.width)
+            assertEquals("$label height", expectedH, bmp.height)
+            val samples = setOf(
+                bmp.getPixel(expectedW / 8, expectedH / 8),
+                bmp.getPixel(expectedW * 7 / 8, expectedH / 8),
+                bmp.getPixel(expectedW / 2, expectedH / 2),
+                bmp.getPixel(expectedW / 8, expectedH * 7 / 8),
+                bmp.getPixel(expectedW * 7 / 8, expectedH * 7 / 8)
+            )
+            assertTrue("$label output must not be uniform blank", samples.size >= 3)
+        } finally {
+            bmp?.recycle()
         }
     }
 

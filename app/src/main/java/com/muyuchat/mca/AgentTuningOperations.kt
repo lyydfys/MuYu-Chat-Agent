@@ -7,11 +7,15 @@ import com.muyuchat.core.advisor.AgentDecisionLogger
 import com.muyuchat.core.advisor.AgentRecommendation
 import com.muyuchat.core.benchmark.BenchmarkHistoryLogger
 import com.muyuchat.core.benchmark.BenchmarkRunner
+import com.muyuchat.core.benchmark.QualityGateHistoryLogger
+import com.muyuchat.core.benchmark.QualityGateRunner
 import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.download.ModelScopeClient
 import com.muyuchat.core.download.ModelScopeRecommendedModel
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.engine.GenerationParams
+import com.muyuchat.core.engine.ChatRequest
+import com.muyuchat.core.engine.GenerateEvent
 import com.muyuchat.core.engine.McaInferenceService
 import com.muyuchat.core.engine.ModelRuntimeIdentity
 import com.muyuchat.core.modelstore.ModelManifest
@@ -27,6 +31,7 @@ import com.muyuchat.core.deviceprofile.DeviceProfileReader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -185,6 +190,23 @@ internal class AgentTuningCoordinator(
             benchmarkRunner = benchmarkRunner,
             benchmarkHistoryLogger = benchmarkHistoryLogger,
             currentDeviceProfile = ::currentDeviceProfile,
+            busy = busy,
+            fail = fail
+        )
+    }
+
+    /**
+     * 30 题质量门禁：直接走引擎流式口，不经过聊天 UI，因此不依赖输入法与用户会话，
+     * 也不会写聊天历史。结果落盘到 files/logs/mca-quality-gate.jsonl，便于逐题复核。
+     */
+    fun runQualityGate() {
+        runQualityGateFor(
+            store = store,
+            scope = scope,
+            streamChat = { request -> engine.streamChat(request) },
+            logger = QualityGateHistoryLogger(application),
+            currentParams = { engineApiGenerationParams(engine, store.current) },
+            modelInfo = { activeModelForRuntimeProfile()?.let { it.id to it.displayName } },
             busy = busy,
             fail = fail
         )
@@ -538,6 +560,46 @@ internal fun loadAgentRecommendedModelFor(
         loadModel(model)
     } else {
         store.showStatus("推荐模型尚未在本机。请先到模型页下载或导入，再由 Agent 加载。")
+    }
+}
+
+/**
+ * 跑完 30 题质量门禁并落盘。
+ *
+ * 只复用当前生效的采样参数与系统提示，不改任何持久化配置；模型未加载时第一题就会报错，
+ * 门禁整体标记为中断，不会刷出 30 条相同失败。
+ */
+internal fun runQualityGateFor(
+    store: UiStateWriter<RuntimeProfileFields>,
+    scope: CoroutineScope,
+    streamChat: (ChatRequest) -> Flow<GenerateEvent>,
+    logger: QualityGateHistoryLogger,
+    currentParams: () -> GenerationParams,
+    modelInfo: () -> Pair<String, String>?,
+    busy: (String) -> Unit,
+    fail: (String) -> Unit
+) {
+    scope.launch(Dispatchers.IO) {
+        busy("正在运行 30 题质量门禁：全程使用当前参数与本地模型，耗时约 20–40 分钟。")
+        runCatching {
+            val params = currentParams()
+            val report = QualityGateRunner(streamChat).run(params).let { base ->
+                val identity = modelInfo()
+                base.copy(modelId = identity?.first, modelName = identity?.second)
+            }
+            logger.append(report)
+            store.update {
+                it.copy(
+                    busy = false,
+                    statusMessage = report.abortedReason?.let { reason ->
+                        "质量门禁中断（$reason）：已完成 ${report.cases.size} 题，" +
+                            "PASS ${report.passCount} · FAIL ${report.failCount}"
+                    } ?: (report.summaryLine() + "；逐题明细见 logs/mca-quality-gate.jsonl")
+                )
+            }
+        }.onFailure { error ->
+            fail("质量门禁失败：${error.message}")
+        }
     }
 }
 

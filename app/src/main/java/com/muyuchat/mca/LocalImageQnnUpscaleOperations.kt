@@ -8,7 +8,12 @@ import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,6 +46,10 @@ internal suspend fun runQnnLocalImageUpscale(
             appContext.cacheDir,
             "local-image-qnn-upscale-final-${UUID.randomUUID()}.png"
         ).canonicalFile
+        val rgbaOutput = File(
+            appContext.cacheDir,
+            "local-image-qnn-upscale-rgba-${UUID.randomUUID()}.png"
+        ).canonicalFile
         try {
             coroutineContext.ensureActive()
             require(NativeQnnBridge.isAvailable && NativeQnnBridge.runnerReady) {
@@ -53,6 +62,7 @@ internal suspend fun runQnnLocalImageUpscale(
                 targetScale = targetScale
             )
             if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()
+            val extractedAlpha = LocalImageUpscaleAlphaPreserver.extractTransparentAlphaOrNull(File(input.path))
             val upscalerRoot = File(upscaler.path).canonicalFile.parentFile
                 ?: error("QNN upscaler model has no app-private root.")
             val runtimeResolution = qnnRuntimeDirectoryResolutionFor(appContext, upscalerRoot)
@@ -79,13 +89,49 @@ internal suspend fun runQnnLocalImageUpscale(
                 )
             )
             val qnnBridge = NativeQnnBridge()
-            val raw = qnnBridge.runUpscaleImage(
-                upscalerPath = upscaler.path,
-                runtimeDirsJson = runtimeDirsJson,
-                inputPath = input.path,
-                paramsJson = params.toString(),
-                outputPath = nativeOutput.path
-            )
+            fun emitQnnProgress() {
+                runCatching {
+                    val p = localImageProgressFromJson(JSONObject(qnnBridge.getImageGenerationProgressJson()))
+                    val steps = p.steps.coerceAtLeast(1)
+                    val step = p.step.coerceIn(0, steps)
+                    val tileLabel = if (steps > 1) " ($step/$steps)" else ""
+                    val normalizedPhase = if (p.phase == "decoding" || p.phase == "sampling" || p.phase == "upscaling") {
+                        "upscaling"
+                    } else {
+                        p.phase.ifBlank { "upscaling" }
+                    }
+                    onProgress(
+                        p.copy(
+                            phase = normalizedPhase,
+                            message = "正在通过 QNN HTP 分块超分$tileLabel…",
+                            step = step,
+                            steps = steps,
+                            width = publicationDimensions.width,
+                            height = publicationDimensions.height
+                        )
+                    )
+                }
+            }
+            val raw = coroutineScope {
+                val poller = launch {
+                    while (isActive) {
+                        emitQnnProgress()
+                        delay(120L)
+                    }
+                }
+                try {
+                    qnnBridge.runUpscaleImage(
+                        upscalerPath = upscaler.path,
+                        runtimeDirsJson = runtimeDirsJson,
+                        inputPath = input.path,
+                        paramsJson = params.toString(),
+                        outputPath = nativeOutput.path
+                    )
+                } finally {
+                    poller.cancelAndJoin()
+                    emitQnnProgress()
+                }
+            }
             coroutineContext.ensureActive()
             if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()
             val json = JSONObject(raw)
@@ -116,7 +162,7 @@ internal suspend fun runQnnLocalImageUpscale(
             val finalWidth = publicationDimensions.width
             val finalHeight = publicationDimensions.height
             var decodeSampleSize = 1
-            val finalFile = if (targetScale == nativeScale) {
+            val resizedOrNative = if (targetScale == nativeScale) {
                 nativeOutput
             } else {
                 decodeSampleSize = (nativeScale / targetScale).takeIf { ratio ->
@@ -143,6 +189,11 @@ internal suspend fun runQnnLocalImageUpscale(
                 }
                 postprocessedOutput
             }
+            val finalFile = LocalImageUpscaleAlphaPreserver.reapplyUpscaledAlphaIfPresent(
+                rgbPngFile = resizedOrNative,
+                extractedAlpha = extractedAlpha,
+                outFile = rgbaOutput
+            )
             require(finalFile.isFile && finalFile.length() in 1L..QNN_UPSCALE_MAX_OUTPUT_PNG_BYTES) {
                 "Final QNN upscale PNG exceeds publication limit."
             }
@@ -154,6 +205,7 @@ internal suspend fun runQnnLocalImageUpscale(
                         .put("targetScale", targetScale)
                         .put("nativeFixedScale", nativeScale)
                         .put("postResizeApplied", targetScale != nativeScale)
+                        .put("rgbaAlphaPreserved", extractedAlpha != null)
                         .put("sourceWidth", sourceWidth)
                         .put("sourceHeight", sourceHeight)
                         .put("nativeWidth", nativeWidth)
@@ -173,6 +225,7 @@ internal suspend fun runQnnLocalImageUpscale(
         } finally {
             runCatching { nativeOutput.delete() }
             runCatching { postprocessedOutput.delete() }
+            runCatching { rgbaOutput.delete() }
             if (port.activeRuntime == LocalImageRuntime.QNN_HTP) {
                 port.activeRuntime = null
                 cancellationRequested.set(false)

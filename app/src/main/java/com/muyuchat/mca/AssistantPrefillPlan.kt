@@ -21,7 +21,7 @@ internal data class AssistantPrefillPlan(
  * Three cases exist and all three are observable:
  *
  *  1. **A normal turn** (request ends with the user): the preset prefill is appended as a trailing
- *     assistant turn, exactly as SillyTavern sends it.
+ *     assistant turn, exactly as a Tavern preset sends it.
  *  2. **A continuation of a non-empty answer**: the partial assistant text already occupies the
  *     trailing turn, so nothing is appended. Appending the preset prefill would leave two
  *     consecutive assistant turns, which chat templates reject or silently merge.

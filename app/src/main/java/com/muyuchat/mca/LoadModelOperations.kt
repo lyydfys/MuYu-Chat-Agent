@@ -231,6 +231,10 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         }
     }
 
+    // 一次恢复授权只允许一次回滚。若本次加载消费了该授权却失败，必须在这里把事务收尾；
+    // 否则 journal 会停在 RECOVERING，之后每次加载都被钉在刚失败的回滚 profile 上，再也加载不了。
+    var consumedRecoveryPlan: RuntimeRecoveryPlan? = null
+
     try {
         if (memoryAdmission.mode == LocalModelMemoryAdmissionMode.SPARSE_MOE_MMAP) {
             store.update {
@@ -258,6 +262,7 @@ internal suspend fun CoroutineScope.runLoadModelBody(
     val recoveryPlan = synchronized(pendingRuntimeRecoveries) {
         pendingRuntimeRecoveries[identity.identityHash]
     }
+    consumedRecoveryPlan = recoveryPlan
     val persistedProfile = recoveryPlan?.rollbackProfileId?.let {
         runtimeProfileStore.reconstructedProfile(it)
     } ?: persistedState?.activeExecutionProfile
@@ -533,6 +538,22 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         runCatching {
             completeBootstrapRecoveryIfRestored(bootstrapRecovery, restoredProfileId)
         }
+        settleRecoveryPlanAfterFailedLoad(
+            pendingRuntimeRecoveries = pendingRuntimeRecoveries,
+            plan = consumedRecoveryPlan,
+            restoredProfileId = restoredProfileId,
+            completeRecovery = { transactionId, restored ->
+                runtimeProfileStore.completeRecovery(transactionId, restored)
+            }
+        )
+        settleRecoveryPlanAfterFailedLoad(
+            pendingRuntimeRecoveries = pendingRuntimeRecoveries,
+            plan = bootstrapRecovery,
+            restoredProfileId = restoredProfileId,
+            completeRecovery = { transactionId, restored ->
+                runtimeProfileStore.completeRecovery(transactionId, restored)
+            }
+        )
         throw error
     } catch (error: Throwable) {
         Log.e(
@@ -554,6 +575,60 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         runCatching {
             completeBootstrapRecoveryIfRestored(bootstrapRecovery, restoredProfileId)
         }
+        settleRecoveryPlanAfterFailedLoad(
+            pendingRuntimeRecoveries = pendingRuntimeRecoveries,
+            plan = consumedRecoveryPlan,
+            restoredProfileId = restoredProfileId,
+            completeRecovery = { transactionId, restored ->
+                runtimeProfileStore.completeRecovery(transactionId, restored)
+            }
+        )
+        settleRecoveryPlanAfterFailedLoad(
+            pendingRuntimeRecoveries = pendingRuntimeRecoveries,
+            plan = bootstrapRecovery,
+            restoredProfileId = restoredProfileId,
+            completeRecovery = { transactionId, restored ->
+                runtimeProfileStore.completeRecovery(transactionId, restored)
+            }
+        )
     }
     }
+
+/**
+ * 加载失败后收尾“已被本次加载消费”的恢复授权。
+ *
+ * 启动恢复只授权一次回滚；如果承载它的加载失败，journal 会停在 `RECOVERING`，
+ * 内存里的待恢复计划也会把后续每次加载继续钉在同一个刚失败的回滚 profile 上，
+ * 用户只能手工修库才能恢复。这里按“一次尝试”合同把事务结算为
+ * `ROLLED_BACK`（确实恢复到了该回滚 profile）或 `ROLLBACK_FAILED`，
+ * 再从待恢复表里移除，下一次加载回到已提交 profile。
+ *
+ * `completeRecovery` 以参数传入，使这条结算规则可以在不构造 Room 存储的情况下验证。
+ */
+internal suspend fun settleRecoveryPlanAfterFailedLoad(
+    pendingRuntimeRecoveries: MutableMap<String, RuntimeRecoveryPlan>,
+    plan: RuntimeRecoveryPlan?,
+    restoredProfileId: String?,
+    completeRecovery: suspend (transactionId: String, restoredProfileId: String?) -> Unit
+) {
+    plan ?: return
+    val stillPending = synchronized(pendingRuntimeRecoveries) {
+        pendingRuntimeRecoveries[plan.identityKey]?.transactionId == plan.transactionId
+    }
+    if (!stillPending) return
+    val restored = restoredProfileId?.takeIf { it == plan.rollbackProfileId }
+    runCatching {
+        completeRecovery(plan.transactionId, restored)
+    }.onFailure { error ->
+        Log.w(
+            "McaMainViewModel",
+            "recovery plan ${plan.transactionId} was not settled after a failed load: ${error.message.orEmpty()}"
+        )
+    }
+    synchronized(pendingRuntimeRecoveries) {
+        if (pendingRuntimeRecoveries[plan.identityKey]?.transactionId == plan.transactionId) {
+            pendingRuntimeRecoveries.remove(plan.identityKey)
+        }
+    }
+}
 

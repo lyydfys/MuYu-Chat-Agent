@@ -51,7 +51,15 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                         "Encoding prompt embeddings for QNN image generation"
                     }
                 )
-                val embeddingRaw = if (isSdxlQnn) {
+                val embeddingRaw = if (profile.family == LocalImageModelFamily.ANIMA) {
+                    encodeQnnAnimaDualPromptPayload(
+                        prompt = prompt.trim(),
+                        negativePrompt = executedNegativePrompt,
+                        useCfg = resolved.useCfg,
+                        outputFile = embeddingFile,
+                        params = params
+                    )
+                } else if (isSdxlQnn) {
                     mnnDiffusionBridge.encodeSdxlPromptConditioning(
                         conditioningRoot.absolutePath,
                         prompt.trim(),
@@ -416,7 +424,8 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                         nativeEffective.optString("conditioningArtifactSha256") == conditioningArtifactSha256 &&
                         json.optBoolean("conditioningArtifactConsumed", false) &&
                         nativeEffective.optBoolean("conditioningArtifactConsumed", false) &&
-                        (profile.graph.workerStrategy != ImageWorkerStrategy.SHARED_UNET_VAE ||
+                        (profile.family == LocalImageModelFamily.ANIMA ||
+                            profile.graph.workerStrategy != ImageWorkerStrategy.SHARED_UNET_VAE ||
                             nativeEffective.optString("conditioningGraphSha256") ==
                             params.optString("conditioningGraphSha256"))
                     ) {
@@ -457,6 +466,12 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                                 .getString("vaeEncoderContextSha256")
                                 .lowercase()
                         )
+                    } else if (profile.family == LocalImageModelFamily.ANIMA) {
+                        verifyAndSanitizeAnimaQnnProductInput(
+                            result = json,
+                            options = effectiveOptions,
+                            prepared = requireNotNull(preparedQnnInput)
+                        )
                     } else {
                         require(usesSharedQnnImg2Img) {
                             "Resolved QNN img2img execution is neither a split nor coherent shared topology."
@@ -473,29 +488,37 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                         )
                     }
                     LocalImageTaskMode.INPAINT -> {
-                        require(usesQnnInpaint) {
-                            "Resolved QNN inpaint execution has no executable topology."
-                        }
-                        if (usesSplitQnnWorkers) {
-                            verifyAndSanitizeSplitQnnInpaintProductInput(
+                        if (profile.family == LocalImageModelFamily.ANIMA) {
+                            verifyAndSanitizeAnimaQnnProductInput(
                                 result = json,
                                 options = effectiveOptions,
-                                prepared = requireNotNull(preparedQnnInpaint),
-                                expectedVaeEncoderContextSha256 = params
-                                    .getString("vaeEncoderContextSha256")
-                                    .lowercase()
+                                prepared = requireNotNull(preparedQnnInpaint).source
                             )
                         } else {
-                            verifyAndSanitizeSharedQnnInpaintProductInput(
-                                result = json,
-                                options = effectiveOptions,
-                                prepared = requireNotNull(preparedQnnInpaint),
-                                profile = profile,
-                                expectedVaeEncoderContextSha256 = params
-                                    .getString("vaeEncoderContextSha256")
-                                    .lowercase(),
-                                expectedVaeEncoderGraphName = params.getString("vaeEncoderGraphName")
-                            )
+                            require(usesQnnInpaint) {
+                                "Resolved QNN inpaint execution has no executable topology."
+                            }
+                            if (usesSplitQnnWorkers) {
+                                verifyAndSanitizeSplitQnnInpaintProductInput(
+                                    result = json,
+                                    options = effectiveOptions,
+                                    prepared = requireNotNull(preparedQnnInpaint),
+                                    expectedVaeEncoderContextSha256 = params
+                                        .getString("vaeEncoderContextSha256")
+                                        .lowercase()
+                                )
+                            } else {
+                                verifyAndSanitizeSharedQnnInpaintProductInput(
+                                    result = json,
+                                    options = effectiveOptions,
+                                    prepared = requireNotNull(preparedQnnInpaint),
+                                    profile = profile,
+                                    expectedVaeEncoderContextSha256 = params
+                                        .getString("vaeEncoderContextSha256")
+                                        .lowercase(),
+                                    expectedVaeEncoderGraphName = params.getString("vaeEncoderGraphName")
+                                )
+                            }
                         }
                     }
                     LocalImageTaskMode.TEXT_TO_IMAGE -> {

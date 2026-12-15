@@ -91,6 +91,7 @@ internal class ImageUpscalePortAdapter(
     private val coordinator: LocalImageGenerationCoordinator,
     private val observationLock: Any,
     private val assetCreationPort: ImageAssetCreationPort,
+    @Suppress("unused")
     private val assetWriteMutex: Mutex,
     private val startupReconciliation: ImageLibraryStartupReconciliation,
     private val workerClientRef: LocalImageWorkerClient,
@@ -136,9 +137,12 @@ internal class ImageUpscalePortAdapter(
         spec: ImageUpscaleJobSpec,
         result: LocalImageResult,
         requestId: String
-    ): ImageAssetRecord = assetWriteMutex.withLock {
-        createUpscaledAsset(port = assetCreationPort, spec = spec, result = result, requestId = requestId)
-    }
+    ): ImageAssetRecord = createUpscaledAsset(
+        port = assetCreationPort,
+        spec = spec,
+        result = result,
+        requestId = requestId
+    )
 
     override fun tryAcquireObservedImageGenerationLease(
         requestId: String

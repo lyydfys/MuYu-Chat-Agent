@@ -203,7 +203,7 @@ val syncQwenImage21RuntimeAssets = tasks.register<Sync>("syncQwenImage21RuntimeA
 
 // ==== 内置特权通道服务端（priv-server）====
 //
-// 目标：不装 Shizuku 也能让 Agent 拿到 shell 身份执行 input / screencap。
+// 目标：不装外部特权服务也能让 Agent 拿到 shell 身份执行 input / screencap。
 // 服务端是一个**独立 dex**（不能用 App 自己的 base.apk 当 classpath，真机实测 Aborted），
 // 构建期编成 jar 后放进 assets，运行时由 App 复制到外部私有目录，再由用户执行一次启动脚本。
 //
@@ -272,7 +272,7 @@ tasks.named("preBuild") { dependsOn(buildPrivServerJar) }
 android {
 
     namespace = "com.muyuchat.mca"
-    compileSdk = libs.versions.compileSdk.get().toInt()
+    compileSdk = providers.gradleProperty("mca.compileSdk").orElse(libs.versions.compileSdk).get().toInt()
 
     // BouncyCastle ships identical licence files in bctls/bcutil/bcprov; AGP refuses to merge the
     // same path from several jars. They are legal metadata, not runtime resources.
@@ -296,7 +296,7 @@ android {
         )
         applicationId = "com.muyuchat.mca"
         minSdk = libs.versions.minSdk.get().toInt()
-        targetSdk = libs.versions.targetSdk.get().toInt()
+        targetSdk = providers.gradleProperty("mca.targetSdk").orElse(libs.versions.targetSdk).get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 23
         versionName = "0.4.4"
@@ -632,17 +632,17 @@ configurations.configureEach {
 
 dependencies {
     implementation(project(":core:designsystem"))
-    // Shizuku 特权通道的登记入口。
+    // 外部特权服务的登记入口（`dev.rikka.shizuku` 依赖坐标保留）。
     //
     // 只声明 `moe.shizuku.manager.permission.API_V23` 是不够的：真机实测权限声明后
-    // Shizuku 的「应用管理」页仍然是空的，因此用户**根本没有地方授权**，
+    // 外部特权服务的「应用管理」页仍然是空的，因此用户**根本没有地方授权**，
     // rish 连接会被服务端拒绝并报 "Request timeout ... may be blocked by your system"。
     //
-    // Shizuku 是靠在应用里注册 ShizukuProvider（一个 ContentProvider）来发现"谁想用我"，
+    // 外部特权服务靠在应用里注册 `rikka.shizuku.ShizukuProvider`（一个 ContentProvider）来发现"谁想用我"，
     // 这个库提供的正是它；本身不含 Kotlin API，所以不需要改任何业务代码。
     implementation("dev.rikka.shizuku:provider:13.1.5")
-    // provider 只负责"被 Shizuku 看见"；要真正拿到授权还得主动发起一次 requestPermission，
-    // 否则 Shizuku 的「应用管理」页永远为空（真机实测）。api 库提供 Shizuku.pingBinder /
+    // provider 只负责"被外部特权服务看见"；要真正拿到授权还得主动发起一次 requestPermission，
+    // 否则「应用管理」页永远为空（真机实测）。api 库提供 Shizuku.pingBinder /
     // checkSelfPermission / requestPermission，不含 UI，也不引入额外运行时服务。
     implementation("dev.rikka.shizuku:api:13.1.5")
     // The engine library exposes GenieX-backed runners but cannot embed a
@@ -783,4 +783,3 @@ if (!mcaTestTmpDir.isNullOrBlank()) {
         systemProperty("java.io.tmpdir", mcaTestTmpDir)
     }
 }
-

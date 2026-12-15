@@ -4,7 +4,7 @@ package com.muyuchat.mca.priv
  * 把通道状态翻译成「接下来该做什么」。
  *
  * UI 不直接读 `PrivChannelState`：它需要的是**一句动作**（去执行哪条命令 / 去哪开什么 /
- * 已经就绪什么都不用做）。把这段语义独立出来，就能在 JVM 上把四种状态 × 是否装过 Shizuku
+ * 已经就绪什么都不用做）。把这段语义独立出来，就能在 JVM 上把四种状态 × 是否装过外部特权服务
  * 的组合全部钉住，而不必为了改一句文案去真机点一遍。
  */
 internal object PrivChannelHints {
@@ -42,9 +42,9 @@ internal object PrivChannelHints {
     /**
      * 面板要不要把这行算进「已就绪」。
      *
-     * 内置通道就绪**或** Shizuku 已授权，都算这一项完成 —— 两者是同一能力的两条实现路径，
+     * 内置通道就绪**或** 外部特权服务已授权，都算这一项完成 —— 两者是同一能力的两条实现路径，
      * 不是两个能力。把任何一个算成"缺一项"，用户就永远看到 2/3。
      */
-    fun satisfied(state: PrivChannelState, shizukuAuthorized: Boolean): Boolean =
-        shizukuAuthorized || state == PrivChannelState.Ready
+    fun satisfied(state: PrivChannelState, externalPrivilegeAuthorized: Boolean): Boolean =
+        externalPrivilegeAuthorized || state == PrivChannelState.Ready
 }

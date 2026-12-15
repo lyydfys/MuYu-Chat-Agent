@@ -17,7 +17,7 @@
   which is why the placeholders are positional rather than concatenated.
 
   Pure dynamic data is not localised: the source enum display names (MCA and
-  Local Dream are product names), currentModelName, currentTaskMode.label and
+  LDPARAMS are format names), currentModelName, currentTaskMode.label and
   the field label shown on each chip.
 -->
 <resources>

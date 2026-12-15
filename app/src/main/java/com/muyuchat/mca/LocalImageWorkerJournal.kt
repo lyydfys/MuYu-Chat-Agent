@@ -366,10 +366,11 @@ internal fun LocalImageWorkerService.markJournalTerminal(
             "condition" in normalized || "text_encoder" in normalized || "tokeniz" in normalized ->
                 ImageExecutionPhase.CONDITIONING
             "sampl" in normalized || "unet" in normalized || "denois" in normalized ||
-                "upscal" in normalized ->
+                "generat" in normalized || "upscal" in normalized ->
                 ImageExecutionPhase.SAMPLING
             "decod" in normalized || "vae" in normalized -> ImageExecutionPhase.DECODING
-            "publish" in normalized || "writing" in normalized || normalized == "completed" ->
+            "publish" in normalized || "writing" in normalized || "saving" in normalized ||
+                normalized == "completed" ->
                 ImageExecutionPhase.PUBLISHING
             else -> ImageExecutionPhase.PREPARING
         }

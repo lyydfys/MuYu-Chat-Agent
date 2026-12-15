@@ -160,6 +160,7 @@ data class ChatImageActions(
     val onSelectImageUpscaler: (String) -> Unit = {},
     val onSetImageAssetFavorite: (String, Boolean) -> Unit = { _, _ -> },
     val onUpscaleImageAsset: (String, Int) -> Unit = { _, _ -> },
+    val onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
     val onCancelImageUpscale: () -> Unit = {},
     val onRecreateImageAsset: (String) -> Unit = {},
     val onRetryImageGeneration: (String) -> Unit = {},

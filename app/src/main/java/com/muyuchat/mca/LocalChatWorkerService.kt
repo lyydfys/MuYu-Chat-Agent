@@ -412,10 +412,11 @@ open class LocalChatWorkerService : Service() {
                             fallback = retainedLoadFailureStatsJson ?: lastStableRuntimeStatsJson
                         )
                     }
-                    val stats = withRuntimeStatsLoadGeneration(
+                    val readback = parseRuntimeStatsWithLoadGeneration(
                         snapshot.runner?.getRuntimeStatsJson() ?: snapshot.fallback,
                         snapshot.epoch
                     )
+                    val stats = readback.toString()
                     val accepted = synchronized(lock) {
                         if (isRuntimeStatsSnapshotCurrent(
                                 capturedEpoch = snapshot.epoch,
@@ -432,12 +433,11 @@ open class LocalChatWorkerService : Service() {
                     if (!accepted) {
                         return@guardedNativeCall deferredRuntimeStatsJson("session_changed")
                     }
-                    val readback = runCatching { JSONObject(stats) }.getOrNull()
                     Log.i(
                         WORKER_LOG_TAG,
                         "runtime stats read; activeRunner=${snapshot.runner != null} " +
-                            "loaded=${readback?.optBoolean("loaded", false)} " +
-                            "backend=${readback?.optString("backend").orEmpty()}"
+                            "loaded=${readback.optBoolean("loaded", false)} " +
+                            "backend=${readback.optString("backend").orEmpty()}"
                     )
                     stats
                 }

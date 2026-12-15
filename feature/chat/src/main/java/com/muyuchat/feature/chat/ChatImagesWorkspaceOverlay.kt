@@ -3,6 +3,8 @@ package com.muyuchat.feature.chat
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -28,6 +30,74 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.sync.Mutex
 
 @Composable
+private fun rememberImagesWorkspacePickers(
+    context: Context,
+    notify: (String) -> Unit,
+    imageReadPermissionMessage: String,
+    actions: ChatScreenActions,
+    pendingGenerationImageRole: () -> String,
+    onPickedMask: (String) -> Unit,
+    onPickedControl: (String) -> Unit,
+    onPickedRefSlot: (Int, String) -> Unit,
+    onPickedInput: (String) -> Unit,
+): ImagesWorkspacePickers {
+    val generationPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { selectedUri ->
+            val selected = persistGenerationImageUri(context, selectedUri)
+            if (selected == null) {
+                notify(imageReadPermissionMessage)
+                return@rememberLauncherForActivityResult
+            }
+            val role = pendingGenerationImageRole()
+            val refSlotIndex = role.removePrefix("ref_").toIntOrNull()
+            when {
+                role == "mask" -> onPickedMask(selected)
+                role == "control" -> onPickedControl(selected)
+                refSlotIndex != null && refSlotIndex in 0 until MAX_IMAGE_EDIT_REFERENCE_COUNT ->
+                    onPickedRefSlot(refSlotIndex, selected)
+                else -> onPickedInput(selected)
+            }
+        }
+    }
+    val generationLoraPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { selectedUri -> actions.image.onImportImageLora(selectedUri.toString()) }
+    }
+    val generationTextualInversionPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { selectedUri ->
+            val stem = selectedUri.lastPathSegment.orEmpty()
+                .substringAfterLast('/')
+                .substringAfterLast(':')
+                .substringBeforeLast('.')
+                .replace(Regex("[^A-Za-z0-9_-]"), "_")
+                .trim('_')
+                .take(48)
+                .ifBlank { "embedding" }
+            actions.image.onImportImageTextualInversion(selectedUri.toString(), "<$stem>")
+        }
+    }
+    val generationUpscalerPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { selectedUri -> actions.image.onImportImageUpscaler(selectedUri.toString()) }
+    }
+    return ImagesWorkspacePickers(
+        photo = generationPhotoPicker,
+        lora = generationLoraPicker,
+        textualInversion = generationTextualInversionPicker,
+        upscaler = generationUpscalerPicker
+    )
+}
+
+private class ImagesWorkspacePickers(
+    val photo: ManagedActivityResultLauncher<Array<String>, Uri?>,
+    val lora: ManagedActivityResultLauncher<Array<String>, Uri?>,
+    val textualInversion: ManagedActivityResultLauncher<Array<String>, Uri?>,
+    val upscaler: ManagedActivityResultLauncher<Array<String>, Uri?>,
+)
+
+@Composable
 internal fun ChatImagesWorkspaceOverlay(
     visible: Boolean,
     onDismiss: () -> Unit,
@@ -49,11 +119,6 @@ internal fun ChatImagesWorkspaceOverlay(
 ) {
     val context = LocalContext.current
     val notify = rememberMcaNotify()
-    val scope = rememberCoroutineScope()
-    // i18n: fixed copy is resolved once here, at the composable top level, because the OpenDocument
-    // picker callback below is not a composable scope. Sentences that interpolate a value keep
-    // positional placeholders and pass their arguments at the call site, inside the dialog's
-    // @Composable content lambdas.
     val offlineTranslationStatusFallback = stringResource(
         R.string.chat_images_workspace_overlay_offline_translation_status_missing
     )
@@ -62,13 +127,6 @@ internal fun ChatImagesWorkspaceOverlay(
     val imageReadPermissionMessage = stringResource(
         R.string.chat_images_workspace_overlay_image_read_permission_denied
     )
-    val ultraFixConfirmTitle = stringResource(
-        R.string.chat_images_workspace_overlay_ultrafix_confirm_title
-    )
-    val ultraFixConfirmAction = stringResource(
-        R.string.chat_images_workspace_overlay_ultrafix_confirm_action
-    )
-    val dialogCancelLabel = stringResource(R.string.chat_images_workspace_overlay_cancel)
     val imageParameterPreferences = remember(context) {
         context.applicationContext.getSharedPreferences(
             IMAGE_GENERATION_UI_PARAMETER_PREFS,
@@ -76,36 +134,7 @@ internal fun ChatImagesWorkspaceOverlay(
         )
     }
     val generationImageGrantMutex = remember { Mutex() }
-    var showImages = visible
-    val onDismissStatusMessage = actions.shell.onDismissStatusMessage
-    val onTranslateImagePrompt = actions.image.onTranslateImagePrompt
-    val onTranslateImageNegativePrompt = actions.image.onTranslateImageNegativePrompt
-    val onImportImageModel = actions.image.onImportImageModel
-    val releaseGenerationImageGrantsIfCoordinatorIdle = actions.generation.releaseGenerationImageGrantsIfCoordinatorIdle
-    val onSelectImageModel = actions.image.onSelectImageModel
-    val onGenerateImagePrompt = actions.image.onGenerateImagePrompt
-    val onCancelImageGeneration = actions.image.onCancelImageGeneration
-    val onRetryImageGeneration = actions.image.onRetryImageGeneration
-    val onChatImageLoraSelectionChange = actions.image.onChatImageLoraSelectionChange
-    val onImportImageLora = actions.image.onImportImageLora
-    val onDeleteImageLora = actions.image.onDeleteImageLora
-    val onImportImageTextualInversion = actions.image.onImportImageTextualInversion
-    val onDeleteImageTextualInversion = actions.image.onDeleteImageTextualInversion
-    val onSelectImageUpscaler = actions.image.onSelectImageUpscaler
-    val onImportImageUpscaler = actions.image.onImportImageUpscaler
-    val onDeleteImageUpscaler = actions.image.onDeleteImageUpscaler
-    val onUpscaleImageAsset = actions.image.onUpscaleImageAsset
-    val onCancelImageUpscale = actions.image.onCancelImageUpscale
-    val onUseImageAsset = actions.image.onUseImageAsset
-    val onDeleteImageAsset = actions.image.onDeleteImageAsset
-    val onDeleteImageAssets = actions.image.onDeleteImageAssets
-    val onSetImageAssetFavorite = actions.image.onSetImageAssetFavorite
-    val onExportImageLibraryBackup = actions.image.onExportImageLibraryBackup
-    val onImportImageLibraryBackup = actions.image.onImportImageLibraryBackup
-    val onCancelImageLibraryBackup = actions.image.onCancelImageLibraryBackup
-    val onRecreateImageAsset = actions.image.onRecreateImageAsset
-    val onMeasureImagePromptTokens = actions.image.onMeasureImagePromptTokens
-    val onDownloadOfficialViggleLora = actions.image.onDownloadOfficialViggleLora
+    val showImages = visible
     var imagePrompt by rememberSaveable { mutableStateOf("") }
     var imageValidationError by rememberSaveable { mutableStateOf<String?>(null) }
     var imageTaskModeName by rememberSaveable {
@@ -114,6 +143,9 @@ internal fun ChatImagesWorkspaceOverlay(
     var imageInputUri by rememberSaveable { mutableStateOf<String?>(null) }
     var imageMaskUri by rememberSaveable { mutableStateOf<String?>(null) }
     var imageControlUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var imageReferenceUrisJson by rememberSaveable { mutableStateOf("[]") }
+    var imageIncreaseRefIndex by rememberSaveable { mutableStateOf(false) }
+    var imageUseConvRotWeight by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var imageInputDimensionsUri by rememberSaveable { mutableStateOf<String?>(null) }
     var imageInputSourceWidth by rememberSaveable { mutableStateOf(0) }
     var imageInputSourceHeight by rememberSaveable { mutableStateOf(0) }
@@ -164,7 +196,6 @@ internal fun ChatImagesWorkspaceOverlay(
     var pendingUltraFixSubmission by remember {
         mutableStateOf<Pair<String, ImageGenerationUiOptions>?>(null)
     }
-    // 本次工作台提交的结算身份：成功才清空提示词，失败保留原文并清理失效输入。
     var pendingImagePromptJob by remember { mutableStateOf<PendingImagePromptJob?>(null) }
     var imageGenerationStartSignal by remember { mutableStateOf(0L) }
     var generationImageEditorRequest by remember {
@@ -179,86 +210,43 @@ internal fun ChatImagesWorkspaceOverlay(
         ?.supportedImageTaskModes
         ?.takeIf { modes -> modes.isNotEmpty() }
         ?: setOf(ImageGenerationUiTaskMode.TEXT_TO_IMAGE)
-    val supportsImageNegativePrompt = selectedImageModelChoice?.supportsImageNegativePrompt == true
-    val supportsImageClipSkip = selectedImageModelChoice?.supportsImageClipSkip == true
-    val supportsImageVaeTiling = selectedImageModelChoice?.supportsImageVaeTiling == true
-    val supportsImageTextualInversion =
-        selectedImageModelChoice?.supportsImageTextualInversion == true
     val supportedImageTextualInversionFormats = selectedImageModelChoice
         ?.supportedImageTextualInversionFormats
         ?.mapTo(mutableSetOf()) { it.trim().lowercase() }
         .orEmpty()
-    val imageTextualInversionsForSelectedModel = state.imageTextualInversions.map { artifact ->
-        artifact.copy(
-            compatibleWithSelectedModel = supportsImageTextualInversion &&
-                artifact.isSupportedBy(supportedImageTextualInversionFormats)
-        )
-    }
-    val supportsImageUltraFix = selectedImageModelChoice?.supportsImageUltraFix == true
-    val supportsImageLora = selectedImageModelChoice?.supportsImageLora == true
-
+    val supportsImageTextualInversion =
+        selectedImageModelChoice?.supportsImageTextualInversion == true
     val selectedImagePreviewMode = selectedImageModelChoice?.resolvedImagePreviewMode()
-    val supportsImageLivePreview = selectedImagePreviewMode != null
-    val selectedImageSupportedSamplers = selectedImageModelChoice
-        ?.imageSupportedSamplersForTask(imageTaskMode)
-        .orEmpty()
-    val selectedImageDefaultSampler = selectedImageModelChoice?.imageDefaultSampler.orEmpty()
-    val maxImageBatchCount = selectedImageModelChoice?.maxImageBatchCount?.coerceIn(1, 8) ?: 1
-    val currentImageModelIds = state.existingImageModelIds.ifEmpty {
-        state.imageModels.mapTo(mutableSetOf(), ChatModelChoice::id)
-    }
-    val transientGenerationImageUris = setOfNotNull(
-        imageInputUri,
-        imageMaskUri,
-        imageControlUri,
-        generationImageEditorRequest?.sourceUri
-    )
-    val libraryHistoryGenerationImageUris = normalizedGenerationImageHistoryReferences(
-        state.generationHistoryInputUris
-    )
-
-    val generationPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { selectedUri ->
-            val selected = persistGenerationImageUri(context, selectedUri)
-            if (selected == null) {
-                notify(imageReadPermissionMessage)
-                return@rememberLauncherForActivityResult
-            }
-            when (pendingGenerationImageRole) {
-                "mask" -> imageMaskUri = selected
-                "control" -> imageControlUri = selected
-                else -> {
-                    imageInputUri = selected
-                    imageMaskUri = null
-                }
-            }
+    val pickers = rememberImagesWorkspacePickers(
+        context = context,
+        notify = notify,
+        imageReadPermissionMessage = imageReadPermissionMessage,
+        actions = actions,
+        pendingGenerationImageRole = { pendingGenerationImageRole },
+        onPickedMask = { selected ->
+            imageMaskUri = selected
             imageInputRestoreWarning = null
-        }
-    }
-
-    val generationLoraPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { selectedUri -> onImportImageLora(selectedUri.toString()) }
-    }
-    val generationTextualInversionPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { selectedUri ->
-            val stem = selectedUri.lastPathSegment.orEmpty()
-                .substringAfterLast('/')
-                .substringAfterLast(':')
-                .substringBeforeLast('.')
-                .replace(Regex("[^A-Za-z0-9_-]"), "_")
-                .trim('_')
-                .take(48)
-                .ifBlank { "embedding" }
-            onImportImageTextualInversion(selectedUri.toString(), "<$stem>")
-        }
-    }
-    val generationUpscalerPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { selectedUri -> onImportImageUpscaler(selectedUri.toString()) }
-    }
+        },
+        onPickedControl = { selected ->
+            imageControlUri = selected
+            imageInputRestoreWarning = null
+        },
+        onPickedRefSlot = { slotIndex, selected ->
+            imageReferenceUrisJson = imageReferenceUrisToJson(
+                imageReferenceUrisWithSlotUpdated(
+                    imageReferenceUrisFromJson(imageReferenceUrisJson),
+                    slotIndex,
+                    selected,
+                )
+            )
+            imageInputRestoreWarning = null
+        },
+        onPickedInput = { selected ->
+            imageInputUri = selected
+            imageMaskUri = null
+            imageInputRestoreWarning = null
+        },
+    )
     val bindings = ImagesWorkspaceOverlayBindings(
         state = state,
         context = context,
@@ -266,34 +254,35 @@ internal fun ChatImagesWorkspaceOverlay(
         generationImageGrantMutex = generationImageGrantMutex,
         showImages = showImages,
         onDismiss = onDismiss,
-        onDismissStatusMessage = onDismissStatusMessage,
-        onTranslateImagePrompt = onTranslateImagePrompt,
-        onTranslateImageNegativePrompt = onTranslateImageNegativePrompt,
-        onImportImageModel = onImportImageModel,
-        releaseGenerationImageGrantsIfCoordinatorIdle = releaseGenerationImageGrantsIfCoordinatorIdle,
-        onSelectImageModel = onSelectImageModel,
-        onGenerateImagePrompt = onGenerateImagePrompt,
-        onCancelImageGeneration = onCancelImageGeneration,
-        onRetryImageGeneration = onRetryImageGeneration,
-        onChatImageLoraSelectionChange = onChatImageLoraSelectionChange,
-        onDeleteImageLora = onDeleteImageLora,
-        onDeleteImageTextualInversion = onDeleteImageTextualInversion,
-        onSelectImageUpscaler = onSelectImageUpscaler,
+        onDismissStatusMessage = actions.shell.onDismissStatusMessage,
+        onTranslateImagePrompt = actions.image.onTranslateImagePrompt,
+        onTranslateImageNegativePrompt = actions.image.onTranslateImageNegativePrompt,
+        onImportImageModel = actions.image.onImportImageModel,
+        releaseGenerationImageGrantsIfCoordinatorIdle = actions.generation.releaseGenerationImageGrantsIfCoordinatorIdle,
+        onSelectImageModel = actions.image.onSelectImageModel,
+        onGenerateImagePrompt = actions.image.onGenerateImagePrompt,
+        onCancelImageGeneration = actions.image.onCancelImageGeneration,
+        onRetryImageGeneration = actions.image.onRetryImageGeneration,
+        onChatImageLoraSelectionChange = actions.image.onChatImageLoraSelectionChange,
+        onDeleteImageLora = actions.image.onDeleteImageLora,
+        onDeleteImageTextualInversion = actions.image.onDeleteImageTextualInversion,
+        onSelectImageUpscaler = actions.image.onSelectImageUpscaler,
         onDownloadRecommendedUpscaler = { presetId ->
-            onImportImageUpscaler("mca-upscaler-preset://$presetId")
+            actions.image.onImportImageUpscaler("mca-upscaler-preset://$presetId")
         },
-        onDeleteImageUpscaler = onDeleteImageUpscaler,
-        onUpscaleImageAsset = onUpscaleImageAsset,
-        onCancelImageUpscale = onCancelImageUpscale,
-        onUseImageAsset = onUseImageAsset,
-        onDeleteImageAsset = onDeleteImageAsset,
-        onDeleteImageAssets = onDeleteImageAssets,
-        onSetImageAssetFavorite = onSetImageAssetFavorite,
-        onExportImageLibraryBackup = onExportImageLibraryBackup,
-        onImportImageLibraryBackup = onImportImageLibraryBackup,
-        onCancelImageLibraryBackup = onCancelImageLibraryBackup,
-        onRecreateImageAsset = onRecreateImageAsset,
-        onMeasureImagePromptTokens = onMeasureImagePromptTokens,
+        onDeleteImageUpscaler = actions.image.onDeleteImageUpscaler,
+        onUpscaleImageAsset = actions.image.onUpscaleImageAsset,
+        onUpscaleExternalPhoto = actions.image.onUpscaleExternalPhoto,
+        onCancelImageUpscale = actions.image.onCancelImageUpscale,
+        onUseImageAsset = actions.image.onUseImageAsset,
+        onDeleteImageAsset = actions.image.onDeleteImageAsset,
+        onDeleteImageAssets = actions.image.onDeleteImageAssets,
+        onSetImageAssetFavorite = actions.image.onSetImageAssetFavorite,
+        onExportImageLibraryBackup = actions.image.onExportImageLibraryBackup,
+        onImportImageLibraryBackup = actions.image.onImportImageLibraryBackup,
+        onCancelImageLibraryBackup = actions.image.onCancelImageLibraryBackup,
+        onRecreateImageAsset = actions.image.onRecreateImageAsset,
+        onMeasureImagePromptTokens = actions.image.onMeasureImagePromptTokens,
         onDownloadOfflineTranslation = onDownloadOfflineTranslation,
         onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
         onOpenRecommendedModels = onOpenRecommendedModels,
@@ -306,32 +295,51 @@ internal fun ChatImagesWorkspaceOverlay(
         imageTaskMode = imageTaskMode,
         selectedImageModelChoice = selectedImageModelChoice,
         selectedImageTaskModes = selectedImageTaskModes,
-        supportsImageNegativePrompt = supportsImageNegativePrompt,
-        supportsImageClipSkip = supportsImageClipSkip,
-        supportsImageVaeTiling = supportsImageVaeTiling,
+        supportsImageNegativePrompt = selectedImageModelChoice?.supportsImageNegativePrompt == true,
+        supportsImageClipSkip = selectedImageModelChoice?.supportsImageClipSkip == true,
+        supportsImageVaeTiling = selectedImageModelChoice?.supportsImageVaeTiling == true,
         supportsImageTextualInversion = supportsImageTextualInversion,
         supportedImageTextualInversionFormats = supportedImageTextualInversionFormats,
-        imageTextualInversionsForSelectedModel = imageTextualInversionsForSelectedModel,
-        supportsImageUltraFix = supportsImageUltraFix,
-        supportsImageLora = supportsImageLora,
+        imageTextualInversionsForSelectedModel = state.imageTextualInversions.map { artifact ->
+            artifact.copy(
+                compatibleWithSelectedModel = supportsImageTextualInversion &&
+                    artifact.isSupportedBy(supportedImageTextualInversionFormats)
+            )
+        },
+        supportsImageUltraFix = selectedImageModelChoice?.supportsImageUltraFix == true,
+        supportsImageLora = selectedImageModelChoice?.supportsImageLora == true,
         selectedImagePreviewMode = selectedImagePreviewMode,
-        supportsImageLivePreview = supportsImageLivePreview,
-        selectedImageSupportedSamplers = selectedImageSupportedSamplers,
-        selectedImageDefaultSampler = selectedImageDefaultSampler,
-        maxImageBatchCount = maxImageBatchCount,
-        currentImageModelIds = currentImageModelIds,
-        transientGenerationImageUris = transientGenerationImageUris,
-        libraryHistoryGenerationImageUris = libraryHistoryGenerationImageUris,
-        generationPhotoPicker = generationPhotoPicker,
-        generationLoraPicker = generationLoraPicker,
-        generationTextualInversionPicker = generationTextualInversionPicker,
-        generationUpscalerPicker = generationUpscalerPicker,
+        supportsImageLivePreview = selectedImagePreviewMode != null,
+        selectedImageSupportedSamplers = selectedImageModelChoice
+            ?.imageSupportedSamplersForTask(imageTaskMode)
+            .orEmpty(),
+        selectedImageDefaultSampler = selectedImageModelChoice?.imageDefaultSampler.orEmpty(),
+        maxImageBatchCount = selectedImageModelChoice?.maxImageBatchCount?.coerceIn(1, 8) ?: 1,
+        currentImageModelIds = state.existingImageModelIds.ifEmpty {
+            state.imageModels.mapTo(mutableSetOf(), ChatModelChoice::id)
+        },
+        transientGenerationImageUris = setOfNotNull(
+            imageInputUri,
+            imageMaskUri,
+            imageControlUri,
+            generationImageEditorRequest?.sourceUri
+        ) + imageReferenceUrisFromJson(imageReferenceUrisJson),
+        libraryHistoryGenerationImageUris = normalizedGenerationImageHistoryReferences(
+            state.generationHistoryInputUris
+        ),
+        generationPhotoPicker = pickers.photo,
+        generationLoraPicker = pickers.lora,
+        generationTextualInversionPicker = pickers.textualInversion,
+        generationUpscalerPicker = pickers.upscaler,
         imagePromptVar = ImagesWorkspaceBoundVar({ imagePrompt }, { imagePrompt = it }),
         imageValidationErrorVar = ImagesWorkspaceBoundVar({ imageValidationError }, { imageValidationError = it }),
         imageTaskModeNameVar = ImagesWorkspaceBoundVar({ imageTaskModeName }, { imageTaskModeName = it }),
         imageInputUriVar = ImagesWorkspaceBoundVar({ imageInputUri }, { imageInputUri = it }),
         imageMaskUriVar = ImagesWorkspaceBoundVar({ imageMaskUri }, { imageMaskUri = it }),
         imageControlUriVar = ImagesWorkspaceBoundVar({ imageControlUri }, { imageControlUri = it }),
+        imageReferenceUrisJsonVar = ImagesWorkspaceBoundVar({ imageReferenceUrisJson }, { imageReferenceUrisJson = it }),
+        imageIncreaseRefIndexVar = ImagesWorkspaceBoundVar({ imageIncreaseRefIndex }, { imageIncreaseRefIndex = it }),
+        imageUseConvRotWeightVar = ImagesWorkspaceBoundVar({ imageUseConvRotWeight }, { imageUseConvRotWeight = it }),
         imageInputDimensionsUriVar = ImagesWorkspaceBoundVar({ imageInputDimensionsUri }, { imageInputDimensionsUri = it }),
         imageInputSourceWidthVar = ImagesWorkspaceBoundVar({ imageInputSourceWidth }, { imageInputSourceWidth = it }),
         imageInputSourceHeightVar = ImagesWorkspaceBoundVar({ imageInputSourceHeight }, { imageInputSourceHeight = it }),
@@ -383,87 +391,99 @@ internal fun ChatImagesWorkspaceOverlay(
     ImagesWorkspaceEffectsSection(bindings)
     ImagesWorkspaceProbeEffectsSection(bindings)
     ImagesWorkspaceMainPageSection(bindings)
-            generationImageEditorRequest?.let { editorRequest ->
-                SmoothRightToLeftPage(
-                    visible = true,
-                    onDismiss = { generationImageEditorRequest = null }
-                ) { pageModifier, closePage ->
-                    GenerationImageEditorScreen(
-                        request = editorRequest,
-                        onBack = closePage,
-                        onCropConfirmed = { role, ownedUri ->
-                            imageInputRestoreWarning = null
-                            if (role == "control") {
-                                imageControlUri = ownedUri
-                            } else {
-                                imageInputUri = ownedUri
-                                imageMaskUri = null
-                            }
-                            closePage()
-                        },
-                        onMaskConfirmed = { ownedUris ->
-                            imageInputRestoreWarning = null
-                            imageInputUri = ownedUris.inputUri
-                            imageMaskUri = ownedUris.maskUri
-                            closePage()
-                        },
-                        modifier = pageModifier
-                    )
-                }
-            }
+    ChatImagesWorkspaceOverlayDialogs(bindings)
+}
 
-
-            pendingUltraFixSubmission?.let { (prompt, options) ->
-                val ultraFix = requireNotNull(options.ultraFix)
-                McaDialog(
-                    onDismissRequest = { pendingUltraFixSubmission = null },
-                    title = { Text(ultraFixConfirmTitle) },
-                    text = {
-                        // At 2.0x the two warning paragraphs can exceed the dialog height; keep the
-                        // warning scrollable so the confirm/dismiss buttons stay reachable. No
-                        // typography, color or default-size change when the content already fits.
-                        Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                stringResource(
-                                    R.string.chat_images_workspace_overlay_ultrafix_confirm_tile_summary,
-                                    ultraFix.targetWidth,
-                                    ultraFix.targetHeight
-                                )
-                            )
-                            Text(
-                                stringResource(
-                                    R.string.chat_images_workspace_overlay_ultrafix_confirm_step_ratio,
-                                    ultraFix.inversionSteps,
-                                    ultraFix.refinementSteps
-                                ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
+@Composable
+private fun ChatImagesWorkspaceOverlayDialogs(
+    bindings: ImagesWorkspaceOverlayBindings,
+) {
+    val ultraFixConfirmTitle = stringResource(R.string.chat_images_workspace_overlay_ultrafix_confirm_title)
+    val ultraFixConfirmAction = stringResource(R.string.chat_images_workspace_overlay_ultrafix_confirm_action)
+    val dialogCancelLabel = stringResource(R.string.chat_images_workspace_overlay_cancel)
+    with(bindings) {
+        generationImageEditorRequest?.let { editorRequest ->
+            SmoothRightToLeftPage(
+                visible = true,
+                onDismiss = { generationImageEditorRequest = null }
+            ) { pageModifier, closePage ->
+                GenerationImageEditorScreen(
+                    request = editorRequest,
+                    onBack = closePage,
+                    onCropConfirmed = { role, ownedUri ->
+                        imageInputRestoreWarning = null
+                        if (role == "control") {
+                            imageControlUri = ownedUri
+                        } else {
+                            imageInputUri = ownedUri
+                            imageMaskUri = null
                         }
+                        closePage()
                     },
-                    confirmButton = {
-                        McaButton(style = McaButtonStyle.Text,
-                            onClick = {
-                                pendingUltraFixSubmission = null
-                                val admitted = bindings.submitTrackedImagePrompt(prompt, options)
-                                if (admitted) {
-                                    imageGenerationStartSignal++
-                                } else {
-                                    imageGenerationRejectionFallback(imageValidationError)?.let { fallback ->
-                                        imageValidationError = fallback
-                                    }
-                                }
-                            }
-                        ) { Text(ultraFixConfirmAction) }
+                    onMaskConfirmed = { ownedUris ->
+                        imageInputRestoreWarning = null
+                        imageInputUri = ownedUris.inputUri
+                        imageMaskUri = ownedUris.maskUri
+                        closePage()
                     },
-                    dismissButton = {
-                        McaButton(style = McaButtonStyle.Text,onClick = { pendingUltraFixSubmission = null }) {
-                            Text(dialogCancelLabel)
-                        }
-                    }
+                    modifier = pageModifier
                 )
             }
+        }
+
+        pendingUltraFixSubmission?.let { (prompt, options) ->
+            val ultraFix = requireNotNull(options.ultraFix)
+            McaDialog(
+                onDismissRequest = { pendingUltraFixSubmission = null },
+                title = { Text(ultraFixConfirmTitle) },
+                text = {
+                    // At 2.0x the two warning paragraphs can exceed the dialog height; keep the
+                    // warning scrollable so the confirm/dismiss buttons stay reachable. No
+                    // typography, color or default-size change when the content already fits.
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            stringResource(
+                                R.string.chat_images_workspace_overlay_ultrafix_confirm_tile_summary,
+                                ultraFix.targetWidth,
+                                ultraFix.targetHeight
+                            )
+                        )
+                        Text(
+                            stringResource(
+                                R.string.chat_images_workspace_overlay_ultrafix_confirm_step_ratio,
+                                ultraFix.inversionSteps,
+                                ultraFix.refinementSteps
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                },
+                confirmButton = {
+                    McaButton(
+                        style = McaButtonStyle.Text,
+                        onClick = {
+                            pendingUltraFixSubmission = null
+                            val admitted = bindings.submitTrackedImagePrompt(prompt, options)
+                            if (admitted) {
+                                imageGenerationStartSignal++
+                            } else {
+                                imageGenerationRejectionFallback(imageValidationError)?.let { fallback ->
+                                    imageValidationError = fallback
+                                }
+                            }
+                        }
+                    ) { Text(ultraFixConfirmAction) }
+                },
+                dismissButton = {
+                    McaButton(style = McaButtonStyle.Text, onClick = { pendingUltraFixSubmission = null }) {
+                        Text(dialogCancelLabel)
+                    }
+                }
+            )
+        }
+    }
 }

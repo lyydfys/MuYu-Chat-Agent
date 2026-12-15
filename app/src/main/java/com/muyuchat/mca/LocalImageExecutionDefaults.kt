@@ -182,6 +182,7 @@ private fun String.toImageSamplerWireName(): String = when (
     trim().uppercase().replace('-', '_').replace(' ', '_')
 ) {
     "DPMPP_2M", "DPM++_2M", "DPM++2M" -> "dpmpp_2m"
+    "DPMPP_2M_SDE", "DPM_SDE", "DPM++_2M_SDE", "DPM++2M_SDE" -> "dpmpp_2m_sde"
     "EULER" -> "euler"
     "EULER_A", "EULER_ANCESTRAL" -> "euler_a"
     "DDIM" -> "ddim"

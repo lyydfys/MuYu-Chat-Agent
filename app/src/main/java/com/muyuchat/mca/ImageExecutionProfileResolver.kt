@@ -25,8 +25,13 @@ internal object ImageExecutionProfileResolver {
         BuiltInImageProfileTarget("sd_turbo_512_experimental", "sdcpp.sd-turbo"),
         BuiltInImageProfileTarget("z_image_turbo_q4", "sdcpp.z-image-turbo"),
         BuiltInImageProfileTarget("flux2_klein_4b_q4", "sdcpp.flux2-klein"),
+        BuiltInImageProfileTarget("flux2_klein_9b_q4", "sdcpp.flux2-klein-9b"),
+        BuiltInImageProfileTarget("flux3_klein", "sdcpp.flux3-klein"),
+        BuiltInImageProfileTarget("krea2_turbo", "sdcpp.krea2-turbo"),
         BuiltInImageProfileTarget("qwen_image_2512_q2", "sdcpp.qwen-image"),
         BuiltInImageProfileTarget("qwen_image_21_q4_k_m", "sdcpp.qwen-image-2.1"),
+        BuiltInImageProfileTarget("qwen_image_21_turbo", "sdcpp.qwen-image-2.1-turbo"),
+        BuiltInImageProfileTarget("qwen_image_21_fp8", "sdcpp.qwen-image-2.1-fp8"),
         BuiltInImageProfileTarget("qwen_image_21_mnn_opencl", "mnn.qwen-image-2.1.opencl"),
         BuiltInImageProfileTarget("longcat_image_q4", "sdcpp.longcat-image"),
         BuiltInImageProfileTarget("anima_preview_q4", "sdcpp.anima-preview")

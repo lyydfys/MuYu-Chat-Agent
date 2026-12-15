@@ -252,9 +252,11 @@ internal fun mcaSoftGlassColorScheme(darkTheme: Boolean): ColorScheme =
 fun McaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     softGlass: Boolean = LocalMcaSoftGlassTheme.current,
+    accentPreset: McaAccentPreset = LocalMcaAccentPreset.current,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (softGlass) mcaSoftGlassColorScheme(darkTheme) else mcaColorScheme(darkTheme)
+    val baseScheme = if (softGlass) mcaSoftGlassColorScheme(darkTheme) else mcaColorScheme(darkTheme)
+    val colorScheme = baseScheme.withMcaAccentPreset(accentPreset, darkTheme)
     val view = LocalView.current
     if (!view.isInEditMode) {
         // System-bar writes touch the window layout params, so apply them when the theme actually
@@ -275,7 +277,8 @@ fun McaTheme(
 
     CompositionLocalProvider(
         LocalMcaDarkTheme provides darkTheme,
-        LocalMcaSoftGlassTheme provides softGlass
+        LocalMcaSoftGlassTheme provides softGlass,
+        LocalMcaAccentPreset provides accentPreset
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

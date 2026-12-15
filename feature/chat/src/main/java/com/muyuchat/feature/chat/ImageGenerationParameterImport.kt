@@ -8,9 +8,13 @@ import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Where an imported parameter payload came from. [LDPARAMS] is the external format name; it is
+ * kept as a format identifier so parameters exported by other tools stay interoperable.
+ */
 internal enum class ImageGenerationParameterImportSource {
     MCA,
-    LOCAL_DREAM
+    LDPARAMS
 }
 
 /**
@@ -93,7 +97,7 @@ internal data class ImageGenerationParameterImport(
  */
 internal fun ImageGenerationParameterImport.hasStructuredUltraFixPayload(): Boolean =
     preset.ultraFix != null ||
-        (source == ImageGenerationParameterImportSource.LOCAL_DREAM &&
+        (source == ImageGenerationParameterImportSource.LDPARAMS &&
             taskMode.equals("ULTRAFIX", ignoreCase = true) &&
             ImageGenerationParameterImportField.ULTRAFIX in fields)
 
@@ -148,7 +152,7 @@ internal data class ImageGenerationParameterImportApplication(
 )
 
 /**
- * Parses path-free image-generation parameters copied by MCA or Local Dream.
+ * Parses path-free image-generation parameters copied by MCA or LDPARAMS-compatible tools.
  *
  * The parser deliberately accepts only an identified schema and bounded scalar values. It never
  * imports file paths, model files, source images, masks, control images, or credentials. Model and
@@ -164,7 +168,8 @@ internal object ImageGenerationParameterImportCodec {
     private const val MCA_SCHEMA = "mca.image.generation.parameters"
     private const val MCA_VERSION = 1
     private const val MCA_BASE64_PREFIX = "MCAPARAMS:"
-    private const val LOCAL_DREAM_BASE64_PREFIX = "LDPARAMS:"
+    // Wire prefixes and JSON keys of the external LDPARAMS format stay unchanged for compatibility.
+    private const val LDPARAMS_BASE64_PREFIX = "LDPARAMS:"
     private const val MAX_CLIPBOARD_CHARS = 64 * 1024
     private const val MAX_PROMPT_CHARS = 16_384
     private const val MAX_MODEL_ID_CHARS = 256
@@ -179,7 +184,9 @@ internal object ImageGenerationParameterImportCodec {
         Result.success(
             when {
                 json.optString("schema") == MCA_SCHEMA -> decodeMca(json)
-                json.optBoolean("_localdream_params", false) -> decodeLocalDream(json)
+                // Legacy compatibility flag emitted by external LDPARAMS exporters. The wire key
+                // is intentionally unchanged so parameters copied by older tools still import.
+                json.optBoolean("_localdream_params", false) -> decodeLdParams(json)
                 else -> error("未识别的图片参数格式。")
             }
         )
@@ -197,8 +204,8 @@ internal object ImageGenerationParameterImportCodec {
 
     private fun decodeEnvelope(raw: String): String = when {
         raw.startsWith(MCA_BASE64_PREFIX) -> decodeBase64(raw.removePrefix(MCA_BASE64_PREFIX))
-        raw.startsWith(LOCAL_DREAM_BASE64_PREFIX) ->
-            decodeBase64(raw.removePrefix(LOCAL_DREAM_BASE64_PREFIX))
+        raw.startsWith(LDPARAMS_BASE64_PREFIX) ->
+            decodeBase64(raw.removePrefix(LDPARAMS_BASE64_PREFIX))
         raw.startsWith("{") -> raw
         else -> error("未识别的图片参数格式。")
     }
@@ -311,8 +318,12 @@ internal object ImageGenerationParameterImportCodec {
         )
     }
 
-    private fun decodeLocalDream(json: JSONObject): ImageGenerationParameterImport {
-        require(json.optInt("v", -1) == 1) { "不支持的 Local Dream 参数版本。" }
+    /**
+     * Decodes the external LDPARAMS JSON format. Its keys (`_localdream_params`, `v`,
+     * `denoise_strength`, ...) are wire-compatibility identifiers and are not renamed.
+     */
+    private fun decodeLdParams(json: JSONObject): ImageGenerationParameterImport {
+        require(json.optInt("v", -1) == 1) { "不支持的 LDPARAMS 参数版本。" }
         val fields = linkedSetOf<ImageGenerationParameterImportField>()
         val taskMode = boundedPortableContextString(json, "mode", 64)
         val isUltraFix = taskMode.equals("ULTRAFIX", ignoreCase = true)
@@ -340,10 +351,10 @@ internal object ImageGenerationParameterImportCodec {
         }
         if (isUltraFix && steps != null && denoiseStrength != null) {
             // These two scalar fields form one UltraFix control in MCA. Keeping them atomic
-            // prevents Local Dream refinement values from becoming ordinary IMG2IMG values.
+            // prevents LDPARAMS refinement values from becoming ordinary IMG2IMG values.
             fields += ImageGenerationParameterImportField.ULTRAFIX
         }
-        require(fields.isNotEmpty()) { "Local Dream 参数中没有可导入字段。" }
+        require(fields.isNotEmpty()) { "LDPARAMS 参数中没有可导入字段。" }
         return ImageGenerationParameterImport(
             preset = ImageGenerationUiPreset(
                 prompt = prompt,
@@ -354,7 +365,7 @@ internal object ImageGenerationParameterImportCodec {
                 sampleMethod = scheduler
             ),
             fields = fields,
-            source = ImageGenerationParameterImportSource.LOCAL_DREAM,
+            source = ImageGenerationParameterImportSource.LDPARAMS,
             sourceModelId = boundedPortableContextString(json, "model_id", MAX_MODEL_ID_CHARS),
             taskMode = taskMode,
             strength = denoiseStrength
@@ -555,8 +566,8 @@ internal fun compatibleImageGenerationParameterImportFields(
         }
         when (field) {
             ImageGenerationParameterImportField.ULTRAFIX -> {
-                val localDreamUltraFix =
-                    imported.source == ImageGenerationParameterImportSource.LOCAL_DREAM &&
+                val ldParamsUltraFix =
+                    imported.source == ImageGenerationParameterImportSource.LDPARAMS &&
                         imported.taskMode.equals("ULTRAFIX", ignoreCase = true)
                 val sourceTarget = if (imageInputWidth != null && imageInputHeight != null) {
                     selectedModel?.ultraFixTargetSizeForSourceOrNull(
@@ -570,7 +581,7 @@ internal fun compatibleImageGenerationParameterImportFields(
                     currentTaskMode != ImageGenerationUiTaskMode.IMG2IMG || !hasImageInput
                 ) {
                     false
-                } else if (localDreamUltraFix) {
+                } else if (ldParamsUltraFix) {
                     sourceTarget != null &&
                     imported.preset.steps?.let { steps ->
                         steps in 1..IMAGE_GENERATION_ULTRAFIX_MAX_REFINEMENT_STEPS &&
@@ -594,7 +605,7 @@ internal fun compatibleImageGenerationParameterImportFields(
                 }
             }
             ImageGenerationParameterImportField.STEPS ->
-                if (imported.source == ImageGenerationParameterImportSource.LOCAL_DREAM &&
+                if (imported.source == ImageGenerationParameterImportSource.LDPARAMS &&
                     imported.taskMode.equals("ULTRAFIX", ignoreCase = true) &&
                     supportsUltraFix && ultraFixEnabled &&
                     currentTaskMode == ImageGenerationUiTaskMode.IMG2IMG

@@ -270,7 +270,8 @@ fun AgentScreen(
     onQueryTuningJob: (() -> Unit)? = null,
     onApplyPendingProfile: (() -> Unit)? = null,
     onDiscardPendingProfile: (() -> Unit)? = null,
-    onRollbackProfile: (() -> Unit)? = null
+    onRollbackProfile: (() -> Unit)? = null,
+    onRunQualityGate: (() -> Unit)? = null
 ) {
     var infoDialog by rememberSaveable { mutableStateOf<AgentInfoDialog?>(null) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -497,6 +498,15 @@ fun AgentScreen(
                             BenchmarkHistoryCard(
                                 history = presentations.benchmarkHistoryRows,
                                 totalCount = state.benchmarkHistory.size
+                            )
+                        }
+                    }
+
+                    onRunQualityGate?.let { runQualityGate ->
+                        item(key = "agent-quality-gate") {
+                            QualityGateCard(
+                                enabled = !state.isBusy,
+                                onRunQualityGate = runQualityGate
                             )
                         }
                     }

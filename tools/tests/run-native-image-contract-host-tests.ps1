@@ -274,7 +274,33 @@ try {
         -Executable $textualInversionLoad `
         -Arguments @(Join-Path $buildRoot 'textual-inversion-fixtures')
 
-    Write-Host 'PASS: 12 native image contract host tests compiled and ran successfully.'
+    $qnnAnimaContract = Build-HostTest `
+        -Name 'qnn_anima_contract_test' `
+        -Sources @(
+            (Join-Path $nativeTests 'qnn_anima_contract_test.cpp'),
+            (Join-Path $nativeMain 'mca\qnn\qnn_anima_text_encoder.cpp')
+        ) `
+        -IncludeDirectories @($nativeMain) `
+        -Definitions @('MCA_HOST_CONTRACT_TEST_ONLY=1')
+    Run-HostTest `
+        -Name 'qnn_anima_contract_test' `
+        -Executable $qnnAnimaContract
+
+    $mnnSchemaRoot = Join-Path $repoRoot 'third_party\MNN\schema\current'
+    $mnnFlatbuffersRoot = Join-Path $repoRoot 'third_party\MNN\3rd_party\flatbuffers\include'
+    $mnnStConverter = Build-HostTest `
+        -Name 'mnn_safetensors_converter_test' `
+        -Sources @(
+            (Join-Path $nativeTests 'mnn_safetensors_converter_test.cpp'),
+            (Join-Path $nativeMain 'mca\mnn\mnn_safetensors_converter.cpp')
+        ) `
+        -IncludeDirectories @($nativeMain, $mnnSchemaRoot, $mnnFlatbuffersRoot, $llamaVendor) `
+        -Definitions @('MCA_HOST_CONTRACT_TEST_ONLY=1')
+    Run-HostTest `
+        -Name 'mnn_safetensors_converter_test' `
+        -Executable $mnnStConverter
+
+    Write-Host 'PASS: 14 native image contract host tests compiled and ran successfully.'
 }
 finally {
     $env:TEMP = $originalTemp

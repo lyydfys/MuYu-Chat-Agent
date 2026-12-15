@@ -145,10 +145,10 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
             override fun onActivityResumed(activity: Activity) {
                 // 进入 DSH 工作区时由 feature 侧回调：审批通知没有这条权限就不会出现。
                 DshApprovalBridge.permissionRequester = { McaNotificationPermission.requestOnceForDsh(it) }
-                // 特权通道（后台隐形屏等）需要 Shizuku 授权。放在这里而不是 Activity 里：
+                // 特权通道（后台隐形屏等）需要外部特权服务授权。放在这里而不是 Activity 里：
                 // MainViewModel.kt 有 1000 行硬上限、MainActivity.kt 有 800 行硬上限，
                 // 两者都已贴顶，不该再为一行调用扩张。这里本来就有生命周期钩子。
-                McaShizukuAccess.requestOnceIfAvailable(activity)
+                McaExternalPrivilegeAccess.requestOnceIfAvailable(activity)
                 // Agent 模式下的"任务需要你"通知是后台协作的关键提示；没有这条权限时
                 // 整条通知链是哑的（见 McaNotificationPermission 的说明）。
                 McaNotificationPermission.requestOnceIfNeeded(activity)
@@ -173,4 +173,3 @@ class McaApplication : Application(), DefaultLifecycleObserver, androidx.work.Co
         ProcessUiLifecycleEvents.publish(ProcessUiLifecycleEvent.BACKGROUNDED)
     }
 }
-

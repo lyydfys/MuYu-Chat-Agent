@@ -86,7 +86,7 @@ class ShellAgentVirtualScreenPortTest {
     fun `status without a gateway reports the privileged channel instead of pretending`() = runBlocking {
         val outcome = port(gateway = null).status("s")
         assertTrue(outcome is AgentVirtualScreenOutcome.Unavailable)
-        assertTrue((outcome as AgentVirtualScreenOutcome.Unavailable).reason.contains("Shizuku"))
+        assertTrue((outcome as AgentVirtualScreenOutcome.Unavailable).reason.contains("外部特权服务"))
     }
 
     @Test
@@ -132,7 +132,7 @@ class ShellAgentVirtualScreenPortTest {
         assertTrue(outcome is AgentVirtualScreenOutcome.Failed)
         val failed = outcome as AgentVirtualScreenOutcome.Failed
         assertEquals("DISPLAY_CREATE_FAILED", failed.code)
-        assertTrue(failed.message.contains("Shizuku"))
+        assertTrue(failed.message.contains("外部特权服务"))
     }
 
     @Test

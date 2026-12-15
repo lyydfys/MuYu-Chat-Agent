@@ -370,6 +370,7 @@ class SettingsSurfaceGoldenTest {
             "feature/settings/src/main/java/com/muyuchat/feature/settings/WebSearchDiagnostics.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiToolScreen.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiPeerImageHostCard.kt",
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiPeerControllerCard.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiSelfTestSupport.kt",
             "feature/settings/src/main/java/com/muyuchat/feature/settings/LocalApiSelfTestImage.kt",
             // Agent 工具审批卡（三个审批档位 + 说明）：与 AgentApprovalSettings.kt 同时新增的
@@ -382,7 +383,10 @@ class SettingsSurfaceGoldenTest {
             "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsSpeechModelsCard.kt",
             // 独立云端语音设置页（SP-CLOUD-SEP）：与卡片同一条规则——文案全部由 :app 传入，
             // 本文件没有中文字面量，但必须进扫描面，否则未来新增的一句文案会绕开金样保护。
-            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsCloudSpeechScreen.kt"
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsCloudSpeechScreen.kt",
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsRuntimeStorageCard.kt",
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsImageSafetyCard.kt",
+            "feature/settings/src/main/java/com/muyuchat/feature/settings/SettingsAccentPresetCard.kt"
         )
 
         // 分区标题与摘要、以及大批页面文案已迁出 Kotlin 字面量，进入中文默认资源。整个

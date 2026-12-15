@@ -33,6 +33,25 @@ class ChatWorkspaceNavigationTest {
         assertEquals(listOf("new:dsh", "new:dsh"), calls)
     }
 
+    @Test
+    fun upscaleExternalPhotoForwardsThroughInitialAndRetainedLambdas() {
+        val calls = mutableListOf<String>()
+        val model = ChatViewModel(ChatUiState(), ChatRouteInputs(), actions(calls, "initial"))
+        val retainedAction = model.screenActions.image.onUpscaleExternalPhoto
+
+        model.screenActions.image.onUpscaleExternalPhoto("content://test/alpha.png", 2)
+        model.update(ChatUiState(), ChatRouteInputs(), actions(calls, "updated"))
+        retainedAction("content://test/alpha2.png", 4)
+
+        assertEquals(
+            listOf(
+                "initial:upscaleExternal:content://test/alpha.png:2",
+                "updated:upscaleExternal:content://test/alpha2.png:4",
+            ),
+            calls,
+        )
+    }
+
     private fun actions(calls: MutableList<String>, owner: String) = ChatScreenActions(
         conversation = ChatConversationActions(
             onClearHistory = {},
@@ -55,7 +74,12 @@ class ChatWorkspaceNavigationTest {
             releaseGenerationImageGrantsIfCoordinatorIdle = { false },
         ),
         content = ChatContentActions(),
-        image = ChatImageActions(onImportImageModel = {}),
+        image = ChatImageActions(
+            onImportImageModel = {},
+            onUpscaleExternalPhoto = { uri, scale ->
+                calls += "$owner:upscaleExternal:$uri:$scale"
+            },
+        ),
         shell = ChatShellActions(
             onOpenModels = {},
             onOpenRecommendedModels = {},

@@ -20,7 +20,7 @@
   entries while the " middle dot " separator stays in the code.
 
   Pure dynamic data is not localised: the parameter import source enum display
-  names (MCA and Local Dream are product names), plus LoRA and UltraFix, which
+  names (MCA and LDPARAMS are format names), plus LoRA and UltraFix, which
   are technical names spelled the same in both languages and stay in the code.
 -->
 <resources>
@@ -38,7 +38,7 @@
 
     <!-- Clipboard parameter import -->
     <string name="image_input_options_panel_import_from_clipboard">Import from clipboard</string>
-    <string name="image_input_options_panel_import_from_clipboard_hint">Supports MCA JSON / MCAPARAMS and Local Dream LDPARAMS; only fields compatible with the current model are applied.</string>
+    <string name="image_input_options_panel_import_from_clipboard_hint">Supports MCA JSON / MCAPARAMS and external LDPARAMS parameters; only fields compatible with the current model are applied.</string>
 
     <!-- Notices raised after parameter import -->
     <string name="image_input_options_panel_clipboard_unrecognized_error">Could not recognize the image parameters on the clipboard.</string>

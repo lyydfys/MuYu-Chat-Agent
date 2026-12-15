@@ -113,9 +113,12 @@ internal suspend fun McaLoopbackServer.handleSdWebUiGenerate(
     }
 
     val overrideSettings = root.optJSONObject("override_settings")
-    val checkpoint = overrideSettings?.optString("sd_model_checkpoint")
+    val explicitCheckpoint = overrideSettings?.optString("sd_model_checkpoint")
         ?.trim()
         ?.takeIf { it.isNotBlank() && !it.equals("default", ignoreCase = true) && it != "null" }
+    // A request without its own checkpoint uses the one a peer controller selected through
+    // /v1/mca/peer/select; an explicit override_settings checkpoint always wins.
+    val checkpoint = explicitCheckpoint ?: peerSelectedModelId
     if (checkpoint != null) {
         canonicalJson.put("model", checkpoint)
     }
@@ -129,28 +132,52 @@ internal suspend fun McaLoopbackServer.handleSdWebUiGenerate(
     if (isImg2Img) {
         val initImages = root.optJSONArray("init_images")
         val rawInit = initImages?.optString(0)?.trim().orEmpty()
-        if (rawInit.isEmpty()) {
+        val rawRefs = root.optJSONArray("reference_images")
+        val normalizedRefs = JSONArray()
+        if (rawRefs != null) {
+            for (index in 0 until rawRefs.length()) {
+                val item = rawRefs.optString(index).trim()
+                if (item.isNotEmpty() && item != "null") {
+                    normalizedRefs.put(normalizeSdWebUiImageDataUrl(item))
+                }
+            }
+        }
+        if (rawInit.isEmpty() && normalizedRefs.length() == 0) {
             writeError(
                 socket,
                 "400 Bad Request",
                 "invalid_input_image",
-                "SD WebUI img2img requires init_images[0]."
+                "SD WebUI img2img requires init_images[0] or reference_images."
             )
             return
         }
-        canonicalJson.put("input_image", normalizeSdWebUiImageDataUrl(rawInit))
+        if (rawInit.isNotEmpty()) {
+            canonicalJson.put("input_image", normalizeSdWebUiImageDataUrl(rawInit))
+        }
+        if (normalizedRefs.length() > 0) {
+            canonicalJson.put("reference_images", normalizedRefs)
+        }
         val rawMask = root.optString("mask").trim().takeIf { it.isNotEmpty() && it != "null" }
-        if (rawMask != null) {
-            canonicalJson.put("mask_image", normalizeSdWebUiImageDataUrl(rawMask))
-            canonicalJson.put("task_mode", "inpaint")
-        } else {
-            canonicalJson.put("task_mode", "img2img")
+        when {
+            rawMask != null -> {
+                canonicalJson.put("mask_image", normalizeSdWebUiImageDataUrl(rawMask))
+                canonicalJson.put("task_mode", "inpaint")
+            }
+            rawInit.isEmpty() && normalizedRefs.length() > 0 -> {
+                canonicalJson.put("task_mode", "edit")
+            }
+            else -> {
+                canonicalJson.put("task_mode", "img2img")
+            }
         }
         val strength = root.optDouble("denoising_strength", 0.75)
             .let { if (it.isFinite()) it.coerceIn(0.0, 1.0) else 0.75 }
         canonicalJson.put("strength", strength)
     } else {
         canonicalJson.put("task_mode", "text_to_image")
+    }
+    root.optJSONObject("ultrafix")?.let { uf ->
+        canonicalJson.put("ultrafix", uf)
     }
 
     val canonicalRequest = try {
@@ -208,7 +235,7 @@ internal suspend fun McaLoopbackServer.handleSdWebUiGenerate(
     )
 }
 
-private fun collectSdWebUiImageModels(): JSONArray {
+internal fun collectSdWebUiImageModels(): JSONArray {
     val result = JSONArray()
     val catalogRoot = runCatching { JSONObject(LocalApiRuntime.modelsJson()) }.getOrNull()
     val data = catalogRoot?.optJSONArray("data") ?: return result
@@ -243,6 +270,7 @@ internal fun mapSdWebUiSamplerToMca(rawSampler: String): String? {
     return when {
         normalized == "euler a" || normalized == "euler ancestral" -> "euler_a"
         normalized == "euler" -> "euler"
+        normalized.contains("sde") && (normalized.startsWith("dpm++") || normalized.startsWith("dpmpp") || normalized.startsWith("dpm")) -> "dpmpp_2m_sde"
         normalized.startsWith("dpm++") || normalized.startsWith("dpmpp") || normalized.startsWith("dpm solver") -> "dpmpp_2m"
         normalized == "ddim" -> "ddim"
         normalized == "lcm" -> "lcm"
@@ -269,6 +297,8 @@ internal fun normalizeSdWebUiImageDataUrl(raw: String): String {
 private val SD_WEBUI_SAMPLERS: List<Pair<String, List<String>>> = listOf(
     "DPM++ 2M" to listOf("dpmpp_2m", "dpm_solver"),
     "DPM++ 2M Karras" to listOf("dpmpp_2m_karras"),
+    "DPM++ 2M SDE" to listOf("dpmpp_2m_sde", "dpm_sde"),
+    "DPM++ 2M SDE Karras" to listOf("dpmpp_2m_sde_karras", "dpm_sde_karras"),
     "Euler a" to listOf("euler_a", "euler_ancestral"),
     "Euler" to listOf("euler"),
     "DDIM" to listOf("ddim"),

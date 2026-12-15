@@ -101,7 +101,7 @@ data class ToolApprovalPolicy(
         )
 
         /**
-         * "只对花钱的动作确认" (Mika's ASK default): everything runs, but any external effect, any
+         * "只对花钱的动作确认" (ASK default): everything runs, but any external effect, any
          * network call and the three spend-capable tools above still prompt once.
          */
         val PRESET_ASK_MONEY_ONLY: ToolApprovalPolicy = ToolApprovalPolicy(

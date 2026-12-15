@@ -60,6 +60,41 @@ internal object LocalImageQnnAspectPadAdapter {
     }
 
     /**
+     * Fits a non-square source image aspect ratio cleanly inside a fixed square canvas (e.g.
+     * `1024×1024`) with multiples of 8 so fixed-graph QNN `IMG2IMG`/`INPAINT` runs letterbox the
+     * active region on neutral gray / black-preserved borders and crop back to the source ratio.
+     */
+    fun computeGeometryFromInputAspectOrNull(
+        canvasSize: Int,
+        inputWidth: Int,
+        inputHeight: Int
+    ): QnnAspectPadGeometry? {
+        if (canvasSize <= 0 || inputWidth <= 0 || inputHeight <= 0) return null
+        if (inputWidth == inputHeight) return null
+        val targetWidth: Int
+        val targetHeight: Int
+        if (inputWidth > inputHeight) {
+            targetWidth = canvasSize
+            val scaledH = (canvasSize.toDouble() * inputHeight.toDouble() / inputWidth.toDouble()).toInt()
+            targetHeight = ((scaledH / 8) * 8).coerceIn(64, canvasSize)
+        } else {
+            targetHeight = canvasSize
+            val scaledW = (canvasSize.toDouble() * inputWidth.toDouble() / inputHeight.toDouble()).toInt()
+            targetWidth = ((scaledW / 8) * 8).coerceIn(64, canvasSize)
+        }
+        if (targetWidth == canvasSize && targetHeight == canvasSize) return null
+        val offsetX = (canvasSize - targetWidth) / 2
+        val offsetY = (canvasSize - targetHeight) / 2
+        return QnnAspectPadGeometry(
+            canvasSize = canvasSize,
+            targetWidth = targetWidth,
+            targetHeight = targetHeight,
+            offsetX = offsetX,
+            offsetY = offsetY
+        )
+    }
+
+    /**
      * Prepares `1024×1024` padded source + mask PNGs for a centered non-square QNN SDXL run.
      *
      * - For `TEXT_TO_IMAGE`: fills source with neutral mid-gray (`0x7F7F7F`) and mask with black

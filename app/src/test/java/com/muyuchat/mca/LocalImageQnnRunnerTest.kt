@@ -857,6 +857,80 @@ class LocalImageQnnRunnerTest {
         assertFalse(report.npuActive)
     }
 
+    @Test
+    fun ensureBundledClipTokenizerJsonProvisionsSafQnnBundleWithoutOverwritingExistingOrMultilingual() {
+        val dummyContext = android.content.ContextWrapper(null)
+        val realBytes = File(
+            repoRootForQnnRunnerTest(),
+            "app/src/main/assets/$BUNDLED_CLIP_TOKENIZER_ASSET_PATH"
+        ).readBytes()
+        val bundle = Files.createTempDirectory("saf-gen5-qnn").toFile()
+        try {
+            bundle.touch("nested/text_encoder.bin", "te")
+            bundle.touch("nested/unet.bin", "unet")
+            bundle.touch("nested/vae.bin", "vae")
+            val staged = ensureBundledClipTokenizerJsonIfNeeded(dummyContext, bundle) {
+                java.io.ByteArrayInputStream(realBytes)
+            }
+            assertEquals(File(bundle, "nested/tokenizer.json").canonicalFile, staged?.canonicalFile)
+            assertTrue(staged!!.isFile && staged.length() == realBytes.size.toLong())
+
+            val badPayloadBundle = Files.createTempDirectory("saf-bad-qnn").toFile()
+            try {
+                badPayloadBundle.touch("text_encoder.bin", "te")
+                val rejected = runCatching {
+                    ensureBundledClipTokenizerJsonIfNeeded(dummyContext, badPayloadBundle) {
+                        java.io.ByteArrayInputStream("tampered".toByteArray(Charsets.UTF_8))
+                    }
+                }.exceptionOrNull()
+                assertTrue(rejected is IllegalArgumentException)
+                assertFalse(File(badPayloadBundle, "tokenizer.json").exists())
+            } finally {
+                badPayloadBundle.deleteRecursively()
+            }
+
+            val mtokBundle = Files.createTempDirectory("saf-mtok-qnn").toFile()
+            try {
+                mtokBundle.touch("text_encoder.bin", "te")
+                mtokBundle.touch("tokenizer.mtok", "mtok")
+                val mtokResult = ensureBundledClipTokenizerJsonIfNeeded(dummyContext, mtokBundle) {
+                    java.io.ByteArrayInputStream(realBytes)
+                }
+                assertEquals(null, mtokResult)
+                assertFalse(File(mtokBundle, "tokenizer.json").exists())
+            } finally {
+                mtokBundle.deleteRecursively()
+            }
+
+            val multilingualBundle = Files.createTempDirectory("saf-zh-qnn").toFile()
+            try {
+                multilingualBundle.touch("text_encoder.bin", "te")
+                multilingualBundle.touch(
+                    "manifest.json",
+                    """{"schema":"mca.image_engine.bundle.v1","textEncoderLanguage":{"mode":"NATIVE_MULTILINGUAL"}}"""
+                )
+                val zhResult = ensureBundledClipTokenizerJsonIfNeeded(dummyContext, multilingualBundle) {
+                    java.io.ByteArrayInputStream(realBytes)
+                }
+                assertEquals(null, zhResult)
+            } finally {
+                multilingualBundle.deleteRecursively()
+            }
+        } finally {
+            bundle.deleteRecursively()
+        }
+    }
+
+    private fun repoRootForQnnRunnerTest(): File {
+        var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
+        repeat(8) {
+            val root = directory ?: return@repeat
+            if (File(root, "settings.gradle.kts").isFile) return root
+            directory = root.parentFile
+        }
+        error("Unable to locate the repository root from ${System.getProperty("user.dir")}")
+    }
+
     private fun qnnImageBundle(
         includeVae: Boolean = true,
         minDeviceTier: String = "SNAPDRAGON_8_GEN2",

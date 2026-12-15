@@ -7,11 +7,13 @@ import android.graphics.Rect
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.json.JSONObject
 
 /**
  * Localized crop-region inpaint + 3-4 Chamfer Distance Transform feathered seamless stitch.
@@ -339,5 +341,52 @@ internal object ImageInpaintCropStitch {
             patch.recycle()
             mask.recycle()
         }
+    }
+
+    fun stitchResultWithMetadata(
+        result: LocalImageResult,
+        croppedInpaint: CroppedInpaintFiles
+    ): LocalImageResult {
+        val stitchedOutputs = result.outputs.map { generated ->
+            val stitchedBytes = stitchInpaintedPngBytesOntoSource(
+                generatedPatchBytes = generated.bytes,
+                cropped = croppedInpaint
+            )
+            generated.copy(bytes = stitchedBytes)
+        }
+        val updatedMetadataJson = runCatching {
+            val meta = JSONObject(result.executionMetadataJson)
+            meta.put(
+                "inpaintCropRegion",
+                JSONObject()
+                    .put("left", croppedInpaint.region.left)
+                    .put("top", croppedInpaint.region.top)
+                    .put("width", croppedInpaint.region.width)
+                    .put("height", croppedInpaint.region.height)
+                    .put("sourceWidth", croppedInpaint.region.sourceWidth)
+                    .put("sourceHeight", croppedInpaint.region.sourceHeight)
+            )
+            if (stitchedOutputs.size == 1) {
+                val stitchedBytes = stitchedOutputs[0].bytes
+                val stitchedSha = MessageDigest.getInstance("SHA-256")
+                    .digest(stitchedBytes)
+                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+                meta.optString("outputSha256").takeIf(String::isNotBlank)?.let {
+                    meta.put("rawPatchOutputSha256", it)
+                }
+                meta.put("outputSha256", stitchedSha)
+                meta.put("outputBytes", stitchedBytes.size.toLong())
+                meta.optJSONObject("nativeEffective")?.apply {
+                    if (has("outputSha256")) put("outputSha256", stitchedSha)
+                    if (has("outputBytes")) put("outputBytes", stitchedBytes.size.toLong())
+                }
+            }
+            meta.toString()
+        }.getOrDefault(result.executionMetadataJson)
+        return result.copy(
+            bytes = stitchedOutputs.first().bytes,
+            outputs = stitchedOutputs,
+            executionMetadataJson = updatedMetadataJson
+        )
     }
 }

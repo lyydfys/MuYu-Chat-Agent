@@ -104,6 +104,9 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     } ?: 0,
                     maskImageUri = imageMaskUri,
                     controlImageUri = imageControlUri,
+                    referenceImageUris = imageReferenceUrisFromJson(imageReferenceUrisJson),
+                    increaseRefIndex = imageIncreaseRefIndex,
+                    useConvRotWeight = imageUseConvRotWeight,
                     inputRestoreWarning = imageInputRestoreWarning,
                     strengthText = imageStrengthText,
                     controlStrengthText = imageControlStrengthText,
@@ -235,9 +238,19 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     },
                     onClearImageRole = { role ->
                         imageInputRestoreWarning = null
-                        when (role) {
-                            "mask" -> imageMaskUri = null
-                            "control" -> imageControlUri = null
+                        val refSlotIndex = role.removePrefix("ref_").toIntOrNull()
+                        when {
+                            role == "mask" -> imageMaskUri = null
+                            role == "control" -> imageControlUri = null
+                            refSlotIndex != null && refSlotIndex in 0 until MAX_IMAGE_EDIT_REFERENCE_COUNT -> {
+                                imageReferenceUrisJson = imageReferenceUrisToJson(
+                                    imageReferenceUrisWithSlotUpdated(
+                                        imageReferenceUrisFromJson(imageReferenceUrisJson),
+                                        refSlotIndex,
+                                        null,
+                                    )
+                                )
+                            }
                             else -> {
                                 imageInputUri = null
                                 if (imageUltraFixEnabled) {
@@ -252,6 +265,8 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     },
                     onStrengthTextChange = { imageStrengthText = it },
                     onControlStrengthTextChange = { imageControlStrengthText = it },
+                    onIncreaseRefIndexChange = { imageIncreaseRefIndex = it },
+                    onUseConvRotWeightChange = { imageUseConvRotWeight = it },
                     onNegativePromptChange = { imageNegativePrompt = it },
                     onDisableModelNegativePromptChange = { imageDisableModelNegativePrompt = it },
                     onClipSkipTextChange = { imageClipSkipText = it },
@@ -557,6 +572,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     onDeleteUpscaler = onDeleteImageUpscaler,
                     onSelectUpscaler = onSelectImageUpscaler,
                     onUpscaleImage = onUpscaleImageAsset,
+                    onUpscaleExternalPhoto = onUpscaleExternalPhoto,
                     onCancelUpscale = onCancelImageUpscale,
                     onBatchCountChange = { imageBatchCount = it.coerceIn(1, maxImageBatchCount) },
                     onWidthTextChange = { value ->

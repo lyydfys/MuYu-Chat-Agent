@@ -136,6 +136,9 @@ data class ImageGenerationUiOptions(
     val inputImageUri: String? = null,
     val maskImageUri: String? = null,
     val controlImageUri: String? = null,
+    val referenceImageUris: List<String> = emptyList(),
+    val increaseRefIndex: Boolean = false,
+    val useConvRotWeight: Boolean? = null,
     val strength: Double? = null,
     val controlStrength: Double? = null,
     val clipSkip: Int? = null,
@@ -180,9 +183,9 @@ internal fun imageGenerationUltraFixDenoisingTailStepCount(
 }
 
 /**
- * Local Dream exposes the effective denoising-step count instead of a raw strength. Choosing the
- * midpoint of the scheduler's integer interval keeps the Float value crossing JNI away from either
- * boundary, so the native begin index deterministically yields [denoisingSteps].
+ * The reference UltraFix flow exposes the effective denoising-step count instead of a raw strength.
+ * Choosing the midpoint of the scheduler's integer interval keeps the Float value crossing JNI away
+ * from either boundary, so the native begin index deterministically yields [denoisingSteps].
  */
 internal fun imageGenerationUltraFixStrengthForDenoisingSteps(
     refinementSteps: Int,

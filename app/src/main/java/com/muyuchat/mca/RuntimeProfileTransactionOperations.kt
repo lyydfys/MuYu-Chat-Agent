@@ -120,6 +120,9 @@ internal suspend fun applyPendingRuntimeTransaction(
         val model = port.activeModelForRuntimeProfile
             ?: error("当前没有可用于 pending profile 的已加载模型")
         var lease: com.muyuchat.core.engine.EngineLifecycleLease? = null
+        // 候选授权在 stage 时已经进入引擎协调器；任何失败路径都必须把它清掉，
+        // 否则下一次应用会一直报 “another pending profile transaction is already staged”。
+        var stagedAuthorization: com.muyuchat.core.engine.LoadAuthorization? = null
         val transactionId = pending.journal.transactionId
         try {
             port.updateUiState {
@@ -156,6 +159,7 @@ internal suspend fun applyPendingRuntimeTransaction(
                 profile = pending.pendingExecutionProfile,
                 rollbackTargetProfileId = pending.journal.rollbackTargetProfileId
             )
+            stagedAuthorization = authorization
             val result = port.runCandidateCanary(
                 candidate = candidate,
                 canaryParams = com.muyuchat.core.tuning.CanaryEvaluationParams(),
@@ -199,8 +203,13 @@ internal suspend fun applyPendingRuntimeTransaction(
                 )
             }
         } catch (error: Throwable) {
-            lease?.release()
+            runCatching { lease?.release() }
             lease = null
+            // 租约释放只会回滚“已被 canary 请求消费”的 deferred 授权；preflight 之前就失败的
+            // 授权没有 deferred 记录，必须在这里显式清理，否则协调器会永久保留 staging。
+            runCatching {
+                stagedAuthorization?.let { port.engine.abortStagedPendingExecutionProfile(it) }
+            }
             val recovery = runCatching {
                 port.runtimeProfileStore.rejectCandidate(
                     transactionId = transactionId,

@@ -70,7 +70,7 @@ class LocalImageModelReadinessTest {
         val models = ModelScopeClient().recommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
-        assertEquals(21, models.size)
+        assertEquals(26, models.size)
         models.forEach { model ->
             val bundle = requireNotNull(model.imageEngineBundle)
             val source = requireNotNull(bundle.executionProfile)

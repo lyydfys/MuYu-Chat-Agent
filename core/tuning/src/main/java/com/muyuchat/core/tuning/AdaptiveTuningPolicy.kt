@@ -30,8 +30,12 @@ object TuningCandidatePolicy {
 
         val ordered = buildList {
             addAll(anchors)
+            // 先向下铺满再向上补：一半候选名额被 +N 占掉时，锚点偏高的设备永远探不到
+            // 真正的最优线程数（实测 8 核设备上 8 线程只有 5 线程的六成）。
             for (distance in 1 until maximumThreads) {
                 anchors.forEach { add(it - distance) }
+            }
+            for (distance in 1 until maximumThreads) {
                 anchors.forEach { add(it + distance) }
             }
             addAll(1..maximumThreads)

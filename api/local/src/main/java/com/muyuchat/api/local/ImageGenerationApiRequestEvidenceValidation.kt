@@ -66,33 +66,45 @@ internal object ImageGenerationApiEvidenceValidation {
         maskImage: String?,
         controlImage: String?,
         strength: Double?,
-        controlStrength: Double?
+        controlStrength: Double?,
+        referenceImageCount: Int = 0
     ) {
         fun rejectShape(message: String): Nothing = reject("invalid_image_input_contract", message)
+        if (referenceImageCount !in 0..16) {
+            rejectShape("reference_images supports at most 16 images.")
+        }
         when (mode) {
             ImageGenerationApiTaskMode.TEXT_TO_IMAGE -> {
                 if (inputImage != null || maskImage != null || controlImage != null ||
-                    strength != null || controlStrength != null
+                    referenceImageCount > 0 || strength != null || controlStrength != null
                 ) rejectShape("text_to_image does not accept image inputs or strength controls.")
             }
             ImageGenerationApiTaskMode.IMG2IMG -> {
-                if (inputImage == null || maskImage != null || controlImage != null || controlStrength != null) {
+                if (inputImage == null || maskImage != null || controlImage != null ||
+                    referenceImageCount > 0 || controlStrength != null
+                ) {
                     rejectShape("img2img requires only input_image and optional strength.")
                 }
             }
             ImageGenerationApiTaskMode.INPAINT -> {
-                if (inputImage == null || maskImage == null || controlImage != null || controlStrength != null) {
+                if (inputImage == null || maskImage == null || controlImage != null ||
+                    referenceImageCount > 0 || controlStrength != null
+                ) {
                     rejectShape("inpaint requires input_image and mask_image.")
                 }
             }
             ImageGenerationApiTaskMode.CONTROL -> {
-                if (controlImage == null || inputImage != null || maskImage != null || strength != null) {
+                if (controlImage == null || inputImage != null || maskImage != null ||
+                    referenceImageCount > 0 || strength != null
+                ) {
                     rejectShape("control requires only control_image and optional control_strength.")
                 }
             }
             ImageGenerationApiTaskMode.EDIT -> {
-                if (inputImage == null || maskImage != null || controlImage != null || controlStrength != null) {
-                    rejectShape("edit requires only input_image and optional strength.")
+                if ((inputImage == null && referenceImageCount == 0) ||
+                    maskImage != null || controlImage != null || controlStrength != null
+                ) {
+                    rejectShape("edit requires input_image or 1..16 reference_images and optional strength.")
                 }
             }
         }
@@ -306,6 +318,22 @@ internal object ImageGenerationApiEvidenceValidation {
         validateRole("inputImage", request.inputImage != null)
         validateRole("maskImage", request.maskImage != null)
         validateRole("controlImage", request.controlImage != null)
+        if (request.referenceImages.isNotEmpty()) {
+            val outerRefs = evidence.optJSONArray("referenceImages")
+                ?: reject("invalid_image_input_execution_evidence", "referenceImages evidence is missing.")
+            val nativeRefs = nativeEffective.optJSONArray("referenceImages")
+                ?: reject("invalid_image_input_execution_evidence", "nativeEffective referenceImages evidence is missing.")
+            if (outerRefs.length() != request.referenceImages.size || nativeRefs.length() != request.referenceImages.size) {
+                reject("invalid_image_input_execution_evidence", "referenceImages execution count does not match the request.")
+            }
+            for (index in request.referenceImages.indices) {
+                val outerSha = outerRefs.optJSONObject(index)?.imageGenerationApiRequiredNonBlankString("sha256")
+                val nativeSha = nativeRefs.optJSONObject(index)?.imageGenerationApiRequiredNonBlankString("sha256")
+                if (outerSha == null || nativeSha == null || outerSha != nativeSha || !ImageGenerationApiContract.SHA256_PATTERN.matches(outerSha)) {
+                    reject("invalid_image_input_execution_evidence", "referenceImages[$index] sha256 evidence is invalid or mismatched.")
+                }
+            }
+        }
         request.strength?.let { expected ->
             if (!imageGenerationApiNumbersMatch(nativeEffective.imageGenerationApiRequiredFiniteNumber("strength"), expected) ||
                 !imageGenerationApiNumbersMatch(evidence.imageGenerationApiRequiredFiniteNumber("strength"), expected)

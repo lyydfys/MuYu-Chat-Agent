@@ -590,7 +590,7 @@ private fun defaultLocaleRouteLabel(
     RecommendedRouteKind.VISION_BUNDLE -> model.visionModelBundle?.runtimeSummary.orEmpty()
     RecommendedRouteKind.LITERT_LM -> "LiteRT-LM · ${model.computeBackend.label}"
     RecommendedRouteKind.GENIEX_LLAMA_CPP -> "GenieX QNN · HTP0 / HYBRID"
-    RecommendedRouteKind.GGUF -> "llama.cpp · CPU"
+    RecommendedRouteKind.GGUF -> if (model.dflash2Draft != null) "llama.cpp · Hexagon / CPU" else "llama.cpp · CPU"
     RecommendedRouteKind.CHAT_RUNTIME -> model.chatRuntime.label
 }
 

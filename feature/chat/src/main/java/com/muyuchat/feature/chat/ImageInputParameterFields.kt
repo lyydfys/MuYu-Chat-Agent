@@ -80,7 +80,7 @@ internal fun ImageGenerationParameterImportDialog(
     val imported = selection.imported
     val sourceLabel = when (imported.source) {
         ImageGenerationParameterImportSource.MCA -> "MCA"
-        ImageGenerationParameterImportSource.LOCAL_DREAM -> "Local Dream"
+        ImageGenerationParameterImportSource.LDPARAMS -> "LDPARAMS"
     }
     // 下面的 buildString 里没有 composable 作用域，文案先在 composable 顶层解析。
     val importTitle = stringResource(R.string.image_input_parameter_fields_import_title)

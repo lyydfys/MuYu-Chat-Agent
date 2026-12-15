@@ -4,6 +4,7 @@ import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.deviceprofile.ThermalStatus
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.LlamaAdvancedParams
+import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelRuntimeIdentity
 import com.muyuchat.core.engine.ReasoningMode
 import org.json.JSONObject
@@ -189,7 +190,8 @@ class TuningEngine {
             knowledgeLevel = modelKnowledge
         ),
         preference: UserPreference = UserPreference(),
-        lastDecodeTps: Double? = null
+        lastDecodeTps: Double? = null,
+        modelSizeBytes: Long? = null
     ): AdaptiveTuningRecommendation {
         val stableDevice = device.copy(
             thermalStatus = ThermalStatus.None,
@@ -202,14 +204,27 @@ class TuningEngine {
             modelParametersB = modelParametersB,
             modelName = modelName,
             preference = preference,
-            lastDecodeTps = lastDecodeTps
+            lastDecodeTps = lastDecodeTps,
+            modelSizeBytes = modelSizeBytes
         )
-        val adaptivePlan = stablePlan.withVerifiedSpeculativeMtp(capabilities)
+        // 只有权重可常驻内存的模型才在默认档位补 speculative MTP；边算边读的档位
+        // 保留前缀缓存复用（原生层在 spec_requested 时会把 cache_reuse 归零）。
+        val cannotBeResident = modelSizeBytes != null && modelSizeBytes > 0L &&
+            modelSizeBytes > device.availableRamBytes
+        val adaptivePlan = when {
+            runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
+                "hexq2k_dflash2" in runtimeIdentity.capabilities &&
+                preference.mode != PerformanceMode.PowerSave ->
+                stablePlan.withHexq2kDraft(stableDevice, capabilities)
+            cannotBeResident -> stablePlan
+            else -> stablePlan.withVerifiedSpeculativeMtp(capabilities)
+        }
         return adaptivePlan.toAdaptive(
             runtimeIdentity = runtimeIdentity,
             capabilities = capabilities.copy(knowledgeLevel = modelKnowledge),
             profileKind = preference.mode.toExecutionProfileKind(),
-            device = device
+            device = device,
+            modelSizeBytes = modelSizeBytes
         )
     }
 
@@ -218,7 +233,8 @@ class TuningEngine {
         modelParametersB: Double?,
         modelName: String? = null,
         preference: UserPreference = UserPreference(),
-        lastDecodeTps: Double? = null
+        lastDecodeTps: Double? = null,
+        modelSizeBytes: Long? = null
     ): TuningPlan {
         val cores = device.cpuCores.coerceAtLeast(1)
         val bigCores = device.estimatedBigCores.coerceIn(1, cores)
@@ -242,9 +258,19 @@ class TuningEngine {
             PerformanceMode.LongContext -> 8192
             PerformanceMode.PowerSave -> 1024
         }
+        // 模型放不进可用内存时，权重（尤其是稀疏 MoE 的专家）只能边解码边从闪存读取，
+        // 线程超过大核数约六成后调度与页回收互相拖慢：真机实测 8 线程只有 5 线程的
+        // 62%（3.95 对 6.4 token/s），所以这一档按大核数的六成给，而不是占满大核。
+        val cannotBeResident = modelSizeBytes != null && modelSizeBytes > 0L &&
+            modelSizeBytes > device.availableRamBytes
+        val balancedThreads = if (cannotBeResident) {
+            (bigCores * 0.6f).roundToInt().coerceAtLeast(2)
+        } else {
+            bigCores.coerceAtLeast((cores * 0.6f).roundToInt())
+        }
         var threads = when (preference.mode) {
             PerformanceMode.Speed -> (bigCores + 2).coerceAtMost(cores)
-            PerformanceMode.Balanced -> bigCores.coerceAtLeast((cores * 0.6f).roundToInt())
+            PerformanceMode.Balanced -> balancedThreads
             PerformanceMode.Quality -> (bigCores + 1).coerceAtMost(cores)
             PerformanceMode.LongContext -> bigCores.coerceAtMost(cores)
             PerformanceMode.PowerSave -> bigCores.coerceAtMost(4)
@@ -335,6 +361,25 @@ class TuningEngine {
 
     private companion object {
         const val GB = 1024L * 1024L * 1024L
+
+        fun TuningPlan.withHexq2kDraft(device: DeviceProfile, capabilities: ModelTuningCapabilities): TuningPlan {
+            val workers = device.cpuCores.coerceIn(1, 6)
+            val accelerated = capabilities.supportsGpuOffload
+            return copy(
+                nThreads = workers,
+                advancedJson = LlamaAdvancedParams(
+                    nThreadsBatch = workers,
+                    nBatch = 512,
+                    nUbatch = 32,
+                    nGpuLayers = if (accelerated) -1 else 0,
+                    splitMode = "none",
+                    moeCacheMib = if (accelerated) 3072 else 0,
+                    moeCacheElastic = accelerated,
+                    specType = "draft-dflash2",
+                    specDraftNMax = 3
+                ).toJsonString()
+            )
+        }
 
         fun String?.isQwen36A3bMtpModel(): Boolean {
             val value = this?.lowercase().orEmpty()

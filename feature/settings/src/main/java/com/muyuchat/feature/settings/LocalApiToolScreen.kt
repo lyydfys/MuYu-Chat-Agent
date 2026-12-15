@@ -46,7 +46,19 @@ fun LocalApiToolScreen(
     onApiToggle: (Boolean) -> Unit,
     onRestToggle: (Boolean) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    peerTakeoverEnabled: Boolean = false,
+    peerTakeoverUrl: String = "",
+    peerTakeoverApiKey: String = "",
+    peerTakeoverModelId: String? = null,
+    peerTakeoverUpscalerId: String? = null,
+    onPeerTakeoverChange: (
+        enabled: Boolean,
+        baseUrl: String,
+        apiKey: String,
+        selectedModel: String?,
+        selectedUpscaler: String?
+    ) -> Unit = { _, _, _, _, _ -> }
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -239,6 +251,18 @@ fun LocalApiToolScreen(
                             )
                         }
                     }
+                )
+            }
+            item {
+                LocalApiPeerControllerCard(
+                    defaultPeerUrl = localBaseAddress,
+                    defaultApiKey = state.apiKey,
+                    peerTakeoverEnabled = peerTakeoverEnabled,
+                    peerTakeoverUrl = peerTakeoverUrl,
+                    peerTakeoverApiKey = peerTakeoverApiKey,
+                    peerTakeoverModelId = peerTakeoverModelId,
+                    peerTakeoverUpscalerId = peerTakeoverUpscalerId,
+                    onPeerTakeoverChange = onPeerTakeoverChange
                 )
             }
             item {

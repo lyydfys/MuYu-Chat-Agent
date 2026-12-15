@@ -21,4 +21,20 @@
     <string name="image_gallery_home_empty_generated_hint">生成完成的图片会自动保存在这里</string>
     <string name="image_gallery_home_empty_filtered_hint">没有符合当前筛选条件的图片</string>
 
+    <!-- 相册独立超分卡 -->
+    <string name="image_standalone_upscale_title">相册图片独立放大 (ESRGAN)</string>
+    <string name="image_standalone_upscale_subtitle">从系统相册选取任意图片进行 2x–4x 本地 ESRGAN 放大并保存到图库，无需先运行文生图。</string>
+    <string name="image_standalone_upscale_pick_photo">选择相册图片</string>
+    <string name="image_standalone_upscale_change_photo">更换图片</string>
+    <string name="image_standalone_upscale_selected_photo">已选图片：%1$s</string>
+    <string name="image_standalone_upscale_no_model">尚未安装 ESRGAN 放大模型</string>
+    <string name="image_standalone_upscale_import_model">导入放大模型</string>
+    <string name="image_standalone_upscale_run">开始 %1$dx 独立放大</string>
+    <string name="image_standalone_upscale_cancel">停止放大</string>
+    <string name="image_standalone_upscale_tile_progress">分块进度 Tile %1$d/%2$d（%3$d%%）</string>
+    <string name="image_standalone_upscale_compare_title">双图联动对比（双指捏合同步缩放 · 双击复位）</string>
+    <string name="image_standalone_upscale_compare_before">原图</string>
+    <string name="image_standalone_upscale_compare_after">超分结果</string>
+    <string name="image_standalone_upscale_compare_reset">复位 1.0x</string>
+
 </resources>

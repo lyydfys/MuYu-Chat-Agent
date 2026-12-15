@@ -141,6 +141,9 @@ internal fun ImagesWorkspaceScreen(
     inputImageHeight: Int,
     maskImageUri: String?,
     controlImageUri: String?,
+    referenceImageUris: List<String> = emptyList(),
+    increaseRefIndex: Boolean = false,
+    useConvRotWeight: Boolean? = null,
     inputRestoreWarning: String?,
     strengthText: String,
     controlStrengthText: String,
@@ -181,6 +184,8 @@ internal fun ImagesWorkspaceScreen(
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
+    onIncreaseRefIndexChange: (Boolean) -> Unit = {},
+    onUseConvRotWeightChange: (Boolean?) -> Unit = {},
     onNegativePromptChange: (String) -> Unit,
     onDisableModelNegativePromptChange: (Boolean) -> Unit,
     onClipSkipTextChange: (String) -> Unit,
@@ -206,6 +211,7 @@ internal fun ImagesWorkspaceScreen(
     onDeleteUpscaler: (String) -> Unit,
     onSelectUpscaler: (String) -> Unit,
     onUpscaleImage: (String, Int) -> Unit,
+    onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
     onCancelUpscale: () -> Unit,
     onBatchCountChange: (Int) -> Unit,
     onWidthTextChange: (String) -> Unit,
@@ -329,8 +335,10 @@ internal fun ImagesWorkspaceScreen(
         }
         val ready = when (taskMode) {
             ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> true
-            ImageGenerationUiTaskMode.IMG2IMG,
-            ImageGenerationUiTaskMode.EDIT -> inputImageUri != null
+            ImageGenerationUiTaskMode.IMG2IMG -> inputImageUri != null
+            ImageGenerationUiTaskMode.EDIT -> inputImageUri != null ||
+                (imageModels.firstOrNull { it.id == selectedImageModelId }?.supportsImageMultiReferenceEdit == true &&
+                    referenceImageUris.isNotEmpty())
             ImageGenerationUiTaskMode.INPAINT -> inputImageUri != null && maskImageUri != null
             ImageGenerationUiTaskMode.CONTROL -> controlImageUri != null
         }
@@ -479,6 +487,9 @@ internal fun ImagesWorkspaceScreen(
                 inputImageHeight = inputImageHeight,
                 maskImageUri = maskImageUri,
                 controlImageUri = controlImageUri,
+                referenceImageUris = referenceImageUris,
+                increaseRefIndex = increaseRefIndex,
+                useConvRotWeight = useConvRotWeight,
                 inputRestoreWarning = inputRestoreWarning,
                 strengthText = strengthText,
                 controlStrengthText = controlStrengthText,
@@ -508,9 +519,12 @@ internal fun ImagesWorkspaceScreen(
                 onCropImageRole = onCropImageRole,
                 onDrawImageMask = onDrawImageMask,
                 onSketchImage = onSketchImage,
+                onUseImageAsGenerationInput = onUseImageAsGenerationInput,
                 onClearImageRole = onClearImageRole,
                 onStrengthTextChange = onStrengthTextChange,
                 onControlStrengthTextChange = onControlStrengthTextChange,
+                onIncreaseRefIndexChange = onIncreaseRefIndexChange,
+                onUseConvRotWeightChange = onUseConvRotWeightChange,
                 onNegativePromptChange = onNegativePromptChange,
                 onDisableModelNegativePromptChange = onDisableModelNegativePromptChange,
                 onClipSkipTextChange = onClipSkipTextChange,
@@ -626,7 +640,16 @@ internal fun ImagesWorkspaceScreen(
                 onBatchDelete = {
                     if (selectedImageIds.isNotEmpty()) pendingDeleteIds = selectedImageIds
                 },
-                onOpenBackup = { showBackupDialog = true }
+                onOpenBackup = { showBackupDialog = true },
+                upscalers = upscalers,
+                selectedUpscalerId = selectedUpscalerId,
+                upscalerImporting = upscalerImporting,
+                upscalerMessage = upscalerMessage,
+                upscaleJob = upscaleJob,
+                onImportUpscaler = onImportUpscaler,
+                onSelectUpscaler = onSelectUpscaler,
+                onUpscaleExternalPhoto = onUpscaleExternalPhoto,
+                onCancelUpscale = onCancelUpscale
             )
         }
 

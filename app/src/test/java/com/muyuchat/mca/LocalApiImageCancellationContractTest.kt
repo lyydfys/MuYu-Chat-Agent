@@ -73,9 +73,14 @@ class LocalApiImageCancellationContractTest {
         // the union read keeps every extracted window byte-identical from the function name on.
         val server = LOOPBACK_SERVER_SOURCE_FILES.joinToString("\n") { sourceFile(it) }
         val stop = functionBody(server, "fun stop()")
-        val imageHandler = functionBody(
+        val handleRoute = functionBody(
             server,
             "handleImageGeneration(socket: Socket, body: String, clientRequestId: String?)"
+        )
+        assertTrue(handleRoute.contains("executeValidatedImageRequest("))
+        val imageHandler = functionBody(
+            server,
+            "fun McaLoopbackServer.executeValidatedImageRequest("
         )
         val disconnectMonitor = functionBody(
             server,

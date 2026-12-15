@@ -277,13 +277,19 @@ fun selectedChatBackendId(
         }
 
         ChatBackendFamily.GENIEX_LLAMA_CPP -> when {
+            // An explicit CPU request never reaches GenieX: GenieXLlamaCppChatRunner routes it to
+            // MCA's embedded llama.cpp delegate. That delegate reports the transport it actually
+            // ran (`llama.cpp-cpu`/`llama.cpp-gpu`) from verified offload state, and it is the only
+            // evidence that can distinguish "CPU loaded" from "the OpenCL backend is merely
+            // registered": its `backendDevices` is the full ggml device inventory and keeps listing
+            // the Adreno/OpenCL device even when zero layers were offloaded.
+            observed.contains("llama.cpp-cpu") -> return "cpu"
+            observed.contains("llama.cpp-gpu") -> return "gpu"
             observed.contains("npu") || observed.contains("htp") || observed.contains("qualcomm") -> return "npu"
             observed.contains("gpu") || observed.contains("opencl") -> return "gpu"
-            stats.loaded && (
-                observed.contains("llama") ||
-                    observed.contains("geniex") ||
-                    observedDevices.contains("llama")
-                ) -> return "cpu"
+            // `geniex_llama_cpp` names the plugin, not the compute unit. Treating that string as
+            // CPU evidence made a loaded NPU/GPU model report `cpu`; the persisted compute unit
+            // below is the only transport record for this family.
         }
 
         ChatBackendFamily.QAIRT -> if (
@@ -326,7 +332,12 @@ fun selectedChatBackendId(
                 ?.optString("geniex_compute_unit", advanced.optString("compute_unit"))
                 ?.trim()
                 ?.lowercase()
+            // Only the GenieX runner names its transport in `backendDevices` ("骁龙 HTP0 / GenieX
+            // llama.cpp"). The embedded llama.cpp delegate returns a plain device inventory, whose
+            // mere presence of an Adreno/OpenCL entry does not mean anything was offloaded.
+            val geniexReportedDevices = observedDevices.contains("geniex")
             val observedCompute = when {
+                !geniexReportedDevices -> null
                 observedDevices.contains("htp") || observedDevices.contains("npu") ->
                     if (observedDevices.contains("cpu")) "hybrid" else "npu"
                 observedDevices.contains("opencl") || observedDevices.contains("adreno") ||

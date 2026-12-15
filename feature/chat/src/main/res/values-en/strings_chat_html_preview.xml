@@ -1,0 +1,8 @@
+<resources>
+    <string name="chat_html_open">Preview %1$s</string>
+    <string name="chat_html_preview">Preview</string>
+    <string name="chat_html_source">Code</string>
+    <string name="chat_html_close">Close preview</string>
+    <string name="chat_html_restart">Restart preview</string>
+    <string name="chat_html_unavailable">This page could not be displayed. View the source or try again.</string>
+</resources>

@@ -278,7 +278,7 @@ internal fun imageExecutionProfileApplyUserOverrides(
     } else {
         schedulerAdjustedBase.latent to schedulerAdjustedBase.vae
     }
-    return schedulerAdjustedBase.copy(
+    val resizedProfile = schedulerAdjustedBase.copy(
         latent = resizedContracts.first,
         vae = resizedContracts.second,
         capabilities = effectiveCapabilities,
@@ -296,6 +296,13 @@ internal fun imageExecutionProfileApplyUserOverrides(
             }
         )
     )
+    // Non-UltraFix dimension overrides (e.g. Zstd resolution patches or SDXL AspectPad)
+    // resize latent/VAE tensor shapes away from the tiled UltraFix contract.
+    return if (resizeNativeTensorContracts) {
+        resizedProfile.withTopologyDerivedQnnUltraFixCapability()
+    } else {
+        resizedProfile
+    }
 }
 
 /**
@@ -361,14 +368,18 @@ private fun ImageSchedulerContract.imageExecutionProfileWithResolvedSchedulerAlg
         } else {
             false
         },
-        lowerOrderFinal = if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M) {
+        lowerOrderFinal = if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M ||
+            algorithm == ImageSchedulerAlgorithm.DPMPP_2M_SDE
+        ) {
             lowerOrderFinal
         } else {
             false
         },
         scaleModelInput = algorithm == ImageSchedulerAlgorithm.EULER ||
             algorithm == ImageSchedulerAlgorithm.EULER_A,
-        order = if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M) 2 else 1,
+        order = if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M ||
+            algorithm == ImageSchedulerAlgorithm.DPMPP_2M_SDE
+        ) 2 else 1,
         defaultSteps = defaultSteps,
         minSteps = resolvedMinSteps
     )

@@ -450,3 +450,72 @@ internal fun resolveQnnImageGenerationContract(
         useCfg = options.useCfg ?: true
     )
 }
+
+internal const val BUNDLED_CLIP_TOKENIZER_ASSET_PATH =
+    "image_tokenizers/clip-vit-large-patch14/tokenizer.json"
+internal const val BUNDLED_CLIP_TOKENIZER_SHA256 =
+    "5f120510b5c01ccdb9a7d29d2beca07cac667f76472cab123ffb1c2f0b27cdeb"
+
+/**
+ * Materializes the canonical CLIP BPE `tokenizer.json` beside `text_encoder.bin` when an
+ * offline/SAF-imported QNN context-binary bundle ships without tokenizer sidecars.
+ */
+internal fun ensureBundledClipTokenizerJsonIfNeeded(
+    context: Context,
+    bundleRoot: File,
+    openBundledAsset: (Context) -> java.io.InputStream = { ctx ->
+        ctx.assets.open(BUNDLED_CLIP_TOKENIZER_ASSET_PATH)
+    }
+): File? {
+    val root = runCatching { bundleRoot.canonicalFile }.getOrNull()
+        ?.takeIf { it.isDirectory }
+        ?: return null
+    qnnClipTokenizerJsonFile(root)?.let { return it }
+    if (qnnClipTokenizerRoot(root) != null) return null
+    val manifestFile = File(root, "manifest.json").takeIf(File::isFile)
+        ?: root.walkTopDown().maxDepth(4).firstOrNull { file ->
+            file.isFile && file.name.equals("manifest.json", ignoreCase = true)
+        }
+    val manifest = manifestFile?.let { file ->
+        runCatching { JSONObject(file.readText(Charsets.UTF_8)) }.getOrNull()
+    }
+    if (manifest?.optJSONObject("textEncoderLanguage") != null) return null
+    val textEncoderRel = qnnNativeTextEncoderContextPath(root) ?: return null
+    val textEncoderFile = runCatching { File(root, textEncoderRel).canonicalFile }.getOrNull() ?: return null
+    val targetDir = runCatching { textEncoderFile.parentFile?.canonicalFile }.getOrNull() ?: return null
+    if (targetDir.path != root.path && !targetDir.path.startsWith(root.path + File.separator)) {
+        return null
+    }
+    val target = File(targetDir, "tokenizer.json").canonicalFile
+    if (target.isFile && target.length() > 0L) return target
+    val temp = File(targetDir, ".tokenizer.json.${java.util.UUID.randomUUID()}.tmp")
+    return try {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        openBundledAsset(context).use { input ->
+            temp.outputStream().use { output ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                    output.write(buffer, 0, read)
+                }
+            }
+        }
+        val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        require(actualSha256 == BUNDLED_CLIP_TOKENIZER_SHA256) {
+            "Bundled CLIP tokenizer asset digest mismatch: $actualSha256"
+        }
+        if (target.exists() && target.length() > 0L) {
+            target
+        } else {
+            if (target.exists()) target.delete()
+            check(temp.renameTo(target) && target.isFile && target.length() > 0L) {
+                "Failed to promote bundled CLIP tokenizer.json into ${targetDir.name}."
+            }
+            target
+        }
+    } finally {
+        if (temp.exists()) runCatching { temp.delete() }
+    }
+}

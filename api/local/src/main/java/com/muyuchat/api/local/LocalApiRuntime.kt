@@ -55,6 +55,8 @@ object LocalApiRuntime {
         imageGenerationProvider = null
         videoGenerationProvider = null
         videoStopProvider = null
+        imageUpscalersJsonProvider = { "[]" }
+        imageProgressSnapshotJsonProvider = { "{}" }
         controlPlane = null
         // Drop the published set in the same critical section as the field clears, so a call that
         // arrives after release cannot keep using the retired owner's callbacks.
@@ -141,6 +143,23 @@ object LocalApiRuntime {
     @Volatile
     var videoStopProvider: (suspend (requestId: String) -> Boolean)? = null
 
+    /**
+     * App-owned stand-alone image upscale bridge (`POST /v1/images/upscale`). Receives the canonical
+     * `{image,scale[,upscaler]}` JSON and returns an OpenAI-shaped `{data:[{b64_json}]}` result;
+     * failures are reported as [ImageGenerationProviderException].
+     */
+    @Volatile
+    var imageUpscaleProvider: (suspend (requestId: String, body: String) -> String)? = null
+
+    @Volatile
+    var imageUpscalersJsonProvider: () -> String = { "[]" }
+
+    @Volatile
+    var imageProgressSnapshotJsonProvider: () -> String = { "{}" }
+
+    suspend fun upscaleImage(requestId: String, body: String): String? =
+        currentBindings().imageUpscaleProvider?.invoke(requestId, body)
+
     suspend fun generateImage(requestId: String, body: String): String? {
         val bindings = currentBindings()
         return bindings.imageGenerationProvider?.invoke(requestId, body)
@@ -191,6 +210,9 @@ object LocalApiRuntime {
         val imageGenerationProvider: (suspend (requestId: String, body: String) -> String)?,
         val videoGenerationProvider: (suspend (requestId: String, body: String) -> String)?,
         val videoStopProvider: (suspend (requestId: String) -> Boolean)?,
+        val imageUpscaleProvider: (suspend (requestId: String, body: String) -> String)?,
+        val imageUpscalersJsonProvider: () -> String,
+        val imageProgressSnapshotJsonProvider: () -> String,
         val controlPlane: LocalApiControlPlane?
     )
 
@@ -216,6 +238,9 @@ object LocalApiRuntime {
         imageGenerationProvider = imageGenerationProvider,
         videoGenerationProvider = videoGenerationProvider,
         videoStopProvider = videoStopProvider,
+        imageUpscaleProvider = imageUpscaleProvider,
+        imageUpscalersJsonProvider = imageUpscalersJsonProvider,
+        imageProgressSnapshotJsonProvider = imageProgressSnapshotJsonProvider,
         controlPlane = controlPlane
     )
 

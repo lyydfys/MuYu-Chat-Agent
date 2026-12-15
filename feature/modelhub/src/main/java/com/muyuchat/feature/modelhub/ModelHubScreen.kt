@@ -329,6 +329,7 @@ fun ModelHubScreen(
                             onVerifyLocalImageModel = onVerifyLocalImageModel,
                             onDeleteLocalImageModel = onDeleteLocalImageModel,
                             onRemoveLocalImageModelRecord = onRemoveLocalImageModelRecord,
+                            onRefreshLocal = onRefreshLocal,
                             modifier = Modifier.fillMaxSize()
                         )
                         ModelHubSection.CLOUD -> CloudModelsSection(

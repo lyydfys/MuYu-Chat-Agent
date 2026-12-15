@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 internal enum class ImageSchedulerAlgorithm {
     DPMPP_2M,
+    DPMPP_2M_SDE,
     EULER,
     EULER_A,
     DDIM,

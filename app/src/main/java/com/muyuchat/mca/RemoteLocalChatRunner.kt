@@ -320,10 +320,9 @@ internal class RemoteLocalChatRunner(
             }
 
             try {
-                val stats = snapshot.service.getRuntimeStatsJson()
-                val reportsLoaded = runCatching {
-                    JSONObject(stats).optBoolean("loaded", false)
-                }.getOrDefault(false)
+                val json = snapshot.service.getRuntimeStatsJson()
+                val stats = runCatching { JSONObject(json) }.getOrNull()
+                val reportsLoaded = stats?.optBoolean("loaded", false) == true
                 val expectedLoaded = synchronized(stateLock) {
                     if (remote !== snapshot.service || workerSessionEpoch != snapshot.epoch) {
                         null
@@ -343,10 +342,8 @@ internal class RemoteLocalChatRunner(
                     return synchronized(stateLock) { workerUnavailableStatsLocked() }
                 }
                 return runCatching {
-                    JSONObject(stats)
-                        .put(WORKER_SESSION_LOST_FIELD, false)
-                        .toString()
-                }.getOrDefault(stats)
+                    stats?.put(WORKER_SESSION_LOST_FIELD, false)?.toString() ?: json
+                }.getOrDefault(json)
             } catch (error: DeadObjectException) {
                 handleRemoteFailure(
                     snapshot.service,

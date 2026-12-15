@@ -49,52 +49,52 @@ class PrivVirtualScreenRouterTest {
     @Test
     fun `embedded is used when it can open`() = runBlocking {
         val embedded = FakePort("embedded", opened)
-        val shizuku = FakePort("shizuku", opened)
-        val router = PrivVirtualScreenRouter(embedded, shizuku)
+        val externalPrivilege = FakePort("external-privilege", opened)
+        val router = PrivVirtualScreenRouter(embedded, externalPrivilege)
 
         val outcome = router.open("run-1", null, null, null, null, null)
         assertTrue(outcome is AgentVirtualScreenOutcome.Opened)
         assertEquals(listOf("open"), embedded.calls)
-        assertTrue("后备不应被调用", shizuku.calls.isEmpty())
+        assertTrue("后备不应被调用", externalPrivilege.calls.isEmpty())
 
         router.tap("run-1", 1, 2)
         assertEquals("tap 必须回到同一条路径", listOf("open", "tap"), embedded.calls)
-        assertTrue(shizuku.calls.isEmpty())
+        assertTrue(externalPrivilege.calls.isEmpty())
     }
 
     @Test
     fun `both channels unavailable reports the embedded reason first`() = runBlocking {
-        // 真机教训：只回后备通道（Shizuku）的原因，会让人以为问题在 Shizuku，
+        // 真机教训：只回后备通道（外部特权服务）的原因，会让人以为问题在外部特权服务，
         // 而真正该做的是启动 App 内置通道。
         val embedded = FakePort(
             "embedded",
             AgentVirtualScreenOutcome.Unavailable("内置通道未启动：在「Agent 配置」里执行一次启动命令")
         )
-        val shizuku = FakePort(
-            "shizuku",
-            AgentVirtualScreenOutcome.Unavailable("Shizuku 未运行或未授权")
+        val externalPrivilege = FakePort(
+            "external-privilege",
+            AgentVirtualScreenOutcome.Unavailable("外部特权服务未运行或未授权")
         )
-        val router = PrivVirtualScreenRouter(embedded, shizuku)
+        val router = PrivVirtualScreenRouter(embedded, externalPrivilege)
 
         val outcome = router.open("run-1", null, null, null, null, null)
         assertTrue(outcome is AgentVirtualScreenOutcome.Unavailable)
         outcome as AgentVirtualScreenOutcome.Unavailable
         assertTrue("内置原因必须在前：${outcome.reason}", outcome.reason.startsWith("内置通道未启动"))
-        assertTrue("后备原因也必须出现：${outcome.reason}", outcome.reason.contains("Shizuku"))
+        assertTrue("后备原因也必须出现：${outcome.reason}", outcome.reason.contains("外部特权服务"))
     }
 
     @Test
-    fun `falls back to shizuku only when embedded is unavailable`() = runBlocking {
+    fun `falls back to the external privileged service only when embedded is unavailable`() = runBlocking {
         val embedded = FakePort("embedded", unavailable)
-        val shizuku = FakePort("shizuku", opened)
-        val router = PrivVirtualScreenRouter(embedded, shizuku)
+        val externalPrivilege = FakePort("external-privilege", opened)
+        val router = PrivVirtualScreenRouter(embedded, externalPrivilege)
 
         val outcome = router.open("run-1", null, null, null, null, null)
         assertTrue(outcome is AgentVirtualScreenOutcome.Opened)
-        assertEquals(listOf("open"), shizuku.calls)
+        assertEquals(listOf("open"), externalPrivilege.calls)
 
         router.see("run-1", 0)
-        assertEquals("后续动作落在 shizuku", listOf("open", "see"), shizuku.calls)
+        assertEquals("后续动作落在外部特权服务", listOf("open", "see"), externalPrivilege.calls)
         assertTrue(embedded.calls.size == 1)
     }
 
@@ -102,12 +102,12 @@ class PrivVirtualScreenRouterTest {
     fun `failed open does not silently switch backends`() = runBlocking {
         val failed = AgentVirtualScreenOutcome.Failed("DISPLAY_CREATE_FAILED", "boom")
         val embedded = FakePort("embedded", failed)
-        val shizuku = FakePort("shizuku", opened)
-        val router = PrivVirtualScreenRouter(embedded, shizuku)
+        val externalPrivilege = FakePort("external-privilege", opened)
+        val router = PrivVirtualScreenRouter(embedded, externalPrivilege)
 
         val outcome = router.open("run-1", null, null, null, null, null)
         assertTrue("Failed 必须原样返回，不能当成不可用", outcome is AgentVirtualScreenOutcome.Failed)
-        assertTrue("这时候不该去试后备", shizuku.calls.isEmpty())
+        assertTrue("这时候不该去试后备", externalPrivilege.calls.isEmpty())
     }
 
     @Test
@@ -116,14 +116,14 @@ class PrivVirtualScreenRouterTest {
         val outcome = router.tap("nope", 1, 2)
         assertTrue(outcome is AgentVirtualScreenOutcome.Unavailable)
         val message = (outcome as AgentVirtualScreenOutcome.Unavailable).reason
-        assertTrue(message.contains("Shizuku"))
+        assertTrue(message.contains("外部特权服务"))
         assertTrue(message.contains("内置"))
     }
 
     @Test
     fun `close removes the session mapping`() = runBlocking {
         val embedded = FakePort("embedded", opened)
-        val router = PrivVirtualScreenRouter(embedded, FakePort("shizuku", opened))
+        val router = PrivVirtualScreenRouter(embedded, FakePort("external-privilege", opened))
         router.open("run-1", null, null, null, null, null)
         assertTrue(router.close("run-1") is AgentVirtualScreenOutcome.Done)
         assertEquals(listOf("open", "close"), embedded.calls)

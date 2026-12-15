@@ -95,7 +95,7 @@ enum class LocalImageModelFamily(val label: String) {
                 "longcat-image" in lower || "longcat_image" in lower -> LONGCAT_IMAGE
                 "dreamlite" in lower -> DREAMLITE
                 "sana" in lower -> SANA
-                "flux" in lower -> FLUX
+                "flux" in lower || "krea2" in lower || "krea-2" in lower || "krea_2" in lower -> FLUX
                 "sd-turbo" in lower || "sd_turbo" in lower -> SD_TURBO
                 "sdxl" in lower || "stable-diffusion-xl" in lower ||
                     "pony" in lower || "illustrious" in lower || "noobai" in lower ||

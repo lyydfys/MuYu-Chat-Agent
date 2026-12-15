@@ -27,6 +27,7 @@ internal fun ImageExecutionProfile.supportedSchedulersForProductTask(
 
 private val PRODUCT_TASK_SAMPLER_PREFERENCE = listOf(
     ImageSchedulerAlgorithm.DPMPP_2M,
+    ImageSchedulerAlgorithm.DPMPP_2M_SDE,
     ImageSchedulerAlgorithm.EULER,
     ImageSchedulerAlgorithm.EULER_A,
     ImageSchedulerAlgorithm.DDIM,

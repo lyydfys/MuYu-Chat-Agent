@@ -12,6 +12,7 @@ import android.os.RemoteException
 import android.os.SystemClock
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +69,7 @@ class LocalImageWorkerClient(
     internal var lastBindingReleaseAtElapsedMs: Long = 0L
     /** Retiring bindings stay tracked until their own Binder death, including across batches. */
     internal val releasedWorkerExits = mutableMapOf<IBinder, CompletableDeferred<Unit>>()
+    internal val activeRemotePeerJobs = ConcurrentHashMap<String, Job>()
 
     @Volatile
     var lastWorkerPid: Int = -1
@@ -131,7 +134,12 @@ class LocalImageWorkerClient(
         // process-wide supervisor is shared with chat, and an unscoped lifecycle cancel must not
         // mark unrelated live chat attempts.
         val activeImageRequestId = synchronized(stateLock) { activeRequest?.requestId }
-        val cancelled = cancelInternal(expectedRequestId = null, scoped = false)
+        val cancelledRemote = activeRemotePeerJobs.values.any { job ->
+            val wasActive = job.isActive
+            job.cancel(CancellationException("Local image worker remote peer request cancelled."))
+            wasActive
+        }
+        val cancelled = cancelInternal(expectedRequestId = null, scoped = false) || cancelledRemote
         if (cancelled && activeImageRequestId != null) {
             executionGate.cancel(activeImageRequestId)
         }
@@ -141,7 +149,12 @@ class LocalImageWorkerClient(
     /** Cancel only the request that the caller still owns. A stale ID is a no-op. */
     fun cancel(expectedRequestId: String): Boolean {
         if (expectedRequestId.isBlank()) return false
-        val cancelled = cancelInternal(expectedRequestId = expectedRequestId, scoped = true)
+        val remoteCancelled = activeRemotePeerJobs[expectedRequestId]?.let { job ->
+            val wasActive = job.isActive
+            job.cancel(CancellationException("Local image worker remote peer request $expectedRequestId cancelled."))
+            wasActive
+        } == true
+        val cancelled = cancelInternal(expectedRequestId = expectedRequestId, scoped = true) || remoteCancelled
         if (cancelled) {
             executionGate.cancel(expectedRequestId)
         }
@@ -212,8 +225,33 @@ class LocalImageWorkerClient(
         inputDraft: LocalImageInputDraft = LocalImageInputDraft(),
         requestId: String = UUID.randomUUID().toString(),
         batchLineage: ImageGenerationBatchLineage? = null,
+        allowRemotePeer: Boolean = true,
         onProgress: (LocalImageProgress) -> Unit = {}
     ): LocalImageResult {
+        val remotePeer = if (allowRemotePeer) {
+            com.muyuchat.mca.peer.PeerImageRemoteSession.snapshot(appContext).takeIf { it.active }
+        } else {
+            null
+        }
+        if (remotePeer != null) {
+            return executionGate.run(requestId, "remote_generate") {
+                val job = currentCoroutineContext()[Job]
+                if (job != null) activeRemotePeerJobs[requestId] = job
+                try {
+                    com.muyuchat.mca.peer.PeerImageRemoteClient.generateRemote(
+                        appContext = appContext,
+                        config = remotePeer,
+                        prompt = prompt,
+                        options = options,
+                        inputDraft = inputDraft,
+                        requestId = requestId,
+                        onProgress = onProgress
+                    )
+                } finally {
+                    activeRemotePeerJobs.remove(requestId)
+                }
+            }
+        }
         return executionGate.run(requestId, "generate") {
         val request = ActiveRequest(
             requestId = requestId,

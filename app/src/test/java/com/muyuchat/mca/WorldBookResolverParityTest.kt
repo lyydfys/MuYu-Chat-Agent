@@ -148,7 +148,7 @@ class WorldBookResolverParityTest {
         val parsed = WorldBookCodec.parse(
             rawJson = """
                 {
-                  "name": "酒馆世界书",
+                  "name": "Tavern 世界书",
                   "entries": [
                     {
                       "uid": "deep",

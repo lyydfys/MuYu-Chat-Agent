@@ -147,6 +147,18 @@ internal fun resolveStableDiffusionBackendMode(requestedBackendMode: String?): S
     }
 }
 
+internal fun stableDiffusionBackendModeMatches(
+    requestedBackendMode: String,
+    actualBackendMode: String
+): Boolean {
+    val requested = requestedBackendMode.trim().lowercase()
+    val actual = actualBackendMode.trim().lowercase()
+    return when (requested) {
+        "auto", "hexagon" -> actual in setOf("hexagon", "opencl", "cpu")
+        else -> actual == requested
+    }
+}
+
 internal fun resolveStableDiffusionSampleMethod(requestedSampleMethod: String?): String {
     val method = requestedSampleMethod?.trim()?.lowercase() ?: "euler"
     require(method in STABLE_DIFFUSION_SAMPLE_METHODS) {
@@ -164,6 +176,7 @@ internal fun stableDiffusionNativeSampleMethodMatches(
         ImageSchedulerAlgorithm.EULER -> setOf("euler")
         ImageSchedulerAlgorithm.EULER_A -> setOf("euler_a")
         ImageSchedulerAlgorithm.DPMPP_2M -> setOf("dpmpp_2m", "dpm++2m")
+        ImageSchedulerAlgorithm.DPMPP_2M_SDE -> setOf("dpmpp_2m_sde", "dpm++2m_sde", "dpm_sde")
         ImageSchedulerAlgorithm.DDIM -> setOf("ddim", "ddim_trailing")
         ImageSchedulerAlgorithm.LCM -> setOf("lcm")
         ImageSchedulerAlgorithm.FLOW_MATCH -> setOf("flow_match", "euler")
@@ -179,6 +192,9 @@ private val STABLE_DIFFUSION_SAMPLE_METHODS = setOf(
     "dpm++2s_a",
     "dpm++2m",
     "dpm++2mv2",
+    "dpm++2m_sde",
+    "dpmpp_2m_sde",
+    "dpm_sde",
     "ipndm",
     "ipndm_v",
     "lcm",
@@ -523,7 +539,7 @@ internal fun requireAnimaSdcppExecutionEvidence(result: JSONObject) {
         "Anima requires the detected 16-channel / 8x latent topology."
     }
     val runtimeBackend = result.optString("runtimeBackend").trim().lowercase()
-    require(runtimeBackend == "cpu" || runtimeBackend == "opencl") {
+    require(runtimeBackend == "cpu" || runtimeBackend == "opencl" || runtimeBackend == "hexagon") {
         "stable-diffusion.cpp Anima reported runtimeBackend=" +
             "${result.optString("runtimeBackend")}, expected cpu or opencl."
     }

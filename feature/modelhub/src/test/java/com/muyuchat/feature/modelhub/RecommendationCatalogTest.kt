@@ -480,8 +480,9 @@ class RecommendationCatalogTest {
      * NPU chat cards rank by device fit before priority (see RecommendationCatalog):
      * a universal ALL_DEVICES package outranks cross-vendor/unknown matches, while an exact
      * chipset match or a Snapdragon-family vendor match outranks the universal package.
-     * qwen3_06b_qairt_w4a16 is the only ALL_DEVICES NPU chat package; the four QAIRT
-     * family packages declare the SM8750/SM8850 family.
+     * The QAIRT family packages declare the SM8750/SM8850 family; the GenieX llama.cpp
+     * packages and qwen3_06b_qairt_w4a16 are ALL_DEVICES, so they rank by priority and
+     * then by id inside the universal group.
      */
     private fun expectedNpuChatIds(chipsetCode: String): List<String> {
         val qairtFamily = listOf(
@@ -490,21 +491,28 @@ class RecommendationCatalogTest {
             "qwen3_8b_qairt_w4a16",
             "qwen25_vl_7b_qairt_w4a16"
         )
-        val universalLightweight = "qwen3_06b_qairt_w4a16"
-        val universalGenieXLlama = "ling30_tiny_qnn"
+        val universal = listOf(
+            "ling30_tiny_qnn",
+            "qwen35_2b_q4_0_geniex",
+            "gemma4_e2b_qat_q4_0_geniex",
+            "qwen3_06b_qairt_w4a16",
+            "ministral_3_3b_q4_0_geniex",
+            "nanbeige43_3b_geniex",
+            "nanbeige43_3b_q4_k_m",
+            "gemma4_e4b_qat_q4_0_geniex"
+        )
         return when (chipsetCode) {
-            "SM8550", "SM8750", "SM8850" ->
-                qairtFamily + listOf(universalGenieXLlama, universalLightweight)
-            else -> listOf(universalGenieXLlama, universalLightweight) + qairtFamily
+            "SM8550", "SM8750", "SM8850" -> qairtFamily + universal
+            else -> universal + qairtFamily
         }
     }
 
     private fun assertCpuCatalog(catalog: RecommendationCatalog) {
         assertEquals(6, catalog.lightChat.size)
         assertEquals(4, catalog.mainChat.size)
-        assertEquals(5, catalog.qualityChat.size)
-        assertEquals(15, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
-        assertEquals(6, catalog.npuChat.size)
+        assertEquals(7, catalog.qualityChat.size)
+        assertEquals(17, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
+        assertEquals(12, catalog.npuChat.size)
         assertEquals(
             listOf(
                 "gemma4_e2b_litertlm_npu",
@@ -536,6 +544,8 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "qwen35_9b_uncensored_mnn",
+                "qwen4_35b_a3b_hexq2k_dflash2",
+                "qwen4_35b_a3b_ud_iq1_s",
                 "qwen35_35b_a3b_iq2_xxs",
                 "gemma4_26b_a4b_abliterated_gguf",
                 "gemma4_12b_litertlm_cpu",
@@ -549,13 +559,18 @@ class RecommendationCatalogTest {
         // id order is therefore asserted per device via expectedNpuChatIds(...) at each call
         // site instead of once here.
 
-        assertEquals(9, catalog.cpuImage.size)
+        assertEquals(14, catalog.cpuImage.size)
         assertEquals(
             listOf(
                 "sd_turbo_512_experimental",
                 "flux2_klein_4b_q4",
                 "sd15_mnn_512_quality",
+                "flux2_klein_9b_q4",
+                "flux3_klein",
+                "krea2_turbo",
                 "mnn_sana_edit_v2",
+                "qwen_image_21_fp8",
+                "qwen_image_21_turbo",
                 "z_image_turbo_q4",
                 "longcat_image_q4",
                 "qwen_image_21_q4_k_m",

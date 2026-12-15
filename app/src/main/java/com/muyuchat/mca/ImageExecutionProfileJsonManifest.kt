@@ -157,7 +157,9 @@ internal fun ImageExecutionProfileJson.parseSchedulerConfig(json: JSONObject): I
         scaleModelInput = json.optionalStrictBoolean("scale_model_input")
             ?: (algorithm == ImageSchedulerAlgorithm.EULER || algorithm == ImageSchedulerAlgorithm.EULER_A),
         order = json.optionalStrictInt("solver_order")
-            ?: if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M) 2 else 1,
+            ?: if (algorithm == ImageSchedulerAlgorithm.DPMPP_2M ||
+                algorithm == ImageSchedulerAlgorithm.DPMPP_2M_SDE
+            ) 2 else 1,
         defaultSteps = defaultSteps,
         minSteps = minSteps,
         maxSteps = maxSteps,

@@ -34,6 +34,7 @@ internal fun tuningCandidateFailureCode(
     lastError != null -> "RUNTIME_ERROR"
     !gate.correctnessPassed || !gate.templateValid || !gate.outputVisible -> "CORRECTNESS_GATE_FAILED"
     !gate.safetyPassed -> "SAFETY_GATE_FAILED"
+    gate.qualityGate.blocksAdmission -> "QUALITY_GATE_FAILED"
     gate.lowMemoryTriggered -> "LOW_MEMORY"
     !gate.signaturesMatch -> "SIGNATURE_MISMATCH"
     else -> "CANDIDATE_REJECTED"

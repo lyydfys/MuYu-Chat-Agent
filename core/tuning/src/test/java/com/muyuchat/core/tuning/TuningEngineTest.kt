@@ -34,6 +34,52 @@ class TuningEngineTest {
     }
 
     @Test
+    fun balancedThreadsDropToSixtyPercentOfBigCoresWhenModelCannotBeResident() {
+        // 20 GB 级模型在 6 GB 可用内存的机器上只能边解码边读权重：
+        // 实测占满 8 个大核只有 5 线程的六成吞吐，均衡档按大核数六成给。
+        val device = device(totalGb = 12, bigCores = 8, cores = 8)
+
+        val plan = engine.recommend(
+            device,
+            modelParametersB = 35.0,
+            preference = UserPreference(PerformanceMode.Balanced),
+            lastDecodeTps = null,
+            modelSizeBytes = 21L * 1024 * 1024 * 1024
+        )
+
+        assertEquals(5, plan.nThreads)
+    }
+
+    @Test
+    fun balancedThreadsKeepBigCoresWhenModelFitsInAvailableMemory() {
+        val device = device(totalGb = 12, bigCores = 8, cores = 8)
+
+        val plan = engine.recommend(
+            device,
+            modelParametersB = 2.0,
+            preference = UserPreference(PerformanceMode.Balanced),
+            lastDecodeTps = null,
+            modelSizeBytes = 3L * 1024 * 1024 * 1024
+        )
+
+        assertEquals(8, plan.nThreads)
+    }
+
+    @Test
+    fun balancedThreadsStayUnchangedWithoutAModelSize() {
+        val device = device(totalGb = 12, bigCores = 8, cores = 8)
+
+        val plan = engine.recommend(
+            device,
+            modelParametersB = 35.0,
+            preference = UserPreference(PerformanceMode.Balanced),
+            lastDecodeTps = null
+        )
+
+        assertEquals(8, plan.nThreads)
+    }
+
+    @Test
     fun qwenOptimizedSamplingIsUsedForDefaultTextModes() {
         val device = device(totalGb = 12, bigCores = 7, cores = 9)
         val plan = engine.recommend(device, modelParametersB = 2.0, preference = UserPreference(PerformanceMode.Balanced), lastDecodeTps = 18.0)

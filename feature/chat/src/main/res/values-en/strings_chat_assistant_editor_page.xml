@@ -9,8 +9,8 @@
   - 记忆 = "Memory": the capability chip toggles the assistant's memory feature, not a chat
     history viewer.
   - 联网检索 = "Web search": same capability naming already used by the composer menu.
-  - 酒馆预设 = "SillyTavern preset": the import reads a SillyTavern generation-parameter JSON
-    file, so the product name is kept instead of translating "tavern".
+  - Tavern preset: the import reads a Tavern generation-parameter JSON file; "Tavern" is the
+    format name used by roleplay frontends and matches the fallback preset name.
   - 副本 = "copy": the duplicated assistant is named "<original name> copy".
   - Parameter names and the stop-word JSON example stay in the Kotlin source: they are tokens,
     not translatable prose.
@@ -70,7 +70,7 @@
 
     <!-- Generation parameters -->
     <string name="assistant_editor_page_section_generation">Generation parameters</string>
-    <string name="assistant_editor_page_import_preset">Import SillyTavern preset</string>
+    <string name="assistant_editor_page_import_preset">Import Tavern preset</string>
     <string name="assistant_editor_page_import_loading">Reading</string>
     <string name="assistant_editor_page_generation_overrides_hint">Fields you leave untouched follow the current model preset; fields you change are saved as character card overrides.</string>
     <string name="assistant_editor_page_use_model_preset">Use model preset</string>
@@ -84,13 +84,13 @@
     <string name="assistant_editor_page_generation_scope_hint">The assistant stores generation parameters only; context, threads, and native load parameters belong to the current model configuration.</string>
 
     <!-- Runtime messages for the preset import (used in the ActivityResult callback) -->
-    <string name="assistant_editor_page_preset_reading">Reading SillyTavern preset…</string>
+    <string name="assistant_editor_page_preset_reading">Reading Tavern preset…</string>
     <string name="assistant_editor_page_preset_file_unreadable">Could not read the selected file.</string>
     <string name="assistant_editor_page_preset_fallback_name">Tavern preset</string>
-    <string name="assistant_editor_page_preset_imported_plain">Imported SillyTavern sampling parameters: %1$s</string>
-    <string name="assistant_editor_page_preset_imported_merged">Imported SillyTavern sampling parameters: %1$s; merged the plain-text prompt content</string>
-    <string name="assistant_editor_page_preset_imported_template_skipped">Imported SillyTavern sampling parameters: %1$s; template fields skipped, using the native chat template of the model</string>
-    <string name="assistant_editor_page_preset_import_failed">SillyTavern preset import failed: %1$s</string>
+    <string name="assistant_editor_page_preset_imported_plain">Imported Tavern sampling parameters: %1$s</string>
+    <string name="assistant_editor_page_preset_imported_merged">Imported Tavern sampling parameters: %1$s; merged the plain-text prompt content</string>
+    <string name="assistant_editor_page_preset_imported_template_skipped">Imported Tavern sampling parameters: %1$s; template fields skipped, using the native chat template of the model</string>
+    <string name="assistant_editor_page_preset_import_failed">Tavern preset import failed: %1$s</string>
     <string name="assistant_editor_page_preset_import_failed_hint">Make sure you picked a generation-parameter JSON file.</string>
 
     <!-- Inline error when a save is rejected (submitDraft is not composable; the page resolves it) -->

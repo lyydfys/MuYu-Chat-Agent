@@ -138,6 +138,18 @@ internal class ManagedModelDownloadInstaller(internal val context: Context, priv
                             executionMessage = _uiState.value.executionMessage)
                     }
                 }
+                recommendation.ggufShards.isNotEmpty() -> {
+                    val model = downloadRecommendedGgufShardSet(recommendation)
+                    val checks = _uiState.value
+                    return InstalledManagedDownload(
+                        modelId = model.id,
+                        message = "已下载并导入：${model.displayName}",
+                        integrityStatus = checks.integrityStatus,
+                        integrityMessage = checks.integrityMessage,
+                        executionStatus = checks.executionStatus,
+                        executionMessage = checks.executionMessage
+                    )
+                }
                 recommendation.remoteImageBundle != null -> {
                     val image = downloadRecommendedRemoteImageBundle(
                         recommendation,

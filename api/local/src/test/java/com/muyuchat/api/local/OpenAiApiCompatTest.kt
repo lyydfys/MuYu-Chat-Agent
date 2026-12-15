@@ -416,6 +416,7 @@ class OpenAiApiCompatTest {
             "n_gpu_layers" to "99",
             "main_gpu" to "1",
             "n_cpu_moe" to "5",
+            "moe_cache_mib" to "1904",
             "spec_type" to "\"draft-mtp\"",
             "mnn_backend" to "\"opencl\"",
             "future_native_switch" to "true",

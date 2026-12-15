@@ -11,7 +11,12 @@ internal fun managedRemoteIdentity(remote: RemoteModelFile): String = downloadId
     listOf(remote.provider.name, remote.repoId, remote.revision, remote.path, remote.sha256.orEmpty()).joinToString("\n")
 )
 
-internal fun managedCatalogFingerprint(model: ModelScopeRecommendedModel): String = downloadIdentity(model.toString())
+internal fun managedCatalogFingerprint(model: ModelScopeRecommendedModel): String {
+    // Preserve persisted WorkManager jobs created before the optional draft was added.
+    val serialized = model.toString()
+    val suffix = ", dflash2Draft=null)"
+    return downloadIdentity(if (serialized.endsWith(suffix)) serialized.dropLast(suffix.length) + ")" else serialized)
+}
 
 /** Only serializable download intent lives in WorkManager; no ViewModel or Activity is required. */
 internal data class ManagedDownloadRequest(

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Agent 配置页：能力与权限面板 + 页头。
          文案遵循一条原则：先说"现在能做什么"，再说"缺什么"，动作放最后。 -->
@@ -25,8 +25,8 @@
 
     <string name="agent_capability_privilege_title">特权通道</string>
     <string name="agent_capability_privilege_ready">可在隐藏屏上启动应用、抓帧并注入输入</string>
-    <string name="agent_capability_privilege_missing">需要 Shizuku 运行并授权本应用</string>
+    <string name="agent_capability_privilege_missing">需要外部特权服务运行并授权本应用</string>
     <string name="agent_capability_privilege_action">去授权</string>
-    <string name="agent_capability_privilege_stalled">Shizuku 已授权，但特权通道探测失败（请重启 Shizuku 服务）</string>
+    <string name="agent_capability_privilege_stalled">外部特权服务已授权，但特权通道探测失败（请重启外部特权服务）</string>
     <string name="agent_capability_footnote">隐藏屏由特权通道承载：能启动应用、抓取画面、注入点击与滑动。截屏授权只在 device.screen 截图时用到。</string>
 </resources>

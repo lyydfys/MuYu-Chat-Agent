@@ -339,6 +339,40 @@ internal fun verifyAndSanitizeStableDiffusionProductInput(
         ) { "stable-diffusion.cpp LoRA tensor execution evidence is invalid." }
     }
 
+    val outerRefs = result.optJSONArray("referenceImages")
+    val nativeRefs = nativeEffective.optJSONArray("referenceImages")
+    if (options.referenceImages.isEmpty()) {
+        require((outerRefs?.length() ?: 0) == 0 && (nativeRefs?.length() ?: 0) == 0) {
+            "stable-diffusion.cpp reported unrequested referenceImages execution."
+        }
+    } else {
+        require(outerRefs != null && nativeRefs != null &&
+            outerRefs.length() == options.referenceImages.size &&
+            nativeRefs.length() == options.referenceImages.size
+        ) {
+            "stable-diffusion.cpp did not prove execution of all ${options.referenceImages.size} referenceImages."
+        }
+        options.referenceImages.forEachIndexed { index, expected ->
+            listOf(outerRefs, nativeRefs).forEach { array ->
+                val item = array.optJSONObject(index)
+                    ?: error("stable-diffusion.cpp referenceImages[$index] must be an object.")
+                require(!item.has("path")) {
+                    "stable-diffusion.cpp referenceImages exposed a worker-private path."
+                }
+                require(item.optString("sha256").lowercase() == expected.sha256) {
+                    "stable-diffusion.cpp referenceImages[$index] hash mismatch."
+                }
+            }
+        }
+    }
+    listOf(result, nativeEffective).forEach { container ->
+        container.optJSONArray("referenceImages")?.let { array ->
+            for (index in 0 until array.length()) {
+                array.optJSONObject(index)?.remove("path")
+            }
+        }
+    }
+
     var requiredStageMask = SDCPP_REQUIRED_SUCCESS_STAGES
     if (options.inputImage != null) requiredStageMask =
         requiredStageMask or SDCPP_STAGE_INPUT_IMAGE_DECODED

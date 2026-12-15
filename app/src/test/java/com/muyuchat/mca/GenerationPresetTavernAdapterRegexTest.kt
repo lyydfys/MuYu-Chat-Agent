@@ -28,7 +28,7 @@ class GenerationPresetTavernAdapterRegexTest {
                     .put("placement", JSONArray().put(1).put(2))
             )
         )
-        val result = SillyTavernPresetAdapter.adapt(raw)
+        val result = TavernPresetAdapter.adapt(raw)
         val mapping = (result as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(1, mapping.regexScripts.size)
@@ -49,7 +49,7 @@ class GenerationPresetTavernAdapterRegexTest {
                     .put("placement", 2)
             )
         )
-        val mapping = (SillyTavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
+        val mapping = (TavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
         val params = generationPresetParamsJsonFor(mapping)
 
         assertTrue(params.contains(TAVERN_REGEX_SCRIPTS_KEY))
@@ -65,7 +65,7 @@ class GenerationPresetTavernAdapterRegexTest {
                 .put(JSONObject().put("replaceString", "no find regex"))
                 .put(JSONObject().put("findRegex", "ok").put("replaceString", "fine"))
         )
-        val mapping = (SillyTavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
+        val mapping = (TavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(1, mapping.regexScripts.size)
         assertTrue(mapping.regexWarnings.any { it.contains("缺少 findRegex") })
@@ -76,7 +76,7 @@ class GenerationPresetTavernAdapterRegexTest {
     @Test
     fun `an empty source regex array still opts into the Tavern pipeline`() {
         val raw = tavernPreset(JSONArray())
-        val mapping = (SillyTavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
+        val mapping = (TavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
         assertTrue(mapping.hasRegexScriptsKey)
         assertTrue(generationPresetParamsJsonFor(mapping).contains(TAVERN_REGEX_SCRIPTS_KEY))
     }
@@ -88,7 +88,7 @@ class GenerationPresetTavernAdapterRegexTest {
             .put("top_p", 0.9)
             .put("max_tokens", 512)
             .toString()
-        val mapping = (SillyTavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
+        val mapping = (TavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Tavern).mapping
         assertFalse(generationPresetParamsJsonFor(mapping).contains(TAVERN_REGEX_SCRIPTS_KEY))
     }
 }

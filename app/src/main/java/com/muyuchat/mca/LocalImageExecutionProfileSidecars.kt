@@ -60,6 +60,8 @@ internal fun imageSchedulerAlgorithmFromProductName(value: String): ImageSchedul
         "euler_a", "euler_ancestral", "euler_ancestral_discrete" -> ImageSchedulerAlgorithm.EULER_A
         "ddim", "ddim_trailing" -> ImageSchedulerAlgorithm.DDIM
         "pndm", "pndm_plms", "plms" -> ImageSchedulerAlgorithm.PNDM_PLMS
+        "dpm_sde", "dpmpp_2m_sde", "dpm++2m_sde", "dpm++_2m_sde", "sde_dpmsolver++" ->
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE
         "dpm", "dpmpp", "dpm++2m", "dpmpp_2m", "dpm_plus_plus_2m" -> ImageSchedulerAlgorithm.DPMPP_2M
         "lcm" -> ImageSchedulerAlgorithm.LCM
         "flow", "flow_match", "flowmatch" -> ImageSchedulerAlgorithm.FLOW_MATCH
@@ -73,6 +75,7 @@ internal fun imageSchedulerProductName(value: ImageSchedulerAlgorithm): String =
     ImageSchedulerAlgorithm.DDIM -> "ddim"
     ImageSchedulerAlgorithm.PNDM_PLMS -> "pndm"
     ImageSchedulerAlgorithm.DPMPP_2M -> "dpmpp_2m"
+    ImageSchedulerAlgorithm.DPMPP_2M_SDE -> "dpmpp_2m_sde"
     ImageSchedulerAlgorithm.LCM -> "lcm"
     ImageSchedulerAlgorithm.FLOW_MATCH -> "flow_match"
 }

@@ -200,6 +200,16 @@ internal class FirstRunState(
         }
     }
 
+    val accentPresetFlow: StateFlow<com.muyuchat.core.designsystem.McaAccentPreset>
+        get() = appearance.accentPreset
+
+    fun selectAccentPreset(preset: com.muyuchat.core.designsystem.McaAccentPreset) {
+        val outcome = appearance.selectAccentPreset(preset)
+        if (outcome is AppearanceSelectionOutcome.KeptInMemoryOnly) {
+            Log.w(APPEARANCE_LOG_TAG, "accent preset not persisted: ${outcome.diagnostic}")
+        }
+    }
+
     fun start() { flow = onboarding.advance() }
 
     fun continuePath() { flow = onboarding.advance() }
@@ -395,7 +405,12 @@ internal fun FirstRunContent(
     resolveModelStep: (@Composable () -> Pair<OnboardingModelStep, () -> Unit>)? = null,
     content: @Composable (McaAppearanceThemeChoice, (McaAppearanceThemeChoice) -> Unit, () -> Unit) -> Unit
 ) {
-    CompositionLocalProvider(LocalMcaSoftGlassTheme provides state.softGlassForFrame()) {
+    val accentPreset by state.accentPresetFlow.collectAsStateWithLifecycle()
+    CompositionLocalProvider(
+        LocalMcaSoftGlassTheme provides state.softGlassForFrame(),
+        com.muyuchat.core.designsystem.LocalMcaAccentPreset provides accentPreset,
+        com.muyuchat.core.designsystem.LocalMcaAccentPresetSetter provides state::selectAccentPreset
+    ) {
         McaTheme(darkTheme = state.darkThemeForFrame()) {
             McaFeedbackLayer {
                 // The launch image is a *backdrop*, not a gate: when the user has none it draws nothing and
@@ -422,7 +437,9 @@ internal fun FirstRunContent(
                             onAutoReadAloudChange = state::setAutoReadAloud,
                             onSpeechRateChange = state::setSpeechRate
                         ) {
-                            content(state.appearanceChoiceForFrame(), state::selectAppearance, state::replay)
+                            com.muyuchat.mca.converter.ModelHubSafeTensorsConverterHost {
+                                content(state.appearanceChoiceForFrame(), state::selectAppearance, state::replay)
+                            }
                         }
                     }
                 }

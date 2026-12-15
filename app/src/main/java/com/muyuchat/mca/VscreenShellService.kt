@@ -11,7 +11,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 跑在 **shell 进程**里的虚拟屏服务（由 Shizuku `bindUserService` 拉起并常驻）。
+ * 跑在 **shell 进程**里的虚拟屏服务（由外部特权服务 `bindUserService` 拉起并常驻）。
  *
  * 这里做的事就是 `docs/verification` 的 AE 节记录的那套已验证步骤：
  *
@@ -23,12 +23,12 @@ import java.util.concurrent.ConcurrentHashMap
  * 3. `am start --display N` 把应用启动到这块屏上；
  * 4. 进程必须常驻 —— 显示的生命周期绑在创建它的进程上（真机实测：进程一退显示即消失）。
  *
- * 形状上直接继承 AIDL 的 `Stub`（它本身就是 `Binder` → `IBinder`）：Shizuku 的 starter 是在
+ * 形状上直接继承 AIDL 的 `Stub`（它本身就是 `Binder` → `IBinder`）：外部特权服务的 starter 是在
  * 一个没有 Android 服务框架的 shell 进程里 **直接实例化这个类并当 IBinder 用**，
  * 所以它不能是 `android.app.Service` 的子类 —— 那样会得到
  * `ClassCastException: … cannot be cast to android.os.IBinder`（真机 2026-11-15 实测）。
  */
-@Suppress("unused") // Shizuku 在 shell 进程里按类名反射实例化
+@Suppress("unused") // 外部特权服务在 shell 进程里按类名反射实例化
 class VscreenShellService : IVscreenShellService.Stub() {
 
     private val displays = ConcurrentHashMap<Int, VirtualDisplay>()
@@ -165,7 +165,7 @@ class VscreenShellService : IVscreenShellService.Stub() {
         /**
          * shell 进程里没有 Activity/Service 上下文，这里拿系统上下文。
          *
-         * Shizuku starter 起的进程里 `ActivityThread.currentActivityThread()` 通常已存在；
+         * 外部特权服务 starter 起的进程里 `ActivityThread.currentActivityThread()` 通常已存在；
          * 若为空（纯 `app_process` 形态），按 scrcpy 的做法反射造一个。
          */
         fun shellContext(): Context {

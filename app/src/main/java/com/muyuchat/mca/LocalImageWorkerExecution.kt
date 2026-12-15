@@ -127,46 +127,9 @@ internal suspend fun LocalImageWorkerService.runGenerateJob(
                         )
                     }
                     val finalResult = if (croppedInpaint != null) {
-                        val stitchedOutputs = result.outputs.map { generated ->
-                            val stitchedBytes = ImageInpaintCropStitch.stitchInpaintedPngBytesOntoSource(
-                                generatedPatchBytes = generated.bytes,
-                                cropped = croppedInpaint
-                            )
-                            generated.copy(bytes = stitchedBytes)
-                        }
-                        val updatedMetadataJson = runCatching {
-                            val meta = JSONObject(result.executionMetadataJson)
-                            meta.put(
-                                "inpaintCropRegion",
-                                JSONObject()
-                                    .put("left", croppedInpaint.region.left)
-                                    .put("top", croppedInpaint.region.top)
-                                    .put("width", croppedInpaint.region.width)
-                                    .put("height", croppedInpaint.region.height)
-                                    .put("sourceWidth", croppedInpaint.region.sourceWidth)
-                                    .put("sourceHeight", croppedInpaint.region.sourceHeight)
-                            )
-                            if (stitchedOutputs.size == 1) {
-                                val stitchedBytes = stitchedOutputs[0].bytes
-                                val stitchedSha = java.security.MessageDigest.getInstance("SHA-256")
-                                    .digest(stitchedBytes)
-                                    .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-                                meta.optString("outputSha256").takeIf(String::isNotBlank)?.let {
-                                    meta.put("rawPatchOutputSha256", it)
-                                }
-                                meta.put("outputSha256", stitchedSha)
-                                meta.put("outputBytes", stitchedBytes.size.toLong())
-                                meta.optJSONObject("nativeEffective")?.apply {
-                                    if (has("outputSha256")) put("outputSha256", stitchedSha)
-                                    if (has("outputBytes")) put("outputBytes", stitchedBytes.size.toLong())
-                                }
-                            }
-                            meta.toString()
-                        }.getOrDefault(result.executionMetadataJson)
-                        result.copy(
-                            bytes = stitchedOutputs.first().bytes,
-                            outputs = stitchedOutputs,
-                            executionMetadataJson = updatedMetadataJson
+                        ImageInpaintCropStitch.stitchResultWithMetadata(
+                            result = result,
+                            croppedInpaint = croppedInpaint
                         )
                     } else {
                         result

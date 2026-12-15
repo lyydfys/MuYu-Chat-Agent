@@ -254,5 +254,7 @@ data class ImageUpscaleJobRecord(
     val status: ImageUpscaleStatusRecord,
     val resultImageAssetId: String? = null,
     val message: String = "",
+    val step: Int = 0,
+    val totalSteps: Int = 0,
     val startedAtMillis: Long = System.currentTimeMillis()
 )

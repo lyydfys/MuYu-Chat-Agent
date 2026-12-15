@@ -3,7 +3,7 @@ package com.muyuchat.mca
 /**
  * Topology-only QNN inpaint admission.
  *
- * A regular four-channel UNet is executable through Local Dream-compatible
+ * A regular four-channel UNet is executable through reference-compatible
  * per-step source-latent blending when a real VAE encoder and decoder share the
  * product topology. Explicit nine-channel and separate-mask graph contracts are
  * detected as stricter future paths. This helper intentionally does not inspect

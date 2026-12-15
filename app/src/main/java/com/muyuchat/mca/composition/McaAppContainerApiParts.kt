@@ -107,8 +107,10 @@ internal fun McaAppContainer.createLocalApiAuxProviderPort(
         generateLocalApiImageAction: suspend (String, String) -> String,
         generateLocalApiVideoAction: suspend (String, String) -> String,
         stopLocalApiVideoAction: suspend (String) -> Boolean,
-    ): LocalApiAuxProviderPort =
-        LocalApiAuxProviderPortAdapter(
+        upscaleLocalApiImageAction: suspend (String, String) -> String,
+    ): LocalApiAuxProviderPort {
+        com.muyuchat.mca.peer.PeerImageRemoteSession.snapshot(application)
+        return LocalApiAuxProviderPortAdapter(
             store = store,
             engine = engine,
             localApiPayloadPortProvider = localApiPayloadPortProvider,
@@ -118,7 +120,9 @@ internal fun McaAppContainer.createLocalApiAuxProviderPort(
             generateLocalApiImageAction = generateLocalApiImageAction,
             generateLocalApiVideoAction = generateLocalApiVideoAction,
             stopLocalApiVideoAction = stopLocalApiVideoAction,
+            upscaleLocalApiImageAction = upscaleLocalApiImageAction,
         )
+    }
 
 internal fun McaAppContainer.createLocalApiTuningControlPortImpl(
         store: UiStateWriter<RuntimeProfileFields>,

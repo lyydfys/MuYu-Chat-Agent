@@ -1,6 +1,8 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.deviceprofile.DeviceProfile
+import com.muyuchat.core.download.DFlash2DraftSpec
+import com.muyuchat.core.download.ModelScopeRecommendedModel
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.modelstore.GgufMetadataReader
 import com.muyuchat.core.modelstore.ModelManifest
@@ -10,6 +12,7 @@ import com.muyuchat.mca.RuntimeIdentityFactory.EMBEDDED_TEMPLATE_VERSION
 import com.muyuchat.mca.RuntimeIdentityFactory.EMBEDDED_TOKENIZER_VERSION
 import com.muyuchat.mca.RuntimeIdentityFactory.MAX_TEMPLATE_CONFIG_BYTES
 import java.io.File
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
@@ -213,4 +216,31 @@ import java.util.Locale
             ?.nextnPredictLayers
             ?.let { it > 0 }
             ?: false
+    }
+
+    /** Reuse the primary digest from this load. The installer already audited every shard. */
+    internal fun ModelScopeRecommendedModel.matchesDFlash2Pair(
+        primary: File,
+        primarySha: String,
+        session: HashSession
+    ): Boolean {
+        val spec = dflash2Draft ?: return false
+        if (!primarySha.equals(ggufShards.first().sha256, ignoreCase = true) ||
+            primary.name != recommendedFileName.substringAfterLast('/')
+        ) return false
+        val directory = primary.parentFile ?: return false
+        return try {
+            if (!ggufShards.all { shard ->
+                val file = File(directory, shard.fileName.substringAfterLast('/'))
+                file.isFile && file.canRead() && file.length() == shard.expectedSizeBytes
+            }) return false
+            val draft = File(directory, DFlash2DraftSpec.FILE_NAME)
+            draft.isFile && draft.canRead() && draft.canonicalFile == draft.absoluteFile &&
+                draft.length() == spec.expectedSizeBytes && session.fileSha256(draft).equals(spec.sha256, true)
+        } catch (_: IOException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            // A companion that changed during hashing cannot select this profile.
+            false
+        }
     }

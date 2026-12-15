@@ -32,7 +32,7 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
     ImageTask.IMAGE_EDIT -> setOf(ImageGenerationUiTaskMode.EDIT)
     ImageTask.TEXT_TO_IMAGE -> buildSet {
         add(ImageGenerationUiTaskMode.TEXT_TO_IMAGE)
-        if (runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP && profile.variant != ImageModelVariant.QWEN_IMAGE_21) {
+        if (runtime == LocalImageRuntime.STABLE_DIFFUSION_CPP && profile.profileId != "sdcpp.qwen-image-2.1") {
             // The public stable-diffusion.cpp generation API consumes init images and masks through
             // the same loaded image context. A package need not expose a separate VAE-encoder file:
             // monolithic checkpoints carry that capability internally, while split packages resolve
@@ -40,6 +40,17 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
             // and let a concrete missing/unsupported native component fail with its real error.
             add(ImageGenerationUiTaskMode.IMG2IMG)
             add(ImageGenerationUiTaskMode.INPAINT)
+            if (profile.family in setOf(
+                    LocalImageModelFamily.FLUX,
+                    LocalImageModelFamily.Z_IMAGE,
+                    LocalImageModelFamily.QWEN_IMAGE,
+                    LocalImageModelFamily.LONGCAT_IMAGE,
+                    LocalImageModelFamily.GLM_IMAGE,
+                    LocalImageModelFamily.DREAMLITE
+                )
+            ) {
+                add(ImageGenerationUiTaskMode.EDIT)
+            }
         }
         if (profile.exposesQnnImg2ImgForUi()) {
             // Availability follows the executable graph topology only. Device/profile discovery
@@ -48,7 +59,8 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
         }
         if (profile.exposesQnnInpaintForUi()) {
             // A regular four-channel shared QNN UNet follows the same per-step latent-blend
-            // contract as Local Dream. Native still inspects the loaded graph before execution.
+            // contract as the reference implementation. Native still inspects the loaded graph
+            // before execution.
             add(ImageGenerationUiTaskMode.INPAINT)
         }
         if (hasConcreteControlComponentForUi(profile)) {

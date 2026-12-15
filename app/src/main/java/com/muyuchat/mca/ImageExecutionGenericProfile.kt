@@ -7,6 +7,7 @@ private val stableDiffusionCppSchedulers = setOf(
     ImageSchedulerAlgorithm.EULER_A,
     ImageSchedulerAlgorithm.DDIM,
     ImageSchedulerAlgorithm.DPMPP_2M,
+    ImageSchedulerAlgorithm.DPMPP_2M_SDE,
     ImageSchedulerAlgorithm.LCM,
     ImageSchedulerAlgorithm.FLOW_MATCH
 )

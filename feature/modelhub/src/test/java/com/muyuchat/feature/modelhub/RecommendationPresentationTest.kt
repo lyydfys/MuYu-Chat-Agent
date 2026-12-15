@@ -15,6 +15,23 @@ class RecommendationPresentationTest {
     private val turbo get() = catalog.getValue("sd_turbo_512_experimental")
 
     @Test
+    fun splitTargetCountsOnlyItsOwnFilesAndIncludesThePairedDraftExactlyOnce() {
+        val paired = catalog.getValue("qwen4_35b_a3b_hexq2k_dflash2")
+        val plain = catalog.getValue("qwen4_35b_a3b_ud_iq1_s")
+        assertEquals(24_778_670_592L, recommendationDownloadSizeBytes(paired))
+        assertEquals("下载大小：约 24.78 GB", recommendationDownloadSizeLine(paired, recommendationDownloadSizeBytes(paired)))
+        assertEquals("llama.cpp · Hexagon / CPU", recommendedRouteLabel(paired))
+        assertEquals(21_272_334_624L, recommendationDownloadSizeBytes(plain))
+        assertEquals("llama.cpp · CPU", recommendedRouteLabel(plain))
+        assertNull(recommendationDownloadSizeBytes(plain.copy(
+            ggufShards = plain.ggufShards.map { it.copy(expectedSizeBytes = null) }
+        )))
+        assertNull(recommendationDownloadSizeBytes(paired.copy(
+            ggufShards = paired.ggufShards.map { it.copy(expectedSizeBytes = Long.MAX_VALUE) }
+        )))
+    }
+
+    @Test
     fun optionalVisionFileDoesNotAdvertiseInstalledVisionAndTextOnlyProfileWins() {
         val vision = catalog.getValue("qwen35_08b_uncensored_mnn")
         val bundle = requireNotNull(vision.mnnModelBundle)

@@ -12,8 +12,8 @@
   参数摘要由 Kotlin 侧 buildString 逐段拼接，「 · 」分隔符留在代码里，
   因此「模型固定尺寸」「嵌入 N」「N 张」分别成条。
 
-  纯动态数据不属文案，未抽取：参数导入来源枚举的显示名（MCA / Local Dream 是
-  产品名），以及 LoRA、UltraFix 这两个中英文同形的技术专名（留在代码里拼接）。
+  纯动态数据不属文案，未抽取：参数导入来源枚举的显示名（MCA / LDPARAMS 是
+  格式名），以及 LoRA、UltraFix 这两个中英文同形的技术专名（留在代码里拼接）。
 -->
 <resources>
 
@@ -30,7 +30,7 @@
 
     <!-- 剪贴板参数导入 -->
     <string name="image_input_options_panel_import_from_clipboard">从剪贴板导入</string>
-    <string name="image_input_options_panel_import_from_clipboard_hint">支持 MCA JSON / MCAPARAMS 与 Local Dream LDPARAMS；仅应用当前模型兼容字段。</string>
+    <string name="image_input_options_panel_import_from_clipboard_hint">支持 MCA JSON / MCAPARAMS 与外部参数 LDPARAMS；仅应用当前模型兼容字段。</string>
 
     <!-- 参数导入结果通知 -->
     <string name="image_input_options_panel_clipboard_unrecognized_error">无法识别剪贴板图片参数。</string>

@@ -24,6 +24,12 @@ internal fun LocalImageGenerationOptions.inputAuditJson(): JSONObject = JSONObje
                 JSONArray().apply { referenceImages.forEach { put(it.toJson(includePath = false)) } }
             )
         }
+        if (increaseRefIndex) put("increaseRefIndex", true)
+        paramsBackend?.takeIf { it.isNotBlank() }?.let { put("paramsBackend", it.trim().lowercase()) }
+        vaeConvDirect?.let { put("vaeConvDirect", it) }
+        diffusionConvDirect?.let { put("diffusionConvDirect", it) }
+        if (isConvRot == true) put("isConvRot", true)
+        if (preserveAlpha == true) put("preserveAlpha", true)
         strength?.let { put("strength", it) }
         controlStrength?.let { put("controlStrength", it) }
         clipSkip?.let { put("clipSkip", it) }
@@ -61,6 +67,11 @@ internal fun LocalImageGenerationOptions.putProductInputNativeParams(target: JSO
             target.put("increaseRefIndex", true)
         }
     }
+    paramsBackend?.takeIf { it.isNotBlank() }?.let { target.put("paramsBackend", it.trim().lowercase()) }
+    vaeConvDirect?.let { target.put("vaeConvDirect", it) }
+    diffusionConvDirect?.let { target.put("diffusionConvDirect", it) }
+    isConvRot?.let { target.put("isConvRot", it) }
+    preserveAlpha?.let { target.put("preserveAlpha", it) }
     strength?.let { target.put("strength", it) }
     controlStrength?.let { target.put("controlStrength", it) }
     clipSkip?.let { target.put("clipSkip", it) }

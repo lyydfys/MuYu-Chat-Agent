@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.sp
 import com.muyuchat.core.designsystem.appearance.LocalMcaChatTextAppearance
 
 /**
- * 聊天正文排版的唯一来源（对标 ChatGPT / Gemini 移动端中文黄金排版比例，并全链路随字号等比缩放）。
+ * 聊天正文排版的唯一来源（按移动端聊天正文的阅读比例设计，并全链路随字号等比缩放）。
  *
  * ## 黄金比例与字体联动契约
  *

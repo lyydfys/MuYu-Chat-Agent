@@ -447,6 +447,13 @@ internal fun ImagesWorkspaceEffectsSection(bindings: ImagesWorkspaceOverlayBindi
         }
         if (!supportsImageClipSkip) imageClipSkipText = ""
         if (!supportsImageVaeTiling) imageVaeTilingEnabled = false
+        if (selectedImageModelChoice?.supportsImageMultiReferenceEdit != true) {
+            imageReferenceUrisJson = "[]"
+            imageIncreaseRefIndex = false
+        }
+        if (selectedImageModelChoice?.supportsImageConvRotWeight != true) {
+            imageUseConvRotWeight = null
+        }
         if ((!supportsImageUltraFix || imageTaskMode != ImageGenerationUiTaskMode.IMG2IMG) &&
             imageUltraFixEnabled
         ) {

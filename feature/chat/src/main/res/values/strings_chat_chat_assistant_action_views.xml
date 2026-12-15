@@ -28,7 +28,7 @@
     <!-- 重新生成按钮的无障碍名，同时用于溢出菜单的同名条目 -->
     <string name="chat_assistant_action_views_regenerate">重新生成</string>
 
-    <!-- 溢出菜单：接着上一条未写完的回答继续生成（酒馆的 Continue） -->
+    <!-- 溢出菜单：接着上一条未写完的回答继续生成（Tavern 的 Continue） -->
     <string name="chat_assistant_action_views_continue_answer">继续生成</string>
 
     <!-- 复制按钮：复制完成后的确认态 -->
@@ -51,7 +51,7 @@
 
     <!-- 溢出菜单：回滚整轮对话，用错误色提示这是破坏性操作 -->
     <string name="chat_assistant_action_views_delete_last_turn">删除本轮对话</string>
-    <!-- 溢出菜单：用系统 TTS 朗读这条回答（IRIDIS 有、MCA 此前没有的能力） -->
+    <!-- 溢出菜单：用系统 TTS 朗读这条回答 -->
     <string name="chat_assistant_action_views_read_aloud">朗读回答</string>
     <!-- 溢出菜单：朗读进行中时同一项切换成「停止朗读」，点击立刻停掉云端/离线/系统三级中正在念的那一级 -->
     <string name="chat_assistant_action_views_stop_read_aloud">停止朗读</string>

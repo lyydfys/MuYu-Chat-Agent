@@ -125,6 +125,8 @@ internal fun imageGenerationApiCanonicalSampler(raw: String): String {
         "euler_a", "euler_ancestral", "euler_ancestral_discrete" -> "euler_a"
         "ddim" -> "ddim"
         "pndm", "plms", "pndm_plms" -> "pndm"
+        "dpm++2msde", "dpm++2msdekarras", "dpm++2m_sde", "dpmpp2m_sde", "dpmpp_2m_sde",
+        "dpmpp_2m_sde_karras", "dpm_sde", "dpm_sde_karras", "sde_dpmsolver++" -> "dpmpp_2m_sde"
         "dpm++2m", "dpmpp2m", "dpmpp_2m", "dpm_plus_plus_2m" -> "dpmpp_2m"
         "lcm" -> "lcm"
         "flow", "flowmatch", "flow_match" -> "flow_match"

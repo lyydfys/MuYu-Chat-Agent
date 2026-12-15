@@ -45,7 +45,7 @@ collapse it to `a beautiful woman` or another generic caption.
 Move explicit negative/exclusion clauses (including "negative prompt", "负面提示词", "不要", and
 "禁止") into `negative_prompt`; never silently drop or turn them into a positive subject.
 When the input is JSON, YAML, Markdown, XML/HTML, a code block, a chat transcript, a
-SillyTavern/Tavern preset, an OpenAI tool argument, or any other key-value/list format, extract
+Tavern preset, an OpenAI tool argument, or any other key-value/list format, extract
 its visual meaning and ignore unsupported transport metadata such as `size`, `seed`, `steps`, token
 counts, or API version fields; never copy those keys or wrapper syntax into either prompt field.
 Preserve every count, ordinal, index, and numbered subject exactly. The MCA_KEEP_* placeholders are
@@ -77,7 +77,7 @@ subject identity, count, age qualifiers, attributes, clothing, action, pose, exp
 composition, viewpoint, camera, lighting, environment, palette, style, and explicit exclusions.
 Do not collapse the request into a generic caption. Preserve every
 MCA_KEEP_* placeholder byte-for-byte; never drop or renumber a count.
-For JSON, YAML, Markdown, XML/HTML, code blocks, chat transcripts, Tavern/SillyTavern presets,
+For JSON, YAML, Markdown, XML/HTML, code blocks, chat transcripts, Tavern presets,
 tool arguments, and key-value/list input, extract visual meaning and omit
 unsupported metadata keys such as size, seed, steps, token counts, or API versions.
 Do not explain, apologize, translate the instruction, or use Markdown. Normalize any JSON,

@@ -22,6 +22,9 @@ import com.muyuchat.core.deviceprofile.DeviceProfileReader
 import com.muyuchat.core.advisor.AgentRecommendation
 import com.muyuchat.core.tuning.UserPreference
 import com.muyuchat.core.benchmark.BenchmarkRunner
+import android.net.Uri
+import java.io.File
+import java.util.Base64
 
 internal class RuntimeProfileTransactionPortAdapter(
     private val store: UiStateWriter<RuntimeProfileFields>,
@@ -104,6 +107,7 @@ internal class LocalApiAuxProviderPortAdapter(
     private val generateLocalApiImageAction: suspend (String, String) -> String,
     private val generateLocalApiVideoAction: suspend (String, String) -> String,
     private val stopLocalApiVideoAction: suspend (String) -> Boolean,
+    private val upscaleLocalApiImageAction: suspend (String, String) -> String,
 ) : LocalApiAuxProviderPort {
     override fun analysisParamsJson(): String =
         engineApiGenerationParams(engine, store.current).toJson()
@@ -145,6 +149,67 @@ internal class LocalApiAuxProviderPortAdapter(
 
     override suspend fun stopVideo(requestId: String): Boolean =
         stopLocalApiVideoAction(requestId)
+
+    override suspend fun upscaleImage(requestId: String, body: String): String =
+        upscaleLocalApiImageAction(requestId, body)
+
+    override fun upscalersJsonText(): String {
+        val current = store.current
+        return JSONArray().apply {
+            current.localImageUpscalers.forEach { upscaler ->
+                put(
+                    JSONObject()
+                        .put("id", upscaler.id)
+                        .put("name", upscaler.name)
+                        .put("selected", upscaler.id == current.selectedLocalImageUpscalerId)
+                )
+            }
+        }.toString()
+    }
+
+    override fun imageProgressSnapshotJsonText(): String {
+        val current = store.current
+        val activeUpscale = current.imageUpscaleJob?.takeIf { !it.status.terminal }
+        if (activeUpscale != null) {
+            return JSONObject()
+                .put("phase", "upscaling")
+                .put("step", activeUpscale.step.coerceAtLeast(0))
+                .put("total_steps", activeUpscale.totalSteps.coerceAtLeast(0))
+                .put("preview_data_url", JSONObject.NULL)
+                .toString()
+        }
+        val activeGen = current.imageJobs.firstOrNull { !it.status.terminal }
+            ?: return JSONObject()
+                .put("phase", "idle")
+                .put("step", 0)
+                .put("total_steps", 0)
+                .put("preview_data_url", JSONObject.NULL)
+                .toString()
+        val phase = when (activeGen.status) {
+            ImageGenerationStatusRecord.QUEUED -> "queued"
+            ImageGenerationStatusRecord.GENERATING ->
+                if (activeGen.completedProgressCount > 0) "sampling" else "loading"
+            ImageGenerationStatusRecord.CANCEL_REQUESTED -> "cancelling"
+            else -> "idle"
+        }
+        val previewDataUrl: Any = activeGen.previewUriString
+            ?.takeIf(String::isNotBlank)
+            ?.let { raw ->
+                val path = if (raw.startsWith("file://")) Uri.parse(raw).path else raw
+                path?.let(::File)
+                    ?.takeIf { it.isFile && it.length() in 1L..(512L * 1024L) }
+                    ?.let { file ->
+                        "data:image/png;base64," +
+                            Base64.getEncoder().encodeToString(file.readBytes())
+                    }
+            } ?: JSONObject.NULL
+        return JSONObject()
+            .put("phase", phase)
+            .put("step", activeGen.completedProgressCount.coerceAtLeast(0))
+            .put("total_steps", (activeGen.spec?.options?.steps ?: 0).coerceAtLeast(0))
+            .put("preview_data_url", previewDataUrl)
+            .toString()
+    }
 }
 
 internal class LocalApiTuningControlPortAdapter(

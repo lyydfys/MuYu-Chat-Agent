@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="agent_config_title">Agent settings</string>
     <string name="agent_config_subtitle">Capabilities, permissions and tools</string>
@@ -23,8 +23,8 @@
 
     <string name="agent_capability_privilege_title">Privileged channel</string>
     <string name="agent_capability_privilege_ready">Can launch apps, capture frames and inject input on the hidden display</string>
-    <string name="agent_capability_privilege_missing">Requires Shizuku to run and authorize this app</string>
+    <string name="agent_capability_privilege_missing">Requires the external privileged service to run and authorize this app</string>
     <string name="agent_capability_privilege_action">Grant</string>
-    <string name="agent_capability_privilege_stalled">Shizuku is authorized, but the privileged channel probe failed (restart the Shizuku service)</string>
+    <string name="agent_capability_privilege_stalled">The external privileged service is authorized, but the privileged channel probe failed (restart the external privileged service)</string>
     <string name="agent_capability_footnote">The privileged channel hosts the hidden display: it can launch apps, capture frames and inject taps or swipes. Screen capture is only needed for device.screen screenshots.</string>
 </resources>

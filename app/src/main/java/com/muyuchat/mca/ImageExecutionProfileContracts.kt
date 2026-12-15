@@ -55,7 +55,8 @@ internal fun imageExecutionProfileSchedulerContract(
     stepsOffset: Int = 0,
     timestepSpacing: ImageTimestepSpacing = when (algorithm) {
         ImageSchedulerAlgorithm.EULER,
-        ImageSchedulerAlgorithm.DPMPP_2M -> ImageTimestepSpacing.LINSPACE
+        ImageSchedulerAlgorithm.DPMPP_2M,
+        ImageSchedulerAlgorithm.DPMPP_2M_SDE -> ImageTimestepSpacing.LINSPACE
         else -> ImageTimestepSpacing.LEADING
     },
     setAlphaToOne: Boolean = false,

@@ -23,6 +23,7 @@ internal data class StableDiffusionComponentSelection(
     val textEncoderSlot: String? = null,
     val controlNetPath: String? = null,
     val tokenizerPath: String? = null,
+    val llmVisionPath: String? = null,
     val manifestPath: String? = null,
     val requireVae: Boolean = false,
     val requireTextEncoder: Boolean = false,
@@ -62,6 +63,7 @@ internal data class StableDiffusionComponentSelection(
         .put("componentTextEncoderSlot", textEncoderSlot.orEmpty())
         .put("componentControlNetPath", controlNetPath.orEmpty())
         .put("componentTokenizerPath", tokenizerPath.orEmpty())
+        .put("componentLlmVisionPath", llmVisionPath.orEmpty())
         .put("componentManifestPath", manifestPath.orEmpty())
         .put("componentRequireVae", requireVae)
         .put("componentRequireTextEncoder", requireTextEncoder)
@@ -79,6 +81,7 @@ internal data class StableDiffusionComponentSelection(
         .put("textEncoderSlot", textEncoderSlot.orEmpty())
         .put("controlNetPath", controlNetPath.orEmpty())
         .put("tokenizerPath", tokenizerPath.orEmpty())
+        .put("llmVisionPath", llmVisionPath.orEmpty())
         .put("manifestPath", manifestPath.orEmpty())
         .put("requireVae", requireVae)
         .put("requireTextEncoder", requireTextEncoder)
@@ -100,7 +103,7 @@ internal data class StableDiffusionComponentSelection(
         }
         requireSamePath("primaryPath", primaryPath, actual.optString("primaryPath"))
         if (fallback) {
-            listOf("vaePath", "textEncoderPath", "controlNetPath", "tokenizerPath").forEach { name ->
+            listOf("vaePath", "textEncoderPath", "controlNetPath", "tokenizerPath", "llmVisionPath").forEach { name ->
                 actual.optString(name).takeIf { it.isNotBlank() }?.let { selectedPath ->
                     requirePathInsideBundle(name, selectedPath)
                 }
@@ -115,6 +118,9 @@ internal data class StableDiffusionComponentSelection(
         )
         requireOptionalSamePath("controlNetPath", controlNetPath, actual.optString("controlNetPath"))
         requireOptionalSamePath("tokenizerPath", tokenizerPath, actual.optString("tokenizerPath"))
+        if (llmVisionPath != null || actual.has("llmVisionPath")) {
+            requireOptionalSamePath("llmVisionPath", llmVisionPath, actual.optString("llmVisionPath"))
+        }
         if (textEncoderPath != null) {
             require(actual.optString("textEncoderSlot") == textEncoderSlot) {
                 "stable-diffusion.cpp selected an unexpected text encoder slot."
@@ -231,6 +237,7 @@ internal fun resolveStableDiffusionComponentSelection(
         ?.takeUnless { it == LocalImageModelFamily.CUSTOM && model.family != LocalImageModelFamily.CUSTOM }
         ?: model.family
     val byRole = linkedMapOf<String, ManifestComponentPath>()
+    var declaredLlmVision: ManifestComponentPath? = null
     for (index in 0 until declaredComponents.length()) {
         val component = declaredComponents.optJSONObject(index)
             ?: throw IllegalArgumentException("Image bundle manifest component $index is not an object.")
@@ -253,7 +260,16 @@ internal fun resolveStableDiffusionComponentSelection(
         } else {
             require(file.isFile) { "Image bundle component $role is not a file: ${file.path}" }
         }
-        if (role != "OPTIONAL" && role != "CONFIG" && role != "CONDITIONING") {
+        val lowerRaw = rawPath.lowercase()
+        val looksLikeLlmVision = role == "LLM_VISION" ||
+            (role in setOf("CONDITIONING", "OPTIONAL") &&
+                ("llm_vision" in lowerRaw || "llm-vision" in lowerRaw || "mmproj" in lowerRaw))
+        if (looksLikeLlmVision) {
+            if (declaredLlmVision == null) {
+                declaredLlmVision = ManifestComponentPath(file, required)
+            }
+        }
+        if (role != "OPTIONAL" && role != "CONFIG" && role != "CONDITIONING" && role != "LLM_VISION") {
             require(byRole.put(role, ManifestComponentPath(file, required)) == null) {
                 "Image bundle manifest declares more than one $role component."
             }
@@ -296,6 +312,7 @@ internal fun resolveStableDiffusionComponentSelection(
         textEncoderSlot = textEncoder?.let { effectiveFamily.stableDiffusionTextEncoderSlot() },
         controlNetPath = controlNet?.file?.path,
         tokenizerPath = tokenizer?.file?.path,
+        llmVisionPath = declaredLlmVision?.file?.path,
         manifestPath = manifestFile.canonicalPath,
         requireVae = splitFamily,
         requireTextEncoder = splitFamily,
@@ -312,6 +329,14 @@ private fun compatibilityStableDiffusionSelection(
 ): StableDiffusionComponentSelection {
     val root = candidateRoot?.canonicalFile ?: primary.parentFile?.canonicalFile
         ?: throw IllegalArgumentException("stable-diffusion.cpp model has no bundle directory.")
+    val inferredLlmVision = root.walkTopDown()
+        .maxDepth(2)
+        .filter { it.isFile && it.canonicalPath != primary.canonicalPath }
+        .firstOrNull { file ->
+            val lower = file.name.lowercase()
+            ("llm_vision" in lower || "llm-vision" in lower || "mmproj" in lower) &&
+                (lower.endsWith(".gguf") || lower.endsWith(".safetensors") || lower.endsWith(".bin"))
+        }?.canonicalPath
     return StableDiffusionComponentSelection(
         mode = STABLE_DIFFUSION_COMPONENT_MODE_COMPATIBILITY,
         family = model.family,
@@ -321,7 +346,8 @@ private fun compatibilityStableDiffusionSelection(
             "diffusion"
         } else {
             "model"
-        }
+        },
+        llmVisionPath = inferredLlmVision
     )
 }
 

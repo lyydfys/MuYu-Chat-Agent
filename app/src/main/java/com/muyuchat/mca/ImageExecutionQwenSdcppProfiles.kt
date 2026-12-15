@@ -83,10 +83,23 @@ internal fun qwenImage21MnnProfile(profileId: String, fingerprint: String): Imag
     profileRevision = QWEN_IMAGE_21_EXECUTION_PROFILE_REVISION
 )
 
-internal fun qwenImage21GgufProfile(profileId: String, fingerprint: String): ImageExecutionProfile {
+internal fun qwenImage21GgufProfile(
+    profileId: String,
+    fingerprint: String,
+    steps: Int = 20,
+    cfgScale: Double = 6.0,
+    supportsNegativePrompt: Boolean = true,
+    defaultNegativePrompt: String? = "",
+    size: Int = 512,
+    textEncoder: String = "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+    unet: String = "qwen-image-2.1-Q4_K_M.gguf",
+    supportsLivePreview: Boolean = false
+): ImageExecutionProfile {
     val base = sdcppProfile(
         profileId, fingerprint, LocalImageModelFamily.QWEN_IMAGE, ImageModelVariant.QWEN_IMAGE_21,
-        20, 6.0, ImageSchedulerAlgorithm.FLOW_MATCH, 512, defaultNegativePrompt = "", maxPromptTokens = 512
+        steps, cfgScale, ImageSchedulerAlgorithm.FLOW_MATCH, size,
+        defaultNegativePrompt = defaultNegativePrompt, supportsNegativePrompt = supportsNegativePrompt,
+        maxPromptTokens = 512
     )
     return base.copy(
         profileRevision = 3,
@@ -94,11 +107,17 @@ internal fun qwenImage21GgufProfile(profileId: String, fingerprint: String): Ima
             bosId = null, eosId = null, padId = null, lowercase = false,
             supportsPromptWeighting = false, clip1PadRule = ImageClipPadRule.MODEL_DECLARED
         ),
-        conditioning = imageExecutionProfileConditioningContract(ImageEmbeddingDiskDataType.RUNTIME_NATIVE, ImageEmbeddingConversionStrategy.RUNTIME_NATIVE, 4096, maxLength = 512),
-        latent = ImageLatentContract(64, 16, ImageTensorLayout.NCHW, ImageTensorLayout.NCHW, listOf(1, 64, 32, 32)),
+        conditioning = imageExecutionProfileConditioningContract(
+            ImageEmbeddingDiskDataType.RUNTIME_NATIVE,
+            ImageEmbeddingConversionStrategy.RUNTIME_NATIVE,
+            4096,
+            maxLength = 512,
+            separateNegativePrompt = supportsNegativePrompt
+        ),
+        latent = ImageLatentContract(64, 16, ImageTensorLayout.NCHW, ImageTensorLayout.NCHW, listOf(1, 64, size / 16, size / 16)),
         vae = base.vae.copy(
-            inputShape = listOf(1, 64, 32, 32),
-            outputShape = listOf(1, 4, 512, 512),
+            inputShape = listOf(1, 64, size / 16, size / 16),
+            outputShape = listOf(1, 4, size, size),
             inputLayout = ImageTensorLayout.RUNTIME_NATIVE,
             outputLayout = ImageTensorLayout.RUNTIME_NATIVE,
             outputRange = ImagePixelRange.RUNTIME_NATIVE,
@@ -109,11 +128,11 @@ internal fun qwenImage21GgufProfile(profileId: String, fingerprint: String): Ima
             // split Qwen artifacts; `model` is only the legacy QNN/MNN
             // default and is rejected by the native contract.
             textEncoder = ImageGraphArtifactContract(
-                "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+                textEncoder,
                 graphName = "runtime-native"
             ),
             unet = ImageGraphArtifactContract(
-                "qwen-image-2.1-Q4_K_M.gguf",
+                unet,
                 graphName = "runtime-native"
             ),
             vae = ImageGraphArtifactContract(
@@ -126,7 +145,7 @@ internal fun qwenImage21GgufProfile(profileId: String, fingerprint: String): Ima
             minWidth = 256, maxWidth = 1536, minHeight = 256, maxHeight = 1536,
             widthMultiple = 32, heightMultiple = 32,
             supportsPromptWeighting = false, supportsLora = true,
-            supportsLivePreview = false, supportsUltraFix = false, maxBatchCount = 1
+            supportsLivePreview = supportsLivePreview, supportsUltraFix = false, maxBatchCount = 1
         )
     )
 }
@@ -186,7 +205,8 @@ internal fun sdcppProfile(
             ImageSchedulerAlgorithm.EULER_A -> setOf(
                 ImageSchedulerAlgorithm.EULER_A,
                 ImageSchedulerAlgorithm.EULER,
-                ImageSchedulerAlgorithm.DPMPP_2M
+                ImageSchedulerAlgorithm.DPMPP_2M,
+                ImageSchedulerAlgorithm.DPMPP_2M_SDE
             )
             else -> setOf(algorithm)
         },

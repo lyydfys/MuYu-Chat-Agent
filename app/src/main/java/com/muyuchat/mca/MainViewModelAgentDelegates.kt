@@ -10,6 +10,7 @@ fun MainViewModel.applyAgentRecommendation() = agentTuningCoordinator.applyAgent
 fun MainViewModel.rollbackAgentParams() = agentTuningCoordinator.rollbackAgentParams()
 fun MainViewModel.loadAgentRecommendedModel() = agentTuningCoordinator.loadAgentRecommendedModel()
 fun MainViewModel.runAgentBenchmark() = agentTuningCoordinator.runAgentBenchmark()
+fun MainViewModel.runQualityGate() = agentTuningCoordinator.runQualityGate()
 fun MainViewModel.runAgentStabilitySmoke() = agentTuningCoordinator.runAgentStabilitySmoke()
 fun MainViewModel.startAgentTuning() = agentTuningCoordinator.startAgentTuning()
 fun MainViewModel.startAgentTuning(mode: AgentTuningMode, autoApply: Boolean) =

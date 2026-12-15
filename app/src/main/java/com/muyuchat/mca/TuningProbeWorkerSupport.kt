@@ -107,6 +107,7 @@ internal fun ModelExecutionProfile.toIsolatedTuningProfile(): TuningExecutionPro
             gpuLayers = resolvedInt("n_gpu_layers"),
             mainGpu = resolvedInt("main_gpu"),
             cpuMoeLayers = resolvedInt("n_cpu_moe"),
+            moeCacheMib = resolvedInt("moe_cache_mib"),
             speculativeType = resolvedString("spec_type"),
             speculativeDraftMax = resolvedInt("spec_draft_n_max"),
             nParallel = resolvedInt("n_parallel") ?: 1,

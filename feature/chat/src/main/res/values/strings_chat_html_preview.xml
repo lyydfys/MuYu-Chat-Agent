@@ -1,0 +1,8 @@
+<resources>
+    <string name="chat_html_open">预览 %1$s</string>
+    <string name="chat_html_preview">预览</string>
+    <string name="chat_html_source">源码</string>
+    <string name="chat_html_close">关闭预览</string>
+    <string name="chat_html_restart">重新播放</string>
+    <string name="chat_html_unavailable">此设备暂时无法显示网页。请查看源码或重试。</string>
+</resources>

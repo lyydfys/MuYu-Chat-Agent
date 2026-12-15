@@ -30,6 +30,7 @@ import com.muyuchat.core.tuning.ExecutionProfileKind
 import com.muyuchat.core.tuning.MeasurementPoint
 import com.muyuchat.core.tuning.ModelTuningCapabilities
 import com.muyuchat.core.tuning.ProfileVerificationLevel
+import com.muyuchat.core.tuning.QualityGateEvidence
 import com.muyuchat.core.tuning.SafetyEnvelope
 import com.muyuchat.core.tuning.StagedCandidateSelectionPolicy
 import com.muyuchat.core.tuning.TuningCandidateCanaryPlanner
@@ -80,9 +81,17 @@ internal fun TuningOwner.candidateMeasurement(
         profileId: String,
         jobId: String?,
         phase: String,
-        result: CandidateCanaryResult
+        result: CandidateCanaryResult,
+        qualityGate: QualityGateEvidence? = null
     ): CandidateMeasurementEntity {
-        return canaryMeasurement(port = canaryPort, profileId = profileId, jobId = jobId, phase = phase, result = result)
+        return canaryMeasurement(
+            port = canaryPort,
+            profileId = profileId,
+            jobId = jobId,
+            phase = phase,
+            result = result,
+            qualityGate = qualityGate
+        )
     }
 
 /** Delegates to [asTuningProfile]. Signature kept verbatim. */

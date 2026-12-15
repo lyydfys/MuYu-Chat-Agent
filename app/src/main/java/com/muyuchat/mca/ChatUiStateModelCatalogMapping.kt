@@ -101,7 +101,13 @@ internal fun buildLocalChatModelChoices(
                         sizeBytes = model.sizeBytes,
                         loaded = modelIsLoaded,
                         subtitle = listOfNotNull(
-                            model.runtime.label,
+                            // A loaded model must name the transport it actually runs on. The
+                            // catalog label carries a static runtime suffix ("/ 骁龙 HTP") that is
+                            // wrong as soon as the user switches to CPU or GPU; unloaded models
+                            // keep it because no runtime has reported a transport yet.
+                            state.localChatRuntimeLabel()
+                                ?.takeIf { modelIsLoaded }
+                                ?: model.runtime.label,
                             state.localChatReadinessLabel().takeIf {
                                 state.selectedChatBackend == ChatBackend.LOCAL &&
                                     model.id == state.loadedModelId

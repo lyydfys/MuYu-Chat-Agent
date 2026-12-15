@@ -9,9 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * SillyTavern (Tavern) chat-completion preset adapter.
+ * Tavern chat-completion preset adapter.
  *
- * Why a separate adapter instead of the older [com.muyuchat.feature.chat.SillyTavernPresetCodec]:
+ * Why a separate adapter instead of the older [com.muyuchat.feature.chat.TavernPresetCodec]:
  * that codec was written for "merge prompt text into an assistant card" and it *throws* on the
  * first surprising value (`require(temperature in 0..2)`, `require(top_k integer ≥ 0)`, …). A real
  * Tavern preset regularly carries `"min_p": null`, `top_k: -1`, `max_tokens: 0` or a value above
@@ -30,7 +30,7 @@ import org.json.JSONObject
  * Everything here is pure JVM code (org.json + java.io), so the whole matrix is unit-testable
  * without a device.
  */
-internal enum class GenerationPresetDialect { MCA, SILLY_TAVERN, UNKNOWN }
+internal enum class GenerationPresetDialect { MCA, TAVERN, UNKNOWN }
 
 /** One value that was outside the MCA range and had to be clamped; surfaced as a warning. */
 internal data class TavernPresetClamp(
@@ -58,10 +58,10 @@ internal data class TavernPresetMapping(
     /**
      * The preset's own prompt bundle, flattened in `prompt_order` order.
      *
-     * Tavern presets are mostly *prompts*: the case that made users say "it works in SillyTavern but
-     * not here" carries 180-400 enabled system prompts and no sampler difference at all. MCA presets
-     * hold sampling values only, so the bundle is kept beside them as text the user can apply to an
-     * assistant instead of being thrown away.
+     * Tavern presets are mostly *prompts*: the files that used to fail here carry 180-400 enabled
+     * system prompts and no sampler difference at all. MCA presets hold sampling values only, so the
+     * bundle is kept beside them as text the user can apply to an assistant instead of being thrown
+     * away.
      */
     val promptAppendix: String? = null,
     /** Length of [promptAppendix] before the storage cap, for the import report. */
@@ -105,7 +105,7 @@ internal sealed interface GenerationPresetParseResult {
  * MCA marker wins before the Tavern signature is considered. A bare `{"temperature": 1}` is NOT
  * classified as Tavern (it is ambiguous and importing it as a preset would be a guess).
  */
-internal object SillyTavernPresetAdapter {
+internal object TavernPresetAdapter {
 
     /** Same ceiling as the assistant-card reader this replaces; a preset is never 8 MiB. */
     const val MAX_JSON_BYTES: Int = 8 * 1024 * 1024
@@ -188,7 +188,7 @@ internal object SillyTavernPresetAdapter {
         "new_chat_prompt" to "新对话提示没有预设槽位",
         "new_group_chat_prompt" to "群聊开场提示没有预设槽位",
         "new_example_chat_prompt" to "示例对话提示没有预设槽位",
-        "names_behavior" to "MCA 不使用酒馆的示例对话名字前缀（没有示例消息槽位）",
+        "names_behavior" to "MCA 不使用 Tavern 的示例对话名字前缀（没有示例消息槽位）",
         "stream_openai" to "流式由 MCA 后端决定，预设不切换传输方式",
 
         "openai_model" to "云端模型由 MCA 选择，预设不改模型",
@@ -212,7 +212,7 @@ internal object SillyTavernPresetAdapter {
         val strong = TAVERN_STRONG_MARKERS.count(::seen)
         val weak = TAVERN_WEAK_MARKERS.count(::seen)
         return when {
-            strong >= 1 || weak >= 2 -> GenerationPresetDialect.SILLY_TAVERN
+            strong >= 1 || weak >= 2 -> GenerationPresetDialect.TAVERN
             else -> GenerationPresetDialect.UNKNOWN
         }
     }
@@ -226,9 +226,9 @@ internal object SillyTavernPresetAdapter {
             ?: return GenerationPresetParseResult.Rejected("不是有效的 JSON 对象。")
         return when (detect(root)) {
             GenerationPresetDialect.MCA -> adaptMca(root, defaults)
-            GenerationPresetDialect.SILLY_TAVERN -> adaptTavern(root, defaults)
+            GenerationPresetDialect.TAVERN -> adaptTavern(root, defaults)
             GenerationPresetDialect.UNKNOWN -> GenerationPresetParseResult.Rejected(
-                "既不是酒馆预设也不是 MCA 预设：缺少 temperature/top_p/max_tokens 等采样键。"
+                "既不是 Tavern 预设也不是 MCA 预设：缺少 temperature/top_p/max_tokens 等采样键。"
             )
         }
     }
@@ -316,7 +316,7 @@ internal object SillyTavernPresetAdapter {
             // A Tavern preset routinely asks for 30k-60k output tokens because a web model streams a
             // whole chapter; a phone-side preset at that size overruns every context budget on the
             // first request, so the import ceiling is lower than the MCA sampler ceiling.
-            // Keep the declared value. Only a non-positive number is replaced (SillyTavern uses 0 to
+            // Keep the declared value. Only a non-positive number is replaced (Tavern uses 0 to
             // mean "let the server decide"), because MCA has no zero-output request.
             val declared = raw.coerceAtLeast(0.0).toInt()
             val value = if (declared <= 0) params.nPredict else declared
@@ -414,7 +414,7 @@ internal object SillyTavernPresetAdapter {
      *
      * Returns the (possibly truncated) text plus the original length so the import report can say
      * how much prompt the file really carried. Marker rows are structural (`<char>`, `<scenario>`
-     * …), not text, and disabled rows are excluded — exactly what SillyTavern would send.
+     * …), not text, and disabled rows are excluded — exactly what a Tavern preset would send.
      */
     private fun extractPromptAppendix(root: JSONObject): Pair<String, Int>? {
         val prompts = root.optJSONArray("prompts") ?: return null
@@ -605,7 +605,7 @@ private fun StringBuilder.appendPresetKeys(keys: List<String>) {
 }
 
 /** Reads a picked preset document with a hard byte ceiling; UTF-8, no partial decode. */
-internal fun readGenerationPresetJson(input: InputStream, maxBytes: Int = SillyTavernPresetAdapter.MAX_JSON_BYTES): String {
+internal fun readGenerationPresetJson(input: InputStream, maxBytes: Int = TavernPresetAdapter.MAX_JSON_BYTES): String {
     require(maxBytes > 0) { "maxBytes must be positive" }
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)

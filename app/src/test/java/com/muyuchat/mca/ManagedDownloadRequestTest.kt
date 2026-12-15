@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ManagedDownloadRequestTest {
+    @Test fun draftPreservesLegacyJobsAndParticipatesInBundleIdentity() {
+        val models = ModelScopeClient().userFacingRecommendedModels()
+        val legacy = models.single { it.id == "qwen4_35b_a3b_ud_iq1_s" }
+        assertEquals("5a72e84003557cd8e99ea9867f7b30c3fb355cc1f18ef77d7f80bebab06d9cc5",
+            managedCatalogFingerprint(legacy))
+        val model = models.single { it.id == "qwen4_35b_a3b_hexq2k_dflash2" }
+        val request = ManagedDownloadRequest(model.id, managedCatalogFingerprint(model))
+        assertEquals(request, ManagedDownloadRequest.fromJson(request.toJson()))
+        val changed = model.copy(dflash2Draft = requireNotNull(model.dflash2Draft).copy(sha256 = "a".repeat(64)))
+        assertNotEquals(request.catalogFingerprint, managedCatalogFingerprint(changed))
+    }
+
     @Test fun processRestartRestoresExactRemoteAndProjectorIntent() {
         val remote = RemoteModelFile("owner/model", "revision-1", "dir/mmproj.gguf", "mmproj.gguf", 1234,
             "a".repeat(64), "license", "https://example.invalid/model", ModelRepositoryProvider.HUGGING_FACE,

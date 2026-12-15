@@ -55,6 +55,7 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
                 ?.takeIf { it.isDirectory }
                 ?: File(model.path).parentFile?.takeIf { it.isDirectory }
                 ?: error("QNN image engine requires a complete QNN bundle directory.")
+            ensureBundledClipTokenizerJsonIfNeeded(appContext, bundleRoot)
             val runtimeResolution = qnnRuntimeDirectoryResolutionFor(appContext, bundleRoot)
             val qnnHealth = QnnHtpImageRunner(context = appContext).health(
                 device = DeviceProfileReader(appContext).read(),
@@ -79,19 +80,37 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
                     LocalImageTaskMode.INPAINT
                 )
             ) {
-                LocalImageQnnAspectPadAdapter.computeGeometryOrNull(
+                val explicitGeometry = LocalImageQnnAspectPadAdapter.computeGeometryOrNull(
                     canvasSize = LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE,
                     requestedWidth = baseSeededOptions.width ?: LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE,
                     requestedHeight = baseSeededOptions.height ?: LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE
                 )
+                explicitGeometry ?: baseSeededOptions.inputImage
+                    ?.takeIf {
+                        baseSeededOptions.taskMode in setOf(
+                            LocalImageTaskMode.IMG2IMG,
+                            LocalImageTaskMode.INPAINT
+                        ) && (baseSeededOptions.width == null || baseSeededOptions.width == LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE) &&
+                            (baseSeededOptions.height == null || baseSeededOptions.height == LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE)
+                    }
+                    ?.let { sourceInput ->
+                        LocalImageQnnAspectPadAdapter.computeGeometryFromInputAspectOrNull(
+                            canvasSize = LocalImageQnnAspectPadAdapter.FIXED_SDXL_CANVAS_SIZE,
+                            inputWidth = sourceInput.width,
+                            inputHeight = sourceInput.height
+                        )
+                    }
             } else {
                 null
             }
             val aspectPadFiles = aspectPadGeometry?.let { geometry ->
-                val padDir = canonicalLocalImageOutputDirectory(
-                    appContext.cacheDir,
+                val padDir = File(
+                    canonicalLocalImageOutputDirectory(
+                        appContext.cacheDir,
+                        LocalImageWorkerInputStore.WORKER_INPUT_DIRECTORY
+                    ),
                     "qnn_aspect_pad"
-                )
+                ).apply { mkdirs() }
                 LocalImageQnnAspectPadAdapter.preparePaddedInpaintFiles(
                     outputDir = padDir,
                     requestToken = "pad-${UUID.randomUUID()}",

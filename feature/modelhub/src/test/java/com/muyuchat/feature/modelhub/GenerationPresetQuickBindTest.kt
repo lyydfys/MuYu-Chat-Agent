@@ -11,7 +11,7 @@ class GenerationPresetQuickBindTest {
         cloud: Set<String> = emptySet()
     ) = GenerationPresetUiItem(
         id = "preset-1",
-        name = "酒馆预设",
+        name = "Tavern 预设",
         summary = "",
         boundLocalModelIds = local,
         boundCloudModelIds = cloud

@@ -162,7 +162,7 @@ class WorldBookStoreTest {
                       "constant": true
                     },
                     {
-                      "uid": "sillytavern-selective",
+                      "uid": "tavern-selective",
                       "key": ["退款"],
                       "keysecondary": ["订单"],
                       "selective": true,
@@ -192,7 +192,7 @@ class WorldBookStoreTest {
         assertEquals(7, disabled.priority)
 
         assertTrue(requireNotNull(book.entries.firstOrNull { it.id == "constant" }).constant)
-        val selective = requireNotNull(book.entries.firstOrNull { it.id == "sillytavern-selective" })
+        val selective = requireNotNull(book.entries.firstOrNull { it.id == "tavern-selective" })
         assertEquals(listOf("订单"), selective.secondaryKeys)
         assertTrue(selective.selective)
     }
@@ -222,7 +222,7 @@ class WorldBookStoreTest {
         val result = WorldBookCodec.parse(
             rawJson = """
                 {
-                  "name":"酒馆世界信息",
+                  "name":"Tavern 世界信息",
                   "world_info":{
                     "entries":{
                       "0":{"id":7,"key":["龙门"],"content":"龙门设定。","insertion_order":19},
@@ -236,7 +236,7 @@ class WorldBookStoreTest {
 
         assertTrue(result.isSuccess)
         val book = requireNotNull(result.book)
-        assertEquals("酒馆世界信息", book.name)
+        assertEquals("Tavern 世界信息", book.name)
         assertEquals("7", book.entries.first().id)
         assertEquals(19, book.entries.first().priority)
         assertFalse(book.entries.last().enabled)

@@ -308,6 +308,7 @@ internal fun mainChatScreenActions(
             onSelectImageUpscaler = viewModel::selectLocalImageUpscaler,
             onSetImageAssetFavorite = viewModel::setImageAssetFavorite,
             onUpscaleImageAsset = viewModel::upscaleImageAsset,
+            onUpscaleExternalPhoto = viewModel::upscaleExternalPhoto,
             onCancelImageUpscale = viewModel::cancelImageUpscale,
             onRecreateImageAsset = viewModel::recreateImageAsset,
             onRetryImageGeneration = viewModel::retryImageGeneration,
@@ -446,7 +447,9 @@ internal fun submitChatImageFromUi(
             maskImageReference = uiOptions.maskImageUri,
             controlImageReference = uiOptions.controlImageUri,
             strength = uiOptions.strength,
-            controlStrength = uiOptions.controlStrength
+            controlStrength = uiOptions.controlStrength,
+            referenceImageReferences = uiOptions.referenceImageUris,
+            increaseRefIndex = uiOptions.increaseRefIndex
         ),
         LocalImageGenerationOptions(
             negativePrompt = uiOptions.negativePrompt,
@@ -456,6 +459,8 @@ internal fun submitChatImageFromUi(
             seed = uiOptions.seed,
             cfgScale = uiOptions.cfgScale,
             sampleMethod = uiOptions.sampleMethod,
+            paramsBackend = null,
+            isConvRot = uiOptions.useConvRotWeight,
             clipSkip = uiOptions.clipSkip,
             batchCount = uiOptions.batchCount,
             loras = loras,

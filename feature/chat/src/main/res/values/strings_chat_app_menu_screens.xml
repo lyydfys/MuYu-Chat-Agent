@@ -25,7 +25,7 @@
     <string name="app_menu_screens_models_title">模型管理</string>
     <string name="app_menu_screens_models_subtitle">本地高速/兼容引擎与魔塔下载</string>
     <string name="app_menu_screens_presets_title">预设管理</string>
-    <string name="app_menu_screens_presets_subtitle">酒馆预设导入与本地/云端对话模型绑定</string>
+    <string name="app_menu_screens_presets_subtitle">Tavern 预设导入与本地/云端对话模型绑定</string>
     <string name="app_menu_screens_agent_config_title">Agent 配置</string>
     <string name="app_menu_screens_agent_config_subtitle">MCP 服务器、技能、工具包、记忆空间与工作流</string>
     <string name="app_menu_screens_agent_tuning_title">智能调参</string>

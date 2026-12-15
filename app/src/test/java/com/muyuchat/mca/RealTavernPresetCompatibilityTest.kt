@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The three real Tavern presets the user reported as "works in SillyTavern, not here".
+ * The three real Tavern presets the user reported as "works in Tavern, not here".
  *
  * Each fixture keeps the exact sampler fields, the `openai_max_*` scale and the prompt-collection
  * shape those files carry (188/379/398 rows, `prompt_order` groups, disabled rows). The point is not
@@ -20,7 +20,7 @@ class RealTavernPresetCompatibilityTest {
     /** 糖糖公司V4 · 破甲替换版: T=1, top_p=1, top_k=0, 60k output, 2M context, 188 prompts. */
     @Test
     fun `a breach-style preset keeps its samplers and its prompt bundle`() {
-        val parsed = SillyTavernPresetAdapter.adapt(fixture(1.0, 1.0, 0, 0.0, 0.0, 60_000, 188).toString())
+        val parsed = TavernPresetAdapter.adapt(fixture(1.0, 1.0, 0, 0.0, 0.0, 60_000, 188).toString())
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(1.0f, mapping.params.temperature, 0.0001f)
@@ -39,7 +39,7 @@ class RealTavernPresetCompatibilityTest {
     /** 小金的云中梦工作室: T=1, top_p=0.95, 30k output, 379 prompts. */
     @Test
     fun `a studio preset keeps top_p and the 30k output cap`() {
-        val parsed = SillyTavernPresetAdapter.adapt(
+        val parsed = TavernPresetAdapter.adapt(
             fixture(1.0, 0.95, 0, 0.0, 0.0, 30_000, 379).toString()
         )
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
@@ -52,7 +52,7 @@ class RealTavernPresetCompatibilityTest {
     /** 哭包庇护所: T=1.03, presence 1.2, frequency 1.1, 46999 output, 398 prompts. */
     @Test
     fun `a sheltered preset keeps its custom penalties`() {
-        val parsed = SillyTavernPresetAdapter.adapt(
+        val parsed = TavernPresetAdapter.adapt(
             fixture(1.03, 1.0, 0, 1.2, 1.1, 46_999, 398).toString()
         )
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
@@ -66,7 +66,7 @@ class RealTavernPresetCompatibilityTest {
 
     @Test
     fun `the 2M context of these presets is reported instead of silently applied`() {
-        val parsed = SillyTavernPresetAdapter.adapt(fixture(1.0, 1.0, 0, 0.0, 0.0, 60_000, 188).toString())
+        val parsed = TavernPresetAdapter.adapt(fixture(1.0, 1.0, 0, 0.0, 0.0, 60_000, 188).toString())
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         assertTrue(
@@ -86,9 +86,9 @@ class RealTavernPresetCompatibilityTest {
             prompts.getJSONObject(index).put("enabled", true)
         }
 
-        val disabledMapping = (SillyTavernPresetAdapter.adapt(disabledHeavy.toString())
+        val disabledMapping = (TavernPresetAdapter.adapt(disabledHeavy.toString())
             as GenerationPresetParseResult.Tavern).mapping
-        val enabledMapping = (SillyTavernPresetAdapter.adapt(allEnabled.toString())
+        val enabledMapping = (TavernPresetAdapter.adapt(allEnabled.toString())
             as GenerationPresetParseResult.Tavern).mapping
 
         assertNotNullBundle(disabledMapping.promptAppendix)
@@ -101,7 +101,7 @@ class RealTavernPresetCompatibilityTest {
 
     @Test
     fun `the imported preset survives a json round trip through the preset store`() {
-        val parsed = SillyTavernPresetAdapter.adapt(
+        val parsed = TavernPresetAdapter.adapt(
             fixture(1.03, 1.0, 0, 1.2, 1.1, 46_999, 398).toString()
         )
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping

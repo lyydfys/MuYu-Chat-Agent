@@ -177,7 +177,17 @@ class LocalImageStableDiffusionDefaultsTest {
         assertEquals("cpu", resolveStableDiffusionBackendMode(" CPU "))
         assertEquals("opencl", resolveStableDiffusionBackendMode("opencl"))
         assertEquals("opencl", resolveStableDiffusionBackendMode(" GPU "))
+        assertEquals("hexagon", resolveStableDiffusionBackendMode(" hexagon "))
+        assertEquals("hexagon", resolveStableDiffusionBackendMode(" HTP "))
+        assertEquals("hexagon", resolveStableDiffusionBackendMode(" NPU "))
         assertEquals("auto", resolveStableDiffusionBackendMode(" AUTO "))
+        assertTrue(stableDiffusionBackendModeMatches("auto", "hexagon"))
+        assertTrue(stableDiffusionBackendModeMatches("auto", "opencl"))
+        assertTrue(stableDiffusionBackendModeMatches("auto", "cpu"))
+        assertTrue(stableDiffusionBackendModeMatches("hexagon", "hexagon"))
+        assertTrue(stableDiffusionBackendModeMatches("hexagon", "opencl"))
+        assertFalse(stableDiffusionBackendModeMatches("opencl", "cpu"))
+        assertFalse(stableDiffusionBackendModeMatches("cpu", "opencl"))
         assertEquals(2.75, resolveStableDiffusionFiniteControl("cfgScale", 2.75, 1.0), 0.0)
     }
 

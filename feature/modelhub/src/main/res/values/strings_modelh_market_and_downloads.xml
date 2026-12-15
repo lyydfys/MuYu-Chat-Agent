@@ -125,7 +125,7 @@
 
     <!-- 社区 QNN 生图仓库浏览器（CommunityQnnRepoExplorer） -->
     <string name="community_qnn_shelf_title">社区 QNN 生图仓库</string>
-    <string name="community_qnn_shelf_subtitle">直连 Local Dream 同源 Hugging Face 仓库，下载后自动解压并识别拓扑。</string>
+    <string name="community_qnn_shelf_subtitle">直连社区 QNN 模型的 Hugging Face 仓库，下载后自动解压并识别拓扑。</string>
     <string name="community_qnn_preset_sdxl_desc">Pony / Illustrious / NoobAI / 写实等 1024 高清 SDXL 合集</string>
     <string name="community_qnn_preset_sd15_desc">ChilloutMix / Anything / 轻量经典 512 极速出图合集</string>
     <string name="community_qnn_preset_animagine_desc">Animagine XL · QNN 2.28 二次元精选直装包</string>

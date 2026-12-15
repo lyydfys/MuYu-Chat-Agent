@@ -3,7 +3,7 @@ package com.muyuchat.feature.chat
 import java.util.Locale
 
 /**
- * 安全富文本块（酒馆预设常见的 `<details>` / `<status>` / `<StatusBlock>` / `<div>` 小剧场）。
+ * 安全富文本块（Tavern 预设常见的 `<details>` / `<status>` / `<StatusBlock>` / `<div>` 小剧场）。
  *
  * MCA 以 Markdown 渲染助手输出；执行模型产出的 HTML 只允许被当作**结构提示**读取，绝不是浏览器。
  * 本解析器是纯 Kotlin、无脚本执行、无样式、无网络：

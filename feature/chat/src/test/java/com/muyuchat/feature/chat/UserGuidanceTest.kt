@@ -7,6 +7,12 @@ class UserGuidanceTest {
  @Test fun missingModel() { assertEquals(GuidanceAction.MODELS, userNotice("请先在模型管理的本地页导入并选择图像生成引擎。")?.action) }
  @Test fun badParameters() { assertEquals(GuidanceAction.EDIT, userNotice("图片采样器不可用")?.action); assertEquals(GuidanceAction.EDIT, userNotice("CFG 必须为 0-30 的有限数值")?.action) }
  @Test fun unknownFailureKeepsDetails() { assertEquals(GuidanceAction.DETAILS, userNotice("图片生成失败：native internal error")?.action); assertTrue(userNotice("worker decode 超时")!!.problem.contains("推理进程")) }
+ @Test fun workerCrashSuggestingPossibleOomOrPackageCheckStaysLocalProcess() {
+     assertEquals(
+         GuidanceFailure.LOCAL_PROCESS,
+         guidanceFailureOf("本地图像生成 worker 进程异常退出，本次请求未完成，可能是模型包不完整或可用内存不足。")
+     )
+ }
  @Test fun incompletePackage() { assertEquals(GuidanceAction.MODELS, userNotice("模型文件不完整")?.action) }
  @Test fun englishAdviceDoesNotHideModelFailure() {
      assertEquals(GuidanceAction.MODELS, userNotice("模型组件校验失败\n建议使用英文提示词重试：a cat")?.action)

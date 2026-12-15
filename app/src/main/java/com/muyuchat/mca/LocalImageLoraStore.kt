@@ -3,6 +3,8 @@ package com.muyuchat.mca
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.muyuchat.mca.storage.ModelStorageCategory
+import com.muyuchat.mca.storage.ModelStorageLocationStore
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -37,7 +39,10 @@ data class LocalImageLoraRecord(
 
 internal class LocalImageLoraStore(context: Context) {
     private val appContext = context.applicationContext
-    private val root = File(appContext.filesDir, DIRECTORY).apply { mkdirs() }
+    private val storageLocationStore = ModelStorageLocationStore(appContext)
+    private val root: File
+        get() = storageLocationStore.activeCategoryDir(ModelStorageCategory.IMAGE_LORAS)
+            .apply { mkdirs() }
     private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     @Synchronized
@@ -218,8 +223,11 @@ internal class LocalImageLoraStore(context: Context) {
         )
     }.getOrNull()
 
-    private fun directChild(fileName: String): File = File(root, fileName).canonicalFile.also { file ->
-        require(file.parentFile == root.canonicalFile) { "LoRA 文件路径无效" }
+    private fun directChild(fileName: String): File {
+        val activeRoot = root.canonicalFile
+        return File(activeRoot, fileName).canonicalFile.also { file ->
+            require(file.parentFile == activeRoot) { "LoRA 文件路径无效" }
+        }
     }
 
     private fun save(records: List<LocalImageLoraRecord>) {

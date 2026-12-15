@@ -81,6 +81,9 @@ internal fun ImageInputOptionsPanel(
     inputImageHeight: Int,
     maskImageUri: String?,
     controlImageUri: String?,
+    referenceImageUris: List<String> = emptyList(),
+    increaseRefIndex: Boolean = false,
+    useConvRotWeight: Boolean? = null,
     inputRestoreWarning: String?,
     strengthText: String,
     controlStrengthText: String,
@@ -116,6 +119,10 @@ internal fun ImageInputOptionsPanel(
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
+    onIncreaseRefIndexChange: (Boolean) -> Unit = {},
+    onUseImageAsGenerationInput: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onUpscaleExternalPhoto: (String, Int) -> Unit = { _, _ -> },
+    onUseConvRotWeightChange: (Boolean?) -> Unit = {},
     onNegativePromptChange: (String) -> Unit,
     onDisableModelNegativePromptChange: (Boolean) -> Unit,
     onClipSkipTextChange: (String) -> Unit,
@@ -241,8 +248,8 @@ internal fun ImageInputOptionsPanel(
         val fields = application.fields
         val hasStructuredUltraFixPayload = imported.hasStructuredUltraFixPayload()
         val selectedUltraFix = ImageGenerationParameterImportField.ULTRAFIX in fields
-        val localDreamUltraFixPayload =
-            imported.source == ImageGenerationParameterImportSource.LOCAL_DREAM &&
+        val ldParamsUltraFixPayload =
+            imported.source == ImageGenerationParameterImportSource.LDPARAMS &&
                 imported.taskMode.equals("ULTRAFIX", ignoreCase = true) &&
                 ImageGenerationParameterImportField.ULTRAFIX in imported.fields
         val ultraFixSourceTarget = if (selectedUltraFix) {
@@ -334,7 +341,7 @@ internal fun ImageInputOptionsPanel(
                 onUltraFixDenoisingStepsTextChange(ultraFix.inversionSteps.toString())
                 onUltraFixTileSizeTextChange(ultraFix.tileSize.toString())
                 onUltraFixOverlapTextChange(ultraFix.overlap.toString())
-            } else if (localDreamUltraFixPayload) {
+            } else if (ldParamsUltraFixPayload) {
                 onWidthTextChange(sourceTarget.first.toString())
                 onHeightTextChange(sourceTarget.second.toString())
                 val refinementSteps = preset.steps
@@ -360,7 +367,7 @@ internal fun ImageInputOptionsPanel(
         }
         val sourceLabel = when (imported.source) {
             ImageGenerationParameterImportSource.MCA -> "MCA"
-            ImageGenerationParameterImportSource.LOCAL_DREAM -> "Local Dream"
+            ImageGenerationParameterImportSource.LDPARAMS -> "LDPARAMS"
         }
         notify(
             context.getString(
@@ -414,6 +421,9 @@ internal fun ImageInputOptionsPanel(
                 inputImageUri = inputImageUri,
                 maskImageUri = maskImageUri,
                 controlImageUri = controlImageUri,
+                referenceImageUris = referenceImageUris,
+                increaseRefIndex = increaseRefIndex,
+                supportsMultiReferenceEdit = executionModel?.supportsImageMultiReferenceEdit == true,
                 inputRestoreWarning = inputRestoreWarning,
                 strengthText = strengthText,
                 controlStrengthText = controlStrengthText,
@@ -427,6 +437,7 @@ internal fun ImageInputOptionsPanel(
                 onClearImageRole = onClearImageRole,
                 onStrengthTextChange = onStrengthTextChange,
                 onControlStrengthTextChange = onControlStrengthTextChange,
+                onIncreaseRefIndexChange = onIncreaseRefIndexChange,
             )
             val parameterSummary = if (executionModel?.supportsImageGenerationParameters == true) {
                 buildString {
@@ -530,6 +541,8 @@ internal fun ImageInputOptionsPanel(
                 onCfgScaleTextChange = onCfgScaleTextChange,
                 onSeedTextChange = onSeedTextChange,
                 onSamplerChange = onSamplerChange,
+                useConvRotWeight = useConvRotWeight,
+                onUseConvRotWeightChange = onUseConvRotWeightChange,
             )
             ImageInputAdapterOptionsPanel(
                 deleteState = deleteState,
@@ -589,6 +602,18 @@ internal fun ImageInputOptionsPanel(
                 onUltraFixTileSizeTextChange = onUltraFixTileSizeTextChange,
                 onUltraFixOverlapTextChange = onUltraFixOverlapTextChange,
                 ultraFixInputReady = ultraFixInputReady,
+                onImportExternalUltrafixPhoto = { ownedUri, width, height ->
+                    onUseImageAsGenerationInput(ownedUri, width, height)
+                    onTaskModeChange(ImageGenerationUiTaskMode.IMG2IMG)
+                    if (onUltraFixEnabledChange(true)) {
+                        val target = executionModel?.ultraFixTargetSizeForSourceOrNull(width, height)
+                        onWidthTextChange((target?.first ?: width).toString())
+                        onHeightTextChange((target?.second ?: height).toString())
+                    }
+                },
+                onPreUpscaleExternalUltrafixPhoto = { ownedUri ->
+                    onUpscaleExternalPhoto(ownedUri, 2)
+                },
             )
             ImageInputLivePreviewBatchPanel(
                 executionModel = executionModel,
@@ -622,4 +647,3 @@ internal fun ImageInputOptionsPanel(
     }
 
 }
-

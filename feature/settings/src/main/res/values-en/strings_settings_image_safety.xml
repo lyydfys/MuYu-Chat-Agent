@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_safety_title">Optional Image Safety Filter (OpenNSFW2)</string>
+    <string name="settings_image_safety_badge_on">Enabled</string>
+    <string name="settings_image_safety_badge_off">Default Off</string>
+    <string name="settings_image_safety_description">Runs optional local Apache-2.0 OpenNSFW2 MNN classification before publishing generated images. Off by default; requires user-imported open_nsfw2.mnn weights.</string>
+    <string name="settings_image_safety_switch_label">Enable local NSFW safety filter</string>
+    <string name="settings_image_safety_model_ready">Safety model ready: %1$s</string>
+    <string name="settings_image_safety_model_missing">open_nsfw2.mnn not installed (no redaction applied)</string>
+    <string name="settings_image_safety_threshold_label">Trigger threshold: %1$s</string>
+    <string name="settings_image_safety_action_blur">Blur output</string>
+    <string name="settings_image_safety_action_block">Redact placeholder</string>
+    <string name="settings_image_safety_import_model">Import open_nsfw2.mnn</string>
+    <string name="settings_image_safety_warning_missing_banner">Safety filter is enabled but open_nsfw2.mnn is not installed yet. Download it below before filtering takes effect.</string>
+    <string name="settings_image_safety_download_model">Download OpenNSFW2 Model (11.4 MB)</string>
+    <string name="settings_image_safety_downloading">Downloading OpenNSFW2 safety model… %1$d%%</string>
+</resources>

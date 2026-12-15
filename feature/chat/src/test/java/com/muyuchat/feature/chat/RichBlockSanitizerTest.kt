@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * 安全富文本块解析合同。
  *
- * 现实约束：酒馆预设常输出 HTML（details/status/table/div），但执行模型生成的 JS 绝不允许运行。
+ * 现实约束：Tavern 预设常输出 HTML（details/status/table/div），但执行模型生成的 JS 绝不允许运行。
  * 这里固定「结构保留、样式丢弃、脚本绝不执行/不出现在结果里」的边界，以及各种上限与降级行为。
  */
 class RichBlockSanitizerTest {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_image_safety_title">可选图像安全过滤（OpenNSFW2）</string>
+    <string name="settings_image_safety_badge_on">已开启</string>
+    <string name="settings_image_safety_badge_off">默认关闭</string>
+    <string name="settings_image_safety_description">基于 Apache-2.0 OpenNSFW2 本地 MNN 模型在成图写入相册前检测敏感内容；需自行导入 open_nsfw2.mnn 模型，默认完全关闭。</string>
+    <string name="settings_image_safety_switch_label">启用本地 NSFW 安全过滤</string>
+    <string name="settings_image_safety_model_ready">安全模型已就绪：%1$s</string>
+    <string name="settings_image_safety_model_missing">未安装 open_nsfw2.mnn（启用时跳过拦截）</string>
+    <string name="settings_image_safety_threshold_label">拦截阈值：%1$s</string>
+    <string name="settings_image_safety_action_blur">模糊处理</string>
+    <string name="settings_image_safety_action_block">遮罩占位图</string>
+    <string name="settings_image_safety_import_model">导入 open_nsfw2.mnn 模型</string>
+    <string name="settings_image_safety_warning_missing_banner">安全过滤开关已开启但模型尚未下载，当前不会拦截内容，请一键下载 open_nsfw2.mnn 后生效。</string>
+    <string name="settings_image_safety_download_model">一键下载 OpenNSFW2 模型（11.4 MB）</string>
+    <string name="settings_image_safety_downloading">正在下载 OpenNSFW2 安全模型… %1$d%%</string>
+</resources>

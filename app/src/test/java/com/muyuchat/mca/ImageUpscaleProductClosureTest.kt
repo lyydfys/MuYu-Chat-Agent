@@ -263,6 +263,69 @@ sourceFile("feature/chat/src/main/java/com/muyuchat/feature/chat/ChatImageGenera
         )
     }
 
+    @Test
+    fun `upscaled asset creation acquires imageAssetWriteMutex once without nested deadlock`() {
+        val adapterSource = sourceFile("app/src/main/java/com/muyuchat/mca/ImageAssetPortAdapters.kt")
+            .substringAfter("internal class ImageUpscalePortAdapter(")
+        val adapterMethod = adapterSource
+            .substringAfter("override suspend fun createUpscaledImageAsset(")
+            .substringBefore("override fun ")
+        assertTrue(adapterMethod.contains("createUpscaledAsset("))
+        assertFalse(adapterMethod.contains("withLock"))
+
+        val coordinatorSource = sourceFile("app/src/main/java/com/muyuchat/mca/ChatImageWorkflowCoordinator.kt")
+        val coordinatorMethod = coordinatorSource
+            .substringAfter("suspend fun createUpscaledImageAsset(")
+            .substringBefore("fun ")
+        assertTrue(coordinatorMethod.contains("createUpscaledAsset("))
+        assertFalse(coordinatorMethod.contains("withLock"))
+
+        val publish = functionBody(
+            sourceFile("app/src/main/java/com/muyuchat/mca/ImageAssetCreationOperations.kt"),
+            "internal suspend fun createUpscaledAsset("
+        )
+        assertTrue(publish.contains("port.withImageAssetWriteLock"))
+    }
+
+    @Test
+    fun `external photo upscale assigns a strict UUID accepted by upscale history metadata`() {
+        val upscaleExternal = functionBody(
+            sourceFile("app/src/main/java/com/muyuchat/mca/ImageUpscaleOwner.kt"),
+            "fun upscaleExternalPhotoUri(sourceUri: String, targetScale: Int, scope: CoroutineScope)"
+        )
+        assertTrue(upscaleExternal.contains("UUID.randomUUID().toString()"))
+        assertFalse(upscaleExternal.contains("\"external-\${UUID.randomUUID()}\""))
+
+        val validUuid = java.util.UUID.randomUUID().toString()
+        val metadata = ImageUpscaleHistoryMetadata(
+            sourceImageId = validUuid,
+            upscalerId = java.util.UUID.randomUUID().toString(),
+            upscalerName = "RealESRGAN_x4plus_anime_6B",
+            upscalerSha256 = "a".repeat(64),
+            inputImageSha256 = "b".repeat(64),
+            targetScale = 2,
+            nativeScale = 4,
+            tileSize = 256,
+            threads = 4,
+            sourceWidth = 128,
+            sourceHeight = 128,
+            outputWidth = 256,
+            outputHeight = 256,
+            postResizeApplied = true,
+            physicalComputeCount = 1L,
+            physicalComputeSuccessCount = 1L,
+            physicalTileComputeCount = 0L,
+            physicalTileComputeSuccessCount = 0L,
+            tiledExecution = false,
+            executionCompleted = true,
+            nativeGenerationSequence = 1L,
+            nativeStageMask = 255L,
+            nativeDetailStageMask = 255L,
+            contextReleased = true
+        )
+        assertEquals(validUuid, metadata.sourceImageId)
+    }
+
     private fun sourceFile(relativePath: String): String {
         val file = File(repoRoot(), relativePath)
         require(file.isFile) { "Unable to locate $relativePath under ${repoRoot()}" }

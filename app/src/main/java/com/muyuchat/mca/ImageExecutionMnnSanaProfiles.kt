@@ -42,6 +42,7 @@ internal fun mnnSd15Profile(profileId: String, fingerprint: String): ImageExecut
         512,
         setOf(
             ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageSchedulerAlgorithm.EULER,
             ImageSchedulerAlgorithm.PNDM_PLMS
         ),
@@ -61,7 +62,8 @@ internal fun sanaEditProfile(profileId: String, fingerprint: String): ImageExecu
         ImagePredictionType.FLOW,
         10,
         2,
-        50
+        50,
+        timestepSpacing = ImageTimestepSpacing.LINSPACE
     ),
     tokenizer = ImageTokenizerContract(
         backend = ImageTokenizerBackend.MNN_MTOK,

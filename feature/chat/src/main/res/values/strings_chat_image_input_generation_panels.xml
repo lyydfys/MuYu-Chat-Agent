@@ -76,4 +76,23 @@
     <string name="image_input_generation_panels_overlap_ratio_label">重叠比例</string>
     <string name="image_input_generation_panels_restore_defaults_action">恢复默认</string>
 
+    <!-- 多图参考编辑与 ConvRot W4A4 权重选项 -->
+    <string name="image_input_generation_panels_reference_images_title">参考图（最多 4 张，用于多图编辑）</string>
+    <string name="image_input_generation_panels_reference_image_slot_label">参考图 %1$d</string>
+    <string name="image_input_generation_panels_increase_ref_index_label">递增参考索引 (increaseRefIndex)</string>
+    <string name="image_input_generation_panels_convrot_npu_weight_label">ConvRot W4A4 NPU 权重</string>
+    <string name="image_input_generation_panels_convrot_npu_weight_hint">使用可选 INT4 ConvRot 量化权重并通过 NPU / RAM 加速执行（不支持时自动兼容回退）。</string>
+
+    <!-- 外部相册图 UltraFix 导入向导 -->
+    <string name="image_input_generation_panels_ultrafix_import_action">导入相册图 UltraFix</string>
+    <string name="image_ultrafix_import_dialog_title">导入外部图片进行 UltraFix</string>
+    <string name="image_ultrafix_import_dialog_description">从相册选择照片（自动按 EXIF 校正方向、长边限制 4096 px 并按 8 对齐尺寸），直接装填 UltraFix 高清重绘。</string>
+    <string name="image_ultrafix_import_pick_photo">选择相册图片…</string>
+    <string name="image_ultrafix_import_size_summary">原图 %1$dx%2$d → 目标 %3$dx%4$d</string>
+    <string name="image_ultrafix_import_scale_label">输出尺寸缩放滑杆（长边最小 1024 px）</string>
+    <string name="image_ultrafix_import_small_hint">当前输出长边不超过 1024 px，建议先执行 2× 超分放大后再做 UltraFix 精修。</string>
+    <string name="image_ultrafix_import_cancel">取消</string>
+    <string name="image_ultrafix_import_pre_upscale_action">先 2x 超分再 UltraFix</string>
+    <string name="image_ultrafix_import_confirm_action">装填并开启 UltraFix</string>
+
 </resources>

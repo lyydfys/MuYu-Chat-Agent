@@ -32,7 +32,8 @@ internal class LocalApiImageWorkerGatewayAdapter(
         options = options,
         inputDraft = inputDraft,
         requestId = requestId,
-        batchLineage = batchLineage
+        batchLineage = batchLineage,
+        allowRemotePeer = false
     )
 
     override suspend fun awaitOwnedWorkerRelease() {

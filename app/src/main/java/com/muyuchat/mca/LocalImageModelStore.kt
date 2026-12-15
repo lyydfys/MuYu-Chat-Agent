@@ -39,9 +39,10 @@ internal data class LocalImageCatalogSnapshot(
 class LocalImageModelStore(context: Context) {
     internal val appContext = context.applicationContext
     internal val prefs = appContext.getSharedPreferences("mca_local_image_models", Context.MODE_PRIVATE)
-    internal val managedDir: File by lazy {
-        (appContext.getExternalFilesDir("image_models") ?: File(appContext.filesDir, "image_models")).also { it.mkdirs() }
-    }
+    internal val storageLocationStore = com.muyuchat.mca.storage.ModelStorageLocationStore(appContext)
+
+    internal val managedDir: File
+        get() = storageLocationStore.activeImageModelsDir().also { it.mkdirs() }
 
     /** Serialize promotion/registration with scans; restore only this catalog's keys on failure. */
     internal fun <T> withCatalogTransaction(block: () -> T): T = synchronized(imageModelCatalogLock) {

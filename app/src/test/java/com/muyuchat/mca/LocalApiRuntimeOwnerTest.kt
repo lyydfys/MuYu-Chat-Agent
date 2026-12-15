@@ -79,5 +79,6 @@ class LocalApiRuntimeOwnerTest {
         override suspend fun generateImage(requestId: String, body: String): String = "{}"
         override suspend fun generateVideo(requestId: String, body: String): String = "{}"
         override suspend fun stopVideo(requestId: String): Boolean = false
+        override suspend fun upscaleImage(requestId: String, body: String): String = "{}"
     }
 }

@@ -91,5 +91,9 @@
     <string name="local_models_section_delete_model_action">Delete local model: %1$s</string>
     <string name="local_models_section_delete_image_action">Delete local image generation engine: %1$s</string>
     <string name="local_models_section_unnamed_model">Unnamed model</string>
+    <string name="local_models_section_rename_action">Rename local image model: %1$s</string>
+    <string name="local_models_section_rename_title">Rename Image Model</string>
+    <string name="local_models_section_rename_label">Display Name</string>
+    <string name="local_models_section_rename_confirm">Save Name</string>
 
 </resources>

@@ -33,6 +33,8 @@ internal fun schedulerAlgorithm(
         "euler" in normalized -> ImageSchedulerAlgorithm.EULER
         "ddim" in normalized -> ImageSchedulerAlgorithm.DDIM
         "pndm" in normalized || "plms" in normalized -> ImageSchedulerAlgorithm.PNDM_PLMS
+        "dpm++2msde" in normalized || "dpmpp2msde" in normalized || "dpmsde" in normalized ->
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE
         "dpm++2m" in normalized || "dpmpp2m" in normalized -> ImageSchedulerAlgorithm.DPMPP_2M
         "dpmsolvermultistep" in normalized && "dpmsolver++" in normalizedType && solverOrder == 2 -> {
             ImageSchedulerAlgorithm.DPMPP_2M

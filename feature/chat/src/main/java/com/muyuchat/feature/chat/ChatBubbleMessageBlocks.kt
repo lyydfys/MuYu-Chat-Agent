@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -73,23 +74,21 @@ private data class CharacterHtmlProjection(
  * system animations are disabled.
  */
 @Composable
-private fun rememberSmoothedStreamingText(
+internal fun rememberSmoothedStreamingText(
     content: String,
     isGenerating: Boolean,
     contentIdentity: ChatMessageIdentity
 ): String {
     if (!isGenerating || content.isEmpty()) return content
+    // Read the scale during composition so later chunks and mid-reply changes stay visible.
+    val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    if (motion != null && motion.scaleFactor <= 0f) return content
     var revealedChars by remember(contentIdentity) { mutableIntStateOf(content.length) }
     val latestTarget by rememberUpdatedState(content)
     if (revealedChars > content.length) {
         revealedChars = content.length
     }
     LaunchedEffect(contentIdentity, isGenerating) {
-        val durationScale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-        if (durationScale <= 0f) {
-            revealedChars = latestTarget.length
-            return@LaunchedEffect
-        }
         while (true) {
             if (revealedChars == latestTarget.length) {
                 snapshotFlow { latestTarget.length }.first { it != revealedChars }
@@ -379,6 +378,9 @@ internal fun AssistantMessageBlock(
                 if (isGenerating) {
                     GenerationPerformanceLine(generationStats)
                 } else {
+                    if (generatedImageRequest == null && !characterCardHtml && message.content.isNotBlank()) {
+                        ChatHtmlPreviewActions(richTextIdentity, message.content)
+                    }
                     message.generationMetricsFields()?.let { fields ->
                         GenerationMetricsRow(fields)
                     }

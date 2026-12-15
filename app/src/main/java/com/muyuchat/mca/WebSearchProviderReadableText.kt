@@ -1,5 +1,10 @@
 package com.muyuchat.mca
 
+/**
+ * Proper nouns that users search for, used as query vocabulary and to restore names split by
+ * [expandCompactSearchWords]. This is not a product reference; removing an entry changes how
+ * searches mentioning that product are normalized, so the list stays as-is.
+ */
 internal val knownSearchNameTerms = setOf(
     "OpenAI",
     "ChatGPT",

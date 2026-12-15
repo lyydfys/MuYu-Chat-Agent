@@ -108,8 +108,13 @@ internal suspend fun runLocalImageUpscale(
             appContext.cacheDir,
             "local-image-upscale-final-${UUID.randomUUID()}.png"
         ).canonicalFile
+        val rgbaOutput = File(
+            appContext.cacheDir,
+            "local-image-upscale-rgba-${UUID.randomUUID()}.png"
+        ).canonicalFile
         require(nativeOutput.parentFile == appContext.cacheDir.canonicalFile &&
-            postprocessedOutput.parentFile == appContext.cacheDir.canonicalFile
+            postprocessedOutput.parentFile == appContext.cacheDir.canonicalFile &&
+            rgbaOutput.parentFile == appContext.cacheDir.canonicalFile
         ) {
             "Upscale output escaped the app cache directory."
         }
@@ -142,6 +147,7 @@ internal suspend fun runLocalImageUpscale(
                     delay(500)
                 }
             }
+            val extractedAlpha = LocalImageUpscaleAlphaPreserver.extractTransparentAlphaOrNull(File(input.path))
             val raw = try {
                 bridge.upscale(
                     upscalerPath = upscaler.path,
@@ -252,7 +258,7 @@ internal suspend fun runLocalImageUpscale(
             val finalWidth = publicationDimensions.width
             val finalHeight = publicationDimensions.height
             var decodeSampleSize = 1
-            val finalFile = if (targetScale == nativeScale) {
+            val resizedOrNative = if (targetScale == nativeScale) {
                 nativeOutput
             } else {
                 coroutineContext.ensureActive()
@@ -292,6 +298,11 @@ internal suspend fun runLocalImageUpscale(
             }
             coroutineContext.ensureActive()
             if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()
+            val finalFile = LocalImageUpscaleAlphaPreserver.reapplyUpscaledAlphaIfPresent(
+                rgbPngFile = resizedOrNative,
+                extractedAlpha = extractedAlpha,
+                outFile = rgbaOutput
+            )
             require(finalFile.isFile && finalFile.length() in 1L..MAX_UPSCALE_PNG_BYTES) {
                 "Final upscale PNG exceeds the bounded worker publication limit."
             }
@@ -313,6 +324,7 @@ internal suspend fun runLocalImageUpscale(
                             "postResizeMethod",
                             if (targetScale == nativeScale) "none" else "android_bitmap_filtered"
                         )
+                        .put("rgbaAlphaPreserved", extractedAlpha != null)
                         .put("sourceWidth", sourceWidth)
                         .put("sourceHeight", sourceHeight)
                         .put("nativeWidth", nativeWidth)
@@ -332,6 +344,7 @@ internal suspend fun runLocalImageUpscale(
         } finally {
             runCatching { nativeOutput.delete() }
             runCatching { postprocessedOutput.delete() }
+            runCatching { rgbaOutput.delete() }
             runCatching { bridge.shutdown() }
             if (port.activeRuntime == LocalImageRuntime.STABLE_DIFFUSION_CPP) {
                 port.activeRuntime = null

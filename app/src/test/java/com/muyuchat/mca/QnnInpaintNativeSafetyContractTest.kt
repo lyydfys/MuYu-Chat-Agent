@@ -69,11 +69,14 @@ class QnnInpaintNativeSafetyContractTest {
 
         assertOrdered(
             finalDecode,
-            "qnn_read_float_tensor(vae.outputs[0]",
+            "qnn_decode_vae_latents(",
             "qnn_laplacian_blend_inpaint_vae_output(",
             "pixels = std::move(blended_pixels)",
             "write_qnn_image_png_atomic(",
         )
+        assertTrue(source("core/native/src/main/cpp/mca/qnn/qnn_model_execution_vae_decode.cpp").contains(
+            "qnn_read_float_tensor(vae.outputs[0]"
+        ))
         assertTrue(source("core/native/src/main/cpp/qnn_inpaint_contract.hpp").contains(
             "laplacian_pyramid_blend_nchw("
         ))

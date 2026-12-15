@@ -74,6 +74,7 @@ internal fun qnnSd15Profile(
         512,
         setOf(
             ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
             ImageSchedulerAlgorithm.EULER,
             ImageSchedulerAlgorithm.PNDM_PLMS
         ),
@@ -142,7 +143,11 @@ internal fun qnnSdxlProfile(
     defaults = imageExecutionProfileDefaults(1024, steps, cfg, useCfg, defaultNegativePrompt),
     capabilities = imageExecutionProfileCapabilities(
         1024,
-        setOf(ImageSchedulerAlgorithm.DPMPP_2M, ImageSchedulerAlgorithm.EULER),
+        setOf(
+            ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
+            ImageSchedulerAlgorithm.EULER
+        ),
         supportsTextualInversion = true,
         supportsNegativePrompt = supportsNegativePrompt,
         // Split UNet/VAE workers have no resumable scheduler checkpoint. A projection frame

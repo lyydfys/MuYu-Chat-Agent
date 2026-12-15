@@ -168,7 +168,7 @@ import java.util.UUID
      * shutdown cancel that exact coroutine; MainViewModel then forwards cancellation to the
      * native image worker and releases its coordinator lease in the provider's single finally.
      */
-    private fun McaLoopbackServer.registerImageRequest(
+    internal fun McaLoopbackServer.registerImageRequest(
         requestId: String,
         requestJob: Job,
         cancellationEpoch: Long
@@ -182,7 +182,7 @@ import java.util.UUID
         }
     }
 
-    private fun McaLoopbackServer.unregisterImageRequest(requestId: String, requestJob: Job) {
+    internal fun McaLoopbackServer.unregisterImageRequest(requestId: String, requestJob: Job) {
         synchronized(imageRequestLock) {
             if (activeImageRequestJobs[requestId] === requestJob) {
                 activeImageRequestJobs.remove(requestId)
@@ -195,6 +195,16 @@ import java.util.UUID
             activeImageRequestJobs[requestId] === requestJob
         }
         if (ownsRequest) requestJob.cancel(CancellationException(reason))
+    }
+
+    /**
+     * Cancels the image requests currently admitted by this listener without closing admission,
+     * so a peer controller can stop a run and immediately submit the next one.
+     */
+    internal fun McaLoopbackServer.cancelActiveImageRequestsKeepingAdmission(reason: String): Int {
+        val requests = synchronized(imageRequestLock) { activeImageRequestJobs.values.toList() }
+        requests.forEach { requestJob -> requestJob.cancel(CancellationException(reason)) }
+        return requests.size
     }
 
     internal fun McaLoopbackServer.cancelActiveImageRequests(reason: String): List<Job> {
@@ -212,7 +222,7 @@ import java.util.UUID
      * Plain EOF is intentionally not treated as cancellation: an HTTP client may half-close its
      * request output while continuing to read the response (the JVM contract tests do this).
      */
-    private suspend fun <T> McaLoopbackServer.withImageClientDisconnectCancellation(
+    internal suspend fun <T> McaLoopbackServer.withImageClientDisconnectCancellation(
         socket: Socket,
         requestId: String,
         requestJob: Job,

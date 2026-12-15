@@ -9,6 +9,9 @@ import com.muyuchat.core.engine.ChatGeneratedImageRequest
 fun MainViewModel.upscaleImageAsset(imageId: String, targetScale: Int) =
     chatImageWorkflowCoordinator.upscaleImageAsset(imageId, targetScale)
 
+fun MainViewModel.upscaleExternalPhoto(sourceUri: String, targetScale: Int) =
+    chatImageWorkflowCoordinator.upscaleExternalPhoto(sourceUri, targetScale)
+
 fun MainViewModel.cancelImageUpscale() =
     chatImageWorkflowCoordinator.cancelImageUpscale()
 

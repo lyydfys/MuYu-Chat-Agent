@@ -6,7 +6,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 虚拟屏的路由：**内置通道优先，Shizuku 后备**。
+ * 虚拟屏的路由：**内置通道优先，外部特权服务后备**。
  *
  * 两条实现是同一个能力的两条路径，不是两个能力 —— 所以按 [AgentVirtualScreenPort] 的同一组
  * 方法对外，内部记住「这个会话最后落在哪条路径上」，后续的 see/tap/close 必须回到同一条路径，
@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class PrivVirtualScreenRouter(
     private val embedded: AgentVirtualScreenPort,
-    private val shizuku: AgentVirtualScreenPort
+    private val externalPrivilege: AgentVirtualScreenPort
 ) : AgentVirtualScreenPort {
 
     private val mutex = Mutex()
@@ -40,15 +40,15 @@ internal class PrivVirtualScreenRouter(
             backend[sessionKey] = embedded
             return@withLock first
         }
-        val fallback = shizuku.open(sessionKey, packageName, width, height, dpi, orientation)
+        val fallback = externalPrivilege.open(sessionKey, packageName, width, height, dpi, orientation)
         if (fallback !is AgentVirtualScreenOutcome.Unavailable) {
-            backend[sessionKey] = shizuku
+            backend[sessionKey] = externalPrivilege
             return@withLock fallback
         }
         // 两条都不可用：把内置那条的原因放前面。
-        // 只回后备通道的原因会让模型/用户以为问题在 Shizuku，而真正该做的是启动内置通道。
+        // 只回后备通道的原因会让模型/用户以为问题在外部特权服务，而真正该做的是启动内置通道。
         AgentVirtualScreenOutcome.Unavailable(
-            "${first.reason}（作为后备的 Shizuku 也不可用：${fallback.reason}）"
+            "${first.reason}（作为后备的外部特权服务也不可用：${fallback.reason}）"
         )
     }
 
@@ -87,6 +87,6 @@ internal class PrivVirtualScreenRouter(
     private fun unavailable(): AgentVirtualScreenOutcome =
         AgentVirtualScreenOutcome.Unavailable(
             "这块隐藏屏还没有建立：先 open 一次。内置通道未启动时，到「Agent 配置」里按引导卡" +
-                "执行一次启动命令；Shizuku 只是后备。"
+                "执行一次启动命令；外部特权服务只是后备。"
         )
 }

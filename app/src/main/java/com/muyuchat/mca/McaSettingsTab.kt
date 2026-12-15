@@ -14,6 +14,8 @@ import com.muyuchat.mca.appearance.AppearanceSettingsWiring
 import com.muyuchat.mca.composition.rememberMcaCloudSpeechSettingsWiring
 import com.muyuchat.mca.composition.rememberMcaSettingsChatBackgroundWiring
 import com.muyuchat.mca.composition.rememberMcaSpeechModelsWiring
+import com.muyuchat.mca.storage.rememberMcaModelStorageWiring
+import com.muyuchat.mca.safety.rememberMcaImageSafetyWiring
 
 /**
  * The export/import actions the settings dashboard forwards.
@@ -81,6 +83,8 @@ internal fun McaSettingsTab(
     // 云端语音（SP-CLOUD-SEP）：独立的配置存储 + 独立的设置页。入口只有运行页的一行，
     // 页面状态/写入口/测试动作都由 composition 层提供，MainActivity 不新增参数。
     val cloudSpeechWiring = rememberMcaCloudSpeechSettingsWiring()
+    val modelStorageWiring = rememberMcaModelStorageWiring(viewModel = viewModel)
+    val imageSafetyWiring = rememberMcaImageSafetyWiring()
     CrossfadeTabPage(
         visible = visible,
         stateHolder = stateHolder,
@@ -179,7 +183,17 @@ internal fun McaSettingsTab(
             // 云端语音入口与独立设置页（地址/密钥/协议/模型/音色/开关/测试）。
             cloudSpeechEntry = cloudSpeechWiring.entry,
             cloudSpeechState = cloudSpeechWiring.page,
-            cloudSpeechActions = cloudSpeechWiring.actions
+            cloudSpeechActions = cloudSpeechWiring.actions,
+            modelStorage = modelStorageWiring.uiState,
+            onRelocateModelStorageToExternal = modelStorageWiring.onRelocateToExternal,
+            onRelocateModelStorageToInternal = modelStorageWiring.onRelocateToInternal,
+            onRequestAllFilesAccess = modelStorageWiring.onRequestAllFilesAccess,
+            imageSafetyFilter = imageSafetyWiring.uiState,
+            onImageSafetyEnabledChange = imageSafetyWiring.onEnabledChange,
+            onImageSafetyThresholdChange = imageSafetyWiring.onThresholdChange,
+            onImageSafetyActionModeChange = imageSafetyWiring.onActionModeChange,
+            onImportImageSafetyModel = imageSafetyWiring.onImportModel,
+            onDownloadImageSafetyModel = imageSafetyWiring.onDownloadModel
         )
     }
 }

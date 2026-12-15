@@ -33,7 +33,7 @@ import org.json.JSONObject
  *
  * ## 诚实降级
  *
- * 虚拟屏需要设备侧的**特权通道**：App 内置通道优先（不需要装第二个 App），Shizuku 只是后备。
+ * 虚拟屏需要设备侧的**特权通道**：App 内置通道优先（不需要装第二个 App），外部特权服务只是后备。
  * 不可用时本工具仍然在目录里，`status` 明确回答"不可用 + 为什么 + 下一步该怎么办"，
  * 由产生原因的那一层负责措辞，工具层只如实转述，避免把用户引去错误的开关。
  */
@@ -197,7 +197,7 @@ class AgentVirtualScreenTool(
                     command,
                     descriptor,
                     ERROR_UNAVAILABLE,
-                    // 不能在这里写死「去启动 Shizuku」：主路径是 App 内置特权通道，
+                    // 不能在这里写死「去启动外部特权服务」：主路径是 App 内置特权通道，
                     // 2026-11-18 真机就是因为这句把用户引去了一个根本不存在的开关。
                     // 具体下一步由产生该 outcome 的那一层写进 reason（内置通道/后备通道各自知道）。
                     "虚拟屏不可用：${outcome.reason} " +
@@ -353,7 +353,7 @@ class AgentVirtualScreenTool(
             "package id) and creates the display when needed; see returns what is drawn " +
             "there as text plus a data:image/jpeg screenshot when available; tap/swipe/key " +
             "act on it; close tears it down. Nothing here moves the user's foreground screen. " +
-            "Requires a device privileged channel: the App's built-in one first, with Shizuku " +
+            "Requires a device privileged channel: the App's built-in one first, with the external privileged service " +
             "as a fallback; status reports which is available and, when neither is, why.\n\n" +
             "The display is created by a shell-side service, so apps launched with open really " +
             "run and render on it, and see shows that display's own content rather than a copy " +

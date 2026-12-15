@@ -327,8 +327,10 @@ internal fun verifyAndSanitizeSharedQnnImg2ImgProductInput(
         "Shared-QNN img2img verification requires a coherent QNN UNet/VAE topology with a VAE encoder."
     }
     val ultraFixRequest = options.ultraFix
+    val expectedDefaultWidth = if (profile.defaults.width > 0) profile.defaults.width else 512
+    val expectedDefaultHeight = if (profile.defaults.height > 0) profile.defaults.height else 512
     require(if (ultraFixRequest == null) {
-        prepared.tensorWidth == 512 && prepared.tensorHeight == 512
+        prepared.tensorWidth == expectedDefaultWidth && prepared.tensorHeight == expectedDefaultHeight
     } else {
         prepared.tensorWidth == ultraFixRequest.targetWidth &&
             prepared.tensorHeight == ultraFixRequest.targetHeight

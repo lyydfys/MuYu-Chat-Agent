@@ -93,5 +93,9 @@
     <string name="local_models_section_delete_model_action">删除本地模型：%1$s</string>
     <string name="local_models_section_delete_image_action">删除本地图像生成引擎：%1$s</string>
     <string name="local_models_section_unnamed_model">未命名模型</string>
+    <string name="local_models_section_rename_action">重命名本地图像模型：%1$s</string>
+    <string name="local_models_section_rename_title">重命名图像模型</string>
+    <string name="local_models_section_rename_label">显示名称</string>
+    <string name="local_models_section_rename_confirm">保存名称</string>
 
 </resources>

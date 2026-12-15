@@ -23,6 +23,11 @@ data class LocalImageGenerationOptions(
     val flowShift: Double? = null,
     val sampleMethod: String? = null,
     val backendMode: String? = null,
+    val paramsBackend: String? = null,
+    val vaeConvDirect: Boolean? = null,
+    val diffusionConvDirect: Boolean? = null,
+    val isConvRot: Boolean? = null,
+    val preserveAlpha: Boolean? = null,
     val tokenEmbeddingMode: String? = null,
     val memoryMode: Int? = null,
     val runner: String? = null,
@@ -61,6 +66,11 @@ data class LocalImageGenerationOptions(
         flowShift?.let { put("flowShift", it) }
         sampleMethod?.let { put("sampleMethod", it) }
         backendMode?.let { put("backendMode", it) }
+        paramsBackend?.let { put("paramsBackend", it) }
+        vaeConvDirect?.let { put("vaeConvDirect", it) }
+        diffusionConvDirect?.let { put("diffusionConvDirect", it) }
+        isConvRot?.let { put("isConvRot", it) }
+        preserveAlpha?.let { put("preserveAlpha", it) }
         tokenEmbeddingMode?.let { put("tokenEmbeddingMode", it) }
         memoryMode?.let { put("memoryMode", it) }
         runner?.let { put("runner", it) }
@@ -166,6 +176,11 @@ data class LocalImageGenerationOptions(
                 // A present-but-empty execution control is invalid and must reach
                 // the MNN resolver rather than becoming an implicit fallback.
                 backendMode = optionalString("backendMode", preserveBlank = true),
+                paramsBackend = optionalString("paramsBackend", preserveBlank = true),
+                vaeConvDirect = optionalBoolean("vaeConvDirect"),
+                diffusionConvDirect = optionalBoolean("diffusionConvDirect"),
+                isConvRot = optionalBoolean("isConvRot"),
+                preserveAlpha = optionalBoolean("preserveAlpha"),
                 tokenEmbeddingMode = optionalString("tokenEmbeddingMode", preserveBlank = true),
                 memoryMode = optionalInt("memoryMode"),
                 runner = optionalString("runner", preserveBlank = true),
@@ -180,7 +195,7 @@ data class LocalImageGenerationOptions(
                 maskImage = optionalObject("maskImage")?.let(LocalImagePreparedInput::fromJson),
                 controlImage = optionalObject("controlImage")?.let(LocalImagePreparedInput::fromJson),
                 referenceImages = optionalArray("referenceImages")?.let { array ->
-                    require(array.length() <= 4) { "At most 4 reference images are supported." }
+                    require(array.length() <= 16) { "At most 16 reference images are supported." }
                     buildList {
                         for (index in 0 until array.length()) {
                             add(LocalImagePreparedInput.fromJson(array.getJSONObject(index)))
@@ -219,7 +234,8 @@ data class LocalImageGenerationOptions(
             )
             if (!validateForExecution) {
                 require(parsed.inputImage == null && parsed.maskImage == null &&
-                    parsed.controlImage == null && parsed.loras.isEmpty() && parsed.preview == null
+                    parsed.controlImage == null && parsed.referenceImages.isEmpty() &&
+                    parsed.loras.isEmpty() && parsed.preview == null
                 ) { "Image history options must not contain transient execution artifacts." }
                 return parsed
             }

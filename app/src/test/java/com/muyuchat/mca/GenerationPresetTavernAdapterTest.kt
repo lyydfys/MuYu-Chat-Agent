@@ -10,12 +10,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * Pins the SillyTavern preset compatibility layer.
+ * Pins the Tavern preset compatibility layer.
  *
- * The user report was "presets that work in SillyTavern all fail in MCA". The old assistant-card
- * codec threw on the first surprising value (a null, a negative `top_k`, a temperature above 2),
- * so one field aborted the whole file, and there was no way to tell which fields had been dropped.
- * These tests fix the four promises of [SillyTavernPresetAdapter]:
+ * The old assistant-card codec threw on the first surprising value (a null, a negative `top_k`,
+ * a temperature above 2), so one field aborted the whole file, and there was no way to tell which
+ * fields had been dropped. These tests fix the four promises of [TavernPresetAdapter]:
  *  1. a real Tavern chat-completion preset is recognised and every sampler field is mapped;
  *  2. out-of-range values are clamped *and recorded*, never fatal;
  *  3. prompt/behaviour fields and unknown keys are reported (unsupported / ignored), not silently
@@ -60,13 +59,13 @@ class GenerationPresetTavernAdapterTest {
     """.trimIndent()
 
     private fun tavern(raw: String = tavernSample): TavernPresetMapping {
-        val parsed = SillyTavernPresetAdapter.adapt(raw)
+        val parsed = TavernPresetAdapter.adapt(raw)
         assertTrue("expected a Tavern preset, was $parsed", parsed is GenerationPresetParseResult.Tavern)
         return (parsed as GenerationPresetParseResult.Tavern).mapping
     }
 
     private fun rejected(raw: String): String {
-        val parsed = SillyTavernPresetAdapter.adapt(raw)
+        val parsed = TavernPresetAdapter.adapt(raw)
         assertTrue("expected a rejection, was $parsed", parsed is GenerationPresetParseResult.Rejected)
         return (parsed as GenerationPresetParseResult.Rejected).reason
     }
@@ -132,7 +131,7 @@ class GenerationPresetTavernAdapterTest {
 
         assertEquals(2f, mapping.params.temperature)
         assertEquals(1f, mapping.params.topP)
-        assertEquals(SillyTavernPresetAdapter.MAX_TOP_K, mapping.params.topK)
+        assertEquals(TavernPresetAdapter.MAX_TOP_K, mapping.params.topK)
         // The importer no longer invents an output floor either: 2 is the author's value.
         assertEquals(2, mapping.params.nPredict)
         assertEquals(2f, mapping.params.presencePenalty)
@@ -159,7 +158,7 @@ class GenerationPresetTavernAdapterTest {
         val mapping = tavern("""{"temperature":0.7,"top_p":0.9,"stop":[["\n","###"],$many]}""")
 
         assertEquals("\n", mapping.params.stopWords.first())
-        assertEquals(SillyTavernPresetAdapter.MAX_STOP_WORDS, mapping.params.stopWords.size)
+        assertEquals(TavernPresetAdapter.MAX_STOP_WORDS, mapping.params.stopWords.size)
         assertTrue("the cap must be observable", mapping.clamped.any { it.key == "stop" })
     }
 
@@ -236,7 +235,7 @@ class GenerationPresetTavernAdapterTest {
             }
         """.trimIndent()
 
-        val parsed = SillyTavernPresetAdapter.adapt(raw)
+        val parsed = TavernPresetAdapter.adapt(raw)
         assertTrue("expected the MCA dialect, was $parsed", parsed is GenerationPresetParseResult.Mca)
         val mapping = (parsed as GenerationPresetParseResult.Mca).mapping
         assertEquals(512, mapping.params.nPredict)
@@ -250,7 +249,7 @@ class GenerationPresetTavernAdapterTest {
         val raw = """{"n_predict":256,"temperature":0.8,"top_k":40,"top_p":0.9,
             "stop_words":["</s>"],"n_ctx":4096}""".trimIndent()
 
-        val parsed = SillyTavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Mca
+        val parsed = TavernPresetAdapter.adapt(raw) as GenerationPresetParseResult.Mca
         val entry = parsed.mapping.unsupported.first { it.key == "n_ctx" }
         assertTrue(entry.reason.contains("n_ctx=4096"))
         assertTrue(entry.reason.contains("重新加载"))
@@ -259,18 +258,18 @@ class GenerationPresetTavernAdapterTest {
     @Test
     fun `a single shared key is not enough to call a file a preset`() {
         val reason = rejected("""{"temperature":1}""")
-        assertTrue(reason.contains("既不是酒馆预设也不是 MCA 预设"))
+        assertTrue(reason.contains("既不是 Tavern 预设也不是 MCA 预设"))
     }
 
     @Test
     fun `unrelated json is rejected`() {
-        assertTrue(rejected("""{"hello":"world"}""").contains("既不是酒馆预设"))
+        assertTrue(rejected("""{"hello":"world"}""").contains("既不是 Tavern 预设"))
     }
 
     @Test
     fun `broken and empty json are rejected with a reason`() {
         assertTrue(rejected("{").contains("不是有效的 JSON"))
-        assertTrue(rejected("{}").contains("既不是酒馆预设"))
+        assertTrue(rejected("{}").contains("既不是 Tavern 预设"))
         assertTrue(rejected("[1,2,3]").contains("不是有效的 JSON"))
     }
 
@@ -284,9 +283,9 @@ class GenerationPresetTavernAdapterTest {
 
     @Test
     fun `file name becomes the preset name including spaces and chinese`() {
-        val fallback = GenerationPresetNaming.fallbackName("  我的 酒馆 预设.json  ", null)
-        assertEquals("我的 酒馆 预设", fallback)
-        assertEquals("我的 酒馆 预设", GenerationPresetNaming.recordName(fallback))
+        val fallback = GenerationPresetNaming.fallbackName("  我的 Tavern 预设.json  ", null)
+        assertEquals("我的 Tavern 预设", fallback)
+        assertEquals("我的 Tavern 预设", GenerationPresetNaming.recordName(fallback))
         // A single-use file may be named by its author with digits only.
         assertEquals("2024", GenerationPresetNaming.recordName("2024"))
     }
@@ -357,7 +356,7 @@ class GenerationPresetTavernAdapterTest {
     @Test
     fun `mca default params are untouched by an absent field`() {
         val defaults = GenerationParams(temperature = 0.4f, topK = 12, topP = 0.5f)
-        val parsed = SillyTavernPresetAdapter.adapt("""{"temperature":0.9,"top_p":0.8}""", defaults)
+        val parsed = TavernPresetAdapter.adapt("""{"temperature":0.9,"top_p":0.8}""", defaults)
         val mapping = (parsed as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(0.9f, mapping.params.temperature)

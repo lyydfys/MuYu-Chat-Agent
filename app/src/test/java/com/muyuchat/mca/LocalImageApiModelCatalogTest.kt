@@ -59,8 +59,9 @@ class LocalImageApiModelCatalogTest {
             assertEquals(8_192, ultraFixDimensions.getInt("max_height"))
             assertEquals(64, ultraFixDimensions.getInt("width_multiple"))
             assertEquals(64, ultraFixDimensions.getInt("height_multiple"))
-            assertEquals(512, model.imageCapabilitiesForUi().executionDefaults.maxWidth)
-            assertEquals(512, model.imageCapabilitiesForUi().executionDefaults.minWidth)
+            assertEquals(512, model.imageCapabilitiesForUi().executionDefaults.width)
+            assertEquals(1_536, model.imageCapabilitiesForUi().executionDefaults.maxWidth)
+            assertEquals(256, model.imageCapabilitiesForUi().executionDefaults.minWidth)
         } finally {
             root.deleteRecursively()
         }
@@ -197,20 +198,20 @@ class LocalImageApiModelCatalogTest {
                 assertEquals(expectedTaskModes, capabilities.getJSONArray("task_modes").strings())
                 assertEquals(1, capabilities.getInt("max_batch_count"))
                 assertEquals(
-                    listOf("dpmpp_2m", "euler"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                     capabilities.getJSONArray("supported_samplers").strings()
                 )
                 val samplersByTask = capabilities.getJSONObject("samplers_by_task")
                 assertEquals(
-                    listOf("dpmpp_2m", "euler"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                     samplersByTask.getJSONArray("text_to_image").strings()
                 )
                 assertEquals(
-                    listOf("dpmpp_2m", "euler"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                     samplersByTask.getJSONArray("img2img").strings()
                 )
                 assertEquals(
-                    listOf("dpmpp_2m", "euler"),
+                    listOf("dpmpp_2m", "dpmpp_2m_sde", "euler"),
                     samplersByTask.getJSONArray("inpaint").strings()
                 )
                 assertEquals(1, entry.model.imageCapabilitiesForUi().nativeMaxBatchCount)

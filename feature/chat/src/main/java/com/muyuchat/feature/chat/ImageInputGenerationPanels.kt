@@ -82,6 +82,9 @@ internal fun ImageInputTaskModePanel(
     inputImageUri: String?,
     maskImageUri: String?,
     controlImageUri: String?,
+    referenceImageUris: List<String> = emptyList(),
+    increaseRefIndex: Boolean = false,
+    supportsMultiReferenceEdit: Boolean = false,
     inputRestoreWarning: String?,
     strengthText: String,
     controlStrengthText: String,
@@ -95,6 +98,7 @@ internal fun ImageInputTaskModePanel(
     onClearImageRole: (String) -> Unit,
     onStrengthTextChange: (String) -> Unit,
     onControlStrengthTextChange: (String) -> Unit,
+    onIncreaseRefIndexChange: (Boolean) -> Unit = {},
 ) {
     // i18n: stringResource 只能在 composable 作用域里取。下面几个角色标题与强度标签在多个
     // 任务模式分支里复用，统一在面板顶层取好再引用。
@@ -229,6 +233,15 @@ internal fun ImageInputTaskModePanel(
                             )
                         }
                     }
+                    if (supportsMultiReferenceEdit) {
+                        ImageReferenceImagesPanel(
+                            referenceImageUris = referenceImageUris,
+                            increaseRefIndex = increaseRefIndex,
+                            onPickImageRole = onPickImageRole,
+                            onClearImageRole = onClearImageRole,
+                            onIncreaseRefIndexChange = onIncreaseRefIndexChange,
+                        )
+                    }
                 }
                 ImageGenerationUiTaskMode.INPAINT -> {
                     ImageInputRoleRow(
@@ -315,6 +328,8 @@ internal fun ImageInputGenerationParametersPanel(
     onCfgScaleTextChange: (String) -> Unit,
     onSeedTextChange: (String) -> Unit,
     onSamplerChange: (String) -> Unit,
+    useConvRotWeight: Boolean? = null,
+    onUseConvRotWeightChange: (Boolean?) -> Unit = {},
 ) {
     // i18n: 宽高输入框的支撑文案在宽、高两处各用一次，先在 composable 顶层取好。
     val runtimeSizeCombinationHint =
@@ -526,6 +541,19 @@ internal fun ImageInputGenerationParametersPanel(
                         )
                     }
                 }
+                if (!executionModel.cloud && executionModel.supportsImageConvRotWeight) {
+                    val convRotSelected = useConvRotWeight == true
+                    McaChip(
+                        selected = convRotSelected,
+                        onClick = { onUseConvRotWeightChange(if (convRotSelected) null else true) },
+                        label = { Text(stringResource(R.string.image_input_generation_panels_convrot_npu_weight_label)) }
+                    )
+                    Text(
+                        stringResource(R.string.image_input_generation_panels_convrot_npu_weight_hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
 }
 
@@ -556,7 +584,10 @@ internal fun ImageInputUltraFixPanel(
     onUltraFixTileSizeTextChange: (String) -> Unit,
     onUltraFixOverlapTextChange: (String) -> Unit,
     ultraFixInputReady: Boolean,
+    onImportExternalUltrafixPhoto: ((ownedUri: String, targetWidth: Int, targetHeight: Int) -> Unit)? = null,
+    onPreUpscaleExternalUltrafixPhoto: ((ownedUri: String) -> Unit)? = null,
 ) {
+            var showUltrafixImportDialog by rememberSaveable { mutableStateOf(false) }
             if (supportsClipSkip || supportsVaeTiling) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -582,6 +613,26 @@ internal fun ImageInputUltraFixPanel(
                         )
                     }
                 }
+            }
+            if (supportsUltraFix &&
+                onImportExternalUltrafixPhoto != null &&
+                (taskMode == ImageGenerationUiTaskMode.TEXT_TO_IMAGE || taskMode == ImageGenerationUiTaskMode.IMG2IMG)
+            ) {
+                McaButton(
+                    style = McaButtonStyle.Outlined,
+                    onClick = { showUltrafixImportDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.image_input_generation_panels_ultrafix_import_action))
+                }
+            }
+            if (showUltrafixImportDialog && onImportExternalUltrafixPhoto != null) {
+                ImageUltrafixImportDialog(
+                    requiredTileSize = executionModel?.imageUltraFixRequiredTileSize ?: 512,
+                    onDismiss = { showUltrafixImportDialog = false },
+                    onConfirmUltrafixSource = onImportExternalUltrafixPhoto,
+                    onPreUpscale2x = { ownedUri -> onPreUpscaleExternalUltrafixPhoto?.invoke(ownedUri) }
+                )
             }
             if (supportsUltraFix && taskMode == ImageGenerationUiTaskMode.IMG2IMG) {
                 Column(

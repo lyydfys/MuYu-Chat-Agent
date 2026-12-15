@@ -77,7 +77,7 @@ import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 private const val MAX_ASSISTANT_SYSTEM_PROMPT_CHARS = 12_000
 
 /**
- * 酒馆预设导入提示的语气。
+ * Tavern 预设导入提示的语气。
  *
  * 这条提示的配色（error / primary）以前按文案里的中文关键词判定，英文界面下必然判错；
  * 现在由 [PresetImportNotice.tone] 这个非本地化信号决定，文案怎么翻译都不影响分支。
@@ -195,8 +195,8 @@ internal fun AssistantEditorPage(
                     runCatching {
                         val json = requireNotNull(context.contentResolver.openInputStream(uri)) {
                             presetUnreadableMessage
-                        }.use { stream -> readSillyTavernPresetJson(stream) }
-                        SillyTavernPresetCodec.parse(
+                        }.use { stream -> readTavernPresetJson(stream) }
+                        TavernPresetCodec.parse(
                             rawJson = json,
                             fallbackName = uri.lastPathSegment?.substringAfterLast('/') ?: presetFallbackName
                         )
@@ -213,7 +213,7 @@ internal fun AssistantEditorPage(
                     preset.maxTokens?.let { nPredictText = it.coerceIn(16, 65_536).toString() }
                     preset.stopWords?.let { stopWordsText = JSONArray(it).toString() }
                     preset.promptAppendix?.let { appendix ->
-                        prompt = SillyTavernPresetCodec.mergePromptAppendix(prompt, appendix)
+                        prompt = TavernPresetCodec.mergePromptAppendix(prompt, appendix)
                     }
                     advancedSamplingExpanded = true
                     // 成功路径的语气固定为 INFO：判据是 tone，不是文案里有没有某个词。

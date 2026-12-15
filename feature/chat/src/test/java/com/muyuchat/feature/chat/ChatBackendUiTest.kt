@@ -248,6 +248,61 @@ class ChatBackendUiTest {
     }
 
     @Test
+    fun geniexCpuRequestIsServedByEmbeddedLlamaCppAndReportsCpu() {
+        // GenieXLlamaCppChatRunner routes an explicit CPU request to MCA's embedded llama.cpp
+        // delegate. That delegate's `backendDevices` is a full ggml device inventory, so the
+        // registered Adreno/OpenCL entry survives a zero-offload CPU load. Only the delegate's
+        // own `llama.cpp-cpu` readback proves the transport.
+        val stats = RuntimeStats(
+            loaded = true,
+            backend = "llama.cpp-cpu",
+            backendDevices = "[" +
+                "{\"name\":\"CPU\",\"description\":\"\",\"type\":0}," +
+                "{\"name\":\"OpenCL0\",\"description\":\"Adreno (TM) 830\",\"type\":1}]",
+            gpuOffloadSupported = true,
+            gpuOffloadActive = false,
+            gpuOffloadLayers = 0
+        )
+        assertEquals(
+            "cpu",
+            selectedChatBackendId(
+                ChatBackendFamily.GENIEX_LLAMA_CPP,
+                GenerationParams(advancedJson = "{\"geniex_compute_unit\":\"cpu\"}"),
+                stats
+            )
+        )
+    }
+
+    @Test
+    fun geniexRunnerDeviceReadbackStillNamesNpuAndGpuTransports() {
+        val params = GenerationParams()
+        assertEquals(
+            "npu",
+            selectedChatBackendId(
+                ChatBackendFamily.GENIEX_LLAMA_CPP,
+                params,
+                RuntimeStats(
+                    loaded = true,
+                    backend = "geniex_llama_cpp",
+                    backendDevices = "骁龙 HTP0 / GenieX llama.cpp"
+                )
+            )
+        )
+        assertEquals(
+            "gpu",
+            selectedChatBackendId(
+                ChatBackendFamily.GENIEX_LLAMA_CPP,
+                params,
+                RuntimeStats(
+                    loaded = true,
+                    backend = "geniex_llama_cpp",
+                    backendDevices = "Adreno OpenCL / GenieX llama.cpp"
+                )
+            )
+        )
+    }
+
+    @Test
     fun llamaWithoutExplicitProfileUsesAutomaticTransport() {
         assertEquals(
             "auto",

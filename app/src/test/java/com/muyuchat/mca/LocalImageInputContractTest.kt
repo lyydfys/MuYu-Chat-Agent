@@ -38,6 +38,40 @@ class LocalImageInputContractTest {
     }
 
     @Test
+    fun `edit task allows 1 to 4 reference images without inputImage and preserves ConvRot controls`() {
+        val ref0 = prepared("/cache/worker/ref_0.png", "a", width = 768, height = 768)
+        val ref1 = prepared("/cache/worker/ref_1.png", "b", width = 768, height = 768)
+        val draft = LocalImageInputDraft(
+            taskMode = LocalImageTaskMode.EDIT,
+            referenceImageReferences = listOf(ref0.path, ref1.path),
+            increaseRefIndex = true
+        )
+        draft.validate()
+
+        val options = LocalImageGenerationOptions(
+            taskMode = LocalImageTaskMode.EDIT,
+            referenceImages = listOf(ref0, ref1),
+            increaseRefIndex = true,
+            sampleMethod = "dpmpp_2m_sde",
+            paramsBackend = "ram",
+            isConvRot = true,
+            preserveAlpha = false
+        )
+        validateLocalImageRuntimeProductOptions(LocalImageRuntime.STABLE_DIFFUSION_CPP, options)
+        val native = options.putProductInputNativeParams(JSONObject())
+        assertEquals("ram", native.getString("paramsBackend"))
+        assertTrue(native.getBoolean("increaseRefIndex"))
+        assertTrue(native.getBoolean("isConvRot"))
+        assertEquals(2, native.getJSONArray("referenceImages").length())
+
+        val decoded = LocalImageGenerationOptions.fromJson(options.toJson())
+        assertEquals(listOf(ref0, ref1), decoded.referenceImages)
+        assertTrue(decoded.increaseRefIndex)
+        assertEquals("ram", decoded.paramsBackend)
+        assertEquals(true, decoded.isConvRot)
+    }
+
+    @Test
     fun `native params use canonical role paths and strict controls`() {
         val input = prepared("/cache/worker/input.img", "a", width = 768, height = 512)
         val options = LocalImageGenerationOptions(

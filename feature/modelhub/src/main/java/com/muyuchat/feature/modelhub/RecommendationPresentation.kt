@@ -79,6 +79,8 @@ internal fun recommendationDownloadSizeLine(
     model.status == RecommendedModelStatus.IN_DEVELOPMENT -> "下载大小：模型包发布后提供"
     model.remoteImageBundle != null -> "下载大小：固定约 1.8 GB / 动态约 3.3 GB（默认动态包）"
     model.manualImportRequired -> "下载大小：手动导入约 1.8–3.3 GB"
+    sizeBytes != null && model.ggufShards.isNotEmpty() ->
+        "下载大小：约 %.2f GB".format(Locale.ROOT, sizeBytes / 1_000_000_000.0)
     sizeBytes != null -> "下载大小：约 ${formatBytes(sizeBytes)}"
     else -> "下载大小：见文件列表"
 }
@@ -126,6 +128,13 @@ internal fun recommendationNpuImageSectionDescription(): String =
 
 /** Only files in the default download plan count; optional add-ons must not inflate the card. */
 internal fun recommendationDownloadSizeBytes(model: ModelScopeRecommendedModel): Long? {
+    if (model.ggufShards.isNotEmpty()) {
+        return model.ggufShards.fold(model.dflash2Draft?.expectedSizeBytes ?: 0L) { total, shard ->
+            val size = shard.expectedSizeBytes?.takeIf { it > 0L } ?: return null
+            if (Long.MAX_VALUE - total < size) return null
+            total + size
+        }
+    }
     val components = model.imageEngineBundle?.components?.takeIf { it.isNotEmpty() } ?: return null
     val uniqueComponents = components
         .filter { it.downloadByDefault }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_model_storage_title">Image Model Storage Location</string>
+    <string name="settings_model_storage_badge_internal">App Private</string>
+    <string name="settings_model_storage_badge_external">Public Downloads</string>
+    <string name="settings_model_storage_description">Transactionally relocate image models between app-private storage and Download/MCA with SHA-256 verification (native .so libraries always remain in app-private storage).</string>
+    <string name="settings_model_storage_active_path">Active directory: %1$s</string>
+    <string name="settings_model_storage_permission_granted">All-files storage access: Granted</string>
+    <string name="settings_model_storage_permission_missing">All-files storage access: Not granted (only needed when moving to Download/MCA)</string>
+    <string name="settings_model_storage_action_grant">Grant Storage Access</string>
+    <string name="settings_model_storage_action_move_external">Move to Download/MCA</string>
+    <string name="settings_model_storage_action_move_internal">Move to App Private</string>
+</resources>

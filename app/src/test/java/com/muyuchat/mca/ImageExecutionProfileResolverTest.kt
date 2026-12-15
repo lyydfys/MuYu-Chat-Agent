@@ -50,8 +50,13 @@ class ImageExecutionProfileResolverTest {
             "sd_turbo_512_experimental" to "sdcpp.sd-turbo",
             "z_image_turbo_q4" to "sdcpp.z-image-turbo",
             "flux2_klein_4b_q4" to "sdcpp.flux2-klein",
+            "flux2_klein_9b_q4" to "sdcpp.flux2-klein-9b",
+            "flux3_klein" to "sdcpp.flux3-klein",
+            "krea2_turbo" to "sdcpp.krea2-turbo",
             "qwen_image_2512_q2" to "sdcpp.qwen-image",
             "qwen_image_21_q4_k_m" to "sdcpp.qwen-image-2.1",
+            "qwen_image_21_turbo" to "sdcpp.qwen-image-2.1-turbo",
+            "qwen_image_21_fp8" to "sdcpp.qwen-image-2.1-fp8",
             "qwen_image_21_mnn_opencl" to "mnn.qwen-image-2.1.opencl",
             "longcat_image_q4" to "sdcpp.longcat-image",
             "anima_preview_q4" to "sdcpp.anima-preview"
@@ -74,7 +79,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(21, models.size)
+        assertEquals(26, models.size)
         models.forEach { model ->
             val catalogProfile = requireNotNull(
                 materializeDownloadedImageExecutionProfile(
@@ -121,10 +126,15 @@ class ImageExecutionProfileResolverTest {
         val dynamicRecommendedIds = setOf(
             "qwen_image_21_mnn_opencl",
             "qwen_image_21_q4_k_m",
+            "qwen_image_21_turbo",
+            "qwen_image_21_fp8",
             "anima_preview_q4",
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
             "flux2_klein_4b_q4",
+            "flux2_klein_9b_q4",
+            "flux3_klein",
+            "krea2_turbo",
             "qwen_image_2512_q2",
             "longcat_image_q4"
         )
@@ -147,10 +157,15 @@ class ImageExecutionProfileResolverTest {
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
             "flux2_klein_4b_q4",
+            "flux2_klein_9b_q4",
+            "flux3_klein",
+            "krea2_turbo",
             "qwen_image_2512_q2",
             "longcat_image_q4",
             "anima_preview_q4",
-            "qwen_image_21_q4_k_m"
+            "qwen_image_21_q4_k_m",
+            "qwen_image_21_turbo",
+            "qwen_image_21_fp8"
         )
         sdcppIds.forEach { id ->
             val defaultProfile = resolve(id).profile
@@ -159,7 +174,7 @@ class ImageExecutionProfileResolverTest {
             assertEquals("$id maxWidth", expectedMax, defaultProfile.capabilities.maxWidth)
             assertEquals("$id minHeight", 256, defaultProfile.capabilities.minHeight)
             assertEquals("$id maxHeight", expectedMax, defaultProfile.capabilities.maxHeight)
-            val expectedMultiple = if (id == "qwen_image_21_q4_k_m") 32 else 64
+            val expectedMultiple = if (id in setOf("qwen_image_21_q4_k_m", "qwen_image_21_turbo", "qwen_image_21_fp8")) 32 else 64
             assertEquals("$id widthMultiple", expectedMultiple, defaultProfile.capabilities.widthMultiple)
             assertEquals("$id heightMultiple", expectedMultiple, defaultProfile.capabilities.heightMultiple)
 
@@ -199,7 +214,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(21, models.size)
+        assertEquals(26, models.size)
         models.forEach { model ->
             val bundle = requireNotNull(model.imageEngineBundle)
             val primary = bundle.requiredComponents.first {
@@ -525,7 +540,11 @@ class ImageExecutionProfileResolverTest {
             "cyberrealisticxl_qnn228"
         ).forEach { id ->
             assertEquals(
-                setOf(ImageSchedulerAlgorithm.DPMPP_2M, ImageSchedulerAlgorithm.EULER),
+                setOf(
+                    ImageSchedulerAlgorithm.DPMPP_2M,
+                    ImageSchedulerAlgorithm.DPMPP_2M_SDE,
+                    ImageSchedulerAlgorithm.EULER
+                ),
                 resolve(id).profile.capabilities.supportedSchedulers
             )
             assertFalse(
@@ -1085,7 +1104,8 @@ class ImageExecutionProfileResolverTest {
             setOf(
                 ImageSchedulerAlgorithm.EULER_A,
                 ImageSchedulerAlgorithm.EULER,
-                ImageSchedulerAlgorithm.DPMPP_2M
+                ImageSchedulerAlgorithm.DPMPP_2M,
+                ImageSchedulerAlgorithm.DPMPP_2M_SDE
             ),
             stable.capabilities.supportedSchedulers
         )
@@ -1237,6 +1257,7 @@ class ImageExecutionProfileResolverTest {
                 ImageSchedulerAlgorithm.EULER_A,
                 ImageSchedulerAlgorithm.DDIM,
                 ImageSchedulerAlgorithm.DPMPP_2M,
+                ImageSchedulerAlgorithm.DPMPP_2M_SDE,
                 ImageSchedulerAlgorithm.LCM,
                 ImageSchedulerAlgorithm.FLOW_MATCH
             ),
@@ -2175,6 +2196,84 @@ class ImageExecutionProfileResolverTest {
         assertEquals(10, edit.defaults.steps)
         assertEquals(2, edit.scheduler.minSteps)
         assertEquals(50, edit.scheduler.maxSteps)
+    }
+
+    @Test
+    fun `qnn non-default canvas override reconciles ultrafix capability with resized tensor contract`() {
+        val sd15Root = java.nio.file.Files.createTempDirectory("qnn-sd15-patch-test").toFile()
+        val sdxlRoot = java.nio.file.Files.createTempDirectory("qnn-sdxl-pad-test").toFile()
+        try {
+            listOf(
+                "clip_v2.mnn",
+                "tokenizer.json",
+                "pos_emb.bin",
+                "unet.bin",
+                "vae_decoder.bin",
+                "vae_encoder.bin",
+                "512x768.patch"
+            ).forEach { File(sd15Root, it).writeBytes(ByteArray(32)) }
+            File(sd15Root, "token_emb.bin").writeBytes(ByteArray(64))
+            val sd15Discovery = requireNotNull(
+                discoverLocalImageExecutionCapabilities(
+                    root = sd15Root,
+                    runtime = LocalImageRuntime.QNN_HTP,
+                    family = LocalImageModelFamily.SD15
+                )
+            )
+            val sd15Patched = ImageExecutionProfileResolver.resolve(
+                input(
+                    recommendationId = null,
+                    capabilityDiscovery = sd15Discovery,
+                    userOverrides = ImageGenerationOverrides(
+                        width = 512,
+                        height = 768
+                    )
+                )
+            )
+            assertEquals(listOf(1, 4, 96, 64), sd15Patched.profile.latent.initialShape)
+            assertEquals(listOf(1, 3, 768, 512), sd15Patched.profile.vae.outputShape)
+            assertFalse(sd15Patched.profile.capabilities.supportsUltraFix)
+            assertTrue(sd15Patched.validation.valid)
+
+            listOf(
+                "clip.mnn",
+                "clip_2.mnn",
+                "clip_2.mnn.weight",
+                "tokenizer.json",
+                "token_emb.bin",
+                "token_emb_2.bin",
+                "pos_emb.bin",
+                "pos_emb_2.bin",
+                "unet.bin",
+                "vae_decoder.bin",
+                "vae_encoder.bin"
+            ).forEach { File(sdxlRoot, it).writeBytes(ByteArray(32)) }
+            val sdxlDiscovery = requireNotNull(
+                discoverLocalImageExecutionCapabilities(
+                    root = sdxlRoot,
+                    runtime = LocalImageRuntime.QNN_HTP,
+                    family = LocalImageModelFamily.SDXL
+                )
+            )
+            val sdxlAspectPad = ImageExecutionProfileResolver.resolve(
+                input(
+                    recommendationId = null,
+                    family = LocalImageModelFamily.SDXL,
+                    capabilityDiscovery = sdxlDiscovery,
+                    userOverrides = ImageGenerationOverrides(
+                        width = 768,
+                        height = 1_024
+                    )
+                )
+            )
+            assertEquals(listOf(1, 4, 128, 96), sdxlAspectPad.profile.latent.initialShape)
+            assertEquals(listOf(1, 3, 1_024, 768), sdxlAspectPad.profile.vae.outputShape)
+            assertFalse(sdxlAspectPad.profile.capabilities.supportsUltraFix)
+            assertTrue(sdxlAspectPad.validation.valid)
+        } finally {
+            sd15Root.deleteRecursively()
+            sdxlRoot.deleteRecursively()
+        }
     }
 
     private fun resolve(recommendationId: String): ImageExecutionProfileResolution =

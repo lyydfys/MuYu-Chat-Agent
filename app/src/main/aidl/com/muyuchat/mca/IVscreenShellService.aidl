@@ -3,7 +3,7 @@ package com.muyuchat.mca;
 import android.view.Surface;
 
 /**
- * Shizuku UserService 边界：在 **shell 进程**里建一块「只显示自己内容」的虚拟屏。
+ * 外部特权服务 UserService 边界：在 **shell 进程**里建一块「只显示自己内容」的虚拟屏。
  *
  * 为什么必须跨这一步：`MediaProjection.createVirtualDisplay` 建出来的显示带
  * `FLAG_PRESENTATION`，系统标记 `canHostTasks=false` —— `am start --display N` 会"成功"，

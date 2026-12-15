@@ -8,9 +8,9 @@ import org.json.JSONObject
  * runner exception type. Consumed by the runner body and the worker state tests, same package.
  */
 
-internal fun workerStatsConfirmLoadedModelLoss(expectedLoaded: Boolean, statsJson: String): Boolean {
+internal fun workerStatsConfirmLoadedModelLoss(expectedLoaded: Boolean, stats: JSONObject?): Boolean {
     if (!expectedLoaded) return false
-    val stats = runCatching { JSONObject(statsJson) }.getOrNull() ?: return true
+    if (stats == null) return true
     return !stats.optBoolean("loaded", false) && !stats.optBoolean("runtimeStatsDeferred", false)
 }
 

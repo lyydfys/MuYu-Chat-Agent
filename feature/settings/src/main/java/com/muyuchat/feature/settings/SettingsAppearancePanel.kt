@@ -200,6 +200,9 @@ internal fun SettingsAppearancePanel(
             SettingsChatTextAppearanceCard()
         }
         item {
+            SettingsAccentPresetCard()
+        }
+        item {
             // 聊天背景（A2）：此前它是应用菜单里的一个子页，现在属于「外观」。卡片本身只负责
             // 说明与入口，真正的设置在共享设计系统的 McaChatBackgroundSettingsPage 里 —— 全应用
             // 只有这一套实现，不再有第二套入口。数据与写入都在 :app，本模块不持有持久化。

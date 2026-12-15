@@ -4,19 +4,24 @@ package com.muyuchat.feature.chat
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Shader
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,12 +55,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaChip
@@ -84,7 +94,8 @@ internal enum class SketchToolMode {
     BRUSH,
     EYEDROPPER,
     BLUR,
-    CLONE_STAMP
+    CLONE_STAMP,
+    ERASER
 }
 
 private val SKETCH_DESIGNER_SWATCHES = listOf(
@@ -114,8 +125,15 @@ internal fun SketchEditor(
     val scope = rememberCoroutineScope()
     val store = remember(context) { GenerationImageOwnedInputStore(context) }
 
-    val workingBitmap = remember(baseBitmap) {
-        baseBitmap.copy(Bitmap.Config.ARGB_8888, true)
+    val immutableBaseBitmap = remember(baseBitmap) {
+        if (baseBitmap.config == Bitmap.Config.ARGB_8888) baseBitmap else baseBitmap.copy(Bitmap.Config.ARGB_8888, false)
+    }
+    val drawingLayer = remember(baseBitmap) {
+        Bitmap.createBitmap(
+            max(1, baseBitmap.width),
+            max(1, baseBitmap.height),
+            Bitmap.Config.ARGB_8888
+        ).apply { eraseColor(AndroidColor.TRANSPARENT) }
     }
     var undoStack by remember(baseBitmap) { mutableStateOf(emptyList<Bitmap>()) }
     var redoStack by remember(baseBitmap) { mutableStateOf(emptyList<Bitmap>()) }
@@ -126,13 +144,15 @@ internal fun SketchEditor(
     var hueDegrees by remember { mutableFloatStateOf(0f) }
     var brushRadiusPx by remember { mutableFloatStateOf(28f) }
     var brushOpacity by remember { mutableFloatStateOf(1.0f) }
+    var brushFeatherPx by remember { mutableFloatStateOf(0f) }
+    var viewport by remember(baseBitmap) { mutableStateOf(SketchViewportTransform()) }
     var touchpadMode by remember { mutableStateOf(false) }
     var touchpadCursor by remember(baseBitmap) {
-        mutableStateOf(Offset(workingBitmap.width / 2f, workingBitmap.height / 2f))
+        mutableStateOf(Offset(drawingLayer.width / 2f, drawingLayer.height / 2f))
     }
     var cloneAnchor by remember(baseBitmap) { mutableStateOf<Offset?>(null) }
     var cloneStrokeDelta by remember { mutableStateOf<Offset?>(null) }
-    var lastStrokePoint by remember { mutableStateOf<Offset?>(null) }
+    var strokeComposite by remember(baseBitmap) { mutableStateOf<Bitmap?>(null) }
 
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var saving by remember { mutableStateOf(false) }
@@ -143,22 +163,26 @@ internal fun SketchEditor(
         onDispose {
             undoStack.forEach { if (!it.isRecycled) it.recycle() }
             redoStack.forEach { if (!it.isRecycled) it.recycle() }
-            if (!workingBitmap.isRecycled) workingBitmap.recycle()
+            strokeComposite?.let { if (!it.isRecycled) it.recycle() }
+            if (immutableBaseBitmap !== baseBitmap && !immutableBaseBitmap.isRecycled) {
+                immutableBaseBitmap.recycle()
+            }
+            if (!drawingLayer.isRecycled) drawingLayer.recycle()
         }
     }
 
     val title = stringResource(R.string.image_editor_sketch_title)
     val subtitle = stringResource(
         R.string.image_editor_sketch_subtitle,
-        workingBitmap.width,
-        workingBitmap.height
+        drawingLayer.width,
+        drawingLayer.height
     )
     val confirmLabel = stringResource(R.string.image_editor_sketch_confirm)
     val saveFailedFallback = stringResource(R.string.image_editor_sketch_save_failed)
     val canvasDescription = stringResource(R.string.image_editor_sketch_canvas_description)
 
     fun pushUndoSnapshot() {
-        val snapshot = workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        val snapshot = drawingLayer.copy(Bitmap.Config.ARGB_8888, false)
         val trimmed = if (undoStack.size >= MAX_SKETCH_HISTORY) {
             undoStack.firstOrNull()?.takeUnless(Bitmap::isRecycled)?.recycle()
             undoStack.drop(1)
@@ -170,64 +194,61 @@ internal fun SketchEditor(
         undoStack = trimmed + snapshot
     }
 
+    fun revertAccidentalInitialStroke() {
+        val previous = undoStack.lastOrNull() ?: return
+        undoStack = undoStack.dropLast(1)
+        drawingLayer.eraseColor(AndroidColor.TRANSPARENT)
+        AndroidCanvas(drawingLayer).drawBitmap(previous, 0f, 0f, null)
+        if (!previous.isRecycled) previous.recycle()
+        renderVersion++
+    }
+
     fun undo() {
         val previous = undoStack.lastOrNull() ?: return
-        val currentCopy = workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        val currentCopy = drawingLayer.copy(Bitmap.Config.ARGB_8888, false)
         redoStack = (redoStack + currentCopy).takeLast(MAX_SKETCH_HISTORY)
         undoStack = undoStack.dropLast(1)
-        AndroidCanvas(workingBitmap).drawBitmap(previous, 0f, 0f, null)
+        drawingLayer.eraseColor(AndroidColor.TRANSPARENT)
+        AndroidCanvas(drawingLayer).drawBitmap(previous, 0f, 0f, null)
         if (!previous.isRecycled) previous.recycle()
         renderVersion++
     }
 
     fun redo() {
         val next = redoStack.lastOrNull() ?: return
-        val currentCopy = workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        val currentCopy = drawingLayer.copy(Bitmap.Config.ARGB_8888, false)
         undoStack = (undoStack + currentCopy).takeLast(MAX_SKETCH_HISTORY)
         redoStack = redoStack.dropLast(1)
-        AndroidCanvas(workingBitmap).drawBitmap(next, 0f, 0f, null)
+        drawingLayer.eraseColor(AndroidColor.TRANSPARENT)
+        AndroidCanvas(drawingLayer).drawBitmap(next, 0f, 0f, null)
         if (!next.isRecycled) next.recycle()
         renderVersion++
     }
 
     fun resetCanvas() {
         pushUndoSnapshot()
-        AndroidCanvas(workingBitmap).drawBitmap(baseBitmap, 0f, 0f, null)
+        drawingLayer.eraseColor(AndroidColor.TRANSPARENT)
         cloneAnchor = null
         renderVersion++
     }
 
-    fun viewOffsetToBitmap(offset: Offset): Offset? {
-        if (canvasSize.width <= 0 || canvasSize.height <= 0) return null
-        val scale = min(
-            canvasSize.width.toFloat() / workingBitmap.width.toFloat(),
-            canvasSize.height.toFloat() / workingBitmap.height.toFloat()
-        )
-        if (scale <= 0f) return null
-        val drawnW = workingBitmap.width * scale
-        val drawnH = workingBitmap.height * scale
-        val padX = (canvasSize.width - drawnW) / 2f
-        val padY = (canvasSize.height - drawnH) / 2f
-        val bx = ((offset.x - padX) / scale).coerceIn(0f, (workingBitmap.width - 1).toFloat())
-        val by = ((offset.y - padY) / scale).coerceIn(0f, (workingBitmap.height - 1).toFloat())
-        return Offset(bx, by)
+    fun beginStrokeCompositeIfNeeded() {
+        if (toolMode == SketchToolMode.BLUR || toolMode == SketchToolMode.CLONE_STAMP) {
+            strokeComposite?.takeUnless(Bitmap::isRecycled)?.recycle()
+            strokeComposite = compositeSketchLayers(immutableBaseBitmap, drawingLayer)
+        }
     }
 
-    fun bitmapToViewOffset(point: Offset): Offset {
-        if (canvasSize.width <= 0 || canvasSize.height <= 0) return Offset.Zero
-        val scale = min(
-            canvasSize.width.toFloat() / workingBitmap.width.toFloat(),
-            canvasSize.height.toFloat() / workingBitmap.height.toFloat()
-        )
-        val padX = (canvasSize.width - workingBitmap.width * scale) / 2f
-        val padY = (canvasSize.height - workingBitmap.height * scale) / 2f
-        return Offset(padX + point.x * scale, padY + point.y * scale)
+    fun endStrokeCleanup() {
+        cloneStrokeDelta = null
+        strokeComposite?.takeUnless(Bitmap::isRecycled)?.recycle()
+        strokeComposite = null
     }
 
     fun sampleEyedropperAt(bmpPoint: Offset) {
-        val px = bmpPoint.x.roundToInt().coerceIn(0, workingBitmap.width - 1)
-        val py = bmpPoint.y.roundToInt().coerceIn(0, workingBitmap.height - 1)
-        val sampled = workingBitmap.getPixel(px, py)
+        val px = bmpPoint.x.roundToInt().coerceIn(0, drawingLayer.width - 1)
+        val py = bmpPoint.y.roundToInt().coerceIn(0, drawingLayer.height - 1)
+        val sampled = sampleCompositePixel(immutableBaseBitmap, drawingLayer, px, py)
         activeColor = Color(sampled)
         val hsv = FloatArray(3)
         AndroidColor.colorToHSV(sampled, hsv)
@@ -235,7 +256,7 @@ internal fun SketchEditor(
     }
 
     fun paintSegment(from: Offset, to: Offset) {
-        val canvas = AndroidCanvas(workingBitmap)
+        val canvas = AndroidCanvas(drawingLayer)
         when (toolMode) {
             SketchToolMode.BRUSH -> {
                 val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
@@ -245,6 +266,9 @@ internal fun SketchEditor(
                     style = AndroidPaint.Style.STROKE
                     strokeCap = AndroidPaint.Cap.ROUND
                     strokeJoin = AndroidPaint.Join.ROUND
+                    if (brushFeatherPx > 0.5f) {
+                        maskFilter = BlurMaskFilter(brushFeatherPx, BlurMaskFilter.Blur.NORMAL)
+                    }
                 }
                 if (from == to) {
                     paint.style = AndroidPaint.Style.FILL
@@ -254,26 +278,60 @@ internal fun SketchEditor(
                 }
             }
             SketchToolMode.BLUR -> {
-                applyLocalSoftBlurStamp(workingBitmap, to.x, to.y, brushRadiusPx.roundToInt())
+                val composite = strokeComposite ?: compositeSketchLayers(immutableBaseBitmap, drawingLayer)
+                try {
+                    applyCompositeBlurStamp(
+                        compositeSource = composite,
+                        drawingLayer = drawingLayer,
+                        cx = to.x,
+                        cy = to.y,
+                        radius = brushRadiusPx.roundToInt()
+                    )
+                } finally {
+                    if (composite !== strokeComposite && !composite.isRecycled) {
+                        composite.recycle()
+                    }
+                }
             }
             SketchToolMode.CLONE_STAMP -> {
                 val delta = cloneStrokeDelta ?: return
-                val shader = BitmapShader(workingBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                val matrix = Matrix().apply { setTranslate(-delta.x, -delta.y) }
-                shader.setLocalMatrix(matrix)
-                val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                    this.shader = shader
-                    alpha = (brushOpacity * 255f).roundToInt().coerceIn(1, 255)
-                    strokeWidth = brushRadiusPx * 2f
-                    style = AndroidPaint.Style.STROKE
-                    strokeCap = AndroidPaint.Cap.ROUND
+                val sourceBmp = strokeComposite ?: compositeSketchLayers(immutableBaseBitmap, drawingLayer)
+                try {
+                    val shader = BitmapShader(sourceBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    val matrix = Matrix().apply { setTranslate(-delta.x, -delta.y) }
+                    shader.setLocalMatrix(matrix)
+                    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                        this.shader = shader
+                        alpha = (brushOpacity * 255f).roundToInt().coerceIn(1, 255)
+                        strokeWidth = brushRadiusPx * 2f
+                        style = AndroidPaint.Style.STROKE
+                        strokeCap = AndroidPaint.Cap.ROUND
+                        if (brushFeatherPx > 0.5f) {
+                            maskFilter = BlurMaskFilter(brushFeatherPx, BlurMaskFilter.Blur.NORMAL)
+                        }
+                    }
+                    if (from == to) {
+                        paint.style = AndroidPaint.Style.FILL
+                        canvas.drawCircle(to.x, to.y, brushRadiusPx, paint)
+                    } else {
+                        canvas.drawLine(from.x, from.y, to.x, to.y, paint)
+                    }
+                } finally {
+                    if (sourceBmp !== strokeComposite && !sourceBmp.isRecycled) {
+                        sourceBmp.recycle()
+                    }
                 }
-                if (from == to) {
-                    paint.style = AndroidPaint.Style.FILL
-                    canvas.drawCircle(to.x, to.y, brushRadiusPx, paint)
-                } else {
-                    canvas.drawLine(from.x, from.y, to.x, to.y, paint)
-                }
+            }
+            SketchToolMode.ERASER -> {
+                applyDrawingLayerEraserStroke(
+                    drawingLayer = drawingLayer,
+                    fromX = from.x,
+                    fromY = from.y,
+                    toX = to.x,
+                    toY = to.y,
+                    radiusPx = brushRadiusPx,
+                    featherPx = brushFeatherPx
+                )
             }
             SketchToolMode.EYEDROPPER -> sampleEyedropperAt(to)
         }
@@ -299,7 +357,7 @@ internal fun SketchEditor(
             error = null
             scope.launch {
                 try {
-                    val snapshot = workingBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                    val snapshot = compositeSketchLayers(immutableBaseBitmap, drawingLayer)
                     val ownedUri = try {
                         withContext(Dispatchers.IO) { store.writeBitmap(snapshot) }
                     } finally {
@@ -349,6 +407,11 @@ internal fun SketchEditor(
                         label = { Text(stringResource(R.string.image_editor_sketch_tool_clone)) }
                     )
                     McaChip(
+                        selected = toolMode == SketchToolMode.ERASER,
+                        onClick = { toolMode = SketchToolMode.ERASER },
+                        label = { Text(stringResource(R.string.image_editor_sketch_tool_eraser)) }
+                    )
+                    McaChip(
                         selected = touchpadMode,
                         onClick = { touchpadMode = !touchpadMode },
                         label = { Text(stringResource(R.string.image_editor_sketch_touchpad_toggle)) }
@@ -358,6 +421,12 @@ internal fun SketchEditor(
                 if (toolMode == SketchToolMode.CLONE_STAMP) {
                     Text(
                         stringResource(R.string.image_editor_sketch_clone_anchor_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (toolMode == SketchToolMode.ERASER) {
+                    Text(
+                        stringResource(R.string.image_editor_sketch_eraser_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -479,6 +548,28 @@ internal fun SketchEditor(
                             }
                         }
                     }
+                    if (toolMode == SketchToolMode.BRUSH ||
+                        toolMode == SketchToolMode.ERASER ||
+                        toolMode == SketchToolMode.CLONE_STAMP
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                stringResource(
+                                    R.string.image_editor_sketch_brush_feather,
+                                    brushFeatherPx.roundToInt()
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Medium
+                            )
+                            McaSlider(
+                                value = brushFeatherPx,
+                                onValueChange = { brushFeatherPx = it },
+                                valueRange = 0f..24f
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -502,6 +593,16 @@ internal fun SketchEditor(
                     ) {
                         Text(stringResource(R.string.image_editor_sketch_redo))
                     }
+                    if (viewport.scale > 1.01f || viewport.offset != Offset.Zero) {
+                        McaButton(
+                            style = McaButtonStyle.Text,
+                            onClick = { viewport = SketchViewportTransform() },
+                            enabled = !saving,
+                            modifier = Modifier.heightIn(min = 44.dp)
+                        ) {
+                            Text(stringResource(R.string.image_editor_sketch_reset_view))
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     McaButton(
                         style = McaButtonStyle.Text,
@@ -520,102 +621,263 @@ internal fun SketchEditor(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .onSizeChanged { canvasSize = it }
                 .semantics { contentDescription = canvasDescription }
-                .pointerInput(toolMode, touchpadMode, canvasSize, brushRadiusPx, brushOpacity, activeColor) {
-                    detectTapGestures { tapOffset ->
-                        val bmpPt = viewOffsetToBitmap(tapOffset) ?: return@detectTapGestures
-                        when (toolMode) {
-                            SketchToolMode.EYEDROPPER -> sampleEyedropperAt(bmpPt)
-                            SketchToolMode.CLONE_STAMP -> {
-                                cloneAnchor = bmpPt
-                                cloneStrokeDelta = null
-                            }
-                            else -> {
-                                pushUndoSnapshot()
-                                paintSegment(bmpPt, bmpPt)
+                .pointerInput(
+                    toolMode,
+                    touchpadMode,
+                    canvasSize,
+                    brushRadiusPx,
+                    brushOpacity,
+                    brushFeatherPx,
+                    activeColor,
+                    cloneAnchor
+                ) {
+                    awaitEachGesture {
+                        val firstDown = awaitFirstDown(requireUnconsumed = false)
+                        val downTimeMs = SystemClock.uptimeMillis()
+                        var activePointerId = firstDown.id
+                        var movedPastSlop = false
+                        var strokeUndoPushed = false
+                        var inTransformGesture = false
+                        var lastStrokePoint: Offset? = null
+                        var prevTouchpadPos = firstDown.position
+                        val strokeStartPos = firstDown.position
+
+                        fun undoAccidentalInitialDotIfNeeded() {
+                            val elapsed = SystemClock.uptimeMillis() - downTimeMs
+                            if (strokeUndoPushed && !movedPastSlop && elapsed < 100L) {
+                                revertAccidentalInitialStroke()
+                                strokeUndoPushed = false
                             }
                         }
-                    }
-                }
-                .pointerInput(toolMode, touchpadMode, canvasSize, brushRadiusPx, brushOpacity, activeColor, cloneAnchor) {
-                    detectDragGestures(
-                        onDragStart = { startOffset ->
-                            val bmpPt = if (touchpadMode) {
-                                touchpadCursor
-                            } else {
-                                viewOffsetToBitmap(startOffset) ?: return@detectDragGestures
-                            }
-                            if (toolMode == SketchToolMode.EYEDROPPER) {
-                                sampleEyedropperAt(bmpPt)
-                                return@detectDragGestures
-                            }
-                            if (toolMode == SketchToolMode.CLONE_STAMP) {
-                                val anchor = cloneAnchor
-                                if (anchor == null) {
-                                    cloneAnchor = bmpPt
-                                    return@detectDragGestures
-                                }
-                                cloneStrokeDelta = Offset(anchor.x - bmpPt.x, anchor.y - bmpPt.y)
-                            }
-                            pushUndoSnapshot()
-                            lastStrokePoint = bmpPt
-                            paintSegment(bmpPt, bmpPt)
-                        },
-                        onDragEnd = {
-                            lastStrokePoint = null
-                            cloneStrokeDelta = null
-                        },
-                        onDragCancel = {
-                            lastStrokePoint = null
-                            cloneStrokeDelta = null
-                        }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val currentPt = if (touchpadMode) {
-                            val scale = min(
-                                canvasSize.width.toFloat() / max(1, workingBitmap.width).toFloat(),
-                                canvasSize.height.toFloat() / max(1, workingBitmap.height).toFloat()
-                            ).coerceAtLeast(0.01f)
-                            val next = Offset(
-                                (touchpadCursor.x + dragAmount.x / scale)
-                                    .coerceIn(0f, (workingBitmap.width - 1).toFloat()),
-                                (touchpadCursor.y + dragAmount.y / scale)
-                                    .coerceIn(0f, (workingBitmap.height - 1).toFloat())
-                            )
-                            touchpadCursor = next
-                            next
+
+                        val startBmp = if (touchpadMode) {
+                            touchpadCursor
                         } else {
-                            viewOffsetToBitmap(change.position) ?: return@detectDragGestures
+                            viewPointToSketchBitmap(
+                                firstDown.position,
+                                canvasSize,
+                                drawingLayer.width,
+                                drawingLayer.height,
+                                viewport
+                            )
                         }
-                        if (toolMode == SketchToolMode.EYEDROPPER) {
-                            sampleEyedropperAt(currentPt)
-                            return@detectDragGestures
+
+                        when {
+                            touchpadMode -> {
+                                when (toolMode) {
+                                    SketchToolMode.EYEDROPPER -> sampleEyedropperAt(touchpadCursor)
+                                    SketchToolMode.CLONE_STAMP -> {
+                                        val anchor = cloneAnchor
+                                        if (anchor == null) {
+                                            cloneAnchor = touchpadCursor
+                                        } else {
+                                            beginStrokeCompositeIfNeeded()
+                                            cloneStrokeDelta = Offset(anchor.x - touchpadCursor.x, anchor.y - touchpadCursor.y)
+                                            pushUndoSnapshot()
+                                            strokeUndoPushed = true
+                                            lastStrokePoint = touchpadCursor
+                                            paintSegment(touchpadCursor, touchpadCursor)
+                                        }
+                                    }
+                                    else -> {
+                                        beginStrokeCompositeIfNeeded()
+                                        pushUndoSnapshot()
+                                        strokeUndoPushed = true
+                                        lastStrokePoint = touchpadCursor
+                                        paintSegment(touchpadCursor, touchpadCursor)
+                                    }
+                                }
+                            }
+                            startBmp != null -> {
+                                when (toolMode) {
+                                    SketchToolMode.EYEDROPPER -> sampleEyedropperAt(startBmp)
+                                    SketchToolMode.CLONE_STAMP -> Unit
+                                    else -> {
+                                        beginStrokeCompositeIfNeeded()
+                                        pushUndoSnapshot()
+                                        strokeUndoPushed = true
+                                        lastStrokePoint = startBmp
+                                        paintSegment(startBmp, startBmp)
+                                    }
+                                }
+                            }
                         }
-                        val prev = lastStrokePoint ?: currentPt
-                        paintSegment(prev, currentPt)
-                        lastStrokePoint = currentPt
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressedChanges = event.changes.filter { it.pressed }
+                            if (pressedChanges.isEmpty()) {
+                                if (!inTransformGesture && !touchpadMode &&
+                                    toolMode == SketchToolMode.CLONE_STAMP && !movedPastSlop && startBmp != null
+                                ) {
+                                    cloneAnchor = startBmp
+                                    cloneStrokeDelta = null
+                                }
+                                break
+                            }
+                            if (pressedChanges.size >= 2) {
+                                if (!inTransformGesture) {
+                                    inTransformGesture = true
+                                    undoAccidentalInitialDotIfNeeded()
+                                    lastStrokePoint = null
+                                    cloneStrokeDelta = null
+                                }
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                viewport = applySketchViewportTransform(
+                                    current = viewport,
+                                    canvasSize = canvasSize,
+                                    centroid = centroid,
+                                    zoomChange = zoomChange,
+                                    panChange = panChange
+                                )
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                continue
+                            }
+                            if (inTransformGesture) {
+                                continue
+                            }
+                            val primary = event.changes.firstOrNull { it.id == activePointerId }
+                                ?: pressedChanges.first().also {
+                                    activePointerId = it.id
+                                    prevTouchpadPos = it.position
+                                }
+                            if ((primary.position - strokeStartPos).getDistance() >= 10f) {
+                                movedPastSlop = true
+                            }
+                            if (primary.positionChanged()) {
+                                val currentPt = if (touchpadMode) {
+                                    val delta = primary.position - prevTouchpadPos
+                                    prevTouchpadPos = primary.position
+                                    val fitScale = (min(
+                                        canvasSize.width.toFloat() / max(1, drawingLayer.width).toFloat(),
+                                        canvasSize.height.toFloat() / max(1, drawingLayer.height).toFloat()
+                                    ).coerceAtLeast(0.01f)) * viewport.scale
+                                    val next = Offset(
+                                        (touchpadCursor.x + delta.x / fitScale)
+                                            .coerceIn(0f, (drawingLayer.width - 1).toFloat()),
+                                        (touchpadCursor.y + delta.y / fitScale)
+                                            .coerceIn(0f, (drawingLayer.height - 1).toFloat())
+                                    )
+                                    touchpadCursor = next
+                                    next
+                                } else {
+                                    viewPointToSketchBitmap(
+                                        primary.position,
+                                        canvasSize,
+                                        drawingLayer.width,
+                                        drawingLayer.height,
+                                        viewport
+                                    )
+                                }
+                                if (currentPt != null) {
+                                    if (toolMode == SketchToolMode.EYEDROPPER) {
+                                        sampleEyedropperAt(currentPt)
+                                    } else {
+                                        if (toolMode == SketchToolMode.CLONE_STAMP && !strokeUndoPushed) {
+                                            val anchor = cloneAnchor
+                                            if (anchor != null) {
+                                                beginStrokeCompositeIfNeeded()
+                                                cloneStrokeDelta = Offset(
+                                                    anchor.x - (startBmp?.x ?: currentPt.x),
+                                                    anchor.y - (startBmp?.y ?: currentPt.y)
+                                                )
+                                                pushUndoSnapshot()
+                                                strokeUndoPushed = true
+                                                lastStrokePoint = startBmp ?: currentPt
+                                            }
+                                        }
+                                        val prev = lastStrokePoint ?: currentPt
+                                        paintSegment(prev, currentPt)
+                                        lastStrokePoint = currentPt
+                                    }
+                                }
+                                primary.consume()
+                            }
+                        }
+                        endStrokeCleanup()
                     }
                 }
         ) {
-            val frameTick = renderVersion
-            val imageBitmap = remember(workingBitmap, frameTick) {
-                workingBitmap.asImageBitmap()
-            }
-            Image(
-                bitmap = imageBitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val scale = min(
-                    size.width / max(1, workingBitmap.width).toFloat(),
-                    size.height / max(1, workingBitmap.height).toFloat()
+            val darkTheme = LocalMcaDarkTheme.current
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = viewport.scale
+                        scaleY = viewport.scale
+                        translationX = viewport.offset.x
+                        translationY = viewport.offset.y
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val scale = min(
+                        size.width / max(1, drawingLayer.width).toFloat(),
+                        size.height / max(1, drawingLayer.height).toFloat()
+                    )
+                    val drawnW = drawingLayer.width * scale
+                    val drawnH = drawingLayer.height * scale
+                    val padX = (size.width - drawnW) / 2f
+                    val padY = (size.height - drawnH) / 2f
+                    val tilePx = 12.dp.toPx().coerceAtLeast(8f)
+                    val lightTile = if (darkTheme) Color(0xFF282C34) else Color(0xFFF3F4F6)
+                    val darkTile = if (darkTheme) Color(0xFF1E222A) else Color(0xFFE1E4E8)
+                    val cols = (drawnW / tilePx).toInt() + 1
+                    val rows = (drawnH / tilePx).toInt() + 1
+                    for (r in 0 until rows) {
+                        val y = padY + r * tilePx
+                        val h = min(tilePx, padY + drawnH - y)
+                        if (h <= 0f) continue
+                        for (c in 0 until cols) {
+                            val x = padX + c * tilePx
+                            val w = min(tilePx, padX + drawnW - x)
+                            if (w <= 0f) continue
+                            drawRect(
+                                color = if ((r + c) % 2 == 0) lightTile else darkTile,
+                                topLeft = Offset(x, y),
+                                size = Size(w, h)
+                            )
+                        }
+                    }
+                }
+                val baseImageBitmap = remember(immutableBaseBitmap) {
+                    immutableBaseBitmap.asImageBitmap()
+                }
+                Image(
+                    bitmap = baseImageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
                 )
+                val frameTick = renderVersion
+                val layerImageBitmap = remember(drawingLayer, frameTick) {
+                    drawingLayer.asImageBitmap()
+                }
+                Image(
+                    bitmap = layerImageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val scale = (min(
+                    size.width / max(1, drawingLayer.width).toFloat(),
+                    size.height / max(1, drawingLayer.height).toFloat()
+                )) * viewport.scale
                 cloneAnchor?.let { anchor ->
-                    val v = bitmapToViewOffset(anchor)
+                    val v = sketchBitmapToViewPoint(
+                        bmpPoint = anchor,
+                        canvasSize = canvasSize,
+                        bitmapWidth = drawingLayer.width,
+                        bitmapHeight = drawingLayer.height,
+                        viewport = viewport
+                    )
                     drawCircle(
                         color = Color(0xFF06B6D4),
                         radius = max(10f, brushRadiusPx * scale),
@@ -626,7 +888,13 @@ internal fun SketchEditor(
                     drawLine(Color(0xFF06B6D4), Offset(v.x, v.y - 10f), Offset(v.x, v.y + 10f), 2.5f)
                 }
                 if (touchpadMode) {
-                    val v = bitmapToViewOffset(touchpadCursor)
+                    val v = sketchBitmapToViewPoint(
+                        bmpPoint = touchpadCursor,
+                        canvasSize = canvasSize,
+                        bitmapWidth = drawingLayer.width,
+                        bitmapHeight = drawingLayer.height,
+                        viewport = viewport
+                    )
                     drawCircle(
                         color = Color.White,
                         radius = max(8f, brushRadiusPx * scale),
@@ -652,48 +920,51 @@ internal fun SketchEditor(
     }
 }
 
-private fun applyLocalSoftBlurStamp(bitmap: Bitmap, cx: Float, cy: Float, radius: Int) {
-    val r = radius.coerceIn(4, 96)
-    val left = (cx.roundToInt() - r).coerceIn(0, bitmap.width - 1)
-    val top = (cy.roundToInt() - r).coerceIn(0, bitmap.height - 1)
-    val right = (cx.roundToInt() + r).coerceIn(left + 1, bitmap.width)
-    val bottom = (cy.roundToInt() + r).coerceIn(top + 1, bitmap.height)
-    val w = right - left
-    val h = bottom - top
-    if (w < 3 || h < 3) return
+internal fun applySketchEraserStroke(
+    bitmap: Bitmap,
+    fromX: Float,
+    fromY: Float,
+    toX: Float,
+    toY: Float,
+    radiusPx: Float
+) {
+    val r = radiusPx.coerceAtLeast(1f)
+    val left = (min(fromX, toX) - r).toInt().coerceIn(0, bitmap.width - 1)
+    val top = (min(fromY, toY) - r).toInt().coerceIn(0, bitmap.height - 1)
+    val right = (max(fromX, toX) + r).toInt().coerceIn(left, bitmap.width - 1) + 1
+    val bottom = (max(fromY, toY) + r).toInt().coerceIn(top, bitmap.height - 1) + 1
+    val w = (right - left).coerceAtMost(bitmap.width - left)
+    val h = (bottom - top).coerceAtMost(bitmap.height - top)
+    if (w <= 0 || h <= 0) return
 
-    val src = IntArray(w * h)
-    val dst = IntArray(w * h)
-    bitmap.getPixels(src, 0, w, left, top, w, h)
-    val rSq = (r * r).toFloat()
-    val kernel = 2
-    for (y in 0 until h) {
-        val dy = (top + y) - cy
-        for (x in 0 until w) {
-            val dx = (left + x) - cx
-            val idx = y * w + x
-            if (dx * dx + dy * dy > rSq) {
-                dst[idx] = src[idx]
-                continue
+    val pixels = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, left, top, w, h)
+    val dx = toX - fromX
+    val dy = toY - fromY
+    val segLenSq = dx * dx + dy * dy
+    val rSq = r * r
+
+    for (py in 0 until h) {
+        val y = (top + py).toFloat()
+        val rowOffset = py * w
+        for (px in 0 until w) {
+            val x = (left + px).toFloat()
+            val distSq = if (segLenSq <= 1e-6f) {
+                val ox = x - toX
+                val oy = y - toY
+                ox * ox + oy * oy
+            } else {
+                val t = (((x - fromX) * dx + (y - fromY) * dy) / segLenSq).coerceIn(0f, 1f)
+                val cx = fromX + t * dx
+                val cy = fromY + t * dy
+                val ox = x - cx
+                val oy = y - cy
+                ox * ox + oy * oy
             }
-            var sumR = 0
-            var sumG = 0
-            var sumB = 0
-            var count = 0
-            for (ky in -kernel..kernel) {
-                val sy = (y + ky).coerceIn(0, h - 1)
-                val row = sy * w
-                for (kx in -kernel..kernel) {
-                    val sx = (x + kx).coerceIn(0, w - 1)
-                    val p = src[row + sx]
-                    sumR += AndroidColor.red(p)
-                    sumG += AndroidColor.green(p)
-                    sumB += AndroidColor.blue(p)
-                    count++
-                }
+            if (distSq <= rSq) {
+                pixels[rowOffset + px] = AndroidColor.TRANSPARENT
             }
-            dst[idx] = AndroidColor.argb(255, sumR / count, sumG / count, sumB / count)
         }
     }
-    bitmap.setPixels(dst, 0, w, left, top, w, h)
+    bitmap.setPixels(pixels, 0, w, left, top, w, h)
 }

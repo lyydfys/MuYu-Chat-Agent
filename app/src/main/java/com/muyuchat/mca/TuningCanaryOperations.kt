@@ -19,6 +19,7 @@ import com.muyuchat.core.tuning.MeasurementPoint
 import com.muyuchat.core.tuning.MinimumTextCanaryPolicy
 import com.muyuchat.core.tuning.PerformanceSample
 import com.muyuchat.core.tuning.ProfileVerificationLevel
+import com.muyuchat.core.tuning.QualityGateEvidence
 import com.muyuchat.core.tuning.SafetyEnvelope
 import com.muyuchat.core.tuning.TuningExecutionProfile
 import com.muyuchat.feature.agent.AgentEngineLifecycle
@@ -26,6 +27,7 @@ import com.muyuchat.mca.CandidateCanaryResultPort
 import com.muyuchat.mca.toCandidateCanaryResult
 import java.util.UUID
 import kotlinx.coroutines.TimeoutCancellationException
+import org.json.JSONArray
 import org.json.JSONObject
 
 import kotlinx.coroutines.flow.Flow
@@ -237,7 +239,10 @@ internal suspend fun runCanary(
     }
 
 internal fun canaryHardGate(
-    port: TuningCanaryPort,result: CandidateCanaryResult): CandidateHardGate {
+    port: TuningCanaryPort,
+    result: CandidateCanaryResult,
+    qualityGate: QualityGateEvidence = QualityGateEvidence()
+): CandidateHardGate {
         return CandidateHardGate(
             correctnessPassed = result.passed && result.stats.lastError == null,
             crashCount = result.crashCount,
@@ -249,7 +254,8 @@ internal fun canaryHardGate(
             outputVisible = result.output.isNotBlank(),
             templateValid = result.passed,
             safetyPassed = result.safetyPassed,
-            signaturesMatch = result.signatureVerification?.strictlyMatches == true
+            signaturesMatch = result.signatureVerification?.strictlyMatches == true,
+            qualityGate = qualityGate
         )
     }
 
@@ -262,9 +268,10 @@ internal fun canaryMeasurement(
         profileId: String,
         jobId: String?,
         phase: String,
-        result: CandidateCanaryResult
+        result: CandidateCanaryResult,
+        qualityGate: QualityGateEvidence? = null
     ): CandidateMeasurementEntity {
-        val gate = canaryHardGate(port = port, result)
+        val gate = canaryHardGate(port = port, result, qualityGate ?: QualityGateEvidence())
         val score = CandidateScorer.score(gate, result.measurement)
         val failureCode = tuningCandidateFailureCode(gate, score, result.stats.lastError)
         val metrics = JSONObject()
@@ -277,6 +284,18 @@ internal fun canaryMeasurement(
             .put("safetyPassed", gate.safetyPassed)
             .put("signatureStrictlyMatched", gate.signaturesMatch)
             .put("lowMemoryTriggered", gate.lowMemoryTriggered)
+            .put(
+                "qualityGate",
+                qualityGate?.let { evidence ->
+                    JSONObject()
+                        .put("state", evidence.state.name)
+                        .put("score", evidence.score)
+                        .put("judged", evidence.judged)
+                        .put("failCount", evidence.failCount)
+                        .put("failedKeys", JSONArray(evidence.failedKeys))
+                        .put("reason", evidence.reason)
+                }
+            )
             .put("crashCount", gate.crashCount)
             .put("anrCount", gate.anrCount)
             .put("nativeFatalSignalCount", gate.nativeFatalSignalCount)
@@ -344,6 +363,7 @@ internal fun ModelExecutionProfile.asTuningProfile(
                 gpuLayers = intValue("n_gpu_layers"),
                 mainGpu = intValue("main_gpu"),
                 cpuMoeLayers = intValue("n_cpu_moe"),
+                moeCacheMib = intValue("moe_cache_mib"),
                 speculativeType = stringValue("spec_type"),
                 speculativeDraftMax = intValue("spec_draft_n_max"),
                 nParallel = intValue("n_parallel") ?: 1,

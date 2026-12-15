@@ -22,7 +22,7 @@ class PresetOutputBudgetTest {
             .put("temperature", 1.0)
             .put("openai_max_tokens", 60_000)
 
-        val mapping = (SillyTavernPresetAdapter.adapt(json.toString())
+        val mapping = (TavernPresetAdapter.adapt(json.toString())
             as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(60_000, mapping.params.nPredict)
@@ -74,7 +74,7 @@ class PresetOutputBudgetTest {
             .put("temperature", 1.0)
             .put("openai_max_tokens", 200_000)
 
-        val mapping = (SillyTavernPresetAdapter.adapt(json.toString())
+        val mapping = (TavernPresetAdapter.adapt(json.toString())
             as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(200_000, mapping.params.nPredict)
@@ -87,7 +87,7 @@ class PresetOutputBudgetTest {
             .put("temperature", 1.0)
             .put("openai_max_tokens", 0)
 
-        val mapping = (SillyTavernPresetAdapter.adapt(json.toString(), defaults)
+        val mapping = (TavernPresetAdapter.adapt(json.toString(), defaults)
             as GenerationPresetParseResult.Tavern).mapping
 
         assertEquals(1_024, mapping.params.nPredict)

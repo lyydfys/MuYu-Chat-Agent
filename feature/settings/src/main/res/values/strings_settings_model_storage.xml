@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_model_storage_title">图像模型存储位置</string>
+    <string name="settings_model_storage_badge_internal">应用私有目录</string>
+    <string name="settings_model_storage_badge_external">公共下载目录</string>
+    <string name="settings_model_storage_description">可在应用私有目录与公共 Download/MCA 目录间事务性迁移图像模型（校验 SHA-256 后提交；原生 .so 运行库始终保留在应用私有目录）。</string>
+    <string name="settings_model_storage_active_path">当前模型目录：%1$s</string>
+    <string name="settings_model_storage_permission_granted">公共存储访问权限：已授权</string>
+    <string name="settings_model_storage_permission_missing">公共存储访问权限：未授权（仅迁入 Download/MCA 时需要）</string>
+    <string name="settings_model_storage_action_grant">授予文件访问权限</string>
+    <string name="settings_model_storage_action_move_external">迁移至 Download/MCA</string>
+    <string name="settings_model_storage_action_move_internal">迁回应用私有目录</string>
+</resources>

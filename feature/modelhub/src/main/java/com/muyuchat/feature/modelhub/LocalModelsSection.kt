@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,9 @@ import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.feature.modelhub.R
+
+val LocalModelHubImageRename =
+    staticCompositionLocalOf<((modelId: String, newDisplayName: String) -> Boolean)?> { null }
 
 private enum class LocalModelPendingAction {
     UNLOAD,
@@ -75,6 +79,7 @@ internal fun LocalModelsSection(
     onVerifyLocalImageModel: (String) -> Unit,
     onDeleteLocalImageModel: (String) -> Unit,
     onRemoveLocalImageModelRecord: (String) -> Unit,
+    onRefreshLocal: () -> Unit = {},
     modifier: Modifier
 ) {
     // 非 composable 局部函数（submitLocalModelAction）里不能调 stringResource，所以文案在 composable
@@ -89,6 +94,14 @@ internal fun LocalModelsSection(
     val listState = rememberLazyListState()
     val canScrollBackward by remember(listState) {
         derivedStateOf { listState.canScrollBackward }
+    }
+    val converterPort = LocalModelHubSafeTensorsConverter.current
+    val renameImageModel = LocalModelHubImageRename.current
+    LaunchedEffect(converterPort?.state?.statusMessage) {
+        val conv = converterPort?.state ?: return@LaunchedEffect
+        if (!conv.converting && !conv.statusIsError && !conv.statusMessage.isNullOrBlank()) {
+            onRefreshLocal()
+        }
     }
 
     LaunchedEffect(
@@ -241,8 +254,18 @@ internal fun LocalModelsSection(
                             onVerify = { onVerifyLocalImageModel(model.id) },
                             onDelete = { onDeleteLocalImageModel(model.id) },
                             onRemoveRecord = { onRemoveLocalImageModelRecord(model.id) },
+                            onRename = renameImageModel,
+                            onRenamed = onRefreshLocal,
                             modifier = Modifier.animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
                         )
+            }
+            if (converterPort != null) {
+                item(key = "safetensors-converter") {
+                    SafeTensorsConverterSection(
+                        port = converterPort,
+                        modifier = Modifier.animateItem(McaMotion.fade(), McaMotion.pageSlide, McaMotion.fade())
+                    )
+                }
             }
         }
     }
@@ -593,9 +616,48 @@ private fun LocalImageModelCard(
     onVerify: () -> Unit,
     onDelete: () -> Unit,
     onRemoveRecord: () -> Unit,
+    onRename: ((modelId: String, newDisplayName: String) -> Boolean)? = null,
+    onRenamed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var confirmRemoval by remember { mutableStateOf(false) }
+    var renameDialogOpen by remember { mutableStateOf(false) }
+    var renameDraft by remember(model.displayName) { mutableStateOf(model.displayName) }
+    if (renameDialogOpen && onRename != null) {
+        val trimmedDraft = renameDraft.trim()
+        McaDialog(
+            onDismissRequest = { renameDialogOpen = false },
+            title = { Text(stringResource(R.string.local_models_section_rename_title)) },
+            text = {
+                McaTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    label = { Text(stringResource(R.string.local_models_section_rename_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                McaButton(
+                    style = McaButtonStyle.Text,
+                    enabled = trimmedDraft.isNotEmpty() && trimmedDraft.length <= 80,
+                    onClick = {
+                        if (onRename(model.id, trimmedDraft)) {
+                            renameDialogOpen = false
+                            onRenamed()
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.local_models_section_rename_confirm))
+                }
+            },
+            dismissButton = {
+                McaButton(style = McaButtonStyle.Text, onClick = { renameDialogOpen = false }) {
+                    Text(stringResource(R.string.local_models_section_cancel))
+                }
+            }
+        )
+    }
     if (confirmRemoval) {
         McaDialog(
             onDismissRequest = { confirmRemoval = false },
@@ -710,6 +772,28 @@ private fun LocalImageModelCard(
                     Text(stringResource(R.string.local_models_section_verify), maxLines = 1)
                 }
                 // 与本地聊天卡删除按钮统一：48dp 触达 + 18dp muted 字形
+                if (onRename != null) {
+                    McaIconButton(
+                        contentDescription = stringResource(
+                            R.string.local_models_section_rename_action,
+                            model.displayName
+                        ),
+                        onClick = {
+                            renameDraft = model.displayName
+                            renameDialogOpen = true
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.size(48.dp),
+                        glyphSize = McaIconSize.S,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Icon(
+                            McaIcons.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(McaIconSize.S)
+                        )
+                    }
+                }
                 McaIconButton(
                     contentDescription = localDeleteActionDescription(LocalDeleteActionTarget.IMAGE_MODEL, model.displayName),
                     onClick = { confirmRemoval = true },
