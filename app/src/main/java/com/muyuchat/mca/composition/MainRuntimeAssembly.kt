@@ -35,6 +35,9 @@ import com.muyuchat.mca.UiStateStore
 import com.muyuchat.mca.VisionAttachmentPort
 import com.muyuchat.mca.markLocalConversationContextInvalidInto
 import com.muyuchat.mca.VerifiedOfflinePromptTranslationBundle
+import com.muyuchat.mca.dsh.DshInstalledContextWindow
+import com.muyuchat.mca.dsh.DshInstalledModelsCache
+import com.muyuchat.mca.dsh.DshLocalModel
 import com.muyuchat.mca.dsh.createMcaDshGatewayBackend
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -74,6 +77,31 @@ internal class MainRuntimeAssembly(
     )
 
     /**
+     * Installed-but-not-loaded local models exposed through the DSH model catalog.
+     *
+     * `ModelStoreRepository.listModels()` walks the whole models directory (unregistered-file
+     * recovery + GGUF metadata backfill), and one DSH start asks the catalog several times (the
+     * assembly snapshot, the attach/revision check and the seeder's `/v1/models`). This
+     * single-flight TTL cache collapses that start burst into one scan; the loaded local model and
+     * cloud models stay live in [com.muyuchat.mca.dsh.McaDshGatewayBackend]. See
+     * [DshInstalledModelsCache] for capacity, invalidation and lifecycle.
+     */
+    private val installedDshModels: DshInstalledModelsCache = DshInstalledModelsCache(
+        load = {
+            container.modelStore.listModels().map { model ->
+                val window = DshInstalledContextWindow.of(model)
+                DshLocalModel(
+                    modelId = model.id,
+                    displayName = model.displayName.ifBlank { model.fileName },
+                    contextWindow = window,
+                    maxOutputTokens = window?.let { (it / 4).coerceIn(256, 4096) } ?: 4096,
+                    runtimeValuesJson = "{}"
+                )
+            }
+        }
+    )
+
+    /**
      * Independent official-DSH mode: one app-process host assembly for the official runtime,
      * gateway, capability bridge, maintenance, console and account lane (D00-D27).
      */
@@ -86,22 +114,10 @@ internal class MainRuntimeAssembly(
                 facade = container.chatExecutionFacadeFor(engine),
                 cloudStore = container.cloudApiStore,
                 cloudProvider = container.cloudChatProvider,
-                installedLocalModels = {
-                    // Live read of the existing model store: every downloaded local model becomes
-                    // selectable in DSH, not only the one loaded when the host started.
-                    runCatching {
-                        container.modelStore.listModels().map { model ->
-                            val window = com.muyuchat.mca.dsh.DshInstalledContextWindow.of(model)
-                            com.muyuchat.mca.dsh.DshLocalModel(
-                                modelId = model.id,
-                                displayName = model.displayName.ifBlank { model.fileName },
-                                contextWindow = window,
-                                maxOutputTokens = window?.let { (it / 4).coerceIn(256, 4096) } ?: 4096,
-                                runtimeValuesJson = "{}"
-                            )
-                        }
-                    }.getOrDefault(emptyList())
-                }
+                // Every downloaded local model becomes selectable in DSH, not only the one loaded
+                // when the host started. The cache bounds the start-time scan burst; failures still
+                // reach McaDshGatewayBackend's own runCatching fallback (empty installed list).
+                installedLocalModels = installedDshModels::get
             )
         }
     )

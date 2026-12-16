@@ -63,9 +63,12 @@ internal class McaDshGatewayBackend(
 ) : DshGatewayBackend {
 
     /**
-     * Live, uncached model catalog: every call re-reads the single engine owner and the existing
-     * cloud store, so a model loaded/unloaded after this backend was created is reflected on the
-     * gateway's `/v1/models` immediately.
+     * Live model catalog: every call re-reads the single engine owner's active model and the
+     * existing cloud store, so a model loaded/unloaded after this backend was created is reflected
+     * on the gateway's `/v1/models` immediately. The injected `installedLocalModels` provider is
+     * also invoked on every call; the production composition caches only that installed-model
+     * listing for a short TTL (`DshInstalledModelsCache`), so installed-model changes surface
+     * within one TTL window.
      *
      * This is deliberately NOT a DSH-side refresh: the official `llm-pi-ai` provider freezes its
      * model list from the host's `cordis.patch.yml` snapshot when a host generation starts, and

@@ -5,6 +5,7 @@ import com.muyuchat.core.dsh.contract.DshModelEvent
 import com.muyuchat.core.engine.ChatToolCall
 import com.muyuchat.mca.CloudApiFormat
 import com.muyuchat.mca.CloudModelKind
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -39,6 +40,64 @@ class McaDshGatewayBackendTest {
         )
         val catalog = backend.catalog()
         assertEquals(listOf("mca-local:test-model", "mca-cloud:chat"), catalog.map { it.id })
+    }
+
+    /**
+     * The production wiring caches only the installed-model listing. Loading/unloading a local
+     * model and changing the cloud list must stay visible on the very next catalog read even while
+     * that installed snapshot is still inside its TTL.
+     */
+    @Test
+    fun `installed models are cached while loaded and cloud models stay live`() = runBlocking {
+        val cacheLoads = AtomicInteger()
+        val installed = listOf(localModel(modelId = "stored-model"))
+        val cache = DshInstalledModelsCache(
+            ttlMillis = 10_000L,
+            clock = { 0L },
+            load = {
+                cacheLoads.incrementAndGet()
+                installed
+            }
+        )
+        var loaded: DshLocalModel? = null
+        var records = listOf(cloudRecord(id = "cloud-chat"))
+        val backend = McaDshGatewayBackend(
+            localModels = DshLocalModelAccess { loaded },
+            installedLocalModels = cache::get,
+            localChat = null,
+            cloudModels = DshCloudModelAccess { records },
+            cloudChat = null
+        )
+
+        assertEquals(
+            listOf("mca-local:stored-model", "mca-cloud:cloud-chat"),
+            backend.catalog().map { it.id }
+        )
+        assertEquals("the installed listing must be read once into the cache", 1, cacheLoads.get())
+
+        loaded = localModel(modelId = "loaded-model", contextWindow = 8_192)
+        records = listOf(cloudRecord(id = "cloud-chat-2", displayName = "Cloud Chat 2"))
+        val refreshed = backend.catalog()
+        assertTrue(
+            "a newly loaded local model must appear immediately",
+            refreshed.any { it.id == "mca-local:loaded-model" && it.contextWindow == 8_192 }
+        )
+        assertTrue(
+            "a changed cloud list must be reflected immediately",
+            refreshed.any { it.id == "mca-cloud:cloud-chat-2" }
+        )
+        assertFalse(
+            "a removed cloud model must disappear immediately",
+            refreshed.any { it.id == "mca-cloud:cloud-chat" }
+        )
+        assertEquals("the installed snapshot must come from the cache", 1, cacheLoads.get())
+
+        loaded = null
+        assertFalse(
+            "an unloaded local model must disappear immediately",
+            backend.catalog().any { it.id == "mca-local:loaded-model" }
+        )
+        assertEquals("the installed snapshot must still come from the cache", 1, cacheLoads.get())
     }
 
     @Test

@@ -206,9 +206,12 @@ internal class ProviderDshCloudChatPort(
  * Builds the app-owned DSH inference backend once per DSH gateway/runtime generation.
  *
  * Threading contract for the caller:
- *  - [DshGatewayBackend.catalog] is a suspend function safe to call from the gateway's IO
- *    coroutine; the only blocking part (cloud model store read) is dispatched to `Dispatchers.IO`
- *    inside [StoreDshCloudModelAccess], and the engine reads are in-memory snapshots.
+ *  - [DshGatewayBackend.catalog] is a suspend function that can still block on disk: the cloud
+ *    model store read is dispatched to `Dispatchers.IO` inside [StoreDshCloudModelAccess], and
+ *    [installedLocalModels] is a blocking model-store listing (collapsed by a short TTL cache in
+ *    the production composition, but still a disk scan when it refreshes). Callers must invoke it
+ *    on an IO dispatcher, never on the main thread; `DshGatewayAssembly` and `DshGatewayServer`
+ *    both run it on `Dispatchers.IO`. The active-model snapshot is in-memory and read live.
  *  - [DshGatewayBackend.stream] returns a cold flow. Collect it in the gateway's per-call IO
  *    coroutine; collection may suspend while the engine admits the request. Backend-local
  *    admission timeout (default 60s) turns that wait into a retryable `dsh_resource_busy`.

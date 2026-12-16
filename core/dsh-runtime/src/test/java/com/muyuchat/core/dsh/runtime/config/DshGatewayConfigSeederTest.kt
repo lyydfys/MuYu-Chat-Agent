@@ -4,6 +4,11 @@ import com.muyuchat.core.dsh.contract.DshGatewayEndpoint
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -27,6 +32,7 @@ import org.junit.Test
  * - an unreadable marker and a marker from a newer template version fail closed;
  * - an older/unmarked complete home is migrated without overwriting plugin state;
  * - an interrupted seed (marker phase=seeding) resumes instead of being reported as a lost home;
+ * - a timed-out catalog read is retried once (bounded), while a definitive HTTP error is not;
  * - no `*.mca-tmp` file survives a successful seed.
  */
 class DshGatewayConfigSeederTest {
@@ -524,6 +530,122 @@ class DshGatewayConfigSeederTest {
         }
     }
 
+    // ------------------------------------------------------------------ catalog timeout / retry
+
+    @Test
+    fun aTimedOutCatalogReadIsRetriedOnceAndThenSeeds() {
+        val root = tempRoot("dsh-seeder-catalog-retry")
+        try {
+            val config = DshRuntimeConfig(dataRoot = root).validated()
+            seedPayloadTemplate(config)
+            val catalog = ScriptedCatalogServer { attempt, socket, closed ->
+                readRequestHeaders(socket)
+                if (attempt == 1) {
+                    // Never answer the first attempt: the client's read timeout must fire and the
+                    // seeder must retry without any response on this connection.
+                    closed.await(5, TimeUnit.SECONDS)
+                } else {
+                    respondHttp(socket, 200, TWO_MODEL_CATALOG)
+                }
+            }
+            try {
+                val seeder = DshGatewayConfigSeeder(
+                    config,
+                    catalogTimeoutMillis = 500,
+                    catalogRetryDelayMillis = 10L
+                )
+                val outcome = seeder.seed(catalog.endpoint)
+                assertTrue(
+                    "a timed-out first attempt must be retried into a successful seed, was $outcome",
+                    outcome is DshSeedOutcome.Seeded
+                )
+                assertEquals("exactly one retry must follow the timed-out attempt", 2, catalog.attemptCount)
+                val overlay = File(config.homeDir, DshGatewayConfigSeeder.OVERLAY_NAME).readText()
+                assertTrue(
+                    "the retried catalog must be the one written into the overlay",
+                    overlay.contains("mca-local:with-window")
+                )
+                assertEquals(
+                    DshConfigProviderState.McaBound(catalog.endpoint.baseUrl, 2),
+                    seeder.lastReport?.provider
+                )
+            } finally {
+                catalog.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aCatalogReadThatAlwaysTimesOutFailsClosedAfterTheSingleRetry() {
+        val root = tempRoot("dsh-seeder-catalog-timeout")
+        try {
+            val config = DshRuntimeConfig(dataRoot = root).validated()
+            seedPayloadTemplate(config)
+            val catalog = ScriptedCatalogServer { _, socket, closed ->
+                readRequestHeaders(socket)
+                closed.await(5, TimeUnit.SECONDS)
+            }
+            try {
+                val outcome = DshGatewayConfigSeeder(
+                    config,
+                    catalogTimeoutMillis = 500,
+                    catalogRetryDelayMillis = 10L
+                ).seed(catalog.endpoint)
+                assertEquals(
+                    "an unreadable catalog still refuses with CATALOG_UNAVAILABLE",
+                    DshSeedFailureCode.CATALOG_UNAVAILABLE,
+                    (outcome as DshSeedOutcome.Failed).code
+                )
+                assertEquals("the retry is bounded to one extra attempt", 2, catalog.attemptCount)
+                assertFalse(
+                    "no home may be created when the catalog cannot be read",
+                    config.homeDir.exists()
+                )
+            } finally {
+                catalog.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aCatalogHttpErrorIsNotRetried() {
+        val root = tempRoot("dsh-seeder-catalog-http")
+        try {
+            val config = DshRuntimeConfig(dataRoot = root).validated()
+            seedPayloadTemplate(config)
+            val catalog = ScriptedCatalogServer { attempt, socket, _ ->
+                readRequestHeaders(socket)
+                if (attempt == 1) {
+                    respondHttp(socket, 503, """{"error":{"code":"catalog_unavailable"}}""")
+                } else {
+                    // Must never be reached: a definitive HTTP error is not retried.
+                    respondHttp(socket, 200, EMPTY_CATALOG)
+                }
+            }
+            try {
+                val outcome = DshGatewayConfigSeeder(
+                    config,
+                    catalogTimeoutMillis = 2_000,
+                    catalogRetryDelayMillis = 10L
+                ).seed(catalog.endpoint)
+                assertEquals(
+                    DshSeedFailureCode.CATALOG_UNAVAILABLE,
+                    (outcome as DshSeedOutcome.Failed).code
+                )
+                assertEquals("a definitive HTTP error must not be retried", 1, catalog.attemptCount)
+                assertFalse(config.homeDir.exists())
+            } finally {
+                catalog.close()
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun tempRoot(prefix: String): File =
@@ -828,6 +950,76 @@ class DshGatewayConfigSeederTest {
         }
     }
 
+    /** Reads the request line and headers, returning once the blank line is consumed. */
+    private fun readRequestHeaders(socket: Socket): String {
+        val reader = socket.getInputStream().bufferedReader(Charsets.UTF_8)
+        val headers = StringBuilder()
+        while (true) {
+            val line = reader.readLine() ?: break
+            headers.append(line).append('\n')
+            if (line.isEmpty()) break
+        }
+        return headers.toString()
+    }
+
+    private fun respondHttp(socket: Socket, status: Int, body: String) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val reason = if (status == 200) "OK" else "Error"
+        val head = "HTTP/1.1 $status $reason\r\n" +
+            "Content-Type: application/json\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        socket.getOutputStream().apply {
+            write(head.toByteArray(Charsets.UTF_8))
+            write(bytes)
+            flush()
+        }
+    }
+
+    /**
+     * Loopback `/v1/models` listener whose per-attempt behavior is scripted by the test. Each
+     * accepted connection is handled on its own daemon thread, so a deliberately stalled attempt
+     * never blocks the accept loop or the retry.
+     */
+    private class ScriptedCatalogServer(
+        private val handler: (attempt: Int, socket: Socket, closed: CountDownLatch) -> Unit
+    ) : AutoCloseable {
+        private val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        private val attempts = AtomicInteger()
+        private val closed = CountDownLatch(1)
+        private val sockets = Collections.synchronizedList(mutableListOf<Socket>())
+        private val acceptor = thread(isDaemon = true, name = "dsh-scripted-catalog") {
+            runCatching {
+                while (!server.isClosed) {
+                    val socket = server.accept()
+                    sockets += socket
+                    val attempt = attempts.incrementAndGet()
+                    thread(isDaemon = true, name = "dsh-scripted-catalog-$attempt") {
+                        runCatching { handler(attempt, socket, closed) }
+                        runCatching { socket.close() }
+                        sockets.remove(socket)
+                    }
+                }
+            }
+        }
+
+        val endpoint = DshGatewayEndpoint(
+            baseUrl = "http://127.0.0.1:${server.localPort}/v1",
+            bearerToken = "test-bearer-token",
+            catalogRevision = "rev-scripted"
+        )
+
+        val attemptCount: Int get() = attempts.get()
+
+        override fun close() {
+            closed.countDown()
+            runCatching { server.close() }
+            val open = synchronized(sockets) { sockets.toList() }
+            open.forEach { runCatching { it.close() } }
+            acceptor.join(2_000)
+        }
+    }
+
     private companion object {
         const val EMPTY_CATALOG = """{"object":"list","data":[]}"""
         const val TWO_MODEL_CATALOG = """{"object":"list","data":[
@@ -850,4 +1042,3 @@ class DshGatewayConfigSeederTest {
         )
     }
 }
-

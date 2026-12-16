@@ -91,6 +91,15 @@ internal sealed interface DshCatalogChange {
  * into an empty catalog. [endpointOrNull] (the attach path) and the JVM tests both consume it, so
  * "did the catalog really change?" has exactly one answer.
  *
+ * Threading and startup reads: [DshGatewayBackend.catalog] is a suspending read over a blocking
+ * model-store/cloud snapshot. Every catalog read made here (the startup snapshot in
+ * [startGenerationLocked] and the refresh in [observeCatalogChange]) runs on `Dispatchers.IO`, so
+ * the caller's dispatcher - including the main thread - is suspended rather than blocked. The one
+ * startup snapshot is passed to [DshGatewayServer.start] as its `initialCatalog`, so starting a
+ * generation does not scan the model store a second time for the server's initial revision. A
+ * failed read keeps the previous signal (never a fake empty catalog), and cancellation is always
+ * rethrown instead of being reported as an unavailable gateway.
+ *
  * No engine, facade, cloud store or credential is created here; [backend] is the app-owned
  * adapter over the single existing inference owner.
  */
@@ -166,8 +175,9 @@ internal class DshGatewayAssembly(
      * while the gateway is running returns the same coordinates (same port, same token) with the
      * freshly observed catalog revision, so a re-attach to a READY host never rotates credentials
      * while a model-list change is still detectable. An empty model catalog is valid: the official
-     * DSH frontend remains available before a model is loaded. Returns null only when the catalog
-     * cannot be read or the gateway cannot be started.
+     * DSH frontend remains available before a model is loaded. The catalog read runs on
+     * `Dispatchers.IO`, so this suspends the caller instead of blocking its thread. Returns null
+     * only when the catalog cannot be read or the gateway cannot be started.
      */
     private suspend fun endpointOrNull(): DshGatewayEndpoint? {
         server?.takeIf { it.isRunning }?.let { running ->
@@ -182,18 +192,29 @@ internal class DshGatewayAssembly(
         return mutex.withLock { startGenerationLocked() }
     }
 
-    /** Starts a fresh gateway generation and publishes its catalog signal. */
+    /**
+     * Starts a fresh gateway generation and publishes its catalog signal.
+     *
+     * The catalog is read once, on `Dispatchers.IO`, and that same snapshot is handed to
+     * [DshGatewayServer.start] so the server does not rescan the model store for its initial
+     * revision. A read failure refuses the generation; cancellation propagates to the caller.
+     */
     private suspend fun startGenerationLocked(): DshGatewayEndpoint? {
-        val models = runCatching { backend.catalog() }
-            .onFailure { Log.w(TAG, "DSH gateway catalog read failed: ${it.javaClass.simpleName}") }
-            .getOrElse { return null }
+        val models = when (val read = readCatalog("catalog read")) {
+            is CatalogRead.Loaded -> read.models
+            is CatalogRead.Failed -> return null
+        }
         generation += 1
         val created = DshGatewayServer(
             backend = backend,
             runtimeEpoch = generation,
             logger = logger
         )
-        val endpoint = runCatching { created.start() }.getOrElse { failure ->
+        val endpoint = try {
+            created.start(initialCatalog = models)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
             Log.w(TAG, "DSH gateway start failed: ${failure.javaClass.simpleName}")
             return null
         }
@@ -216,13 +237,14 @@ internal class DshGatewayAssembly(
      * [catalogState]. It never starts, stops, rebinds or reloads the gateway and never rotates the
      * port or bearer token, so a model-list change can never cut an in-flight model call by itself.
      * A failed read keeps the previous signal ([DshCatalogChange.Unreadable]) — a transient catalog
-     * failure is neither a model change nor a fake empty catalog.
+     * failure is neither a model change nor a fake empty catalog. The read runs on
+     * `Dispatchers.IO`; the caller is suspended, never blocked.
      */
     internal suspend fun observeCatalogChange(): DshCatalogChange {
         val running = server?.takeIf { it.isRunning } ?: return DshCatalogChange.NoGeneration
-        val models = runCatching { backend.catalog() }.getOrElse { failure ->
-            Log.w(TAG, "DSH gateway catalog refresh failed: ${failure.javaClass.simpleName}")
-            return DshCatalogChange.Unreadable(catalog, failure.javaClass.simpleName)
+        val models = when (val read = readCatalog("catalog refresh")) {
+            is CatalogRead.Loaded -> read.models
+            is CatalogRead.Failed -> return DshCatalogChange.Unreadable(catalog, read.detail)
         }
         return mutex.withLock {
             // A stop or a new generation may have landed while the catalog was being read; the
@@ -244,6 +266,34 @@ internal class DshGatewayAssembly(
                 DshCatalogChange.Changed(previous, current)
             }
         }
+    }
+
+    /**
+     * Typed outcome of one catalog read. [Failed.detail] is the exception class name only; it is
+     * never a message that could carry store paths or other content.
+     */
+    private sealed interface CatalogRead {
+        data class Loaded(val models: List<DshGatewayModel>) : CatalogRead
+
+        data class Failed(val detail: String) : CatalogRead
+    }
+
+    /**
+     * Reads [backend]'s catalog on `Dispatchers.IO`.
+     *
+     * The backend's catalog is a blocking model-store/cloud snapshot behind a suspend signature;
+     * running it on the caller's dispatcher stalled the main thread for seconds during DSH start.
+     * Every non-cancellation failure is logged as [operation] and returned as [CatalogRead.Failed];
+     * cancellation is rethrown so a cancelled start/refresh is never misreported as an unavailable
+     * or empty catalog.
+     */
+    private suspend fun readCatalog(operation: String): CatalogRead = try {
+        CatalogRead.Loaded(withContext(Dispatchers.IO) { backend.catalog() })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        Log.w(TAG, "DSH gateway $operation failed: ${failure.javaClass.simpleName}")
+        CatalogRead.Failed(failure.javaClass.simpleName)
     }
 
     /** The revision a running generation must advertise for [change]; null when it has none. */
@@ -378,8 +428,13 @@ internal class DshGatewayAssembly(
             catalog = DshCatalogState.None
             current
         } ?: return
-        runCatching { existing.stop() }
-            .onFailure { Log.w(TAG, "DSH gateway stop failed: ${it.javaClass.simpleName}") }
+        try {
+            existing.stop()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            Log.w(TAG, "DSH gateway stop failed: ${failure.javaClass.simpleName}")
+        }
     }
 
     /**

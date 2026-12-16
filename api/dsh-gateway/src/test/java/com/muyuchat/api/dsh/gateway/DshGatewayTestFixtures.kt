@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Minimal scriptable backend used by the loopback integration tests. */
 class FakeDshGatewayBackend(
@@ -27,6 +28,7 @@ class FakeDshGatewayBackend(
 
     val requests = CopyOnWriteArrayList<DshModelRequest>()
     val cancelCalls = CopyOnWriteArrayList<String>()
+    val catalogCalls = AtomicInteger()
 
     /**
      * Optional extra work performed inside a cancel dispatch. A test can block here to prove the
@@ -37,6 +39,7 @@ class FakeDshGatewayBackend(
     var onCancel: (suspend () -> Unit)? = null
 
     override suspend fun catalog(): List<DshGatewayModel> {
+        catalogCalls.incrementAndGet()
         catalogFailure?.let { throw it }
         return models
     }

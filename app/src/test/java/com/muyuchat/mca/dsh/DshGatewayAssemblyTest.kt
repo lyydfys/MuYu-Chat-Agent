@@ -18,14 +18,29 @@ import com.muyuchat.mca.composition.DshCatalogChange
 import com.muyuchat.mca.composition.DshGatewayAssembly
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -344,6 +359,199 @@ class DshGatewayAssemblyTest {
         }
     }
 
+    /**
+     * Startup reads the catalog once and hands that snapshot to the gateway server. The server must
+     * not scan the model store a second time just to compute its initial revision; the running
+     * gateway's `/v1/models` still reads the backend live afterwards.
+     */
+    @Test
+    fun startupReadsTheCatalogOnceAndPassesTheSnapshotToTheGateway() = runBlocking {
+        val backend = MutableBackend()
+        backend.models = listOf(localModel("qwen-test"))
+        val assembly = DshGatewayAssembly(backend, DshGatewayLogger { _, _ -> })
+        try {
+            val endpoint = requireNotNull(assembly.endpointProvider.endpoint()) {
+                "the gateway must start with a non-empty catalog"
+            }
+            assertEquals(
+                "the startup snapshot must not be re-read by the gateway server",
+                1,
+                backend.catalogCalls.get()
+            )
+            assertNotEquals("unavailable", endpoint.catalogRevision)
+            val listing = request(endpoint)
+            assertEquals(200, listing.first)
+            assertEquals(1, listing.second.getJSONArray("data").length())
+            assertEquals(
+                "the live /v1/models listing must still read the backend",
+                2,
+                backend.catalogCalls.get()
+            )
+        } finally {
+            assembly.stop()
+        }
+    }
+
+    /**
+     * A slow startup catalog scan runs on `Dispatchers.IO`, not on the caller's dispatcher: while
+     * the backend blocks in `catalog()`, the caller thread still executes unrelated work. The same
+     * snapshot must reach the gateway server without a second scan.
+     */
+    @Test
+    fun aSlowStartupCatalogScanDoesNotBlockTheCallersDispatcher() = runBlocking {
+        val backend = BlockingCatalogBackend(
+            blockOnCall = 1,
+            initialModels = listOf(localModel("qwen-test"))
+        )
+        val assembly = DshGatewayAssembly(backend, DshGatewayLogger { _, _ -> })
+        try {
+            var endpoint: DshGatewayEndpoint? = null
+            assertCatalogReadDoesNotBlockCaller(backend) {
+                endpoint = assembly.endpointProvider.endpoint()
+            }
+            val started = requireNotNull(endpoint) { "the gateway must start after the slow scan" }
+            assertNotEquals("unavailable", started.catalogRevision)
+            assertEquals(1, backend.catalogCalls.get())
+        } finally {
+            assembly.stop()
+        }
+    }
+
+    /**
+     * The catalog-revision refresh path (attach while a generation is running) also runs its
+     * blocking read on `Dispatchers.IO`; a slow scan must not stall the caller's dispatcher.
+     */
+    @Test
+    fun aSlowCatalogRefreshDoesNotBlockTheCallersDispatcher() = runBlocking {
+        val backend = BlockingCatalogBackend(blockOnCall = 2)
+        val assembly = DshGatewayAssembly(backend, DshGatewayLogger { _, _ -> })
+        try {
+            assertNotNull(assembly.endpointProvider.endpoint())
+            backend.models = listOf(localModel("qwen-test"))
+            var change: DshCatalogChange? = null
+            assertCatalogReadDoesNotBlockCaller(backend) {
+                change = assembly.observeCatalogChange()
+            }
+            val observed = change
+            assertTrue(
+                "a loaded model must be reported as a catalog change, was $observed",
+                observed is DshCatalogChange.Changed
+            )
+            assertEquals(2, backend.catalogCalls.get())
+        } finally {
+            assembly.stop()
+        }
+    }
+
+    /** A cancelled startup catalog read must propagate cancellation, never look like "unavailable". */
+    @Test
+    fun aCancelledCatalogReadPropagatesCancellationInsteadOfReturningAnUnavailableGateway() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val backend = object : DshGatewayBackend {
+            override suspend fun catalog(): List<DshGatewayModel> {
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun stream(request: DshModelRequest): Flow<DshModelEvent> = emptyFlow()
+        }
+        val assembly = DshGatewayAssembly(backend, DshGatewayLogger { _, _ -> })
+        try {
+            var returnedNull = false
+            val job = launch(Dispatchers.Default) {
+                returnedNull = assembly.endpointProvider.endpoint() == null
+            }
+            assertTrue(
+                "the catalog read must start",
+                withTimeoutOrNull(5_000L) { entered.await() } != null
+            )
+            job.cancelAndJoin()
+            assertFalse(
+                "a cancelled catalog read must propagate, not be reported as an unavailable gateway",
+                returnedNull
+            )
+        } finally {
+            assembly.stop()
+        }
+    }
+
+    /** The refresh path must also rethrow cancellation instead of reporting `Unreadable`. */
+    @Test
+    fun aCancelledCatalogRefreshPropagatesCancellationInsteadOfReportingUnreadable() = runBlocking {
+        val refreshEntered = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        val backend = object : DshGatewayBackend {
+            override suspend fun catalog(): List<DshGatewayModel> {
+                if (calls.incrementAndGet() == 1) return emptyList()
+                refreshEntered.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun stream(request: DshModelRequest): Flow<DshModelEvent> = emptyFlow()
+        }
+        val assembly = DshGatewayAssembly(backend, DshGatewayLogger { _, _ -> })
+        try {
+            assertNotNull(assembly.endpointProvider.endpoint())
+            var result: DshCatalogChange? = null
+            val job = launch(Dispatchers.Default) {
+                result = assembly.observeCatalogChange()
+            }
+            assertTrue(
+                "the refresh must start",
+                withTimeoutOrNull(5_000L) { refreshEntered.await() } != null
+            )
+            job.cancelAndJoin()
+            assertNull("a cancelled refresh must not be reported as Unreadable", result)
+        } finally {
+            assembly.stop()
+        }
+    }
+
+    /**
+     * Runs [call] on a dedicated single-thread dispatcher while the backend blocks inside
+     * `catalog()`. The caller thread must stay free for unrelated work (the blocking scan must be
+     * on `Dispatchers.IO`), and the blocked scan must not run on the caller's thread.
+     */
+    private suspend fun assertCatalogReadDoesNotBlockCaller(
+        backend: BlockingCatalogBackend,
+        call: suspend () -> Unit
+    ) = coroutineScope {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, CALLER_THREAD_NAME)
+        }
+        val caller = executor.asCoroutineDispatcher()
+        val job = async(caller) { call() }
+        try {
+            assertTrue(
+                "the blocking backend catalog read must start",
+                backend.catalogEntered.await(10, TimeUnit.SECONDS)
+            )
+            // If the scan ran on the caller's dispatcher, this probe would stay queued until the
+            // scan finishes and the 2 s bound would expire with null.
+            val probe = withTimeoutOrNull(2_000L) { withContext(caller) { "caller-free" } }
+            assertEquals(
+                "the blocking catalog read stalled the caller's dispatcher",
+                "caller-free",
+                probe
+            )
+            assertNotEquals(
+                "the blocking catalog read must run off the caller's thread",
+                CALLER_THREAD_NAME,
+                backend.catalogThreads.last()
+            )
+            backend.releaseCatalog.countDown()
+            assertTrue(
+                "the call under test did not finish after the scan was released",
+                withTimeoutOrNull(10_000L) { job.join() } != null
+            )
+        } finally {
+            backend.releaseCatalog.countDown()
+            job.cancel()
+            runCatching { withTimeoutOrNull(5_000L) { job.join() } }
+            caller.close()
+        }
+    }
+
     private fun readySnapshot() = DshRuntimeSnapshot(
         phase = DshRuntimePhase.READY,
         epoch = 1L,
@@ -365,9 +573,11 @@ class DshGatewayAssemblyTest {
         /** Simulates a catalog read failure (cloud store unavailable, engine snapshot missing). */
         @Volatile var failCatalog: Boolean = false
 
+        val catalogCalls = AtomicInteger()
         val streamCalls = AtomicInteger()
 
         override suspend fun catalog(): List<DshGatewayModel> {
+            catalogCalls.incrementAndGet()
             if (failCatalog) throw IllegalStateException("the model catalog is unavailable")
             return models
         }
@@ -376,6 +586,39 @@ class DshGatewayAssemblyTest {
             streamCalls.incrementAndGet()
             return emptyFlow()
         }
+    }
+
+    /**
+     * Backend whose [catalog] blocks on a chosen call, so a test can observe whether the caller's
+     * dispatcher stays responsive while the scan is in progress.
+     */
+    private class BlockingCatalogBackend(
+        private val blockOnCall: Int,
+        initialModels: List<DshGatewayModel> = emptyList()
+    ) : DshGatewayBackend {
+        @Volatile
+        var models: List<DshGatewayModel> = initialModels
+
+        val catalogCalls = AtomicInteger()
+        val catalogThreads = CopyOnWriteArrayList<String>()
+        val catalogEntered = CountDownLatch(1)
+        val releaseCatalog = CountDownLatch(1)
+
+        override suspend fun catalog(): List<DshGatewayModel> {
+            val call = catalogCalls.incrementAndGet()
+            catalogThreads += Thread.currentThread().name
+            if (call == blockOnCall) {
+                catalogEntered.countDown()
+                releaseCatalog.await(10, TimeUnit.SECONDS)
+            }
+            return models
+        }
+
+        override fun stream(request: DshModelRequest): Flow<DshModelEvent> = emptyFlow()
+    }
+
+    private companion object {
+        const val CALLER_THREAD_NAME = "dsh-gateway-caller"
     }
 
     private fun request(

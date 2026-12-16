@@ -1,7 +1,13 @@
 package com.muyuchat.api.dsh.gateway
 
 import com.muyuchat.core.dsh.contract.DshFinishReason
+import com.muyuchat.core.dsh.contract.DshGatewayModel
 import com.muyuchat.core.dsh.contract.DshModelEvent
+import com.muyuchat.core.dsh.contract.DshModelRequest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -166,5 +172,77 @@ class DshGatewayCatalogIntegrationTest : DshGatewayServerTestBase() {
         val loadedHealth = JSONObject(DshTestHttp.request(endpoint, "GET", "/healthz").body)
         assertNotEquals(emptyRevision, loadedHealth.getString("catalog_revision"))
         assertFalse(loadedHealth.toString().contains(endpoint.bearerToken))
+    }
+
+    /**
+     * A caller that already read the catalog for this generation (the app assembly) hands it to
+     * [DshGatewayServer.start] as `initialCatalog`; the server must not trigger a second scan just
+     * to compute its initial revision. The live listing still reads the backend afterwards.
+     */
+    @Test
+    fun startWithAnInitialCatalogDoesNotReadTheBackendUntilTheListingIsRequested() = runBlocking {
+        val initial = listOf(fakeGatewayModel(id = "preloaded", displayName = "Preloaded"))
+        val standaloneBackend = FakeDshGatewayBackend(initial)
+        val standalone = DshGatewayServer(
+            backend = standaloneBackend,
+            runtimeEpoch = 9L,
+            logger = DshGatewayLogger.None
+        )
+        try {
+            val started = standalone.start(initialCatalog = initial)
+            assertEquals(
+                "an initial catalog must not trigger a startup backend scan",
+                0,
+                standaloneBackend.catalogCalls.get()
+            )
+            assertTrue(started.catalogRevision.isNotEmpty())
+            assertNotEquals("unavailable", started.catalogRevision)
+
+            val listing = DshTestHttp.request(started, "GET", "/v1/models")
+            assertEquals(200, listing.status)
+            assertEquals(
+                "the live listing still reads the backend",
+                1,
+                standaloneBackend.catalogCalls.get()
+            )
+            assertEquals(started.catalogRevision, listing.json().getString("mca_catalog_revision"))
+        } finally {
+            standalone.stop()
+        }
+    }
+
+    /**
+     * The default start path (no `initialCatalog`) still reads the backend, but on
+     * `Dispatchers.IO` rather than on the caller's dispatcher/thread.
+     */
+    @Test
+    fun startWithoutAnInitialCatalogReadsTheBackendOffTheCallersThread() = runBlocking {
+        val callerThread = Thread.currentThread().name
+        val catalogThreads = CopyOnWriteArrayList<String>()
+        val standaloneBackend = object : DshGatewayBackend {
+            override suspend fun catalog(): List<DshGatewayModel> {
+                catalogThreads += Thread.currentThread().name
+                return listOf(fakeGatewayModel(id = "computed-at-start", displayName = "Computed"))
+            }
+
+            override fun stream(request: DshModelRequest): Flow<DshModelEvent> = emptyFlow()
+        }
+        val standalone = DshGatewayServer(
+            backend = standaloneBackend,
+            runtimeEpoch = 10L,
+            logger = DshGatewayLogger.None
+        )
+        try {
+            val started = standalone.start()
+            assertEquals("the default start path must read the catalog once", 1, catalogThreads.size)
+            assertNotEquals(
+                "the blocking catalog read must not run on the caller's thread",
+                callerThread,
+                catalogThreads.single()
+            )
+            assertNotEquals("unavailable", started.catalogRevision)
+        } finally {
+            standalone.stop()
+        }
     }
 }

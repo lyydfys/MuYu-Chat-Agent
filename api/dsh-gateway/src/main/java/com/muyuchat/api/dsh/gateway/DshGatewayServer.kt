@@ -12,6 +12,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.EOFException
@@ -36,6 +37,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *   that generation's `runtimeEpoch` so call ids stay `dsh:<runtimeEpoch>:<ordinal>`;
  * - [currentEndpoint] is the only place the token is exposed. It is never logged and is cleared
  *   by [stop].
+ *
+ * Catalog and threading: [start] takes an optional `initialCatalog` snapshot that the caller
+ * already read for this generation, so a start triggered from the app's main-thread path does not
+ * scan the model store again just to compute the initial revision. When no snapshot is provided,
+ * [start] reads [DshGatewayBackend.catalog] on `Dispatchers.IO`, never on the caller's dispatcher.
+ * `/v1/models` and the pre-call model resolution always read [DshGatewayBackend.catalog] live on
+ * the gateway's IO scope; a catalog change on a running gateway is therefore visible to the next
+ * listing and call without a restart.
  *
  * The server is a protocol adapter only. It never executes DSH tools, never touches MCA chat
  * history, never reads cloud keys and never rewrites the DSH prompt. Model execution, admission
@@ -77,12 +86,24 @@ class DshGatewayServer(
     /**
      * Starts the listener and returns the endpoint for the current run.
      *
+     * @param initialCatalog the catalog snapshot the caller already read for this generation.
+     *   When non-null it is used only to compute the initial `catalogRevision`; the backend is not
+     *   queried again for it. This keeps the host-start path to one model-store read. When null,
+     *   the snapshot is read here on `Dispatchers.IO`, so even the default path never blocks the
+     *   caller's dispatcher on the blocking model-store scan. A failed default read keeps the
+     *   existing fail-open start with revision `unavailable`; `/v1/models` still reports the
+     *   failure truthfully as 503 rather than serving an empty catalog.
+     *
      * Idempotent for one run: a repeated call returns the same endpoint (and therefore the same
      * token) instead of rotating credentials. The caller must stop before starting a new run.
      */
-    suspend fun start(): DshGatewayEndpoint = startStopMutex.withLock {
+    suspend fun start(initialCatalog: List<DshGatewayModel>? = null): DshGatewayEndpoint = startStopMutex.withLock {
         endpoint?.let { return@withLock it }
-        val catalogSnapshot = runCatching { backend.catalog() }
+        val catalogSnapshot: Result<List<DshGatewayModel>> = if (initialCatalog != null) {
+            Result.success(initialCatalog)
+        } else {
+            readCatalogSnapshot()
+        }
         val revision = catalogSnapshot.getOrNull()?.let(::catalogRevision) ?: "unavailable"
         catalogSnapshot.exceptionOrNull()?.let { failure ->
             log(
@@ -127,6 +148,21 @@ class DshGatewayServer(
             runCatching { socket.close() }
             throw failure
         }
+    }
+
+    /**
+     * Reads the catalog for a start that was not handed an [initialCatalog] snapshot.
+     *
+     * `backend.catalog()` is a blocking model-store/cloud read behind a suspend signature, so it
+     * runs on `Dispatchers.IO` (the host starts from the app's main-thread path). Cancellation is
+     * rethrown; any other failure is returned to keep [start]'s existing fail-open start.
+     */
+    private suspend fun readCatalogSnapshot(): Result<List<DshGatewayModel>> = try {
+        Result.success(withContext(Dispatchers.IO) { backend.catalog() })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        Result.failure(failure)
     }
 
     /** Stops the listener and cancels each active call with [DshCallCancelReason.SERVER_STOP]. */

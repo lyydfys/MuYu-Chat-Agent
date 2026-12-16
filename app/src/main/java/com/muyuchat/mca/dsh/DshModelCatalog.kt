@@ -21,8 +21,11 @@ import com.muyuchat.mca.CloudModelWindow
  *
  * ## Lifecycle / refresh limitation (verified against the frozen official DSH source)
  *
- * This catalog is a live read: nothing is cached, and the gateway's `/v1/models` therefore reflects
- * a model loaded or unloaded after the gateway started. The official `llm-pi-ai` provider,
+ * The loaded local model and the configured cloud models are live reads, so the gateway's
+ * `/v1/models` reflects a model loaded or unloaded after the gateway started. The
+ * installed-but-not-loaded listing comes from the composition, which bounds that model-directory
+ * scan with a short TTL cache (`DshInstalledModelsCache`), so installing/removing a model is
+ * reflected within one TTL window. The official `llm-pi-ai` provider,
  * however, materializes `Provider.getModels()` from the resolved settings document
  * (`provider.ts`: `getModels: () => spec.models`; catalog-owned dynamic refresh is deliberately
  * dropped), and its model-discovery module documents that discovery is "neither ... a catalog

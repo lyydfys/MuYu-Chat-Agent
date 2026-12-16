@@ -6,6 +6,7 @@ import com.muyuchat.core.dsh.contract.console.DshShellSandboxStatus
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
@@ -111,6 +112,12 @@ internal data class DshSeedContextWindowGap(
  * - a half-written target can therefore never survive a crash (the old file remains until the
  *   rename, and the new file appears complete).
  *
+ * Catalog read: the seed fetches `/v1/models` from the loopback gateway to write a truthful
+ * provider/model overlay. Each attempt is bounded by [CATALOG_TIMEOUT_MILLIS] (the gateway may be
+ * assembling a large installed-model listing) and a timeout/IO failure is retried at most once
+ * after a short pause. A failure still refuses the seed with
+ * [DshSeedFailureCode.CATALOG_UNAVAILABLE]; only the number of attempts changes.
+ *
  * Versioning: [PROFILE_TEMPLATE_VERSION] is recorded in
  * `<DSH_HOME>/.mca-profile-template.json`. An older or unmarked structurally complete home is
  * migrated by version: the MCA-managed `cordis.yml` is refreshed atomically while plugin-manager
@@ -134,7 +141,11 @@ internal class DshGatewayConfigSeeder(
      */
     private val sandboxProbe: (File?, File) -> DshSandboxProbeResult = { runner, workingDir ->
         DshSandboxProbe.probe(runner, workingDir)
-    }
+    },
+    /** Per-attempt connect/read window for the loopback `/v1/models` read. */
+    private val catalogTimeoutMillis: Int = CATALOG_TIMEOUT_MILLIS,
+    /** Pause before the one bounded retry of a timed-out or broken catalog read. */
+    private val catalogRetryDelayMillis: Long = CATALOG_RETRY_DELAY_MILLIS
 ) {
 
     private data class Model(
@@ -581,32 +592,82 @@ internal class DshGatewayConfigSeeder(
 
     // ------------------------------------------------------------------ catalog
 
+    /**
+     * Reads `/v1/models` for one seed: one attempt plus at most one bounded retry.
+     *
+     * A device with a large `models/` directory can take seconds to assemble the catalog, so the
+     * timeout is [CATALOG_TIMEOUT_MILLIS] and a timeout/IO failure is retried once after
+     * [CATALOG_RETRY_DELAY_MILLIS]. Definitive failures (non-200, oversized or malformed body) are
+     * never retried. Every failure still makes the seed refuse with
+     * [DshSeedFailureCode.CATALOG_UNAVAILABLE]; only the number of attempts changes.
+     */
     private fun fetchModels(endpoint: DshGatewayEndpoint): List<Model>? {
+        val uri = catalogUri(endpoint) ?: return null
+        var attempt = 0
+        while (attempt < CATALOG_MAX_ATTEMPTS) {
+            attempt += 1
+            when (val fetched = fetchModelsOnce(endpoint, uri)) {
+                is CatalogFetch.Loaded -> {
+                    if (attempt > 1) {
+                        Log.i(TAG, "DSH gateway catalog read recovered on attempt $attempt")
+                    }
+                    return fetched.models
+                }
+                is CatalogFetch.Failed -> {
+                    if (!fetched.retryable || attempt >= CATALOG_MAX_ATTEMPTS) {
+                        Log.w(TAG, "DSH gateway catalog read failed (${fetched.detail})")
+                        return null
+                    }
+                    Log.w(
+                        TAG,
+                        "DSH gateway catalog read failed (${fetched.detail}) " +
+                            "attempt=$attempt/$CATALOG_MAX_ATTEMPTS; " +
+                            "retrying in ${catalogRetryDelayMillis}ms"
+                    )
+                    if (!awaitRetryDelay()) return null
+                }
+            }
+        }
+        return null
+    }
+
+    /** Validates the loopback `/v1/models` URL; an invalid endpoint is not retryable. */
+    private fun catalogUri(endpoint: DshGatewayEndpoint): URI? {
         val url = endpoint.baseUrl.trimEnd('/') + "/models"
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         if (!uri.scheme.equals("http", ignoreCase = true)) return null
         if (uri.host != "127.0.0.1" && uri.host != "::1" && uri.host != "localhost") return null
         if (uri.port !in 1..65535) return null
+        return uri
+    }
+
+    /**
+     * One catalog attempt. Only a transport failure ([IOException], which includes
+     * `SocketTimeoutException`) is marked retryable; HTTP errors and unusable bodies are final.
+     */
+    private fun fetchModelsOnce(endpoint: DshGatewayEndpoint, uri: URI): CatalogFetch {
         var connection: HttpURLConnection? = null
         return try {
             connection = uri.toURL().openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
-            connection.connectTimeout = CATALOG_TIMEOUT_MILLIS
-            connection.readTimeout = CATALOG_TIMEOUT_MILLIS
+            connection.connectTimeout = catalogTimeoutMillis
+            connection.readTimeout = catalogTimeoutMillis
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer ${endpoint.bearerToken}")
             if (connection.responseCode != 200) {
-                Log.w(TAG, "DSH gateway catalog HTTP ${connection.responseCode}")
-                return null
+                return CatalogFetch.Failed("HTTP ${connection.responseCode}", retryable = false)
             }
             val body = connection.inputStream.use { stream ->
                 val bytes = stream.readNBytes(MAX_CATALOG_BYTES + 1)
-                if (bytes.size > MAX_CATALOG_BYTES) return null
+                if (bytes.size > MAX_CATALOG_BYTES) {
+                    return CatalogFetch.Failed("catalog_too_large", retryable = false)
+                }
                 bytes.toString(Charsets.UTF_8)
             }
             val root = JSONObject(body)
-            val data = root.optJSONArray("data") ?: return null
-            buildList {
+            val data = root.optJSONArray("data")
+                ?: return CatalogFetch.Failed("missing_data", retryable = false)
+            val models = buildList {
                 for (index in 0 until data.length()) {
                     val item = data.optJSONObject(index) ?: continue
                     val id = item.optString("id").trim()
@@ -631,12 +692,31 @@ internal class DshGatewayConfigSeeder(
                     )
                 }
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "DSH gateway catalog read failed (${t.javaClass.simpleName})")
-            null
+            CatalogFetch.Loaded(models)
+        } catch (io: IOException) {
+            CatalogFetch.Failed(io.javaClass.simpleName, retryable = true)
+        } catch (failure: Throwable) {
+            CatalogFetch.Failed(failure.javaClass.simpleName, retryable = false)
         } finally {
             connection?.disconnect()
         }
+    }
+
+    /** Short bounded pause before the single retry; an interrupt stops retrying and is preserved. */
+    private fun awaitRetryDelay(): Boolean = try {
+        Thread.sleep(catalogRetryDelayMillis)
+        true
+    } catch (interrupted: InterruptedException) {
+        Thread.currentThread().interrupt()
+        Log.w(TAG, "DSH gateway catalog retry interrupted")
+        false
+    }
+
+    /** Outcome of one `/v1/models` attempt. */
+    private sealed interface CatalogFetch {
+        data class Loaded(val models: List<Model>) : CatalogFetch
+
+        data class Failed(val detail: String, val retryable: Boolean) : CatalogFetch
     }
 
     // ------------------------------------------------------------------ sandbox
@@ -758,7 +838,16 @@ internal class DshGatewayConfigSeeder(
         val REQUIRED_HOME_DIRS = listOf(PROFILE_DIR_RELATIVE, "config")
         val PROFILE_TEMPLATE_FILES = listOf("cordis.yml", "package.json", "pnpm-workspace.yaml")
 
-        const val CATALOG_TIMEOUT_MILLIS = 5_000
+        /**
+         * Per-attempt connect/read window for the loopback catalog read. A large installed-model
+         * listing can take seconds to assemble; 5 s was too tight and made the seed refuse with
+         * CATALOG_UNAVAILABLE while the gateway was still scanning.
+         */
+        const val CATALOG_TIMEOUT_MILLIS = 15_000
+        /** One initial attempt plus one bounded retry on a timeout/IO failure; never more. */
+        const val CATALOG_MAX_ATTEMPTS = 2
+        /** Short pause before that single retry. */
+        const val CATALOG_RETRY_DELAY_MILLIS = 300L
         const val MAX_CATALOG_BYTES = 1_048_576
     }
 }
