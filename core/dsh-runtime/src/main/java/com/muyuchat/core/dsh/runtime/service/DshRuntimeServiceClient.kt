@@ -25,6 +25,8 @@ import com.muyuchat.core.dsh.contract.DshTrialPhase
 import com.muyuchat.core.dsh.contract.DshTrialSnapshot
 import com.muyuchat.core.dsh.contract.DshWebEntry
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityBridgeEndpointProvider
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgressSource
 import com.muyuchat.core.dsh.runtime.config.DshRuntimeConfig
 import com.muyuchat.core.dsh.runtime.state.DshApplyRequest
 import com.muyuchat.core.dsh.runtime.state.DshApplyResult
@@ -53,6 +55,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - reconcile the live binding: [ensureApplied] sends the desired gateway/capability/composition
  *   identity plus the caller's in-flight observation, and accepts an APPLIED reply only when the
  *   host echoes exactly the requested binding id;
+ * - expose the owner's startup timeline through [DshStartupProgressSource] next to the frozen
+ *   [DshRuntimeClient]: unsolicited [DshRuntimeIpc.MSG_STARTUP_PROGRESS] pushes (and the register
+ *   replay) are applied only as a newer epoch or a forward stage, and the timeline is reset to the
+ *   default when the binding is lost, the host fails or a stop settles;
  * - expose the frozen [DshRuntimeClient] contract to the workspace page and app composition.
  *
  * The authenticated launch entry travels only over Binder in memory. It is never persisted,
@@ -85,11 +91,23 @@ class DshRuntimeServiceClient(
      * host because this value changes. Token-free; empty means "not supplied".
      */
     private val hostBuild: () -> String = { "" }
-) : DshRuntimeClient, DshTrialHostClient {
+) : DshRuntimeClient, DshTrialHostClient, DshStartupProgressSource {
 
     private val appContext = context.applicationContext
     private val _snapshot = MutableStateFlow(DshRuntimeSnapshot())
     override val snapshot: StateFlow<DshRuntimeSnapshot> = _snapshot.asStateFlow()
+
+    private val _startupProgress = MutableStateFlow(DshStartupProgress())
+
+    /**
+     * Latest startup timeline observed from the `:dsh` owner.
+     *
+     * Its epoch is the same generation epoch as [snapshot]; a newer epoch starts a new timeline.
+     * The default value means "no stage observed for a live generation": it is also what remains
+     * after a Binder loss, an intentional stop or a locally published failure, so a stage can never
+     * outlive the generation that recorded it.
+     */
+    override val startupProgress: StateFlow<DshStartupProgress> = _startupProgress.asStateFlow()
 
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<Bundle>>()
     private val requestIds = AtomicLong(0L)
@@ -143,6 +161,7 @@ class DshRuntimeServiceClient(
         override fun onServiceDisconnected(name: ComponentName?) {
             serviceMessenger = null
             bound = false
+            resetStartupProgress()
             failBind(IllegalStateException("the DSH host process disconnected"))
             if (!intentionalStop) {
                 _snapshot.value = DshDisconnectFailurePolicy.resolve(
@@ -155,6 +174,7 @@ class DshRuntimeServiceClient(
         override fun onBindingDied(name: ComponentName?) {
             serviceMessenger = null
             bound = false
+            resetStartupProgress()
             failBind(IllegalStateException("the DSH host binding died"))
             if (!intentionalStop) {
                 _snapshot.value = DshDisconnectFailurePolicy.resolve(
@@ -167,6 +187,7 @@ class DshRuntimeServiceClient(
         override fun onNullBinding(name: ComponentName?) {
             serviceMessenger = null
             bound = false
+            resetStartupProgress()
             failBind(IllegalStateException("the DSH host service returned a null binding"))
             publishFailure(DshFailureCode.INTERNAL, "the DSH host service returned a null binding")
         }
@@ -248,7 +269,7 @@ class DshRuntimeServiceClient(
             "DSH 配置应用超时；运行时服务没有在约定时间内完成"
         )
         val result = DshRuntimeIpc.applyResultFrom(reply)
-        _snapshot.value = result.snapshot
+        applySnapshot(result.snapshot)
         if (result.status == DshApplyStatus.APPLIED && result.applied != desired.id) {
             return publishApplyFailure(
                 desired,
@@ -323,10 +344,12 @@ class DshRuntimeServiceClient(
             ?.let { DshRuntimeIpc.snapshotFrom(it) }
         // A null messenger, timeout or Binder death is NOT proof of STOPPED: Node is a child of
         // the service and can outlive it. Only a fresh owner reply can establish STOPPED here.
-        _snapshot.value = DshStopSnapshotPolicy.resolve(
-            current = _snapshot.value,
-            reply = replySnapshot,
-            nowMillis = System.currentTimeMillis()
+        applySnapshot(
+            DshStopSnapshotPolicy.resolve(
+                current = _snapshot.value,
+                reply = replySnapshot,
+                nowMillis = System.currentTimeMillis()
+            )
         )
     }
 
@@ -552,6 +575,15 @@ class DshRuntimeServiceClient(
                 .onFailure { Log.w(TAG, "unbind failed (${it.javaClass.simpleName})") }
         }
         serviceMessenger = null
+        // The binding is the only channel that can report a stage: without it no timeline is live.
+        resetStartupProgress()
+    }
+
+    /** Drops the observed timeline; no stage may outlive the binding or generation that produced it. */
+    private fun resetStartupProgress() {
+        if (_startupProgress.value != DshStartupProgress()) {
+            _startupProgress.value = DshStartupProgress()
+        }
     }
 
     // ------------------------------------------------------------------ replies
@@ -567,24 +599,73 @@ class DshRuntimeServiceClient(
             }
             return
         }
+        if (message.what == DshRuntimeIpc.MSG_STARTUP_PROGRESS && bundle != null) {
+            val incoming = DshRuntimeIpc.startupProgressFrom(bundle)
+            if (incoming == null) {
+                Log.w(TAG, "ignored malformed startup progress push")
+            } else if (!isCurrentStartupGeneration(incoming)) {
+                Log.i(TAG, "ignored startup progress for a non-current generation")
+            } else {
+                // The owner's recorder already guarantees ordering; re-applying the epoch/stage
+                // rules here protects against reordered, duplicated or stale Binder deliveries.
+                DshStartupIpcCodec.accept(_startupProgress.value, incoming)?.let { accepted ->
+                    _startupProgress.value = accepted
+                }
+            }
+            return
+        }
         if (message.what == DshRuntimeIpc.REPLY_SNAPSHOT && bundle != null) {
             val candidate = DshRuntimeIpc.snapshotFrom(bundle)
             val current = _snapshot.value
             // Unsolicited pushes can arrive out of order after a newer local failure; never
             // regress the frozen snapshot to an older generation.
             if (DshStopSnapshotPolicy.isFresh(candidate, current)) {
-                _snapshot.value = candidate
+                applySnapshot(candidate)
             }
         }
     }
 
+    /**
+     * A stage push is only current for a generation that is still starting or attached. A push
+     * whose epoch is older than (or equal to) an already failed/stopped generation is dropped even
+     * if the client's timeline still holds something; a newer epoch may arrive just before its
+     * STARTING snapshot and is accepted eagerly.
+     */
+    private fun isCurrentStartupGeneration(progress: DshStartupProgress): Boolean {
+        val live = _snapshot.value
+        if (progress.epoch > live.epoch) return true
+        return live.phase == DshRuntimePhase.STARTING || live.phase == DshRuntimePhase.READY
+    }
+
     private fun applySnapshotReply(bundle: Bundle): DshRuntimeSnapshot {
         val snapshot = DshRuntimeIpc.snapshotFrom(bundle)
-        _snapshot.value = snapshot
+        applySnapshot(snapshot)
         return snapshot
     }
 
+    /**
+     * Publishes one snapshot and keeps [startupProgress] consistent with it.
+     *
+     * A terminal phase ends the generation's timeline, and a newer generation epoch makes an older
+     * timeline stale; neither may keep showing a stage that belongs to a generation that is gone.
+     * A READY snapshot whose generation has not reported a startup stage yet also drops an older
+     * epoch's timeline (the register replay and stage pushes that follow fill the new one).
+     */
+    private fun applySnapshot(snapshot: DshRuntimeSnapshot) {
+        _snapshot.value = snapshot
+        val progressEpoch = _startupProgress.value.epoch
+        when (snapshot.phase) {
+            DshRuntimePhase.STARTING,
+            DshRuntimePhase.READY -> if (progressEpoch < snapshot.epoch) resetStartupProgress()
+
+            DshRuntimePhase.STOPPING,
+            DshRuntimePhase.STOPPED,
+            DshRuntimePhase.FAILED -> if (progressEpoch <= snapshot.epoch) resetStartupProgress()
+        }
+    }
+
     private fun publishFailure(code: DshFailureCode, message: String): DshRuntimeSnapshot {
+        resetStartupProgress()
         val snapshot = DshRuntimeSnapshot(
             phase = DshRuntimePhase.FAILED,
             epoch = _snapshot.value.epoch,

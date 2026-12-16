@@ -19,12 +19,31 @@
   - dsh_workspace_screen_failure_code keeps %1$s (the failure code) and
     dsh_workspace_screen_page_http_error keeps %1$d (the HTTP status code) in the same positions
     as the Chinese file; both values are supplied by the caller at runtime.
+  - The startup stage labels only describe real startup boundaries reported by the runtime
+    (none observed yet, NODE_PROCESS_ALIVE, PORT_LISTENING, HTTP_AUTHENTICATED, PLUGINS_LOADED,
+    FIRST_FRAME_RENDERED). Neither the stage nor the bar advances with time; the elapsed seconds
+    and the slow-start hint are informational only and never time the start out.
+  - dsh_workspace_screen_starting_elapsed keeps %1$d (elapsed seconds) in the same position as
+    the Chinese file.
 -->
 <resources>
 
     <!-- Starting -->
     <string name="dsh_workspace_screen_starting_title">Starting DSH</string>
     <string name="dsh_workspace_screen_starting_hint">The first start prepares the official DSH runtime; this may take a few seconds.</string>
+    <!-- Accessibility description for the progress bar -->
+    <string name="dsh_workspace_screen_starting_progress_description">DSH startup progress</string>
+    <!-- Stage labels: one per real DshStartupStage boundary; preparing means no boundary observed yet -->
+    <string name="dsh_workspace_screen_starting_stage_preparing">Preparing runtime</string>
+    <string name="dsh_workspace_screen_starting_stage_node_alive">Starting DSH kernel</string>
+    <string name="dsh_workspace_screen_starting_stage_port_listening">Checking local service</string>
+    <string name="dsh_workspace_screen_starting_stage_http_authenticated">Verifying local session</string>
+    <string name="dsh_workspace_screen_starting_stage_plugins_loaded">Loading official interface</string>
+    <string name="dsh_workspace_screen_starting_stage_first_frame">Rendering interface</string>
+    <!-- %1$d is the elapsed seconds (informational only, not a timeout) -->
+    <string name="dsh_workspace_screen_starting_elapsed">Waiting %1$d s</string>
+    <!-- Shown after more than 12 seconds; not a timeout and never fails the start by itself -->
+    <string name="dsh_workspace_screen_starting_slow_hint">The first start can take longer; please wait.</string>
 
     <!-- Back button (shared by the starting and failure states) -->
     <string name="dsh_workspace_screen_back">Back</string>

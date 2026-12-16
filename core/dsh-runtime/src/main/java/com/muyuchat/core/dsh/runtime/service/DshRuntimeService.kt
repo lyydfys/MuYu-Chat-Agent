@@ -20,6 +20,7 @@ import com.muyuchat.core.dsh.contract.DshRuntimeSnapshot
 import com.muyuchat.core.dsh.contract.DshTrialHealthSnapshot
 import com.muyuchat.core.dsh.contract.DshTrialPhase
 import com.muyuchat.core.dsh.contract.DshTrialSnapshot
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
 import com.muyuchat.core.dsh.runtime.DshRuntimeOwner
 import com.muyuchat.core.dsh.runtime.config.DshRuntimeConfig
 import com.muyuchat.core.dsh.runtime.payload.DshClosurePayloadAdmission
@@ -63,6 +64,14 @@ class DshRuntimeService : Service() {
     @Volatile
     private var lastSnapshot: DshRuntimeSnapshot = DshRuntimeSnapshot()
 
+    /**
+     * Last startup timeline published by the owner, replayed to a newly registered client so a
+     * page that binds after a stage was recorded still sees the real current boundary. The default
+     * value (epoch 0) means "no generation timeline observed yet" and is never pushed.
+     */
+    @Volatile
+    private var lastStartupProgress: DshStartupProgress = DshStartupProgress()
+
     @Volatile
     private var foregroundStarted = false
 
@@ -96,6 +105,14 @@ class DshRuntimeService : Service() {
                 lastSnapshot = snapshot
                 pushSnapshot(snapshot)
                 updateNotification(snapshot)
+            }
+        }
+        scope.launch {
+            owner.startupProgress.collect { progress ->
+                // The owner keeps the last generation's timeline after a stop and its initial value
+                // is the default; only a real generation (epoch > 0) is meaningful on the wire.
+                lastStartupProgress = progress
+                if (progress.epoch > 0L) pushStartupProgress(progress)
             }
         }
         Log.i(TAG, "dsh service created (isolated process, same UID; not a security sandbox)")
@@ -178,6 +195,11 @@ class DshRuntimeService : Service() {
                     if (!clients.contains(replyTo)) clients.add(replyTo)
                 }
                 replySnapshot(message.replyTo, lastSnapshot, null)
+                // A client that binds after a boundary was recorded must not start from 0%; replay
+                // the owner's current timeline before any later stage push arrives.
+                if (lastStartupProgress.epoch > 0L) {
+                    replyStartupProgress(message.replyTo, lastStartupProgress)
+                }
             }
 
             DshRuntimeIpc.MSG_ENSURE_STARTED,
@@ -508,6 +530,33 @@ class DshRuntimeService : Service() {
             runCatching { client.send(message) }
                 .onFailure { clients.remove(client) }
         }
+    }
+
+    /** Sends [progress] to one client; true only when the message was handed to Binder. */
+    private fun sendStartupProgress(client: Messenger, progress: DshStartupProgress): Boolean {
+        val message = Message.obtain(null, DshRuntimeIpc.MSG_STARTUP_PROGRESS).apply {
+            data = DshRuntimeIpc.startupProgressBundle(progress)
+        }
+        return runCatching { client.send(message) }
+            .onFailure {
+                Log.w(TAG, "startup progress push failed (${it.javaClass.simpleName})")
+            }
+            .isSuccess
+    }
+
+    /**
+     * Pushes [progress] to every registered client. A failed send drops that client, exactly like
+     * [pushSnapshot]: the next register replay resynchronizes a live client.
+     */
+    private fun pushStartupProgress(progress: DshStartupProgress) {
+        for (client in clients) {
+            if (!sendStartupProgress(client, progress)) clients.remove(client)
+        }
+    }
+
+    private fun replyStartupProgress(target: Messenger?, progress: DshStartupProgress) {
+        if (target == null) return
+        sendStartupProgress(target, progress)
     }
 
     private fun Message.requestIdOrNull(): Long? =

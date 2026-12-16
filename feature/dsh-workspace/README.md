@@ -133,7 +133,7 @@ There is no second runtime, no engine, no Room access and no DSH session model i
 
 | State | UI |
 | --- | --- |
-| Starting/attaching | centered progress, "正在启动 DSH", 返回 |
+| Starting/attaching | centered title, determinate stage progress bar (real runtime stages over IPC), stage label, elapsed seconds, slow-start hint after 12s, 返回 |
 | Start failure | specific `DshFailureCode` title + message + code, 重试/返回 |
 | Runtime exited | "DSH 运行时已退出" + 重新启动/返回; restart creates a new epoch/token |
 | Web | WebView + thin load progress; recoverable network/HTTP banner with 重新加载 |
@@ -415,9 +415,13 @@ model gateway, DSH sessions/tools/plugins, and the runtime's own process lifecyc
     official page uses popups only to open external links, so this matches its intent; a future
     plugin that truly needs a second visible window would require a product decision.
 11. **Starting has no client-side timeout.** If the runtime owner reports `STARTING` and then never
-    emits `READY`/`FAILED`, the shell stays on “正在启动 DSH” with only 返回. The host owner's own
-    readiness/timeout fences are the authoritative bound; the workspace does not invent a second
-    timeout. This is only reachable if the runtime owner violates its contract.
+    emits `READY`/`FAILED`, the shell stays on “正在启动 DSH” with the real last observed stage,
+    elapsed seconds, the slow-start hint, and 返回. The bar never advances on elapsed time: it
+    only reflects `DshStartupStage` events reported by the `:dsh` owner (`DshStartupProgressSource`
+    over the runtime IPC). A client that cannot observe stages keeps the honest 8% “准备运行时”
+    state. The host owner's own readiness/timeout fences remain the authoritative bound; the
+    workspace does not invent a second timeout. This is only reachable if the runtime owner
+    violates its contract.
 12. **Mobile adaptation** is documented in §3 *Mobile adaptation (Android WebView)*: the CSSOM
     vh/dvh shim's coverage limits (late CSS, @import/shadow/adopted sheets, nested CSS, inline
     styles, svh/lvh), the overview-mode downscale risk, and the remaining keyboard/safe-area/

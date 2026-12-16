@@ -1,4 +1,6 @@
-package com.muyuchat.core.dsh.runtime.startup
+package com.muyuchat.core.dsh.contract.startup
+
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Ordered DSHA-style startup boundaries of one Android DSH host generation.
@@ -13,6 +15,10 @@ package com.muyuchat.core.dsh.runtime.startup
  * The declaration order is the only order in which a generation may advance. The recorder
  * rejects stale generations, duplicates and backwards transitions, so "the port answered" can
  * never be observed as "the page is ready".
+ *
+ * The types live in this platform-free contract package so the workspace feature can read the
+ * timeline without depending on `:core:dsh-runtime`; the runtime module's recorder remains the
+ * single writer and the only producer of real stages.
  */
 enum class DshStartupStage {
     /** The packaged Node executable is running as the Android child process. */
@@ -71,4 +77,23 @@ data class DshStartupProgress(
     fun hasReached(stage: DshStartupStage): Boolean = events.any { it.stage == stage }
 
     val reachedStages: List<DshStartupStage> get() = events.map { it.stage }
+}
+
+/**
+ * Read-only source of the host generation's startup timeline.
+ *
+ * This is an additive capability next to the frozen
+ * [com.muyuchat.core.dsh.contract.DshRuntimeClient]: a page receives that client and asks for this
+ * interface with a type check, so a client that cannot observe startup stages simply does not
+ * implement it and the caller shows the honest "no stage observed yet" state instead of inventing
+ * one.
+ *
+ * [startupProgress] describes the `:dsh` runtime owner's current (or last) generation. Its
+ * [DshStartupProgress.epoch] is the same generation epoch as
+ * [com.muyuchat.core.dsh.contract.DshRuntimeSnapshot.epoch]: a new generation starts a new
+ * timeline, and the default value means "no generation timeline is known". A disconnected or
+ * failed runtime is represented by the default value, never by a stale stage.
+ */
+interface DshStartupProgressSource {
+    val startupProgress: StateFlow<DshStartupProgress>
 }

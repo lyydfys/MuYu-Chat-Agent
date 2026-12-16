@@ -150,6 +150,7 @@ fun DshWorkspaceRoute(
     )
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val startupProgress by viewModel.startupProgress.collectAsStateWithLifecycle()
     val page by viewModel.page.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val controller = remember { DshWebViewController() }
@@ -329,6 +330,7 @@ fun DshWorkspaceRoute(
         DshWorkspaceScreen(
             state = state,
             page = page,
+            startupProgress = startupProgress,
             snackbarHostState = snackbarHostState,
             actions = actions,
             modifier = Modifier.fillMaxSize(),

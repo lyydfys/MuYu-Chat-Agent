@@ -14,12 +14,29 @@
   - DshWebErrorClassifier.messageFor(kind) 由 web 宿主层的纯函数生成，不在本屏幕内，
     本文件不重复。
   - 运行期变量（失败代码、HTTP 状态码）以位置占位符传入，不在这里拼字符串。
+
+  启动阶段文案（dsh_workspace_screen_starting_stage_*）只对应运行时真实上报的启动边界：
+  null（尚未观测到边界）、NODE_PROCESS_ALIVE、PORT_LISTENING、HTTP_AUTHENTICATED、
+  PLUGINS_LOADED、FIRST_FRAME_RENDERED。阶段与进度不会按时间自行推进；等待秒数只作提示。
 -->
 <resources>
 
     <!-- 启动中 -->
     <string name="dsh_workspace_screen_starting_title">正在启动 DSH</string>
     <string name="dsh_workspace_screen_starting_hint">首次启动会准备官方 DSH 运行时，可能需要几秒。</string>
+    <!-- 进度条无障碍描述 -->
+    <string name="dsh_workspace_screen_starting_progress_description">DSH 启动进度</string>
+    <!-- 阶段文案：对应 DshStartupStage 各真实边界；preparing 表示尚未观测到任何边界 -->
+    <string name="dsh_workspace_screen_starting_stage_preparing">准备运行时</string>
+    <string name="dsh_workspace_screen_starting_stage_node_alive">启动 DSH 内核</string>
+    <string name="dsh_workspace_screen_starting_stage_port_listening">校验本地服务</string>
+    <string name="dsh_workspace_screen_starting_stage_http_authenticated">验证本地会话</string>
+    <string name="dsh_workspace_screen_starting_stage_plugins_loaded">加载官方界面</string>
+    <string name="dsh_workspace_screen_starting_stage_first_frame">渲染界面</string>
+    <!-- %1$d 为已等待秒数（仅提示，不是超时） -->
+    <string name="dsh_workspace_screen_starting_elapsed">已等待 %1$d 秒</string>
+    <!-- 等待超过 12 秒后的提示；不是超时，也不会自动失败 -->
+    <string name="dsh_workspace_screen_starting_slow_hint">首次启动可能较慢，请稍候。</string>
 
     <!-- 返回按钮（启动中与失败态共用） -->
     <string name="dsh_workspace_screen_back">返回</string>

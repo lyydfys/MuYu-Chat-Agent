@@ -10,6 +10,9 @@ import com.muyuchat.core.dsh.contract.DshRuntimeClient
 import com.muyuchat.core.dsh.contract.DshRuntimeFailure
 import com.muyuchat.core.dsh.contract.DshRuntimePhase
 import com.muyuchat.core.dsh.contract.DshRuntimeSnapshot
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgressSource
+import com.muyuchat.core.dsh.contract.startup.DshStartupStage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -76,6 +79,18 @@ class DshWorkspaceViewModel(
     private val _state = MutableStateFlow<DshWorkspaceUiState>(DshWorkspaceUiState.Starting)
     val state: StateFlow<DshWorkspaceUiState> = _state.asStateFlow()
 
+    private val _startupProgress = MutableStateFlow(DshStartupProgress())
+
+    /**
+     * Startup timeline of the generation this page is currently starting/attaching to.
+     *
+     * It is only a projection of the runtime owner's recorded stages: a client that does not
+     * implement [DshStartupProgressSource] leaves it at the default "no stage observed" value, and
+     * this page never advances a stage by itself or from elapsed time. The public [state] stays
+     * [DshWorkspaceUiState.Starting] while starting so existing page-state consumers are unchanged.
+     */
+    val startupProgress: StateFlow<DshStartupProgress> = _startupProgress.asStateFlow()
+
     private val _page = MutableStateFlow(DshPageUiState())
     val page: StateFlow<DshPageUiState> = _page.asStateFlow()
 
@@ -99,6 +114,12 @@ class DshWorkspaceViewModel(
     init {
         viewModelScope.launch {
             client.snapshot.collect(::onSnapshot)
+        }
+        val progressSource = client as? DshStartupProgressSource
+        if (progressSource != null) {
+            viewModelScope.launch {
+                progressSource.startupProgress.collect(::onStartupProgress)
+            }
         }
     }
 
@@ -130,6 +151,11 @@ class DshWorkspaceViewModel(
         cancelGenerationLoad()
         _state.value = DshWorkspaceUiState.Starting
         _page.value = DshPageUiState()
+        resetStartupProgress()
+        // The page can attach to a generation that is already starting (an external start or a
+        // recreated page). The source's current timeline is accepted only when the epoch rules
+        // below confirm it belongs to the live or upcoming generation; otherwise it stays empty.
+        (client as? DshStartupProgressSource)?.let { onStartupProgress(it.startupProgress.value) }
         entryRetries = 0
         // Install the owner before executing: an immediate client snapshot must not launch a
         // second consumer for the same one-shot authenticated entry.
@@ -204,12 +230,18 @@ class DshWorkspaceViewModel(
                     _page.value = DshPageUiState()
                     entryRetries = 0
                 }
+                // A new generation starts a new timeline. A stage that already arrived for exactly
+                // this epoch is kept (snapshot and startup pushes use independent collectors).
+                if (_startupProgress.value.epoch < snapshot.epoch) resetStartupProgress()
             }
 
             DshRuntimePhase.STOPPING -> Unit
 
             DshRuntimePhase.READY -> {
                 if (startJob?.isActive == true) return
+                // An older epoch's stage must not survive into a READY generation; the startup
+                // push for this epoch (or the register replay) arrives independently and fills it.
+                if (_startupProgress.value.epoch < snapshot.epoch) resetStartupProgress()
                 val current = _state.value
                 if (current == DshWorkspaceUiState.Starting ||
                     current is DshWorkspaceUiState.Web &&
@@ -325,10 +357,53 @@ class DshWorkspaceViewModel(
 
     private fun fail(projection: DshFailureProjection, requiresRestart: Boolean) {
         _page.value = DshPageUiState(loading = false)
+        // The generation failed or ended: its startup timeline must not be shown as current.
+        resetStartupProgress()
         _state.value = DshWorkspaceUiState.Failure(
             projection = projection,
             requiresRestart = requiresRestart || projection.runtimeExited
         )
+    }
+
+    // -- startup progress --------------------------------------------------
+
+    /**
+     * Projects one startup timeline from a [DshStartupProgressSource].
+     *
+     * The runtime owner records the stages; this page only accepts them for the generation it is
+     * actually starting/attaching to and never invents a stage or advances one with time. Rules:
+     *
+     * - a timeline older than the live snapshot epoch, or one that belongs to a generation that
+     *   already ended (FAILED/STOPPED/STOPPING), is stale and dropped;
+     * - a timeline for a newer epoch replaces the current one (a new generation started);
+     * - within one epoch only a forward stage is accepted, never a duplicate or backwards stage;
+     * - a stage may arrive a moment before its STARTING snapshot because the snapshot and startup
+     *   pushes are delivered by independent service collectors; a newer epoch is accepted eagerly
+     *   and kept when the snapshot catches up.
+     */
+    private fun onStartupProgress(progress: DshStartupProgress) {
+        if (!startRequested || progress.epoch <= 0L) return
+        val live = client.snapshot.value
+        if (progress.epoch < live.epoch) return
+        if (progress.epoch == live.epoch &&
+            live.phase != DshRuntimePhase.STARTING &&
+            live.phase != DshRuntimePhase.READY
+        ) {
+            return
+        }
+        val current = _startupProgress.value
+        if (progress.epoch < current.epoch) return
+        if (progress.epoch == current.epoch && !advancedStage(current.stage, progress.stage)) return
+        _startupProgress.value = progress
+    }
+
+    private fun advancedStage(current: DshStartupStage?, next: DshStartupStage?): Boolean =
+        next != null && (current == null || next.ordinal > current.ordinal)
+
+    private fun resetStartupProgress() {
+        if (_startupProgress.value != DshStartupProgress()) {
+            _startupProgress.value = DshStartupProgress()
+        }
     }
 
     // -- WebView events ----------------------------------------------------

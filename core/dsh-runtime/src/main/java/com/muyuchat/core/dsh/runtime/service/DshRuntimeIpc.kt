@@ -10,6 +10,7 @@ import com.muyuchat.core.dsh.contract.DshTrialHealthSnapshot
 import com.muyuchat.core.dsh.contract.DshTrialPhase
 import com.muyuchat.core.dsh.contract.DshTrialSnapshot
 import com.muyuchat.core.dsh.contract.capability.DshCapabilityBridgeEndpoint
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
 import com.muyuchat.core.dsh.runtime.state.DshApplyRequest
 import com.muyuchat.core.dsh.runtime.state.DshApplyResult
 import com.muyuchat.core.dsh.runtime.state.DshApplyStatus
@@ -73,11 +74,28 @@ object DshRuntimeIpc {
      */
     const val REPLY_TRIAL = 16
 
+    /**
+     * Service `:dsh` -> app push of the current startup timeline.
+     *
+     * One-way and unsolicited, like [REPLY_SNAPSHOT]: it is sent whenever the runtime owner records
+     * a boundary, and once to a client when it registers so a reconnecting page sees the stage the
+     * generation has already reached. There is no reply and no authority: the payload is only the
+     * owner's already-recorded epoch, stage names, clock values and bounded event list (see
+     * [startupProgressBundle]). The app-side client re-applies epoch/monotonicity rules and resets
+     * to the default timeline on disconnect, failure or stop, so a stage can never outlive its
+     * generation. [MSG_REPORT_FIRST_FRAME] remains the only app->host startup report.
+     */
+    const val MSG_STARTUP_PROGRESS = 17
+
     const val KEY_REQUEST_ID = "req"
     const val KEY_PHASE = "phase"
     const val KEY_EPOCH = "epoch"
     const val KEY_ORIGIN = "origin"
     const val KEY_CHANGED_AT = "changedAt"
+    const val KEY_STARTUP_STAGE = "startupStage"
+    const val KEY_STARTUP_EVENT_EPOCHS = "startupEventEpochs"
+    const val KEY_STARTUP_EVENT_STAGES = "startupEventStages"
+    const val KEY_STARTUP_EVENT_AT = "startupEventAt"
     const val KEY_FAILURE_PRESENT = "failurePresent"
     const val KEY_FAILURE_CODE = "failureCode"
     const val KEY_FAILURE_MESSAGE = "failureMessage"
@@ -194,6 +212,41 @@ object DshRuntimeIpc {
     fun firstFrameEpochFrom(bundle: Bundle?): Long? {
         if (bundle == null || !bundle.containsKey(KEY_EPOCH)) return null
         return bundle.getLong(KEY_EPOCH, 0L).takeIf { it > 0L }
+    }
+
+    /**
+     * Payload of [MSG_STARTUP_PROGRESS]: the owner's secret-free startup timeline of one generation.
+     * [KEY_EPOCH] and [KEY_CHANGED_AT] carry the generation and its last transition time; the
+     * stage and the append-only event list travel as enum names and longs. Nothing path-, token-,
+     * URL- or page-derived crosses here.
+     */
+    fun startupProgressBundle(progress: DshStartupProgress): Bundle {
+        val encoded = DshStartupIpcCodec.encode(progress)
+        return Bundle().apply {
+            putLong(KEY_EPOCH, encoded.epoch)
+            encoded.stageName?.let { putString(KEY_STARTUP_STAGE, it) }
+            putLong(KEY_CHANGED_AT, encoded.changedAtMillis)
+            putLongArray(KEY_STARTUP_EVENT_EPOCHS, encoded.eventEpochs)
+            putStringArray(KEY_STARTUP_EVENT_STAGES, encoded.eventStageNames)
+            putLongArray(KEY_STARTUP_EVENT_AT, encoded.eventAtMillis)
+        }
+    }
+
+    /**
+     * Reads a startup timeline push. Returns null for absent, malformed or inconsistent wire data
+     * (including an unknown stage name or a non-positive epoch); the client then ignores the push
+     * instead of inventing a stage. The rules live in [DshStartupIpcCodec.decode].
+     */
+    fun startupProgressFrom(bundle: Bundle?): DshStartupProgress? {
+        if (bundle == null) return null
+        return DshStartupIpcCodec.decode(
+            epoch = bundle.getLong(KEY_EPOCH, 0L),
+            stageName = bundle.getString(KEY_STARTUP_STAGE),
+            changedAtMillis = bundle.getLong(KEY_CHANGED_AT, 0L),
+            eventEpochs = bundle.getLongArray(KEY_STARTUP_EVENT_EPOCHS),
+            eventStageNames = bundle.getStringArray(KEY_STARTUP_EVENT_STAGES),
+            eventAtMillis = bundle.getLongArray(KEY_STARTUP_EVENT_AT)
+        )
     }
 
     /**

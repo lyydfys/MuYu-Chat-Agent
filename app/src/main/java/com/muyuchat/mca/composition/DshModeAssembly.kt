@@ -10,6 +10,8 @@ import com.muyuchat.core.dsh.contract.DshRuntimePhase
 import com.muyuchat.core.dsh.contract.DshRuntimeSnapshot
 import com.muyuchat.core.dsh.contract.DshStartupAdmission
 import com.muyuchat.core.dsh.contract.DshWebEntry
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgressSource
 import com.muyuchat.core.dsh.maintenance.DshTrialLaunchPort
 import com.muyuchat.core.dsh.runtime.service.DshGatewayTeardownPolicy
 import com.muyuchat.core.dsh.runtime.service.DshRuntimeServiceClient
@@ -119,8 +121,17 @@ internal class DshModeAssembly(
     @Volatile
     private var admissionRefusalActive = false
 
-    val runtimeClient: DshRuntimeClient = object : DshRuntimeClient {
+    /**
+     * Single app-facing runtime client for AppTab.DSH_WORKSPACE.
+     *
+     * Besides the frozen [DshRuntimeClient] it exposes the owner's additive startup timeline
+     * ([DshStartupProgressSource]) so the workspace can show the real recorded boundaries without
+     * depending on `:core:dsh-runtime`. The timeline is delegated straight to the service client:
+     * this wrapper never invents or advances a stage.
+     */
+    val runtimeClient: DshRuntimeClient = object : DshRuntimeClient, DshStartupProgressSource {
         override val snapshot: StateFlow<DshRuntimeSnapshot> = localSnapshot
+        override val startupProgress: StateFlow<DshStartupProgress> = client.startupProgress
 
         override suspend fun ensureStarted(): DshRuntimeSnapshot =
             startWith { client.ensureStartedFrom(activeClosurePayload?.invoke()) }

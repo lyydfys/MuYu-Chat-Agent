@@ -7,6 +7,10 @@ import com.muyuchat.core.dsh.contract.DshRuntimeFailure
 import com.muyuchat.core.dsh.contract.DshRuntimePhase
 import com.muyuchat.core.dsh.contract.DshRuntimeSnapshot
 import com.muyuchat.core.dsh.contract.DshWebEntry
+import com.muyuchat.core.dsh.contract.startup.DshStartupEvent
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgress
+import com.muyuchat.core.dsh.contract.startup.DshStartupProgressSource
+import com.muyuchat.core.dsh.contract.startup.DshStartupStage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -419,6 +423,250 @@ class DshWorkspaceViewModelTest {
         assertEquals(0, client.restartCalls)
     }
 
+    // -- startup progress (additive DshStartupProgressSource) --------------
+
+    @Test
+    fun aClientWithoutStartupSourceKeepsTheStartingShellAtNoStage() = runTest(dispatcher) {
+        val client = RuntimeClient(DshRuntimeSnapshot())
+        val startResult = CompletableDeferred<DshRuntimeSnapshot>()
+        client.onEnsure = { startResult.await() }
+        val model = newModel(client)
+
+        model.start()
+        scheduler.runCurrent()
+
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+    }
+
+    @Test
+    fun aStartFailureBeforeAnyStageShowsTheFailureShellAndNoStuckStage() = runTest(dispatcher) {
+        val client = StartupSourceClient(DshRuntimeSnapshot())
+        // A real client publishes the FAILED snapshot before ensureStarted() returns it.
+        client.onEnsure = { failed(1).also { client.snapshot.value = it } }
+        val model = newModel(client)
+
+        model.start()
+        scheduler.runCurrent()
+
+        val failure = model.state.value as DshWorkspaceUiState.Failure
+        assertEquals(DshFailureCode.NODE_START_FAILED, failure.projection.code)
+        assertEquals(
+            "a failed start must not leave a stage on the Starting shell",
+            DshStartupProgress(),
+            model.startupProgress.value
+        )
+    }
+
+    @Test
+    fun startupStagesFollowTheReportedGenerationAndRejectStaleStages() = runTest(dispatcher) {
+        val client = StartupSourceClient(DshRuntimeSnapshot())
+        val startResult = CompletableDeferred<DshRuntimeSnapshot>()
+        client.onEnsure = { startResult.await() }
+        val model = newModel(client)
+        model.start()
+        scheduler.runCurrent()
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+
+        client.startupProgress.value = progress(1, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(1L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+
+        client.startupProgress.value =
+            progress(1, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PORT_LISTENING)
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+        assertEquals(
+            listOf(DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PORT_LISTENING),
+            model.startupProgress.value.reachedStages
+        )
+
+        // A duplicate/backwards stage of the same epoch is dropped.
+        client.startupProgress.value = progress(1, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+
+        // An epoch that never existed (0) is not a generation timeline.
+        client.startupProgress.value = DshStartupProgress(
+            epoch = 0L,
+            stage = DshStartupStage.FIRST_FRAME_RENDERED,
+            changedAtMillis = 5L,
+            events = listOf(DshStartupEvent(0L, DshStartupStage.FIRST_FRAME_RENDERED, 5L))
+        )
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+
+        // A newer epoch replaces the whole timeline (a new generation started).
+        client.startupProgress.value = progress(2, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+
+        // A late stage of the previous generation is stale.
+        client.startupProgress.value =
+            progress(1, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PLUGINS_LOADED)
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+    }
+
+    @Test
+    fun aNewGenerationClearsThePreviousStageWhenItsStartingSnapshotArrives() = runTest(dispatcher) {
+        val client = StartupSourceClient(ready(1))
+        val model = open(client)
+        client.startupProgress.value = progress(
+            1,
+            DshStartupStage.NODE_PROCESS_ALIVE,
+            DshStartupStage.PORT_LISTENING,
+            DshStartupStage.HTTP_AUTHENTICATED,
+            DshStartupStage.PLUGINS_LOADED
+        )
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PLUGINS_LOADED, model.startupProgress.value.stage)
+
+        client.snapshot.value = DshRuntimeSnapshot(DshRuntimePhase.STARTING, epoch = 2)
+        scheduler.runCurrent()
+
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+        assertEquals("epoch 1's 78% must not be shown for epoch 2", DshStartupProgress(), model.startupProgress.value)
+
+        client.startupProgress.value = progress(2, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+    }
+
+    @Test
+    fun aStageOfTheNextGenerationCanArriveBeforeItsStartingSnapshot() = runTest(dispatcher) {
+        val client = StartupSourceClient(ready(1))
+        val model = open(client)
+
+        // The snapshot and startup pushes come from independent service collectors.
+        client.startupProgress.value = progress(2, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+
+        client.snapshot.value = DshRuntimeSnapshot(DshRuntimePhase.STARTING, epoch = 2)
+        scheduler.runCurrent()
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+    }
+
+    @Test
+    fun aReadyGenerationWithoutItsOwnStageDoesNotShowThePreviousStage() = runTest(dispatcher) {
+        val client = StartupSourceClient(ready(1))
+        val model = open(client)
+        client.startupProgress.value = progress(1, DshStartupStage.PLUGINS_LOADED)
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PLUGINS_LOADED, model.startupProgress.value.stage)
+
+        // The newer generation is already READY before its startup push is delivered.
+        client.snapshot.value = ready(2)
+        scheduler.runCurrent()
+        assertWeb(model, 2)
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        // The previous generation's timeline cannot leak into it.
+        client.startupProgress.value = progress(1, DshStartupStage.PLUGINS_LOADED)
+        scheduler.runCurrent()
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        client.startupProgress.value = progress(
+            2,
+            DshStartupStage.NODE_PROCESS_ALIVE,
+            DshStartupStage.PLUGINS_LOADED
+        )
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.PLUGINS_LOADED, model.startupProgress.value.stage)
+    }
+
+    @Test
+    fun aFailedGenerationDropsItsStageAndRetryAcceptsOnlyTheNewEpoch() = runTest(dispatcher) {
+        val client = StartupSourceClient(DshRuntimeSnapshot())
+        val startResult = CompletableDeferred<DshRuntimeSnapshot>()
+        client.onEnsure = { startResult.await() }
+        val model = newModel(client)
+        model.start()
+        scheduler.runCurrent()
+        client.snapshot.value = DshRuntimeSnapshot(DshRuntimePhase.STARTING, epoch = 1)
+        scheduler.runCurrent()
+        client.startupProgress.value =
+            progress(1, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PORT_LISTENING)
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+
+        startResult.complete(failed(1))
+        client.snapshot.value = failed(1)
+        scheduler.runCurrent()
+        assertTrue(model.state.value is DshWorkspaceUiState.Failure)
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        // A late stage of the failed generation cannot resurrect its timeline.
+        client.startupProgress.value = progress(
+            1,
+            DshStartupStage.NODE_PROCESS_ALIVE,
+            DshStartupStage.PORT_LISTENING,
+            DshStartupStage.HTTP_AUTHENTICATED
+        )
+        scheduler.runCurrent()
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        // Retry: the restart is held open so the page stays on Starting for the new generation.
+        val restartResult = CompletableDeferred<DshRuntimeSnapshot>()
+        client.onRestart = { restartResult.await() }
+        model.retry()
+        scheduler.runCurrent()
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+        assertEquals(1, client.restartCalls)
+
+        // Still the failed epoch: rejected.
+        client.startupProgress.value =
+            progress(1, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PLUGINS_LOADED)
+        scheduler.runCurrent()
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        // The next generation's real boundaries are shown.
+        client.snapshot.value = DshRuntimeSnapshot(DshRuntimePhase.STARTING, epoch = 2)
+        scheduler.runCurrent()
+        client.startupProgress.value = progress(2, DshStartupStage.NODE_PROCESS_ALIVE)
+        scheduler.runCurrent()
+        assertEquals(2L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.NODE_PROCESS_ALIVE, model.startupProgress.value.stage)
+        client.startupProgress.value =
+            progress(2, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PORT_LISTENING)
+        scheduler.runCurrent()
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+
+        client.snapshot.value = ready(2)
+        restartResult.complete(ready(2))
+        scheduler.runCurrent()
+        assertWeb(model, 2)
+    }
+
+    @Test
+    fun attachingToAnAlreadyStartingGenerationShowsItsCurrentStage() = runTest(dispatcher) {
+        val client = StartupSourceClient(DshRuntimeSnapshot(DshRuntimePhase.STARTING, epoch = 4))
+        client.startupProgress.value =
+            progress(4, DshStartupStage.NODE_PROCESS_ALIVE, DshStartupStage.PORT_LISTENING)
+        val startResult = CompletableDeferred<DshRuntimeSnapshot>()
+        client.onEnsure = { startResult.await() }
+        val model = newModel(client)
+        scheduler.runCurrent()
+        // Nothing is projected before the page asks to start.
+        assertEquals(DshStartupProgress(), model.startupProgress.value)
+
+        model.start()
+        scheduler.runCurrent()
+
+        assertEquals(DshWorkspaceUiState.Starting, model.state.value)
+        assertEquals(4L, model.startupProgress.value.epoch)
+        assertEquals(DshStartupStage.PORT_LISTENING, model.startupProgress.value.stage)
+    }
+
     private fun newModel(
         client: RuntimeClient,
         firstFrameReporter: DshFirstFrameReporter = DshFirstFrameReporter.None
@@ -444,7 +692,7 @@ class DshWorkspaceViewModelTest {
         override suspend fun writeLastPath(path: String?) = Unit
     }
 
-    private class RuntimeClient(initial: DshRuntimeSnapshot) : DshRuntimeClient {
+    private open class RuntimeClient(initial: DshRuntimeSnapshot) : DshRuntimeClient {
         override val snapshot = MutableStateFlow(initial)
         var ensureCalls = 0
         var restartCalls = 0
@@ -476,6 +724,18 @@ class DshWorkspaceViewModelTest {
     }
 
     companion object {
+        private fun progress(epoch: Long, vararg stages: DshStartupStage): DshStartupProgress {
+            val events = stages.mapIndexed { index, stage ->
+                DshStartupEvent(epoch = epoch, stage = stage, atMillis = 1_000L + index)
+            }
+            return DshStartupProgress(
+                epoch = epoch,
+                stage = stages.lastOrNull(),
+                changedAtMillis = events.lastOrNull()?.atMillis ?: 0L,
+                events = events
+            )
+        }
+
         private fun ready(epoch: Long) = DshRuntimeSnapshot(
             phase = DshRuntimePhase.READY,
             epoch = epoch,
@@ -492,5 +752,15 @@ class DshWorkspaceViewModelTest {
             epoch = snapshot.epoch,
             authenticatedUrl = "${snapshot.origin}/?token=test-entry-${snapshot.epoch}"
         )
+    }
+
+    /**
+     * Runtime fake that also exposes the additive startup timeline source, like the production
+     * `DshRuntimeServiceClient`. Existing tests keep using [RuntimeClient] (no source) to cover the
+     * "no stage observed" fallback.
+     */
+    private class StartupSourceClient(initial: DshRuntimeSnapshot) :
+        RuntimeClient(initial), DshStartupProgressSource {
+        override val startupProgress = MutableStateFlow(DshStartupProgress())
     }
 }
