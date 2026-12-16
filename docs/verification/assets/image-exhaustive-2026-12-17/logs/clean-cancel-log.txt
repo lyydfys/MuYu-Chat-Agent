@@ -1,0 +1,7 @@
+[03:50:21] stop status=200 elapsed=0.3 body={"stopped":true,"request_id":"matrix-cancel-clean-58"}
+[03:50:21] generation status=409 elapsed=8.3 body={"error":{"message":"Local API generation was stopped by the client.","type":"mca_error","code":"image_generation_cancelled"}}
+[03:53:07] cancel journal did not reach terminal state within 160s
+[03:53:07] last phase=CONDITIONING step=0/10
+[03:54:37] recovery status=200 elapsed=90.3
+[03:54:37] recovery png bytes=2042394 sha=e84f8d5886a1e8656ac97b4df1e124de60ec64b80d085c29d1af73a91548cff8 exec={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 10, 'seed': 59, 'scheduler': 'DPMPP_2M_SDE'}
+[03:54:38] recovery journal matrix-recovery-clean-59 COMPLETED step=10/10 outputs=[(2042394, 'e84f8d5886a1e8656ac97b4df1e124de60ec64b80d085c29d1af73a91548cff8')]

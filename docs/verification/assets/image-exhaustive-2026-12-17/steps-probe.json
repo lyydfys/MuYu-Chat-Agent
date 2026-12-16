@@ -1,0 +1,23 @@
+[
+ {
+  "steps": 1,
+  "request_id": "matrix-probe-steps1-neg",
+  "status": 422,
+  "elapsed": 0.22,
+  "body": "{\"error\":{\"message\":\"SCHEDULER_CONTRACT_INVALID:scheduler:Scheduler bounds and numerical constants must be coherent. GENERATION_DEFAULTS_INVALID:defaults:Generation defaults must fit profile capabilities and scheduler bounds.\",\"type\":\"mca_error\",\"code\":\"invalid_image_execution_profile\"}}"
+ },
+ {
+  "steps": 4,
+  "request_id": "matrix-probe-steps4-neg",
+  "status": 422,
+  "elapsed": 0.14,
+  "body": "{\"error\":{\"message\":\"SCHEDULER_CONTRACT_INVALID:scheduler:Scheduler bounds and numerical constants must be coherent. GENERATION_DEFAULTS_INVALID:defaults:Generation defaults must fit profile capabilities and scheduler bounds.\",\"type\":\"mca_error\",\"code\":\"invalid_image_execution_profile\"}}"
+ },
+ {
+  "steps": 9,
+  "request_id": "matrix-probe-steps9-neg",
+  "status": 422,
+  "elapsed": 0.14,
+  "body": "{\"error\":{\"message\":\"SCHEDULER_CONTRACT_INVALID:scheduler:Scheduler bounds and numerical constants must be coherent. GENERATION_DEFAULTS_INVALID:defaults:Generation defaults must fit profile capabilities and scheduler bounds.\",\"type\":\"mca_error\",\"code\":\"invalid_image_execution_profile\"}}"
+ }
+]

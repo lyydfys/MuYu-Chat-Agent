@@ -1,0 +1,30 @@
+{
+ "rid_a": "matrix-busy-64-a",
+ "rid_b": "matrix-busy-65-b",
+ "results": [
+  {
+   "tag": "A",
+   "status": 200,
+   "elapsed": 90.3,
+   "request_id": "matrix-busy-64-a",
+   "bytes": 2033984,
+   "sha256": "064513ef71965f96d0ede3da2a4fcdc3abfb30bfa88d8a66a84e018414cf4b26",
+   "execution": {
+    "runtime": "QNN_HTP",
+    "nativeExecution": true,
+    "npuActive": true,
+    "qnnGraphExecution": true,
+    "fallback": false,
+    "steps": 10,
+    "seed": 64,
+    "scheduler": "DPMPP_2M_SDE"
+   }
+  },
+  {
+   "tag": "B",
+   "status": 409,
+   "elapsed": 0.1,
+   "error_body": "{\"error\":{\"message\":\"Another UI or Local API image request is already running.\",\"type\":\"mca_error\",\"code\":\"image_generation_busy\"}}"
+  }
+ ]
+}

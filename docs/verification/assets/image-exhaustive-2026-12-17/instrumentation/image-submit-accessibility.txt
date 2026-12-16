@@ -1,0 +1,45 @@
+INSTRUMENTATION_STATUS: class=com.muyuchat.mca.ProductionImageSubmitAccessibilityTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.muyuchat.mca.ProductionImageSubmitAccessibilityTest:
+INSTRUMENTATION_STATUS: test=productionImageSubmitReachesTheRealImageOwner
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.muyuchat.mca.ProductionImageSubmitAccessibilityTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Timed out: startup completed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.waitFor(ProductionImageSubmitAccessibilityTest.kt:101)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.productionImageSubmitReachesTheRealImageOwner(ProductionImageSubmitAccessibilityTest.kt:149)
+
+INSTRUMENTATION_STATUS: stream=
+Error in productionImageSubmitReachesTheRealImageOwner(com.muyuchat.mca.ProductionImageSubmitAccessibilityTest):
+java.lang.AssertionError: Timed out: startup completed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.waitFor(ProductionImageSubmitAccessibilityTest.kt:101)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.productionImageSubmitReachesTheRealImageOwner(ProductionImageSubmitAccessibilityTest.kt:149)
+
+INSTRUMENTATION_STATUS: test=productionImageSubmitReachesTheRealImageOwner
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 30.729
+There was 1 failure:
+1) productionImageSubmitReachesTheRealImageOwner(com.muyuchat.mca.ProductionImageSubmitAccessibilityTest)
+java.lang.AssertionError: Timed out: startup completed
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.waitFor(ProductionImageSubmitAccessibilityTest.kt:101)
+	at com.muyuchat.mca.ProductionImageSubmitAccessibilityTest.productionImageSubmitReachesTheRealImageOwner(ProductionImageSubmitAccessibilityTest.kt:149)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+

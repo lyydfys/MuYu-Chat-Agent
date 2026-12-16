@@ -1,0 +1,7 @@
+[03:59:41] prompt="luminous blue-white liquid metal garden, flowing chrome blossoms, polished silve"
+[03:59:41] send tapped
+[03:59:45] journal image-execution-b697fed3014980ee99c80a12078d8fe38a21d8ac1265996f61de73cba2593937.json
+[03:59:52] tapping 停止生成 at (2007,2928) bounds=[1980, 2901, 2035, 2956]
+[04:03:20] journal not terminal: phase=SAMPLING step=0/30 cancel=True
+[04:03:24] after-cancel UI labels: ["已取消", "已取消图片生成", "已取消图片生成", "已取消图片生成", "生成图片"]
+[04:03:24] DONE {"prompt": "luminous blue-white liquid metal garden, flowing chrome blossoms, polished silver petals, soft studio lighting, delicate cinematic 3D render, shallow depth of field, pristine reflective surfaces, elegant futuristic atmosphere", "journal_file": "image-execution-b697fed3014980ee99c80a12078d8fe38a21d8ac1265996f61de73cba2593937.json", "phase": "SAMPLING", "errorCode": "", "cancellationRequested": true}

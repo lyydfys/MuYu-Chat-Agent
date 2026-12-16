@@ -1,0 +1,54 @@
+{
+ "reviewer": "single executor (not two independent reviewers)",
+ "gate": "NOT a formal 5-dimension semantic quality gate; observations are defect leads only.",
+ "matrix": {
+  "single_object_color": {
+   "s42": "Blue ceramic vase on white table, centered, no text; matches prompt (dried flowers present, not forbidden).",
+   "s43": "Blue ceramic vase, plain white wall/table, centered, no text; matches prompt.",
+   "s44": "Blue ceramic vase with orange/grey flowers on white table; matches prompt (flowers not forbidden).",
+   "verdict": "pass"
+  },
+  "person_structure": {
+   "s42": "Half-body / close portrait; full body and both hands clearly visible are not satisfied (hands near pockets).",
+   "s43": "Full-body standing pose; hands still near waist/pockets rather than clearly visible.",
+   "s44": "Half-body, hands cropped at bottom edge; full body and both hands visible not satisfied.",
+   "verdict": "prompt-fidelity defect (s42, s44 clear; s43 partial)"
+  },
+  "product_count_material": {
+   "s42": "Three cases plus three loose earbuds outside the cases; prompt asked for exactly three cases with earbuds only inside one case.",
+   "s43": "Three cases plus two loose earbuds; extra loose earbuds deviate from prompt.",
+   "s44": "Only about two cases plus roughly five loose earbuds; key object count wrong.",
+   "verdict": "critical count/composition defect (systematic across seeds; s44 worst)"
+  },
+  "landscape_depth": {
+   "s42": "Sunrise lake, layered misty peaks, wooden boat foreground-left, reflections; matches prompt.",
+   "s43": "Sunrise lake, layered peaks, boat center foreground, reflections; matches prompt.",
+   "s44": "Sunrise lake, layered peaks, boat foreground-right, reflections; matches prompt.",
+   "verdict": "pass"
+  },
+  "multi_object_spatial": {
+   "s42": "Red bicycle left/center, green tram background, but person in center with a RED umbrella (prompt asked yellow), overlaps bicycle/tram; railing and spatial relations unclear.",
+   "s43": "Large yellow/green tram on the LEFT, person on bicycle at right with a BLACK umbrella; no red bicycle against railing on the left, no yellow umbrella, spatial layout reversed/objects missing.",
+   "s44": "Yellow-umbrella person on the LEFT, red/green tram on the RIGHT, railing left, no red bicycle; person/tram left-right relations and objects do not match prompt.",
+   "verdict": "critical object/colour/spatial fidelity defect (all seeds)"
+  }
+ },
+ "ui_templates": {
+  "jinshu": "Chrome/blue liquid-metal blossoms with reflections; matches template prompt.",
+  "shanhai": "Blue-white ink-wash mountain landscape with mist and moon; matches landscape/mist, but sticky-note collage / embossed paper / layered memo-card elements are not visible.",
+  "zhidiao": "Layered blue paper-cut profile of a woman with floral hair ornament; matches template prompt.",
+  "lvxing": "Travel-journal collage with map, photo cards, tickets; matches template prompt.",
+  "manhua": "Black-and-white ink robot comic illustration, bold lines, white background; matches template prompt.",
+  "weilai": "Glass-domed futuristic city with greenery, towers, flying craft; matches template prompt.",
+  "taoci": "Pale blue ceramic tea set and desserts in soft window light; matches template prompt.",
+  "verdict": "shanhai has partial prompt-fidelity deviation (no visible sticky-note/collage layers); others match"
+ },
+ "edits": {
+  "img2img": "Blue vase from the input is retained and a white swan-like sculpture appears; prompt asked only for a white ceramic swan sculpture, so the retained blue vase is a prompt-fidelity deviation although the img2img pipeline clearly re-rendered the image.",
+  "inpaint": "Masked region gains white daisies; blue vase and unmasked areas remain; mask blend edges visible but overall semantically consistent with prompt."
+ },
+ "sdwebui": {
+  "txt2img_55": "Red ceramic teapot on wooden table with window light; matches prompt."
+ },
+ "legacy_2026_12_16": "See IMAGE_REGRESSION_2026-12-16.md: B2 negative prompt \"logo\" did not prevent an Apple logo; progress copy showed \"正在创建图片\" together with \"本地生图完成\"."
+}

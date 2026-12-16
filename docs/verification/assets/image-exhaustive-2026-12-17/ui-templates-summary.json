@@ -1,0 +1,167 @@
+{
+ "description": "Production UI templates run on the current build, seed 43, 1024x1024, 30 steps. Template 2 (晨光工作岛) is covered by IMAGE_REGRESSION_2026-12-16.md (B2/C) on the same build.",
+ "completed": 7,
+ "rows": [
+  {
+   "key": "jinshu",
+   "template": "液态金属花园",
+   "prompt": "luminous blue-white liquid metal garden, flowing chrome blossoms, polished silver petals, soft studio lighting, delicate cinematic 3D render, shallow depth of field, pristine reflective surfaces, elegant futuristic atmosphere",
+   "negative_prompt": "blurry, low quality, distorted geometry, warped metal, misshapen flowers, oversaturated colors, harsh shadows, watermark, text, logo, jpeg artifacts",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-f16be6f2-0324-459a-8d40-77ef7ba7faad",
+   "journal_file": "journals/ui-jinshu.json",
+   "journal_window_cst": [
+    "03:02:23",
+    "03:05:28"
+   ],
+   "journal_active_seconds": 184.6,
+   "output_bytes": 2246621,
+   "output_sha256": "c9458d8c2b26e7cdb824e573b612782f837800681817d0cf18ec01fdf282ffad",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "shanhai",
+   "template": "山海便签",
+   "prompt": "mountain and sea sticky-note collage, misty blue ink-wash painting style, embossed paper texture, layered memo cards, tranquil distant landscape, soft fog, delicate brushwork, harmonious balanced composition",
+   "negative_prompt": "sharp harsh edges, overly bright, low contrast, smudged notes, illegible handwriting, cluttered layout, blurry, watermark, text, logo, jpeg artifacts",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-fa641dfa-190c-4e4f-9d60-08a0404298ab",
+   "journal_file": "journals/ui-shanhai.json",
+   "journal_window_cst": [
+    "02:23:27",
+    "02:26:29"
+   ],
+   "journal_active_seconds": 182.2,
+   "output_bytes": 2393000,
+   "output_sha256": "be989642de0d9e9afd9fc4631938a9ee9761489b3c76555f398f0ffa868d619a",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "zhidiao",
+   "template": "纸雕分身",
+   "prompt": "paper-cut character portrait, layered pale blue background, glowing blue pencil accent, delicate cut-paper shadows, crisp clean silhouette, dreamy studio lighting, minimal elegant illustration, subtle paper grain",
+   "negative_prompt": "low resolution, blurry edges, torn paper fragments, distorted face, harsh shadows, oversaturated colors, text, watermark, logo, messy composition",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-0225e986-be01-4ad1-97ed-413c8e766c5a",
+   "journal_file": "journals/ui-zhidiao.json",
+   "journal_window_cst": [
+    "02:26:50",
+    "02:29:53"
+   ],
+   "journal_active_seconds": 182.6,
+   "output_bytes": 2010770,
+   "output_sha256": "99abc4a091089526a27aa66734e7f422bddabb7bb56a4f2927e136a2ab8cf5d2",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "lvxing",
+   "template": "旅行手帐",
+   "prompt": "travel journal collage, mountain and sea vista, warm analog film tones, vintage paper ticket and map layers, sunlit horizon, nostalgic handmade texture, rich layered composition, gentle photographic grain",
+   "negative_prompt": "cold blue cast, washed-out colors, cluttered layout, unreadable text, low quality, blurry, watermark, logo, oversaturated highlights, harsh contrast",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-77b90782-c286-445d-8064-31032b2b381c",
+   "journal_file": "journals/ui-lvxing.json",
+   "journal_window_cst": [
+    "02:41:22",
+    "02:44:26"
+   ],
+   "journal_active_seconds": 183.9,
+   "output_bytes": 2589412,
+   "output_sha256": "9adc4ba9fb6c51a74b9b9e5d22edb9fb2be95edcf1bc43110428b9a5e4c3cdd1",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "manhua",
+   "template": "黑白漫画感",
+   "prompt": "black and white comic illustration, small hand-drawn robot character, bold clean ink lines, white background, expressive pose, retro manga style, strong visual hierarchy, no text, crisp monochrome artwork",
+   "negative_prompt": "color, text, speech bubbles, sound effects, watermark, noise, blurry, awkward anatomy, broken linework, low quality, gray gradient",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-fb5d3a87-8c7f-4972-af29-88ddb4d52372",
+   "journal_file": "journals/ui-manhua.json",
+   "journal_window_cst": [
+    "02:46:51",
+    "02:49:55"
+   ],
+   "journal_active_seconds": 183.7,
+   "output_bytes": 1557060,
+   "output_sha256": "e2df4ef8c5993371df66b7e441f22df9585cffa4681c2b175f3fe1bb7665bcb4",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "weilai",
+   "template": "未来城市",
+   "prompt": "glass-domed futuristic city, blue-white soft lighting, lush green plants along clean boulevards, soaring transparent architecture, morning mist, optimistic sci-fi atmosphere, detailed wide cinematic 3D render",
+   "negative_prompt": "dark grungy dystopia, neon overload, smog, low quality, blurry, warped buildings, text, watermark, logo, overcrowded scene, harsh shadows",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-dbb712a8-fa6c-4be5-9fa0-70b469641c02",
+   "journal_file": "journals/ui-weilai.json",
+   "journal_window_cst": [
+    "02:30:13",
+    "02:33:16"
+   ],
+   "journal_active_seconds": 182.5,
+   "output_bytes": 2426130,
+   "output_sha256": "67f1e7c8dfb7b30d68111b3610418208ffc334e33fe2a625fc28ff9ed61d9295",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  },
+  {
+   "key": "taoci",
+   "template": "陶瓷甜点",
+   "prompt": "delicate pale blue ceramic dessert, pastel glaze, soft morning window light, minimalist still life photography, gentle shadows, smooth porcelain texture, airy elegant styling, high-end food photography",
+   "negative_prompt": "harsh shadows, overexposed, dull colors, cracked ceramic, messy background, text, watermark, logo, low quality, blurry, plasticky texture",
+   "seed": 43,
+   "width": 1024,
+   "height": 1024,
+   "steps": 30,
+   "request_id": "ui-img-daaaba53-46fc-46f5-b060-ed11af3ea13f",
+   "journal_file": "journals/ui-taoci.json",
+   "journal_window_cst": [
+    "02:33:37",
+    "02:36:40"
+   ],
+   "journal_active_seconds": 183.0,
+   "output_bytes": 2019009,
+   "output_sha256": "c3615782bb7b8a83091e084d578ac2006e5b65d4d093db9f6792efe6bfbe8e17",
+   "unet_execution_count": 60,
+   "profile_id": "generic.compat.qnn_htp.sdxl",
+   "fallback": false,
+   "asset_readback_sha_matches_journal": true
+  }
+ ]
+}

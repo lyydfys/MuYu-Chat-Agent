@@ -1,0 +1,169 @@
+{
+ "GET /v1/mca/peer/models": {
+  "status": 200,
+  "elapsed": 0.19,
+  "body": "{\"object\":\"list\",\"data\":[{\"id\":\"sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]\",\"selected\":false},{\"id\":\"stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy [image:106426ff-39eb-46d3-993a-9af73c23d046]\",\"selected\":false}],\"upscalers\":[{\"id\":\"47fee9ff-c792-42f7-8346-5ec6f2fbcb2a\",\"name\":\"RealESRGAN_x4plus_anime_6B\",\"selected\":true}],\"selected_model\":null}"
+ },
+ "GET /v1/mca/peer/status": {
+  "status": 200,
+  "elapsed": 0.0,
+  "body": "{\"object\":\"mca.peer.status\",\"busy\":false,\"busy_code\":\"idle\",\"retry_after_ms\":0,\"active_image_requests\":0,\"selected_model\":null,\"phase\":\"idle\",\"step\":0,\"total_steps\":0,\"preview_data_url\":null}"
+ },
+ "POST /v1/mca/peer/stop": {
+  "status": 200,
+  "elapsed": 0.03,
+  "body": "{\"object\":\"mca.peer.stop\",\"cancelled_image_requests\":0}"
+ },
+ "GET /v1/images/textual-inversions": {
+  "status": 200,
+  "elapsed": 0.01,
+  "body": "{\"object\":\"list\",\"data\":[]}"
+ },
+ "GET /v1/models (no auth)": {
+  "status": 200,
+  "image_model_count": 2,
+  "total_model_count": 11,
+  "image_models": [
+   {
+    "id": "sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]",
+    "internal_id": "image:4e810006-9e86-475a-9edc-d25ef4d8e27b",
+    "display_name": "sdxl_base_qnn2.28_8gen3",
+    "runtime": "QNN_HTP",
+    "family": "SDXL",
+    "task": "text_to_image",
+    "task_modes": [
+     "text_to_image",
+     "img2img",
+     "inpaint"
+    ],
+    "max_batch_count": 1,
+    "defaults": {
+     "size": "1024x1024",
+     "width": 1024,
+     "height": 1024,
+     "steps": 30,
+     "cfg_scale": 7,
+     "seed": 42,
+     "sampler": "euler"
+    },
+    "capabilities": {
+     "image_generation": true,
+     "task_modes": [
+      "text_to_image",
+      "img2img",
+      "inpaint"
+     ],
+     "max_batch_count": 1,
+     "textual_inversion": true,
+     "textual_inversion_formats": [
+      "safetensors"
+     ],
+     "live_preview": false,
+     "runtime_live_preview": false,
+     "synchronous_live_preview": false,
+     "preview_transport": "none",
+     "preview_mode": null,
+     "default_preview_interval": null,
+     "ultrafix": true,
+     "ultrafix_dimensions": {
+      "min_width": 1024,
+      "max_width": 2048,
+      "min_height": 1024,
+      "max_height": 2048,
+      "width_multiple": 64,
+      "height_multiple": 64,
+      "required_tile_size": 1024
+     },
+     "supported_samplers": [
+      "euler",
+      "euler_a",
+      "dpmpp_2m",
+      "dpmpp_2m_sde",
+      "lcm"
+     ],
+     "samplers_by_task": {
+      "text_to_image": [
+       "euler",
+       "euler_a",
+       "dpmpp_2m",
+       "dpmpp_2m_sde",
+       "lcm"
+      ],
+      "img2img": [
+       "euler",
+       "dpmpp_2m",
+       "dpmpp_2m_sde",
+       "euler_a",
+       "lcm"
+      ],
+      "inpaint": [
+       "euler",
+       "dpmpp_2m",
+       "dpmpp_2m_sde",
+       "euler_a",
+       "lcm"
+      ]
+     }
+    }
+   },
+   {
+    "id": "stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy [image:106426ff-39eb-46d3-993a-9af73c23d046]",
+    "internal_id": "image:106426ff-39eb-46d3-993a-9af73c23d046",
+    "display_name": "stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy",
+    "runtime": "QNN_HTP",
+    "family": "CUSTOM",
+    "task": "text_to_image",
+    "task_modes": [
+     "text_to_image"
+    ],
+    "max_batch_count": 1,
+    "defaults": {
+     "size": "512x512",
+     "width": 512,
+     "height": 512,
+     "steps": 20,
+     "cfg_scale": 7,
+     "seed": 42,
+     "sampler": "pndm"
+    },
+    "capabilities": {
+     "image_generation": true,
+     "task_modes": [
+      "text_to_image"
+     ],
+     "max_batch_count": 1,
+     "textual_inversion": false,
+     "textual_inversion_formats": [],
+     "live_preview": true,
+     "runtime_live_preview": true,
+     "synchronous_live_preview": false,
+     "preview_transport": "none",
+     "preview_mode": "vae",
+     "default_preview_interval": 4,
+     "ultrafix": false,
+     "ultrafix_dimensions": null,
+     "supported_samplers": [
+      "dpmpp_2m",
+      "dpmpp_2m_sde",
+      "euler",
+      "euler_a",
+      "ddim",
+      "lcm",
+      "pndm"
+     ],
+     "samplers_by_task": {
+      "text_to_image": [
+       "dpmpp_2m",
+       "dpmpp_2m_sde",
+       "euler",
+       "euler_a",
+       "ddim",
+       "lcm",
+       "pndm"
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

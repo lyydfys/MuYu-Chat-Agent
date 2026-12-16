@@ -1,0 +1,45 @@
+{
+ "request_id": "matrix-sdwebui-txt2img-55",
+ "status": 200,
+ "elapsed": 91.4,
+ "request": {
+  "prompt": "A red ceramic teapot on a wooden table, soft morning light, simple composition, no text.",
+  "negative_prompt": "blurry, low quality, watermark, text",
+  "width": 1024,
+  "height": 1024,
+  "steps": 10,
+  "cfg_scale": 7,
+  "seed": 55,
+  "sampler_name": "DPM++ 2M SDE",
+  "batch_size": 1,
+  "n_iter": 1
+ },
+ "images": [
+  {
+   "index": 0,
+   "bytes": 1937795,
+   "sha256": "c1478d5f9f164ff0508a53681041e73adc461f84a104be7a684e4fa1d363d0c7",
+   "file": "sdwebui-txt2img-55-0.png"
+  }
+ ],
+ "info": "{\"prompt\":\"A red ceramic teapot on a wooden table, soft morning light, simple composition, no text.\",\"negative_prompt\":\"blurry, low quality, watermark, text\",\"seed\":55,\"width\":1024,\"height\":1024,\"steps\":10,\"cfg_scale\":7,\"sampler_name\":\"DPM++ 2M SDE\",\"sd_model_name\":\"\",\"mca_request_id\":\"matrix-sdwebui-txt2img-55\"}",
+ "journal": {
+  "file": "image-execution-b1450b3ddf0917aa2b85043e6c6cac23be52ee25f3284b7f768377bbfd79dc8c.json",
+  "phase": "COMPLETED",
+  "active_s": 79.9,
+  "outputs": [
+   [
+    1937795,
+    "c1478d5f9f164ff0508a53681041e73adc461f84a104be7a684e4fa1d363d0c7"
+   ]
+  ],
+  "resolved": {
+   "runtime": "QNN_HTP",
+   "scheduler": "DPMPP_2M_SDE",
+   "steps": 10,
+   "unetExecutionCount": 20,
+   "fallback": false,
+   "profileId": "generic.compat.qnn_htp.sdxl"
+  }
+ }
+}

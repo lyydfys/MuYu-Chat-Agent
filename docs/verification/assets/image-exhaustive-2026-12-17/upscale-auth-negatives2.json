@@ -1,0 +1,14 @@
+{
+ "bad_b64_dataurl": [
+  500,
+  "{\"error\":{\"message\":\"input image format is invalid or unsupported.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ],
+ "empty_image": [
+  400,
+  "{\"error\":{\"message\":\"image is required: a base64 string or an image data URL.\",\"type\":\"mca_error\",\"code\":\"invalid_input_image\"}}"
+ ],
+ "file_missing": [
+  500,
+  "{\"error\":{\"message\":\"Unsupported image input reference scheme: data. Use data:image, content:, file:, or an absolute readable path.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ]
+}

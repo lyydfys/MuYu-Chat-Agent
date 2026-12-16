@@ -1,0 +1,87 @@
+[
+  {
+    "name": "no_auth",
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+  },
+  {
+    "name": "wrong_auth",
+    "status": 401,
+    "body": "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+  },
+  {
+    "name": "bad_model",
+    "status": 404,
+    "body": "{\"error\":{\"message\":\"The requested local image model was not found.\",\"type\":\"mca_error\",\"code\":\"image_model_not_found\"}}"
+  },
+  {
+    "name": "bad_sampler",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"sampler is not supported by the local image API.\",\"type\":\"mca_error\",\"code\":\"unsupported_sampler\"}}"
+  },
+  {
+    "name": "bad_size",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"size must use WIDTHxHEIGHT with 2 to 4 digits per side.\",\"type\":\"mca_error\",\"code\":\"invalid_image_size\"}}"
+  },
+  {
+    "name": "size_out",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"Image dimensions must be 8-pixel multiples between 64 and 8192 with at most 64M pixels.\",\"type\":\"mca_error\",\"code\":\"invalid_image_size\"}}"
+  },
+  {
+    "name": "bad_task",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"edit requires input_image or 1..16 reference_images and optional strength.\",\"type\":\"mca_error\",\"code\":\"invalid_image_input_contract\"}}"
+  },
+  {
+    "name": "n0",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"Image generation n must be between 1 and 8.\",\"type\":\"mca_error\",\"code\":\"unsupported_image_count\"}}"
+  },
+  {
+    "name": "n2",
+    "status": -1,
+    "body": "TimeoutError: timed out"
+  },
+  {
+    "name": "seed_neg2",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"seed must be -1 (random) or a non-negative integer.\",\"type\":\"mca_error\",\"code\":\"invalid_seed\"}}"
+  },
+  {
+    "name": "rf_url",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"Image generation currently supports response_format=b64_json only.\",\"type\":\"mca_error\",\"code\":\"unsupported_response_format\"}}"
+  },
+  {
+    "name": "img2img_no_input",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"img2img requires only input_image and optional strength.\",\"type\":\"mca_error\",\"code\":\"invalid_image_input_contract\"}}"
+  },
+  {
+    "name": "inpaint_no_mask",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"inpaint requires input_image and mask_image.\",\"type\":\"mca_error\",\"code\":\"invalid_image_input_contract\"}}"
+  },
+  {
+    "name": "steps0",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"steps must be between 1 and 1000 when specified.\",\"type\":\"mca_error\",\"code\":\"invalid_steps\"}}"
+  },
+  {
+    "name": "steps4",
+    "status": 409,
+    "body": "{\"error\":{\"message\":\"Another UI or Local API image request is already running.\",\"type\":\"mca_error\",\"code\":\"image_generation_busy\"}}"
+  },
+  {
+    "name": "cfg_bad",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"cfg_scale must be between 0 and 30.\",\"type\":\"mca_error\",\"code\":\"invalid_cfg_scale\"}}"
+  },
+  {
+    "name": "bad_json",
+    "status": 400,
+    "body": "{\"error\":{\"message\":\"Image generation request body must be valid JSON.\",\"type\":\"mca_error\",\"code\":\"invalid_json\"}}"
+  }
+]

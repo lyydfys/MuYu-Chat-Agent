@@ -1,0 +1,10 @@
+[02:41:09] template lvxing
+[02:41:13] lvxing prompt="travel journal collage, mountain and sea vista, warm analog film tones, vintage "
+[02:44:21] lvxing journal image-execution-9910513e94c6aa5f7def2c1009189fced399b0e7322178d799ce573563f1a4f7.json COMPLETED after 179s
+[02:44:33] lvxing result {"key": "lvxing", "title": "旅行手帐", "prompt": "travel journal collage, mountain and sea vista, warm analog film tones, vintage paper ticket and map layers, sunlit horizon, nostalgic handmade texture, rich layered composition, gentle photographic grain", "journal_file": "image-execution-9910513e94c6aa5f7def2c1009189fced399b0e7322178d799ce573563f1a4f7.json", "asset": "local-image-1797446676258-ui-img-77b90782-c286-445d-8064-31032b2b381c.png", "requestId": "ui-img-77b90782-c286-445d-8064-31032b2b381c", "phase": "COMPLETED", "seed": 43, "width": 1024, "height": 1024, "steps": 30, "active_s": 183.9, "outputs": [[2589412, "9adc4ba9fb6c51a74b9b9e5d22edb9fb2be95edcf1bc43110428b9a5e4c3cdd1"]], "resolved": {"profileId": "generic.compat.qnn_htp.sdxl", "runtime": "QNN_HTP", "scheduler": "DPMPP_2M_SDE", "fallback": false, "unetExecutionCount": 60}}
+[02:44:34] template manhua
+[02:44:39] manhua prompt empty attempt 1
+[02:44:43] manhua prompt empty attempt 2
+[02:44:46] manhua prompt empty attempt 3
+[02:44:46] manhua prompt=""
+[02:44:48] ALL DONE [["lvxing", true], ["manhua", false]]

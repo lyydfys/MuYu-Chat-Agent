@@ -1,0 +1,45 @@
+INSTRUMENTATION_STATUS: class=com.muyuchat.mca.ImageParityDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.muyuchat.mca.ImageParityDeviceTest:
+INSTRUMENTATION_STATUS: test=sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.muyuchat.mca.ImageParityDeviceTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Expected open-history button in probe host
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.muyuchat.mca.ImageParityDeviceTest.sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng(ImageParityDeviceTest.kt:370)
+
+INSTRUMENTATION_STATUS: stream=
+Error in sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng(com.muyuchat.mca.ImageParityDeviceTest):
+java.lang.AssertionError: Expected open-history button in probe host
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.muyuchat.mca.ImageParityDeviceTest.sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng(ImageParityDeviceTest.kt:370)
+
+INSTRUMENTATION_STATUS: test=sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 18.855
+There was 1 failure:
+1) sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng(com.muyuchat.mca.ImageParityDeviceTest)
+java.lang.AssertionError: Expected open-history button in probe host
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertNotNull(Assert.java:713)
+	at com.muyuchat.mca.ImageParityDeviceTest.sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng(ImageParityDeviceTest.kt:370)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1
+

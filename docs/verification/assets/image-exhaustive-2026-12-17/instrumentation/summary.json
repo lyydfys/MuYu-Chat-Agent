@@ -1,0 +1,75 @@
+[
+ {
+  "name": "image-aspectpad-chamfer",
+  "test": "com.muyuchat.mca.ImageParityDeviceTest#aspectPad1024AndChamferCropStitchExecuteOnRealAndroidBitmaps",
+  "elapsed_s": 2.2,
+  "ok": true,
+  "timed_out": false,
+  "tail": [
+   "OK (1 test)"
+  ]
+ },
+ {
+  "name": "image-native-bridges",
+  "test": "com.muyuchat.mca.ImageParityDeviceTest#nativeBridgesLoadAndReportArm64Capabilities",
+  "elapsed_s": 20.8,
+  "ok": true,
+  "timed_out": false,
+  "tail": [
+   "OK (1 test)"
+  ]
+ },
+ {
+  "name": "image-lan-peer-sdwebui",
+  "test": "com.muyuchat.mca.ImageParityDeviceTest#lanPeerSdWebUiEndpointsServeOnDeviceAndRoundTripWithClientTransport",
+  "elapsed_s": 1.8,
+  "ok": true,
+  "timed_out": false,
+  "tail": [
+   "OK (1 test)"
+  ]
+ },
+ {
+  "name": "image-sketch-editor",
+  "test": "com.muyuchat.mca.ImageParityDeviceTest#sketchEditorOpensFromImagesWorkspaceAndExportsOwnedPng",
+  "elapsed_s": 20.4,
+  "ok": false,
+  "timed_out": false,
+  "tail": [
+   "INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Expected open-history button in probe host",
+   "java.lang.AssertionError: Expected open-history button in probe host",
+   "java.lang.AssertionError: Expected open-history button in probe host",
+   "FAILURES!!!",
+   "Tests run: 1,  Failures: 1"
+  ]
+ },
+ {
+  "name": "image-gallery-workflow",
+  "test": "com.muyuchat.mca.ProductionImageGalleryWorkflowTest",
+  "elapsed_s": 1.6,
+  "ok": false,
+  "timed_out": false,
+  "tail": [
+   "java.lang.RuntimeException: java.util.concurrent.ExecutionException: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []",
+   "Caused by: java.util.concurrent.ExecutionException: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []",
+   "Caused by: java.lang.RuntimeException: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []",
+   "Caused by: java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance []",
+   "FAILURES!!!",
+   "Tests run: 1,  Failures: 1"
+  ]
+ },
+ {
+  "name": "image-submit-accessibility",
+  "test": "com.muyuchat.mca.ProductionImageSubmitAccessibilityTest",
+  "elapsed_s": 32.3,
+  "ok": false,
+  "timed_out": false,
+  "tail": [
+   "INSTRUMENTATION_STATUS: stack=java.lang.AssertionError: Timed out: startup completed",
+   "java.lang.AssertionError: Timed out: startup completed",
+   "java.lang.AssertionError: Timed out: startup completed",
+   "FAILURES!!!",
+   "Tests run: 1,  Failures: 1"
+  ]
+ }
+]

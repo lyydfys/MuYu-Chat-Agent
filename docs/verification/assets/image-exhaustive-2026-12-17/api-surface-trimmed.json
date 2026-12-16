@@ -1,0 +1,119 @@
+{
+ "description": "Endpoint probes captured against the loopback Local API on the current build; base64 image payloads omitted.",
+ "probes": {
+  "GET /sdapi/v1/sd-models": {
+   "status": 200,
+   "body": "[{\"title\":\"sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]\",\"model_name\":\"image:4e810006-9e86-475a-9edc-d25ef4d8e27b\",\"hash\":\"\",\"sha256\":\"\",\"filename\":\"sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]\",\"config\":null},{\"title\":\"stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy [image:106426ff-39eb-46d3-993a-9af73c23d046]\",\"model_name\":\"image:106426ff-39eb-46d3-993a-9af73c23d046\",\"hash\":\"\",\"sha256\":\"\",\"filename\":\"stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy [image:106426ff-39eb-46d3-993a-9af73c23d046]\",\"config\":null}]"
+  },
+  "GET /sdapi/v1/options": {
+   "status": 200,
+   "body": "{\"sd_model_checkpoint\":\"sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]\",\"mca_peer_host\":true}"
+  },
+  "GET /sdapi/v1/samplers": {
+   "status": 200,
+   "body": "[{\"name\":\"DPM++ 2M\",\"aliases\":[\"dpmpp_2m\",\"dpm_solver\"],\"options\":{}},{\"name\":\"DPM++ 2M Karras\",\"aliases\":[\"dpmpp_2m_karras\"],\"options\":{}},{\"name\":\"DPM++ 2M SDE\",\"aliases\":[\"dpmpp_2m_sde\",\"dpm_sde\"],\"options\":{}},{\"name\":\"DPM++ 2M SDE Karras\",\"aliases\":[\"dpmpp_2m_sde_karras\",\"dpm_sde_karras\"],\"options\":{}},{\"name\":\"Euler a\",\"aliases\":[\"euler_a\",\"euler_ancestral\"],\"options\":{}},{\"name\":\"Euler\",\"aliases\":[\"euler\"],\"options\":{}},{\"name\":\"DDIM\",\"aliases\":[\"ddim\"],\"options\":{}},{\"name\":\"LCM\",\"aliases\":[\"lcm\"],\"options\":{}},{\"name\":\"PLMS\",\"aliases\":[\"pndm\",\"plms\"],\"options\":{}},{\"name\":\"Flow Match Euler\",\"aliases\":[\"flow_match\"],\"options\":{}}]"
+  },
+  "GET /sdapi/v1/progress": {
+   "status": 404,
+   "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/progress\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+  },
+  "GET /sdapi/v1/upscalers": {
+   "status": 404,
+   "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/upscalers\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+  },
+  "GET /sdapi/v1/sd-models (no auth)": {
+   "status": 401,
+   "body": "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+  },
+  "GET /v1/mca/peer/models": {
+   "status": 200,
+   "body": "{\"object\":\"list\",\"data\":[{\"id\":\"sdxl_base_qnn2.28_8gen3 [image:4e810006-9e86-475a-9edc-d25ef4d8e27b]\",\"selected\":false},{\"id\":\"stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy [image:106426ff-39eb-46d3-993a-9af73c23d046]\",\"selected\":false}],\"upscalers\":[{\"id\":\"47fee9ff-c792-42f7-8346-5ec6f2fbcb2a\",\"name\":\"RealESRGAN_x4plus_anime_6B\",\"selected\":true}],\"selected_model\":null}"
+  },
+  "POST /v1/images/upscale missing image": {
+   "status": 400,
+   "body": "{\"error\":{\"message\":\"image is required: a base64 string or an image data URL.\",\"type\":\"mca_error\",\"code\":\"invalid_input_image\"}}"
+  },
+  "POST /v1/images/upscale bad scale 1": {
+   "status": 400,
+   "body": "{\"error\":{\"message\":\"scale must be an integer from 2 to 4.\",\"type\":\"mca_error\",\"code\":\"unsupported_scale\"}}"
+  },
+  "POST /v1/images/upscale bad scale 5": {
+   "status": 400,
+   "body": "{\"error\":{\"message\":\"scale must be an integer from 2 to 4.\",\"type\":\"mca_error\",\"code\":\"unsupported_scale\"}}"
+  },
+  "POST /v1/images/upscale bad json": {
+   "status": 400,
+   "body": "{\"error\":{\"message\":\"Upscale request body must be valid JSON.\",\"type\":\"mca_error\",\"code\":\"invalid_json\"}}"
+  },
+  "GET /v1/mca/peer/status": {
+   "status": 200,
+   "body": "{\"object\":\"mca.peer.status\",\"busy\":false,\"busy_code\":\"idle\",\"retry_after_ms\":0,\"active_image_requests\":0,\"selected_model\":null,\"phase\":\"idle\",\"step\":0,\"total_steps\":0,\"preview_data_url\":null}"
+  },
+  "GET /v1/images/textual-inversions": {
+   "status": 200,
+   "body": "{\"object\":\"list\",\"data\":[]}"
+  },
+  "GET /health": {
+   "status": 200,
+   "body": "{\"status\":\"ok\",\"name\":\"MuYu Chat Agent\"}"
+  },
+  "POST /upscale": {
+   "status": 200,
+   "elapsed": 13.5,
+   "body": "{\"created\":1797450460,\"request_id\":\"matrix-upscale-alias-2x\",\"data\":[{\"index\":0,\"b64_json\":\"iVBORw0KGgoAAAANSUhEUgAAAQAA...<base64 omitted>"
+  },
+  "POST /v1/mca/peer/stop": {
+   "status": 200,
+   "body": "{\"object\":\"mca.peer.stop\",\"cancelled_image_requests\":0}"
+  },
+  "GET /v1/images/generations": {
+   "status": 404,
+   "body": "{\"error\":{\"message\":\"接口不存在：\\/v1\\/images\\/generations\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+  },
+  "stop_empty": {
+   "status": 200,
+   "elapsed": 0.07,
+   "body": "{\"stopped\":true,\"request_id\":null}"
+  },
+  "stop_invalid_id": {
+   "status": 400,
+   "elapsed": 0.03,
+   "body": "{\"error\":{\"message\":\"request_id must be a valid request identifier.\",\"type\":\"mca_error\",\"code\":\"invalid_request_id\"}}"
+  },
+  "stop_inactive": {
+   "status": 409,
+   "elapsed": 0.03,
+   "body": "{\"error\":{\"message\":\"No active Local API generation matches this request_id.\",\"type\":\"mca_error\",\"code\":\"generation_not_active\",\"details\":{\"request_id\":\"matrix-no-such-active-99\"}}}"
+  },
+  "sd_txt2img_no_prompt": {
+   "status": 400,
+   "elapsed": 0.03,
+   "body": "{\"error\":{\"message\":\"prompt is required and must not be blank.\",\"type\":\"mca_error\",\"code\":\"invalid_prompt\"}}"
+  },
+  "sd_img2img_no_init": {
+   "status": 400,
+   "elapsed": 0.03,
+   "body": "{\"error\":{\"message\":\"SD WebUI img2img requires init_images[0] or reference_images.\",\"type\":\"mca_error\",\"code\":\"invalid_input_image\"}}"
+  },
+  "sd_progress": {
+   "status": 404,
+   "elapsed": 0.03,
+   "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/progress\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+  },
+  "sd_upscalers": {
+   "status": 404,
+   "elapsed": 0.01,
+   "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/upscalers\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+  },
+  "sd_models_noauth": {
+   "status": 401,
+   "elapsed": 0.02,
+   "body": "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+  },
+  "v1_models_noauth": {
+   "status": 200,
+   "elapsed": 0.15,
+   "body": "{\"object\":\"list\",\"data\":[{\"id\":\"MiniCPM5-K4 [bc9dc543-8c72-4e03-9841-5757a6fc3b7b]\",\"object\":\"model\",\"owned_by\":\"local\",\"name\":\"MiniCPM5-K4\",\"display_name\":\"MiniCPM5-K4\",\"displayName\":\"MiniCPM5-K4\",\"runtime\":\"llama_cpp\",\"vision_ready\":false,\"vision_validated\":false,\"internal_id\":\"bc9dc543-8c72-4e03-9841-5757a6fc3b7b\",\"aliases\":[\"bc9dc543-8c72-4e03-9841-5757a6fc3b7b\",\"MiniCPM5-K4\",\"MiniCPM5-K4 [bc9dc543-8c72-4e03-9841-5757a6fc3b7b]\"],\"profileId\":\"manual-load-38d3c9f6059149b6906e\",\"profileRecordState\":\"committed\",\"profileVerificationLevel\":\"safe\",\"reloadRequired\":false,\"engineLifecycle\":\"unloade"
+  }
+ }
+}

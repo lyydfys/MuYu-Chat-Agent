@@ -1,0 +1,47 @@
+{
+ "stop_empty": {
+  "status": 200,
+  "elapsed": 0.07,
+  "body": "{\"stopped\":true,\"request_id\":null}"
+ },
+ "stop_invalid_id": {
+  "status": 400,
+  "elapsed": 0.03,
+  "body": "{\"error\":{\"message\":\"request_id must be a valid request identifier.\",\"type\":\"mca_error\",\"code\":\"invalid_request_id\"}}"
+ },
+ "stop_inactive": {
+  "status": 409,
+  "elapsed": 0.03,
+  "body": "{\"error\":{\"message\":\"No active Local API generation matches this request_id.\",\"type\":\"mca_error\",\"code\":\"generation_not_active\",\"details\":{\"request_id\":\"matrix-no-such-active-99\"}}}"
+ },
+ "sd_txt2img_no_prompt": {
+  "status": 400,
+  "elapsed": 0.03,
+  "body": "{\"error\":{\"message\":\"prompt is required and must not be blank.\",\"type\":\"mca_error\",\"code\":\"invalid_prompt\"}}"
+ },
+ "sd_img2img_no_init": {
+  "status": 400,
+  "elapsed": 0.03,
+  "body": "{\"error\":{\"message\":\"SD WebUI img2img requires init_images[0] or reference_images.\",\"type\":\"mca_error\",\"code\":\"invalid_input_image\"}}"
+ },
+ "sd_progress": {
+  "status": 404,
+  "elapsed": 0.03,
+  "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/progress\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+ },
+ "sd_upscalers": {
+  "status": 404,
+  "elapsed": 0.01,
+  "body": "{\"error\":{\"message\":\"接口不存在：\\/sdapi\\/v1\\/upscalers\",\"type\":\"mca_error\",\"code\":\"not_found\"}}"
+ },
+ "sd_models_noauth": {
+  "status": 401,
+  "elapsed": 0.02,
+  "body": "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+ },
+ "v1_models_noauth": {
+  "status": 200,
+  "elapsed": 0.15,
+  "body": "{\"object\":\"list\",\"data\":[{\"id\":\"MiniCPM5-K4 [bc9dc543-8c72-4e03-9841-5757a6fc3b7b]\",\"object\":\"model\",\"owned_by\":\"local\",\"name\":\"MiniCPM5-K4\",\"display_name\":\"MiniCPM5-K4\",\"displayName\":\"MiniCPM5-K4\",\"runtime\":\"llama_cpp\",\"vision_ready\":false,\"vision_validated\":false,\"internal_id\":\"bc9dc543-8c72-4e03-9841-5757a6fc3b7b\",\"aliases\":[\"bc9dc543-8c72-4e03-9841-5757a6fc3b7b\",\"MiniCPM5-K4\",\"MiniCPM5-K4 [bc9dc543-8c72-4e03-9841-5757a6fc3b7b]\"],\"profileId\":\"manual-load-38d3c9f6059149b6906e\",\"profileRecordState\":\"committed\",\"profileVerificationLevel\":\"safe\",\"reloadRequired\":false,\"engineLifecycle\":\"unloade"
+ }
+}

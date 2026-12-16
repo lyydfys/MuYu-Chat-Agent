@@ -1,0 +1,14 @@
+{
+ "file_abs_missing": [
+  500,
+  "{\"error\":{\"message\":\"Unsupported image input reference scheme: data. Use data:image, content:, file:, or an absolute readable path.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ],
+ "file_scheme": [
+  500,
+  "{\"error\":{\"message\":\"Unsupported image input reference scheme: data. Use data:image, content:, file:, or an absolute readable path.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ],
+ "data_image_plain": [
+  500,
+  "{\"error\":{\"message\":\"Unsupported image input reference scheme: data. Use data:image, content:, file:, or an absolute readable path.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ]
+}

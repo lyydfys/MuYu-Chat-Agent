@@ -1,0 +1,37 @@
+{
+ "device": {
+  "model": "25091RP04C",
+  "device": "piano",
+  "soc": "SM8750P",
+  "platform": "sun",
+  "android": "17",
+  "display": "2136x3200 @440dpi",
+  "ram": "~11.6 GB usable"
+ },
+ "app": {
+  "package": "com.muyuchat.mca",
+  "versionName": "0.4.4-diag",
+  "versionCode": 23,
+  "lastUpdateTime": "2026-12-16 19:45:46",
+  "firstInstallTime": "2026-12-08 02:53:55"
+ },
+ "apk": {
+  "path": "app/build/outputs/apk/diagnostic/app-diagnostic.apk",
+  "bytes": 1077384947,
+  "mtime": "2026-12-16 19:43:39",
+  "sha256": "a182cc4344f5fb889e37d940173680ea1d7657dda7159022a47f51bf558a0e74",
+  "build_record_present": false
+ },
+ "installed_image_models": [
+  "sdxl_base_qnn2.28_8gen3",
+  "stable_diffusion_v1_5-qnn_context_binary-w8a16-qualcomm_snapdragon_8_elite_gen5_for_galaxy"
+ ],
+ "api": {
+  "base_url": "http://127.0.0.1:11435/v1",
+  "loopback_only": true,
+  "open_port": false,
+  "a2a": false,
+  "forward_removed_after_tests": true
+ },
+ "test_window_cst": "2026-12-17 00:50 - 05:40"
+}

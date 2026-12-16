@@ -1,0 +1,10 @@
+{
+ "upscale_no_auth": [
+  401,
+  "{\"error\":{\"message\":\"API Key 不正确或缺失。\",\"type\":\"mca_error\",\"code\":\"unauthorized\"}}"
+ ],
+ "upscale_bad_image": [
+  500,
+  "{\"error\":{\"message\":\"Unsupported image input reference scheme: data. Use data:image, content:, file:, or an absolute readable path.\",\"type\":\"mca_error\",\"code\":\"image_upscale_failed\"}}"
+ ]
+}

@@ -1,0 +1,5 @@
+[03:32:09] start matrix-batch2-57
+[03:32:19] journal image-execution-3b8abc6b req=matrix-batch2-57-batch-000 phase=CONDITIONING step=0/10 batch={'parentRequestId': 'matrix-batch2-57', 'index': 0, 'count': 2, 'seed': 57}
+[03:33:40] journal image-execution-3336ae40 req=matrix-batch2-57-batch-001 phase=CONDITIONING step=0/10 batch={'parentRequestId': 'matrix-batch2-57', 'index': 1, 'count': 2, 'seed': 58}
+[03:35:11] request status=502 elapsed=172.5 exc=None
+[03:35:11] raw {"error":{"message":"prompt_processing is not bound to the profile and prompts executed by the image worker.","type":"mca_error","code":"prompt_processing_execution_mismatch"}}

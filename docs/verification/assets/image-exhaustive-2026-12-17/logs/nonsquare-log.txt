@@ -1,0 +1,4 @@
+[03:43:21] nonsquare-steps10 FAILED elapsed=98.1s err=(502, '{"error":{"message":"Native task_mode does not match the request.","type":"mca_error","code":"image_control_mismatch"}}')
+[03:43:22] nonsquare-steps10 journal matrix-nonsquare-steps10-61 COMPLETED step=10/10 outputs=[(1347364, 'be6d8100a8b87d8a821b14cfd7d6359974b90dd91dc03f82e2b12fe3f4d5aacd')]
+[03:45:00] nonsquare-tall FAILED elapsed=97.6s err=(502, '{"error":{"message":"Native task_mode does not match the request.","type":"mca_error","code":"image_control_mismatch"}}')
+[03:45:01] nonsquare-tall journal matrix-nonsquare-tall-62 COMPLETED step=10/10 outputs=[(1372047, '78868e3f4ecbc6a1d2dcc460c6141c4172cd7883b2bc7d839923cb0054ad91cb')]

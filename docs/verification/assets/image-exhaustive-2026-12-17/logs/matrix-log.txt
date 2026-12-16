@@ -1,0 +1,37 @@
+[00:50:02] start cases=15 keylen=28
+[00:50:02] RUN 1/15 single_object_color-s42 seed=42
+[00:53:25] OK single_object_color-s42 http=200 elapsed=202.4s png=1952275 sha=33f84614e5d2 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 42, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 23.3, 'status': 2}
+[00:53:27] RUN 2/15 single_object_color-s43 seed=43
+[00:56:48] OK single_object_color-s43 http=200 elapsed=200.2s png=1794715 sha=51344b394fa1 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 43, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.0, 'status': 2}
+[00:56:50] RUN 3/15 single_object_color-s44 seed=44
+[01:00:11] OK single_object_color-s44 http=200 elapsed=199.7s png=1883194 sha=a49d66f737b4 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 44, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.1, 'status': 2}
+[01:00:13] RUN 4/15 person_structure-s42 seed=42
+[01:09:53] start cases=15 keylen=28
+[01:09:53] skip single_object_color-s42 (done)
+[01:09:53] skip single_object_color-s43 (done)
+[01:09:53] skip single_object_color-s44 (done)
+[01:09:53] RUN 4/15 person_structure-s42 seed=42
+[01:13:14] OK person_structure-s42 http=200 elapsed=199.4s png=2249854 sha=f1197bf56022 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 42, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.0, 'status': 2}
+[01:13:16] RUN 5/15 person_structure-s43 seed=43
+[01:16:37] OK person_structure-s43 http=200 elapsed=199.4s png=2237421 sha=1e936924dd7e execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 43, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.2, 'status': 2}
+[01:16:39] RUN 6/15 person_structure-s44 seed=44
+[01:20:01] OK person_structure-s44 http=200 elapsed=200.4s png=2226188 sha=b4a1abe62caa execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 44, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.6, 'status': 2}
+[01:20:03] RUN 7/15 product_count_material-s42 seed=42
+[01:23:25] OK product_count_material-s42 http=200 elapsed=201.2s png=1983853 sha=4f2e8250317d execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 42, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.6, 'status': 2}
+[01:23:27] RUN 8/15 product_count_material-s43 seed=43
+[01:26:48] OK product_count_material-s43 http=200 elapsed=199.9s png=1964166 sha=304ec5f758c6 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 43, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.8, 'status': 2}
+[01:26:50] RUN 9/15 product_count_material-s44 seed=44
+[01:30:12] OK product_count_material-s44 http=200 elapsed=201.2s png=1996044 sha=2bfd37e0d4a2 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 44, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 24.8, 'status': 2}
+[01:30:14] RUN 10/15 landscape_depth-s42 seed=42
+[01:33:34] OK landscape_depth-s42 http=200 elapsed=199.5s png=2224530 sha=c01cb60323cf execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 42, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.0, 'status': 2}
+[01:33:36] RUN 11/15 landscape_depth-s43 seed=43
+[01:36:59] OK landscape_depth-s43 http=200 elapsed=201.2s png=2225031 sha=bf2d4d4d885b execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 43, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.1, 'status': 2}
+[01:37:01] RUN 12/15 landscape_depth-s44 seed=44
+[01:40:22] OK landscape_depth-s44 http=200 elapsed=200.6s png=2044235 sha=f91c23e35871 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 44, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.0, 'status': 2}
+[01:40:24] RUN 13/15 multi_object_spatial-s42 seed=42
+[01:43:45] OK multi_object_spatial-s42 http=200 elapsed=200.4s png=2556439 sha=6a560e521fa7 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 42, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.1, 'status': 2}
+[01:43:47] RUN 14/15 multi_object_spatial-s43 seed=43
+[01:47:08] OK multi_object_spatial-s43 http=200 elapsed=199.0s png=2581486 sha=cf013538a7a9 execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 43, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.1, 'status': 2}
+[01:47:10] RUN 15/15 multi_object_spatial-s44 seed=44
+[01:50:30] OK multi_object_spatial-s44 http=200 elapsed=199.6s png=2506081 sha=f67025dbb23e execution={'runtime': 'QNN_HTP', 'nativeExecution': True, 'npuActive': True, 'qnnGraphExecution': True, 'fallback': False, 'steps': 30, 'seed': 44, 'scheduler': 'DPMPP_2M_SDE'} battery={'level': 31, 'tempC': 25.2, 'status': 2}
+[01:50:32] ALL DONE done=15 failed=0

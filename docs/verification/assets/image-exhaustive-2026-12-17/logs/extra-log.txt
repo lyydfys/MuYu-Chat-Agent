@@ -1,0 +1,3 @@
+[03:36:22] zh-prompt FAILED elapsed=0.2s err=(503, '{"error":{"message":"Hy-MT2 离线翻译未能完成（BUNDLE_UNAVAILABLE），原始提示词已保留，尚未启动图片生成。请检查翻译模型后重试。","type":"mca_error","code":"image_prompt_translation_unavailable"}}')
+[03:39:49] non-square FAILED elapsed=206.0s err=(502, '{"error":{"message":"Native task_mode does not match the request.","type":"mca_error","code":"image_control_mismatch"}}')
+[03:39:50] non-square journal matrix-non-square-60 COMPLETED step=30/30 active=194.8s outputs=[(1560173, '93543821922d797f614138cd44252c180fc9de85f273b79e0b5d65bff97fdca3')]

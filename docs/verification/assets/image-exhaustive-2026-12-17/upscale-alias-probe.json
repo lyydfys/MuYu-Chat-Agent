@@ -1,0 +1,22 @@
+{
+ "_description": "Alias endpoint /upscale probe: 128x128 input, scale 2. Output artifact saved by the ad-hoc probe and compared with the canonical /v1/images/upscale 2x output.",
+ "request": {
+  "endpoint": "/upscale",
+  "scale": 2,
+  "input_file": "upscale-input-128.png",
+  "input_bytes": 626,
+  "input_sha256": "1827af2c3aa1d3468e5cd8b6ca9b531147269e322b0432c7494309ea478d10d1"
+ },
+ "response": {
+  "http_status": 200,
+  "output_file": "upscale-alias-128-2x.png",
+  "output_bytes": 19367,
+  "output_sha256": "8fe309b72f9368df7f280fed6623b6567ea5a1f08613996fdfa9310063f5de88"
+ },
+ "comparison": {
+  "canonical_endpoint": "/v1/images/upscale",
+  "canonical_output_sha256": "8fe309b72f9368df7f280fed6623b6567ea5a1f08613996fdfa9310063f5de88",
+  "identical_to_canonical_2x_output": true
+ },
+ "limitations": "Ad-hoc probe: elapsed time and journal were not captured; HTTP status recorded by the probe at run time (2026-12-17 03:47 CST). Full PNG not committed; bytes and SHA-256 above are the evidence."
+}
