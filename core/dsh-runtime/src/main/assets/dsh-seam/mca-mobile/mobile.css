@@ -112,3 +112,77 @@
 :where([data-mca-rbzero]) {
   grid-template-columns: var(--mca-rb-tracks) !important;
 }
+
+/* H. Collapsed-rail account/settings hit area ------------------------------------------------
+ *
+ * The `sidebar.settings` seat is occupied by the account-menu launcher
+ * (@deepseek-ai/dsh-client-ui-settings-account AccountMenu); the Settings entry itself sits one
+ * tap deeper, in that menu. In the 56px collapsed rail the launcher shrinks to a 36x36 CSS box
+ * whose only visible content is a 14px ellipsis (`AccountMenu.module.css`, derived from the
+ * official `.trigger[data-collapsed='true']` rule). That is below the 44-48px touch-target
+ * floor, and the 776 CSS px tablet portrait is exactly in the band that gets this rail: the
+ * official drawer breakpoint is 768 px and auto-collapse is 1024 px, so the wide sidebar's
+ * full-width "更多" row (and its larger target) never appears. The observed result is that taps
+ * aimed a few pixels outside the tiny glyph land on the rail background and do nothing.
+ *
+ * This extends ONLY the invisible hit area: the 36x36 box, the glyph position and the Menu
+ * anchor rectangle stay exactly as shipped, so the menu still opens in the same place and the
+ * painted UI is unchanged. The added 12px above and 6px to each side stay inside the rail's
+ * empty lower region (the two workspace-browser controls are far above) and keep the bottom
+ * edge where it already is: 16px above the WebView's bottom, which the host's navigation-bar
+ * inset keeps above the system gesture strip. Nothing is hidden, moved or relabelled.
+ *
+ * Selector discipline: `sidebar.settings` is the stable slot anchor and `data-collapsed` is the
+ * launcher's own state marker, so wide sidebars and the mobile drawer (always `wide`) are
+ * untouched. The declarations sit in :where() so specificity comes only from the one attribute
+ * (0,1,1); no official rule sets `position` or `::after` on this button, so neither `!important`
+ * nor a hash-prefixed class is needed. Absent `data-collapsed='true'`, nothing here matches.
+ */
+:where([data-slot='sidebar.settings']) button[data-collapsed='true'] {
+  position: relative;
+}
+
+:where([data-slot='sidebar.settings']) button[data-collapsed='true']::after {
+  content: '';
+  position: absolute;
+  inset: -12px -6px 0;
+}
+
+/* I. Settings modal on the zero-height initial containing block -------------------------------
+ *
+ * The official mobile layout (@deepseek-ai/dsh-client-ui-settings-general SettingsRoot.module.css,
+ * `@media (width<=767px)`) switches the settings overlay from `position: fixed; inset: 0` to
+ * `position: absolute; height: 100%`. The overlay is portaled into a display:contents
+ * `[data-document-portal]` child of <body> in 0.3.0, or straight to <body> in 0.2.2; neither
+ * <html> nor <body> is positioned in either build, so an absolutely positioned overlay resolves
+ * `height: 100%` against the initial containing block.
+ *
+ * On this Android WebView the initial containing block is zero-height (the host records
+ * `window.innerHeight` real while `100vh` resolves to 0; DshPageLayoutShim sets an explicit pixel
+ * height on <html> and rewrites vh/dvh, but that restores only the html/body/#root percentage
+ * chain). Headless Chromium confirms an absolutely positioned overlay does not follow the <html>
+ * height: its containing block is the initial containing block. So below 768 CSS px the settings
+ * overlay, its mask and the 100%-high panel collapse to 0px: the menu closes (the store opens) and
+ * nothing is painted, which is why the phone shows no flash and no dialog. At >=768 the official
+ * overlay remains `position: fixed`, which is how the 776 CSS px tablet opens the same panel.
+ * Sign-in uses the fixed Modal primitive and 意见反馈 leaves the page, so only 设置 is affected.
+ *
+ * Countermeasure: keep the narrow-breakpoint overlay viewport-fixed, exactly like the >=768
+ * layout, and let its height come from `inset: 0` instead of a percentage of the broken initial
+ * containing block. The official mobile panel layout (full-screen, horizontal nav, opaque
+ * background) is otherwise unchanged.
+ *
+ * Selector discipline: structural only. `data-shortcut-modal='settings'` is the panel's own
+ * marker and is a direct child of the overlay, so :has() picks this overlay and nothing else,
+ * whether the portal container is the 0.3.0 wrapper or <body> itself (0.2.2). Specificity
+ * (0,4,3) beats the official mobile rule's `html:not(...):not(...) .overlay` (0,3,1), so the
+ * override wins even though this stylesheet is spliced before </head> and the plugin's CSS
+ * module is attached later at runtime. No `!important`, no hashed class.
+ */
+@media (max-width: 767px) {
+  html:not([data-windows-titlebar]):not([data-platform='darwin']) body div[role='presentation']:has(> [data-shortcut-modal='settings']) {
+    position: fixed;
+    inset: 0;
+    height: auto;
+  }
+}
