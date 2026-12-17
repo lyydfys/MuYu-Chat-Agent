@@ -1,0 +1,24 @@
+--- a/@deepseek-ai/dsh-compaction-basic/lib/index.js
++++ b/@deepseek-ai/dsh-compaction-basic/lib/index.js
+@@ -94,1 +94,3 @@
+-	const headroomTokens = config.headroomTokens ?? 65536;
++	const headroomTokens = config.headroomTokens ?? 65536;
++	// MCA Web presets instantiate their own plugin without the host overlay.
++	const mcaDefaultHeadroom = config.headroomTokens === void 0;
+@@ -107,1 +109,3 @@
+-		thresholdRatio,
++		thresholdRatio,
++		mcaDefaultHeadroom,
++		mcaDefaultSummaryLimit: mcaDefaultHeadroom && config.maxTokens === void 0,
+@@ -133,1 +137,2 @@
+-		thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
++		thresholdRatio: override?.thresholdRatio ?? config.thresholdRatio,
++		mcaDefaultHeadroom: target.provider === "mca" && config.mcaDefaultHeadroom && override?.headroomTokens === void 0,
+@@ -138,1 +143,1 @@
+-		maxTokens: override?.maxTokens ?? config.maxTokens,
++		maxTokens: override?.maxTokens ?? (target.provider === "mca" && config.mcaDefaultSummaryLimit ? 8192 : config.maxTokens),
+@@ -161,1 +166,3 @@
+-	const pressureBudgetTokens = messageBudgetTokens - policy.headroomTokens;
++	// Only size the implicit reserve. Keep declared context, output and explicit policies intact.
++	const headroomTokens = policy.mcaDefaultHeadroom ? Math.min(8192, Math.floor(messageBudgetTokens / 4)) : policy.headroomTokens;
++	const pressureBudgetTokens = messageBudgetTokens - headroomTokens;

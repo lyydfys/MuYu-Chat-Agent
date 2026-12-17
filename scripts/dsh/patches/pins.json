@@ -135,6 +135,14 @@
       "before": "73966bb0f824b021f77b03f02e00905a532554aad3c6c5a14c2a743aeb4a34a9",
       "file": "node-addon-require-builtin_lib_index.js.diff",
       "kind": "modify"
+    },
+    {
+      "after": "af81d9d54d11fbe50b5c229b0b45a629114dc38df7cff5e4d3d8239e9bb6da94",
+      "afterSize": 52696,
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js",
+      "before": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+      "file": "deepseek-ai_dsh-compaction-basic_lib_index.js.diff",
+      "kind": "modify"
     }
   ],
   "schema": "mca-dsh-patch-pins/1"

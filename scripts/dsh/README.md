@@ -9,9 +9,9 @@ payload binaries are never committed.
 | Item | Value |
 | --- | --- |
 | Kernel package | `@deepseek-ai/dsh` `0.3.0-rc.3` (MIT), revision `npm-0.3.0-rc.3`; repo `deepseek-ai/deepseek-harness` |
-| Kernel payload source | Official npm closure: 386 `@deepseek-ai/*` packages (all `0.3.0-rc.3` except 9 `versionExceptions`) + 254 third-party packages, plus 17 local patches (`scripts/dsh/patches/` + `pins.json`) and 5 `@mca/dsh-tool-*` tool packages. **Not** derived from the reference APK |
-| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,547 file entries, 219,679,608 bytes, sha256 `121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c` |
-| Known differences | 17 (16 `modify` + 1 `added`); unaccounted 0; 6 zero-byte placeholders; `merge-conflict` 0; `mobile-adaptation` 0 |
+| Kernel payload source | Official npm closure: 386 `@deepseek-ai/*` packages (all `0.3.0-rc.3` except 9 `versionExceptions`) + 254 third-party packages, plus 18 local patches (`scripts/dsh/patches/` + `pins.json`) and 5 `@mca/dsh-tool-*` tool packages. **Not** derived from the reference APK |
+| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,547 file entries, 219,679,791 bytes, sha256 `8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4` |
+| Known differences | 18 (17 `modify` + 1 `added`); unaccounted 0; 6 zero-byte placeholders; `merge-conflict` 0; `mobile-adaptation` 0 |
 | Reference overlay | `dshhome/cordis.patch.yml`, 7,232 bytes, sha256 `ce62c0180619ec0649ae5932713377cab23486b5fd84c56a191fdbbaa62ba36e`; reference only, not seeded into the runtime home |
 | Runtime | Termux Node 26.15.0, libc++ 30, ICU 79.1 and OpenSSL 4.1.1 from termux-node-lock.json. Other runtime files come from the v0.5.0 baseline. |
 | Reference APK | `DeepSeekHarness.apk`, 162,006,797 bytes, sha256 `c324272bff00e8cce06e0baa2ebb9b88e524a5d246e06f8cb55d39df7c66dafa`, `woaiys3/deepseek-harness-android-app` release `v1.20.1` — read-only source of the unchanged runtime only |
@@ -56,10 +56,10 @@ reference overlay was validated by composing it with the real cordis include (24
 inserted), defaults `permission` to `workspace-write` with `approval: ask`, and explicitly
 disables the desktop-only telemetry rows.
 
-**Current build / verification (2026-12-17).** The shipped 0.3.0-rc.3 payload is **not** staged
+**Current build / verification (2026-12-17).** The current 0.3.0-rc.3 development payload is **not** staged
 from the reference APK. It is assembled from the official npm closure by
 `scripts/dsh/build-payload.py --apply` (`--npm-root` = the installed 0.3.0-rc.3 closure,
-`--runtime-from` = the updated candidate for `runtime/`; 17 patches applied from
+`--runtime-from` = the updated candidate for `runtime/`; 18 patches applied from
 `scripts/dsh/patches/`), then installed and re-locked with `scripts/dsh/relock-payload.py
 --apply`. `python scripts/dsh/build-payload.py --check --npm-root <official 0.3.0-rc.3 closure>`
 and `python scripts/dsh/relock-payload.py --check` both report `CHECK OK`. `stage.ps1` (below)
@@ -70,6 +70,21 @@ and `git-remote-http(s)` as `required = $true`, which the npm-built payload does
 that script is updated — a known limitation, not the verification path. See the `2026-12-17
 内核升级` section of `docs/architecture/DSH_PAYLOAD_PROVENANCE.md` for commands, change list and
 unverified items.
+
+## Web preset compaction after v0.5.1
+
+Web presets load their own compaction plugin with the host instance disabled.
+For the `mca` provider the Android patch reserves one quarter of the available
+message budget, up to 8,192 tokens, when the preset leaves headroom unset.
+The implicit summary cap is 8,192 tokens. Explicit policies and the configured
+context and completion budgets remain in force.
+
+Run the regression with Node 24.19 or newer and Python. It loads the original
+plugin and the copy from the packaged archive with the same npm dependencies.
+
+```powershell
+node scripts/dsh/test-compaction.mjs scripts/dsh/npm/node_modules core/dsh-runtime/src/main/assets/dsh/payload.zip
+```
 
 ## Command
 

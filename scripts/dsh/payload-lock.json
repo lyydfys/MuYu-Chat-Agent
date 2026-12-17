@@ -1,10 +1,10 @@
 {
-    "generatedAtUtc": "2026-12-17T12:15:37.465928Z",
+    "generatedAtUtc": "2026-12-17T14:42:03.205113Z",
     "apkUrl": "npm:@deepseek-ai/dsh@0.3.0-rc.3",
     "apkSize": 0,
     "apkSha256": null,
-    "payloadSize": 219679608,
-    "payloadSha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c",
+    "payloadSize": 219679791,
+    "payloadSha256": "8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4",
     "kernelVersion": "0.3.0-rc.3",
     "kernelRevision": "npm-0.3.0-rc.3",
     "executables": [

@@ -723,7 +723,7 @@
     ]
   },
   "closureReproducible": true,
-  "closureReproducibleScope": "JS closure (386 @deepseek-ai + 254 third-party packages), 17 patch bodies, the @mca tool packages and the dshhome templates are reproduced from checked-in sources: 42,471 entries, 0 content drift. runtime/bin/{node,rg,curl} come from git-ignored jniLibs; `reproducible` stays false because the archive additionally carries 76 external runtime files, including libraries and license notices.",
+  "closureReproducibleScope": "JS closure (386 @deepseek-ai + 254 third-party packages), 18 patch bodies, the @mca tool packages and the dshhome templates are reproduced from checked-in sources: 42,471 entries, 0 content drift. runtime/bin/{node,rg,curl} come from git-ignored jniLibs; `reproducible` stays false because the archive additionally carries 76 external runtime files, including libraries and license notices.",
   "generatedBy": "2026-12-17 DSH 0.3.0-rc.3 upgrade: scripts/dsh/build-payload.py --apply over the official npm closure, then measured archive facts and knownDifferences (not hand-typed).",
   "kernel": {
     "engines": {
@@ -738,13 +738,13 @@
   },
   "knownDifferenceCounts": {
     "_note": "Counts derived from knownDifferences and targets.placeholderEntries. contentDiffer = published files whose payload bytes differ from npm; payloadOnly = patched additions absent from npm; unaccounted must stay 0.",
-    "android-patch": 17,
-    "contentDiffer": 16,
+    "android-patch": 18,
+    "contentDiffer": 17,
     "merge-conflict-leftover": 0,
     "mobile-adaptation": 0,
     "payloadOnly": 1,
     "placeholder": 6,
-    "total": 17,
+    "total": 18,
     "unaccounted": 0
   },
   "knownDifferences": [
@@ -849,6 +849,12 @@
       "category": "android-patch",
       "npmSha256": "73966bb0f824b021f77b03f02e00905a532554aad3c6c5a14c2a743aeb4a34a9",
       "payloadSha256": "bd702fc96757c81c0e1e0308ed39110efd04984893f072d70a62724d3370cdc6"
+    },
+    {
+      "path": "dshroot/lib/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js",
+      "category": "android-patch",
+      "npmSha256": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+      "payloadSha256": "af81d9d54d11fbe50b5c229b0b45a629114dc38df7cff5e4d3d8239e9bb6da94"
     }
   ],
   "node": {
@@ -857,10 +863,10 @@
     "payloadEntry": "runtime/bin/node",
     "version": "26.15.0"
   },
-  "notReproducible": "The shipped payload cannot be rebuilt byte-for-byte from the official npm registry alone: it carries the Android patch deltas listed in knownDifferences (17 patched/added files), 6 zero-byte placeholder entries, 5 @mca tool packages declared by targets.mcaToolPackages, and a runtime/ tree of Termux-bionic ELF binaries (76 external files plus node/rg/curl from git-ignored jniLibs) that npm does not publish. See knownDifferences for every npm-owned path with both hashes so each one can be re-measured.",
+  "notReproducible": "The shipped payload cannot be rebuilt byte-for-byte from the official npm registry alone: it carries the Android patch deltas listed in knownDifferences (18 patched/added files), 6 zero-byte placeholder entries, 5 @mca tool packages declared by targets.mcaToolPackages, and a runtime/ tree of Termux-bionic ELF binaries (76 external files plus node/rg/curl from git-ignored jniLibs) that npm does not publish. See knownDifferences for every npm-owned path with both hashes so each one can be re-measured.",
   "notes": [
     "Measured 2026-12-17 against the 0.3.0-rc.3 archive and Android ARM64 npm closure. See scripts/dsh/npm/package-lock.json for the dependency versions.",
-    "Android Node 26.15.0 rebuild, 42547 entries, sha256 121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c, 219679608 bytes.",
+    "Android Node 26.15.0 rebuild, 42547 entries, sha256 8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4, 219679791 bytes.",
     "bin, git, npm, pnpm, python and rish remain 0-BYTE FILE entries, not directories; the app-side link farm replaces those names with symlinks into nativeLibraryDir, which is why the executable set is three entries (node, rg, curl).",
     "Placeholder entries: six zero-byte tool markers only. The seventeen 0.2.2-rc.5 '.merge-conflict' leftovers were not reproduced by the clean 0.3.0-rc.3 rebuild.",
     "Every content difference is attributed: patched targets come from scripts/dsh/patches/*.diff + pins.json; any unaccounted path fails --check and must not appear in a release manifest.",
@@ -1087,6 +1093,19 @@
         "size": 872
       },
       "file": "node-addon-require-builtin_lib_index.js.diff",
+      "materialised": true
+    },
+    {
+      "after": {
+        "sha256": "af81d9d54d11fbe50b5c229b0b45a629114dc38df7cff5e4d3d8239e9bb6da94",
+        "size": 52696
+      },
+      "appliesTo": "dshroot/lib/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js",
+      "before": {
+        "sha256": "c140eb3624e511c3bae341312a90047511db31628e18a1a33ec428e7fa881e7c",
+        "size": 52055
+      },
+      "file": "deepseek-ai_dsh-compaction-basic_lib_index.js.diff",
       "materialised": true
     }
   ],
@@ -1499,8 +1518,8 @@
       }
     ],
     "archive": {
-      "sha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c",
-      "size": 219679608
+      "sha256": "8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4",
+      "size": 219679791
     },
     "dshhome": [
       {
@@ -1696,7 +1715,7 @@
     }
   ],
   "archive": {
-    "size": 219679608,
-    "sha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c"
+    "size": 219679791,
+    "sha256": "8de27f26d7cd24e46f55d0a4980e5714a91277a63bbb52573c7124626a9124f4"
   }
 }
