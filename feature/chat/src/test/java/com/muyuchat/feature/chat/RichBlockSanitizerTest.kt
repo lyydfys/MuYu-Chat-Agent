@@ -282,4 +282,35 @@ class RichBlockSanitizerTest {
         assertFalse(containsRichHtml("1 < 2 and 3 > 2"))
         assertFalse(containsRichHtml("<https://example.com>"))
     }
+
+    @Test
+    fun `inline code tags are markdown text and do not switch the message to rich blocks`() {
+        // Regression: a generated answer whose last paragraph mentions `<g>` inside inline code
+        // used to be detected as rich HTML; the rich view then split the paragraph into an
+        // "unknown block g" and the visible text after it was lost (chat tail not readable).
+        val reply = "**优化建议：** 您可以调整SVG中`<g>`标签内的 `translate` 和 `rotate` 属性值" +
+            "（例如 `dur=\"1.2s\"` 中的数字）来改变动画速度或幅度。"
+        val result = sanitizeRichBlocks(reply)
+        assertFalse(result.detected)
+        assertTrue(result.blocks.isEmpty())
+        assertFalse(containsRichHtml("`<g>`"))
+        // A fenced HTML document plus an inline-code tag in the prose must stay on the
+        // Markdown path as well: the fenced document is code, not rich markup.
+        val fenced = "以下是您需要的HTML代码。\n\n```html\n<!DOCTYPE html>\n<html><body><g></g></body></html>\n```\n\n" +
+            "**优化建议：** 调整 `translate`（例如 `dur=\"1.2s\"` 中的数字）。"
+        assertFalse(sanitizeRichBlocks(fenced).detected)
+    }
+
+    @Test
+    fun `inline code inside a real rich block keeps its text`() {
+        val result = sanitizeRichBlocks(
+            "<details><summary>说明</summary>调整 `<g>` 与 `dur=\"1.2s\"` 即可</details>"
+        )
+        assertTrue(result.detected)
+        val text = richBlocksPlainText(result.blocks)
+        assertTrue(text.contains("<g>"))
+        assertTrue(text.contains("dur=\"1.2s\""))
+        assertTrue(text.contains("即可"))
+        assertTrue(result.blocks.none { block -> block is RichBlock.Unknown })
+    }
 }

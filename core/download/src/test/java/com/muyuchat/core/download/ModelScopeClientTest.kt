@@ -1,4 +1,4 @@
-package com.muyuchat.core.download
+﻿package com.muyuchat.core.download
 
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
@@ -173,7 +173,7 @@ class ModelScopeClientTest {
     fun includesDefaultRecommendedModels() {
         val recommendations = client.recommendedModels()
 
-        assertEquals(68, recommendations.size)
+        assertEquals(69, recommendations.size)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, recommendations[0].group)
         val qwen35ExperimentalMnn = recommendations.first { it.id == "qwen35_08b_uncensored_mnn" }
         assertEquals(RecommendedChatRuntime.MNN, qwen35ExperimentalMnn.chatRuntime)
@@ -794,7 +794,7 @@ class ModelScopeClientTest {
         val userFacingChat = client.userFacingRecommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.CHAT }
 
-        assertEquals(32, userFacingChat.size)
+        assertEquals(33, userFacingChat.size)
         val cpuChat = userFacingChat.filter {
             it.computeBackend != RecommendedComputeBackend.NPU &&
                 it.chatRuntime != RecommendedChatRuntime.GENIEX_QAIRT
@@ -803,7 +803,7 @@ class ModelScopeClientTest {
             it.computeBackend == RecommendedComputeBackend.NPU ||
                 it.chatRuntime == RecommendedChatRuntime.GENIEX_QAIRT
         }
-        assertEquals(17, cpuChat.size)
+        assertEquals(18, cpuChat.size)
         assertEquals(15, npuChat.size)
         assertTrue(cpuChat.all { it.status == RecommendedModelStatus.EXPERIMENTAL })
         assertEquals(
@@ -1273,7 +1273,7 @@ class ModelScopeClientTest {
         val allRecommendations = client.recommendedModels()
         val recommendations = client.userFacingRecommendedModels()
 
-        assertEquals(59, recommendations.size)
+        assertEquals(60, recommendations.size)
         assertTrue(recommendations.all { it.visibleInRecommendations })
 
         val cpuChat = recommendations.filter {
@@ -1292,7 +1292,7 @@ class ModelScopeClientTest {
         val gpuImage = recommendations.filter { it.section == RecommendedModelSection.GPU_IMAGE }
         val npuImage = recommendations.filter { it.section == RecommendedModelSection.NPU_IMAGE }
 
-        assertEquals(17, cpuChat.size)
+        assertEquals(18, cpuChat.size)
         assertEquals(15, npuChat.size)
         assertEquals(14, cpuImage.size)
         assertEquals(1, gpuImage.size)
@@ -1327,6 +1327,7 @@ class ModelScopeClientTest {
             listOf(
                 "qwen35_9b_uncensored_mnn",
                 "qwen4_35b_a3b_hexq2k_dflash2",
+                "minicpm5_15b_a2_5b_k4",
                 "qwen4_35b_a3b_ud_iq1_s",
                 "qwen35_35b_a3b_iq2_xxs",
                 "gemma4_26b_a4b_abliterated_gguf",

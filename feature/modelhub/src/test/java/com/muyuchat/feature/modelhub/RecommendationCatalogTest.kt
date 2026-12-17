@@ -1,4 +1,4 @@
-package com.muyuchat.feature.modelhub
+﻿package com.muyuchat.feature.modelhub
 
 import com.muyuchat.core.download.ModelScopeClient
 import com.muyuchat.core.download.ModelRepositoryProvider
@@ -510,8 +510,8 @@ class RecommendationCatalogTest {
     private fun assertCpuCatalog(catalog: RecommendationCatalog) {
         assertEquals(6, catalog.lightChat.size)
         assertEquals(4, catalog.mainChat.size)
-        assertEquals(7, catalog.qualityChat.size)
-        assertEquals(17, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
+        assertEquals(8, catalog.qualityChat.size)
+        assertEquals(18, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
         assertEquals(12, catalog.npuChat.size)
         assertEquals(
             listOf(
@@ -544,6 +544,7 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "qwen35_9b_uncensored_mnn",
+                "minicpm5_15b_a2_5b_k4",
                 "qwen4_35b_a3b_hexq2k_dflash2",
                 "qwen4_35b_a3b_ud_iq1_s",
                 "qwen35_35b_a3b_iq2_xxs",

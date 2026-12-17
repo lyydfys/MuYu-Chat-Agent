@@ -97,6 +97,11 @@ private fun hasRecognizableTag(content: String, limit: Int): Boolean {
     while (index < limit) {
         val open = content.indexOf('<', index)
         if (open < 0 || open >= limit) return false
+        // 行内代码里的 `<tag>` 是 Markdown 文本，与 Markdown 渲染一致，不当作富文本标签。
+        if (isInsideInlineCode(content, open)) {
+            index = open + 1
+            continue
+        }
         val match = TAG_OPEN.find(content.substring(open, minOf(limit, open + 64)))
         if (match != null && match.range.first == 0) {
             val name = match.groupValues[1].lowercase(Locale.ROOT)
@@ -116,6 +121,34 @@ private fun hasRecognizableTag(content: String, limit: Int): Boolean {
         index = open + 1
     }
     return false
+}
+
+/**
+ * `offset` 是否位于一对行内代码反引号之间。按反引号奇偶配对；围栏代码（```` ``` ````）不算
+ * 行内代码，其内容是围栏代码块而不是 Markdown 行内文本。
+ */
+private fun isInsideInlineCode(content: String, offset: Int): Boolean {
+    var index = 0
+    var inside = false
+    var fence = 0
+    while (index < offset) {
+        if (content[index] != '`') {
+            index++
+            continue
+        }
+        var run = 0
+        while (index + run < content.length && content[index + run] == '`') run++
+        if (fence > 0) {
+            if (run >= fence) fence = 0
+        } else if (run >= 2) {
+            fence = run
+            inside = false
+        } else {
+            inside = !inside
+        }
+        index += run
+    }
+    return inside
 }
 
 /**
@@ -223,12 +256,27 @@ private class RichBlockParser(private val limits: RichBlockLimits) {
         }
         var index = 0
         while (index < html.length) {
+            // 行内代码是 Markdown 文本：整段按可见文本保留，避免其中的 `<g>` 被拆成未知标签块。
+            if (html[index] == '`') {
+                val closing = html.indexOf('`', index + 1)
+                if (closing > index) {
+                    appendVisibleText(html, index, closing + 1)
+                    index = closing + 1
+                    continue
+                }
+            }
             val lt = html.indexOf('<', index)
             if (lt < 0) {
                 appendVisibleText(html, index, html.length)
                 break
             }
             if (lt > index) appendVisibleText(html, index, lt)
+            // 行内代码里的 `<` 是 Markdown 文本（如 `` `<g>` ``），不是标签的开始。
+            if (isInsideInlineCode(html, lt)) {
+                appendVisibleText(html, lt, lt + 1)
+                index = lt + 1
+                continue
+            }
             when {
                 html.startsWith("<!--", lt) -> {
                     index = html.indexOf("-->", lt + 4).let { if (it < 0) html.length else it + 3 }

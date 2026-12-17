@@ -442,6 +442,13 @@ int LlamaModelLoader::load_model(
                 effective.n_gpu_layers,
                 effective.main_gpu);
         model_params.split_mode = split_mode_from_name(effective.split_mode);
+        // The CPU backend's repack extra buffer types duplicate every mmap'd Q4_K weight
+        // into anonymous memory when the best CPU variant is active (q4_K_8x8). On a
+        // 12 GB device the 7.9 GB MiniCPM5 model plus the repacked experts exceeds RAM
+        // and the lowmemorykiller kills the load worker, so keep the plain CPU kernels.
+        // Extra CPU bufts are the only extra bufts in this build; HTP tiling is part of
+        // the HTP buffer type and is not affected.
+        model_params.use_extra_bufts = false;
 
         std::list<std::string> moe_patterns;
         std::vector<llama_model_tensor_buft_override> tensor_overrides;
@@ -581,7 +588,8 @@ int LlamaModelLoader::load_model(
         const bool elastic = effective.moe_cache_elastic && budget > 0;
         if (elastic) {
             budget = mca::llama::expert_budget_mib(budget, mca::llama::available_memory_mib(),
-                    mapping_window_mib, result.n_ctx, effective.spec_type == "draft-dflash2");
+                    mapping_window_mib, result.n_ctx,
+                    effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark");
         }
         for (;;) {
             ctx_params.moe_cache_size = static_cast<size_t>(budget) << 20;
@@ -628,12 +636,13 @@ int LlamaModelLoader::load_model(
             result.error_message = effective.spec_type + " requires bounded partial target-context rollback.";
             return 15;
         }
-        if (effective.spec_type == "draft-code" || effective.spec_type == "draft-dflash2") {
+        if (effective.spec_type == "draft-code" || effective.spec_type == "draft-dflash2" ||
+            effective.spec_type == "draft-dspark") {
             if (result.n_ubatch <= effective.spec_draft_n_max) {
                 result.error_message = "Speculative verification does not fit the effective microbatch.";
                 return 15;
             }
-            if (effective.spec_type == "draft-dflash2" &&
+            if ((effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark") &&
                 !load_dflash2(request.model_path, ctx_params, cache_devices, result)) return 20;
             result.spec_context_ready = true;
             return 0;

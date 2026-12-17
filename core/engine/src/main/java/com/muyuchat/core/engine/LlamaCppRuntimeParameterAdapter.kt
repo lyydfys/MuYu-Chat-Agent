@@ -132,10 +132,14 @@ class LlamaCppRuntimeParameterAdapter(
         if (specType == "none") requestedLoad["spec_draft_n_max"] = 0
         if (specType != "none") requestedHot["cache_reuse"] = 0
         if (identity.runtime == LocalChatRuntime.LLAMA_CPP &&
-            (specType == "draft-code" || specType == "draft-dflash2") &&
+            (specType == "draft-code" || specType == "draft-dflash2" || specType == "draft-dspark") &&
             sourceByField["spec_draft_n_max"] == "runtime-default"
         ) {
-            requestedLoad["spec_draft_n_max"] = if (specType == "draft-code") 2 else 3
+            requestedLoad["spec_draft_n_max"] = when (specType) {
+                "draft-code" -> 2
+                "draft-dflash2" -> 3
+                else -> 6
+            }
         }
         if (specType == "draft-mtp" && "draft_mtp" !in identity.capabilities) {
             requestedLoad["spec_type"] = "none"

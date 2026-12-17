@@ -43,13 +43,16 @@ bool validate_header(FILE *file, const ModelLoadResult &target, bool &mixed) {
     const auto layers = gguf_find_key(h, "dflash.target_layers");
     const auto block = uint_value("dflash.block_size");
     const uint64_t k = uint_value("dflash.selector_top_k");
+    // DSpark (DSPARK variant) reuses the dflash container without the DFlash2 sparse
+    // selector: it carries a confidence head and a Markov head instead.
+    const bool dspark = k == 0;
     const uint32_t width = llama_model_n_embd(target.model);
     if (arch < 0 || gguf_get_kv_type(h, arch) != GGUF_TYPE_STRING ||
         std::string(gguf_get_val_str(h, arch)) != "dflash" ||
         uint_value("dflash.embedding_length") != width ||
         block <= static_cast<uint32_t>(target.effective_config.spec_draft_n_max) ||
-        !k || k > width || k * (k + 1) > width ||
-        gguf_find_tensor(h, "selector_hidden.weight") < 0 ||
+        (!dspark && (!k || k > width || k * (k + 1) > width ||
+                     gguf_find_tensor(h, "selector_hidden.weight") < 0)) ||
         layers < 0 || gguf_get_kv_type(h, layers) != GGUF_TYPE_ARRAY ||
         gguf_get_arr_type(h, layers) != GGUF_TYPE_INT32) return false;
     const auto count = gguf_get_arr_n(h, layers);
@@ -90,8 +93,10 @@ bool load_dflash2(const std::string &target_path, const llama_context_params &ta
         params.use_extra_bufts = false;
     }
     llama_model_ptr model(llama_model_load_from_file_ptr(file.get(), params));
-    if (!model || llama_model_dflash_variant(model.get()) != LLAMA_DFLASH_VARIANT_DFLASH2) {
-        result.error_message = "Failed to load the DFlash2 draft weights.";
+    const auto variant = model ? llama_model_dflash_variant(model.get()) : LLAMA_DFLASH_VARIANT_NONE;
+    if (!model ||
+        (variant != LLAMA_DFLASH_VARIANT_DFLASH2 && variant != LLAMA_DFLASH_VARIANT_DSPARK)) {
+        result.error_message = "Failed to load the DFlash2/DSpark draft weights.";
         return false;
     }
     const auto *vocab = llama_model_get_vocab(model.get());

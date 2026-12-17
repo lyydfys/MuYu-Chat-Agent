@@ -191,6 +191,7 @@ data class LlamaAdvancedParams(
             "draft-mtp",
             "draft-code",
             "draft-dflash2",
+            "draft-dspark",
             "ngram-simple",
             "ngram-map-k",
             "ngram-map-k4v",

@@ -118,8 +118,9 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
         return fail("cache_reuse must be in [0, n_ctx].");
     }
     if (config.spec_type != "none" && config.spec_type != "draft-mtp" &&
-        config.spec_type != "draft-code" && config.spec_type != "draft-dflash2") {
-        return fail("spec_type must be one of: none, draft-mtp, draft-code, draft-dflash2.");
+        config.spec_type != "draft-code" && config.spec_type != "draft-dflash2" &&
+        config.spec_type != "draft-dspark") {
+        return fail("spec_type must be one of: none, draft-mtp, draft-code, draft-dflash2, draft-dspark.");
     }
     if (config.spec_type == "none" && config.spec_draft_n_max != 0) {
         return fail("spec_draft_n_max must be 0 when spec_type is none.");
@@ -131,7 +132,8 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
     if (config.spec_type != "none" && config.n_batch < config.spec_draft_n_max + 1) {
         return fail("n_batch must be at least spec_draft_n_max + 1 for speculative verification.");
     }
-    if ((config.spec_type == "draft-code" || config.spec_type == "draft-dflash2") &&
+    if ((config.spec_type == "draft-code" || config.spec_type == "draft-dflash2" ||
+         config.spec_type == "draft-dspark") &&
         config.n_ubatch < config.spec_draft_n_max + 1) {
         return fail("n_ubatch must fit the speculative verification batch.");
     }
@@ -425,4 +427,3 @@ bool runtime_config_equal_load_bound(const RuntimeConfig &a, const RuntimeConfig
 
 } // namespace llm
 } // namespace mca
-

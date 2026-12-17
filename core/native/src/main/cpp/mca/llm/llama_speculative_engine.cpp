@@ -93,7 +93,8 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
     if (env.spec_accepted_tokens) *env.spec_accepted_tokens = 0;
     if (env.draft_policy) {
         env.draft_policy->reset(env.spec_draft_n_max, env.adaptive_draft &&
-                env.spec_type == "draft-dflash2" && env.timing && env.read_counters);
+                (env.spec_type == "draft-dflash2" || env.spec_type == "draft-dspark") &&
+                env.timing && env.read_counters);
     }
     if (env.spec_prompt_tokens) env.spec_prompt_tokens->clear();
     if (env.spec_draft_tokens) env.spec_draft_tokens->clear();
@@ -111,8 +112,12 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
             *env.spec_request_reason = !env.spec_requested ? "disabled"
                     : (env.spec_type == "draft-mtp" ? "mtp_context_missing" : "draft_context_missing");
         }
-        if (env.spec_requested && env.spec_type == "draft-dflash2") {
-            if (env.last_error) *env.last_error = "Missing DFlash2 context.";
+        if (env.spec_requested &&
+            (env.spec_type == "draft-dflash2" || env.spec_type == "draft-dspark")) {
+            if (env.last_error) {
+                *env.last_error = env.spec_type == "draft-dspark"
+                        ? "Missing DSpark context." : "Missing DFlash2 context.";
+            }
             return false;
         }
         return true;
@@ -146,12 +151,16 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
     }
     common_params_speculative spec_params{};
     spec_params.types = {env.spec_type == "draft-dflash2"
-                         ? COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2 : COMMON_SPECULATIVE_TYPE_DRAFT_MTP};
+                         ? COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2
+                         : env.spec_type == "draft-dspark"
+                           ? COMMON_SPECULATIVE_TYPE_DRAFT_DSPARK
+                           : COMMON_SPECULATIVE_TYPE_DRAFT_MTP};
     spec_params.draft.n_max = env.spec_draft_n_max;
     spec_params.draft.n_min = 0;
     spec_params.draft.p_min = 0.0f;
     spec_params.draft.backend_sampling = false;
-    spec_params.draft.probabilistic = env.spec_type == "draft-dflash2" &&
+    spec_params.draft.probabilistic = (env.spec_type == "draft-dflash2" ||
+                                       env.spec_type == "draft-dspark") &&
                                       std::isfinite(env.temperature) && env.temperature > 0.0f;
     spec_params.draft.ctx_tgt = env.context;
     spec_params.draft.ctx_dft = env.mtp_context;
@@ -205,7 +214,7 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
 SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &env) {
     SpecStepResult result;
     const bool code = env.spec_type == "draft-code";
-    const bool dflash = env.spec_type == "draft-dflash2";
+    const bool dflash = env.spec_type == "draft-dflash2" || env.spec_type == "draft-dspark";
     if (!env.spec_request_active || !*env.spec_request_active ||
         (code ? env.code_draft == nullptr : (env.speculative == nullptr || env.mtp_context == nullptr))) {
         if (env.last_error) {
@@ -336,10 +345,13 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
         if (draft_q.size() > static_cast<size_t>(n_max)) draft_q.resize(n_max);
     }
     const size_t draft_size = env.spec_draft_tokens ? env.spec_draft_tokens->size() : 0;
-    const char *invalid = rejection ? draft_probability_error(
+    // The draft only reports q when it sampled probabilistically; a draft without q
+    // (argmax/match proposers, DSpark without markov context) is verified by match.
+    const bool rejection_q = rejection && draft_size > 0 && draft_q.size() == draft_size;
+    const char *invalid = rejection_q ? draft_probability_error(
             *env.spec_draft_tokens, draft_q, llama_vocab_n_tokens(vocab)) : nullptr;
     if (invalid) {
-        if (env.last_error) *env.last_error = std::string("DFlash2 invalid proposal: ") + invalid + ".";
+        if (env.last_error) *env.last_error = env.spec_type + " invalid proposal: " + invalid + ".";
         if (env.invalidate_speculative_contexts) env.invalidate_speculative_contexts("dflash_probabilities_missing");
         result.ok = false;
         return result;
@@ -429,7 +441,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     }
 
     llama_tokens sampled;
-    if (rejection) {
+    if (rejection_q) {
         std::vector<int> rows(draft_size + 1);
         std::iota(rows.begin(), rows.end(), 0);
         sampled = common_sampler_sample_and_accept_n_rejection(

@@ -15,14 +15,21 @@ class RuntimeParametersTest {
     fun speculativeAlternativesHaveDistinctSignaturesAndDoNotRequireAnMtpHead() {
         val adapter = LlamaCppRuntimeParameterAdapter()
         val id = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload"))
-        for (spec in listOf("draft-code", "draft-dflash2")) {
+        for (spec in listOf("draft-code", "draft-dflash2", "draft-dspark")) {
             val raw = """{"moe_cache_mib":2304,"spec_type":"$spec","cache_reuse":16}"""
             val fixed = adapter.resolveLoadProfile(id, raw).profile
             val elastic = adapter.resolveLoadProfile(id, JSONObject(raw).put("moe_cache_elastic", true).toString()).profile
             assertNotEquals(fixed.resolvedLoadSignature, elastic.resolvedLoadSignature)
             assertEquals(true, elastic.resolvedLoadBoundValues.value("moe_cache_elastic"))
             assertEquals(spec, elastic.resolvedLoadBoundValues.value("spec_type"))
-            assertEquals(if (spec == "draft-code") 2 else 3, elastic.resolvedLoadBoundValues.value("spec_draft_n_max"))
+            assertEquals(
+                when (spec) {
+                    "draft-code" -> 2
+                    "draft-dflash2" -> 3
+                    else -> 6
+                },
+                elastic.resolvedLoadBoundValues.value("spec_draft_n_max")
+            )
             assertEquals(0, elastic.hotExecutionValues.value("cache_reuse"))
         }
         assertFalse(LlamaAdvancedParams().toJsonObject().has("moe_cache_elastic"))

@@ -274,6 +274,11 @@ internal val RECOMMENDED_MODELS_PART_2 = listOf(
         chatRuntime = RecommendedChatRuntime.GGUF
     ),
     QWEN4_HEXQ2K_DFLASH2,
+    // MiniCPM5-15B-A2.5B K4: the device-validated MCA-calibrated Q4_K single
+    // file (8.44 GB), published under the MCA namespace. The official Q4_K_M
+    // is larger and was not device-tested; this card points at the validated
+    // artifact and ranks with the main chat cards.
+    MINICPM5_15B_A2_5B_K4,
     // Decode is memory-bandwidth bound, so within the same 35B-A3B class the
     // smaller IQ1_S set ranks ahead of the IQ2_XXS card above. This card is an
     // ordinary recommendation: the full 256-expert original, never a pruned

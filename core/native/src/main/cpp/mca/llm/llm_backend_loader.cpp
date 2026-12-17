@@ -158,28 +158,6 @@ void hexagon_log(const std::string &message) {
 #endif
 }
 
-// Temporary MCA diagnostic: apply GGML_HEXAGON_* options from a KEY=VALUE file
-// in the app files dir before the Hexagon backend registers. Without the file
-// this is a no-op. Used to bisect which HTP kernel/op breaks MiniCPM5 numerics.
-void apply_hexagon_diagnostic_env() {
-    const char * path = "/sdcard/Android/data/com.muyuchat.mca/files/mc5-hex-env.txt";
-    FILE * file = fopen(path, "r");
-    if (file == nullptr) return;
-    char line[512];
-    while (fgets(line, sizeof(line), file) != nullptr) {
-        char * eq = strchr(line, '=');
-        if (eq == nullptr) continue;
-        *eq = '\0';
-        std::string key(line);
-        std::string value(eq + 1);
-        while (!value.empty() && (value.back() == '\n' || value.back() == '\r')) value.pop_back();
-        if (key.rfind("GGML_HEXAGON_", 0) != 0) continue;
-        setenv(key.c_str(), value.c_str(), 1);
-        hexagon_log("diagnostic env " + key + "=" + value);
-    }
-    fclose(file);
-}
-
 }  // namespace
 
 bool hexagon_backend_registered() {
@@ -190,7 +168,6 @@ bool load_mca_hexagon_backend(
         const std::string &native_lib_dir,
         std::string &diagnostic) {
 #if defined(__ANDROID__) && defined(__aarch64__)
-    apply_hexagon_diagnostic_env();
     const std::string dir = resolve_native_library_dir(native_lib_dir);
     if (dir.empty()) {
         hexagon_log("skipped: native library directory is unknown");
