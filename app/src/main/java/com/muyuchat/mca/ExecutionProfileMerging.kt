@@ -26,6 +26,22 @@ import org.json.JSONObject
  * extension call, so renaming is the only safe form here.
  */
 
+// The model picker saves a choice for an unloaded model without editing global preferences.
+private const val GENIEX_UNIT = "geniex_compute_unit"
+
+private fun GenerationParams.genieXUnit(): String? =
+    runtimeParameterDocument(this).optString(GENIEX_UNIT)
+        .takeIf { it in setOf("cpu", "gpu", "npu", "hybrid") }
+
+internal fun modelLoadOverrideFields(
+    runtime: LocalChatRuntime,
+    params: GenerationParams,
+    overrides: Set<String>
+): Set<String> {
+    if (runtime != LocalChatRuntime.GENIEX_LLAMA_CPP) return overrides
+    return if (params.genieXUnit() != null) overrides + GENIEX_UNIT else overrides
+}
+
 /** Builds the loader parameters for this model, resolving the vision projector only for llama.cpp. */
 internal fun ModelManifest.buildLoadParamsFor(params: GenerationParams): LoadParams =
     LoadParams(
@@ -125,6 +141,10 @@ internal fun profileDiffersFrom(
         .plus(active.hotExecutionValues)
         .plus(active.modelBehaviorValues)
         .toJsonObject()
+    if (active.runtimeIdentity.runtime == LocalChatRuntime.GENIEX_LLAMA_CPP) {
+        val unit = requested.genieXUnit()
+        if (unit != null && unit != effective.optString(GENIEX_UNIT, "hybrid")) return true
+    }
     val governedFields = active.resolvedLoadBoundValues.fields +
         active.hotExecutionValues.fields + active.modelBehaviorValues.fields
     return governedFields.any { field ->

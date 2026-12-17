@@ -2,12 +2,16 @@ package com.muyuchat.mca
 
 import com.muyuchat.core.engine.CanonicalParameterSet
 import com.muyuchat.core.engine.GenerationParams
+import com.muyuchat.core.engine.LlamaCppRuntimeParameterAdapter
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelExecutionProfile
 import com.muyuchat.core.engine.ModelRuntimeIdentity
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.modelstore.ModelSource
+import com.muyuchat.feature.chat.ChatBackendFamily
+import com.muyuchat.feature.chat.withChatBackend
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,6 +33,43 @@ import org.junit.Test
  * regression there would make a no-op edit look like a new profile.
  */
 class ExecutionProfileMergingTest {
+
+    @Test
+    fun unloadedGenieXSelectionReachesNativeLoadWithoutGlobalEdits() {
+        val id = identity().copy(runtime = LocalChatRuntime.GENIEX_LLAMA_CPP)
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val base = adapter.resolveLoadProfile(id, "{}").profile
+        for (unit in listOf("cpu", "npu", "gpu", "hybrid")) {
+            val saved = GenerationParams().withChatBackend(ChatBackendFamily.GENIEX_LLAMA_CPP, unit)
+            val params = modelGenerationParamsFromJson(saved.toModelGenerationProfileJson(), GenerationParams())
+            val fields = modelLoadOverrideFields(id.runtime, params, emptySet())
+            val requested = adapter.resolveLoadProfile(id, params.toJson()).profile
+            val merged = mergeUserRequestedIntoProfile(base, requested, fields)
+            assertEquals(unit, JSONObject(adapter.nativeLoadJson(merged)).getString("geniex_compute_unit"))
+            assertEquals(base.resolvedLoadBoundValues.value("n_ctx"), merged.resolvedLoadBoundValues.value("n_ctx"))
+        }
+    }
+
+    @Test
+    fun cpuSelectionRequiresReloadOnlyWhenGenieXUnitChanges() {
+        val cpu = GenerationParams().withChatBackend(ChatBackendFamily.GENIEX_LLAMA_CPP, "cpu")
+        val active = profile().copy(runtimeIdentity = identity().copy(runtime = LocalChatRuntime.GENIEX_LLAMA_CPP))
+        assertTrue(profileDiffersFrom(cpu, active))
+        assertFalse(profileDiffersFrom(cpu, active.copy(
+            resolvedLoadBoundValues = CanonicalParameterSet.of(mapOf("geniex_compute_unit" to "cpu"))
+        )))
+        assertFalse(profileDiffersFrom(cpu, profile()))
+        assertEquals(setOf("n_ctx"), modelLoadOverrideFields(LocalChatRuntime.LLAMA_CPP, cpu, setOf("n_ctx")))
+    }
+
+    @Test
+    fun newModelDoesNotInheritGenieXChoiceOrLoseOtherValues() {
+        val params = GenerationParams(advancedJson = """{"geniex_compute_unit":"cpu","n_batch":128}""")
+        val initial = params.withoutInheritedGenieXUnit()
+        assertEquals(128, JSONObject(initial.advancedJson).getInt("n_batch"))
+        assertTrue(modelLoadOverrideFields(LocalChatRuntime.GENIEX_LLAMA_CPP, initial, emptySet()).isEmpty())
+        assertEquals("cpu", JSONObject(params.advancedJson).getString("geniex_compute_unit"))
+    }
 
     // ---- buildLoadParamsFor ------------------------------------------------------------
 

@@ -71,7 +71,8 @@ internal suspend fun resolveLoadModelProfileFor(
     }
     var bootstrapProfile = reusablePersistedProfile ?: adaptive.executionProfile.engineProfile
     val persistedRevisions = runtimeProfileStore.profiles(identity.identityHash).map { it.revision }
-    if (admission.runtimeUserOverrideFields.isNotEmpty()) {
+    val overrides = modelLoadOverrideFields(identity.runtime, params, admission.runtimeUserOverrideFields)
+    if (overrides.isNotEmpty()) {
         val requested = engine.resolveExecutionProfile(
             identity = identity,
             requestedParamsJson = params.toJson(),
@@ -81,7 +82,7 @@ internal suspend fun resolveLoadModelProfileFor(
         bootstrapProfile = mergeUserRequestedIntoProfile(
             base = bootstrapProfile,
             requested = requested,
-            authoritativeFields = admission.runtimeUserOverrideFields
+            authoritativeFields = overrides
         )
     }
     // Older persisted llama profiles left prompt batching at one thread

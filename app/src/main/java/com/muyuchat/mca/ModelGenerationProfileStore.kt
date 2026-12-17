@@ -109,6 +109,14 @@ internal data class ModelGenerationProfileDocument(
     }
 }
 
+/** A new model has no explicit GenieX selection, even if the previous one did. */
+internal fun GenerationParams.withoutInheritedGenieXUnit(): GenerationParams {
+    val advanced = runCatching { JSONObject(advancedJson) }.getOrNull() ?: return this
+    if (!advanced.has("geniex_compute_unit")) return this
+    advanced.remove("geniex_compute_unit")
+    return copy(advancedJson = advanced.toString())
+}
+
 /**
  * Small SharedPreferences-backed store.  It is intentionally independent from
  * [ModelRuntimeProfileStore], whose identity is tied to native execution and
@@ -133,12 +141,13 @@ internal class ModelGenerationProfileStore(context: Context) {
                 modelGenerationParamsFromJson(existing.paramsJson, defaults)
             }.getOrDefault(defaults)
         }
+        val initial = defaults.withoutInheritedGenieXUnit()
         profiles[modelKey] = ModelGenerationProfileDocument(
             updatedAt = System.currentTimeMillis(),
-            paramsJson = defaults.toModelGenerationProfileJson()
+            paramsJson = initial.toModelGenerationProfileJson()
         )
         writeProfiles(profiles)
-        defaults
+        initial
     }
 
     fun save(modelKey: String, params: GenerationParams) = synchronized(lock) {
