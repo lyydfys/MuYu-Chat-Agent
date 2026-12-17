@@ -87,6 +87,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DshWorkspaceRoute(
     client: DshRuntimeClient,
+    typeSharedText: (String) -> Boolean,
     modifier: Modifier = Modifier,
     onExit: () -> Unit,
     onOpenExternal: ((android.net.Uri) -> Unit)? = null,
@@ -352,6 +353,7 @@ fun DshWorkspaceRoute(
                     } else {
                         DshWebViewHost(
                         state = web,
+                        typeSharedText = typeSharedText,
                         callbacks = callbacks,
                         controller = controller,
                         onFirstFrameRendered = viewModel::onFirstFrameRendered,

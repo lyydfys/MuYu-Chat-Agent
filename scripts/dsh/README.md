@@ -8,9 +8,9 @@ payload binaries are never committed.
 
 | Item | Value |
 | --- | --- |
-| Kernel package | `@deepseek-ai/dsh` `0.3.0-rc.2` (MIT), revision `npm-0.3.0-rc.2`; repo `deepseek-ai/deepseek-harness` |
-| Kernel payload source | Official npm closure: 386 `@deepseek-ai/*` packages (all `0.3.0-rc.2` except 9 `versionExceptions`) + 254 third-party packages, plus 17 local patches (`scripts/dsh/patches/` + `pins.json`) and 5 `@mca/dsh-tool-*` tool packages. **Not** derived from the reference APK |
-| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,491 file entries, 201,535,762 bytes, sha256 `8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d` |
+| Kernel package | `@deepseek-ai/dsh` `0.3.0-rc.3` (MIT), revision `npm-0.3.0-rc.3`; repo `deepseek-ai/deepseek-harness` |
+| Kernel payload source | Official npm closure: 386 `@deepseek-ai/*` packages (all `0.3.0-rc.3` except 9 `versionExceptions`) + 254 third-party packages, plus 17 local patches (`scripts/dsh/patches/` + `pins.json`) and 5 `@mca/dsh-tool-*` tool packages. **Not** derived from the reference APK |
+| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,538 file entries, 201,645,789 bytes, sha256 `5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9` |
 | Known differences | 17 (16 `modify` + 1 `added`); unaccounted 0; 6 zero-byte placeholders; `merge-conflict` 0; `mobile-adaptation` 0 |
 | Reference overlay | `dshhome/cordis.patch.yml`, 7,232 bytes, sha256 `ce62c0180619ec0649ae5932713377cab23486b5fd84c56a191fdbbaa62ba36e`; reference only, not seeded into the runtime home |
 | Runtime (unchanged) | `runtime/bin/node` `26.4.0` (Termux bionic), `rg`, `curl` and `runtime/lib/*` still come from the reference APK; the kernel tree no longer does |
@@ -23,11 +23,10 @@ probe, see `E:\tmp\dsh-runtime\evidence`). The reference APK's own `cordis.patch
 (`danger-full-access` + `approval: never` + Android bridge plugins) is **not** shipped into the
 MCA runtime home; MCA seeds its own overlay.
 
-**Node engines note (2026-12-15).** `@deepseek-ai/dsh@0.3.0-rc.2` declares
+**Node engines note (2026-12-17).** `@deepseek-ai/dsh@0.3.0-rc.3` declares
 `engines.node: ^24.22.3 || >=26.13.1` (0.2.2-rc.5 declared `>=24.9.0`), but the bundled
 `runtime/bin/node` is the unchanged **26.4.0** Termux bionic build from the reference APK (the
-npm registry does not publish it), so the formal range is **not** satisfied. The 0.3.0-rc.2 CLI starts and prints `--version` on a
-desktop host (Node 24.19) and on Windows, but **no device acceptance has run**; do not claim
+npm registry does not publish it), so the formal range is **not** satisfied. The 0.3.0-rc.3 CLI starts and prints `--version` on Windows (Node 24.19), but **no device acceptance has run**; do not claim
 0.3.0 support on Android until it does.
 
 **Retired tool packages.** The five `@deepseek-ai/dsh-tool-*` Android packages (`-android`,
@@ -39,39 +38,41 @@ tool contracts are unchanged (`third_party/mca-dsh/packages/`).
 
 **Reference overlay vs runtime overlay.** `dshhome/cordis.patch.yml` is the reference overlay
 recorded in the payload (`payload-sources.json`); the runtime home overlay is generated per
-host generation by `DshOverlayComposer` and is **not** seeded from this file. The 0.3.0-rc.2
-reference overlay was validated by composing it with the real cordis include (238 entries,
+host generation by `DshOverlayComposer` and is **not** seeded from this file. The 0.3.0-rc.3
+reference overlay was validated by composing it with the real cordis include (245 ids including the profile patch,
 0 warnings). It keeps the advisory shell shape (`bash-sandbox` disabled + `bash-local`
 inserted), defaults `permission` to `workspace-write` with `approval: ask`, and explicitly
 disables the desktop-only telemetry rows.
 
-**Current build / verification (2026-12-15).** The shipped 0.3.0-rc.2 payload is **not** staged
+**Current build / verification (2026-12-17).** The shipped 0.3.0-rc.3 payload is **not** staged
 from the reference APK. It is assembled from the official npm closure by
-`scripts/dsh/build-payload.py --apply` (`--npm-root` = the installed 0.3.0-rc.2 closure,
+`scripts/dsh/build-payload.py --apply` (`--npm-root` = the installed 0.3.0-rc.3 closure,
 `--runtime-from` = the previous payload for the unchanged `runtime/`; 17 patches applied from
 `scripts/dsh/patches/`), then installed and re-locked with `scripts/dsh/relock-payload.py
---apply`. `python scripts/dsh/build-payload.py --check --npm-root <official 0.3.0-rc.2 closure>`
+--apply`. `python scripts/dsh/build-payload.py --check --npm-root <official 0.3.0-rc.3 closure>`
 and `python scripts/dsh/relock-payload.py --check` both report `CHECK OK`. `stage.ps1` (below)
 remains the legacy reference-APK staging front-end: it extracts a payload from a reference APK
 (or an already-built `-PayloadZip`), and its static `$executables` list still marks `bin/git`
 and `git-remote-http(s)` as `required = $true`, which the npm-built payload does not carry (six
 0-byte placeholders, no git/python ELF). It therefore fails closed on the current payload until
-that script is updated — a known limitation, not the verification path. See the `2026-12-15
+that script is updated — a known limitation, not the verification path. See the `2026-12-17
 内核升级` section of `docs/architecture/DSH_PAYLOAD_PROVENANCE.md` for commands, change list and
 unverified items.
 
 ## Command
 
-Current payload (0.3.0-rc.2) is assembled from the official npm closure, not extracted from the
+Current payload (0.3.0-rc.3) is assembled from the official npm closure, not extracted from the
 reference APK:
 
 ```powershell
-# audit the installed official closure against payload-sources.json (read-only)
-python .\scripts\dsh\build-payload.py --check --npm-root <path\to\0.3.0-rc.2\node_modules>
+# Install the locked packages into scripts/dsh/npm/node_modules, replacing any previous install.
+npm ci --prefix scripts/dsh/npm --ignore-scripts --omit=dev --os=android --cpu=arm64
+# Audit the installed packages against payload-sources.json (read-only).
+python .\scripts\dsh\build-payload.py --check --npm-root scripts/dsh/npm/node_modules
 
 # assemble a candidate archive from the closure + scripts/dsh/patches; runtime/ is reused from
 # the previous payload because npm does not publish the Termux bionic node/rg/curl + runtime/lib
-python .\scripts\dsh\build-payload.py --apply --npm-root <path\to\0.3.0-rc.2\node_modules> `
+python .\scripts\dsh\build-payload.py --apply --npm-root scripts/dsh/npm/node_modules `
     --runtime-from <previous-payload.zip> --out <candidate.zip>
 
 # after payload-sources.json and the packaged payload are updated, refresh lock + manifests
@@ -127,10 +128,10 @@ third_party/dsh/FILES.tsv       # full payload file list for audit (git-ignored)
 scripts/dsh/payload-lock.json   # committed pin: apk/payload/executables/critical-file sha256
 ```
 
-**Measured warning (updated 2026-12-15) about the five `libdshgit*` / `libdshpython` rows above.**
+**Measured warning (updated 2026-12-17) about the five `libdshgit*` / `libdshpython` rows above.**
 The *native-library layout* lists them because `stage.ps1` maps those names unconditionally, but
-the payload this project actually ships (kernel `0.3.0-rc.2`, `payload.zip` sha256 `8254dddf…`,
-42,491 entries) contains **no** `bin/git`, `git/libexec/git-core/git-remote-http(s)` or
+the payload this project actually ships (kernel `0.3.0-rc.3`, `payload.zip` sha256 `5ae1a242…`,
+42,538 entries) contains **no** `bin/git`, `git/libexec/git-core/git-remote-http(s)` or
 `python/bin/python3.14` entry to link them against. `scripts/dsh/payload-lock.json` therefore pins
 only three executables (`node`, `rg`, `curl`), and
 `DshAndroidRuntimeAssembly.prepareLinkFarm` skips a mapping whose payload parent directory does

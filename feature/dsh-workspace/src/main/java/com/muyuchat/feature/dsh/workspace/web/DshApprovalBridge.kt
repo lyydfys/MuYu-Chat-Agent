@@ -187,7 +187,7 @@ private val overlayApprovalCounter = java.util.concurrent.atomic.AtomicLong(9_00
 private fun nextOverlayId(): Long = overlayApprovalCounter.incrementAndGet()
 
 /** The share inbox as the page sees it: read without clearing, and clear only after the text landed. */
-class McaShareInterface {
+class McaShareInterface(private val typeSharedText: (String) -> Boolean) {
 
     @JavascriptInterface
     fun peek(): String = DshShareInbox.peek() ?: ""
@@ -251,7 +251,7 @@ class McaShareInterface {
     fun typeIntoComposer(): Boolean {
         val text = DshShareInbox.peek() ?: return false
         if (text.isEmpty()) return false
-        val typed = runCatching { com.muyuchat.core.dsh.a11y.android.DshA11yTextGate.type(text) }.getOrDefault(false)
+        val typed = runCatching { typeSharedText(text) }.getOrDefault(false)
         if (typed) DshShareInbox.consume()
         return typed
     }

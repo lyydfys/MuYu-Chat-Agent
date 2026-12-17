@@ -21,6 +21,29 @@ class DshShareInboxTest {
     }
 
     @Test
+    fun `the share bridge retains failed input and consumes it once after a successful retry`() {
+        val calls = mutableListOf<String>()
+        val bridge = McaShareInterface { text ->
+            calls.add(text)
+            when (calls.size) {
+                1 -> false
+                2 -> error("Input service disconnected")
+                else -> true
+            }
+        }
+        assertFalse(bridge.typeIntoComposer())
+        DshShareInbox.offer("sample")
+        repeat(2) {
+            assertFalse(bridge.typeIntoComposer())
+            assertEquals("sample", bridge.peek())
+        }
+        assertTrue(bridge.typeIntoComposer())
+        assertFalse(bridge.typeIntoComposer())
+        assertEquals(listOf("sample", "sample", "sample"), calls)
+        assertFalse(DshShareInbox.hasPending())
+    }
+
+    @Test
     fun `a share is delivered exactly once`() {
         DshShareInbox.offer("把这段发到 DSH")
         assertTrue(DshShareInbox.hasPending())

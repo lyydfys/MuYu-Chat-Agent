@@ -88,6 +88,7 @@ internal class DshSaveFileContract : ActivityResultContract<DshSaveFileRequest, 
 @Composable
 internal fun DshWebViewHost(
     state: DshWorkspaceUiState.Web,
+    typeSharedText: (String) -> Boolean,
     callbacks: DshWebHostCallbacks,
     controller: DshWebViewController,
     onFirstFrameRendered: (Long) -> Unit,
@@ -115,6 +116,7 @@ internal fun DshWebViewHost(
     val saveFailedNotice = stringResource(R.string.dsh_web_view_host_save_failed)
     val latestState = rememberUpdatedState(state)
     val latestCallbacks = rememberUpdatedState(callbacks)
+    val latestShareInput = rememberUpdatedState(typeSharedText)
     // The composed host survives a runtime restart, while the generation it displays changes.
     // Report the current generation (not a frozen creation-time epoch) and reset the one-shot
     // latch below when the generation advances, so the new page can be observed as rendered.
@@ -472,7 +474,9 @@ internal fun DshWebViewHost(
                     )
                 }
                 // Share inbox, pulled by the page: the first document is the auth page, so pushing text into it loses the share.
-                runCatching { view.addJavascriptInterface(McaShareInterface(), "__McaShare") }
+                runCatching {
+                    view.addJavascriptInterface(McaShareInterface { latestShareInput.value(it) }, "__McaShare")
+                }
                 DshApprovalBridge.attach(view)
                 if (accountReplyActive) {
                     // One bridge, two string parameters, no other capability. The callback arrives on

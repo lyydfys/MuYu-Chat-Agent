@@ -535,6 +535,7 @@ private fun McaApp(
                 val overlayContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
                 DshWorkspaceRoute(
                     client = viewModel.dshRuntimeClient,
+                    typeSharedText = com.muyuchat.core.dsh.a11y.android.DshA11yTextGate::type,
                     firstFrameReporter = viewModel.dshFirstFrameReporter,
                     consolePort = viewModel.dshConsolePort,
                     pluginAdminPort = viewModel.dshPluginAdminPort,

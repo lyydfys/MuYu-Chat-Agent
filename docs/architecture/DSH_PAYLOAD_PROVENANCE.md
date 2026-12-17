@@ -1,13 +1,13 @@
 # DSH 载荷来源与漂移（Provenance）
 
-版本：1.5 · 记录日期：2026-11-10 · 最近更新：2026-12-15 · 性质：**事实记录 + Phase 3 计划**
+版本：1.5 · 记录日期：2026-11-10 · 最近更新：2026-12-17 · 性质：**事实记录 + Phase 3 计划**
 规范入口：[MCA_PROJECT_HARD_LOCK.md](MCA_PROJECT_HARD_LOCK.md) · 相关：[DSH_CONTAINER.md](DSH_CONTAINER.md) / [DSH_MOBILE_ADAPTATION.md](DSH_MOBILE_ADAPTATION.md) / [DSH_MOBILE_PARITY.md](DSH_MOBILE_PARITY.md)
 
-> **当前状态（2026-12-15 更新）**：工作区 payload 已由 `0.2.2-rc.5` 升级到 **`@deepseek-ai/dsh@0.3.0-rc.2`**，来源改为**官方 npm 闭包 + 17 个本地补丁**，不再是 reference-APK 派生（仅 `runtime/bin/node` 26.4.0、`rg`、`curl` 与 `runtime/lib/*` 仍来自参考 APK 的 `v1.20.1` 运行时）。当前 payload 为 **42,491 条目 / 201,535,762 字节 / sha256 `8254dddfa3673a33daa1785eb733139eaf005ad0f4fcedfe2558196f21a64b0d`**；`build-payload.py --check` 与 `relock-payload.py --check` 均通过；**真机未验证**。详见文末「2026-12-15 内核升级：0.2.2-rc.5 → 0.3.0-rc.2」章节。
+> **当前状态（2026-12-17）** 已采用官方 npm 的 @deepseek-ai/dsh@0.3.0-rc.3。构建和清单验证见文末，真机验收待完成。
 >
 > 下文 §1–§7 及其后所有日期章节（2026-11-11 至 2026-11-19）是各阶段的历史记录，保留当时事实；其中“当前”均指其所属章节的时点。
 
-> 说明：以下摘要记录 2026-11-10 的 reference-APK-derived 阶段；当前来源与数字已变化，见上方「当前状态」与文末 2026-12-15 章节。
+> 说明：以下摘要记录 2026-11-10 的 reference-APK-derived 阶段；当前来源与数字已变化，见上方「当前状态」与文末 2026-12-17 章节。
 
 **中文摘要。** 当时 `payload.zip` 是**参考 APK 派生**的（提取、裁剪、再打 17 个 Android 补丁），不是从官方 npm 源直接构建，因此与官方闭包之间存在**已实测的漂移**：2/6 关键文件哈希不符、7 个 pinned 可执行文件中 4 个不在 zip 内、17 个 0 字节 `.merge-conflict` 残留。索引缺陷与锁漂移**已修复并核实**（两个脚本 `--check` 均退出 0），仅剩 `third_party/dsh/MANIFEST.json` 未同步；长期方案（Phase 3）改为“官方 npm 源构建 + 自有 diff 集合 + `pins.json`”，让漂移变成可审计的显式补丁。
 
@@ -1499,3 +1499,13 @@ project ages.
 - 本节的 `--check`/合成校验只证明**构建与自洽**，不证明**能跑**；上一代 rc.3→rc.5 正是在真机启动这一步暴露过「载荷起不了会话」。
 
 **回退点。** 上一代 0.2.2-rc.5 的 `payload.zip` 备份在 `D:\tmp\dsh-030\payload-old.zip`（380,756,081 B / `50e2bad4…`）；`scripts/dsh/patches/`、`pins.json`、`payload-sources.json`、`payload-lock.json` 均在工作树（未提交），旧版本可由 `git show HEAD:<path>` 取回。`payload.zip`、`MANIFEST.json`、`third_party/dsh/MANIFEST.json` 是 gitignore 生成物，回退时需与补丁/lock 同步恢复，并重跑两份 `--check` 确认自洽。
+
+## 2026-12-17 内核升级至 0.3.0-rc.3
+
+官方 npm 的 latest 和 next 均指向 0.3.0-rc.3。通过 Android ARM64 参数安装依赖，禁用 npm 生命周期脚本。版本和完整性摘要见 [npm 锁文件](../../scripts/dsh/npm/package-lock.json)，构建步骤见 [脚本说明](../../scripts/dsh/README.md)。
+
+- 包含 386 个官方作用域包、254 个顶层第三方包及 5 个 MCA 工具包。17 个 Android 补丁沿用原文件，16 处修改、1 处新增，未归类差异为 0。沿用 rc.2 的参考配置和运行库，70 个 runtime 文件逐一比对相同。
+- 归档共 42,538 项，201,645,789 字节，SHA-256 为 5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9。构建脚本和重新锁定脚本的检查均通过。运行库仍需要上一版已核验的本地资产。
+- Windows Node 24.19.0 下 CLI 返回 0.3.0-rc.3。使用新版配置合并参考配置和 Web 配置，得到 245 个不同的条目标识，警告为 0。
+- 内置 Android Node 26.4.0 不满足官方 ^24.22.3 || >=26.13.1。尚未在本版 Android 包中验证启动、升级、分享、会话和工具调用。
+- 回退时将 rc.2 对应的归档、两个清单、来源记录和锁文件一起恢复，再执行两项一致性检查。保留用户的 DSH 工作目录和会话。
