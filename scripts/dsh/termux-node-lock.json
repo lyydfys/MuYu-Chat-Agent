@@ -1,0 +1,48 @@
+{
+  "nodejs": {
+    "url": "https://packages.termux.dev/apt/termux-main/pool/main/n/nodejs/nodejs_26.15.0-1_aarch64.deb",
+    "sha256": "c4ed13b900268d643516456a2ee1b91d7b61963a0027f9de61a94d356c7b98da",
+    "version": "26.15.0-1",
+    "files": {
+      "bin/node": "bin/node",
+      "licenses/node.txt": "share/doc/nodejs/copyright"
+    }
+  },
+  "libc++": {
+    "url": "https://packages.termux.dev/apt/termux-main/pool/main/libc/libc++/libc++_30_aarch64.deb",
+    "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+    "version": "30",
+    "files": {
+      "lib/libc++_shared.so": "lib/libc++_shared.so"
+    }
+  },
+  "libicu": {
+    "url": "https://packages.termux.dev/apt/termux-main/pool/main/libi/libicu/libicu_79.1_aarch64.deb",
+    "sha256": "83c980a010e957738e3567127801d66a1b9bd7e404a4fda98788048ee57d606c",
+    "version": "79.1",
+    "files": {
+      "lib/libicui18n.so.79": "lib/libicui18n.so.79.1",
+      "lib/libicuuc.so.79": "lib/libicuuc.so.79.1",
+      "lib/libicudata.so.79": "lib/libicudata.so.79.1",
+      "licenses/icu.txt": "share/doc/libicu/LICENSE"
+    }
+  },
+  "openssl": {
+    "url": "https://packages.termux.dev/apt/termux-main/pool/main/o/openssl/openssl_1:4.1.1_aarch64.deb",
+    "sha256": "7fc9cc8ce4e8212cabb70d782dbfdebffab1a42a5f9aee15b706be19e51a5368",
+    "version": "1:4.1.1",
+    "files": {
+      "lib/libssl.so.4": "lib/libssl.so.4",
+      "lib/libcrypto.so.4": "lib/libcrypto.so.4"
+    }
+  },
+  "termux-licenses": {
+    "url": "https://packages.termux.dev/apt/termux-main/pool/main/t/termux-licenses/termux-licenses_2.2_all.deb",
+    "sha256": "a3265cd1cf7d04754f2fb683eaf5b21918263792fd714457127900c1d6d9bcd9",
+    "version": "2.2",
+    "files": {
+      "licenses/NCSA.txt": "share/LICENSES/NCSA.txt",
+      "licenses/Apache-2.0.txt": "share/LICENSES/Apache-2.0.txt"
+    }
+  }
+}

@@ -9,7 +9,7 @@ they now describe bytes that no longer exist.
 This script derives every value from the archive's real contents:
 
   * payloadSize / payloadSha256: the archive file itself;
-  * criticalFiles: entry size + sha256 for the six pinned paths (the path set is kept, so a
+  * criticalFiles: entry size + sha256 for the pinned paths (the path set is kept, so a
     vanished critical file fails the run instead of being silently dropped);
   * executables: only entries that really exist in the archive are pinned. The current lock pins
     four payloadEntry paths that are absent from this payload (bin/git, both git-remote helpers and
@@ -18,8 +18,8 @@ This script derives every value from the archive's real contents:
     preserved rather than re-derived;
   * fileCount: the number of file entries in the archive.
 
-MANIFEST.json gets archive.size, archive.sha256, criticalFiles and fileCount. Its payloadVersion,
-node block, kernelEntry, runtimeLibraryDir, source and licenses are left exactly as they are. No
+MANIFEST.json gets archive.size, archive.sha256, criticalFiles, node size/digest and fileCount. Its payloadVersion,
+kernelEntry, runtimeLibraryDir, source and licenses are left exactly as they are. No
 absolute local path is ever written.
 
 Modes (at most one; dry-run is the default and nothing is written without --apply):
@@ -276,6 +276,12 @@ def compute_manifest_values(zip_path, manifest, lock_document, file_count):
     if manifest.get("fileCount") != file_count:
         drift.append(("fileCount", manifest.get("fileCount"), file_count))
 
+    node = next((item for item in lock_document["executables"] if item["role"] == "node"), None)
+    if not node or not isinstance(manifest.get("node"), dict):
+        raise Refused("missing Node executable or installer metadata")
+    for key in ("size", "sha256"):
+        if manifest["node"].get(key) != node[key]:
+            drift.append(("node." + key, manifest["node"].get(key), node[key]))
     manifest_critical = {item["path"]: item for item in manifest.get("criticalFiles", [])}
     for item in lock_document["criticalFiles"]:
         pinned = manifest_critical.get(item["path"])
@@ -298,6 +304,7 @@ def compute_manifest_values(zip_path, manifest, lock_document, file_count):
         "size": size,
         "sha256": digest,
     }
+    document["node"].update(size=node["size"], sha256=node["sha256"])
     document["criticalFiles"] = [
         {"path": item["path"], "sha256": item["sha256"], "size": item["size"]}
         for item in lock_document["criticalFiles"]
@@ -349,6 +356,14 @@ def compute_third_party_values(zip_path, third, lock_document, file_count):
     document["source"]["payloadZipSha256"] = digest
     document["source"]["payloadZipSize"] = size
     document["payload"]["fileCount"] = file_count
+    with zipfile.ZipFile(zip_path) as archive:
+        total = sum(item.file_size for item in archive.infolist())
+    if payload_block.get("totalBytes") != total:
+        drift.append(("payload.totalBytes", payload_block.get("totalBytes"), total))
+    document["payload"]["totalBytes"] = total
+    if third.get("jniLibsMapping") != lock_document["executables"]:
+        drift.append(("jniLibsMapping", "stale", "current"))
+    document["jniLibsMapping"] = lock_document["executables"]
     document["criticalFiles"] = [
         {"path": item["path"], "size": item["size"], "sha256": item["sha256"]}
         for item in lock_document["criticalFiles"]
@@ -376,7 +391,7 @@ def main(argv=None):
             "path), executables (only payloadEntry paths that exist in the archive; entries that\n"
             "have vanished are dropped, never given invented hashes) and a fresh generatedAtUtc.\n"
             "MANIFEST.json gets archive.size, archive.sha256, criticalFiles and fileCount; its\n"
-            "payloadVersion, node, kernelEntry, runtimeLibraryDir, source and licenses are untouched.\n\n"
+            "payloadVersion, kernelEntry, runtimeLibraryDir, source and licenses are untouched.\n\n"
             "No absolute local path is written to either file."),
         epilog=(
             "examples:\n"

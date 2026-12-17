@@ -332,6 +332,8 @@ try {
     } else { $record.verification.nativeDebugSymbolsPresent = $false }
 
     $env:PYTHONDONTWRITEBYTECODE = '1'
+    & python -B (Join-Path $repo 'scripts\dsh\termux_node.py') --apk $artifactApk *> (Join-Path $auditDir 'dsh-node-audit.log')
+    if ($LASTEXITCODE -ne 0) { throw 'DSH Node runtime verification failed. See dsh-node-audit.log.' }
     $pageTool = Join-Path $repo 'tools\release\verify_16kb_pagesize.py'
     # Audit outputs go to this run's own artifacts directory. Writing them back into tools/ would
     # change tracked source inputs and make the post-build comparison reject a legitimate build

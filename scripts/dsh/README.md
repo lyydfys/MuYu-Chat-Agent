@@ -10,10 +10,10 @@ payload binaries are never committed.
 | --- | --- |
 | Kernel package | `@deepseek-ai/dsh` `0.3.0-rc.3` (MIT), revision `npm-0.3.0-rc.3`; repo `deepseek-ai/deepseek-harness` |
 | Kernel payload source | Official npm closure: 386 `@deepseek-ai/*` packages (all `0.3.0-rc.3` except 9 `versionExceptions`) + 254 third-party packages, plus 17 local patches (`scripts/dsh/patches/` + `pins.json`) and 5 `@mca/dsh-tool-*` tool packages. **Not** derived from the reference APK |
-| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,538 file entries, 201,645,789 bytes, sha256 `5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9` |
+| Payload archive | `core/dsh-runtime/src/main/assets/dsh/payload.zip` (git-ignored): 42,547 file entries, 219,679,608 bytes, sha256 `121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c` |
 | Known differences | 17 (16 `modify` + 1 `added`); unaccounted 0; 6 zero-byte placeholders; `merge-conflict` 0; `mobile-adaptation` 0 |
 | Reference overlay | `dshhome/cordis.patch.yml`, 7,232 bytes, sha256 `ce62c0180619ec0649ae5932713377cab23486b5fd84c56a191fdbbaa62ba36e`; reference only, not seeded into the runtime home |
-| Runtime (unchanged) | `runtime/bin/node` `26.4.0` (Termux bionic), `rg`, `curl` and `runtime/lib/*` still come from the reference APK; the kernel tree no longer does |
+| Runtime | Termux Node 26.15.0, libc++ 30, ICU 79.1 and OpenSSL 4.1.1 from termux-node-lock.json. Other runtime files come from the v0.5.0 baseline. |
 | Reference APK | `DeepSeekHarness.apk`, 162,006,797 bytes, sha256 `c324272bff00e8cce06e0baa2ebb9b88e524a5d246e06f8cb55d39df7c66dafa`, `woaiys3/deepseek-harness-android-app` release `v1.20.1` — read-only source of the unchanged runtime only |
 
 The Android app is reference material, not official DSH Android support. Its Launcher keeps
@@ -23,11 +23,23 @@ probe, see `E:\tmp\dsh-runtime\evidence`). The reference APK's own `cordis.patch
 (`danger-full-access` + `approval: never` + Android bridge plugins) is **not** shipped into the
 MCA runtime home; MCA seeds its own overlay.
 
-**Node engines note (2026-12-17).** `@deepseek-ai/dsh@0.3.0-rc.3` declares
-`engines.node: ^24.22.3 || >=26.13.1` (0.2.2-rc.5 declared `>=24.9.0`), but the bundled
-`runtime/bin/node` is the unchanged **26.4.0** Termux bionic build from the reference APK (the
-npm registry does not publish it), so the formal range is **not** satisfied. The 0.3.0-rc.3 CLI starts and prints `--version` on Windows (Node 24.19), but **no device acceptance has run**; do not claim
-0.3.0 support on Android until it does.
+**Android runtime update after v0.5.0.** Node 26.15.0 satisfies the pinned DSH
+engine range `^24.22.3 || >=26.13.1`. Device acceptance is pending. To reproduce
+the runtime from the published v0.5.0 APK, extract `assets/dsh/payload.zip` as
+`base.zip`. Download the pinned URLs from `termux-node-lock.json` as
+`debs/<package>.deb` (including `libc++.deb`). Run from the repository root.
+
+```powershell
+python -B scripts/dsh/termux_node.py --base base.zip --debs debs --out candidate
+```
+
+The tool checks the baseline and all five package digests before producing a
+new archive and JNI executable. Stage both in the corresponding
+`core/dsh-runtime/src/main` paths (`assets/dsh/payload.zip` and
+`jniLibs/arm64-v8a/libdshnode.so`). Retain the installer manifest from the
+base APK and run the relock commands below to refresh its Node and archive
+metadata. Use the **updated** candidate archive for subsequent npm rebuilds.
+The signed release script checks the actual APK with `termux_node.py --apk`.
 
 **Retired tool packages.** The five `@deepseek-ai/dsh-tool-*` Android packages (`-android`,
 `-shizuku`, `-accessibility`, `-vscreen`, `-browser`) are retired: the public registry never
@@ -47,7 +59,7 @@ disables the desktop-only telemetry rows.
 **Current build / verification (2026-12-17).** The shipped 0.3.0-rc.3 payload is **not** staged
 from the reference APK. It is assembled from the official npm closure by
 `scripts/dsh/build-payload.py --apply` (`--npm-root` = the installed 0.3.0-rc.3 closure,
-`--runtime-from` = the previous payload for the unchanged `runtime/`; 17 patches applied from
+`--runtime-from` = the updated candidate for `runtime/`; 17 patches applied from
 `scripts/dsh/patches/`), then installed and re-locked with `scripts/dsh/relock-payload.py
 --apply`. `python scripts/dsh/build-payload.py --check --npm-root <official 0.3.0-rc.3 closure>`
 and `python scripts/dsh/relock-payload.py --check` both report `CHECK OK`. `stage.ps1` (below)
@@ -71,9 +83,9 @@ npm ci --prefix scripts/dsh/npm --ignore-scripts --omit=dev --os=android --cpu=a
 python .\scripts\dsh\build-payload.py --check --npm-root scripts/dsh/npm/node_modules
 
 # assemble a candidate archive from the closure + scripts/dsh/patches; runtime/ is reused from
-# the previous payload because npm does not publish the Termux bionic node/rg/curl + runtime/lib
+# the updated candidate because npm does not publish the Termux bionic node/rg/curl + runtime/lib
 python .\scripts\dsh\build-payload.py --apply --npm-root scripts/dsh/npm/node_modules `
-    --runtime-from <previous-payload.zip> --out <candidate.zip>
+    --runtime-from candidate/payload.zip --out <candidate.zip>
 
 # after payload-sources.json and the packaged payload are updated, refresh lock + manifests
 python .\scripts\dsh\relock-payload.py --apply
@@ -131,7 +143,7 @@ scripts/dsh/payload-lock.json   # committed pin: apk/payload/executables/critica
 **Measured warning (updated 2026-12-17) about the five `libdshgit*` / `libdshpython` rows above.**
 The *native-library layout* lists them because `stage.ps1` maps those names unconditionally, but
 the payload this project actually ships (kernel `0.3.0-rc.3`, `payload.zip` sha256 `5ae1a242…`,
-42,538 entries) contains **no** `bin/git`, `git/libexec/git-core/git-remote-http(s)` or
+42,547 entries) contains **no** `bin/git`, `git/libexec/git-core/git-remote-http(s)` or
 `python/bin/python3.14` entry to link them against. `scripts/dsh/payload-lock.json` therefore pins
 only three executables (`node`, `rg`, `curl`), and
 `DshAndroidRuntimeAssembly.prepareLinkFarm` skips a mapping whose payload parent directory does

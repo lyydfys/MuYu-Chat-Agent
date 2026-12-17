@@ -723,7 +723,7 @@
     ]
   },
   "closureReproducible": true,
-  "closureReproducibleScope": "JS closure (386 @deepseek-ai + 254 third-party packages), 17 patch bodies, the @mca tool packages and the dshhome templates are reproduced from checked-in sources: 42,471 entries, 0 content drift. runtime/bin/{node,rg,curl} come from git-ignored jniLibs; `reproducible` stays false because the archive additionally carries 67 app-owned userspace libraries that are shipped binaries, not source.",
+  "closureReproducibleScope": "JS closure (386 @deepseek-ai + 254 third-party packages), 17 patch bodies, the @mca tool packages and the dshhome templates are reproduced from checked-in sources: 42,471 entries, 0 content drift. runtime/bin/{node,rg,curl} come from git-ignored jniLibs; `reproducible` stays false because the archive additionally carries 76 external runtime files, including libraries and license notices.",
   "generatedBy": "2026-12-17 DSH 0.3.0-rc.3 upgrade: scripts/dsh/build-payload.py --apply over the official npm closure, then measured archive facts and knownDifferences (not hand-typed).",
   "kernel": {
     "engines": {
@@ -852,22 +852,22 @@
     }
   ],
   "node": {
-    "evidence": "string 'node.js/v26.4.0' embedded in runtime/bin/node",
+    "evidence": "Termux nodejs 26.15.0-1 aarch64, scripts/dsh/termux-node-lock.json",
     "jniLib": "libdshnode.so",
     "payloadEntry": "runtime/bin/node",
-    "version": "26.4.0"
+    "version": "26.15.0"
   },
-  "notReproducible": "The shipped payload cannot be rebuilt byte-for-byte from the official npm registry alone: it carries the Android patch deltas listed in knownDifferences (17 patched/added files), 6 zero-byte placeholder entries, 5 @mca tool packages declared by targets.mcaToolPackages, and a runtime/ tree of Termux-bionic ELF binaries (67 app-owned userspace libraries plus node/rg/curl from git-ignored jniLibs) that npm does not publish. See knownDifferences for every npm-owned path with both hashes so each one can be re-measured.",
+  "notReproducible": "The shipped payload cannot be rebuilt byte-for-byte from the official npm registry alone: it carries the Android patch deltas listed in knownDifferences (17 patched/added files), 6 zero-byte placeholder entries, 5 @mca tool packages declared by targets.mcaToolPackages, and a runtime/ tree of Termux-bionic ELF binaries (76 external files plus node/rg/curl from git-ignored jniLibs) that npm does not publish. See knownDifferences for every npm-owned path with both hashes so each one can be re-measured.",
   "notes": [
     "Measured 2026-12-17 against the 0.3.0-rc.3 archive and Android ARM64 npm closure. See scripts/dsh/npm/package-lock.json for the dependency versions.",
-    "Archive facts (0.3.0-rc.3 rebuild, measured): 42,538 file entries, sha256 5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9, 201,645,789 bytes.",
+    "Android Node 26.15.0 rebuild, 42547 entries, sha256 121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c, 219679608 bytes.",
     "bin, git, npm, pnpm, python and rish remain 0-BYTE FILE entries, not directories; the app-side link farm replaces those names with symlinks into nativeLibraryDir, which is why the executable set is three entries (node, rg, curl).",
     "Placeholder entries: six zero-byte tool markers only. The seventeen 0.2.2-rc.5 '.merge-conflict' leftovers were not reproduced by the clean 0.3.0-rc.3 rebuild.",
     "Every content difference is attributed: patched targets come from scripts/dsh/patches/*.diff + pins.json; any unaccounted path fails --check and must not appear in a release manifest.",
     "Patch bodies are materialised in scripts/dsh/patches/ and verified by before/after hashes in pins.json; build-payload.py refuses a stale body whose produced bytes do not match the recorded after hash.",
     "The five @deepseek-ai/dsh-tool-* Android packages are still retired: the public registry does not publish them. Each is replaced by an @mca/dsh-tool-* package installed into profiles/web/node_modules and declared by a cordis overlay row.",
     "dshhome templates are stored as exact base64 bytes; dshhome/cordis.patch.yml is the reference overlay and is also written by the app's own overlay composer, not seeded as-is.",
-    "The 0.3.0-rc.3 kernel declares ^24.22.3 || >=26.13.1. Bundled Node 26.4.0 is outside this range. CLI version verified on Windows (Node 24.19.0) only. Android acceptance remains pending.",
+    "Node 26.15.0 satisfies the 0.3.0-rc.3 engine range. Android device acceptance pending.",
     "payload-lock.json, the runtime MANIFEST.json and third_party/dsh/MANIFEST.json are refreshed by scripts/dsh/relock-payload.py after this manifest is written."
   ],
   "patches": [
@@ -1139,8 +1139,8 @@
       },
       {
         "path": "runtime/lib/libc++_shared.so",
-        "sha256": "e09c2f45cf4cf8ae574f94b6c2650d99ead0d332d5396f6613f062a2d2d73540",
-        "size": 1374336
+        "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7",
+        "size": 1423696
       },
       {
         "path": "runtime/lib/libcares.so",
@@ -1166,6 +1166,11 @@
         "path": "runtime/lib/libcrypto.so.3",
         "sha256": "4122f5c95088f11a43c14e49e257cc1ce700960e855840cf9b9f39a8acbcd7e8",
         "size": 5205472
+      },
+      {
+        "path": "runtime/lib/libcrypto.so.4",
+        "sha256": "27a9916ac89b8dc5c1971d77a79675089571c3376db468f99c031b55d0293c69",
+        "size": 5263800
       },
       {
         "path": "runtime/lib/libcurl.so",
@@ -1218,6 +1223,11 @@
         "size": 33108832
       },
       {
+        "path": "runtime/lib/libicudata.so.79",
+        "sha256": "2d400e6194396f33fef36e7e6f284b4b9cb70fbd87c027273415862bbb6bb2fe",
+        "size": 33559760
+      },
+      {
         "path": "runtime/lib/libicui18n.so",
         "sha256": "3140b2b28d16a6486a65663f1c47a94a4bb0d9def51612f8e941414bd50c7a0e",
         "size": 3358568
@@ -1231,6 +1241,11 @@
         "path": "runtime/lib/libicui18n.so.78.3",
         "sha256": "3140b2b28d16a6486a65663f1c47a94a4bb0d9def51612f8e941414bd50c7a0e",
         "size": 3358568
+      },
+      {
+        "path": "runtime/lib/libicui18n.so.79",
+        "sha256": "1fa0fa1585efd24270bb45acf6a21978c985c43cd240279df47ad869f636b0c7",
+        "size": 3374256
       },
       {
         "path": "runtime/lib/libicuio.so",
@@ -1291,6 +1306,11 @@
         "path": "runtime/lib/libicuuc.so.78.3",
         "sha256": "91bcef1faba58b755d4870aaea95814d1753961fd72365c4701cfd4461e3584c",
         "size": 2029568
+      },
+      {
+        "path": "runtime/lib/libicuuc.so.79",
+        "sha256": "95c9532a159c1e1736ed84d7c075aa6edc447a39c231465c2d3c68fe83f1b10e",
+        "size": 2069072
       },
       {
         "path": "runtime/lib/liblzma.so.5",
@@ -1403,6 +1423,11 @@
         "size": 875304
       },
       {
+        "path": "runtime/lib/libssl.so.4",
+        "sha256": "a0ec81f7b318a2713c9fc6ea90e23e58e1d18c79423a6a9f70cfc0f1eacb2c7a",
+        "size": 991656
+      },
+      {
         "path": "runtime/lib/libz.so",
         "sha256": "c47748ed4b6ca6a2ecd664bab04795f3493956ab1f5cddc4ba0efa737ef3b711",
         "size": 72880
@@ -1431,14 +1456,34 @@
         "path": "runtime/lib/loader_attic.so",
         "sha256": "e7ae871cb848de5294d632ef2ae36df9abd99738a85bc32c0017a0d5e3026f5e",
         "size": 43080
+      },
+      {
+        "path": "runtime/licenses/Apache-2.0.txt",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "size": 11358
+      },
+      {
+        "path": "runtime/licenses/NCSA.txt",
+        "sha256": "aecb9504bcc76b4ff5e8ff1266344bb607b6bed2bfc3dd8b35233d941401d01e",
+        "size": 1662
+      },
+      {
+        "path": "runtime/licenses/icu.txt",
+        "sha256": "d5558cd419c8d46bdc958064cb97f963d1ea793866414c025906ec15033512ed",
+        "size": 14
+      },
+      {
+        "path": "runtime/licenses/node.txt",
+        "sha256": "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+        "size": 156386
       }
     ],
     "appOwnedFromJniLibs": [
       {
         "fromJniLib": "libdshnode.so",
         "path": "runtime/bin/node",
-        "sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6",
-        "size": 49715528
+        "sha256": "d199042f82a7cc025bbf773f8269e88ea4db1d403995ac78de613194fa131c05",
+        "size": 50436560
       },
       {
         "fromJniLib": "libdshrg.so",
@@ -1454,8 +1499,8 @@
       }
     ],
     "archive": {
-      "sha256": "5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9",
-      "size": 201645789
+      "sha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c",
+      "size": 219679608
     },
     "dshhome": [
       {
@@ -1527,7 +1572,7 @@
         "size": 88
       }
     ],
-    "entries": 42538,
+    "entries": 42547,
     "placeholderCount": 6,
     "placeholderEntries": [
       {
@@ -1556,13 +1601,13 @@
       }
     ],
     "runtime": {
-      "entryCount": 70,
+      "entryCount": 79,
       "executables": [
         {
           "payloadEntry": "runtime/bin/node",
           "role": "node",
-          "sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6",
-          "size": 49715528
+          "sha256": "d199042f82a7cc025bbf773f8269e88ea4db1d403995ac78de613194fa131c05",
+          "size": 50436560
         },
         {
           "payloadEntry": "runtime/bin/rg",
@@ -1577,8 +1622,7 @@
           "size": 308272
         }
       ],
-      "notPinned": "runtime/lib has 66 entries; only libz.so.1, libc++_shared.so and libsqlite3.so are hashed by scripts/dsh/payload-lock.json",
-      "source": "Termux bionic build; not published by npm"
+      "source": "Termux Node overlay from termux-node-lock.json on MCA v0.5.0 runtime"
     },
     "sections": {
       "bin": 1,
@@ -1589,7 +1633,7 @@
       "pnpm": 1,
       "python": 1,
       "rish": 1,
-      "runtime": 70
+      "runtime": 79
     },
     "mcaToolPackages": [
       {
@@ -1652,7 +1696,7 @@
     }
   ],
   "archive": {
-    "size": 201645789,
-    "sha256": "5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9"
+    "size": 219679608,
+    "sha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c"
   }
 }

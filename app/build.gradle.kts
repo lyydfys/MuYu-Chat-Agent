@@ -298,8 +298,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = providers.gradleProperty("mca.targetSdk").orElse(libs.versions.targetSdk).get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 24
-        versionName = "0.5.0"
+        versionCode = 25
+        versionName = "0.5.1"
 
         ndk {
             abiFilters += mcaAbiFilters

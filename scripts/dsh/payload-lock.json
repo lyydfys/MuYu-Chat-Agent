@@ -1,16 +1,16 @@
 {
-    "generatedAtUtc": "2026-12-17T07:25:43.378495Z",
+    "generatedAtUtc": "2026-12-17T12:15:37.465928Z",
     "apkUrl": "npm:@deepseek-ai/dsh@0.3.0-rc.3",
     "apkSize": 0,
     "apkSha256": null,
-    "payloadSize": 201645789,
-    "payloadSha256": "5ae1a242eaf30b5a0137c0b42d77331e1d6e18b6a4c7fdecb71479e2f2dd32f9",
+    "payloadSize": 219679608,
+    "payloadSha256": "121b75d124180ae9973a3e3e8c8334d415cf84b2f0c8214484dd44f1e57d5d2c",
     "kernelVersion": "0.3.0-rc.3",
     "kernelRevision": "npm-0.3.0-rc.3",
     "executables": [
         {
-            "size": 49715528,
-            "sha256": "a0d21a1589312919114b24a5cc520c30ab7f26f9985b3f0c643c153172ebd1e6",
+            "size": 50436560,
+            "sha256": "d199042f82a7cc025bbf773f8269e88ea4db1d403995ac78de613194fa131c05",
             "jniLibsPath": "jniLibs/arm64-v8a/libdshnode.so",
             "payloadEntry": "runtime/bin/node",
             "role": "node"
@@ -53,13 +53,38 @@
         },
         {
             "path": "runtime/lib/libc++_shared.so",
-            "sha256": "e09c2f45cf4cf8ae574f94b6c2650d99ead0d332d5396f6613f062a2d2d73540",
-            "size": 1374336
+            "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7",
+            "size": 1423696
         },
         {
             "path": "runtime/lib/libsqlite3.so",
             "sha256": "2305d0c8f90757fef4be25314f69a7ad412a970a1ca4fba7ba85bbbf4a37708a",
             "size": 1211232
+        },
+        {
+            "path": "runtime/lib/libcrypto.so.4",
+            "sha256": "27a9916ac89b8dc5c1971d77a79675089571c3376db468f99c031b55d0293c69",
+            "size": 5263800
+        },
+        {
+            "path": "runtime/lib/libssl.so.4",
+            "sha256": "a0ec81f7b318a2713c9fc6ea90e23e58e1d18c79423a6a9f70cfc0f1eacb2c7a",
+            "size": 991656
+        },
+        {
+            "path": "runtime/lib/libicudata.so.79",
+            "sha256": "2d400e6194396f33fef36e7e6f284b4b9cb70fbd87c027273415862bbb6bb2fe",
+            "size": 33559760
+        },
+        {
+            "path": "runtime/lib/libicui18n.so.79",
+            "sha256": "1fa0fa1585efd24270bb45acf6a21978c985c43cd240279df47ad869f636b0c7",
+            "size": 3374256
+        },
+        {
+            "path": "runtime/lib/libicuuc.so.79",
+            "sha256": "95c9532a159c1e1736ed84d7c075aa6edc447a39c231465c2d3c68fe83f1b10e",
+            "size": 2069072
         }
     ]
 }

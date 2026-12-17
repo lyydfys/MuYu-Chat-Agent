@@ -63,6 +63,10 @@ its first real native load and graph execution determine compatibility.
 ## Release notes
 
 - [Latest stable APK](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest)
+- [v0.5.1](docs/releases/v0.5.1.md) (versionCode 25) updates Android Node.js to
+  26.15.0 to meet the DSH engine requirement and adds release-time checks for
+  the bundled runtime. ARM64 emulation passed the startup and storage checks.
+  Physical device testing is pending.
 - [v0.5.0](docs/releases/v0.5.0.md) (versionCode 24) adds offline HTML and SVG
   previews, more model downloads, image editing and upscaling, and authenticated
   SD-WebUI endpoints. DSH now uses 0.3.0-rc.3. Its bundled Android Node.js is

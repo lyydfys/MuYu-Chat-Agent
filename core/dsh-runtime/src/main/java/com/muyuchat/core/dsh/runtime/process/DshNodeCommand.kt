@@ -21,13 +21,11 @@ data class DshNodeExecutable(
  * (`--expose-internals` is required by the official loader/HMR path; `--port 0` lets the
  * official web server pick a free port and print it in the readiness line).
  *
- * 0.3.0-rc.2 compatibility: the same invocation is accepted (`dsh web` still abbreviates
+ * 0.3.0-rc.3 compatibility: the same invocation is accepted (`dsh web` still abbreviates
  * `--profile web`; `@deepseek-ai/dsh-web-app/startup` still parses `--host`, `--port`,
  * `--no-open`, and the Web runtime still prints `dsh web: <authenticatedUrl>` through the
  * `webserver/entry-url` listener registered by `dsh-host-authentication-token`). The payload
- * runtime is Node 26.4.0; 0.3.0-rc.2's `engines` field requires `^24.22.3 || >=26.13.1`, which
- * 26.4.0 does not formally satisfy. No runtime engine guard was found in the CLI, so this is an
- * unverified compatibility risk rather than a known failure until a device generation boots.
+ * runtime is checked against the CLI engine range in scripts/dsh/termux_node.py at packaging.
  */
 object DshNodeCommand {
 
