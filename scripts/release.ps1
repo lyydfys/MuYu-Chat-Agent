@@ -211,8 +211,8 @@ try {
             "-PmcaQnnSdkRoot=$env:MCA_QNN_SDK_ROOT",
             "-PmcaQnnRuntimeRoot=$env:MCA_QNN_SDK_ROOT",
             '-PmcaQnnTypedBindingsRequired=true',
-            '--no-daemon', '--no-parallel', '--console=plain',
-            '-Dorg.gradle.jvmargs=-Xmx5120m -Dfile.encoding=UTF-8'
+            '--no-daemon', '--no-parallel', '--console=plain', '--stacktrace',
+            '-Dorg.gradle.jvmargs=-Xmx6144m -Dfile.encoding=UTF-8'
         )
         $record.build.gradleArgs = $gradleArgs
         & (Join-Path $repo 'gradlew.bat') @gradleArgs 2> $errPath 1> $logPath

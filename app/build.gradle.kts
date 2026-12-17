@@ -298,8 +298,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = providers.gradleProperty("mca.targetSdk").orElse(libs.versions.targetSdk).get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 23
-        versionName = "0.4.4"
+        versionCode = 24
+        versionName = "0.5.0"
 
         ndk {
             abiFilters += mcaAbiFilters
@@ -393,8 +393,14 @@ android {
         // Instrumentation is only generated for Android's single test build type. Redirect it to
         // the isolated deviceTest variant so migration/UI tests can run next to an existing install
         // without uninstalling (and wiping) the differently-signed production app.
-        if (providers.gradleProperty("mcaDeviceTestVariant").orNull == "true") {
-            testBuildType = "deviceTest"
+        val requestedTestBuildType = providers.gradleProperty("mcaTestBuildType").orNull?.trim()
+        when {
+            providers.gradleProperty("mcaDeviceTestVariant").orNull == "true" -> {
+                testBuildType = "deviceTest"
+            }
+            requestedTestBuildType in setOf("debug", "diagnostic") -> {
+                testBuildType = requestedTestBuildType!!
+            }
         }
     }
 
@@ -432,6 +438,15 @@ android {
         // references a class that only exists in src/debug; include that source set so the
         // isolated deviceTest variant can compile androidTest without affecting production.
         findByName("deviceTest")?.java?.srcDir("src/debug/java")
+        if (providers.gradleProperty("mcaTestBuildType").orNull?.trim() == "diagnostic") {
+            findByName("androidTestDiagnostic")?.java?.srcDir("src/debug/java")
+        }
+    }
+
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).configureEach {
+        if (name == "compileDiagnosticAndroidTestKotlin") {
+            exclude("**/com/muyuchat/mca/debug/**")
+        }
     }
 
     packaging {

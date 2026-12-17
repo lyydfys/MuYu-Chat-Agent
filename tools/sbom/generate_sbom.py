@@ -1124,6 +1124,7 @@ def build_sbom(root: Path, apk_path: Path | None = None) -> tuple[dict[str, Any]
     sd_files: list[Path] = []
     add_if_file(sd_files, root / ".gitmodules")
     add_if_file(sd_files, root / "third_party" / "patches" / "stable-diffusion.cpp-mca-android.patch")
+    add_if_file(sd_files, root / "third_party" / "patches" / "stable-diffusion-ggml-mca-opencl-bf16.patch")
     add_if_file(sd_files, sd_ggml_props_path)
     add_if_file(sd_files, sd_ggml_patch)
     sd_files.extend(submodule_files(sd_dir, [

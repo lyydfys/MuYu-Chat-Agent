@@ -60,9 +60,19 @@ management surfaces are usable, while local image generation is still
 experimental. A complete model bundle is admitted on every compatible device;
 its first real native load and graph execution determine compatibility.
 
-Current release status:
+## Release notes
 
-- `v0.3.3` (`versionCode 12`) is the current release line. It fixes the
+- [Latest stable APK](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest)
+- [v0.5.0](docs/releases/v0.5.0.md) (versionCode 24) adds offline HTML and SVG
+  previews, more model downloads, image editing and upscaling, and authenticated
+  SD-WebUI endpoints. DSH now uses 0.3.0-rc.3. Its bundled Android Node.js is
+  below the upstream engine requirement. Device verification is pending.
+- [v0.4.4](docs/releases/v0.4.4.md) (versionCode 23) includes the multi-source
+  APK downloader and DSH 0.2.2-rc.5.
+
+### Earlier releases
+
+- `v0.3.3` (`versionCode 12`) fixes the
   `Row too big to fit into CursorWindow` failure that made every send fail on
   a conversation once a single stored row (character card, message body,
   memory turn) exceeded the 2 MB cursor window, fixes preset names showing a

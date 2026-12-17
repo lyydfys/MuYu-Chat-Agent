@@ -2,14 +2,14 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "creationInfo": {
     "comment": "provenance=repository-input; scan=offline-static; staticFallbackPackages=5; apk=absent",
-    "created": "2026-12-08T18:24:28Z",
+    "created": "2026-12-16T21:55:22Z",
     "creators": [
       "Tool: MCA-SBOM-Generator-2.0.0",
       "Organization: MuYuChat Engineering Team"
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-c794661e401962eaa19bdbaffbc9b3d2b9eb249de0d5f553ce6dac735a3289d9",
+  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-13b26b3f1523241a373c81678937631a12886429d121935f244a3f92aea5161d",
   "files": [
     {
       "SPDXID": "SPDXRef-File-agents-worktrees-verify-browser-tool-gradle-libs.versions.toml",
@@ -208,11 +208,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "1e52c19e631dde5f9e6b1037426cbfdb43089ba6"
+          "checksumValue": "2972ca8e8dc5fc5b02099c4740404e83b564ec05"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "b096910dc63957d39f6400456b651c6a13b86dad20fffc5766b59fba1e056a3d"
+          "checksumValue": "07d4d567fc6bf4826f5a04081918ec077b9bd98b3c170e489e85027969cfb15d"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -384,11 +384,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "78f540ff4201afc2bacc9c98cab4a8f82667538f"
+          "checksumValue": "4674149915c31cf8a4b6eed30d1a299b01cb44ff"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "02bd00bfa43751d2f29a49a93ecaa4c0b2b09ff3c9ffd3b8002ca7efaabaef92"
+          "checksumValue": "99360b3b6a722d3385cc4187c60df142763e180bc57a008d861a1713267b3024"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -416,11 +416,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "ed836fde2f2e89343baf9164840876c426eb8a76"
+          "checksumValue": "25172b67411673766e4e0e6aaaaec78b8044f760"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "931de138c566c97b00c631da95870e6f2534fcd44d4cb89aed6112d581d6d4fe"
+          "checksumValue": "233cea021fc8a77d4e62538a9cc716b973b6280fffd2d26486fe1f8ba9a1890d"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -448,11 +448,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "3b2952d2a5c411164429a8c3a9e1447c7414138f"
+          "checksumValue": "9d8ee482debf8820d89e16bb20e08dc5f0a88e34"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "81b08f99de0da644b1e170bb03ec18c201157f95c2ff34414f41ca5ae515db9e"
+          "checksumValue": "406f339bbf44e4260dcb0fa6a977805ba38708cbff24746e8eefaff03ede746b"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -512,11 +512,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "54454fee53b4730fa37f56c9633415019194cc7e"
+          "checksumValue": "3ab44e31e4c7f2c58d8d5938f4bfe28cade35684"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "b4b4a77c481688b8d18769e623ac620a60fbd4269f2ff39c2a95a1c0e6339a91"
+          "checksumValue": "af1d6f50d7edf5b0c46b3a82589800bcd0f7ba5d644cfbe2236d2e88373013a5"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -640,11 +640,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "6cc3a8b7ba7fde2f3f24767400accdb42f752d2f"
+          "checksumValue": "9588056806688200b10d1a9fedce4c2ef20a2faf"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "657db52872f117822bd6e2c713dfca51c5cf30f4dbbff14956644c6080df83c5"
+          "checksumValue": "2e3c89e92d0366d8cdf55a79090cf2fb1213beb8fb0f42ecefac0af6acbde4c0"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -720,11 +720,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "43de680b6db7486e1e1693ac63421772123f0f1e"
+          "checksumValue": "f34396f7dd63b0f1729982dc9e9de283cb865c2d"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "49ef984e86eacb3b6957398c4eb17b61cf8141bd4a9b969caf6cfc8948a5d63c"
+          "checksumValue": "8b8a82b7945dbb6c31ae2faf4ee8969cd777da190014dca598e1ddd62308d787"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -768,11 +768,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "825f8bdb75f2059e6fbcf351ead968e57e13e917"
+          "checksumValue": "d7dc9a4dd57fb051430f110044723de4c5b7eda8"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "2ccc7b9fea5ae6412fe70a8fe0eebacc1068dba7133fb85272f58d7c5ec3a3fb"
+          "checksumValue": "4b07d3e5210c87adf670df451fb6b2feaecc21585822c3b1212221808bebc1b9"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -928,11 +928,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "5451227f3e78aba11047ff733bee2c266cdabe25"
+          "checksumValue": "454b04c5a2ce5f8497492f9d73b35680893a3ce5"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "620b6b28e1801257e2f24b063031071058297376b60905bebed4e1c9618f45f9"
+          "checksumValue": "ac18ba2c13129486c9cdd58c1de6b67ede7d3c5b3926ea098e7d7784f518ed82"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -5488,11 +5488,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "c9d8484da91b77a468ae29b83d30b7ea6eedf941"
+          "checksumValue": "345a9b4a86fb7d2e613fd4c0edfb8bcb652d2c50"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "63bed0cf0671ae60299c1784cba0978c8700e56a68b1d11c363740eea70b3131"
+          "checksumValue": "069178da4032b4eb9ca3d695abb51cec68e56d57c93ba1238f2f8e694dae46b7"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -5808,11 +5808,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "54707dd9751f8bb1d5df9380d4d9c41989f6f7b3"
+          "checksumValue": "314922d4762a849e89061405b4890c088be93b4c"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "11108de1377a12d61a2c7510e48df8d573ff6b9ce1f347c94809279ff9f7142a"
+          "checksumValue": "11909197e88601b1f4daa54f2b0ebf24d52a74d3e7fc5cb6bc4887b52b525f03"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -6160,11 +6160,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "ba9e40d7031793d29bb4cd84555abc6773548be2"
+          "checksumValue": "3380de60482515dfcdd4259cbea989a486fd7ef6"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "b808f6dfdf0a9ceade332255fbd6e330b917549d006c4d74f1fe136a5e2e269a"
+          "checksumValue": "38dcc4865bcba5dfdaa6fa5f3ec5521cb7a21f108fe302267fa52855a8b5c050"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -6976,11 +6976,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "4baf49482119bc66d0d4deb1239b899e7b109b17"
+          "checksumValue": "537b473efc80def7892d7e03d4e529b3cf2e7c34"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "94f4a451e55a4b5ff614b300e4f64af73bc3b61942f6e506c859ab25c61a1cb1"
+          "checksumValue": "2190a26cfb09fd0448768cfe4747239564a5ee0c14cde8873c08aca0d75e0d13"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -7424,11 +7424,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "96e6069502a529519268e52957460f9490e126c4"
+          "checksumValue": "55e1b16940d4b2933e6366af327c7df230f059ac"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "1d2b27ef1ae746619d4d2b671a54548172ebc547ba6ea7914660e9a9f3c7dbb2"
+          "checksumValue": "45cb33f44a20cec2c462fdd966e69173cd8ea9aadfe15606e02752dd155f9e5d"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -7440,11 +7440,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "63f9e41e7d7d9936c9142832dd9123e2c86a1025"
+          "checksumValue": "6467d66cd296744218a89f8e01ddf542f8faaa93"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "1b369c76370c19287f9126bac80d90c60abf609c9690c5e71a2ac56ef5645427"
+          "checksumValue": "7a1720ffc8c9214f0740524f77b61238c80977388eb0f14254cc3cb0fbb5f934"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -8720,11 +8720,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "dc6c4a3befaa242beb67608ea8a0902054a8c158"
+          "checksumValue": "0e51587460e2484fc3f826b71f2e17c8bc0d3f1a"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "70c473c01161f9587d57f4d70a63e2ea90478e69abf1b8ae089eccedd2332003"
+          "checksumValue": "8388cac97407be7d4bd8130bdb744991b328e37a5a61c887cf6dc3545e2af289"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -8896,11 +8896,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "4f8bca3952bab876061300c4ee15348f37c5e7a9"
+          "checksumValue": "0b90538ec5dbe666f8111a4e23f71b0541f8ce82"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "1f514752141ceea7757cff9c4f4ad479913d7ff788df983caf50a7639607acb0"
+          "checksumValue": "2b2a1876545bc282afabe2cbde0942a8161da0de40fb5337ea8ba516d279d4e1"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -19824,11 +19824,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "4d622ecfa7e286352d2e6f9ae46566d8c660e6d7"
+          "checksumValue": "5c1f092f1d5026ea58e51167ef8b72dc7bbbd013"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "0d6bcd901cf3510d2f6816c5abdfa85c7a25cd314efdab8d802ecf0aaca95ce9"
+          "checksumValue": "1620db6565b62f10bc65979d9022553ecf4d56a443861934be04f8a3e4d13461"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -19952,11 +19952,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "cea50d136c268d4cf5b7d00ea43b26974833e1ec"
+          "checksumValue": "b87769196fafac98932488f98bbe9452f8c0f7ca"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "7c3135a3eb980406808976d537507d3f61cb406ea5378320fb906243302926fd"
+          "checksumValue": "76a6f59b488f0e08da540342aca5a8c59e7026a750b5a1d19825331a8d1cce05"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -20112,11 +20112,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "a671e82f0cef629b910409b0b186261564c66d05"
+          "checksumValue": "ab341aa81f4c0c36ee29b39ee008feac02228ac7"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "ef9797efd47715e4df2396ecb5cae3520464a0e10e215c11b990f0f83ccaf0bd"
+          "checksumValue": "a599336c797cbe226f38e82ccb19c12352f268dbe652fb2fb595f0caf6782471"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -20604,6 +20604,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshInstalledModelsCache.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "2ed3a6bed5b24351e75b26391d753076ef8bdc8a"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "8d0671e30b7df30f84de1269d41582ce09885b6323768589035385a5e190a604"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "app/src/main/java/com/muyuchat/mca/dsh/DshInstalledModelsCache.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshLocalModelDisplayName.kt",
       "checksums": [
         {
@@ -20624,11 +20640,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "fbd2916a45c26771237b62c1d28ddeb27017d2ea"
+          "checksumValue": "8c0e9930633f8744ef8227abb46d8f0724f0a7c7"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "04947a8766d09575eee8fd32f4b5c5a255986435d56cd9af1e4ab0c9d81753a6"
+          "checksumValue": "5620264a91b545465027ebd7a0a3b2b4637399e1927c6da5c1392900bde9888e"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -20656,11 +20672,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "f081d4c128958a8883298df586071ae82635a011"
+          "checksumValue": "523f9fcdac22d10fc168eaa372647f4813b44cdd"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "266fe0311b1e0afd422a3f805f9b0573842b0fcd412fd192f1df1210f75adf75"
+          "checksumValue": "2c306458e190953e95382f05df9f1599946466df77bd1e35b5efa2ecf3ee19a4"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -20752,11 +20768,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "72c5f8ff7a148138abc023bc8b1bd8ac2b811a9e"
+          "checksumValue": "72de6faf7a5ac272630cffa599a9cb6e893ca083"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "079c90f8d3137627734201d90d6b67b59312f09e32dafc732b9935e22fc64448"
+          "checksumValue": "444e1f703f38c97857e852a942559867b42075f0b7d36e3a744865f38c4d6d9e"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -21648,11 +21664,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "b5eb6ad20bb68b2ce964e75b0d63f03118f83159"
+          "checksumValue": "a0ff5415f22521487631ee4464492f0b485367c0"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "ac083e6d652c9322d3fc2fb64569e462ef7dc50a05c45f633d8fc920119bbb79"
+          "checksumValue": "eed649c4fc06647a8f50bf92999212e7104141cdb2f9e3d206bb309db3374dcb"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -26940,6 +26956,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MiniCpm5Recommendation.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "7d6a08ea749c53a22b0d942d40e4c2d622a82e99"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "95c15ca6aecf0df81788c25d9f14dcc96c8887a6f19f34b6667e165c284c730a"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "core/download/src/main/java/com/muyuchat/core/download/MiniCpm5Recommendation.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MirrorSource.kt",
       "checksums": [
         {
@@ -27328,11 +27360,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "11b585f778927b3bb091aa3f85b89407377312e2"
+          "checksumValue": "174df720fdbbd2817dad4eba131e6726cc0abf2c"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "e9efd82541523f1daec4fd2edc6af7654aba82d6e6f5a58169f78f8f08a0fbc5"
+          "checksumValue": "c2c8fd9c76a2c9547bcc5cc85733daf4029cac74e65108f5c301aadccaaf5a16"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -29068,6 +29100,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-startup-DshStartupProgress.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "655210017ae970cd1687ff00bd155b2bc2d783d5"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "28ac4b2cd4f88cd1e3fcd68d7d561825720cb495f9977111f3852c4c476e7b2d"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "core/dsh-contract/src/main/java/com/muyuchat/core/dsh/contract/startup/DshStartupProgress.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-core-dsh-maintenance-build.gradle.kts",
       "checksums": [
         {
@@ -29984,11 +30032,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "40b4a9b10648055438cf599351b9a8a07aae6d92"
+          "checksumValue": "ed285f161a3151c6dd104d142aa95cc7c021b81f"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "20d707d80c2d0f403cac5be824eacba2c27880663eb86e009a5bc7613286722e"
+          "checksumValue": "2aa9c4344672789e823d27a5a5bea20dfc50640b079e222e23472ab4f5d69094"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -30320,11 +30368,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "bbd0176053cfeea6d3fa41094560b43d0b3977d0"
+          "checksumValue": "9d22d61381a67e3600321a9766a3465b4256f270"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "7fd4cc22117808d7cfd5b39892d5fd70008d2ccb9890ce36279c907d1e62058b"
+          "checksumValue": "68cc48d2dcbad5335093aaf8b1949dd4800e448e33c0847a428839f1aa23dc59"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -31312,11 +31360,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "78644b9b95162f1c43a53f454dc618fc5a3eb14c"
+          "checksumValue": "24e9a0b578c71a992fb44afbb816192851cbfd1d"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "6ef16139c84ef065a3d3193835a7371c81cc8c01a722d3591670f736f3a181e0"
+          "checksumValue": "98cdac40f975487d3e37122ee3409222fb84c0fa540c687ecff23ce1b6f43d23"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -31344,11 +31392,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "b2cc424e10415bd2ce589679cd92b9b262687174"
+          "checksumValue": "c1c7fe3f5dd0ea37fe0e937e4a16b05a648a08a5"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "496542fa1f08b2ff6954b6ff0438e15ace6b2abd4f8ea262ee6b5743ad1f8a16"
+          "checksumValue": "50ba219be907ed632586800306e43c63ff5d29ca262a41f26e929db119918a2a"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -31360,11 +31408,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "6b0ab984126c263eb1890592df4afe9aeffd999a"
+          "checksumValue": "54218cef5a57337273c05ce001251950ba963996"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "3d5b223cbaafd819f3818f9fd836a52c2516d97e5072266ec1054677104f5d72"
+          "checksumValue": "fa3637e111cceeb9618894308a0c0b0182ac6afdb2d2129735a5f8853c7cf033"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -31388,6 +31436,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStartupIpcCodec.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "35d1731e9f14f75dc051f982fc373cb58050c3ea"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0d6f144147de0ba32f522f3e91576a458abbebcf53ccfb04b07bf145f4754a10"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "core/dsh-runtime/src/main/java/com/muyuchat/core/dsh/runtime/service/DshStartupIpcCodec.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStopSnapshotPolicy.kt",
       "checksums": [
         {
@@ -31404,6 +31468,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupAliases.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "dba6dd887bfc673961dd801a31b97562673cb43f"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7efcfa649e12271067f7a3250a0a71acede282f26deae7ce5443eb1d7c8b523f"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "core/dsh-runtime/src/main/java/com/muyuchat/core/dsh/runtime/startup/DshStartupAliases.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupRecorder.kt",
       "checksums": [
         {
@@ -31417,22 +31497,6 @@
       ],
       "copyrightText": "NOASSERTION",
       "fileName": "core/dsh-runtime/src/main/java/com/muyuchat/core/dsh/runtime/startup/DshStartupRecorder.kt",
-      "licenseConcluded": "NOASSERTION"
-    },
-    {
-      "SPDXID": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupStage.kt",
-      "checksums": [
-        {
-          "algorithm": "SHA1",
-          "checksumValue": "bf1ca4ff26f55c3ef97a9ca207880696104eb15a"
-        },
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "5b5766f77af9e11dd0b97d3c8ecaaf4ed9e9243f0dbf708e132cce6a12756a01"
-        }
-      ],
-      "copyrightText": "NOASSERTION",
-      "fileName": "core/dsh-runtime/src/main/java/com/muyuchat/core/dsh/runtime/startup/DshStartupStage.kt",
       "licenseConcluded": "NOASSERTION"
     },
     {
@@ -32576,11 +32640,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "61d0542a0aa479fe5be0ef908f8a8be1e0ff1c2b"
+          "checksumValue": "e13eea08e8d576a49653f3d2affa841ded60120d"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "a3be3490d544d5f7cb71bac9e79a8c9a25ac2bb5c844debf1e6f325cea038c0e"
+          "checksumValue": "1bf741f8e137cf00242baf331d67db9b63bd5f5997636f0c3509dc5912bad5f8"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -33648,11 +33712,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "4c1f9a01b61b92666098b0351d59354f53d47318"
+          "checksumValue": "9ec300137309bce3e0ab34e69d6ea8e3280e75f0"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "43886988d93c01484452181193f09fa2e760341f2e84c840615bb3a5f578c8df"
+          "checksumValue": "5ac8de4ff682f623042cb60d75b4033d258282813196c5556295d786410b3b82"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -35888,11 +35952,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "6ad0f43af4164140f49ed09b1703568c739c776a"
+          "checksumValue": "4c4ad74cf04db269063e8f10f3724c61b5c06eec"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "a14e5dc5f8c36165811e835153498d745d1ae3d4438f0301799105846182709a"
+          "checksumValue": "efa33c16b2458097e9b87d0272fb87192696e4d495c78bd8e265a6814d0db466"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -35984,11 +36048,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "6179630dabff4b824cdfbeeb3fe507b6411a8b24"
+          "checksumValue": "8b13fa0b16042bf134d4cdf87c409895b43c92ff"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "b32642e99c906e0794079e1c60f5aa2625ed9b9043230969e562808c0b5611b9"
+          "checksumValue": "c5ad295b81bfa73354236b3a1aa991489e0256987844884a5d737f11b808fcc2"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -36048,11 +36112,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "7bce02e72a10f564dc33c39a571b55ecaecd8bdf"
+          "checksumValue": "b0af9f71ae8ec3512886e5ae7ca7022517104fd8"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "1c108e6e79bdd1a157c39798fcaee55c908f6dc49e09ff81717a4d0cacc80611"
+          "checksumValue": "c2e4ef42c35a8a27e20c2e01b3ee246efaa09e59133d3a877850025dede82b2c"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -36080,11 +36144,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "248f23ee49af6a8185a28343fc74f0809e6f1d8f"
+          "checksumValue": "61175a2061a72b67c2b019dade74fafa2b6616f3"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "da5dc5980dbbbc2b7335459e2d5fb7a0134be76ee8cb781e2b266cc96aac8c4d"
+          "checksumValue": "5a8fe58b3ba08d6d8484d583d90a7635508caf7f177c50b5b762a13435e960a6"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -36208,11 +36272,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "1c15702f18e09362d75fb0eae634ec9e51fdeade"
+          "checksumValue": "9ed44cc557b13ade6417dc1a3fe759a6e4cb2a7c"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "9967bcca1eaa43b97f2122e12a9fda89c91d1e669af1293d2a3060f661ba0012"
+          "checksumValue": "1a73c16e432015a5b578efc6c9355f491ffd98b47cd0b7a541f93354ec8d5102"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -47845,11 +47909,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "d8aef197f55cfbf0974b4013db8eb4e2e11c4c7b"
+          "checksumValue": "e4c424f686314546219653df99d348cca20e3f96"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "b80449c8be50f68be03e9cd28e230007e32d9f7e19ad17affcc958e6ecb158e0"
+          "checksumValue": "dbf4ac0766ecaae188adf6289b05f3c532894688883b70565980b489bf314f28"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -50981,11 +51045,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "3ab28d08a70072aece3b1f744293d26f4c84f09b"
+          "checksumValue": "3a0330d48c0d6dbd354e7eb6bffddf31166aad3e"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "3c0c95c84c82a0edb0dbb21c7080e255b3edc9294797365aaec6ef0a6fa5b6f3"
+          "checksumValue": "ed34d3cd828b7e97a9cd606f96adbfada846ecd590fe6943de5e110b7cce2de5"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -51413,11 +51477,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "df4b1bd545a04a50fa9538b944f5871016805c06"
+          "checksumValue": "ca02f699289046b5b6d223b0866ec4c5538c5e4c"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "cb2f2a2e0cd6ba36b49fafb6cb8fad7b75227825fb4cc4f5b444252876337ef8"
+          "checksumValue": "8c0df59240fb510b3ae1657a5a835f419ce95ec91613a7eda6f11f1b8dd44145"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -51445,11 +51509,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "1f4237a4f81af25434a375782a11b093513452a9"
+          "checksumValue": "84eee220ba02d942c9550caa4d5411f5989bd0c4"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "4a800c49c49878e608a001255b50de12e8cdaa2e2deec2684f8a19fd7c188ff9"
+          "checksumValue": "d23e51e199aeda757939b848142f73ff2df477d266384dc37792b64be922aa3c"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -52273,6 +52337,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshStartingProgress.kt",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "1e00b0ded508ad8a7fe2af67f877242f3fb0df45"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0512f011325c50311ff945ceaec8eead5c50177d2e772c490077e8d16c36cad0"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "feature/dsh-workspace/src/main/java/com/muyuchat/feature/dsh/workspace/ui/DshStartingProgress.kt",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshWebKernelSection.kt",
       "checksums": [
         {
@@ -52293,11 +52373,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "f963262b8b0be881fde4559afa8475d60f42af51"
+          "checksumValue": "42607ae5eb0189dd4fb57867a70963c991ed744e"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "93acb16a1b1bbceed21438b9e04f996bb66dc04d785d1e2c68305bd91153d840"
+          "checksumValue": "452f83bf22b6a4416503bc000fc572c20453b1cefebb3f54b154f40af081b927"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -52309,11 +52389,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "4933375a966c8b1bc4d437c9ab149711caa2c4dd"
+          "checksumValue": "d193cb7f0a348ad1ac43b95b042bab34b99920d2"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "c47ee6780f0a0fe425082aa8928db97d28ec42d6f8a793b61896f155a99eaa01"
+          "checksumValue": "576edadd20ffc4c62782393f70e64beb8dde405b81848c5cb7992137168bcb99"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -52581,11 +52661,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "5c84f8a7e050c415ec1c17d95991e87ead200616"
+          "checksumValue": "58983faefc3d8bcbd9e1c1c3ac8b3dfd8cf2f66e"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "44613458be0557be440b68cc301379e9caa218486d5626ac5ebb2fc25bb24588"
+          "checksumValue": "2a57ed080f9c5862c5b3131715341558b22a0de47d195e46d8cdb0092c9e0f19"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -52869,11 +52949,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "45ab06646ff97e6a134878a3fa34dc411b57ad81"
+          "checksumValue": "7cdfcf0b8088bb2a429841a4fa656b03cc3fd481"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "5c2b294f21cee5b5937d8af7f7e6ae09183d61187405ebd312506d5f12375ae1"
+          "checksumValue": "f6f3febbfabfdc782bc410176d0f5118032f674bf88437b3324c0f2c40585041"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -53109,11 +53189,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "d1efea1c3deed3f1a21413f5e1cf37ee3b3409a5"
+          "checksumValue": "861b0482584316e6bc79ecb8d33068dc29d09cbe"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "43a35fcf82ba1badeab7d61aaf14e0b16e20d1bcd72b32aedb857dd73afbdc4f"
+          "checksumValue": "9670f8e9ab348eae2cdf9229ccfe634d3583a1c78140d083b570d8c9f77afb74"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -56657,6 +56737,22 @@
       "licenseConcluded": "NOASSERTION"
     },
     {
+      "SPDXID": "SPDXRef-File-third-party-patches-stable-diffusion-ggml-mca-opencl-bf16.patch",
+      "checksums": [
+        {
+          "algorithm": "SHA1",
+          "checksumValue": "6efffd1b4a69b2fd0e568099080c85933232f3da"
+        },
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "002a69a801b693675404ebcc7c2994634fd1f0d11a3c5a02902234f6fbca8374"
+        }
+      ],
+      "copyrightText": "NOASSERTION",
+      "fileName": "third_party/patches/stable-diffusion-ggml-mca-opencl-bf16.patch",
+      "licenseConcluded": "NOASSERTION"
+    },
+    {
       "SPDXID": "SPDXRef-File-third-party-patches-stable-diffusion-ggml-wan-5d.patch",
       "checksums": [
         {
@@ -56677,11 +56773,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "d91ec0e8fbc0aa6c6b05b3364c295ec06a44c1eb"
+          "checksumValue": "eab6a651e0b08d29290566da91a63403e0274d28"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "a5894f70f1feda1670d88c47e92e7e2a6d201393fce305563f78098417e78dd2"
+          "checksumValue": "242132e7ce6a575b1921ce6a4c8c1d8d2131a58b13d1da9a568082b0aa8a2344"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -59034,10 +59130,10 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "f3eee174e673fe28b61061e8d94cb55f1c99e66c2e19f2761fcabc036da53435"
+          "checksumValue": "7541c322458ffaec2723d71c6a9f2872e831346f47a40d5f2ea32fa122a83cb1"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:app; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:app; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :app; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60280,6 +60376,7 @@
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshCallRegistry.kt",
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshGgufToolStyle.kt",
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshInstalledContextWindow.kt",
+        "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshInstalledModelsCache.kt",
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshLocalModelDisplayName.kt",
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshMcaPorts.kt",
         "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshMcaPorts.kt.new",
@@ -60502,22 +60599,22 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "fddcf25aba8b89d9bcac98c1b8c7bad3d309508d"
+        "packageVerificationCodeValue": "79897463859120865af776ad99790fdd94bb983f"
       },
       "primaryPackagePurpose": "APPLICATION",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=app/build.gradle.kts; gradleProject=:app",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=app/build.gradle.kts; gradleProject=:app",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-api-dsh-gateway",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "823a9465122f2618f123a66ebf28833204d75340002f523d08a2c1011392476c"
+          "checksumValue": "166c8240614a06302a397d39e1de6d357e0f4bf536466ff79c24a12f70e0ab7c"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:api:dsh-gateway; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:api:dsh-gateway; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :api:dsh-gateway; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60553,22 +60650,22 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "e6bd41f602e76a2d50a8c2392f5f2c2443386d75"
+        "packageVerificationCodeValue": "e783f8656e2ff7876a596cdf3d14f04733df529c"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=api/dsh-gateway/build.gradle.kts; gradleProject=:api:dsh-gateway",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=api/dsh-gateway/build.gradle.kts; gradleProject=:api:dsh-gateway",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-api-local",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "191253099081651e9be76dbc9b99343a7d34e16a3c408baaf4eb9700db23bfe6"
+          "checksumValue": "8b9c3be596eca246c5fce9f381f6cdc02b691f5727b8086e9a5e3315dc83951d"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:api:local; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:api:local; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :api:local; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60628,12 +60725,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "16d0fa00d5dbe6ee57ed55b697415db781a0bff7"
+        "packageVerificationCodeValue": "2acaa595f46273d02476d9b80055960ce2603f32"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=api/local/build.gradle.kts; gradleProject=:api:local",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=api/local/build.gradle.kts; gradleProject=:api:local",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-advisor",
@@ -60643,7 +60740,7 @@
           "checksumValue": "eab637f38bad4ad4cf5596c416cf2f05784df6309bea1f5b8497b2ce4438ae6f"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:advisor; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:advisor; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:advisor; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60670,9 +60767,9 @@
         "packageVerificationCodeValue": "6e93a3398c258e0d90b3586c8821e2de0d2675b6"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/advisor/build.gradle.kts; gradleProject=:core:advisor",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/advisor/build.gradle.kts; gradleProject=:core:advisor",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-agent-contract",
@@ -60682,7 +60779,7 @@
           "checksumValue": "340a803317da1e65f2a4746075eee7dcd320f773ebd187d5eba2586be9ee880b"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:agent-contract; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:agent-contract; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:agent-contract; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60727,9 +60824,9 @@
         "packageVerificationCodeValue": "083c331a7669383c8eefb0c8c98daeb9eb6c6360"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/agent-contract/build.gradle.kts; gradleProject=:core:agent-contract",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/agent-contract/build.gradle.kts; gradleProject=:core:agent-contract",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-agent-runtime",
@@ -60739,7 +60836,7 @@
           "checksumValue": "63f64e61c9507fc0484f6707bafbc0c3300aad4055f34f7419b165c6d34ecc0c"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:agent-runtime; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:agent-runtime; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:agent-runtime; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60855,9 +60952,9 @@
         "packageVerificationCodeValue": "8ac7432de302ede8af486cc48f8e9c63d1e5a912"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/agent-runtime/build.gradle.kts; gradleProject=:core:agent-runtime",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/agent-runtime/build.gradle.kts; gradleProject=:core:agent-runtime",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-benchmark",
@@ -60867,7 +60964,7 @@
           "checksumValue": "61f616b08fca0fc910e5fb96f64e61db0cdb0e382e9ec2e0fe37dd291134ebc7"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:benchmark; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:benchmark; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:benchmark; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60898,9 +60995,9 @@
         "packageVerificationCodeValue": "2b3a20caa0923996abd04f59c5ce9fef7ab6d731"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/benchmark/build.gradle.kts; gradleProject=:core:benchmark",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/benchmark/build.gradle.kts; gradleProject=:core:benchmark",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-chat-agent-surface",
@@ -60910,7 +61007,7 @@
           "checksumValue": "fe9168b82773bbb7c238a8ccccec27cbfb5254c9e820876a35f71d25da417bd6"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:chat-agent-surface; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:chat-agent-surface; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:chat-agent-surface; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -60939,9 +61036,9 @@
         "packageVerificationCodeValue": "82bf155f354c34f2fa27a8554f2ba250868cb056"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/chat-agent-surface/build.gradle.kts; gradleProject=:core:chat-agent-surface",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/chat-agent-surface/build.gradle.kts; gradleProject=:core:chat-agent-surface",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-designsystem",
@@ -60951,7 +61048,7 @@
           "checksumValue": "800d327d4aa7a747b11174ab329a6d822d63aebf90242eb55ece266d13241732"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:designsystem; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:designsystem; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:designsystem; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61009,9 +61106,9 @@
         "packageVerificationCodeValue": "954ce1b4d210f63173582316a3853a9e82ddda76"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/designsystem/build.gradle.kts; gradleProject=:core:designsystem",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/designsystem/build.gradle.kts; gradleProject=:core:designsystem",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-deviceprofile",
@@ -61021,7 +61118,7 @@
           "checksumValue": "8191b0237250098fa5c6ffa7c0f6041e3064ff2ef38220640ec0a18efb026d4e"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:deviceprofile; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:deviceprofile; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:deviceprofile; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61051,19 +61148,19 @@
         "packageVerificationCodeValue": "760b11da0900d5b81f12297c4596bcb0daaccb3b"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/deviceprofile/build.gradle.kts; gradleProject=:core:deviceprofile",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/deviceprofile/build.gradle.kts; gradleProject=:core:deviceprofile",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-download",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "571d03b17d086f62b561291b55141165634212a270200aad2e7f2764f9e82772"
+          "checksumValue": "1a5f52cb5e1164f3591249a41d58645abc5c7d411ad0c9632a076b1bf29e0693"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:download; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:download; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:download; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61082,6 +61179,7 @@
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-CompletedDownloadReceipt.kt",
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-DownloadStorageBudget.kt",
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-HuggingFaceTransferUrl.kt",
+        "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MiniCpm5Recommendation.kt",
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MirrorSource.kt",
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MnnModelBundleInstallProfiles.kt",
         "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-ModelBundleCommitOperations.kt",
@@ -61122,12 +61220,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "2f6d1af7cc35b77c862f05bb4d718ba74e41eb98"
+        "packageVerificationCodeValue": "9f9cec2ae56bc260dc9452cd5c2673b11e8f59ea"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/download/build.gradle.kts; gradleProject=:core:download",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/download/build.gradle.kts; gradleProject=:core:download",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-a11y",
@@ -61137,7 +61235,7 @@
           "checksumValue": "a38465b8883808c40da9f3b69849fbe38f885b71a8aaf4ad95cfc9b390a953d4"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-a11y; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-a11y; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-a11y; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61184,9 +61282,9 @@
         "packageVerificationCodeValue": "c63b901e2dd717120238142e09f692e231f44236"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-a11y/build.gradle.kts; gradleProject=:core:dsh-a11y",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-a11y/build.gradle.kts; gradleProject=:core:dsh-a11y",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-android-actions",
@@ -61196,7 +61294,7 @@
           "checksumValue": "2dac7500a6af54e97eb7fc83760b50311c68cc6fc24db95b385d5d874ec0a0ce"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-android-actions; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-android-actions; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-android-actions; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61243,9 +61341,9 @@
         "packageVerificationCodeValue": "3d9efee469435c43a73e7eb09590cefba7c9d0fb"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-android-actions/build.gradle.kts; gradleProject=:core:dsh-android-actions",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-android-actions/build.gradle.kts; gradleProject=:core:dsh-android-actions",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-browser",
@@ -61255,7 +61353,7 @@
           "checksumValue": "77457f2f519cfe5d9fd290253f057ba5e0ccafeb839cdb9f2bdbab85bd6bf43c"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-browser; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-browser; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-browser; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61297,19 +61395,19 @@
         "packageVerificationCodeValue": "4f5f0ba15c8a27616091c18c7a0770c534e4b08f"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-browser/build.gradle.kts; gradleProject=:core:dsh-browser",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-browser/build.gradle.kts; gradleProject=:core:dsh-browser",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-contract",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "68599f3ad93afc2fd55a360829b5cd4e691a25e606bc7c83fcc753d867d2c1cf"
+          "checksumValue": "9ca5f0d273039941a1662736a3942100a05eefec955a8c69f951a9351b160ce6"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-contract; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-contract; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-contract; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61354,7 +61452,8 @@
         "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-console-DshTerminalUiPort.kt",
         "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-container-DshContainerInstallPort.kt",
         "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-runtime-DshTerminalContract.kt",
-        "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-runtime-RuntimeSelfCheckContract.kt"
+        "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-runtime-RuntimeSelfCheckContract.kt",
+        "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-startup-DshStartupProgress.kt"
       ],
       "licenseConcluded": "Apache-2.0",
       "licenseDeclared": "Apache-2.0",
@@ -61362,12 +61461,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "7e8fda658cb304dbb9ab424a67dfd1aa73c835c1"
+        "packageVerificationCodeValue": "4c350e2265f297096f8062083466b80086db2ece"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-contract/build.gradle.kts; gradleProject=:core:dsh-contract",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-contract/build.gradle.kts; gradleProject=:core:dsh-contract",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-maintenance",
@@ -61377,7 +61476,7 @@
           "checksumValue": "9e14afa4b327c4ceca25760dbe8799c387a143ee910e237567fb9204a17312fe"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-maintenance; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-maintenance; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-maintenance; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61427,9 +61526,9 @@
         "packageVerificationCodeValue": "9ec10a2773d13590a3a3383fdcb80f00e0b36a26"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-maintenance/build.gradle.kts; gradleProject=:core:dsh-maintenance",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-maintenance/build.gradle.kts; gradleProject=:core:dsh-maintenance",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-platform",
@@ -61439,7 +61538,7 @@
           "checksumValue": "cff22b4eb1a762b9070ea328b3d7c56d7a266b9c2ce2bf74d54c9a72127e156f"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-platform; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-platform; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-platform; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61482,19 +61581,19 @@
         "packageVerificationCodeValue": "c89d809d2188f00d5e60341b220787a6f450e63c"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-platform/build.gradle.kts; gradleProject=:core:dsh-platform",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-platform/build.gradle.kts; gradleProject=:core:dsh-platform",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-runtime",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "63551061768d9f76f45b49c3dfba7b381d3d103b367edd426191ea5bba8064c5"
+          "checksumValue": "3ec6b4a9f5602da8dff7ad59127504096f449e4d04ac597c81b147d9671df08f"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-runtime; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-runtime; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-runtime; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61605,9 +61704,10 @@
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshRuntimeService.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshRuntimeServiceClient.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshServiceStopPolicy.kt",
+        "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStartupIpcCodec.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStopSnapshotPolicy.kt",
+        "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupAliases.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupRecorder.kt",
-        "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupStage.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-state-DshApplyPolicy.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-state-DshDisconnectFailurePolicy.kt",
         "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-state-DshEpochStore.kt",
@@ -61649,12 +61749,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "e71d365013b0d251c253944a99f2f6b4cf5dc2ef"
+        "packageVerificationCodeValue": "ec0384d270996cc5c66b4eed0360e9e20892a32d"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-runtime/build.gradle.kts; gradleProject=:core:dsh-runtime",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-runtime/build.gradle.kts; gradleProject=:core:dsh-runtime",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-dsh-vscreen",
@@ -61664,7 +61764,7 @@
           "checksumValue": "4c0821754d9e5dce7aef250f72569fa01742687447ae071e9e9b448c1d6c3ced"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:dsh-vscreen; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:dsh-vscreen; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:dsh-vscreen; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61706,19 +61806,19 @@
         "packageVerificationCodeValue": "2cbd907390008459e23592ba8cccfe70254f0d24"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/dsh-vscreen/build.gradle.kts; gradleProject=:core:dsh-vscreen",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/dsh-vscreen/build.gradle.kts; gradleProject=:core:dsh-vscreen",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-engine",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "b93575b16f3d3a09c05f265ed4316f64905599c861060b1432e235d089954cdc"
+          "checksumValue": "a5418e4d0a1e40bdba7f34296e4c1588266ec01fa3aa34acaf95781342617a56"
         }
       ],
-      "comment": "provenance=static-fallback; gradleProject=:core:engine; appVersion=0.4.4+23; versionInfoCompatibility=static-fallback; checksumScope=canonical-file-set",
+      "comment": "provenance=static-fallback; gradleProject=:core:engine; appVersion=0.5.0+24; versionInfoCompatibility=static-fallback; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:engine; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61812,10 +61912,10 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "1b45e8c7aa9c5d402c550904e0d4cdc90914a0e3"
+        "packageVerificationCodeValue": "48161bc2105065d219947c7464502fa6c9398350"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/engine/build.gradle.kts; gradleProject=:core:engine",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/engine/build.gradle.kts; gradleProject=:core:engine",
       "supplier": "Organization: MuYuChat MCA Team",
       "versionInfo": "1.0.0-sgrade"
     },
@@ -61824,10 +61924,10 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "daa83efca522f5aa58902cd1cf0f349c8cd0ff2165d87739a0e030fd6ef35aa3"
+          "checksumValue": "2ae16e762a2de570114207ea0eca0d8870081dee8ea90e42022f97322b88c2e1"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:inference-contract; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:inference-contract; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:inference-contract; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61879,12 +61979,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "349964d21c73a56be59d71988cea4fd497442d9b"
+        "packageVerificationCodeValue": "5353a1a6f166163e82ca01b5be997897802df09a"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/inference-contract/build.gradle.kts; gradleProject=:core:inference-contract",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/inference-contract/build.gradle.kts; gradleProject=:core:inference-contract",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-mediatek-native",
@@ -61894,7 +61994,7 @@
           "checksumValue": "d3288b32d2c2a96953c83e523164d09fc099d1635aff8807c4a4ba25c42f55e5"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:mediatek-native; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:mediatek-native; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:mediatek-native; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -61944,9 +62044,9 @@
         "packageVerificationCodeValue": "22506f56430551e631e31c00f39e4eb69517ae8b"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/mediatek-native/build.gradle.kts; gradleProject=:core:mediatek-native",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/mediatek-native/build.gradle.kts; gradleProject=:core:mediatek-native",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-modelstore",
@@ -61956,7 +62056,7 @@
           "checksumValue": "bebe3f3202490127c011514b9fd0de277f9d97638fef5386aa53e1aecd6985e1"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:modelstore; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:modelstore; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:modelstore; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62012,9 +62112,9 @@
         "packageVerificationCodeValue": "1df646206a1418a4d353683987c25843a24dfaf6"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/modelstore/build.gradle.kts; gradleProject=:core:modelstore",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/modelstore/build.gradle.kts; gradleProject=:core:modelstore",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-sd-native",
@@ -62024,7 +62124,7 @@
           "checksumValue": "74147e9c7d4e79bd98690ef405a2b29eebdc1ee1cdc0236b8d51458e182f3680"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:sd-native; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:sd-native; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:sd-native; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62132,9 +62232,9 @@
         "packageVerificationCodeValue": "a9defa83678934f73f4234a73e15c26d7fbeb05d"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/sd-native/build.gradle.kts; gradleProject=:core:sd-native",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/sd-native/build.gradle.kts; gradleProject=:core:sd-native",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-telemetry",
@@ -62144,7 +62244,7 @@
           "checksumValue": "0e1594aa480e24e078db6cdf8802c8a8706d3ed965c252cb48586be4ebf5daef"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:telemetry; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:telemetry; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:telemetry; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62176,9 +62276,9 @@
         "packageVerificationCodeValue": "8d8950cce105c28a4bd14984ee71d2d0e32bcc34"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/telemetry/build.gradle.kts; gradleProject=:core:telemetry",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/telemetry/build.gradle.kts; gradleProject=:core:telemetry",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-tuning",
@@ -62188,7 +62288,7 @@
           "checksumValue": "b97373da640a3cbd0da335977739ed3e2405bc7f77108d9a57f0e84b13521b09"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:tuning; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:tuning; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:tuning; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62227,9 +62327,9 @@
         "packageVerificationCodeValue": "58aa9b7129a0d8f676f4903482227f1a764660d2"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/tuning/build.gradle.kts; gradleProject=:core:tuning",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/tuning/build.gradle.kts; gradleProject=:core:tuning",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-core-video-contract",
@@ -62239,7 +62339,7 @@
           "checksumValue": "20f6180d8f614479f3d6e37c45c840d398075a1a89770e96cf3d0ff7e06a986a"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:core:video-contract; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:core:video-contract; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:video-contract; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62278,9 +62378,9 @@
         "packageVerificationCodeValue": "262504b951290da452c1f39c4a4bc200f5bd65b4"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/video-contract/build.gradle.kts; gradleProject=:core:video-contract",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/video-contract/build.gradle.kts; gradleProject=:core:video-contract",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-agent",
@@ -62290,7 +62390,7 @@
           "checksumValue": "a0073ebc3c312afab1a8fd63e6ee41e71adb48b8e4f63abb39c0b343b5f0285e"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:agent; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:agent; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:agent; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62332,9 +62432,9 @@
         "packageVerificationCodeValue": "1743a6a74f72e4ca54ca34fdde86a302173a65e9"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/agent/build.gradle.kts; gradleProject=:feature:agent",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/agent/build.gradle.kts; gradleProject=:feature:agent",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-agent-workspace",
@@ -62344,7 +62444,7 @@
           "checksumValue": "48dd7c4b96327f007814ee5eb1ac38cc2815618f3192734690c6e021172401e7"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:agent-workspace; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:agent-workspace; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:agent-workspace; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62490,19 +62590,19 @@
         "packageVerificationCodeValue": "e9f3e41a92613b77383269adcf05f9d6215cd185"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/agent-workspace/build.gradle.kts; gradleProject=:feature:agent-workspace",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/agent-workspace/build.gradle.kts; gradleProject=:feature:agent-workspace",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-chat",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "d6eade244b5f588f1a8377315c46b73f01529e4ac97b30e9ab5eaf2a503b720b"
+          "checksumValue": "983cfe6ca71624a99b2d3b5d1fa22bb3170ef4a6f88d55953310602e50d7b0e5"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:chat; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:chat; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:chat; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -62907,22 +63007,22 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "5e1d0528ede72c42097e8ec8b83df15da5c9a42a"
+        "packageVerificationCodeValue": "7af4a06190467a250a23bdaf1156e45aa0cc2ed5"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/chat/build.gradle.kts; gradleProject=:feature:chat",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/chat/build.gradle.kts; gradleProject=:feature:chat",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-dsh-workspace",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "10ceebd042c46b8d06d12975ede1a119a915e17b6ca6d88ff86741789050ecce"
+          "checksumValue": "81bbae7c14a844c5f5b409534a040d01047a19ffd9a8a5e091b7dec8783602fb"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:dsh-workspace; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:dsh-workspace; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:dsh-workspace; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -63016,6 +63116,7 @@
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshPictureInPictureSection.kt",
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshPipPort.kt",
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshShareSection.kt",
+        "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshStartingProgress.kt",
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshWebKernelSection.kt",
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshWorkspaceScreen.kt",
         "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-web-DshApprovalBridge.kt",
@@ -63077,12 +63178,12 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "1a79cb969aaa1e9ee823834d399119195ffbd4dd"
+        "packageVerificationCodeValue": "29c49eb8e48051c0215cbfe90bf778eb10213ea6"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/dsh-workspace/build.gradle.kts; gradleProject=:feature:dsh-workspace",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/dsh-workspace/build.gradle.kts; gradleProject=:feature:dsh-workspace",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-modelhub",
@@ -63092,7 +63193,7 @@
           "checksumValue": "c3982e723e12b4f27f51a033f4e1aef2d05d5c36687a650867c9995faea86aaa"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:modelhub; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:modelhub; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:modelhub; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -63169,9 +63270,9 @@
         "packageVerificationCodeValue": "49fe82e0f4991f075a09b939c9e8957ce7b90bf9"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/modelhub/build.gradle.kts; gradleProject=:feature:modelhub",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/modelhub/build.gradle.kts; gradleProject=:feature:modelhub",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-settings",
@@ -63181,7 +63282,7 @@
           "checksumValue": "6baf4e4b07c825f1c3cca66c3bd3bd1900a01a5969c3e92585ce1e5c824fbc24"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:settings; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:settings; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:settings; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -63276,9 +63377,9 @@
         "packageVerificationCodeValue": "491f75f95140b43a8591b08f59ade975d4409158"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/settings/build.gradle.kts; gradleProject=:feature:settings",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/settings/build.gradle.kts; gradleProject=:feature:settings",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-feature-video-workspace",
@@ -63288,7 +63389,7 @@
           "checksumValue": "cc8da9d73633b888cd0dc170a7687404b04fe3d236e948de595da093143a7f2a"
         }
       ],
-      "comment": "provenance=repository-input; gradleProject=:feature:video-workspace; appVersion=0.4.4+23; checksumScope=canonical-file-set",
+      "comment": "provenance=repository-input; gradleProject=:feature:video-workspace; appVersion=0.5.0+24; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :feature:video-workspace; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -63361,19 +63462,19 @@
         "packageVerificationCodeValue": "2093f767f73b403c698bd56e7ca04246b63af183"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=feature/video-workspace/build.gradle.kts; gradleProject=:feature:video-workspace",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=feature/video-workspace/build.gradle.kts; gradleProject=:feature:video-workspace",
       "supplier": "Organization: MuYuChat MCA Team",
-      "versionInfo": "0.4.4+23"
+      "versionInfo": "0.5.0+24"
     },
     {
       "SPDXID": "SPDXRef-Package-mca-native-common",
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "a6ceb3a3fd005b4796df5dfae35bdf3ff859dda9d37ef2d81e4d5ea417163b5a"
+          "checksumValue": "77ac8388f258c777add3aca613b2bf884cfdb889dcfcbdf030c05bd0043c5e09"
         }
       ],
-      "comment": "provenance=static-fallback; gradleProject=:core:native; appVersion=0.4.4+23; versionInfoCompatibility=static-fallback; checksumScope=canonical-file-set",
+      "comment": "provenance=static-fallback; gradleProject=:core:native; appVersion=0.5.0+24; versionInfoCompatibility=static-fallback; checksumScope=canonical-file-set",
       "copyrightText": "NOASSERTION",
       "description": "MCA Gradle module :core:native; source snapshot is build.gradle.kts plus src/main.",
       "downloadLocation": "NOASSERTION",
@@ -63731,10 +63832,10 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "7d2a2b64cec53e1c1c0c42cfce8522aed91ff4a8"
+        "packageVerificationCodeValue": "13e6d66c52b840050ca941a0fea92d2fb46423d3"
       },
       "primaryPackagePurpose": "LIBRARY",
-      "sourceInfo": "appVersionCode=23; appVersionName=0.4.4; buildFile=core/native/build.gradle.kts; gradleProject=:core:native",
+      "sourceInfo": "appVersionCode=24; appVersionName=0.5.0; buildFile=core/native/build.gradle.kts; gradleProject=:core:native",
       "supplier": "Organization: MuYuChat MCA Team",
       "versionInfo": "1.0.0-sgrade"
     },
@@ -64147,7 +64248,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "0cd2ee92c01bcb646664815636c8ac0db5e5d80fd055e8e53cc9e5255e828538"
+          "checksumValue": "266b11c09620a09fb83ece2ed681157f7632c76d7a661e734de05534e75ec96b"
         }
       ],
       "comment": "provenance=static-fallback; versionInfoCompatibility=static-fallback; resolvedCommit is source authority; checksumScope=canonical-file-set",
@@ -64164,6 +64265,7 @@
       "filesAnalyzed": true,
       "hasFiles": [
         "SPDXRef-File-gitmodules",
+        "SPDXRef-File-third-party-patches-stable-diffusion-ggml-mca-opencl-bf16.patch",
         "SPDXRef-File-third-party-patches-stable-diffusion-ggml-wan-5d.patch",
         "SPDXRef-File-third-party-patches-stable-diffusion.cpp-mca-android.patch",
         "SPDXRef-File-third-party-stable-diffusion.cpp-.gitmodules",
@@ -64180,7 +64282,7 @@
       "originator": "Person: leejet",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "2cab8a8c3274ca4894ada43354bc521e83caf591"
+        "packageVerificationCodeValue": "f2436f3437e182ff283de8b920ddbd4d02829a6d"
       },
       "primaryPackagePurpose": "LIBRARY",
       "sourceInfo": "gitDescribe=master-663-be65ac7-2-gb98234b-dirty; input=.gitmodules; nestedGgmlCommit=3f3d36f7146f5f1ed776b21bc251666aa0e41b7a; nestedGgmlPatchSha256=84c4b28d592b3b5bce872f28fd2917e5702996449608272a9f45b885d01ef66b; resolvedCommit=b98234bd4a16274c57b02f0652145e2cbefd1183",
@@ -71088,6 +71190,11 @@
       "spdxElementId": "SPDXRef-Package-mca-android-app"
     },
     {
+      "relatedSpdxElement": "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshInstalledModelsCache.kt",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-mca-android-app"
+    },
+    {
       "relatedSpdxElement": "SPDXRef-File-app-src-main-java-com-muyuchat-mca-dsh-DshLocalModelDisplayName.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-android-app"
@@ -73798,6 +73905,11 @@
       "spdxElementId": "SPDXRef-Package-mca-core-download"
     },
     {
+      "relatedSpdxElement": "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MiniCpm5Recommendation.kt",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-mca-core-download"
+    },
+    {
       "relatedSpdxElement": "SPDXRef-File-core-download-src-main-java-com-muyuchat-core-download-MirrorSource.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-core-download"
@@ -74519,6 +74631,11 @@
     },
     {
       "relatedSpdxElement": "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-runtime-RuntimeSelfCheckContract.kt",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-mca-core-dsh-contract"
+    },
+    {
+      "relatedSpdxElement": "SPDXRef-File-core-dsh-contract-src-main-java-com-muyuchat-core-dsh-contract-startup-DshStartupProgress.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-core-dsh-contract"
     },
@@ -75278,17 +75395,22 @@
       "spdxElementId": "SPDXRef-Package-mca-core-dsh-runtime"
     },
     {
+      "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStartupIpcCodec.kt",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-mca-core-dsh-runtime"
+    },
+    {
       "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-service-DshStopSnapshotPolicy.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-core-dsh-runtime"
     },
     {
-      "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupRecorder.kt",
+      "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupAliases.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-core-dsh-runtime"
     },
     {
-      "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupStage.kt",
+      "relatedSpdxElement": "SPDXRef-File-core-dsh-runtime-src-main-java-com-muyuchat-core-dsh-runtime-startup-DshStartupRecorder.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-core-dsh-runtime"
     },
@@ -80363,6 +80485,11 @@
       "spdxElementId": "SPDXRef-Package-mca-feature-dsh-workspace"
     },
     {
+      "relatedSpdxElement": "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshStartingProgress.kt",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-mca-feature-dsh-workspace"
+    },
+    {
       "relatedSpdxElement": "SPDXRef-File-feature-dsh-workspace-src-main-java-com-muyuchat-feature-dsh-workspace-ui-DshWebKernelSection.kt",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-mca-feature-dsh-workspace"
@@ -80684,11 +80811,6 @@
     },
     {
       "relatedSpdxElement": "SPDXRef-Package-mca-core-designsystem",
-      "relationshipType": "DEPENDS_ON",
-      "spdxElementId": "SPDXRef-Package-mca-feature-dsh-workspace"
-    },
-    {
-      "relatedSpdxElement": "SPDXRef-Package-mca-core-dsh-a11y",
       "relationshipType": "DEPENDS_ON",
       "spdxElementId": "SPDXRef-Package-mca-feature-dsh-workspace"
     },
@@ -83569,6 +83691,11 @@
     },
     {
       "relatedSpdxElement": "SPDXRef-File-gitmodules",
+      "relationshipType": "CONTAINS",
+      "spdxElementId": "SPDXRef-Package-stable-diffusion-cpp"
+    },
+    {
+      "relatedSpdxElement": "SPDXRef-File-third-party-patches-stable-diffusion-ggml-mca-opencl-bf16.patch",
       "relationshipType": "CONTAINS",
       "spdxElementId": "SPDXRef-Package-stable-diffusion-cpp"
     },
