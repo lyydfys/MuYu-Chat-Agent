@@ -25,11 +25,19 @@ internal fun Throwable.toLocalImageApiProviderExceptionOrNull(): ImageGeneration
             ImageGenerationProviderException.fromWorkerFailure(code, message.orEmpty())
         is ImageNativeExecutionContractException ->
             ImageGenerationProviderException.fromWorkerFailure(code, message.orEmpty())
-        is ImageProfileResolutionException -> ImageGenerationProviderException(
-            code = localImagePublicErrorCode(),
-            httpStatus = 422,
-            message = message.orEmpty().ifBlank { "The selected image model has an invalid execution profile." }
-        )
+        is ImageProfileResolutionException -> {
+            val errorCode = localImagePublicErrorCode()
+            val explicitStepsMessage = validation.issues
+                .firstOrNull { it.code == "INVALID_STEPS" }
+                ?.message
+            ImageGenerationProviderException(
+                code = errorCode,
+                httpStatus = if (errorCode == "invalid_steps") 400 else 422,
+                message = explicitStepsMessage ?: message.orEmpty().ifBlank {
+                    "The selected image model has an invalid execution profile."
+                }
+            )
+        }
         is LocalImageWorkerException -> ImageGenerationProviderException(
             code = "invalid_image_worker_response",
             httpStatus = 502,
@@ -43,5 +51,7 @@ internal fun ImageProfileResolutionException.localImagePublicErrorCode(): String
     when {
         validation.issues.any { it.code == "ULTRAFIX_EXECUTION_UNSUPPORTED" } ->
             "ultrafix_execution_unsupported"
+        validation.issues.any { it.code == "INVALID_STEPS" } ->
+            "invalid_steps"
         else -> "invalid_image_execution_profile"
     }

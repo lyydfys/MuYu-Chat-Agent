@@ -55,8 +55,20 @@ internal suspend fun McaLoopbackServer.handleImageUpscale(
         )
         return
     }
+    val normalizedImage = normalizeSdWebUiImageDataUrl(image)
+    try {
+        ImageGenerationApiEvidenceValidation.validateImageReference(normalizedImage)
+    } catch (invalid: ImageGenerationContractException) {
+        val message = if (invalid.code == "invalid_image_input") {
+            invalid.message
+        } else {
+            "image must be valid base64 or a data:image/*;base64, Content/File/path reference."
+        }
+        writeError(socket, "400 Bad Request", "invalid_input_image", message)
+        return
+    }
     val canonical = JSONObject()
-        .put("image", normalizeSdWebUiImageDataUrl(image))
+        .put("image", normalizedImage)
         .put("scale", scale)
         .apply {
             root.optString("upscaler").trim().takeIf(String::isNotEmpty)?.let { put("upscaler", it) }

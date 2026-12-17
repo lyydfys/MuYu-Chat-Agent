@@ -327,21 +327,34 @@ internal suspend fun generateLocalApiImageOperations(
                         require(orderedOutputs.size == request.imageCount) {
                             "The local image worker returned ${orderedOutputs.size} images; ${request.imageCount} were requested."
                         }
-                        val result = childResults.last()
-                        val execution = runCatching {
-                            val lastChild = batchPlan.requests.last()
-                            sanitizedLocalImageApiExecution(port.executionWithQnnVerificationEvidence(
+                        val firstChild = batchPlan.requests.first()
+                        val firstResult = childResults.first()
+                        val execution = if (batchPlan.executionMode == LocalImageBatchExecutionMode.COORDINATOR_SEQUENTIAL &&
+                            childResults.size > 1
+                        ) {
+                            buildSequentialBatchExecutionEvidence(
+                                port = port,
                                 model = model,
-                                result = result,
-                                options = effectiveOptions.copy(
-                                    batchCount = lastChild.options.batchCount,
-                                    seed = lastChild.options.seed
-                                ),
-                                requestId = requestId,
-                                attemptId = lastChild.requestId,
-                                entryPoint = QnnImageEvidenceEntryPoint.AUTHENTICATED_LOCAL_API
-                            ))
-                        }.getOrElse { JSONObject() }
+                                batchPlan = batchPlan,
+                                childResults = childResults,
+                                baseOptions = effectiveOptions,
+                                requestId = requestId
+                            )
+                        } else {
+                            runCatching {
+                                sanitizedLocalImageApiExecution(port.executionWithQnnVerificationEvidence(
+                                    model = model,
+                                    result = firstResult,
+                                    options = effectiveOptions.copy(
+                                        batchCount = firstChild.options.batchCount,
+                                        seed = firstChild.options.seed
+                                    ),
+                                    requestId = requestId,
+                                    attemptId = firstChild.requestId,
+                                    entryPoint = QnnImageEvidenceEntryPoint.AUTHENTICATED_LOCAL_API
+                                ))
+                            }.getOrElse { JSONObject() }
+                        }
                         // Expose the resolved, non-sensitive execution contract on the authenticated
                         // API response. Paths and device-private runtime directories remain excluded;
                         // clients can now audit exactly which profile/scheduler bounds were applied.
@@ -479,3 +492,66 @@ internal suspend fun generateLocalApiImageOperations(
             )
         }
 }
+
+private fun buildSequentialBatchExecutionEvidence(
+    port: LocalApiImageGenerationBasePort,
+    model: LocalImageModelRecord,
+    batchPlan: LocalImageBatchPlan,
+    childResults: List<LocalImageResult>,
+    baseOptions: LocalImageGenerationOptions,
+    requestId: String
+): JSONObject = runCatching {
+    val childExecutions = childResults.mapIndexed { index, childResult ->
+        val child = batchPlan.requests[index]
+        sanitizedLocalImageApiExecution(
+            port.executionWithQnnVerificationEvidence(
+                model = model,
+                result = childResult,
+                options = baseOptions.copy(
+                    batchCount = child.options.batchCount,
+                    seed = child.options.seed
+                ),
+                requestId = requestId,
+                attemptId = child.requestId,
+                entryPoint = QnnImageEvidenceEntryPoint.AUTHENTICATED_LOCAL_API
+            )
+        )
+    }
+    val primary = childExecutions.firstOrNull() ?: return@runCatching JSONObject()
+    if (primary.length() == 0) return@runCatching primary
+    val childrenArray = JSONArray().apply {
+        childExecutions.forEachIndexed { index, childExecution ->
+            val childNative = childExecution.optJSONObject("nativeEffective")
+            val childBytes = childResults[index].outputs.first().bytes
+            val childSha = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(childBytes)
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+            val existingSha = childExecution.optString("outputSha256")
+            if (existingSha.isNotBlank()) {
+                require(existingSha == childSha) {
+                    "Sequential batch child [$index] output digest mismatch."
+                }
+            }
+            put(
+                JSONObject()
+                    .put("index", index)
+                    .put("seed", childNative?.optLong("seed", -1L) ?: childExecution.optLong("seed", -1L))
+                    .put("batchCount", childNative?.optInt("batchCount", 1) ?: childExecution.optInt("batchCount", 1))
+                    .put("nativeExecution", childExecution.optBoolean("nativeExecution", false))
+                    .put("fallback", childExecution.optBoolean("fallback", true))
+                    .put("nativeGenerationSequence", childExecution.optLong("nativeGenerationSequence", 0L))
+                    .put("runtime", childExecution.optString("runtime"))
+                    .put("width", childNative?.optInt("width", 0) ?: childExecution.optInt("width", 0))
+                    .put("height", childNative?.optInt("height", 0) ?: childExecution.optInt("height", 0))
+                    .put("outputSha256", childSha)
+                    .put("outputBytes", childBytes.size.toLong())
+            )
+        }
+    }
+    JSONObject(primary.toString()).apply {
+        put("batchCount", childExecutions.size)
+        put("batchExecutionMode", "COORDINATOR_SEQUENTIAL")
+        put("batchChildCount", childExecutions.size)
+        put("sequentialBatchChildren", childrenArray)
+    }
+}.getOrElse { JSONObject() }

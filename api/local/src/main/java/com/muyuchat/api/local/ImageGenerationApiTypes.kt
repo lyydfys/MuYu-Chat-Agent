@@ -128,7 +128,8 @@ data class ImageGenerationApiResponse(
     val requestId: String,
     val promptProcessing: ImageGenerationApiPromptProcessing?,
     val execution: JSONObject,
-    val data: JSONArray
+    val data: JSONArray,
+    val model: String? = null
 )
 
 data class ImageGenerationApiPromptProcessing(
@@ -197,6 +198,7 @@ class ImageGenerationProviderException(
         }
 
         private fun workerFailureHttpStatus(code: String): Int = when {
+            code == "invalid_steps" || code == "invalid_input_image" -> 400
             code == "worker_busy" || code == "image_generation_busy" ||
                 code == "image_prompt_translation_busy" || code == "image_model_not_ready" -> 409
             code == "qnn_sdxl_worker_timeout" || code.endsWith("_timeout") -> 504

@@ -524,6 +524,7 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
         splitRequestLease = splitRequestLease,
         splitRequestTerminal = splitRequestTerminal,
         aspectPadFiles = aspectPadFiles,
+        aspectPadRequestedTaskMode = if (aspectPadFiles != null) options.taskMode.wireName else null,
         callerBindingProfile = callerBindingProfile
     )
 }
@@ -586,6 +587,7 @@ internal class QnnHtpExecutionContext(
     val splitRequestLease: SdxlTwoPhaseRequestLease?,
     val splitRequestTerminal: SplitSdxlRequestTerminalArbiter?,
     val aspectPadFiles: QnnAspectPaddedFiles? = null,
+    val aspectPadRequestedTaskMode: String? = null,
     val callerBindingProfile: ImageExecutionProfile = profile
 ) : CoroutineScope by scope {
     val textualInversionStore: TextualInversionStore get() = textualInversionStoreRef()

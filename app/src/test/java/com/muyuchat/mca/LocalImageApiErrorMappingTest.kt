@@ -222,4 +222,30 @@ class LocalImageApiErrorMappingTest {
         assertEquals("ultrafix_execution_unsupported", apiFailure.code)
         assertEquals(422, apiFailure.httpStatus)
     }
+
+    @Test
+    fun `invalid steps range maps cleanly to http 400 invalid_steps`() {
+        val resolutionFailure = ImageProfileResolutionException(
+            ImageProfileValidationReport(
+                listOf(
+                    ImageProfileValidationIssue(
+                        code = "SCHEDULER_CONTRACT_INVALID",
+                        field = "scheduler",
+                        message = "Scheduler bounds and numerical constants must be coherent."
+                    ),
+                    ImageProfileValidationIssue(
+                        code = "INVALID_STEPS",
+                        field = "defaults.steps",
+                        message = "steps=4 is outside this model's supported range (10..50)."
+                    )
+                )
+            )
+        )
+
+        assertEquals("invalid_steps", localImageWorkerErrorCode(resolutionFailure))
+        val apiFailure = requireNotNull(resolutionFailure.toLocalImageApiProviderExceptionOrNull())
+        assertEquals("invalid_steps", apiFailure.code)
+        assertEquals(400, apiFailure.httpStatus)
+        assertTrue(apiFailure.message.contains("10..50"))
+    }
 }

@@ -751,6 +751,32 @@
     },
     {
       "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible active image generation or upscale progress snapshot.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/sdapi/v1/progress",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
+      "description": "Authenticated SD-WebUI compatible installed ESRGAN upscaler catalog.",
+      "error_codes": [
+        "unauthorized"
+      ],
+      "fields": [],
+      "method": "GET",
+      "notes": [],
+      "path": "/sdapi/v1/upscalers",
+      "stream": false,
+      "support": "supported"
+    },
+    {
+      "auth_required": true,
       "description": "Authenticated SD-WebUI compatible text-to-image endpoint backed by the single local image generation owner.",
       "error_codes": [
         "invalid_json",

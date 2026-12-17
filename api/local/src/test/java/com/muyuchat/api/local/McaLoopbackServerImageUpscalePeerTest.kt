@@ -92,6 +92,18 @@ class McaLoopbackServerImageUpscalePeerTest {
             assertTrue(badScale.startsWith("HTTP/1.1 400 Bad Request"))
             assertEquals("unsupported_scale", errorCode(badScale))
 
+            val malformedDataUrl = rawHttp(
+                port,
+                httpRequest(
+                    "POST",
+                    "/upscale",
+                    "peer-secret",
+                    """{"image":"data:image","scale":2}"""
+                )
+            )
+            assertTrue("Expected 400 Bad Request, got: $malformedDataUrl", malformedDataUrl.startsWith("HTTP/1.1 400 Bad Request"))
+            assertEquals("invalid_input_image", errorCode(malformedDataUrl))
+
             LocalApiRuntime.controlPlane = object : LocalApiControlPlane {
                 override fun busyState(): LocalApiBusyState = LocalApiBusyState(
                     busy = true,

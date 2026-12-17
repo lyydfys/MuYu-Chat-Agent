@@ -5536,3 +5536,71 @@ index 0000000..f321763
 +    };
 +}
 +#endif
+diff --git a/src/tokenizers/t5_unigram_tokenizer.cpp b/src/tokenizers/t5_unigram_tokenizer.cpp
+index 8ed4df5..c55dc73 100644
+--- a/src/tokenizers/t5_unigram_tokenizer.cpp
++++ b/src/tokenizers/t5_unigram_tokenizer.cpp
+@@ -95,7 +95,20 @@ void T5UniGramTokenizer::BuildTrie(std::vector<std::pair<std::string, int>>* pie
+         return;
+     }
+ 
+-    std::sort(pieces->begin(), pieces->end());
++    // Darts requires keys in unsigned-byte order (it compares with strcmp semantics), while
++    // std::pair<std::string, int> sorts by char, which is signed on Android arm64. The UMT5
++    // vocabulary contains pieces with bytes >= 0x80, so the two orders diverge for almost every
++    // entry and trie_->build() can reject the (mis)ordered keys, leaving status_ != OK. That made
++    // EncodeOptimized return {} and every prompt tokenise to zero tokens.
++    std::sort(pieces->begin(), pieces->end(), [](const auto& a, const auto& b) {
++        const std::string& x = a.first;
++        const std::string& y = b.first;
++        return std::lexicographical_compare(
++            reinterpret_cast<const unsigned char*>(x.data()),
++            reinterpret_cast<const unsigned char*>(x.data()) + x.size(),
++            reinterpret_cast<const unsigned char*>(y.data()),
++            reinterpret_cast<const unsigned char*>(y.data()) + y.size());
++    });
+ 
+     std::vector<const char*> key(pieces->size());
+     std::vector<int> value(pieces->size());
+@@ -264,6 +277,10 @@ T5UniGramTokenizer::T5UniGramTokenizer(bool is_umt5) {
+     }
+ 
+     BuildTrie(&pieces);
++    // MCA diagnostic: why encode() can return zero tokens (status_ != OK makes EncodeOptimized return {}).
++    LOG_DEBUG("MCA t5 tokenizer init: is_umt5=%d pieces=%zu status=%d trie_results=%d pairs=%zu",
++              is_umt5 ? 1 : 0, pieces.size(), static_cast<int>(status_), trie_results_size_,
++              piece_score_pairs.size());
+ }
+ 
+ T5UniGramTokenizer::~T5UniGramTokenizer() = default;
+diff --git a/src/tokenizers/vocab/vocab.cpp b/src/tokenizers/vocab/vocab.cpp
+index 7763fb6..a3b4458 100644
+--- a/src/tokenizers/vocab/vocab.cpp
++++ b/src/tokenizers/vocab/vocab.cpp
+@@ -2,7 +2,8 @@
+ #include "clip_merges.hpp"
+ #include "qwen_merges.hpp"
+ #include "t5.hpp"
+-
++// MCA: Wan needs the UMT5 vocabulary on Android too (see load_umt5_tokenizer_json).
++#include "umt5.hpp"
+ #if !defined(__ANDROID__)
+ #include "gemma2_merges.hpp"
+ #include "gemma2_vocab.hpp"
+@@ -49,12 +50,12 @@ std::string load_t5_tokenizer_json() {
+ }
+ 
+ std::string load_umt5_tokenizer_json() {
+-#if defined(__ANDROID__)
+-    return {};
+-#else
++    // MCA: this used to return an empty string on Android, so InitializePieces("") failed with
++    // INVLIAD_JSON (status = 5), the UMT5 vocabulary stayed empty, EncodeOptimized returned {},
++    // and every Wan prompt tokenised to zero tokens (prompt-independent output). Wan needs UMT5,
++    // so the embedded vocabulary must be available on Android exactly like the T5 one.
+     std::string json_str(reinterpret_cast<const char*>(umt5_tokenizer_json_str), sizeof(umt5_tokenizer_json_str));
+     return json_str;
+-#endif
+ }
+ 
+ std::string load_gemma_merges() {

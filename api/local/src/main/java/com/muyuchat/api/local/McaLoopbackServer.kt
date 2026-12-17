@@ -290,6 +290,12 @@ class McaLoopbackServer(
                 method == "GET" && path == "/sdapi/v1/options" -> {
                     handleSdWebUiOptions(client)
                 }
+                method == "GET" && path == "/sdapi/v1/progress" -> {
+                    handleSdWebUiProgress(client)
+                }
+                method == "GET" && path == "/sdapi/v1/upscalers" -> {
+                    handleSdWebUiUpscalers(client)
+                }
                 method == "POST" && path == "/sdapi/v1/txt2img" -> {
                     handleSdWebUiGenerate(
                         socket = client,

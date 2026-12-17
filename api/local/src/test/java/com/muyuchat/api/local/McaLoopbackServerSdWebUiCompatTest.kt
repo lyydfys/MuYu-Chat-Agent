@@ -150,6 +150,91 @@ class McaLoopbackServerSdWebUiCompatTest {
         assertEquals("flow_match", mapSdWebUiSamplerToMca("Flow Match Euler"))
         assertEquals("data:image/png;base64,iVBORw0KGgo=", normalizeSdWebUiImageDataUrl("iVBORw0KGgo="))
         assertEquals("data:image/jpeg;base64,/9j/4AAQ", normalizeSdWebUiImageDataUrl("/9j/4AAQ"))
+        assertEquals("data:image", normalizeSdWebUiImageDataUrl("data:image"))
+    }
+
+    @Test
+    fun servesSdWebUiProgressUpscalersAndDefaultModelNameInInfo() {
+        val owner = Any()
+        LocalApiRuntime.claimOwner(owner) {}
+        LocalApiRuntime.modelsJsonProvider = {
+            JSONObject()
+                .put(
+                    "data",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("id", "qnn-sdxl-1")
+                            .put("object", "model")
+                            .put("mca_kind", "local_image")
+                    )
+                )
+                .toString()
+        }
+        LocalApiRuntime.imageUpscalersJsonProvider = {
+            JSONArray().put(
+                JSONObject()
+                    .put("id", "ups-1")
+                    .put("name", "RealESRGAN_x4plus_anime_6B")
+                    .put("selected", true)
+            ).toString()
+        }
+        LocalApiRuntime.imageProgressSnapshotJsonProvider = {
+            JSONObject()
+                .put("phase", "sampling")
+                .put("step", 5)
+                .put("total_steps", 20)
+                .put("preview_data_url", "data:image/png;base64,iVBORw0KGgo=")
+                .toString()
+        }
+        LocalApiRuntime.imageGenerationProvider = { requestId, body ->
+            buildValidImageProviderResponse(requestId, body, "qnn-sdxl-1")
+        }
+        val port = freePort()
+        val server = McaLoopbackServer(port = port, apiKey = "peer-secret")
+        server.start()
+        try {
+            val progressResp = rawHttp(
+                port,
+                "GET /sdapi/v1/progress HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer peer-secret\r\n\r\n"
+            )
+            assertTrue("Expected 200 OK, got: $progressResp", progressResp.startsWith("HTTP/1.1 200 OK"))
+            val progressJson = JSONObject(progressResp.substringAfter("\r\n\r\n"))
+            assertEquals(0.25, progressJson.getDouble("progress"), 0.001)
+            assertEquals(5, progressJson.getJSONObject("state").getInt("sampling_step"))
+            assertEquals(20, progressJson.getJSONObject("state").getInt("sampling_steps"))
+            assertEquals("iVBORw0KGgo=", progressJson.getString("current_image"))
+
+            val upscalersResp = rawHttp(
+                port,
+                "GET /sdapi/v1/upscalers HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer peer-secret\r\n\r\n"
+            )
+            assertTrue("Expected 200 OK, got: $upscalersResp", upscalersResp.startsWith("HTTP/1.1 200 OK"))
+            val upscalers = JSONArray(upscalersResp.substringAfter("\r\n\r\n"))
+            assertEquals(1, upscalers.length())
+            assertEquals("RealESRGAN_x4plus_anime_6B", upscalers.getJSONObject(0).getString("name"))
+
+            val txtBody = JSONObject()
+                .put("prompt", "lantern over river")
+                .put("steps", 20)
+                .toString()
+            val txtResp = rawHttp(
+                port,
+                buildString {
+                    append("POST /sdapi/v1/txt2img HTTP/1.1\r\n")
+                    append("Host: 127.0.0.1\r\n")
+                    append("Authorization: Bearer peer-secret\r\n")
+                    append("Content-Type: application/json\r\n")
+                    append("Content-Length: ${txtBody.toByteArray(Charsets.UTF_8).size}\r\n\r\n")
+                    append(txtBody)
+                }
+            )
+            assertTrue("Expected 200 OK, got: $txtResp", txtResp.startsWith("HTTP/1.1 200 OK"))
+            val info = JSONObject(JSONObject(txtResp.substringAfter("\r\n\r\n")).getString("info"))
+            assertEquals("qnn-sdxl-1", info.getString("sd_model_name"))
+        } finally {
+            server.shutdown()
+            LocalApiRuntime.releaseOwner(owner)
+        }
     }
 
     private fun buildValidImageProviderResponse(

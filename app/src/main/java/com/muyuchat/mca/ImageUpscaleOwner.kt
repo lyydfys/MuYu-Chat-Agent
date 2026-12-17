@@ -541,6 +541,30 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) { port.localImageWorkerClient.cancel(requestId) }
                 throw cancelled
+            } catch (invalidInput: IllegalArgumentException) {
+                throw ImageGenerationProviderException(
+                    "invalid_input_image",
+                    400,
+                    invalidInput.message?.takeIf(String::isNotBlank)
+                        ?: "Upscale input image is invalid or unreadable."
+                )
+            } catch (error: IllegalStateException) {
+                val msg = error.message.orEmpty()
+                if (msg.contains("MIME", ignoreCase = true) ||
+                    msg.contains("decode", ignoreCase = true) ||
+                    msg.contains("format", ignoreCase = true)
+                ) {
+                    throw ImageGenerationProviderException(
+                        "invalid_input_image",
+                        400,
+                        msg.ifBlank { "Upscale input image format could not be decoded." }
+                    )
+                }
+                error.toLocalImageApiProviderExceptionOrNull()?.let { throw it }
+                throw error
+            } catch (error: Throwable) {
+                error.toLocalImageApiProviderExceptionOrNull()?.let { throw it }
+                throw error
             }
             JSONObject()
                 .put("created", System.currentTimeMillis() / 1000L)

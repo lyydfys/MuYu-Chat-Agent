@@ -116,9 +116,14 @@ internal object ImageGenerationApiEvidenceValidation {
     ) {
         val nativeEffective = execution.getJSONObject("nativeEffective")
         val nativeTaskMode = nativeEffective.imageGenerationApiRequiredNonBlankString("taskMode")
-        if (nativeTaskMode != request.taskMode.wireName ||
-            execution.imageGenerationApiRequiredNonBlankString("taskMode") != nativeTaskMode
-        ) {
+        val outerTaskMode = execution.imageGenerationApiRequiredNonBlankString("taskMode")
+        val aspectPadRequestedMode = validatedAspectPadRequestedTaskModeOrNull(
+            request = request,
+            execution = execution,
+            nativeEffective = nativeEffective
+        )
+        val effectiveTaskMode = aspectPadRequestedMode ?: nativeTaskMode
+        if (effectiveTaskMode != request.taskMode.wireName || outerTaskMode != nativeTaskMode) {
             reject("image_control_mismatch", "Native task_mode does not match the request.")
         }
         request.width?.let { expected ->
@@ -230,16 +235,34 @@ internal object ImageGenerationApiEvidenceValidation {
         execution: JSONObject
     ) {
         val nativeEffective = execution.getJSONObject("nativeEffective")
+        val batchExecutionMode = execution.optString("batchExecutionMode").trim()
+        val isCoordinatorSequential =
+            request.imageCount > 1 && batchExecutionMode == "COORDINATOR_SEQUENTIAL"
+        val expectedNativeBatchCount = if (isCoordinatorSequential) 1L else request.imageCount.toLong()
         val nativeBatchCount = nativeEffective.imageGenerationApiRequiredInteger("batchCount", minimum = 1L)
-        if (nativeBatchCount != request.imageCount.toLong() ||
-            execution.imageGenerationApiRequiredInteger("batchCount", minimum = 1L) != nativeBatchCount
+        val outerBatchCount = execution.imageGenerationApiRequiredInteger("batchCount", minimum = 1L)
+        if (nativeBatchCount != expectedNativeBatchCount ||
+            outerBatchCount != request.imageCount.toLong()
         ) {
             reject(
                 "invalid_image_input_execution_evidence",
                 "Native batchCount does not match the requested image count."
             )
         }
-        validateStableDiffusionBatchEvidence(execution, nativeEffective, nativeBatchCount)
+        if (isCoordinatorSequential) {
+            validateCoordinatorSequentialBatchEvidence(request, execution, nativeEffective)
+        } else {
+            if (batchExecutionMode.isNotEmpty() ||
+                execution.has("batchChildCount") ||
+                execution.has("sequentialBatchChildren")
+            ) {
+                reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch execution evidence is only valid for multi-image sequential batches."
+                )
+            }
+            validateStableDiffusionBatchEvidence(execution, nativeEffective, nativeBatchCount)
+        }
         listOf("inputImagePath", "maskImagePath", "controlImagePath").forEach { privateField ->
             if (execution.has(privateField) || nativeEffective.has(privateField)) {
                 reject(
@@ -248,9 +271,20 @@ internal object ImageGenerationApiEvidenceValidation {
                 )
             }
         }
+        val aspectPadRequestedMode = validatedAspectPadRequestedTaskModeOrNull(
+            request = request,
+            execution = execution,
+            nativeEffective = nativeEffective
+        )
+        val expectedNativeTaskMode =
+            if (aspectPadRequestedMode != null) "inpaint" else request.taskMode.wireName
         val evidence = execution.optJSONObject("imageInput")
         if (evidence == null) {
-            if (request.taskMode == ImageGenerationApiTaskMode.TEXT_TO_IMAGE) return
+            if (request.taskMode == ImageGenerationApiTaskMode.TEXT_TO_IMAGE &&
+                aspectPadRequestedMode == null
+            ) {
+                return
+            }
             reject(
                 "invalid_image_input_execution_evidence",
                 "Non-text image generation is missing imageInput execution evidence."
@@ -258,14 +292,14 @@ internal object ImageGenerationApiEvidenceValidation {
         }
         rejectPrivateInputPaths(evidence)
         if (!evidence.imageGenerationApiRequiredBoolean("nativeExecution") ||
-            evidence.imageGenerationApiRequiredNonBlankString("taskMode") != request.taskMode.wireName
+            evidence.imageGenerationApiRequiredNonBlankString("taskMode") != expectedNativeTaskMode
         ) {
             reject(
                 "invalid_image_input_execution_evidence",
                 "Image input execution evidence does not match the requested task_mode."
             )
         }
-        if (nativeEffective.imageGenerationApiRequiredNonBlankString("taskMode") != request.taskMode.wireName) {
+        if (nativeEffective.imageGenerationApiRequiredNonBlankString("taskMode") != expectedNativeTaskMode) {
             reject(
                 "invalid_image_input_execution_evidence",
                 "nativeEffective taskMode does not match the requested task_mode."
@@ -315,8 +349,8 @@ internal object ImageGenerationApiEvidenceValidation {
                 )
             }
         }
-        validateRole("inputImage", request.inputImage != null)
-        validateRole("maskImage", request.maskImage != null)
+        validateRole("inputImage", request.inputImage != null || aspectPadRequestedMode != null)
+        validateRole("maskImage", request.maskImage != null || aspectPadRequestedMode != null)
         validateRole("controlImage", request.controlImage != null)
         if (request.referenceImages.isNotEmpty()) {
             val outerRefs = evidence.optJSONArray("referenceImages")
@@ -913,6 +947,183 @@ internal object ImageGenerationApiEvidenceValidation {
                 "invalid_textual_inversion_execution_evidence",
                 "Textual inversion evidence does not prove successful native conditioning consumption."
             )
+        }
+    }
+
+    private fun validatedAspectPadRequestedTaskModeOrNull(
+        request: ImageGenerationApiRequest,
+        execution: JSONObject,
+        nativeEffective: JSONObject
+    ): String? {
+        val aspectPadFieldsPresent = listOf(
+            "aspectPadApplied",
+            "aspectPadRequestedTaskMode",
+            "aspectPadNativeTaskMode",
+            "aspectPadCanvasWidth",
+            "aspectPadCanvasHeight",
+            "aspectPadTargetWidth",
+            "aspectPadTargetHeight"
+        ).any { execution.has(it) || nativeEffective.has(it) }
+        if (!aspectPadFieldsPresent) return null
+
+        val outerApplied = execution.imageGenerationApiRequiredBoolean("aspectPadApplied")
+        val nativeApplied = nativeEffective.imageGenerationApiRequiredBoolean("aspectPadApplied")
+        if (!outerApplied || !nativeApplied) {
+            reject("image_control_mismatch", "Aspect-pad execution evidence must prove aspectPadApplied=true.")
+        }
+        if (execution.imageGenerationApiRequiredNonBlankString("runtime") != "QNN_HTP" ||
+            nativeEffective.imageGenerationApiRequiredNonBlankString("runtime") != "QNN_HTP"
+        ) {
+            reject("image_control_mismatch", "Aspect-pad execution evidence is only valid for QNN_HTP.")
+        }
+        val outerRequestedMode = execution.imageGenerationApiRequiredNonBlankString("aspectPadRequestedTaskMode")
+        val nativeRequestedMode = nativeEffective.imageGenerationApiRequiredNonBlankString("aspectPadRequestedTaskMode")
+        if (outerRequestedMode != nativeRequestedMode ||
+            outerRequestedMode !in setOf(
+                ImageGenerationApiTaskMode.TEXT_TO_IMAGE.wireName,
+                ImageGenerationApiTaskMode.IMG2IMG.wireName
+            ) ||
+            outerRequestedMode != request.taskMode.wireName
+        ) {
+            reject("image_control_mismatch", "Aspect-pad requested task_mode does not match the request.")
+        }
+        if (execution.imageGenerationApiRequiredNonBlankString("aspectPadNativeTaskMode") != "inpaint" ||
+            nativeEffective.imageGenerationApiRequiredNonBlankString("aspectPadNativeTaskMode") != "inpaint" ||
+            execution.imageGenerationApiRequiredNonBlankString("taskMode") != "inpaint" ||
+            nativeEffective.imageGenerationApiRequiredNonBlankString("taskMode") != "inpaint"
+        ) {
+            reject("image_control_mismatch", "Aspect-pad execution must record native inpaint mode.")
+        }
+        val canvasWidth = execution.imageGenerationApiRequiredPositiveLong("aspectPadCanvasWidth")
+        val canvasHeight = execution.imageGenerationApiRequiredPositiveLong("aspectPadCanvasHeight")
+        val targetWidth = execution.imageGenerationApiRequiredPositiveLong("aspectPadTargetWidth")
+        val targetHeight = execution.imageGenerationApiRequiredPositiveLong("aspectPadTargetHeight")
+        if (nativeEffective.imageGenerationApiRequiredPositiveLong("aspectPadCanvasWidth") != canvasWidth ||
+            nativeEffective.imageGenerationApiRequiredPositiveLong("aspectPadCanvasHeight") != canvasHeight ||
+            nativeEffective.imageGenerationApiRequiredPositiveLong("aspectPadTargetWidth") != targetWidth ||
+            nativeEffective.imageGenerationApiRequiredPositiveLong("aspectPadTargetHeight") != targetHeight
+        ) {
+            reject("image_control_mismatch", "Outer and nativeEffective aspect-pad dimensions do not match.")
+        }
+        if (targetWidth > canvasWidth || targetHeight > canvasHeight ||
+            (targetWidth == canvasWidth && targetHeight == canvasHeight) ||
+            execution.imageGenerationApiRequiredPositiveLong("width") != targetWidth ||
+            execution.imageGenerationApiRequiredPositiveLong("height") != targetHeight ||
+            nativeEffective.imageGenerationApiRequiredPositiveLong("width") != targetWidth ||
+            nativeEffective.imageGenerationApiRequiredPositiveLong("height") != targetHeight
+        ) {
+            reject("image_control_mismatch", "Aspect-pad target dimensions must be cropped from a larger canvas.")
+        }
+        val rawSha = execution.imageGenerationApiRequiredNonBlankString("rawCanvasOutputSha256")
+        if (!ImageGenerationApiContract.SHA256_PATTERN.matches(rawSha) ||
+            rawSha == execution.imageGenerationApiRequiredNonBlankString("outputSha256") ||
+            execution.imageGenerationApiRequiredPositiveLong("rawCanvasOutputBytes") <= 0L
+        ) {
+            reject("image_control_mismatch", "Aspect-pad raw canvas output proof is invalid or missing.")
+        }
+        return outerRequestedMode
+    }
+
+    private fun validateCoordinatorSequentialBatchEvidence(
+        request: ImageGenerationApiRequest,
+        execution: JSONObject,
+        nativeEffective: JSONObject
+    ) {
+        val runtime = nativeEffective.imageGenerationApiRequiredNonBlankString("runtime")
+        if (runtime == "STABLE_DIFFUSION_CPP") {
+            reject(
+                "invalid_image_input_execution_evidence",
+                "stable-diffusion.cpp must use native batch evidence instead of coordinator sequential evidence."
+            )
+        }
+        val childCount = execution.imageGenerationApiRequiredInteger("batchChildCount", minimum = 2L)
+        if (childCount != request.imageCount.toLong()) {
+            reject(
+                "invalid_image_input_execution_evidence",
+                "Sequential batch child count does not match the requested image count."
+            )
+        }
+        val children = execution.optJSONArray("sequentialBatchChildren")
+            ?: reject(
+                "invalid_image_input_execution_evidence",
+                "Sequential batch execution is missing per-child proof entries."
+            )
+        val responseOutputs = execution.optJSONArray("responseOutputEvidence")
+            ?: reject(
+                "invalid_image_input_execution_evidence",
+                "Sequential batch execution is missing responseOutputEvidence."
+            )
+        if (children.length() != request.imageCount || responseOutputs.length() != request.imageCount) {
+            reject(
+                "invalid_image_input_execution_evidence",
+                "Sequential batch child proofs do not match the requested image count."
+            )
+        }
+        val baseSeed = nativeEffective.imageGenerationApiRequiredInteger("seed", minimum = 0L)
+        val expectedWidth = nativeEffective.imageGenerationApiRequiredPositiveLong("width")
+        val expectedHeight = nativeEffective.imageGenerationApiRequiredPositiveLong("height")
+        val primaryOutputSha = nativeEffective.imageGenerationApiOptionalString("outputSha256", allowEmpty = false)
+        val primaryOutputBytes = if (nativeEffective.has("outputBytes")) {
+            nativeEffective.imageGenerationApiRequiredPositiveLong("outputBytes")
+        } else {
+            null
+        }
+        for (index in 0 until children.length()) {
+            val child = children.optJSONObject(index)
+                ?: reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch child proof [$index] must be an object."
+                )
+            val outputEvidence = responseOutputs.optJSONObject(index)
+                ?: reject(
+                    "invalid_image_input_execution_evidence",
+                    "Response output evidence [$index] must be an object."
+                )
+            if (child.imageGenerationApiRequiredInteger("index", minimum = 0L) != index.toLong() ||
+                child.imageGenerationApiRequiredInteger("batchCount", minimum = 1L) != 1L ||
+                !child.imageGenerationApiRequiredBoolean("nativeExecution") ||
+                child.imageGenerationApiRequiredBoolean("fallback") ||
+                child.imageGenerationApiRequiredPositiveLong("nativeGenerationSequence") <= 0L ||
+                child.imageGenerationApiRequiredNonBlankString("runtime") != runtime ||
+                child.imageGenerationApiRequiredPositiveLong("width") != expectedWidth ||
+                child.imageGenerationApiRequiredPositiveLong("height") != expectedHeight
+            ) {
+                reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch child [$index] did not prove native single-image execution."
+                )
+            }
+            val expectedChildSeed = runCatching { Math.addExact(baseSeed, index.toLong()) }
+                .getOrElse {
+                    reject("invalid_image_input_execution_evidence", "Sequential batch seed sequence overflowed.")
+                }
+            if (child.imageGenerationApiRequiredInteger("seed", minimum = 0L) != expectedChildSeed) {
+                reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch child [$index] seed does not match expected sequence."
+                )
+            }
+            val childSha = child.imageGenerationApiRequiredNonBlankString("outputSha256")
+            val childBytes = child.imageGenerationApiRequiredPositiveLong("outputBytes")
+            if (!ImageGenerationApiContract.SHA256_PATTERN.matches(childSha) ||
+                childSha != outputEvidence.imageGenerationApiRequiredNonBlankString("sha256") ||
+                childBytes != outputEvidence.imageGenerationApiRequiredPositiveLong("sizeBytes")
+            ) {
+                reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch child [$index] output evidence does not match returned bytes."
+                )
+            }
+            if (index == 0 && (
+                    (primaryOutputSha != null && childSha != primaryOutputSha) ||
+                        (primaryOutputBytes != null && childBytes != primaryOutputBytes)
+                    )
+            ) {
+                reject(
+                    "invalid_image_input_execution_evidence",
+                    "Sequential batch primary child evidence does not match nativeEffective."
+                )
+            }
         }
     }
 

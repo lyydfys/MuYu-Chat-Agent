@@ -67,6 +67,7 @@ class LocalImageWorkerService : Service() {
             } ?: return false
             scheduleSelfExit(active)
             requestJournalCancellation(active.requestId)
+            finishJournalCancelled(active.requestId, "Local image generation was cancelled.")
             active.job?.cancel(CancellationException("Local image generation was cancelled."))
             publishCancellationTerminal(active, "Local image generation was cancelled.")
             return true
@@ -88,6 +89,7 @@ class LocalImageWorkerService : Service() {
             scheduleSelfExit(active)
             if (cancellation.second) {
                 requestJournalCancellation(active.requestId)
+                finishJournalCancelled(active.requestId, "Local image generation timed out.")
                 active.job?.cancel(CancellationException("Local image generation timed out."))
                 publishCancellationTerminal(active, "Local image generation timed out.")
             }
@@ -320,6 +322,8 @@ class LocalImageWorkerService : Service() {
                 finishJournalCancelled(active.requestId, "The image worker service stopped.")
                 runCatching { provider.cancel() }
                 active.job?.cancel()
+            } else if (!awaitResultPublication && active.cancelRequested) {
+                finishJournalCancelled(active.requestId, "The image worker service stopped.")
             }
             unlinkDeathRecipient(active)
         }
@@ -344,12 +348,16 @@ class LocalImageWorkerService : Service() {
             }
         }
         if (!isCurrentCancellation) return
-        scheduleSelfExit(active)
+        val cancelReason = "Local image generation was cancelled by the client."
         requestJournalCancellation(active.requestId)
-        active.job?.cancel(CancellationException("Local image client disconnected."))
+        scheduleSelfExit(active)
+        active.job?.cancel(CancellationException(cancelReason))
     }
 
-    private fun scheduleSelfExit(active: ActiveGeneration) {
+    private fun scheduleSelfExit(
+        active: ActiveGeneration,
+        cancelReason: String = "Local image generation was cancelled by the client or timed out."
+    ) {
         Thread(
             {
                 runCatching { Thread.sleep(SELF_EXIT_GRACE_MS) }
@@ -357,6 +365,10 @@ class LocalImageWorkerService : Service() {
                     activeGeneration === active
                 }
                 if (stillOwnsTimedOutRequest) {
+                    // Ensure the durable journal reaches a terminal CANCELLED state before killing
+                    // this blocked native process so the owner observes cancellation immediately
+                    // instead of waiting for the 3-minute stale-journal sweeper.
+                    finishJournalCancelled(active.requestId, cancelReason)
                     // This code executes inside the exact disposable worker instance. Killing self
                     // cannot target a PID that Android has already reassigned to another process.
                     Process.killProcess(Process.myPid())

@@ -59,10 +59,18 @@ index c6aba60..52b1c7a 100644
      mul_mm_q5_k_f32_l4_lm
      mul_mm_q6_k_f32_l4_lm
 diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
-index 0e51159..0fb12b1 100644
+index 0e51159..ac254d1 100644
 --- a/src/ggml-opencl/ggml-opencl.cpp
 +++ b/src/ggml-opencl/ggml-opencl.cpp
-@@ -534,6 +534,7 @@ struct ggml_backend_opencl_context {
+@@ -512,6 +512,7 @@ struct ggml_backend_opencl_context {
+     cl_kernel kernel_gelu_erf, kernel_gelu_erf_4;
+     cl_kernel kernel_gelu_quick, kernel_gelu_quick_4;
+     cl_kernel kernel_relu;
++    cl_kernel kernel_leaky_relu;
+     cl_kernel kernel_sigmoid_f32, kernel_sigmoid_f16;
+     cl_kernel kernel_tri;
+     cl_kernel kernel_fill;
+@@ -534,6 +535,7 @@ struct ggml_backend_opencl_context {
      std::map<std::pair<int, int>, cl_kernel> kernels_flash_attn_f32_f16_q1;
      std::map<std::pair<int, int>, int>       kernels_flash_attn_bm;
      std::map<std::pair<int, int>, int>       kernels_flash_attn_bn;
@@ -70,7 +78,7 @@ index 0e51159..0fb12b1 100644
      cl_kernel kernel_get_rows_f32, kernel_get_rows_f16, kernel_get_rows_q4_0;
      cl_kernel kernel_set_rows_f32_i64, kernel_set_rows_f32_i32, kernel_set_rows_f16_i64, kernel_set_rows_f16_i32;
      cl_kernel kernel_rope_norm_f32, kernel_rope_norm_f16, kernel_rope_neox_f32, kernel_rope_neox_f16;
-@@ -580,6 +581,7 @@ struct ggml_backend_opencl_context {
+@@ -580,6 +582,7 @@ struct ggml_backend_opencl_context {
      cl_kernel kernel_mul_mat_q4_0_f32_1d_8x_flat, kernel_mul_mat_q4_0_f32_1d_16x_flat;
      cl_kernel kernel_mul_mv_q4_1_f32;
      cl_kernel kernel_mul_mv_q4_1_f32_flat;
@@ -78,7 +86,7 @@ index 0e51159..0fb12b1 100644
      cl_kernel kernel_mul_mv_q4_K_f32;
      cl_kernel kernel_mul_mv_q4_K_f32_flat;
      cl_kernel kernel_mul_mv_q5_K_f32;
-@@ -632,6 +634,7 @@ struct ggml_backend_opencl_context {
+@@ -632,6 +635,7 @@ struct ggml_backend_opencl_context {
      cl_kernel kernel_mul_mm_q4_0_f32_l4_lm;
      cl_kernel kernel_mul_mm_q4_1_f32_l4_lm;
      cl_kernel kernel_mul_mm_q8_0_f32_l4_lm;
@@ -86,7 +94,7 @@ index 0e51159..0fb12b1 100644
      cl_kernel kernel_mul_mm_q4_k_f32_l4_lm;
      cl_kernel kernel_mul_mm_q5_k_f32_l4_lm;
      cl_kernel kernel_mul_mm_q6_k_f32_l4_lm;
-@@ -1279,6 +1282,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -1279,6 +1283,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
          GGML_LOG_CONT(".");
      }
  
@@ -110,7 +118,7 @@ index 0e51159..0fb12b1 100644
      // mul_mv_q4_k_f32
      {
  #ifdef GGML_OPENCL_EMBED_KERNELS
-@@ -1296,6 +1316,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -1296,6 +1317,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
          GGML_LOG_CONT(".");
      }
  
@@ -134,7 +142,7 @@ index 0e51159..0fb12b1 100644
      // mul_mv_q4_k_f32_flat
      {
  #ifdef GGML_OPENCL_EMBED_KERNELS
-@@ -1696,6 +1733,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -1696,6 +1734,23 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
          GGML_LOG_CONT(".");
      }
  
@@ -158,7 +166,15 @@ index 0e51159..0fb12b1 100644
      // mul_mm_q4_k_f32_l4_lm
      {
  #ifdef GGML_OPENCL_EMBED_KERNELS
-@@ -1993,10 +2047,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -1815,6 +1870,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+             build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src.c_str(), compile_opts);
+ 
+         CL_CHECK((backend_ctx->kernel_relu = clCreateKernel(backend_ctx->program_relu, "kernel_relu", &err), err));
++        CL_CHECK((backend_ctx->kernel_leaky_relu = clCreateKernel(backend_ctx->program_relu, "kernel_leaky_relu", &err), err));
+         GGML_LOG_CONT(".");
+     }
+ 
+@@ -1993,10 +2049,10 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
          #endif
  
          if (!kernel_src_f16.empty() && !kernel_src_f32.empty() && !kernel_src_f32_f16.empty()) {
@@ -173,7 +189,7 @@ index 0e51159..0fb12b1 100644
              };
  
              for (size_t i = 0; i < sizeof(fa_dims)/sizeof(fa_dims[0]); ++i) {
-@@ -2004,11 +2058,13 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -2004,11 +2060,13 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
                  const int dv = fa_dims[i].dv;
                  const int bm = fa_dims[i].bm;
                  const int bn = fa_dims[i].bn;
@@ -188,7 +204,7 @@ index 0e51159..0fb12b1 100644
  
                  cl_program prog_f16 = build_program_from_source(backend_ctx->context, backend_ctx->device, kernel_src_f16.c_str(), OPTS);
                  cl_kernel k_f16, k_f16_q1;
-@@ -2036,6 +2092,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
+@@ -2036,6 +2094,7 @@ static void load_cl_kernels(ggml_backend_opencl_context *backend_ctx, ggml_cl_ve
  
                  backend_ctx->kernels_flash_attn_bm[{dk, dv}] = bm;
                  backend_ctx->kernels_flash_attn_bn[{dk, dv}] = bn;
@@ -196,7 +212,7 @@ index 0e51159..0fb12b1 100644
              }
              GGML_LOG_CONT(".");
          }
-@@ -3734,6 +3791,8 @@ static void transpose_2d(
+@@ -3734,6 +3793,8 @@ static void transpose_2d(
      cl_int stride, cl_int rows,
      bool blocking = true
  ) {
@@ -205,7 +221,7 @@ index 0e51159..0fb12b1 100644
      static ggml_cl_buffer buf;
  
      cl_event evt;
-@@ -4380,7 +4439,12 @@ static bool ggml_opencl_can_fuse(const struct ggml_cgraph * cgraph, int node_idx
+@@ -4380,7 +4441,12 @@ static bool ggml_opencl_can_fuse(const struct ggml_cgraph * cgraph, int node_idx
              return false;
          }
  
@@ -219,7 +235,7 @@ index 0e51159..0fb12b1 100644
          if (!ggml_is_contiguous_rows(mul->src[0]) || !ggml_is_contiguous_rows(mul->src[1])) {
              return false;
          }
-@@ -4466,6 +4530,9 @@ static ggml_status ggml_backend_opencl_graph_compute(ggml_backend_t backend, ggm
+@@ -4466,6 +4532,9 @@ static ggml_status ggml_backend_opencl_graph_compute(ggml_backend_t backend, ggm
              GGML_LOG_ERROR("%s: error: op not supported %s (%s)\n", __func__, node->name, ggml_op_name(node->op));
          }
          GGML_ASSERT(ok);
@@ -229,7 +245,18 @@ index 0e51159..0fb12b1 100644
      }
  
      return GGML_STATUS_SUCCESS;
-@@ -4680,6 +4747,7 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+@@ -4621,6 +4690,10 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+                 default:
+                     return false;
+             }
++        case GGML_OP_LEAKY_RELU:
++            return ggml_is_contiguous(op->src[0]) &&
++                   op->src[0]->type == GGML_TYPE_F32 &&
++                   op->type == GGML_TYPE_F32;
+         case GGML_OP_GLU:
+             switch (ggml_get_glu_op(op)) {
+                 case GGML_GLU_OP_GEGLU:
+@@ -4680,6 +4753,7 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
              } else if (op->src[0]->type == GGML_TYPE_Q4_0  || op->src[0]->type == GGML_TYPE_Q4_1 ||
                         op->src[0]->type == GGML_TYPE_MXFP4 ||
                         op->src[0]->type == GGML_TYPE_IQ4_NL ||
@@ -237,7 +264,7 @@ index 0e51159..0fb12b1 100644
                         op->src[0]->type == GGML_TYPE_Q4_K  ||
                         op->src[0]->type == GGML_TYPE_Q5_K  ||
                         op->src[0]->type == GGML_TYPE_Q6_K) {
-@@ -4786,6 +4854,15 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+@@ -4786,6 +4860,15 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
                      return false;
                  }
  
@@ -253,7 +280,7 @@ index 0e51159..0fb12b1 100644
                  const bool is_f32_f32 = q->type == GGML_TYPE_F32 && k->type == GGML_TYPE_F32 &&
                                          v->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32;
                  const bool is_f16_f16 = q->type == GGML_TYPE_F16 && k->type == GGML_TYPE_F16 &&
-@@ -5256,6 +5333,8 @@ static enum ggml_status ggml_backend_opencl_buffer_init_tensor(ggml_backend_buff
+@@ -5256,6 +5339,8 @@ static enum ggml_status ggml_backend_opencl_buffer_init_tensor(ggml_backend_buff
  }
  
  static void ggml_backend_opencl_buffer_set_tensor(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
@@ -262,7 +289,7 @@ index 0e51159..0fb12b1 100644
      ggml_backend_opencl_context *backend_ctx = ggml_cl2_init(buffer->buft->device);
  
      cl_context context = backend_ctx->context;
-@@ -6329,6 +6408,8 @@ static void ggml_backend_opencl_buffer_set_tensor(ggml_backend_buffer_t buffer,
+@@ -6329,6 +6414,8 @@ static void ggml_backend_opencl_buffer_set_tensor(ggml_backend_buffer_t buffer,
  }
  
  static void ggml_backend_opencl_buffer_get_tensor(ggml_backend_buffer_t buffer, const ggml_tensor * tensor, void * data, size_t offset, size_t size) {
@@ -271,7 +298,58 @@ index 0e51159..0fb12b1 100644
      GGML_ASSERT(tensor->extra);
  
      ggml_backend_opencl_context *backend_ctx = ggml_cl2_init(buffer->buft->device);
-@@ -9126,7 +9207,7 @@ static void ggml_opencl_op_rms_norm_fused(ggml_backend_t backend, ggml_tensor *
+@@ -8817,6 +8904,50 @@ static void ggml_cl_relu(ggml_backend_t backend, const ggml_tensor * src0, const
+     backend_ctx->enqueue_ndrange_kernel(kernel, 3, global_work_size, local_work_size_ptr, dst);
+ }
+ 
++static void ggml_cl_leaky_relu(ggml_backend_t backend, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
++    GGML_ASSERT(src0);
++    GGML_ASSERT(src0->extra);
++    GGML_ASSERT(dst);
++    GGML_ASSERT(dst->extra);
++    GGML_ASSERT(src0->type == GGML_TYPE_F32);
++    GGML_ASSERT(dst->type == GGML_TYPE_F32);
++    GGML_ASSERT(ggml_is_contiguous(src0));
++    GGML_ASSERT(ggml_is_contiguous(dst));
++
++    UNUSED(src1);
++
++    ggml_backend_opencl_context *backend_ctx = (ggml_backend_opencl_context *)backend->context;
++
++    float negative_slope = 0.0f;
++    memcpy(&negative_slope, dst->op_params, sizeof(float));
++
++    ggml_tensor_extra_cl * extra0 = (ggml_tensor_extra_cl *)src0->extra;
++    ggml_tensor_extra_cl * extrad = (ggml_tensor_extra_cl *)dst->extra;
++
++    cl_ulong offset0 = extra0->offset + src0->view_offs;
++    cl_ulong offsetd = extrad->offset + dst->view_offs;
++
++    cl_kernel kernel = backend_ctx->kernel_leaky_relu;
++
++    CL_CHECK(clSetKernelArg(kernel, 0, sizeof(cl_mem),   &extra0->data_device));
++    CL_CHECK(clSetKernelArg(kernel, 1, sizeof(cl_ulong), &offset0));
++    CL_CHECK(clSetKernelArg(kernel, 2, sizeof(cl_mem),   &extrad->data_device));
++    CL_CHECK(clSetKernelArg(kernel, 3, sizeof(cl_ulong), &offsetd));
++    CL_CHECK(clSetKernelArg(kernel, 4, sizeof(float),    &negative_slope));
++
++    const int64_t n = ggml_nelements(dst);
++
++    size_t global_work_size[] = {(size_t)n, 1, 1};
++    size_t local_work_size[] = {64, 1, 1};
++
++    size_t * local_work_size_ptr = local_work_size;
++    if (n % 64 != 0 && !backend_ctx->non_uniform_workgroups) {
++        local_work_size_ptr = nullptr;  // Let driver choose the work-group sizes.
++    }
++
++    backend_ctx->enqueue_ndrange_kernel(kernel, 3, global_work_size, local_work_size_ptr, dst);
++}
++
+ static void ggml_cl_sigmoid(ggml_backend_t backend, const ggml_tensor * src0, const ggml_tensor * src1, ggml_tensor * dst) {
+     GGML_ASSERT(src0);
+     GGML_ASSERT(src0->extra);
+@@ -9126,7 +9257,7 @@ static void ggml_opencl_op_rms_norm_fused(ggml_backend_t backend, ggml_tensor *
      ggml_tensor_extra_cl * extrad = (ggml_tensor_extra_cl *)dst->extra;
  
      cl_ulong offset0 = extra0->offset + src0->view_offs;
@@ -280,7 +358,7 @@ index 0e51159..0fb12b1 100644
      cl_ulong offsetd = extrad->offset + dst->view_offs;
  
      ggml_backend_opencl_context *backend_ctx = (ggml_backend_opencl_context *)backend->context;
-@@ -10387,7 +10468,9 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
+@@ -10387,7 +10518,9 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
      max_bias      = params[1];
      logit_softcap = params[2];
  
@@ -291,7 +369,7 @@ index 0e51159..0fb12b1 100644
  
      const int n_head_log2_val = n_head > 0 ? 1u << (int)floorf(log2f((float)n_head)) : 0;
      const float n_head_log2_f = n_head_log2_val > 0 ? (float)n_head_log2_val : 1.0f;
-@@ -10428,16 +10511,31 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
+@@ -10428,16 +10561,31 @@ static void ggml_cl_flash_attn(ggml_backend_t backend, const ggml_tensor * q, co
      CL_CHECK(clSetKernelArg(kernel, 39, sizeof(cl_ulong), &offset_sinks));
  
      if (n_q == 1) {
@@ -326,7 +404,7 @@ index 0e51159..0fb12b1 100644
      }
  }
  
-@@ -12658,6 +12756,51 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
+@@ -12658,6 +12806,51 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
                  backend_ctx->enqueue_ndrange_kernel(kernel, 3, global_work_size, local_work_size, dst);
                  return;
              }
@@ -378,7 +456,7 @@ index 0e51159..0fb12b1 100644
              case GGML_TYPE_Q4_K: {
                  if (ne11 < 32) {
                      break;
-@@ -13252,8 +13395,46 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
+@@ -13252,8 +13445,46 @@ static void ggml_cl_mul_mat(ggml_backend_t backend, const ggml_tensor * src0, co
  #endif // GGML_OPENCL_SOA_Q
              break;
          }
@@ -426,6 +504,19 @@ index 0e51159..0fb12b1 100644
          case GGML_TYPE_Q4_K: {
  #ifdef GGML_OPENCL_SOA_Q
              kernel = backend_ctx->kernel_mul_mv_q4_K_f32_flat;
+@@ -16188,6 +16419,12 @@ bool ggml_cl_compute_forward(ggml_backend_t backend, struct ggml_tensor * tensor
+                 default:
+                     return false;
+             } break;
++        case GGML_OP_LEAKY_RELU:
++            if (!any_on_device) {
++                return false;
++            }
++            func = ggml_cl_leaky_relu;
++            break;
+         case GGML_OP_GLU:
+             if (!any_on_device) {
+                 return false;
 diff --git a/src/ggml-opencl/kernels/flash_attn_f16.cl b/src/ggml-opencl/kernels/flash_attn_f16.cl
 index 8f43c4f..70b71c1 100644
 --- a/src/ggml-opencl/kernels/flash_attn_f16.cl
@@ -2610,4 +2701,29 @@ index 0000000..47a38cd
 +            dst_f32[first_row + row] = all_sum;
 +        }
 +    }
++}
+diff --git a/src/ggml-opencl/kernels/relu.cl b/src/ggml-opencl/kernels/relu.cl
+index 60ff28a..63c1480 100644
+--- a/src/ggml-opencl/kernels/relu.cl
++++ b/src/ggml-opencl/kernels/relu.cl
+@@ -14,3 +14,20 @@ kernel void kernel_relu(
+ 
+     dst[get_global_id(0)] = fmax(0.0f, src0[get_global_id(0)]);
+ }
++
++//------------------------------------------------------------------------------
++// leaky_relu
++//------------------------------------------------------------------------------
++kernel void kernel_leaky_relu(
++        global float * src0,
++        ulong offset0,
++        global float * dst,
++        ulong offsetd,
++        float negative_slope
++) {
++    src0 = (global float*)((global char*)src0 + offset0);
++    dst = (global float*)((global char*)dst + offsetd);
++
++    float x = src0[get_global_id(0)];
++    dst[get_global_id(0)] = fmax(x, 0.0f) + fmin(x, 0.0f) * negative_slope;
 +}

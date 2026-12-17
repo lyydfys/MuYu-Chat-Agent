@@ -521,6 +521,24 @@ internal val mcaLocalApiCapabilityEntries: List<LocalApiEndpointCapability> = li
         errorCodes = listOf("unauthorized")
     ),
     LocalApiEndpointCapability(
+        method = "GET",
+        path = "/sdapi/v1/progress",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible active image generation or upscale progress snapshot.",
+        errorCodes = listOf("unauthorized")
+    ),
+    LocalApiEndpointCapability(
+        method = "GET",
+        path = "/sdapi/v1/upscalers",
+        support = LocalApiCapabilitySupport.SUPPORTED,
+        authRequired = true,
+        streaming = false,
+        description = "Authenticated SD-WebUI compatible installed ESRGAN upscaler catalog.",
+        errorCodes = listOf("unauthorized")
+    ),
+    LocalApiEndpointCapability(
         method = "POST",
         path = "/sdapi/v1/txt2img",
         support = LocalApiCapabilitySupport.PARTIAL,

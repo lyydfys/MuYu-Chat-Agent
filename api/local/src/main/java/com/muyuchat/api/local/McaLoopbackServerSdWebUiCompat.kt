@@ -38,6 +38,66 @@ internal fun McaLoopbackServer.handleSdWebUiOptions(socket: Socket) {
     writeJson(socket, payload.toString())
 }
 
+internal fun McaLoopbackServer.handleSdWebUiProgress(socket: Socket) {
+    val busy = runCatching { LocalApiRuntime.busyState() }.getOrNull()
+    val snapshot = runCatching {
+        JSONObject(LocalApiRuntime.currentBindings().imageProgressSnapshotJsonProvider())
+    }.getOrNull()
+    val step = snapshot?.optInt("step", 0)?.coerceAtLeast(0) ?: 0
+    val totalSteps = snapshot?.optInt("total_steps", 0)?.coerceAtLeast(0) ?: 0
+    val progress = if (totalSteps > 0) (step.toDouble() / totalSteps.toDouble()).coerceIn(0.0, 1.0) else 0.0
+    val phase = snapshot?.optString("phase")?.takeIf(String::isNotBlank)
+        ?: if (busy?.busy == true) "sampling" else "idle"
+    val previewDataUrl = snapshot?.optString("preview_data_url")
+        ?.takeIf { it.isNotBlank() && !snapshot.isNull("preview_data_url") }
+    val currentImage: Any = previewDataUrl
+        ?.substringAfter("base64,", missingDelimiterValue = "")
+        ?.takeIf(String::isNotBlank)
+        ?: JSONObject.NULL
+    val active = busy?.busy == true || (phase != "idle" && phase.isNotBlank())
+    val payload = JSONObject()
+        .put("progress", progress)
+        .put("eta_relative", 0.0)
+        .put(
+            "state",
+            JSONObject()
+                .put("skipped", false)
+                .put("interrupted", phase == "cancelling")
+                .put("job", if (active) phase else "")
+                .put("job_count", if (active) 1 else 0)
+                .put("job_timestamp", "")
+                .put("job_no", 0)
+                .put("sampling_step", step)
+                .put("sampling_steps", totalSteps)
+        )
+        .put("current_image", currentImage)
+        .put("textinfo", phase)
+    writeJson(socket, payload.toString())
+}
+
+internal fun McaLoopbackServer.handleSdWebUiUpscalers(socket: Socket) {
+    val raw = runCatching {
+        JSONArray(LocalApiRuntime.currentBindings().imageUpscalersJsonProvider())
+    }.getOrElse { JSONArray() }
+    val upscalers = JSONArray()
+    for (index in 0 until raw.length()) {
+        val item = raw.optJSONObject(index) ?: continue
+        val name = item.optString("name").trim().ifBlank { item.optString("id").trim() }
+        if (name.isEmpty()) continue
+        upscalers.put(
+            JSONObject()
+                .put("name", name)
+                .put("model_name", name)
+                .put("model_path", JSONObject.NULL)
+                .put("model_url", JSONObject.NULL)
+                .put("scale", 4)
+                .put("id", item.optString("id", name))
+                .put("selected", item.optBoolean("selected", false))
+        )
+    }
+    writeJson(socket, upscalers.toString())
+}
+
 internal suspend fun McaLoopbackServer.handleSdWebUiGenerate(
     socket: Socket,
     isImg2Img: Boolean,
@@ -220,7 +280,7 @@ internal suspend fun McaLoopbackServer.handleSdWebUiGenerate(
         .put("steps", canonicalRequest.steps ?: response.execution.optInt("steps", 20))
         .put("cfg_scale", canonicalRequest.cfgScale ?: response.execution.optDouble("cfgScale", 7.0))
         .put("sampler_name", rawSampler.ifBlank { canonicalRequest.sampler ?: "DPM++ 2M" })
-        .put("sd_model_name", checkpoint ?: response.execution.optString("modelId", ""))
+        .put("sd_model_name", checkpoint ?: response.model ?: response.execution.optString("modelId", ""))
         .put("mca_request_id", response.requestId)
 
     val webUiResponse = JSONObject()
@@ -282,7 +342,7 @@ internal fun mapSdWebUiSamplerToMca(rawSampler: String): String? {
 
 internal fun normalizeSdWebUiImageDataUrl(raw: String): String {
     val trimmed = raw.trim()
-    if (trimmed.startsWith("data:image/", ignoreCase = true)) {
+    if (trimmed.startsWith("data:", ignoreCase = true)) {
         return trimmed
     }
     val compact = trimmed.replace("\n", "").replace("\r", "")

@@ -60,7 +60,7 @@ internal fun LocalImageProgress.toImageGenerationMessage(): String {
         phase == "sampling" || phase == "generating" || phase == "denoising" ->
             "本地生图 $progress · ${elapsedSeconds}s$size$threadText"
         phase == "writing" || phase == "saving" -> "正在写入图片 · ${elapsedSeconds}s"
-        phase == "completed" -> "本地生图完成 · ${elapsedSeconds}s"
+        phase == "completed" -> "生图已完成，正在保存 · ${elapsedSeconds}s"
         phase == "failed" -> detailMessage.ifBlank { "本地生图失败" }
         else -> "正在准备本地生图 · ${elapsedSeconds}s$threadText"
     }

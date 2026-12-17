@@ -331,7 +331,8 @@ object ImageGenerationApiContract {
             requestId = requestId,
             promptProcessing = promptProcessing,
             execution = execution,
-            data = data
+            data = data,
+            model = root.imageGenerationApiOptionalString("model", allowEmpty = false)
         )
     }
 

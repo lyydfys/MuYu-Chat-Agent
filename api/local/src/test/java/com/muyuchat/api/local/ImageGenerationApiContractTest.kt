@@ -2673,6 +2673,214 @@ class ImageGenerationApiContractTest {
         }
     }
 
+    @Test
+    fun `qnn coordinator sequential batch validates per-child seeds and digests`() {
+        val request = ImageGenerationApiContract.parseRequest(
+            """{"prompt":"two lanterns","n":2,"seed":57}"""
+        )
+        val firstPng = Base64.getDecoder().decode("iVBORw0KGgo=")
+        val secondPng = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUg==")
+        val data = JSONArray()
+            .put(
+                JSONObject()
+                    .put("index", 0)
+                    .put("b64_json", Base64.getEncoder().encodeToString(firstPng))
+                    .put("mime_type", "image/png")
+                    .put("width", 512)
+                    .put("height", 512)
+                    .put("seed", 57)
+            )
+            .put(
+                JSONObject()
+                    .put("index", 1)
+                    .put("b64_json", Base64.getEncoder().encodeToString(secondPng))
+                    .put("mime_type", "image/png")
+                    .put("width", 512)
+                    .put("height", 512)
+                    .put("seed", 58)
+            )
+        val responseOutputs = responseOutputEvidence(data)
+        val execution = strictExecution("QNN_HTP")
+            .put("seed", 57)
+            .put("batchCount", 2)
+            .put("batchExecutionMode", "COORDINATOR_SEQUENTIAL")
+            .put("batchChildCount", 2)
+            .put(
+                "sequentialBatchChildren",
+                JSONArray()
+                    .put(
+                        JSONObject()
+                            .put("index", 0)
+                            .put("seed", 57)
+                            .put("batchCount", 1)
+                            .put("nativeExecution", true)
+                            .put("fallback", false)
+                            .put("nativeGenerationSequence", 10L)
+                            .put("runtime", "QNN_HTP")
+                            .put("width", 512)
+                            .put("height", 512)
+                            .put("outputSha256", responseOutputs.getJSONObject(0).getString("sha256"))
+                            .put("outputBytes", responseOutputs.getJSONObject(0).getLong("sizeBytes"))
+                    )
+                    .put(
+                        JSONObject()
+                            .put("index", 1)
+                            .put("seed", 58)
+                            .put("batchCount", 1)
+                            .put("nativeExecution", true)
+                            .put("fallback", false)
+                            .put("nativeGenerationSequence", 11L)
+                            .put("runtime", "QNN_HTP")
+                            .put("width", 512)
+                            .put("height", 512)
+                            .put("outputSha256", responseOutputs.getJSONObject(1).getString("sha256"))
+                            .put("outputBytes", responseOutputs.getJSONObject(1).getLong("sizeBytes"))
+                    )
+            )
+            .put("responseOutputEvidence", responseOutputs)
+        execution.getJSONObject("nativeEffective")
+            .put("seed", 57)
+            .put("batchCount", 1)
+        execution.bindPromptExecution(
+            request = request,
+            effectivePrompt = request.prompt,
+            effectiveNegativePrompt = request.negativePrompt,
+            languageCapability = "ENGLISH_DOMINANT"
+        )
+        val rawBody = JSONObject()
+            .put("created", 1_750_000_000L)
+            .put("request_id", "img-qnn-seq")
+            .put("model", "fixture-image-model")
+            .put("prompt_processing", directPromptProcessing(request))
+            .put("execution", execution)
+            .put("data", data)
+            .toString()
+
+        val parsed = ImageGenerationApiContract.parseResponse(
+            expectedRequestId = "img-qnn-seq",
+            expectedRequest = request,
+            rawBody = rawBody
+        )
+        assertEquals(2, parsed.data.length())
+
+        val mismatchedChildSeed = JSONObject(rawBody).apply {
+            getJSONObject("execution")
+                .getJSONArray("sequentialBatchChildren")
+                .getJSONObject(1)
+                .put("seed", 99)
+        }
+        assertRejected("invalid_image_input_execution_evidence") {
+            ImageGenerationApiContract.parseResponse(
+                expectedRequestId = "img-qnn-seq",
+                expectedRequest = request,
+                rawBody = mismatchedChildSeed.toString()
+            )
+        }
+    }
+
+    @Test
+    fun `qnn aspect-pad non-square execution binds requested task mode and rejects spoofing`() {
+        val request = ImageGenerationApiContract.parseRequest(
+            """{"prompt":"portrait fox","size":"768x1024","seed":42}"""
+        )
+        val shaInput = "a".repeat(64)
+        val shaMask = "b".repeat(64)
+        val croppedBytes = Base64.getDecoder().decode("iVBORw0KGgo=")
+        val croppedSha = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(croppedBytes)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        val rawCanvasSha = "d".repeat(64)
+        val data = JSONArray().put(
+            JSONObject()
+                .put("index", 0)
+                .put("b64_json", "iVBORw0KGgo=")
+                .put("mime_type", "image/png")
+                .put("width", 768)
+                .put("height", 1024)
+                .put("seed", 42)
+        )
+        val execution = strictExecution("QNN_HTP")
+            .put("taskMode", "inpaint")
+            .put("width", 768)
+            .put("height", 1024)
+            .put("seed", 42)
+            .put("outputSha256", croppedSha)
+            .put("outputBytes", croppedBytes.size.toLong())
+            .put("rawCanvasOutputSha256", rawCanvasSha)
+            .put("rawCanvasOutputBytes", 999L)
+            .put("aspectPadApplied", true)
+            .put("aspectPadRequestedTaskMode", "text_to_image")
+            .put("aspectPadNativeTaskMode", "inpaint")
+            .put("aspectPadCanvasWidth", 1024)
+            .put("aspectPadCanvasHeight", 1024)
+            .put("aspectPadTargetWidth", 768)
+            .put("aspectPadTargetHeight", 1024)
+            .put(
+                "imageInput",
+                JSONObject()
+                    .put("nativeExecution", true)
+                    .put("taskMode", "inpaint")
+                    .put("batchCount", 1)
+                    .put("inputImageExecutionCount", 1)
+                    .put("maskImageExecutionCount", 1)
+                    .put("controlImageExecutionCount", 0)
+                    .put("inputImage", JSONObject().put("sha256", shaInput))
+                    .put("maskImage", JSONObject().put("sha256", shaMask))
+            )
+            .put("responseOutputEvidence", responseOutputEvidence(data))
+        execution.getJSONObject("nativeEffective")
+            .put("taskMode", "inpaint")
+            .put("width", 768)
+            .put("height", 1024)
+            .put("seed", 42)
+            .put("inputImageExecutionCount", 1)
+            .put("maskImageExecutionCount", 1)
+            .put("controlImageExecutionCount", 0)
+            .put("inputImageSha256", shaInput)
+            .put("maskImageSha256", shaMask)
+            .put("aspectPadApplied", true)
+            .put("aspectPadRequestedTaskMode", "text_to_image")
+            .put("aspectPadNativeTaskMode", "inpaint")
+            .put("aspectPadCanvasWidth", 1024)
+            .put("aspectPadCanvasHeight", 1024)
+            .put("aspectPadTargetWidth", 768)
+            .put("aspectPadTargetHeight", 1024)
+        execution.bindPromptExecution(
+            request = request,
+            effectivePrompt = request.prompt,
+            effectiveNegativePrompt = request.negativePrompt,
+            languageCapability = "ENGLISH_DOMINANT"
+        )
+        val rawBody = JSONObject()
+            .put("created", 1_750_000_000L)
+            .put("request_id", "img-aspect-pad")
+            .put("model", "fixture-image-model")
+            .put("prompt_processing", directPromptProcessing(request))
+            .put("execution", execution)
+            .put("data", data)
+            .toString()
+
+        val parsed = ImageGenerationApiContract.parseResponse(
+            expectedRequestId = "img-aspect-pad",
+            expectedRequest = request,
+            rawBody = rawBody
+        )
+        assertEquals(768, parsed.data.getJSONObject(0).getInt("width"))
+
+        val spoofedRuntime = JSONObject(rawBody).apply {
+            val exec = getJSONObject("execution")
+            exec.put("runtime", "MNN_DIFFUSION")
+            exec.getJSONObject("nativeEffective").put("runtime", "MNN_DIFFUSION")
+        }
+        assertRejected("image_control_mismatch") {
+            ImageGenerationApiContract.parseResponse(
+                expectedRequestId = "img-aspect-pad",
+                expectedRequest = request,
+                rawBody = spoofedRuntime.toString()
+            )
+        }
+    }
+
     private fun assertRejected(code: String, block: () -> Unit) {
         try {
             block()

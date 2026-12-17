@@ -14,6 +14,8 @@ import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertTrue
@@ -142,11 +144,17 @@ class ProductionImageSubmitAccessibilityTest {
         // OEM background-activity restrictions can reject a launch from the instrumented
         // app UID even when instrumentation is allowed. Launch the real activity through
         // the shell, as a user opening the installed application would do.
-        shell("am start -W -n com.muyuchat.mca/.MainActivity")
+        val targetPackage = instrumentation.targetContext.packageName
+        val uiDevice = UiDevice.getInstance(instrumentation)
+        shell("am start -W --activity-clear-task -n $targetPackage/.MainActivity")
         waitFor("MCA foreground", 20_000L) {
-            resumedActivity.get() is MainActivity && root()?.packageName?.toString() == "com.muyuchat.mca"
+            resumedActivity.get() is MainActivity && root()?.packageName?.toString() == targetPackage
         }
-        waitFor("startup completed", 30_000L) { find("生成方式") != null || find("打开历史", true) != null }
+        waitFor("startup completed", 45_000L) {
+            uiDevice.findObject(By.text("稍后"))?.click()
+            uiDevice.findObject(By.text("暂不更新"))?.click()
+            find("生成方式") != null || find("打开历史", true) != null
+        }
         if (find("生成方式") == null) {
             waitFor("history control", 30_000L) { find("打开历史", true) != null }
             assertTrue(click("打开历史", true))

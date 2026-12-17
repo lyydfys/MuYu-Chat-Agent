@@ -592,11 +592,26 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                         if (has("outputBytes")) {
                             put("rawCanvasOutputBytes", optLong("outputBytes"))
                         }
+                        val aspectPadTaskMode = aspectPadRequestedTaskMode ?: "text_to_image"
+                        put("aspectPadApplied", true)
+                        put("aspectPadRequestedTaskMode", aspectPadTaskMode)
+                        put("aspectPadNativeTaskMode", "inpaint")
+                        put("aspectPadCanvasWidth", aspectPadFiles.geometry.canvasSize)
+                        put("aspectPadCanvasHeight", aspectPadFiles.geometry.canvasSize)
+                        put("aspectPadTargetWidth", aspectPadFiles.geometry.targetWidth)
+                        put("aspectPadTargetHeight", aspectPadFiles.geometry.targetHeight)
                         put("outputSha256", croppedSha256)
                         put("outputBytes", croppedSizeBytes)
                         put("width", aspectPadFiles.geometry.targetWidth)
                         put("height", aspectPadFiles.geometry.targetHeight)
                         optJSONObject("nativeEffective")?.apply {
+                            put("aspectPadApplied", true)
+                            put("aspectPadRequestedTaskMode", aspectPadTaskMode)
+                            put("aspectPadNativeTaskMode", "inpaint")
+                            put("aspectPadCanvasWidth", aspectPadFiles.geometry.canvasSize)
+                            put("aspectPadCanvasHeight", aspectPadFiles.geometry.canvasSize)
+                            put("aspectPadTargetWidth", aspectPadFiles.geometry.targetWidth)
+                            put("aspectPadTargetHeight", aspectPadFiles.geometry.targetHeight)
                             put("width", aspectPadFiles.geometry.targetWidth)
                             put("height", aspectPadFiles.geometry.targetHeight)
                             if (has("outputSha256")) put("outputSha256", croppedSha256)

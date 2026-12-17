@@ -200,6 +200,18 @@ internal object ImageExecutionProfileResolver {
                     add(ImageProfileValidationIssue("PROFILE_EXPECTATION_MISMATCH", "profileRevision", "Requested profile revision was not resolved."))
                 }
             }
+            input.userOverrides.steps?.let { requestedSteps ->
+                val scheduler = resolvedProfile.scheduler
+                if (requestedSteps !in scheduler.minSteps..scheduler.maxSteps) {
+                    add(
+                        ImageProfileValidationIssue(
+                            code = "INVALID_STEPS",
+                            field = "defaults.steps",
+                            message = "steps=$requestedSteps is outside this model's supported range (${scheduler.minSteps}..${scheduler.maxSteps})."
+                        )
+                    )
+                }
+            }
         }
         val validation = ImageProfileValidationReport(profileValidation.issues + expectationIssues)
         if (!validation.valid) throw ImageProfileResolutionException(validation)

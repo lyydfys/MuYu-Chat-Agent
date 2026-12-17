@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import android.graphics.Bitmap
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -362,10 +363,27 @@ class ImageParityDeviceTest {
 
         try {
             // Avoid Espresso/ActivityScenario InputManager.getInstance() reflection crash on Android 17 (SDK 37).
-            device.executeShellCommand(
-                "am start -W --activity-clear-task -n ${context.packageName}/com.muyuchat.mca.debug.ImageParityProbeActivity " +
-                    "--ez run_suites false --es ui_mode sketch"
+            val probeIntent = Intent().setClassName(
+                context.packageName,
+                "com.muyuchat.mca.debug.ImageParityProbeActivity"
             )
+            val hasProbeActivity = context.packageManager.resolveActivity(probeIntent, 0) != null
+            if (hasProbeActivity) {
+                device.executeShellCommand(
+                    "am start -W --activity-clear-task -n ${context.packageName}/com.muyuchat.mca.debug.ImageParityProbeActivity " +
+                        "--ez run_suites false --es ui_mode sketch"
+                )
+            } else {
+                device.executeShellCommand(
+                    "am start -W --activity-clear-task -n ${context.packageName}/${MainActivity::class.java.name}"
+                )
+                val readyDeadline = SystemClock.elapsedRealtime() + 30_000L
+                while (SystemClock.elapsedRealtime() < readyDeadline) {
+                    if (device.hasObject(By.desc(openHistoryDesc))) break
+                    device.findObject(By.text("稍后"))?.click()
+                    SystemClock.sleep(250L)
+                }
+            }
             val openHistoryBtn = device.wait(Until.findObject(By.desc(openHistoryDesc)), 15_000L)
             assertNotNull("Expected open-history button in probe host", openHistoryBtn)
             openHistoryBtn!!.click()
