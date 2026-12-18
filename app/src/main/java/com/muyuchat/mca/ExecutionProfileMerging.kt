@@ -4,6 +4,8 @@ import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.LoadParams
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelExecutionProfile
+import com.muyuchat.core.engine.ParameterFieldPolicyRegistry
+import com.muyuchat.core.engine.ParameterMutability
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
 import org.json.JSONObject
@@ -55,17 +57,45 @@ internal fun ModelManifest.buildLoadParamsFor(params: GenerationParams): LoadPar
         }
     )
 
-/** Folds a committed execution profile's resolved values into the live generation parameters. */
+private val profileFieldPolicies = ParameterFieldPolicyRegistry()
+
+/**
+ * Folds a committed execution profile's resolved values into the live generation parameters.
+ *
+ * The active profile is the only authority for model-execution fields in an ordinary request.
+ * A caller's advanced document can still carry load-bound values inherited from another model
+ * (for example `moe_cache_mib` / `moe_cache_elastic` after leaving a sparse-MoE model, or a
+ * saved GenieX compute unit that an older profile did not load). Such a value is not governed
+ * by this profile and would reach preflight as an unauthorized load-bound change, making every
+ * ordinary request fail with `model_reload_required` until the user finds a way to clear it.
+ * Drop ungoverned load-bound keys from the merged request; explicit changes are handled by the
+ * pending-profile transaction instead.
+ */
 internal fun mergedExecutionProfile(
     generation: GenerationParams,
     profile: ModelExecutionProfile
-): GenerationParams = GenerationParams.fromJson(
-    profile.resolvedLoadBoundValues
-        .plus(profile.hotExecutionValues)
-        .plus(profile.modelBehaviorValues)
-        .toJsonObject(),
-    generation
-)
+): GenerationParams {
+    val merged = GenerationParams.fromJson(
+        profile.resolvedLoadBoundValues
+            .plus(profile.hotExecutionValues)
+            .plus(profile.modelBehaviorValues)
+            .toJsonObject(),
+        generation
+    )
+    val governed = profile.resolvedLoadBoundValues.fields +
+        profile.hotExecutionValues.fields +
+        profile.modelBehaviorValues.fields
+    val advanced = runCatching { JSONObject(merged.advancedJson) }.getOrNull() ?: return merged
+    val runtimePolicies = profileFieldPolicies.forRuntime(profile.runtimeIdentity)
+    var removed = false
+    advanced.keys().asSequence().toList().forEach { field ->
+        if (field !in governed && runtimePolicies.policy(field).mutability == ParameterMutability.LOAD_BOUND) {
+            advanced.remove(field)
+            removed = true
+        }
+    }
+    return if (removed) merged.copy(advancedJson = advanced.toString()) else merged
+}
 
 /**
  * Merges the user's requested overrides into the base profile, limited to the fields the profile is

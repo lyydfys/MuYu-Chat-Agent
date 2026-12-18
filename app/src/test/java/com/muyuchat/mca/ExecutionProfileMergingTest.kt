@@ -1,11 +1,13 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.CanonicalParameterSet
+import com.muyuchat.core.engine.CompletionPreflight
 import com.muyuchat.core.engine.GenerationParams
 import com.muyuchat.core.engine.LlamaCppRuntimeParameterAdapter
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelExecutionProfile
 import com.muyuchat.core.engine.ModelRuntimeIdentity
+import com.muyuchat.core.engine.ParameterCoordinator
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.modelstore.ModelSource
@@ -63,12 +65,19 @@ class ExecutionProfileMergingTest {
     }
 
     @Test
-    fun newModelDoesNotInheritGenieXChoiceOrLoseOtherValues() {
-        val params = GenerationParams(advancedJson = """{"geniex_compute_unit":"cpu","n_batch":128}""")
-        val initial = params.withoutInheritedGenieXUnit()
-        assertEquals(128, JSONObject(initial.advancedJson).getInt("n_batch"))
+    fun newModelDoesNotInheritModelLoadChoicesOrLoseOtherValues() {
+        val params = GenerationParams(
+            advancedJson = """{"geniex_compute_unit":"cpu","moe_cache_mib":3072,"moe_cache_elastic":true,"n_batch":128}"""
+        )
+        val initial = params.withoutInheritedModelLoadChoices()
+        val advanced = JSONObject(initial.advancedJson)
+        assertEquals(128, advanced.getInt("n_batch"))
+        assertFalse(advanced.has("geniex_compute_unit"))
+        assertFalse(advanced.has("moe_cache_mib"))
+        assertFalse(advanced.has("moe_cache_elastic"))
         assertTrue(modelLoadOverrideFields(LocalChatRuntime.GENIEX_LLAMA_CPP, initial, emptySet()).isEmpty())
         assertEquals("cpu", JSONObject(params.advancedJson).getString("geniex_compute_unit"))
+        assertEquals(3072, JSONObject(params.advancedJson).getInt("moe_cache_mib"))
     }
 
     // ---- buildLoadParamsFor ------------------------------------------------------------
@@ -287,6 +296,119 @@ class ExecutionProfileMergingTest {
         val active = profile(resolvedLoadBoundValues = CanonicalParameterSet.of(mapOf("n_ctx" to 4096)))
 
         assertFalse(profileDiffersFrom(GenerationParams(nCtx = 4096, nThreads = 64), active))
+    }
+
+    // ---- reload-required roundtrip diagnostic ------------------------------------------
+
+    @Test
+    fun `merged request roundtrips every llama load field`() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val baseId = identity()
+        val capabilitySets = listOf(
+            emptySet(),
+            setOf("gpu_offload"),
+            setOf("gpu_offload", "sparse_moe"),
+            setOf("gpu_offload", "sparse_moe_16gb_tier"),
+            setOf("verified_q4_kv_cache"),
+            setOf("draft_mtp")
+        )
+        val advancedSamples = listOf(
+            "{}",
+            """{"flash_attn":"off","n_batch":256,"n_ubatch":128}""",
+            """{"spec_type":"draft-mtp","spec_draft_n_max":1}"""
+        )
+        for (caps in capabilitySets) {
+            val rid = baseId.copy(capabilities = caps)
+            for (userAdvanced in advancedSamples) {
+                val params = GenerationParams(nCtx = 8192, nThreads = 4, advancedJson = userAdvanced)
+                val profile = adapter.resolveLoadProfile(rid, params.toJson(), "p", 1, null).profile
+                val merged = mergedExecutionProfile(params, profile)
+                val partition = adapter.partition(rid, merged.toJson())
+                val diff = partition.loadBound.differences(profile.resolvedLoadBoundValues)
+                    .filter { partition.loadBound.fields.contains(it) }.toSet()
+                assertTrue(
+                    "caps=$caps advanced=$userAdvanced diff=$diff\n" +
+                        "profile=${profile.resolvedLoadBoundValues.toJsonObject()}\n" +
+                        "request=${partition.loadBound.toJsonObject()}",
+                    diff.isEmpty()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `merged request drops ungoverned inherited MoE cache and preflight accepts it`() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val denseId = identity().copy(capabilities = emptySet())
+        val base = adapter.resolveLoadProfile(denseId, "{}").profile
+        val inherited = GenerationParams(
+            nCtx = 8192,
+            nThreads = 4,
+            advancedJson = """{"moe_cache_mib":3072,"moe_cache_elastic":true,"n_batch":256}"""
+        )
+        val merged = mergedExecutionProfile(inherited, base)
+        val advanced = JSONObject(merged.advancedJson)
+        assertFalse(advanced.has("moe_cache_mib"))
+        assertFalse(advanced.has("moe_cache_elastic"))
+        assertEquals(512, advanced.getInt("n_batch"))
+        val partition = adapter.partition(denseId, merged.toJson())
+        assertTrue(partition.loadBound.fields.none { it == "moe_cache_mib" || it == "moe_cache_elastic" })
+        assertTrue(
+            partition.loadBound.differences(base.resolvedLoadBoundValues)
+                .filter { partition.loadBound.fields.contains(it) }.isEmpty()
+        )
+
+        val coordinator = ParameterCoordinator()
+        coordinator.commit(base)
+        coordinator.publishLoaded(
+            base,
+            JSONObject().put("loaded", true)
+                .put("effectiveConfig", base.resolvedLoadBoundValues.toJsonObject())
+                .toString()
+        )
+        val preflight = coordinator.preflight(denseId, merged.toJson())
+        assertTrue("expected Ready but was $preflight", preflight is CompletionPreflight.Ready)
+    }
+
+    @Test
+    fun `merged request keeps MoE cache when the active profile governs it`() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val moeId = identity().copy(capabilities = setOf("gpu_offload", "sparse_moe"))
+        val moe = adapter.resolveLoadProfile(
+            moeId,
+            """{"n_gpu_layers":-1,"split_mode":"layer","moe_cache_mib":3072,"moe_cache_elastic":true}"""
+        ).profile
+        val merged = mergedExecutionProfile(
+            GenerationParams(advancedJson = """{"moe_cache_mib":0,"moe_cache_elastic":false}"""),
+            moe
+        )
+        val advanced = JSONObject(merged.advancedJson)
+        assertEquals(3072, advanced.getInt("moe_cache_mib"))
+        assertTrue(advanced.getBoolean("moe_cache_elastic"))
+    }
+
+    @Test
+    fun `merged request drops a saved GenieX unit that the active profile did not load`() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val gid = identity().copy(runtime = LocalChatRuntime.GENIEX_LLAMA_CPP, capabilities = emptySet())
+        val legacy = adapter.resolveLoadProfile(gid, "{}").profile
+        val user = GenerationParams(advancedJson = """{"geniex_compute_unit":"cpu"}""")
+        val mergedLegacy = mergedExecutionProfile(user, legacy)
+        assertFalse(JSONObject(mergedLegacy.advancedJson).has("geniex_compute_unit"))
+        val legacyPartition = adapter.partition(gid, mergedLegacy.toJson())
+        assertTrue(legacyPartition.loadBound.fields.none { it == "geniex_compute_unit" })
+
+        val loadedWithSavedUnit = adapter.resolveLoadProfile(
+            gid,
+            """{"geniex_compute_unit":"cpu"}"""
+        ).profile
+        val mergedSaved = mergedExecutionProfile(user, loadedWithSavedUnit)
+        assertEquals("cpu", JSONObject(mergedSaved.advancedJson).getString("geniex_compute_unit"))
+        val savedPartition = adapter.partition(gid, mergedSaved.toJson())
+        assertTrue(
+            savedPartition.loadBound.differences(loadedWithSavedUnit.resolvedLoadBoundValues)
+                .filter { savedPartition.loadBound.fields.contains(it) }.isEmpty()
+        )
     }
 
     // ---- fixtures ----------------------------------------------------------------------
