@@ -1,0 +1,17 @@
+{
+  "apk": "bac11a74c3e7fffefd07b8cf3579fb9aca5ddbf5e25693b5f200f39beedb98e7",
+  "testApk": "df9c076f687037df31973bafc6ed6421c16bcfee7a9138351d276cf7257e7989",
+  "frontendBase": "80712329c00a0f460635926a819be9a7aa5768c06a40b738395c75ab142af35e",
+  "libraries": {
+    "lib/arm64-v8a/libggml-hexagon-mca.so": "c2b0821245178be0e1836f86bfc608aff59b33d9bcc95c4ed1516b8dc8c45976",
+    "lib/arm64-v8a/libggml-htp-llm-v79.so": "d70a9c61ff6ccab60ae8681c9df39e4db7b56969bb8c5624c55f1a0868c824fa",
+    "lib/arm64-v8a/libmca_llama.so": "9d75c92129812fded99b1e37d7164528e7421dae065aa2bf4bc6a9e99ecfab69"
+  },
+  "assets": {
+    "primary": "e9e21a445df8efd4824ec5dc7c5a907cc9c84d17e48ed7760d698efbcf225089",
+    "secondary": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+    "draft": "e738c27675318a72ce83ff8d38b0bd73cc4c59fd3c7d331533b09c4a84827384"
+  },
+  "reply": "7680e19ec311ce70d1ed263d8cdf37f030dd38646fe06d0e8df1769bbb6d122f",
+  "html": "cf2da825d8e3103ccb1ee7d3fd14154701e3b8b72e2403d7f7f946e13c729fad"
+}

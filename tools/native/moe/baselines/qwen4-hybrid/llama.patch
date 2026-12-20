@@ -1,0 +1,3767 @@
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 764c4a3f0a46737a5f52981b924f47fcf60e416f..81f2d030221f0318d6c4159beca9987b501da0d0 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -9,9 +9,18 @@
+ #include "ngram-map.h"
+ #include "ngram-mod.h"
+ #include "sampling.h"
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++#include "moe_draft_recall.hpp"
++#endif
+ #ifdef MCA_DRAFT_RERANKER
+ #include "moe_draft_reranker.hpp"
+ #endif
++#ifdef MCA_Q4_LAB
++#include "../src/llama-ext.h"
++#include "moe_draft_history.hpp"
++#include "moe_draft_horizon.hpp"
++#include "moe_draft_selector.hpp"
++#endif
+
+ #include <algorithm>
+ #include <cassert>
+@@ -1633,9 +1642,18 @@ public:
+ // DFlash2: walks the lattice of the selector over the top-k candidates of the block
+ struct common_speculative_impl_draft_dflash2 final : public common_speculative_impl_draft_dflash {
+     int32_t selector_top_k = 0;
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++    mca::llm::DraftRecall recall;
++#endif
+ #ifdef MCA_DRAFT_RERANKER
+     mca::llm::DraftReranker reranker;
+ #endif
++#ifdef MCA_Q4_LAB
++    unsigned lab_features = 0;
++    unsigned lab_blocks = 0, lab_lazy = 0, lab_copies = 0, lab_copied = 0, lab_accepted = 0;
++    mca::llm::DraftHistory history;
++    mca::llm::DraftHorizon horizon;
++#endif
+
+     // probabilistic drafting: one generator per sequence and the seed it was last seeded with (-1: reseed)
+     std::vector<std::mt19937> dflash2_rng;
+@@ -1645,6 +1663,20 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     {
+         selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++        const auto *draft_model = llama_get_model(this->params.ctx_dft);
++        char version[64]{};
++        if (llama_model_meta_val_str(draft_model, mca::llm::DraftRecall::key, version, sizeof(version)) >= 0) {
++            if (!llama_draft_recall_prepare(draft_model, recall)) {
++                throw std::runtime_error("Invalid W01 draft recall layout");
++            }
++            LOG_INF("%s: enabled MCA draft recall W01 top64 to 16, Q8 rows=%zu\n", __func__, recall.next.size());
++        }
++#endif
++#ifdef MCA_Q4_LAB
++        lab_features = llama_q4_lab_features(this->params.ctx_tgt) &
++                (mca::llm::DraftHistory::feature | mca::llm::DraftSelector::feature | mca::llm::DraftHorizon::feature);
++#endif
+ #ifdef MCA_DRAFT_RERANKER
+         using Reranker = mca::llm::DraftReranker;
+         char encoded[Reranker::encoded_bytes + 1];
+@@ -1653,7 +1685,8 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         if (bytes >= 0 && (selector_top_k != Reranker::candidates || !reranker.load(encoded, bytes))) {
+             throw std::runtime_error("Invalid DFlash2 proposal reranker metadata");
+         }
+-        if (reranker.ready()) LOG_INF("%s: enabled MCA draft reranker R01\n", __func__);
++        if (reranker.ready()) LOG_INF("%s: enabled MCA draft reranker %.3s positions=%u\n",
++                                      __func__, encoded, reranker.positions());
+ #endif
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
+@@ -1671,11 +1704,52 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         if (seq_id >= 0 && seq_id < (llama_seq_id) n_seq) {
+             // reseed per request rather than per round, or two identical requests differ
+             dflash2_seed[seq_id] = -1;
++#ifdef MCA_Q4_LAB
++            if (n_seq == 1) {
++                history.begin(prompt.size());
++                horizon.reset();
++                lab_blocks = lab_lazy = lab_copies = lab_copied = lab_accepted = 0;
++            }
++#endif
+         }
+
+         common_speculative_impl_draft_dflash::begin(seq_id, prompt);
+     }
+
++#ifdef MCA_Q4_LAB
++    ~common_speculative_impl_draft_dflash2() override {
++        if (lab_features) {
++            LOG_INF("MCA Q4 draft: flags=%u blocks=%u lazy=%u standard=%u copies=%u copied=%u accepted=%u\n",
++                    lab_features, lab_blocks, lab_lazy, lab_blocks - lab_lazy - lab_copies,
++                    lab_copies, lab_copied, lab_accepted);
++        }
++    }
++
++    void accept(llama_seq_id seq_id, uint16_t accepted, bool other) override {
++        if (!other && seq_id == 0 && n_seq == 1 && history.accept(accepted)) lab_accepted += accepted;
++        if (lab_features) {
++            llama_q4_lab_draft(params.ctx_tgt, lab_blocks, lab_lazy, lab_copies, lab_copied, lab_accepted);
++        }
++    }
++
++    bool copy_history(common_speculative_draft_params & dp, int32_t width) {
++        if (!(lab_features & mca::llm::DraftHistory::feature) || n_seq != 1 ||
++            !params.probabilistic || !dp.result_q || !dp.result_q->empty() || !dp.prompt ||
++            dp.pos0 < 0 || size_t(dp.pos0) != dp.prompt->size() || width < params.n_min ||
++            !(dp.temp > 0.0f) || !std::isfinite(dp.temp)) return false;
++        const auto * vocab = llama_model_get_vocab(llama_get_model(params.ctx_tgt));
++        if (!history.propose(*dp.prompt, dp.id_last, width, llama_vocab_n_tokens(vocab), *dp.result)) return false;
++        // Decide from committed history before any draw. Every copied position
++        // is a point mass, so rejection still samples the full target residual.
++        for (const auto id : *dp.result) {
++            dp.result_q->push_back({{id, 0.0f, 1.0f}});
++        }
++        ++lab_copies;
++        lab_copied += width;
++        return true;
++    }
++#endif
++
+     void draft(common_speculative_draft_params_vec & dparams) override {
+         auto & ctx_dft = params.ctx_dft;
+
+@@ -1697,6 +1771,10 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             const int32_t n = (int32_t) dp.pos0;
+
+             const int32_t n_draft = n_seq == 1 && dp.n_max > 0 ? std::min(dp.n_max, params.n_max) : params.n_max;
++#ifdef MCA_Q4_LAB
++            ++lab_blocks;
++            if (copy_history(dp, n_draft)) continue;
++#endif
+             const int32_t n_block_tokens = n_draft + 1;
+             i_block_beg[seq_id] = batch.size();
+             n_block    [seq_id] = n_block_tokens;
+@@ -1729,6 +1807,13 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+
+             const float * lattice = llama_get_embeddings_nextn(ctx_dft);
+             GGML_ASSERT(lattice && "DFlash2 selector produced no lattice");
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++            const bool wide = mca::llm::DraftRecall::header(lattice + (size_t) beg * n_embd_dec);
++#endif
++#ifdef MCA_Q4_LAB
++            const bool lazy = lattice[(size_t) beg * n_embd_dec] == mca::llm::DraftSelector::marker;
++            if (lazy) ++lab_lazy;
++#endif
+
+             // DFlash2 can instead sample each step and hand q to the verifier for rejection sampling
+             const bool sample = params.probabilistic && dp.result_q;
+@@ -1736,6 +1821,11 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             // greedy keeps temperature 1, sampling uses the target's
+             const float temp = sample ? dp.temp : 1.0f;
+
++#ifdef MCA_Q4_LAB
++            const bool variable = (lab_features & mca::llm::DraftHorizon::feature) &&
++                    n_seq == 1 && sample && params.n_min <= 3 && std::abs(temp - 0.6f) < 0.00001f;
++            if (variable) horizon.start();
++#endif
+             if (sample && dflash2_seed[seq_id] != dp.seed) {
+                 dflash2_seed[seq_id] = dp.seed;
+                 // the default seed means random; mixed so it differs from the target's, as in spec_retune
+@@ -1750,6 +1840,33 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                 const float * row = lattice + (size_t) (beg + i) * n_embd_dec;
+                 const int32_t top_k = selector_top_k;
+                 const float * scores = row + top_k + (size_t) predecessor * top_k;
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++                mca::llm::DraftRecall::Selection selection;
++                if (wide) {
++                    const auto prev = result.empty() ? dp.id_last : result.back();
++                    if (!llama_draft_recall_select(llama_get_model(ctx_dft), recall, row, prev, selection)) {
++                        LOG_ERR("%s: invalid W01 row %d\n", __func__, i);
++                        result.clear();
++                        if (sample) dp.result_q->clear();
++                        break;
++                    }
++                    row = selection.ids.data();
++                    scores = selection.scores.data();
++                }
++#endif
++#ifdef MCA_Q4_LAB
++                mca::llm::DraftSelector::Scores selected;
++                if (lazy) {
++                    const auto previous = result.empty() ? dp.id_last : result.back();
++                    if (!llama_q4_draft_scores(llama_get_model(ctx_dft), row, previous, selected)) {
++                        LOG_ERR("%s: invalid DFlash2 selector row %d\n", __func__, i);
++                        result.clear();
++                        if (sample) dp.result_q->clear();
++                        break;
++                    }
++                    scores = selected.data();
++                }
++#endif
+ #ifdef MCA_DRAFT_RERANKER
+                 // Adjust before drawing. The verifier receives this same normalized
+                 // proposal, so neither the token nor the rejection rule is biased.
+@@ -1778,6 +1895,9 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                     }
+                 }
+                 if (sample) {
++#ifdef MCA_Q4_LAB
++                    if (variable && horizon.stop(int(result.size()), n_block_tokens - 1, probs.data(), top_k)) break;
++#endif
+                     // ggml_top_k leaves candidates unordered, so walk them by token id to keep a seed's draft stable
+                     sorted_idx.resize(top_k);
+                     for (int32_t k = 0; k < top_k; ++k) {
+@@ -1796,6 +1916,9 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                     }
+
+                     auto & q = dp.result_q->emplace_back();
++#ifdef MCA_Q4_LAB
++                    if (variable) horizon.drawn(probs[predecessor]);
++#endif
+                     q.reserve(top_k);
+                     for (int32_t k = 0; k < top_k; ++k) {
+                         q.push_back({ (llama_token) row[k], scores[k], probs[k] });
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index db55124a4725f93906fc38b9177858eb13c812cf..3723c4e91c7768b28fbed4a8f2d1ba28cfce83f2 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -57,12 +57,17 @@
+ #include "ggml-quants.h"
+ #include "htp-opnode.h"
+ #include "htp/htp-ops.h"
++#ifdef MCA_Q4_LAB
++#include "htp/gated-delta-net-ops.h"
++#endif
+ #include "htp/htp-vtcm.h"
+ #include "htp_iface.h"
+ #include "htp-drv.h"
+ #include "htp-repack.h"
+ #include "htp-common.h"
+ #include "htp-kparams.h"
++#include "htp-mca-partition.h"
++#include "htp-mca-solver.h"
+ #include "htp-fusion.h"
+ #include "htp-lower.h"
+
+@@ -355,8 +360,10 @@ struct ggml_hexagon_session {
+     std::atomic<uint64_t> batch_req_seq{0};
+     std::atomic<uint64_t> batch_rsp_seq{0};
+     std::atomic<uint32_t> last_error{HTP_STATUS_OK};
++    bool verify_group = false;
+
+     uint64_t                cached_uid = 0;
++    uint8_t                 cached_options = 0;
+     bool                    moe_split = false;
+     std::vector<htp_opnode> cached_nodes;
+
+@@ -398,7 +405,14 @@ struct ggml_hexagon_session {
+     void flush_async();
+     void flush_batch(size_t min_ops = 1);
+     void flush_peers();
+-    void flush_pending(bool all = true);
++    void flush_pending(bool all = true, bool nonblocking = false);
++    bool can_probe() const {
++        return mdev.count == 1 && htpdrv_has_read_noblock() && (mca_implicit_oppoll || opt_oppoll);
++    }
++    bool prefix_finished() {
++        flush_pending(false, true);
++        return last_error == HTP_STATUS_OK && batch_rsp_seq == batch_req_seq;
++    }
+
+     void mmap_buffers();
+     void clone_buffer(const ggml_hexagon_shared_buffer*);
+@@ -1711,6 +1725,12 @@ struct ggml_hexagon_opqueue {
+     using opvec = std::vector<htp_opnode>;
+
+     std::vector<opvec>          op_cache;       // per batch op cache
++#ifdef MCA_Q4_LAB
++    // The response already includes a bounded per-op duration table. Keep
++    // aggregates only. No tensor content, per-op logs or device-wide setting.
++    ggml_backend_t lab_owner = nullptr;
++    uint64_t lab_us[256] = {};
++#endif
+
+     static size_t size_of(size_t batch_size, size_t n_threads, size_t depth = 1) {
+         size_t n_bufs    = HTP_OP_MAX_BUFS;
+@@ -1841,6 +1861,72 @@ struct ggml_hexagon_opqueue {
+         uint8_t * m_ptr = (uint8_t*) dbuf.ptr;
+         uint8_t * p_ptr = m_ptr + (b_size + t_size + o_size);
+
++#ifdef MCA_Q4_LAB
++        if (lab_owner && rsp.status == HTP_STATUS_OK) {
++            const auto * pd = reinterpret_cast<const htp_prof_desc *>(p_ptr);
++            // High rows of this diagnostic table are subsets, never extra
++            // operator time. Attribute direct matmuls to the submitted
++            // descriptors, independent of tensor names or their lifetimes.
++            static_assert(HTP_OP_INVALID <= 96, "profile table");
++            const auto * ts = reinterpret_cast<const htp_tensor *>(m_ptr + b_size);
++            const auto * os = reinterpret_cast<const htp_op_desc *>(m_ptr + b_size + t_size);
++            for (uint32_t i = 0; i < rsp.n_ops; ++i) {
++                const uint32_t op = pd[i].opcode;
++                if (op >= HTP_OP_INVALID) continue;
++                lab_us[2 * op] += pd[i].usecs;
++                ++lab_us[2 * op + 1];
++                if (op == HTP_OP_MUL_MAT_ID && os[i].opcode == op) {
++                    htp_mm_kernel_params verify;
++                    memcpy(&verify, os[i].kernel_params, sizeof(verify));
++                    if (verify.glu_op == HTP_OP_GLU_SWIGLU) {
++                        lab_us[244] += pd[i].usecs;
++                        ++lab_us[245];
++                        if ((verify.flags & HTP_MM_FLAG_Q2K_PARTIAL) && os[i].params[14] == HTP_MM_GROUP_TAG) {
++                            const unsigned base = os[i].params[15] > 0 ? 248 : 250;
++                            lab_us[base] += pd[i].usecs;
++                            ++lab_us[base + 1];
++                        }
++                    }
++                }
++                if (op == HTP_OP_GATED_DELTA_NET && os[i].opcode == op) {
++                    htp_gdn_kernel_params verify;
++                    memcpy(&verify, os[i].kernel_params, sizeof(verify));
++                    if (verify.verify_heads) {
++                        lab_us[246] += pd[i].usecs;
++                        ++lab_us[247];
++                    }
++                }
++                if (op != HTP_OP_MUL_MAT || os[i].opcode != op || os[i].src[0] >= rsp.n_tensors) continue;
++                const auto * ne = ts[os[i].src[0]].ne;
++                const uint32_t shape = ne[1] >= 65536 ? 0 :
++                    ne[0] == 2048 && ne[1] == 12288 ? 1 :
++                    ne[0] == 4096 && ne[1] == 2048 ? 2 :
++                    ne[0] == 8192 && ne[1] == 260 ? 3 :
++                    ne[0] == 256 && ne[1] == 8192 ? 4 :
++                    ne[0] == 2048 && ne[1] == 8192 ? 5 :
++                    ne[0] == 512 && ne[1] == 2048 ? 6 :
++                    ne[0] == 2048 && ne[1] == 256 ? 7 :
++                    ne[0] == 2048 && ne[1] == 512 ? 8 :
++                    ne[0] == 2048 && ne[1] == 64 ? 9 :
++                    ne[0] >= 1024 && ne[1] >= 1024 ? 10 : 11;
++                htp_mm_kernel_params kp;
++                memcpy(&kp, os[i].kernel_params, sizeof(kp));
++                const uint32_t bucket = 96 + shape + (kp.n_hmx ? 12 : 0);
++                lab_us[2 * bucket] += pd[i].usecs;
++                ++lab_us[2 * bucket + 1];
++                if (kp.flags & HTP_MM_FLAG_PIPELINE) {
++                    lab_us[240] += pd[i].usecs;
++                    ++lab_us[241];
++                }
++                if (kp.kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D) {
++                    lab_us[242] += pd[i].usecs;
++                    ++lab_us[243];
++                }
++            }
++            lab_us[254] += rsp.usecs;
++            ++lab_us[255];
++        }
++#endif
+         if (rsp.n_ops > 0 && opt_profile) {
+             auto & ops = op_cache[slot];
+             GGML_ASSERT(rsp.n_ops <= ops.size());
+@@ -1885,9 +1971,9 @@ void ggml_hexagon_session::flush_async() {
+     flush_batch();
+ }
+
+-void ggml_hexagon_session::flush_pending(bool all) {
++void ggml_hexagon_session::flush_pending(bool all, bool nonblocking) {
+     for (auto & sub : this->mdev.sessions) {
+-        sub->flush_pending(all);
++        sub->flush_pending(all, nonblocking);
+         if (sub->last_error > HTP_STATUS_OK) {
+             this->last_error = sub->last_error.load();
+         }
+@@ -1911,13 +1997,14 @@ void ggml_hexagon_session::flush_pending(bool all) {
+
+         int err = 0;
+         for (;;) {
+-            const uint32_t timeo = (poll == 1 || (poll > 1 && std::chrono::steady_clock::now() < poll_deadline))
++            const uint32_t timeo = (nonblocking || poll == 1 || (poll > 1 && std::chrono::steady_clock::now() < poll_deadline))
+                 ? 0 : DSPQUEUE_TIMEOUT;
+
+             err = dspqueue_read(this->queue, &flags, 1, &n_dbufs, &dbuf, sizeof(rsp), &rsp_size, (uint8_t *) &rsp, timeo);
+             if (err != AEE_EEXPIRED && err != AEE_EWOULDBLOCK) {
+                 break;
+             }
++            if (nonblocking) return;
+         }
+
+         if (err != 0) {
+@@ -1937,6 +2024,11 @@ void ggml_hexagon_session::flush_pending(bool all) {
+             }
+         }
+
++        if (opt_profile != 3 && rsp.status == HTP_STATUS_OK &&
++            rsp.n_traces[HTP_OP_MAX_NTHREADS - 1] == HTP_VERIFY_GROUP_VERSION) {
++            this->verify_group = true;
++            rsp.n_traces[HTP_OP_MAX_NTHREADS - 1] = 0;
++        }
+         op_queue->pop(rsp, dbuf);
+
+         GGML_ASSERT(rsp.seq == this->batch_rsp_seq + 1);
+@@ -2272,6 +2364,7 @@ void ggml_hexagon_session::allocate(const ggml_hexagon_device_config & config) n
+     this->session_id    = 0;
+     this->batch_req_seq = 0;
+     this->batch_rsp_seq = 0;
++    this->verify_group = false;
+     this->last_error    = HTP_STATUS_OK;
+
+     GGML_LOG_DEBUG("ggml-hex: %s allocating new session : domain %u phys-idx %u virt-idx %u\n", this->name.c_str(), this->domain_id, phys_idx, virt_idx);
+@@ -2641,6 +2734,7 @@ static const char * ggml_backend_hexagon_name(ggml_backend_t backend) {
+ // registry's long-lived device session. No activations or router IDs are saved.
+ struct ggml_hexagon_split_plan {
+     uint64_t uid = 0;
++    uint8_t options = 0;
+     std::vector<htp_opnode> nodes;
+     std::vector<ggml_tensor *> lowered;
+ };
+@@ -2650,8 +2744,172 @@ struct ggml_hexagon_backend_instance : ggml_backend {
+     uint64_t moe_plan_hits = 0;
+     uint64_t moe_plan_builds = 0;
+     uint64_t moe_plan_us = 0;
++    // Owned by the synchronous scheduler invocation. Never shared across
++    // contexts, reused graph generations or an asynchronous DSP callback.
++    mca_htp::ExpertFence pending{};
++    mca_htp::ReadyState ready_stats{};
++#ifdef MCA_Q4_LAB
++    uint32_t mmid_stats[6] = {};
++    uint64_t grouped_submissions = 0;
++    uint64_t fused_down = 0;
++    uint64_t verified_gdn = 0;
++#endif
++    bool small_pipeline = false;
++    bool gdn_verify = false;
+ };
+
++static void mca_htp_gdn_verify_v1(ggml_backend_t backend) {
++    if (ggml_backend_is_hexagon(backend)) {
++        static_cast<ggml_hexagon_backend_instance *>(backend)->gdn_verify = true;
++    }
++}
++
++static void mca_htp_small_pipeline_v1(ggml_backend_t backend) {
++    if (ggml_backend_is_hexagon(backend)) {
++        static_cast<ggml_hexagon_backend_instance *>(backend)->small_pipeline = true;
++    }
++}
++
++// The standard HMX solver uses single buffering for M <= 32. A short
++// verification block can still stream hundreds of output column groups.
++// Keep exactly the chosen arithmetic and all scale/activation semantics.
++// Re-solve the scratch allocation with two banks, never flip a flag on an
++// allocation sized for one. A rejected candidate leaves the plan untouched.
++static void mca_htp_pipeline_verify(const ggml_hexagon_session * sess, htp_opnode & node, bool projections) {
++    if (node.opcode != HTP_OP_MUL_MAT || sess->mdev.count != 1) return;
++    auto * kp = node.kparams<htp_mm_kernel_params>();
++    const bool integer = kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
++    if ((!integer && kp->kernel_type != HTP_MM_KERNEL_HMX_F16_2D) || kp->flags || !kp->n_hmx ||
++            !kp->n_hvx || !kp->aligned_tile_size || kp->scale_mask || kp->vtcm_scale_size ||
++            kp->vtcm_bias_size || kp->glu_op) return;
++    const auto & in = node.get_inputs();
++    if (in.size() < 2 || !in[0] || !in[1]) return;
++    const auto * w = in[0];
++    const auto * a = in[1];
++    if (w->ne[2] != 1 || w->ne[3] != 1 || a->ne[2] != 1 || a->ne[3] != 1 ||
++            a->ne[0] != w->ne[0] || a->ne[1] < 5 || a->ne[1] > 8) return;
++    const uint32_t k = w->ne[0], n = w->ne[1], m = a->ne[1];
++    if (projections && w->type == GGML_TYPE_Q8_0 && integer &&
++            ((k == 8192 && n == 260) || (k == 256 && n == 8192)) &&
++            node.outputs.size() == 1 && node.dst() && node.dst()->type == GGML_TYPE_F32 &&
++            ggml_is_contiguous(node.dst()) && in.size() == (kp->norm_w_idx ? 3u : 2u)) {
++        mca_htp::projection_pipeline({kp->kernel_type, w->type, k, 0, (n+31u) & ~31u, 32, m,
++                kp->n_hvx, true, false, kp->aligned_tile_size, 0, 0,
++                kp->norm_w_idx ? htp_mm_fused_norm_vtcm_bytes(k) : 0, 0,
++                sizeof(float), false, htp_session_vtcm_size(sess)}, *kp);
++        return;
++    }
++    if (w->type != GGML_TYPE_Q4_K ||
++            !((k == 2048 && (n == 12288 || n == 248320)) || (k == 4096 && n == 2048))) return;
++    const size_t norm = kp->norm_w_idx ? htp_mm_fused_norm_vtcm_bytes(k) : 0;
++    size_t mc = 0, nc = 0, size = 0;
++    int workers = 0;
++    const size_t budget = htp_session_vtcm_size(sess);
++    if (!mca_htp::solve({kp->kernel_type, w->type, k, 0, n, 32, m,
++            kp->n_hvx, true, false, kp->aligned_tile_size, 0, 0, norm, 0,
++            sizeof(float), false, budget}, &mc, &nc, &workers, &size) ||
++            !nc || nc >= n || mc != (integer ? 64u : 32u) || workers < 1 || workers > kp->n_hvx ||
++            size > budget || size > UINT32_MAX) return;
++    kp->flags |= HTP_MM_FLAG_PIPELINE;
++    kp->n_act_hvx = workers;
++    kp->div_n_act_hvx = init_fastdiv_values(workers);
++    kp->m_chunk = mc;
++    kp->n_chunk = nc;
++    kp->vtcm_size = size;
++}
++
++#ifdef MCA_Q4_LAB
++static bool mca_htp_verify_stats_v1(ggml_backend_t backend, uint64_t * out) {
++    if (!ggml_backend_is_hexagon(backend) || !out) return false;
++    const auto * instance = static_cast<const ggml_hexagon_backend_instance *>(backend);
++    const auto * sess = static_cast<const ggml_hexagon_session *>(backend->context);
++    out[0] = sess && sess->verify_group ? HTP_VERIFY_GROUP_VERSION : 0;
++    out[1] = instance->grouped_submissions;
++    out[2] = instance->fused_down;
++    out[3] = instance->verified_gdn;
++    return true;
++}
++
++static bool mca_htp_mmid_stats_v2(ggml_backend_t backend, uint32_t * out) {
++    if (!ggml_backend_is_hexagon(backend) || !out) return false;
++    const auto & stats = static_cast<ggml_hexagon_backend_instance *>(backend)->mmid_stats;
++    memcpy(out, stats, sizeof(stats));
++    return true;
++}
++
++static bool mca_htp_op_times_v1(ggml_backend_t backend, unsigned action, uint64_t * out) {
++    if (!ggml_backend_is_hexagon(backend) || opt_profile) return false;
++    auto * sess = static_cast<ggml_hexagon_session *>(backend->context);
++    auto * q = sess->op_queue;
++    if (!q) return false;
++    htp_iface_pmu_conf pmu{};
++    if (action == 1) {
++        if (q->lab_owner) return false;
++        sess->flush_sync();
++        if (htp_iface_profiler(sess->handle, HTP_PROF_BASIC, &pmu)) return false;
++        memset(q->lab_us, 0, sizeof(q->lab_us));
++        q->lab_owner = backend;
++        return true;
++    }
++    if (q->lab_owner != backend) return false;
++    if (action == 2 && out) {
++        memcpy(out, q->lab_us, sizeof(q->lab_us));
++        return true;
++    }
++    if (action != 0) return false;
++    sess->flush_sync();
++    q->lab_owner = nullptr;
++    return htp_iface_profiler(sess->handle, HTP_PROF_DISABLED, &pmu) == 0;
++}
++#endif
++
++static bool mca_htp_expert_fence_v4(ggml_backend_t backend, const ggml_cgraph * graph,
++                                    mca_htp::ExpertFence::Join join, void * owner, const uint16_t * slots,
++                                    uint32_t count, mca_htp::ExpertFence::Ready ready,
++                                    mca_htp::ExpertFence::Gate gate, ggml_tensor * const * banks) {
++    if (!ggml_backend_is_hexagon(backend)) return false;
++    auto & p = static_cast<ggml_hexagon_backend_instance *>(backend)->pending;
++    return p.bind_staged(graph, join, owner, slots, count, ready, gate, banks);
++}
++
++static bool mca_htp_expert_fence_v3(ggml_backend_t backend, const ggml_cgraph * graph,
++                                    mca_htp::ExpertFence::Join join, void * owner, const uint16_t * slots,
++                                    uint32_t count, mca_htp::ExpertFence::Ready ready) {
++    if (!ggml_backend_is_hexagon(backend)) return false;
++    auto & p = static_cast<ggml_hexagon_backend_instance *>(backend)->pending;
++    return p.bind(graph, join, owner, slots, count, ready);
++}
++
++static bool mca_htp_expert_fence_v2(ggml_backend_t backend, const ggml_cgraph * graph,
++                                    void (*join)(void *, bool), void * owner,
++                                    const uint16_t * slots, uint32_t count) {
++    return mca_htp_expert_fence_v3(backend, graph, join, owner, slots, count, nullptr);
++}
++
++static bool mca_htp_ready_stats_v1(ggml_backend_t backend, uint64_t * out) {
++    if (!ggml_backend_is_hexagon(backend) || !out) return false;
++    static_cast<const ggml_hexagon_backend_instance *>(backend)->ready_stats.read(out);
++    return true;
++}
++
++// Admission for the first projection. The adjacent down requires its own
++// version, producer, slot and alias checks before either op is submitted.
++static bool mca_htp_can_partition(const htp_opnode & node) {
++    const auto * kp = node.kparams<htp_mm_kernel_params>();
++    if (!(kp->flags & HTP_MM_FLAG_Q2K_SPARSE) || kp->n_hmx || kp->scale_mask) return false;
++    const auto & in = node.get_inputs();
++    const size_t weights = node.opcode == HTP_OP_MUL_MAT_ID_NX ? kp->n_weights : 1;
++    if (!weights || weights > 2 || in.size() < weights + 2) return false;
++    for (size_t i = 0; i < weights; ++i) {
++        if (!in[i] || !htp_expert_cache_view(in[i]) || in[i]->type != GGML_TYPE_Q2_K ||
++            in[i]->ne[0] != 2048 || in[i]->ne[1] != 512) return false;
++    }
++    const auto * ids = in[weights + 1];
++    return ids && ids->type == GGML_TYPE_I32 && ggml_is_contiguous(ids) &&
++           ids->ne[0] == 8 && ids->ne[1] > 1 && ids->ne[1] <= 8 &&
++           ids->ne[2] == 1 && ids->ne[3] == 1;
++}
++
+ static ggml_hexagon_split_plan * ggml_hexagon_moe_plan(ggml_backend_t backend, const ggml_cgraph * graph) {
+     // Graph views without a scheduler UID are transient. IDs are assigned
+     // afresh when the scheduler rebuilds or reallocates its splits.
+@@ -2667,6 +2925,24 @@ static ggml_hexagon_split_plan * ggml_hexagon_moe_plan(ggml_backend_t backend, c
+ }
+
+ static void ggml_backend_hexagon_free(ggml_backend_t backend) {
++#ifdef MCA_Q4_LAB
++    const auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
++    const auto & stats = instance->ready_stats;
++    if (stats.gate_checks) {
++        GGML_LOG_INFO("MCA projection pipeline: checks=%llu flushes=%llu gate_us=%llu flushed_tail_us=%llu\n",
++                      (unsigned long long) stats.gate_checks, (unsigned long long) stats.gate_flushes,
++                      (unsigned long long) stats.gate_us, (unsigned long long) stats.tail_us);
++    }
++    if (instance->gdn_verify) {
++        const auto * session = static_cast<ggml_hexagon_session *>(backend->context);
++        GGML_LOG_INFO("MCA Q4 verify: protocol=%u grouped=%llu fused_down=%llu gdn=%llu\n",
++                      session->verify_group ? HTP_VERIFY_GROUP_VERSION : 0u,
++                      (unsigned long long) instance->grouped_submissions,
++                      (unsigned long long) instance->fused_down,
++                      (unsigned long long) instance->verified_gdn);
++    }
++    mca_htp_op_times_v1(backend, 0, nullptr);
++#endif
+     delete static_cast<ggml_hexagon_backend_instance *>(backend);
+ }
+
+@@ -2724,7 +3000,12 @@ static void ggml_hexagon_graph_append_opnode(
+ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, ggml_cgraph * graph) {
+     auto sess = static_cast<ggml_hexagon_session *>(backend->context);
+
++    auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
++    auto & pending = instance->pending;
++    if (pending.join && !pending.matches(graph)) pending.complete(false);
++
+     if (sess->last_error > HTP_STATUS_OK) {
++        if (pending.join) pending.complete(false);
+         return GGML_STATUS_FAILED;
+     }
+
+@@ -2735,7 +3016,15 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+     const int64_t plan_start = plan ? ggml_time_us() : 0;
+     auto & nodes = plan ? plan->nodes : sess->cached_nodes;
+     auto & uid = plan ? plan->uid : sess->cached_uid;
+-    const bool cache_hit = graph->uid != 0 && uid == graph->uid;
++    // The first positive DSP reply can arrive after this graph has already
++    // been lowered. Rebuild once on that transition and never reuse private
++    // descriptors when a session no longer advertises the same protocol.
++    const bool group_ready = sess->verify_group && (plan || instance->gdn_verify);
++    const bool gdn_ready = group_ready && instance->gdn_verify;
++    const uint8_t options = uint8_t(group_ready) | (uint8_t(gdn_ready) << 1) |
++                            (uint8_t(instance->small_pipeline) << 2);
++    auto & cached_options = plan ? plan->options : sess->cached_options;
++    const bool cache_hit = graph->uid != 0 && uid == graph->uid && cached_options == options;
+     if (plan) sess->cached_uid = 0;
+     if (!cache_hit) {
+         uid = 0;
+@@ -2768,7 +3057,13 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+         }
+
+         htp_lower_graph(sess, graph, nodes);
++        if (group_ready) {
++            htp_fusion_verify_nodes(sess, graph, nodes, gdn_ready);
++        }
+
++        if (instance->small_pipeline) {
++            for (auto & node : nodes) mca_htp_pipeline_verify(sess, node, gdn_ready);
++        }
+         if (plan) {
+             plan->lowered.clear();
+             auto remember = [&](ggml_tensor * t) {
+@@ -2780,6 +3075,7 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+                 for (auto * src : n->src) remember(src);
+             }
+         }
++        cached_options = options;
+         uid = graph->uid;
+     } else if (plan) {
+         // The following split can clear precision flags on shared tensors.
+@@ -2788,15 +3084,72 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+     }
+
+     if (plan) {
+-        auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
+         instance->moe_plan_hits += cache_hit;
+         instance->moe_plan_builds += !cache_hit;
+         instance->moe_plan_us += ggml_time_us() - plan_start;
+     }
+
+-    for (const auto & node : nodes) {
++    // Lowering and fusion may change node positions. Inspect the actual
++    // lowered inputs instead of trusting a source-level split index.
++    bool shared_mm = false;
++    bool down_submitted = false;
++    for (size_t index = 0; index < nodes.size(); ++index) {
++        const auto & node = nodes[index];
++        const bool mmid = node.opcode == HTP_OP_MUL_MAT_ID || node.opcode == HTP_OP_MUL_MAT_ID_NX;
++#ifdef MCA_Q4_LAB
++        auto * diagnostics = static_cast<ggml_hexagon_backend_instance *>(backend);
++        if (node.opcode == HTP_OP_GATED_DELTA_NET &&
++                node.kparams<htp_gdn_kernel_params>()->verify_heads) ++diagnostics->verified_gdn;
++        if (mmid) {
++            auto & stats = diagnostics->mmid_stats;
++            auto * kp = node.kparams<htp_mm_kernel_params>();
++            if (kp->glu_op == HTP_OP_GLU_SWIGLU && (kp->flags & HTP_MM_FLAG_Q2K_STREAM))
++                ++diagnostics->fused_down;
++            ++stats[0];
++            if (kp->flags & HTP_MM_FLAG_Q2K_STREAM) {
++                ++stats[1];
++                if (kp->flags & HTP_MM_FLAG_Q2K_COMPACT) ++stats[2];
++                stats[3] += kp->n_prefetch;
++                if (kp->flags & HTP_MM_FLAG_Q2K_SPARSE) ++stats[4];
++            }
++        }
++#endif
++        if (down_submitted) {
++            down_submitted = false;
++            continue;
++        }
++        if (pending.join) {
++            bool reads_bank = mmid;
++            for (const auto * input : node.get_inputs()) {
++                if (input && (htp_expert_cache_view(input) || htp_expert_cache_bank(input))) reads_bank = true;
++            }
++            if (reads_bank) {
++                if (mmid && pending.count && sess->mdev.count == 1 && mca_htp_can_partition(node)) {
++                    const bool grouped = group_ready && index + 1 < nodes.size() &&
++                            mca_htp_can_group_down(node, nodes[index + 1]);
++                    const bool split = mca_htp_submit_experts(*sess, pending, instance->ready_stats,
++                        node, grouped ? &nodes[index + 1] : nullptr, ggml_time_us);
++                    if (sess->last_error > HTP_STATUS_OK) return GGML_STATUS_FAILED;
++                    if (!split) {
++                        sess->enqueue_op(node);
++                        continue;
++                    }
++                    down_submitted = grouped;
++#ifdef MCA_Q4_LAB
++                    ++diagnostics->mmid_stats[5];
++                    if (grouped) ++diagnostics->grouped_submissions;
++#endif
++                    continue;
++                }
++                if (shared_mm) sess->flush_async();
++                pending.complete(shared_mm);
++            } else if (node.node && node.node->op == GGML_OP_MUL_MAT) {
++                shared_mm = true;
++            }
++        }
+         sess->enqueue_op(node);
+     }
++    if (pending.join) pending.complete(false);
+
+     if (sess->last_error > HTP_STATUS_OK) {
+         return GGML_STATUS_FAILED;
+@@ -3633,6 +3986,35 @@ static bool mca_htp_batches_v1(ggml_backend_t backend, uint64_t * submitted, uin
+
+ static void * ggml_backend_hexagon_get_proc_address(ggml_backend_reg_t reg, const char * name) {
+     GGML_UNUSED(reg);
++    if (strcmp(name, "mca_htp_gdn_verify_v1") == 0) {
++        return (void *) mca_htp_gdn_verify_v1;
++    }
++    if (strcmp(name, "mca_htp_small_pipeline_v1") == 0) {
++        return (void *) mca_htp_small_pipeline_v1;
++    }
++#ifdef MCA_Q4_LAB
++    if (strcmp(name, "mca_htp_verify_stats_v1") == 0) {
++        return (void *) mca_htp_verify_stats_v1;
++    }
++    if (strcmp(name, "mca_htp_mmid_stats_v2") == 0) {
++        return (void *) mca_htp_mmid_stats_v2;
++    }
++    if (strcmp(name, "mca_htp_op_times_v1") == 0) {
++        return (void *) mca_htp_op_times_v1;
++    }
++#endif
++    if (strcmp(name, "mca_htp_expert_fence_v2") == 0) {
++        return (void *) mca_htp_expert_fence_v2;
++    }
++    if (strcmp(name, "mca_htp_expert_fence_v4") == 0) {
++        return (void *) mca_htp_expert_fence_v4;
++    }
++    if (strcmp(name, "mca_htp_expert_fence_v3") == 0) {
++        return (void *) mca_htp_expert_fence_v3;
++    }
++    if (strcmp(name, "mca_htp_ready_stats_v1") == 0) {
++        return (void *) mca_htp_ready_stats_v1;
++    }
+     if (strcmp(name, "mca_htp_batches_v1") == 0) {
+         return (void *) mca_htp_batches_v1;
+     }
+diff --git a/ggml/src/ggml-hexagon/htp-fusion.cpp b/ggml/src/ggml-hexagon/htp-fusion.cpp
+index 0989af66192f720109a6f4a1b5ae3ee71c5f0f09..cf559d28b255267ef58683bb5a15369d432e91e3 100644
+--- a/ggml/src/ggml-hexagon/htp-fusion.cpp
++++ b/ggml/src/ggml-hexagon/htp-fusion.cpp
+@@ -968,6 +968,64 @@ int htp_fusion_max(const struct ggml_cgraph * graph, int idx) {
+     return f;
+ }
+
++// Run after lowering. The activation type and the selected down kernel must
++// match the original pair exactly, including any F16 rounding before Q8.
++static bool htp_fuse_verify_down(const ggml_cgraph * graph, const htp_opnode & glu, htp_opnode & down) {
++    if (glu.opcode != HTP_OP_GLU_SWIGLU || !glu.node || glu.node->op != GGML_OP_GLU ||
++        glu.inputs.size() != 2 || glu.outputs.size() != 1 || !glu.fused.empty() ||
++        down.inputs.size() != 3 || down.outputs.size() != 1 || !down.fused.empty() ||
++        down.inputs[1] != glu.node || glu.dst() != glu.node) return false;
++    auto * kp = down.kparams<htp_mm_kernel_params>();
++    const auto * w = down.inputs[0];
++    const auto * a = glu.node;
++    const auto * ids = down.inputs[2];
++    if (kp->n_hmx || kp->glu_op || kp->scale_mask || kp->n_prefetch < 2 ||
++        kp->kernel_type != HTP_MM_KERNEL_HVX_QUANT_ROW || !(kp->flags & HTP_MM_FLAG_Q2K_STREAM) ||
++        w->ne[0] != 512 || w->ne[1] != 2048 || a->ne[0] != 512 || a->ne[1] != 8 ||
++        a->ne[2] < 2 || a->ne[2] > 8 || a->ne[3] != 1 || !ggml_is_contiguous(a) ||
++        !ids || ids->type != GGML_TYPE_I32 || ids->ne[0] != 8 || ids->ne[1] != a->ne[2] ||
++        ids->ne[2] != 1 || ids->ne[3] != 1 || !ggml_is_contiguous(ids)) return false;
++    const auto type = htp_effective_type(a);
++    if (type != GGML_TYPE_F16 && type != GGML_TYPE_F32) return false;
++    for (const auto * x : glu.inputs) {
++        if (!x || !ggml_is_contiguous(x) || !ggml_are_same_shape(x, a) || htp_effective_type(x) != type) return false;
++    }
++    int i = 0;
++    while (i < graph->n_nodes && graph->nodes[i] != a) ++i;
++    if (i == graph->n_nodes || !ggml_node_has_n_uses(graph, i, 1)) return false;
++    // All rows are quantized before the first projection store. This also
++    // preserves allocator reuse of gate/up memory for the final output.
++    down.inputs[1] = glu.inputs[0];
++    down.inputs.push_back(glu.inputs[1]);
++    down.fused.push_back(a);
++    kp->glu_op = HTP_OP_GLU_SWIGLU;
++    return true;
++}
++
++void htp_fusion_verify_nodes(const ggml_hexagon_session * sess, const ggml_cgraph * graph,
++                             std::vector<htp_opnode> & nodes, bool enable_gdn) {
++    if (htp_session_mdev_count(sess) != 1) return;
++    if (htp_fusion_enabled(HTP_FUSE_SWIGLU_MMID)) {
++        for (size_t i = 1; i < nodes.size(); ++i) {
++            auto & down = nodes[i];
++            if (down.opcode != HTP_OP_MUL_MAT_ID || down.inputs.empty() ||
++                !htp_expert_cache_hvx5(down.inputs[0])) continue;
++            enable_gdn = true;
++            if (htp_fuse_verify_down(graph, nodes[i - 1], down)) {
++                nodes.erase(nodes.begin() + i - 1);
++                --i;
++            }
++        }
++    }
++    if (!enable_gdn) return;
++    for (auto & node : nodes) {
++        if (node.opcode != HTP_OP_GATED_DELTA_NET) continue;
++        auto * kp = node.kparams<htp_gdn_kernel_params>();
++        if (kp->kernel_type == HTP_GDN_KERNEL_HVX_RECURRENT && kp->n_seqs == 1 &&
++            kp->n_tokens >= 2 && kp->n_tokens <= 8) kp->verify_heads = 1;
++    }
++}
++
+ void htp_fusion_tag_graph(struct ggml_cgraph * graph) {
+     for (int i = 0; i < graph->n_nodes; i++) {
+         ggml_tensor * node = graph->nodes[i];
+diff --git a/ggml/src/ggml-hexagon/htp-fusion.h b/ggml/src/ggml-hexagon/htp-fusion.h
+index e1ef620d1d2ac6b995c7e5e4f3b2bcb55eedf9db..8db579c38d80897cef7a77ba3c0c2c3876b07f16 100644
+--- a/ggml/src/ggml-hexagon/htp-fusion.h
++++ b/ggml/src/ggml-hexagon/htp-fusion.h
+@@ -22,6 +22,7 @@ enum htp_fusion_flags {
+     HTP_FUSE_CONCAT_SSM_CONV  = (1 << 16), // 65536
+     HTP_FUSE_MUL_MAT_NX_GLU   = (1 << 17), // 131072
+     HTP_FUSE_RMS_NORM_MUL_MM  = (1 << 18), // 262144
++    HTP_FUSE_SWIGLU_MMID      = (1 << 19),
+ };
+
+ static inline bool htp_fusion_enabled(int flag) {
+@@ -34,6 +35,8 @@ bool htp_fusion_can_stack(const struct ggml_tensor * a);
+ bool htp_fusion_can_stack(const struct ggml_tensor * a, const struct ggml_tensor * b);
+ int  htp_fusion_max(const struct ggml_cgraph * graph, int idx);
+ void htp_fusion_tag_graph(struct ggml_cgraph * graph);
++void htp_fusion_verify_nodes(const struct ggml_hexagon_session * sess, const struct ggml_cgraph * graph,
++                             std::vector<struct htp_opnode> & nodes, bool enable_gdn);
+ bool htp_fusion_try_fuse(const struct ggml_hexagon_session * sess, struct htp_opnode & prev, const struct htp_opnode & cur);
+ void htp_fusion_optimize_nodes(const struct ggml_hexagon_session * sess, const struct ggml_cgraph * graph, std::vector<struct htp_opnode> & nodes);
+
+diff --git a/ggml/src/ggml-hexagon/htp-kparams.cpp b/ggml/src/ggml-hexagon/htp-kparams.cpp
+index 80298c186dc9109899f303a983540ce085b3039e..d706b9f7bd9979891ec84e6d130e85d441b7c452 100644
+--- a/ggml/src/ggml-hexagon/htp-kparams.cpp
++++ b/ggml/src/ggml-hexagon/htp-kparams.cpp
+@@ -2,6 +2,7 @@
+
+ #include "htp-kparams.h"
+ #include "htp-opnode.h"
++#include "htp-mca-solver.h"
+ #include "ggml-impl.h"
+
+ #include <algorithm>
+@@ -849,26 +850,19 @@ static bool htp_kparams_solve_hmx_mm(
+         const uint32_t cost_m = is_matmul_id ? (uint32_t) m_id_rows : (uint32_t) m_for_solver;
+         // Non-grouped HMX_F16_BATCHED dispatches to hmx_f16_mm_2d (full 2D layout, not grouped-batched layout).
+         const uint8_t solve_ktype = htp_mm_kernel_is_hmx_w8a8(kernel_type) ? kernel_type : HTP_MM_KERNEL_HMX_F16_2D;
+-        if (is_glu) {
+-            if (!htp_mm_hmx_solve_2d_params_glu(solve_ktype, wtype, ne00_padded, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, aligned_tile_size, res_out_elem_size, scale_size, norm_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-                if (htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
+-                    kernel_type = HTP_MM_KERNEL_HMX_F16_2D;
+-                    if (!htp_mm_hmx_solve_2d_params_glu(HTP_MM_KERNEL_HMX_F16_2D, wtype, ne00_padded, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, aligned_tile_size, res_out_elem_size, scale_size, norm_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-                        return false;
+-                    }
+-                } else {
+-                    return false;
+-                }
+-            }
+-        } else if (!htp_mm_hmx_solve_2d_params_ex_scaled(solve_ktype, wtype, ne00_padded, m_id_rows, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, is_matmul_id, aligned_tile_size, bias_size, scale_size, norm_size, res_in_elem_size, res_out_elem_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-            if (htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
+-                kernel_type = f16_kernel_type;
+-                if (!htp_mm_hmx_solve_2d_params_ex_scaled(HTP_MM_KERNEL_HMX_F16_2D, wtype, ne00_padded, m_id_rows, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, is_matmul_id, aligned_tile_size, bias_size, scale_size, norm_size, res_in_elem_size, res_out_elem_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-                    return false;
+-                }
+-            } else {
+-                return false;
+-            }
++        auto solve = [&](uint8_t type) {
++            const mca_htp::Shape shape{
++                type, wtype, uint32_t(ne00_padded), is_glu ? 0u : uint32_t(m_id_rows),
++                uint32_t(ne01_padded), uint32_t(m_for_solver_padded), cost_m, n_hvx, pipeline,
++                !is_glu && is_matmul_id, uint32_t(aligned_tile_size), is_glu ? 0 : bias_size,
++                scale_size, norm_size, is_glu ? 0 : res_in_elem_size, res_out_elem_size, is_glu, vtcm_budget
++            };
++            return mca_htp::solve(shape, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size);
++        };
++        if (!solve(solve_ktype)) {
++            if (!htp_mm_kernel_is_hmx_w8a8(kernel_type) || (needs_scale && !has_fused_scale)) return false;
++            kernel_type = is_glu ? uint8_t(HTP_MM_KERNEL_HMX_F16_2D) : f16_kernel_type;
++            if (!solve(HTP_MM_KERNEL_HMX_F16_2D)) return false;
+         }
+     }
+
+@@ -956,6 +950,25 @@ static void htp_kparams_solve_hvx_mm(
+
+             struct htp_mm_hvx_vtcm_layout L;
+             uint32_t max_prefetch    = (src1_nrows > HTP_MM_HMX_MIN_NROWS) ? 2 : 16;
++            // A cached verification batch can have many activation rows but
++            // only one row per expert. Size the two weight banks for a group
++            // of contiguous output tiles. The same VTCM solver still decides
++            // the depth, and the kernel never uses space outside its layout.
++            if (wtype == GGML_TYPE_Q2_K && src1_nrows > 1 && ne12 <= 8 && ne13 == 1 &&
++                    htp_expert_cache_view(src0)) {
++                const char * bank = src0->view_src->name;
++                const bool verify = htp_expert_cache_hvx5(src0);
++                const bool sparse = verify || std::strncmp(bank, "moe_cache.hvx3.", sizeof("moe_cache.hvx3.") - 1) == 0 ||
++                                    std::strncmp(bank, "moe_cache.hvx4.", sizeof("moe_cache.hvx4.") - 1) == 0;
++                const bool compact = verify || std::strncmp(bank, "moe_cache.hvx2.", sizeof("moe_cache.hvx2.") - 1) == 0 ||
++                                     std::strncmp(bank, "moe_cache.hvx4.", sizeof("moe_cache.hvx4.") - 1) == 0;
++                if (sparse || compact || std::strncmp(bank, "moe_cache.hvx1.", sizeof("moe_cache.hvx1.") - 1) == 0) {
++                    kparams->flags |= HTP_MM_FLAG_Q2K_STREAM;
++                    if (compact) kparams->flags |= HTP_MM_FLAG_Q2K_COMPACT;
++                    if (sparse) kparams->flags |= HTP_MM_FLAG_Q2K_SPARSE;
++                    max_prefetch = ne10 >= 2048 ? 8 : 16;
++                }
++            }
+             uint32_t best_n_prefetch = 2;
+             for (uint32_t d = max_prefetch; d >= 2; d /= 2) {
+                 htp_mm_hvx_vtcm_layout_build_ex(
+diff --git a/ggml/src/ggml-hexagon/htp-mca-partition.h b/ggml/src/ggml-hexagon/htp-mca-partition.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3818787301270f2f00ad3e206c8589fcdb06c99
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp-mca-partition.h
+@@ -0,0 +1,274 @@
++#ifndef HTP_MCA_PARTITION_H
++#define HTP_MCA_PARTITION_H
++
++#include "htp-common.h"
++#include "htp/matmul-ops.h"
++#include <algorithm>
++
++namespace mca_htp {
++
++struct ExpertGroup {
++    uint16_t slots[HTP_MM_PARTITION_MAX] = {};
++    uint32_t count = 0;
++};
++
++// Only the submitting thread observes the ticket. A bit can be published
++// once all three writes to the corresponding bank slot are visible.
++struct ExpertFence : ExpertGroup {
++    using Join = void (*)(void *, bool);
++    using Ready = uint32_t (*)(void *, bool);
++    const ggml_cgraph * graph = nullptr;
++    uint64_t uid = 0;
++    Join join = nullptr;
++    Ready ready = nullptr;
++    using Gate = uint32_t (*)(void *);
++    Gate gate = nullptr;
++    const ggml_tensor * banks[3] = {};
++    void * owner = nullptr;
++
++    bool bind(const ggml_cgraph * g, Join wait, void * context, const uint16_t * ids, uint32_t n, Ready poll) {
++        if (!wait) {
++            if (owner != context) return false;
++            *this = {};
++            return true;
++        }
++        if (join || !g || !g->uid || !context) return false;
++        if (poll) {
++            if (!ids || !n || n > HTP_MM_PARTITION_MAX) return false;
++            for (uint32_t i = 1; i < n; ++i) {
++                if (std::find(ids, ids + i, ids[i]) != ids + i) return false;
++            }
++        }
++        graph = g;
++        uid = g->uid;
++        join = wait;
++        owner = context;
++        ready = poll;
++        if (ids && n && n <= HTP_MM_PARTITION_MAX) {
++            std::copy_n(ids, n, slots);
++            count = n;
++        }
++        return true;
++    }
++
++    bool bind_staged(const ggml_cgraph * g, Join wait, void * context, const uint16_t * ids,
++                     uint32_t n, Ready poll, Gate barrier, ggml_tensor * const * src) {
++        if (!barrier || !wait || !poll || !src || !src[0] || !src[1] || !src[2] ||
++            src[0] == src[1] || src[0] == src[2] || src[1] == src[2]) return false;
++        if (!bind(g, wait, context, ids, n, poll)) return false;
++        std::copy_n(src, 3, banks);
++        gate = barrier;
++        return true;
++    }
++
++    // Only the exact pair can run while the third bank is being written.
++    // The caller already validated sparse Q2_K, matrix shapes, IDs and HMX.
++    bool gate_pair(const htp_opnode & op) const {
++        if (!gate || op.opcode != HTP_OP_MUL_MAT_ID_NX || op.inputs.size() != 4 ||
++            op.outputs.size() != 2 || op.kparams<htp_mm_kernel_params>()->n_weights != 2) return false;
++        const auto * a = op.inputs[0];
++        const auto * b = op.inputs[1];
++        if (!a || !b || !banks[2] || !banks[2]->data ||
++            !((a->view_src == banks[0] && b->view_src == banks[1]) ||
++              (a->view_src == banks[1] && b->view_src == banks[0]))) return false;
++        for (const auto * t : op.inputs) {
++            if (!t || !t->data || htp_tensors_overlap(t, banks[2])) return false;
++        }
++        for (const auto * t : op.outputs) {
++            if (!t || !t->data || htp_tensors_overlap(t, banks[2])) return false;
++        }
++        return true;
++    }
++
++    bool matches(const ggml_cgraph * g) const {
++        return graph == g && g && uid == g->uid;
++    }
++
++    void complete(bool launched) {
++        auto wait = join;
++        auto context = owner;
++        *this = {};
++        if (wait) wait(context, launched);
++    }
++
++    uint32_t mask() const {
++        static_assert(HTP_MM_PARTITION_MAX < 32, "ready mask capacity");
++        return (uint32_t(1) << count) - 1;
++    }
++
++    uint32_t snapshot(bool assist) const {
++        const uint32_t bits = ready ? ready(owner, assist) : 0;
++        return (bits & ~mask()) ? 0 : bits;
++    }
++
++    ExpertGroup select(uint32_t bits) const {
++        if (bits == mask()) return *this;
++        ExpertGroup result;
++        for (uint32_t i = 0; i < count; ++i) {
++            if (bits & (uint32_t(1) << i)) result.slots[result.count++] = slots[i];
++        }
++        return result;
++    }
++};
++
++// Measure only the wait left after the DSP has finished its first group.
++// Cold reads must not turn a single outlier into a permanent extra submit.
++struct TailCost {
++    uint32_t samples = 0;
++    uint32_t wait_us = 0;
++
++    void observe(int64_t us) {
++        const uint32_t sample = uint32_t(std::clamp<int64_t>(us, 0, 2000));
++        wait_us = samples ? (3 * wait_us + sample + 2) / 4 : sample;
++        if (samples < 3) ++samples;
++    }
++
++    bool useful(int64_t submit_us) const {
++        return samples >= 3 && wait_us >= 100 && submit_us >= 0 && submit_us < wait_us / 2;
++    }
++};
++
++struct ReadyState {
++    uint64_t eligible = 0, promoted = 0, collapsed = 0, split = 0, grouped = 0, extra = 0, extra_slots = 0;
++    TailCost costs[3];
++    uint64_t gate_checks = 0, gate_flushes = 0, gate_us = 0, tail_us = 0;
++
++    void read(uint64_t * out) const {
++        const uint64_t values[] = {eligible, promoted, collapsed, split, grouped, extra, extra_slots};
++        static_assert(sizeof(values) == 7 * sizeof(*out), "ready statistics ABI");
++        std::copy_n(values, 7, out);
++    }
++};
++
++} // namespace mca_htp
++
++// The second gate/up submission reads the same activation and IDs and
++// writes its own rows into both intermediates. Extend these lifetimes
++// across the first down store only if the lowered addresses allow it.
++static bool mca_htp_can_group_down(const htp_opnode & gate_up, const htp_opnode & down) {
++    if (gate_up.opcode != HTP_OP_MUL_MAT_ID_NX || gate_up.inputs.size() != 4 ||
++        gate_up.outputs.size() != 2 || gate_up.kparams<htp_mm_kernel_params>()->n_weights != 2 ||
++        down.opcode != HTP_OP_MUL_MAT_ID || down.inputs.size() != 4 || down.outputs.size() != 1 ||
++        down.inputs[2] != gate_up.inputs[3]) return false;
++    const auto * kp = down.kparams<htp_mm_kernel_params>();
++    if (kp->glu_op != HTP_OP_GLU_SWIGLU || kp->scale_mask || kp->n_hmx ||
++        !(kp->flags & HTP_MM_FLAG_Q2K_SPARSE) || kp->kernel_type != HTP_MM_KERNEL_HVX_QUANT_ROW) return false;
++    const auto * w = down.inputs[0];
++    if (!htp_expert_cache_hvx5(w) || w->ne[0] != 512 || w->ne[1] != 2048 ||
++        !htp_expert_cache_hvx5(gate_up.inputs[0]) || !htp_expert_cache_hvx5(gate_up.inputs[1]) ||
++        gate_up.inputs[0]->ne[2] != w->ne[2] || gate_up.inputs[1]->ne[2] != w->ne[2]) return false;
++    const auto * gate = down.inputs[1];
++    const auto * up = down.inputs[3];
++    if (!gate || !up || gate == up ||
++        !((gate_up.outputs[0] == gate && gate_up.outputs[1] == up) ||
++          (gate_up.outputs[0] == up && gate_up.outputs[1] == gate))) return false;
++    const auto * out = down.dst();
++    if (!out || !out->data || !ggml_is_contiguous(out) ||
++        out->ne[0] != 2048 || out->ne[1] != 8 || out->ne[2] != gate->ne[2] || out->ne[3] != 1) return false;
++    const ggml_tensor * writes[] = {gate, up, out};
++    for (size_t i = 0; i < 3; ++i) {
++        if (!writes[i]->data || htp_tensors_overlap(writes[i], w)) return false;
++        for (const auto * in : gate_up.inputs) {
++            if (!in || !in->data || htp_tensors_overlap(writes[i], in)) return false;
++        }
++        for (size_t j = 0; j < i; ++j) {
++            if (htp_tensors_overlap(writes[i], writes[j])) return false;
++        }
++    }
++    return true;
++}
++
++static htp_opnode mca_htp_partition_op(const htp_opnode & source, const mca_htp::ExpertGroup & group,
++                                      bool grouped, bool include) {
++    auto op = source;
++    op.kparams<htp_mm_kernel_params>()->flags |= HTP_MM_FLAG_Q2K_PARTIAL;
++    memcpy(op.params + 2, group.slots, group.count * sizeof(uint16_t));
++    op.params[14] = grouped ? HTP_MM_GROUP_TAG : HTP_MM_PARTITION_TAG;
++    op.params[15] = include ? -int32_t(group.count) : int32_t(group.count);
++    return op;
++}
++
++// A positive descriptor excludes pending slots. Subsequent negative
++// descriptors include disjoint subsets of that same list. All passes write
++// original (token, rank) rows. The graph still owns the ordered reduction.
++template <class Queue, class Clock>
++static bool mca_htp_submit_experts(Queue & q, mca_htp::ExpertFence & fence, mca_htp::ReadyState & stats,
++                                   const htp_opnode & node, const htp_opnode * down, Clock now) {
++    const bool dynamic = fence.ready != nullptr;
++    const uint32_t first = fence.snapshot(false);
++    const uint32_t remaining = fence.mask() ^ first;
++    auto late = fence.select(remaining);
++    if (dynamic) {
++        ++stats.eligible;
++        stats.promoted += fence.count - late.count;
++        if (!late.count) {
++            ++stats.collapsed;
++            fence.complete(false);
++            return false;
++        }
++        ++stats.split;
++        stats.grouped += down != nullptr;
++    }
++
++    auto enqueue = [&](const mca_htp::ExpertGroup & group, bool include) {
++        q.enqueue_op(mca_htp_partition_op(node, group, down != nullptr, include));
++        if (down) q.enqueue_op(mca_htp_partition_op(*down, group, true, include));
++    };
++    const bool progress = dynamic && down && late.count >= 4 && q.can_probe();
++    const int64_t start = progress ? now() : 0;
++    enqueue(late, false);
++    q.flush_async();
++
++    // Keep the existing hot pass. At most one additional flush launches
++    // its complementary rows early, never a third pass or a new reduction.
++    if (!down && q.last_error == HTP_STATUS_OK && fence.gate_pair(node)) {
++        ++stats.gate_checks;
++        const int64_t before = now();
++        const uint32_t pending = fence.gate(fence.owner);
++        stats.gate_us += now() - before;
++        const bool useful = !(pending & ~remaining) && fence.select(pending).count >= 2;
++        if (useful && (!q.can_probe() || q.prefix_finished())) {
++            // Recheck after probing: avoid paying for a redundant flush if
++            // the tail finished while the submitting CPU was descheduled.
++            if (pending & ~fence.snapshot(false)) {
++                enqueue(late, true);
++                q.flush_async();
++                ++stats.gate_flushes;
++                const int64_t tail = now();
++                fence.complete(true);
++                stats.tail_us += now() - tail;
++                return true;
++            }
++        }
++    }
++
++    mca_htp::TailCost * cost = nullptr;
++    if (progress && q.last_error == HTP_STATUS_OK) {
++        const auto submit_us = now() - start;
++        // Help drain unclaimed work as join would do. Never wait here for
++        // other readers or for a busy DSP, and issue at most one extra group.
++        const uint32_t mid = fence.snapshot(true) & remaining;
++        if (mid && mid != remaining && fence.select(mid).count >= 3 && q.prefix_finished()) {
++            cost = &stats.costs[late.count < 7 ? 0 : late.count < 12 ? 1 : 2];
++            const uint32_t refresh = fence.snapshot(false) & remaining;
++            if (refresh == remaining) {
++                cost = nullptr;
++            } else if ((refresh & mid) == mid && cost->useful(submit_us)) {
++                const auto group = fence.select(refresh);
++                enqueue(group, true);
++                q.flush_async();
++                ++stats.extra;
++                stats.extra_slots += group.count;
++                late = fence.select(remaining ^ refresh);
++            }
++        }
++    }
++    const int64_t wait = cost ? now() : 0;
++    fence.complete(true);
++    if (q.last_error != HTP_STATUS_OK) return true;
++    if (cost) cost->observe(now() - wait);
++    enqueue(late, true);
++    return true;
++}
++
++#endif
+diff --git a/ggml/src/ggml-hexagon/htp-mca-solver.h b/ggml/src/ggml-hexagon/htp-mca-solver.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..36776952e5cc0acc3c8bddf493d4a1d63c858ed8
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp-mca-solver.h
+@@ -0,0 +1,97 @@
++#pragma once
++
++#include "htp/matmul-ops.h"
++#include <algorithm>
++#include <tuple>
++
++// Only cache the pure, scalar 2D tiling search. Neither op descriptors nor
++// live graph state are reusable across speculative block sizes / runtimes.
++namespace mca_htp {
++struct Shape {
++    int kernel, weight;
++    uint32_t k, id_rows, n, m, cost_rows;
++    int hvx;
++    bool pipeline, indexed;
++    uint32_t tile;
++    size_t bias, scale, norm, input, output;
++    bool glu;
++    size_t budget;
++
++    auto fields() const {
++        return std::tie(kernel, weight, k, id_rows, n, m, cost_rows, hvx, pipeline, indexed,
++                        tile, bias, scale, norm, input, output, glu, budget);
++    }
++    unsigned bucket() const {
++        // Hash collisions only affect replacement. Always verify all 18 fields.
++        uint32_t h = (k >> 5) * 0x9e3779b1u + n + (m << 10) + cost_rows * 7919u;
++        h ^= uint32_t(kernel) * 31337u + uint32_t(weight) * 1237u;
++        h ^= uint32_t(norm) + uint32_t(bias) * 17u + (pipeline ? 13u : 0u) + (glu ? 31u : 0u);
++        return ((h ^ (h >> 16)) * 0x85ebca6bu) >> 27;
++    }
++};
++
++struct Tiling {
++    size_t mc, nc, vtcm;
++    int workers;
++};
++
++class Solver {
++    struct Entry { Shape key; Tiling plan; };
++    struct Set { Entry slots[4]; unsigned next; };
++    Set sets[32]{};
++
++public:
++    bool solve(const Shape & s, size_t * mc, size_t * nc, int * workers, size_t * vtcm) {
++        auto & set = sets[s.bucket()];
++        for (const auto & item : set.slots) {
++            if (item.plan.workers && s.fields() == item.key.fields()) {
++                *mc = item.plan.mc;
++                *nc = item.plan.nc;
++                *workers = item.plan.workers;
++                *vtcm = item.plan.vtcm;
++                return true;
++            }
++        }
++        if (!htp_mm_hmx_solve_2d_params_core(s.kernel, s.weight, s.k, s.id_rows, s.n, s.m,
++                s.cost_rows, s.hvx, s.pipeline, s.indexed, s.tile, s.bias, s.scale, s.norm,
++                s.input, s.output, s.glu, s.budget, mc, nc, workers, vtcm)) return false;
++        set.slots[set.next++ % 4] = {s, {*mc, *nc, *vtcm, *workers}};
++        return true;
++    }
++};
++
++inline bool solve(const Shape & s, size_t * mc, size_t * nc, int * workers, size_t * vtcm) {
++    static thread_local Solver cache;
++    return cache.solve(s, mc, nc, workers, vtcm);
++}
++
++// Qwen4 hyper-connection projections. Preserve the selected HMX arithmetic.
++// The 260-output projection has nine physical tiles. Split them evenly
++// where possible, including the final masked tile in the VTCM calculation.
++inline bool projection_pipeline(const Shape & s, htp_mm_kernel_params & plan) {
++    if (s.weight != HTP_TYPE_Q8_0 || s.kernel != HTP_MM_KERNEL_HMX_W8A8_2D ||
++        !s.pipeline || s.indexed || s.id_rows || s.bias || s.scale || s.input || s.glu ||
++        s.output != 4 || s.m != 32 || s.cost_rows < 5 || s.cost_rows > 8 ||
++        s.tile != htp_tensor_get_tile_padded_size(s.weight) || !s.tile || s.hvx < 2 ||
++        !((s.k == 8192 && s.n == 288) || (s.k == 256 && s.n == 8192))) return false;
++    size_t mc = 0, nc = 0, bytes = 0;
++    int workers = 0;
++    if (!solve(s, &mc, &nc, &workers, &bytes) || workers < 1 || workers > s.hvx ||
++            mc != 64 || !nc || nc % 32 || bytes > s.budget) return false;
++    // At least three chunks to overlap input DMA, compute and output DMA.
++    // Choose the smallest balanced multiple of 32 for these passes.
++    const size_t passes = std::max<size_t>(3, (s.n + nc - 1) / nc);
++    const size_t chunk = ((s.n / 32 + passes - 1) / passes) * 32;
++    if (!chunk || chunk > nc) return false;
++    bytes = htp_mm_hmx_get_2d_vtcm_size_core(s.kernel, s.weight, s.k, mc, chunk,
++            true, workers, s.tile, 0, 0, s.output, false, 0, s.norm);
++    if (!bytes || bytes > s.budget || bytes > UINT32_MAX) return false;
++    plan.flags |= HTP_MM_FLAG_PIPELINE;
++    plan.m_chunk = mc;
++    plan.n_chunk = chunk;
++    plan.n_act_hvx = workers;
++    plan.div_n_act_hvx = init_fastdiv_values(workers);
++    plan.vtcm_size = bytes;
++    return true;
++}
++} // namespace mca_htp
+diff --git a/ggml/src/ggml-hexagon/htp-repack.cpp b/ggml/src/ggml-hexagon/htp-repack.cpp
+index 696c8512c13bfb95c94ed05264e257b1e90f7ac5..9791c45f558a38d0d271b76f360b78abe88f73cf 100644
+--- a/ggml/src/ggml-hexagon/htp-repack.cpp
++++ b/ggml/src/ggml-hexagon/htp-repack.cpp
+@@ -1135,6 +1135,86 @@ static void repack_q2_K_tiled(ggml_tensor * t, const void * data, size_t offset,
+         });
+ }
+
++#if defined(__aarch64__)
++// Transpose four Q2_K rows directly into the four low-bit planes. Both
++// paths use this integer permutation, including the signed scale tags.
++static inline uint8x16x4_t expert_q2_planes(const block_q2_K * row, size_t blocks, int p) {
++    auto load = [&](int j) {
++        return vreinterpretq_u32_u8(vld1q_u8(row[j * blocks].qs + p * 16));
++    };
++    const auto a = vzipq_u32(load(0), load(1));
++    const auto b = vzipq_u32(load(2), load(3));
++    auto x0 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
++    auto x1 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
++    auto x2 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
++    auto x3 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
++    auto swap_pairs = [](uint8x16_t & x, uint8x16_t & y) {
++        const auto t = vandq_u8(veorq_u8(vshrq_n_u8(x, 2), y), vdupq_n_u8(0x33));
++        x = veorq_u8(x, vshlq_n_u8(t, 2));
++        y = veorq_u8(y, t);
++    };
++    swap_pairs(x0, x1);
++    swap_pairs(x2, x3);
++    return {{vsliq_n_u8(x0, x2, 4), vsliq_n_u8(x1, x3, 4),
++             vsriq_n_u8(x2, x0, 4), vsriq_n_u8(x3, x1, 4)}};
++}
++
++static inline uint32x4x4_t expert_q2_scales(const block_q2_K * row, size_t blocks) {
++    const auto s01 = vzipq_u8(vld1q_u8(row[0].scales), vld1q_u8(row[blocks].scales));
++    const auto s23 = vzipq_u8(vld1q_u8(row[2 * blocks].scales), vld1q_u8(row[3 * blocks].scales));
++    uint32x4x4_t scales;
++    for (int k = 0; k < 2; ++k) {
++        const auto z = vzipq_u16(vreinterpretq_u16_u8(s01.val[k]), vreinterpretq_u16_u8(s23.val[k]));
++        scales.val[2 * k] = vreinterpretq_u32_u16(z.val[0]);
++        scales.val[2 * k + 1] = vreinterpretq_u32_u16(z.val[1]);
++    }
++    return scales;
++}
++
++static inline uint16x8_t expert_q2_tags(const block_q2_K * row, size_t blocks) {
++    static_assert(offsetof(block_q2_K, dmin) == offsetof(block_q2_K, d) + 2, "Q2_K scale pair");
++    uint32_t tags[4];
++    for (int j = 0; j < 4; ++j) {
++        const auto * raw = reinterpret_cast<const uint8_t *>(row + j * blocks);
++        memcpy(tags + j, raw + offsetof(block_q2_K, d), sizeof(tags[j]));
++    }
++    return vreinterpretq_u16_u32(vld1q_u32(tags));
++}
++
++// Each worker writes entire tiles to its own slot. Eight rows form a
++// contiguous 32-byte destination per plane. RPC weights are read next by
++// the DSP, so hint streaming stores and avoid a second destination pass.
++// The caller publishes the slot only after all three transfers complete.
++static inline void expert_q2_stream8(uint8_t * out, const block_q2_K * row, size_t blocks, int r) {
++    constexpr size_t stride = HTP_TENSOR_TILE_SIZE_Q2_K;
++    const auto * hi = row + 4 * blocks;
++    for (int p = 0; p < 4; ++p) {
++        const auto a = expert_q2_planes(row, blocks, p);
++        const auto b = expert_q2_planes(hi, blocks, p);
++        auto * plane = out + (p / 2) * 4 * stride + (p % 2) * 128 + r * 4;
++        for (int i = 0; i < 4; ++i) {
++            auto * dst = plane + i * stride;
++            __asm__ volatile("stnp %q1, %q2, [%0]" :: "r"(dst), "w"(a.val[i]), "w"(b.val[i]) : "memory");
++        }
++    }
++    const auto a = expert_q2_scales(row, blocks);
++    const auto b = expert_q2_scales(hi, blocks);
++    for (int k = 0; k < 4; ++k) {
++        const auto z = vzipq_u32(a.val[k], b.val[k]);
++        for (int j = 0; j < 2; ++j) {
++            auto * sc = out + (k * 2 + j) * stride + 256 + r;
++            const auto scales = vreinterpretq_u8_u32(z.val[j]);
++            vst1_u8(sc, vget_low_u8(scales));
++            vst1_u8(sc + 32, vget_high_u8(scales));
++        }
++    }
++    const auto tags = vuzpq_u16(expert_q2_tags(row, blocks), expert_q2_tags(hi, blocks));
++    auto * d = out + (r / 8) * stride + 320;
++    vst1q_u8(d, vreinterpretq_u8_u16(tags.val[0]));
++    vst1q_u8(d + 4 * stride, vreinterpretq_u8_u16(veorq_u16(tags.val[1], vdupq_n_u16(0x8000))));
++}
++#endif
++
+ // Only aligned cache banks use this entry point. Each job owns whole 32-row
+ // tiles, so it can write every byte once without zeroing or spawning threads.
+ void htp_pack_expert_tiles(const void * layout, void * dst, const void * src, size_t bytes) {
+@@ -1148,48 +1228,29 @@ void htp_pack_expert_tiles(const void * layout, void * dst, const void * src, si
+         const auto * input = static_cast<const block_q2_K *>(src);
+         auto * out = static_cast<uint8_t *>(dst);
+         const size_t groups = bytes / (blocks * 32 * sizeof(block_q2_K));
++        const bool stream = strncmp(bank.name, "moe_cache.hvx5.", sizeof("moe_cache.hvx5.") - 1) == 0 &&
++                            (reinterpret_cast<uintptr_t>(out) & 15u) == 0;
+         for (size_t g = 0; g < groups; ++g, input += 32 * blocks) {
+             for (size_t i = 0; i < blocks; ++i, out += 8 * stride) {
++                if (stream) {
++                    for (int r = 0; r < 32; r += 8) expert_q2_stream8(out, input + r * blocks + i, blocks, r);
++                    continue;
++                }
+                 for (int r = 0; r < 32; r += 4) {
+                     const auto * row = input + r * blocks + i;
+-                    // Gather four adjacent groups of four K values across four rows.
+-                    // Transpose the four 2-bit planes directly in byte lanes. The
+-                    // resulting vectors are complete 16-byte DSP columns.
+                     for (int p = 0; p < 4; ++p) {
+-                        auto load = [&](int j) {
+-                            return vreinterpretq_u32_u8(vld1q_u8(row[j * blocks].qs + p * 16));
+-                        };
+-                        const auto a = vzipq_u32(load(0), load(1));
+-                        const auto b = vzipq_u32(load(2), load(3));
+-                        auto x0 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
+-                        auto x1 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[0]), vreinterpretq_u64_u32(b.val[0])));
+-                        auto x2 = vreinterpretq_u8_u64(vzip1q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
+-                        auto x3 = vreinterpretq_u8_u64(vzip2q_u64(vreinterpretq_u64_u32(a.val[1]), vreinterpretq_u64_u32(b.val[1])));
+-                        auto swap_pairs = [](uint8x16_t & x, uint8x16_t & y) {
+-                            const auto t = vandq_u8(veorq_u8(vshrq_n_u8(x, 2), y), vdupq_n_u8(0x33));
+-                            x = veorq_u8(x, vshlq_n_u8(t, 2));
+-                            y = veorq_u8(y, t);
+-                        };
+-                        swap_pairs(x0, x1);
+-                        swap_pairs(x2, x3);
++                        const auto planes = expert_q2_planes(row, blocks, p);
+                         auto * plane = out + (p / 2) * 4 * stride + (p % 2) * 128 + r * 4;
+-                        vst1q_u8(plane + 0 * stride, vsliq_n_u8(x0, x2, 4));
+-                        vst1q_u8(plane + 1 * stride, vsliq_n_u8(x1, x3, 4));
+-                        vst1q_u8(plane + 2 * stride, vsriq_n_u8(x2, x0, 4));
+-                        vst1q_u8(plane + 3 * stride, vsriq_n_u8(x3, x1, 4));
++                        for (int k = 0; k < 4; ++k) vst1q_u8(plane + k * stride, planes.val[k]);
+                     }
+-                    const auto s01 = vzipq_u8(vld1q_u8(row[0].scales), vld1q_u8(row[blocks].scales));
+-                    const auto s23 = vzipq_u8(vld1q_u8(row[2 * blocks].scales), vld1q_u8(row[3 * blocks].scales));
+-                    for (int k = 0; k < 2; ++k) {
+-                        auto z = vzipq_u16(vreinterpretq_u16_u8(s01.val[k]), vreinterpretq_u16_u8(s23.val[k]));
+-                        for (int j = 0; j < 2; ++j) {
+-                            auto * sc = out + (4 * k + 2 * j) * stride + 256 + r;
+-                            auto scales = vreinterpretq_u32_u16(z.val[j]);
+-                            repack_store_u32(sc,               vgetq_lane_u32(scales, 0));
+-                            repack_store_u32(sc + 32,          vgetq_lane_u32(scales, 1));
+-                            repack_store_u32(sc + stride,      vgetq_lane_u32(scales, 2));
+-                            repack_store_u32(sc + stride + 32, vgetq_lane_u32(scales, 3));
+-                        }
++                    const auto scale_rows = expert_q2_scales(row, blocks);
++                    for (int k = 0; k < 4; ++k) {
++                        auto * sc = out + 2 * k * stride + 256 + r;
++                        const auto scales = scale_rows.val[k];
++                        repack_store_u32(sc,               vgetq_lane_u32(scales, 0));
++                        repack_store_u32(sc + 32,          vgetq_lane_u32(scales, 1));
++                        repack_store_u32(sc + stride,      vgetq_lane_u32(scales, 2));
++                        repack_store_u32(sc + stride + 32, vgetq_lane_u32(scales, 3));
+                     }
+                     auto * d = out + (r / 8) * stride + 320 + (r % 8) * 2;
+                     for (int j = 0; j < 4; ++j) {
+diff --git a/ggml/src/ggml-hexagon/htp-repack.h b/ggml/src/ggml-hexagon/htp-repack.h
+index 44a9662bd018f81b2b1a537dd52c611b306c7ec1..35bb7dd3c971249acd2306498470b79158adca1d 100644
+--- a/ggml/src/ggml-hexagon/htp-repack.h
++++ b/ggml/src/ggml-hexagon/htp-repack.h
+@@ -89,6 +89,11 @@ static inline bool htp_expert_cache_view(const struct ggml_tensor * t) {
+            strncmp(t->name, "moe_cache.", 10) == 0;
+ }
+
++static inline bool htp_expert_cache_hvx5(const struct ggml_tensor * t) {
++    return t && t->type == GGML_TYPE_Q2_K && htp_expert_cache_view(t) &&
++           strncmp(t->view_src->name, "moe_cache.hvx5.", sizeof("moe_cache.hvx5.") - 1) == 0;
++}
++
+ void htp_repack_tensor_tiled(struct ggml_tensor * t, const void * data, size_t size);
+ void htp_pack_expert_tiles(const void * layout, void * dst, const void * src, size_t bytes);
+ void htp_unpack_tensor_tiled(void * data, const struct ggml_tensor * t, size_t offset, size_t size);
+diff --git a/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c b/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
+index 159a12a7eb5a435a55420779275b241a42e10b0d..7f37501a9b9c8704b69714e4f458a2fc6fa8e26f 100644
+--- a/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
++++ b/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
+@@ -1534,6 +1534,8 @@ static void gdn_replay_f32(
+     }
+ }
+
++#include "hvx-gdn-verify.h"
++
+ static void gated_delta_net_f32_pp_thread(const htp_thread_t * th, unsigned int nth, unsigned int ith, void * data) {
+     struct htp_gdn_context * gctx = (struct htp_gdn_context *) data;
+     struct htp_ops_context * octx = gctx->octx;
+@@ -3498,6 +3500,8 @@ int op_gated_delta_net(struct htp_ops_context * octx) {
+
+     if (n_tokens == 1 && !has_replay_work) {
+         work_queue_run(octx->ctx->hvx_queue, gated_delta_net_f32_tg_thread, &gctx, n_hvx);
++    } else if (kparams->verify_heads && kparams->n_seqs == 1 && n_tokens >= 2 && n_tokens <= 8) {
++        work_queue_run(octx->ctx->hvx_queue, gated_delta_net_f32_verify_thread, &gctx, n_hvx);
+     } else {
+         work_queue_run(octx->ctx->hvx_queue, gated_delta_net_f32_pp_thread, &gctx, n_hvx);
+     }
+diff --git a/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.h b/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.h
+index 930881c178e5c8397b3eec3b6f6fa0923ec7a3fe..9aefef7d7efbf2957526b4701dfb267099388f28 100644
+--- a/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.h
++++ b/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.h
+@@ -25,7 +25,7 @@ enum htp_gdn_kernel_type {
+
+ struct htp_gdn_kernel_params {
+     uint8_t  kernel_type;
+-    uint8_t  reserved0;
++    uint8_t  verify_heads;
+     uint16_t chunk_size;
+     uint16_t n_chunks;
+     uint16_t n_heads_batch;
+diff --git a/ggml/src/ggml-hexagon/htp/glu-ops.c b/ggml/src/ggml-hexagon/htp/glu-ops.c
+index cecc0e538cc0d3f693265f182be4fab4f2a39d34..2fd0d164f5b72ef84fa70292e6ea2aac27b6fe89 100644
+--- a/ggml/src/ggml-hexagon/htp/glu-ops.c
++++ b/ggml/src/ggml-hexagon/htp/glu-ops.c
+@@ -6,6 +6,7 @@
+ #include "dma-queue.h"
+ #include "dma-pipeline.h"
+ #include "hvx-utils.h"
++#include "hvx-swiglu-pairs.h"
+
+ #define GGML_COMMON_DECL_C
+ #include "ggml-common.h"
+@@ -535,20 +536,6 @@ static void sigglu_f32(const float * restrict src0,
+     }
+ }
+
+-static __attribute__((noinline)) void hvx_swiglu_f16_vec(HVX_Vector * restrict vdst,
+-                                                         const HVX_Vector * restrict vsrc0,
+-                                                         const HVX_Vector * restrict vsrc1,
+-                                                         uint32_t nvec) {
+-    _Pragma("clang loop pipeline(disable) unroll(disable)")
+-    for (uint32_t i = 0; i + 1 < nvec; i += 2) {
+-        HVX_Vector     x0   = vsrc0[i + 0];
+-        HVX_Vector     x1   = vsrc0[i + 1];
+-        HVX_VectorPair sigp = hvx_vec_fast_sigmoid_f16_pair(x0, x1);
+-        vdst[i + 0]         = hvx_vec_mul_f16_f16(hvx_vec_mul_f16_f16(x0, Q6_V_lo_W(sigp)), vsrc1[i + 0]);
+-        vdst[i + 1]         = hvx_vec_mul_f16_f16(hvx_vec_mul_f16_f16(x1, Q6_V_hi_W(sigp)), vsrc1[i + 1]);
+-    }
+-}
+-
+ static __attribute__((noinline)) void hvx_swiglu_f16_tail(HVX_Vector * restrict vdst,
+                                                           const HVX_Vector * restrict vsrc0,
+                                                           const HVX_Vector * restrict vsrc1,
+diff --git a/ggml/src/ggml-hexagon/htp/htp-ops.h b/ggml/src/ggml-hexagon/htp/htp-ops.h
+index c7098209ea12648d852ae214d19e70056c262526..1d4c21bab3de3da1b31430440b73fe108ed5e57e 100644
+--- a/ggml/src/ggml-hexagon/htp/htp-ops.h
++++ b/ggml/src/ggml-hexagon/htp/htp-ops.h
+@@ -300,6 +300,9 @@ struct htp_opbatch_req {
+     // struct htp_op_desc   ops[];     -- dspqueue buf 0
+ };
+
++// The final trace counter is unused when no trace was requested. Earlier
++// skeletons zero this word. Only a positive reply enables grouped down.
++#define HTP_VERIFY_GROUP_VERSION 0x48563502u
+ struct htp_opbatch_rsp {
+     uint64_t seq;            // Sequence number
+     uint64_t cycles_start;   // Start cycle counter
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-gdn-verify.h b/ggml/src/ggml-hexagon/htp/hvx-gdn-verify.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..37f00a435f70ed72ab5db9aec800128f186c00ac
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp/hvx-gdn-verify.h
+@@ -0,0 +1,142 @@
++#ifndef HTP_HVX_GDN_VERIFY_H
++#define HTP_HVX_GDN_VERIFY_H
++
++// The two state banks and token tiles already belong to this worker.
++// Prefetch the next head during the current head's last step. Its first
++// step can overlap the previous head's writes. Replay uses the high half
++// of each input tile. It commits precisely the state before the new tokens
++// when keep is set, matching the rollback contract of the general worker.
++struct hvx_gdn_verify_bank {
++    float * state;
++    uint8_t * q;
++    uint8_t * k;
++    uint8_t * v;
++    uint8_t * g;
++    uint8_t * out;
++    float * beta;
++};
++
++static inline void hvx_gdn_verify_fetch(dma_queue * dma, const struct htp_gdn_context * ctx,
++        const struct hvx_gdn_verify_bank * bank, uint32_t head, dma_addr_t state_base,
++        uint32_t qb, uint32_t kb, uint32_t vb, uint32_t gb, uint32_t pending) {
++    const struct htp_ops_context * op = ctx->octx;
++    const struct htp_gdn_kernel_params * p = ctx->kparams;
++    const uint32_t sv = p->S_v;
++    const uint32_t sb = sv * sizeof(float);
++    const uint32_t iq = fastmodulo(head, op->src[0]->ne[1], &p->div_q1);
++    const uint32_t ik = fastmodulo(head, op->src[1]->ne[1], &p->div_k1);
++    dma_queue_push(dma, dma_make_data(bank->state, state_base + (size_t) head * sv * sb), sb, sb, sb, sv);
++    gdn_dma_push_tile_inputs(dma, bank->q, bank->k, bank->v, bank->g, bank->beta,
++            op->src[0], op->src[1], op->src[2], op->src[3], op->src[4], 0, iq, 0, ik, 0, head,
++            0, p->n_tokens, qb, kb, vb, gb);
++    // Verification occupies the low half of the current tile. Issue all
++    // four pending reads into the high half with the *next* head's fetch.
++    // The previous head can finish computing while these reads are queued.
++    if (pending) {
++        const size_t half = ctx->layout.tile_vec_bytes / 2;
++        const struct htp_tensor * pk = op->src[6], * pv = op->src[7], * pg = op->src[8];
++        const dma_addr_t g = pg->data + (size_t) head * pg->nb[1];
++        dma_queue_push(dma, dma_make_data(bank->k + half, pk->data + (size_t) ik * pk->nb[1]),
++                       sb, pk->nb[2], sb, pending);
++        dma_queue_push(dma, dma_make_data(bank->v + half, pv->data + (size_t) head * pv->nb[1]),
++                       sb, pv->nb[2], sb, pending);
++        dma_queue_push(dma, dma_make_data(bank->g + half, g), gb, pg->nb[2], gb, pending);
++        dma_queue_push(dma, dma_make_data(bank->beta + HTP_GDN_TOKEN_TILE / 2,
++                       g + (size_t) ctx->n_pend * pg->nb[2]), sizeof(float), pg->nb[2], sizeof(float), pending);
++    }
++}
++
++static void gated_delta_net_f32_verify_thread(const htp_thread_t * th, unsigned int nth, unsigned int ith, void * data) {
++    struct htp_gdn_context * ctx = data;
++    if (ith >= ctx->nrows) return;
++    const struct htp_ops_context * op = ctx->octx;
++    const struct htp_gdn_kernel_params * p = ctx->kparams;
++    const struct htp_gdn_vtcm_layout * l = &ctx->layout;
++    const uint32_t sv = p->S_v, nt = p->n_tokens, sb = sv * sizeof(float);
++    const uint32_t qb = op->src[0]->type == HTP_TYPE_F16 ? sb / 2 : sb;
++    const uint32_t kb = op->src[1]->type == HTP_TYPE_F16 ? sb / 2 : sb;
++    const uint32_t vb = op->src[2]->type == HTP_TYPE_F16 ? sb / 2 : sb;
++    const uint32_t gb = p->kda ? sb : sizeof(float);
++    const uint32_t ob = op->dst->type == HTP_TYPE_F16 ? sb / 2 : sb;
++    const uint32_t seq = gdn_read_seq_idx(ctx->ids_data, ctx->ids_type, 0);
++    const dma_addr_t input = op->src[5]->data + (size_t) seq * p->state_seq_stride * sizeof(float);
++    const dma_addr_t output = op->dsts[1] ? op->dsts[1]->data : op->dst->data + (size_t) sb * p->H * nt;
++    const uint32_t first = ctx->row_start + ith, end = ctx->row_start + ctx->nrows;
++    const int32_t raw_steps = ctx->replay ? ctx->n_rep_data[0] : 0;
++    const uint32_t steps = raw_steps <= 0 ? 0 : hex_smin((uint32_t) raw_steps, ctx->n_pend);
++    const uint32_t pending = steps <= HTP_GDN_TOKEN_TILE / 2 ? steps : 0;
++    uint8_t * base = ctx->vtcm_base + l->bytes_per_hvx * ith;
++    HVX_Vector * scratch = (HVX_Vector *) (base + l->off_scratch);
++    struct hvx_gdn_verify_bank bank[2];
++    for (uint32_t i = 0; i < 2; ++i) {
++        uint8_t * tile = base + l->off_spad + i * l->spad_stride;
++        const size_t span = l->tile_vec_bytes;
++        bank[i] = (struct hvx_gdn_verify_bank) {
++            (float *) (base + i * l->state_aligned), tile, tile + span, tile + 2 * span, tile + 3 * span,
++            tile + 4 * span, (float *) (tile + 5 * span)
++        };
++    }
++    dma_queue * dma = th->dma_q;
++    uint32_t b = 0;
++    hvx_gdn_verify_fetch(dma, ctx, &bank[0], first, input, qb, kb, vb, gb, pending);
++    for (uint32_t head = first; head < end; head += nth, b ^= 1) {
++        const struct hvx_gdn_verify_bank * cur = &bank[b];
++        const dma_addr_t result = output + (size_t) head * sv * sb;
++        for (int i = 0; i < (pending ? 10 : 6); ++i) dma_queue_pop(dma);
++        if (ctx->replay) {
++            // The replay helper owns the FIFO until it has drained all
++            // pending-state reads. Retire the previous head's writes first.
++            if (head != first) {
++                dma_queue_pop(dma);
++                if (!ctx->keep) dma_queue_pop(dma);
++            }
++            if (pending) {
++                const size_t half = l->tile_vec_bytes / 2;
++                for (uint32_t t = 0; t < pending; ++t) {
++                    gdn_replay_step_f32(cur->state,
++                            (const float *) (cur->k + half + t * sb),
++                            (const float *) (cur->v + half + t * sb),
++                            (const float *) (cur->g + half + t * gb),
++                            cur->beta + HTP_GDN_TOKEN_TILE / 2 + t, scratch, p->kda != 0, sv);
++                }
++            } else if (steps) {
++                const uint32_t ik = fastmodulo(head, op->src[1]->ne[1], &p->div_k1);
++                const size_t half = l->tile_vec_bytes / 2;
++                gdn_replay_f32(op, dma, cur->state,
++                        (float *) (cur->k + half), (float *) (cur->v + half),
++                        (float *) (cur->g + half), cur->beta + HTP_GDN_TOKEN_TILE / 2,
++                        scratch, HTP_GDN_TOKEN_TILE / 2, ik, head, 0, steps, ctx->n_pend, p->kda != 0, sv);
++            }
++            if (ctx->keep) {
++                dma_queue_push(dma, dma_make_data(result, cur->state), sb, sb, sb, sv);
++                dma_queue_pop(dma);
++            }
++        }
++        htp_trace_event_start(th->trace, HTP_TRACE_EVT_HVX_COMP, (uint16_t) head);
++        for (uint32_t t = 0; t < nt; ++t) {
++            const uint32_t remaining = nt - 1 - t;
++            if (!remaining && head + nth < end) {
++                hvx_gdn_verify_fetch(dma, ctx, &bank[b ^ 1], head + nth, input, qb, kb, vb, gb, pending);
++            }
++            const uint8_t * k = cur->k + t * kb;
++            ctx->step_fn(ctx, cur->state, cur->out + t * ob, cur->q + t * qb, k, cur->v + t * vb,
++                    (const float *) (cur->g + t * gb), cur->beta + t, scratch, p->scale, sv,
++                    remaining ? k + kb : NULL, t > 0);
++            if (t == 0 && head != first && !ctx->replay) {
++                dma_queue_pop(dma);
++                dma_queue_pop(dma);
++            }
++            if (remaining && remaining < p->K) {
++                const dma_addr_t snap = result + (size_t) remaining * p->state_size_per_snap * sizeof(float);
++                dma_queue_push(dma, dma_make_data(snap, cur->state), sb, sb, sb, sv);
++                dma_queue_pop(dma);
++            }
++        }
++        htp_trace_event_stop(th->trace, HTP_TRACE_EVT_HVX_COMP, (uint16_t) head);
++        dma_queue_push(dma, dma_make_data(op->dst->data + (size_t) head * ob, cur->out), p->H * ob, ob, ob, nt);
++        if (!ctx->keep) dma_queue_push(dma, dma_make_data(result, cur->state), sb, sb, sb, sv);
++    }
++    dma_queue_flush(dma);
++}
++
++#endif
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-mmid-stream.h b/ggml/src/ggml-hexagon/htp/hvx-mmid-stream.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f4206c3f6ab9df6ebd4478f6bad02b2121f86453
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp/hvx-mmid-stream.h
+@@ -0,0 +1,298 @@
++#ifndef HTP_HVX_MMID_STREAM_H
++#define HTP_HVX_MMID_STREAM_H
++
++// Private to matmul-hvx.c. A slot owns a contiguous group of 32-channel
++// tiles, possibly only part of a destination strip. Keep mapping and scale
++// pointers into the live op, never into a worker loop's temporary arrays.
++struct hvx_mmid_q2_k_job {
++    const struct htp_tensor * dst;
++    const struct mmid_row_mapping * rows;
++    const float * scale;
++    hvx_tiled_store_row_fn_t store;
++    uint32_t count;
++    uint32_t scale_stride;
++    uint32_t stride;
++    uint32_t start, end;
++    uint32_t first, last;
++    bool compact;
++};
++
++struct hvx_mmid_q2_k_stream {
++    struct hvx_mmid_q2_k_job pending;
++    uint32_t bank;
++    uint32_t writes;
++};
++
++// A compact bank holds complete 336-byte tiles. Load the last 128 bytes
++// ending exactly at the tile boundary so no vector crosses into another
++// bank. Its bytes 48..111 are the scale pairs and 112..127 the d/min slice.
++// Build d/min in the dot loop to avoid another pass over the metadata.
++static __attribute__((always_inline)) inline void hvx_mmid_q2_k_compact_dot(
++        uint32_t k, const uint8_t * weights, const uint8_t * const act[], uint32_t count,
++        uint32_t valid, const float * scale, hvx_tiled_store_row_fn_t store,
++        uint8_t * output, uint32_t stride) {
++    HVX_Vector sum[4];
++    const HVX_Vector mask = Q6_Vb_vsplat_R(3);
++    #pragma unroll
++    for (uint32_t r = 0; r < count; ++r) sum[r] = Q6_V_vzero();
++    for (uint32_t kb = 0; kb < k / 32; kb += 8) {
++        HVX_Vector isum[4], msum[4];
++        #pragma unroll
++        for (uint32_t r = 0; r < count; ++r) isum[r] = msum[r] = Q6_V_vzero();
++        HVX_Vector dd = Q6_V_vzero();
++        for (uint32_t j = 0; j < 8; ++j) {
++            const uint8_t * tile = weights + (kb + j) * HTP_TENSOR_TILE_SIZE_Q2_K;
++            const HVX_Vector w[2] = { hvx_vmemu(tile), hvx_vmemu(tile + 128) };
++            const HVX_Vector tail = hvx_vmemu(tile + 208);
++            const HVX_Vector scales = Q6_V_vror_VR(tail, 48);
++            const HVX_Vector h = Q6_Vh_vshuff_Vh(Q6_V_lo_W(Q6_Wuh_vunpack_Vub(scales)));
++            const HVX_Vector sc = Q6_V_vand_VV(h, Q6_Vh_vsplat_R(15));
++            const HVX_Vector mn = Q6_Vuh_vlsr_VuhR(h, 4);
++            dd = Q6_V_vmux_QVV(Q6_Q_vsetq_R(16 * j), dd, Q6_V_vror_VR(tail, 112 - 16 * j));
++            if (count == 1) {
++                // One routed row. Keep four independent signed integer reductions.
++                // Each lane before merging is bounded by 8 * 3 * 128.
++                const HVX_Vector * x = (const HVX_Vector *) (act[0] + (kb + j) * HTP_MM_ACT_TILE_SIZE_Q8_1);
++                HVX_Vector le = Q6_V_vzero(), lo = Q6_V_vzero();
++                HVX_Vector he = Q6_V_vzero(), ho = Q6_V_vzero();
++                #pragma unroll
++                for (int g = 0; g < 4; g += 2) {
++                    le = Q6_Vw_vrmpyacc_VwVbVb(le, unpack_q3_k_low2(w, g, mask), x[g]);
++                    he = Q6_Vw_vrmpyacc_VwVbVb(he, unpack_q3_k_low2(w, g+4, mask), x[g+4]);
++                    lo = Q6_Vw_vrmpyacc_VwVbVb(lo, unpack_q3_k_low2(w, g+1, mask), x[g+1]);
++                    ho = Q6_Vw_vrmpyacc_VwVbVb(ho, unpack_q3_k_low2(w, g+5, mask), x[g+5]);
++                }
++                q2_k_int_accum(Q6_W_vcombine_VV(Q6_Vw_vadd_VwVw(he, ho), Q6_Vw_vadd_VwVw(le, lo)),
++                               sc, mn, x[9], &isum[0], &msum[0]);
++                continue;
++            }
++            HVX_Vector lo[4], hi[4];
++            #pragma unroll
++            for (uint32_t r = 0; r < count; ++r) lo[r] = hi[r] = Q6_V_vzero();
++            #pragma unroll
++            for (int g = 0; g < 4; ++g) {
++                const HVX_Vector a = unpack_q3_k_low2(w, g, mask);
++                const HVX_Vector b = unpack_q3_k_low2(w, g + 4, mask);
++                #pragma unroll
++                for (uint32_t r = 0; r < count; ++r) {
++                    const HVX_Vector * x = (const HVX_Vector *) (act[r] + (kb + j) * HTP_MM_ACT_TILE_SIZE_Q8_1);
++                    lo[r] = Q6_Vw_vrmpyacc_VwVbVb(lo[r], a, x[g]);
++                    hi[r] = Q6_Vw_vrmpyacc_VwVbVb(hi[r], b, x[g + 4]);
++                }
++            }
++            #pragma unroll
++            for (uint32_t r = 0; r < count; ++r) {
++                const HVX_Vector * x = (const HVX_Vector *) (act[r] + (kb + j) * HTP_MM_ACT_TILE_SIZE_Q8_1);
++                q2_k_int_accum(Q6_W_vcombine_VV(hi[r], lo[r]), sc, mn, x[9], &isum[r], &msum[r]);
++            }
++        }
++        const HVX_VectorPred low = Q6_Q_vsetq_R(64);
++        const HVX_Vector flipped = Q6_V_vror_VR(dd, 64);
++        const HVX_Vector d = Q6_V_vmux_QVV(low, dd, flipped);
++        const HVX_Vector m = Q6_V_vmux_QVV(low, flipped, dd);
++        #pragma unroll
++        for (uint32_t r = 0; r < count; ++r) {
++            const HVX_Vector * x = (const HVX_Vector *) (act[r] + kb * HTP_MM_ACT_TILE_SIZE_Q8_1);
++            sum[r] = hvx_vec_add_f32_f32(sum[r], q2_k_int_scale(isum[r], msum[r], d, m, x[8]));
++        }
++    }
++    for (uint32_t r = 0; r < count; ++r) store(output + r * stride, valid, sum[r], scale);
++}
++
++static void hvx_mmid_q2_k_compact_rows(uint32_t k, const uint8_t * tile, const uint8_t * const x[],
++        uint32_t count, uint32_t valid, const float * scale, hvx_tiled_store_row_fn_t store,
++        uint8_t * ptr, uint32_t stride) {
++    uint32_t r = 0;
++    for (; r + 4 <= count; r += 4) {
++        hvx_mmid_q2_k_compact_dot(k, tile, x + r, 4, valid, scale, store, ptr + r * stride, stride);
++    }
++    if (count - r == 3) {
++        hvx_mmid_q2_k_compact_dot(k, tile, x + r, 3, valid, scale, store, ptr + r * stride, stride);
++        return;
++    }
++    if (count - r >= 2) {
++        hvx_mmid_q2_k_compact_dot(k, tile, x + r, 2, valid, scale, store, ptr + r * stride, stride);
++        r += 2;
++    }
++    if (r < count) hvx_mmid_q2_k_compact_dot(k, tile, x + r, 1, valid, scale, store, ptr + r * stride, stride);
++}
++
++// Three routed rows share one unpack of each padded Q2_K weight tile. Keep
++// each row's accumulation and super-block scaling order identical to x1/x4.
++static void hvx_mmid_q2_k_dot3(uint32_t n, uint8_t * const dst[3],
++        const uint8_t * restrict weights, const uint8_t * const act[3],
++        uint32_t valid_rows, const float * scale, hvx_tiled_store_row_fn_t store_row) {
++    HVX_Vector sums[3] = { Q6_V_vzero(), Q6_V_vzero(), Q6_V_vzero() };
++    const HVX_Vector mask = Q6_Vb_vsplat_R(3);
++    for (uint32_t kb = 0; kb < n / 32; kb += 8) {
++        HVX_Vector is[3], ms[3];
++        #pragma unroll
++        for (int r = 0; r < 3; ++r) {
++            is[r] = ms[r] = Q6_V_vzero();
++        }
++        for (uint32_t k = kb; k < kb + 8; ++k) {
++            const HVX_Vector * w = (const HVX_Vector *) (weights + k * 384);
++            HVX_Vector lo[3], hi[3];
++            #pragma unroll
++            for (int r = 0; r < 3; ++r) {
++                lo[r] = hi[r] = Q6_V_vzero();
++            }
++            #pragma unroll
++            for (int g = 0; g < 4; ++g) {
++                const HVX_Vector a = unpack_q3_k_low2(w, g, mask);
++                const HVX_Vector b = unpack_q3_k_low2(w, g + 4, mask);
++                #pragma unroll
++                for (int r = 0; r < 3; ++r) {
++                    const HVX_Vector * x = (const HVX_Vector *) (act[r] + k * 1280);
++                    lo[r] = Q6_Vw_vrmpyacc_VwVbVb(lo[r], a, x[g]);
++                    hi[r] = Q6_Vw_vrmpyacc_VwVbVb(hi[r], b, x[g + 4]);
++                }
++            }
++            HVX_Vector sc, mn;
++            q2_k_scale_pairs((const uint8_t *) w, &sc, &mn);
++            #pragma unroll
++            for (int r = 0; r < 3; ++r) {
++                const HVX_Vector * x = (const HVX_Vector *) (act[r] + k * 1280);
++                q2_k_int_accum(Q6_W_vcombine_VV(hi[r], lo[r]), sc, mn, x[9], &is[r], &ms[r]);
++            }
++        }
++        HVX_Vector d, m;
++        q2_k_load_dmin(weights + kb * 384, &d, &m);
++        #pragma unroll
++        for (int r = 0; r < 3; ++r) {
++            const HVX_Vector * x = (const HVX_Vector *) (act[r] + kb * 1280);
++            sums[r] = hvx_vec_add_f32_f32(sums[r], q2_k_int_scale(is[r], ms[r], d, m, x[8]));
++        }
++    }
++    #pragma unroll
++    for (int r = 0; r < 3; ++r) {
++        store_row(dst[r], valid_rows, sums[r], scale);
++    }
++}
++
++// Padded banks use four-row groups and a fused three-row tail where possible.
++static inline void hvx_mmid_q2_k_dot_rows(uint32_t k, const uint8_t * tile, const uint8_t * const x[],
++        uint32_t count, uint32_t valid, const float * scale, hvx_tiled_store_row_fn_t store,
++        uint8_t * ptr, uint32_t stride) {
++    uint32_t r = 0;
++    for (; r + 4 <= count; r += 4) {
++        uint8_t * base = ptr + r * stride;
++        uint8_t * y[4] = { base, base + stride, base + 2 * stride, base + 3 * stride };
++        tiled_vec_dot_q2_k_32x4(k, y, tile, x + r, valid, scale, store);
++    }
++    if (count - r == 3) {
++        uint8_t * y[3] = { ptr + r * stride, ptr + (r + 1) * stride, ptr + (r + 2) * stride };
++        hvx_mmid_q2_k_dot3(k, y, tile, x + r, valid, scale, store);
++        return;
++    }
++    if (count - r >= 2) {
++        tiled_vec_dot_q2_k_32x2(k, ptr + r * stride, ptr + (r + 1) * stride,
++                tile, x[r], x[r + 1], valid, scale, scale, store);
++        r += 2;
++    }
++    if (r < count) {
++        tiled_vec_dot_q2_k_32x1(k, ptr + r * stride, tile, x[r], valid, scale, store);
++    }
++}
++
++// FIFO on entry: current read, previous strip's writes, optional next read.
++// The read goes to a different bank from the one in use. The output stage
++// can be reused only after every previous scatter has completed.
++static void hvx_mmid_q2_k_consume(struct hvx_mmid_q2_k_stream * stream,
++        const struct htp_mm_context * mmctx, const htp_thread_t * th, uint8_t * output) {
++    const struct hvx_mmid_q2_k_job * job = &stream->pending;
++    dma_queue * q = th->dma_q;
++    const uint8_t * tile = (const uint8_t *) (uintptr_t) dma_queue_pop(q).dst;
++    for (uint32_t i = 0; i < stream->writes; ++i) {
++        dma_queue_pop(q);
++    }
++    stream->writes = 0;
++
++    const struct htp_tensor * dst = job->dst;
++    const uint32_t elem = dst->type == HTP_TYPE_F16 ? 2 : 4;
++    const uint32_t k = mmctx->act->ne[0];
++    const uint32_t ne1 = mmctx->act->ne[1];
++    const uint8_t * x[8];
++    for (uint32_t r = 0; r < job->count; ++r) {
++        const struct mmid_row_mapping row = job->rows[r];
++        const uint32_t a = fastmodulo(row.i1, ne1, &mmctx->mm_div_ne11) + row.i2 * ne1;
++        x[r] = mmctx->vtcm_act + (size_t) a * mmctx->vtcm_act_stride;
++    }
++    const uint32_t tile_size = job->compact ? HTP_TENSOR_TILE_SIZE_Q2_K : 384;
++    for (uint32_t ct = job->first; ct < job->last; ++ct, tile += (k / 32) * tile_size) {
++        const uint32_t valid = MIN(32u, dst->ne[0] - ct * 32);
++        const float * scale = job->scale ? job->scale + (size_t) ct * job->scale_stride : NULL;
++        uint8_t * ptr = output + (ct - job->start) * 32 * elem;
++        htp_trace_event_start(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
++        if (job->compact) {
++            hvx_mmid_q2_k_compact_rows(k, tile, x, job->count, valid, scale, job->store, ptr, job->stride);
++        } else {
++            hvx_mmid_q2_k_dot_rows(k, tile, x, job->count, valid, scale, job->store, ptr, job->stride);
++        }
++        htp_trace_event_stop(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
++    }
++    if (job->last != job->end) return;
++    const uint32_t bytes = (MIN(job->end * 32, dst->ne[0]) - job->start * 32) * elem;
++    for (uint32_t r = 0; r < job->count; ++r) {
++        const struct mmid_row_mapping row = job->rows[r];
++        const dma_addr_t dest = dst->data + (dma_addr_t) row.i1 * dst->nb[1] +
++                (dma_addr_t) row.i2 * dst->nb[2] + job->start * 32 * elem;
++        dma_queue_push(q, dma_make_data(dest, output + r * job->stride), bytes, bytes, bytes, 1);
++    }
++    stream->writes = job->count;
++}
++
++static inline void hvx_mmid_q2_k_finish(struct hvx_mmid_q2_k_stream * stream,
++        const struct htp_mm_context * mmctx, const htp_thread_t * th, uint8_t * output) {
++    if (stream->pending.count) {
++        hvx_mmid_q2_k_consume(stream, mmctx, th, output);
++        dma_queue_flush(th->dma_q);
++        stream->pending.count = 0;
++        stream->writes = 0;
++    }
++}
++
++// One descriptor covers all K tiles of consecutive output groups. Compact
++// reads use the contiguous DMA path and stay within the padded VTCM budget.
++static bool hvx_mmid_q2_k_enqueue(struct hvx_mmid_q2_k_stream * stream,
++        const struct htp_mm_context * mmctx, const htp_thread_t * th,
++        const struct htp_mm_kernel_params * kp, const struct htp_tensor * dst,
++        const struct mmid_row_mapping * rows, uint32_t count, dma_addr_t src,
++        uint32_t first, uint32_t last, const float * scale, uint32_t scale_stride,
++        hvx_tiled_store_row_fn_t store, uint8_t * weights, uint8_t * output,
++        uint32_t strip_tiles, uint32_t stride) {
++    dma_queue * q = th->dma_q;
++    const uint32_t bank_tiles = kp->n_prefetch / 2;
++    const uint32_t tiles = mmctx->act->ne[0] / 32;
++    const bool compact = (kp->flags & HTP_MM_FLAG_Q2K_COMPACT) != 0;
++    // At most two reads and eight writes, one reserved entry in the ring.
++    // Every push below fits a single descriptor. Only this worker uses q.
++    if (tiles > DMA_MAX_NROWS / bank_tiles || stride > DMA_MAX_SIZE_24B ||
++            (compact && tiles > DMA_MAX_SIZE_24B / (bank_tiles * kp->tile_size)) ||
++            dma_queue_capacity(q) <= 10 || (!stream->pending.count && !dma_queue_empty(q))) {
++        return false;
++    }
++    const uint32_t bank_stride = tiles * kp->aligned_tile_size * bank_tiles;
++    const uint32_t weight_bytes = tiles * kp->tile_size;
++    for (uint32_t start = first; start < last; start += strip_tiles) {
++        const uint32_t end = MIN(last, start + strip_tiles);
++        for (uint32_t ct = start; ct < end; ct += bank_tiles) {
++            const uint32_t stop = MIN(end, ct + bank_tiles);
++            uint8_t * bank = weights + stream->bank * bank_stride;
++            dma_queue_push(q, dma_make_data(bank, src + (dma_addr_t) ct * weight_bytes),
++                    compact ? kp->tile_size : kp->aligned_tile_size, kp->tile_size, kp->tile_size, tiles * (stop - ct));
++            stream->bank ^= 1;
++            if (stream->pending.count) {
++                hvx_mmid_q2_k_consume(stream, mmctx, th, output);
++            }
++            stream->pending = (struct hvx_mmid_q2_k_job) {
++                .dst = dst, .rows = rows, .scale = scale, .store = store,
++                .count = count, .scale_stride = scale_stride, .stride = stride,
++                .start = start, .end = end, .first = ct, .last = stop, .compact = compact,
++            };
++        }
++    }
++    return true;
++}
++
++#endif // HTP_HVX_MMID_STREAM_H
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-mmid-swiglu.h b/ggml/src/ggml-hexagon/htp/hvx-mmid-swiglu.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0c29aec1a3ebb320a200141c196ed6e3d8a7486d
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp/hvx-mmid-swiglu.h
+@@ -0,0 +1,132 @@
++#ifndef HTP_HVX_MMID_SWIGLU_H
++#define HTP_HVX_MMID_SWIGLU_H
++
++#include "hvx-swiglu-pairs.h"
++
++// A Q2_K dot consumes eight tiles sharing one activation scale. Keep the
++// existing rounding points, but reduce the maximum and invert the scale
++// just once per 256 elements, before expanding the two 128-byte packets.
++static inline HVX_Vector hvx_down_half(HVX_Vector a, HVX_Vector b) {
++    const HVX_Vector zero = Q6_V_vzero();
++    const HVX_Vector lo = Q6_Vqf32_vsub_VsfVsf(a, zero);
++    const HVX_Vector hi = Q6_Vqf32_vsub_VsfVsf(b, zero);
++    return Q6_Vh_vdeal_Vh(Q6_Vhf_equals_Wqf32(Q6_W_vcombine_VV(hi, lo)));
++}
++
++static inline void hvx_down_packet(HVX_Vector a, HVX_Vector b, HVX_Vector scale,
++                                    HVX_Vector inverse, HVX_Vector * restrict dst) {
++    const HVX_Vector low = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_VhfVhf(a, inverse));
++    const HVX_Vector high = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_VhfVhf(b, inverse));
++    const HVX_Vector packed = Q6_Vb_vpack_VhVh_sat(
++            hvx_vec_i16_from_hf_rnd_sat(high), hvx_vec_i16_from_hf_rnd_sat(low));
++    HVX_Vector sums = Q6_Vw_vrmpy_VbVb(packed, Q6_Vb_vsplat_R(1));
++    sums = Q6_Vw_vadd_VwVw(sums, Q6_V_vror_VR(sums, 4));
++    sums = Q6_Vw_vadd_VwVw(sums, Q6_V_vror_VR(sums, 8));
++    const HVX_Vector offsets = Q6_Vh_vshuffe_VhVh(Q6_V_vror_VR(sums, 16), sums);
++    #pragma unroll
++    for (unsigned t = 0; t < 4; ++t) {
++        #pragma unroll
++        for (unsigned j = 0; j < 8; ++j) {
++            dst[10 * t + j] = hvx_vec_repl_f32(Q6_V_vror_VR(packed, 32 * t + 4 * j));
++        }
++        dst[10 * t + 8] = scale;
++        dst[10 * t + 9] = hvx_vec_repl_f32(Q6_V_vror_VR(offsets, 32 * t));
++    }
++}
++
++static inline void hvx_down_quant(const HVX_Vector * restrict src, bool f16,
++                                  HVX_Vector * restrict dst) {
++    HVX_Vector peak;
++    if (f16) {
++        HVX_Vector v = hvx_vec_abs_f16(src[0]);
++        for (unsigned i = 1; i < 4; ++i) v = Q6_Vhf_vmax_VhfVhf(v, hvx_vec_abs_f16(src[i]));
++        peak = hvx_vec_reduce_max_f16(v);
++    } else {
++        HVX_Vector v = hvx_vec_abs_f32(src[0]);
++        for (unsigned i = 1; i < 8; ++i) v = Q6_Vsf_vmax_VsfVsf(v, hvx_vec_abs_f32(src[i]));
++        v = hvx_vec_reduce_max_f32(v);
++        peak = hvx_down_half(v, v);
++    }
++    const HVX_Vector scale = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_VhfVhf(peak, Q6_Vh_vsplat_R(0x2008)));
++    const HVX_Vector inverse = hvx_vec_inverse_f16(scale);
++    for (unsigned i = 0; i < 2; ++i) {
++        const HVX_Vector a = f16 ? src[2 * i] : hvx_down_half(src[4 * i], src[4 * i + 1]);
++        const HVX_Vector b = f16 ? src[2 * i + 1] : hvx_down_half(src[4 * i + 2], src[4 * i + 3]);
++        hvx_down_packet(a, b, hvx_vec_repl_f16(scale), inverse, dst + 40 * i);
++    }
++}
++
++// Private to matmul-hvx.c. Before the projection starts its weight and
++// output workspaces are idle. Use two banks there for gate/up and one
++// output row for the rounded activation. Only the Q8 rows survive the
++// work-queue barrier, in the solver's disjoint activation allocation.
++static inline void hvx_mmid_push_gate_up(dma_queue * q, uint8_t * bank, uint32_t span,
++        const struct htp_tensor * gate, const struct htp_tensor * up,
++        uint32_t row, uint32_t count, uint32_t bytes) {
++    dma_queue_push(q, dma_make_data(bank, gate->data + row * bytes), bytes, bytes, bytes, count);
++    dma_queue_push(q, dma_make_data(bank + span, up->data + row * bytes), bytes, bytes, bytes, count);
++}
++
++// A DMA can span consecutive positions in the original activation only.
++// A hole is a different group and may still contain uninitialized data.
++static inline uint32_t hvx_mmid_gate_run(const uint8_t * rows, uint32_t i, uint32_t end, uint32_t chunk) {
++    const uint32_t limit = MIN(end - i, chunk);
++    if (!rows) return limit;
++    uint32_t n = 1;
++    while (n < limit && rows[i + n] == rows[i] + n) ++n;
++    return n;
++}
++
++static void hvx_mmid_swiglu_quant(const htp_thread_t * th, unsigned int nth, unsigned int ith, void * data) {
++    struct htp_mm_context * mm = data;
++    const struct htp_tensor * gate = mm->act;
++    const struct htp_tensor * up = mm->octx->src[3];
++    const uint8_t * rows = mm->selected_rows;
++    const uint32_t count = rows ? mm->n_selected : mm->act_nrows;
++    const uint32_t first = count * ith / nth;
++    const uint32_t end = count * (ith + 1) / nth;
++    if (first == end) return;
++
++    struct htp_thread_trace * tr = th->trace;
++    htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_A_QUANT, first);
++    const bool f16 = gate->type == HTP_TYPE_F16;
++    const uint32_t bytes = f16 ? 1024 : 2048;
++    const uint32_t chunk = MIN(4u, mm->vtcm_src0_size_per_hvx / (4u * bytes));
++    const uint32_t span = chunk * bytes;
++    uint8_t * base = mm->vtcm_src0 + ith * mm->vtcm_src0_size_per_hvx;
++    uint8_t * tmp = mm->vtcm_dst + ith * mm->vtcm_dst_size_per_hvx;
++    dma_queue * q = th->dma_q;
++    uint32_t b = 0;
++    uint32_t run = hvx_mmid_gate_run(rows, first, end, chunk);
++    hvx_mmid_push_gate_up(q, base, span, gate, up, rows ? rows[first] : first, run, bytes);
++    for (uint32_t row = first; row < end; b ^= 1) {
++        dma_queue_pop(q);
++        dma_queue_pop(q);
++        const uint32_t next = row + run;
++        if (next < end) {
++            run = hvx_mmid_gate_run(rows, next, end, chunk);
++            hvx_mmid_push_gate_up(q, base + (b ^ 1) * 2 * span, span, gate, up,
++                                  rows ? rows[next] : next, run, bytes);
++        }
++        for (uint32_t r = row; r < next; ++r) {
++            const uint8_t * x = base + b * 2 * span + (r - row) * bytes;
++            const uint8_t * y = x + span;
++            uint8_t * dst = mm->vtcm_act + (rows ? rows[r] : r) * mm->vtcm_act_stride;
++            for (uint32_t block = 0; block < 2; ++block) {
++                const uint32_t off = block * (bytes / 2);
++                if (f16) {
++                    hvx_swiglu_f16_vec((HVX_Vector *) tmp, (const HVX_Vector *) (x + off),
++                                      (const HVX_Vector *) (y + off), 4);
++                } else {
++                    hvx_sigmoid_f32_aa(tmp, x + off, 256);
++                    hvx_mul_mul_f32_aa(tmp, x + off, tmp, y + off, 256);
++                }
++                hvx_down_quant((const HVX_Vector *) tmp, f16, (HVX_Vector *) dst + 80 * block);
++            }
++        }
++        row = next;
++    }
++    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_A_QUANT, first);
++}
++
++#endif
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-swiglu-pairs.h b/ggml/src/ggml-hexagon/htp/hvx-swiglu-pairs.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b69e8396cc8204bde73d7bcb22a874e3d2dda582
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp/hvx-swiglu-pairs.h
+@@ -0,0 +1,21 @@
++#ifndef HTP_HVX_SWIGLU_PAIRS_H
++#define HTP_HVX_SWIGLU_PAIRS_H
++
++#include "hvx-utils.h"
++
++// Shared by the standalone GLU and the pre-quantization MMID worker.
++static __attribute__((noinline)) void hvx_swiglu_f16_vec(HVX_Vector * restrict vdst,
++                                                         const HVX_Vector * restrict vsrc0,
++                                                         const HVX_Vector * restrict vsrc1,
++                                                         uint32_t nvec) {
++    _Pragma("clang loop pipeline(disable) unroll(disable)")
++    for (uint32_t i = 0; i + 1 < nvec; i += 2) {
++        HVX_Vector     x0   = vsrc0[i + 0];
++        HVX_Vector     x1   = vsrc0[i + 1];
++        HVX_VectorPair sigp = hvx_vec_fast_sigmoid_f16_pair(x0, x1);
++        vdst[i + 0]         = hvx_vec_mul_f16_f16(hvx_vec_mul_f16_f16(x0, Q6_V_lo_W(sigp)), vsrc1[i + 0]);
++        vdst[i + 1]         = hvx_vec_mul_f16_f16(hvx_vec_mul_f16_f16(x1, Q6_V_hi_W(sigp)), vsrc1[i + 1]);
++    }
++}
++
++#endif
+diff --git a/ggml/src/ggml-hexagon/htp/main.c b/ggml/src/ggml-hexagon/htp/main.c
+index 8f3e06bb9531083034e3d48cf6b8fca2dcebb207..3eb510b0555ee9dc10cb6f95bb64287c3fdd45c9 100644
+--- a/ggml/src/ggml-hexagon/htp/main.c
++++ b/ggml/src/ggml-hexagon/htp/main.c
+@@ -34,6 +34,15 @@
+ #include "dsv4-hc-ops.h"
+ #include "htp-fence.h"
+
++// Build-time evidence for the Android bundle check. Dispatch still needs
++// the version returned by the live DSP in its first successful response.
++#define MCA_STRINGIFY_IMPL(x) #x
++#define MCA_STRINGIFY(x) MCA_STRINGIFY_IMPL(x)
++static const char mca_verify_abi[] __attribute__((used, retain)) =
++        "MCA_HTP_VERIFY_GROUP=" MCA_STRINGIFY(HTP_VERIFY_GROUP_VERSION);
++#undef MCA_STRINGIFY
++#undef MCA_STRINGIFY_IMPL
++
+ #define DMA_PROXY_CAPACITY     64
+ #define DMA_PROXY_STACK_SIZE   16384
+ #define HMX_QUEUE_CAPACITY     128
+@@ -1447,6 +1456,8 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+         for (uint32_t t = 0; t < ctx->n_threads; t++) {
+             rsp.n_traces[t] = ctx->trace[t].count;
+         }
++    } else if (req->n_traces == 0) {
++        rsp.n_traces[HTP_OP_MAX_NTHREADS - 1] = HTP_VERIFY_GROUP_VERSION;
+     }
+
+     struct dspqueue_buffer write_dbuf = *dbuf;
+diff --git a/ggml/src/ggml-hexagon/htp/matmul-hvx.c b/ggml/src/ggml-hexagon/htp/matmul-hvx.c
+index ab3be646cc76989dabc7a1b898d16fc5837c7fdd..4cdd81ed35dc144829368155e9f608dcc2c732a7 100644
+--- a/ggml/src/ggml-hexagon/htp/matmul-hvx.c
++++ b/ggml/src/ggml-hexagon/htp/matmul-hvx.c
+@@ -71,6 +71,10 @@ struct htp_mm_context {
+     const uint32_t * matrix_row_counts;
+     const struct mmid_row_mapping * matrix_rows;
+     uint32_t mapping_stride;
++    const uint32_t * active_slots;
++    uint32_t n_active;
++    const uint8_t * selected_rows;
++    uint32_t n_selected;
+
+     // Dynamic VTCM pointers allocated sequentially
+     uint8_t * vtcm_src0;
+@@ -1248,6 +1252,9 @@ static void hvx_mm_4d_flat(const htp_thread_t * th, unsigned int nth, unsigned i
+
+ #define MMID_MATRIX_ROW(row_id, i1) matrix_rows[(row_id) * mmctx->mapping_stride + (i1)]
+
++#include "hvx-mmid-stream.h"
++#include "hvx-mmid-swiglu.h"
++
+ // One anchor and at most seven proposals can route to the same expert.
+ // Pipeline the reads in the existing per-thread prefetch space. Stage contiguous
+ // output strips for each destination, then scatter only after draining all reads.
+@@ -1256,7 +1263,8 @@ static bool hvx_mmid_q2_k_strip(const struct htp_mm_context * mmctx, const htp_t
+         const struct htp_mm_kernel_params * kp, const struct htp_tensor * dst,
+         const struct mmid_row_mapping * rows, uint32_t count, dma_addr_t src,
+         uint32_t first, uint32_t last, const float * scale, uint32_t scale_stride,
+-        hvx_tiled_store_row_fn_t store, uint8_t * weights, uint8_t * output) {
++        hvx_tiled_store_row_fn_t store, uint8_t * weights, uint8_t * output,
++        struct hvx_mmid_q2_k_stream * stream) {
+     const uint32_t k = mmctx->act->ne[0];
+     const uint32_t ne1 = mmctx->act->ne[1];
+     const uint32_t tiles = k / 32;
+@@ -1274,6 +1282,13 @@ static bool hvx_mmid_q2_k_strip(const struct htp_mm_context * mmctx, const htp_t
+     }
+     const uint32_t strip_tiles = row_space / (32 * elem) * (rows_per_strip / count);
+     const uint32_t stride = strip_tiles * 32 * elem;
++    if (kp->flags & HTP_MM_FLAG_Q2K_STREAM) {
++        if (hvx_mmid_q2_k_enqueue(stream, mmctx, th, kp, dst, rows, count, src,
++                first, last, scale, scale_stride, store, weights, output, strip_tiles, stride)) {
++            return true;
++        }
++        hvx_mmid_q2_k_finish(stream, mmctx, th, output);
++    }
+     const uint8_t * x[8];
+     dma_addr_t dest[8];
+     for (uint32_t r = 0; r < count; ++r) {
+@@ -1297,20 +1312,7 @@ static bool hvx_mmid_q2_k_strip(const struct htp_mm_context * mmctx, const htp_t
+             htp_trace_event_start(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
+             // Keep the tile resident for the tail. Splitting the outer loop
+             // into two strips would fetch the entire expert twice.
+-            uint32_t r = 0;
+-            for (; r + 4 <= count; r += 4) {
+-                uint8_t * base = ptr + r * stride;
+-                uint8_t * y[4] = { base, base + stride, base + 2 * stride, base + 3 * stride };
+-                tiled_vec_dot_q2_k_32x4(k, y, tile, x + r, valid, s, store);
+-            }
+-            if (count - r >= 2) {
+-                tiled_vec_dot_q2_k_32x2(k, ptr + r * stride, ptr + (r + 1) * stride,
+-                        tile, x[r], x[r + 1], valid, s, s, store);
+-                r += 2;
+-            }
+-            if (r < count) {
+-                tiled_vec_dot_q2_k_32x1(k, ptr + r * stride, tile, x[r], valid, s, store);
+-            }
++            hvx_mmid_q2_k_dot_rows(k, tile, x, count, valid, s, store, ptr, stride);
+             htp_trace_event_stop(th->trace, HTP_TRACE_EVT_HVX_COMP, ct);
+             if (push < end) {
+                 dma_queue_push(q, dma_make_data(tile, src + (dma_addr_t) push * w_bytes),
+@@ -1360,14 +1362,17 @@ static void hvx_mm_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned
+     uint8_t * restrict vtcm_dst_ptr  = mmctx->vtcm_dst  + mmctx->vtcm_dst_size_per_hvx  * ith;
+     uint8_t * restrict act_data = mmctx->vtcm_act;
+
+-    for (uint32_t cur_a = 0; cur_a < n_as; ++cur_a) {
++    struct hvx_mmid_q2_k_stream stream = {0};
++    const uint32_t n_slots = mmctx->active_slots ? mmctx->n_active : n_as;
++    for (uint32_t cur_a = 0; cur_a < n_slots; ++cur_a) {
+         const int32_t cne1 = matrix_row_counts[cur_a];
+         if (cne1 == 0) {
+             continue;
+         }
+
+-        const dma_addr_t src0_row = src0->data + (dma_addr_t) cur_a * nb02;
+-        const float * exp_scale = mmctx->vtcm_scale ? (mmctx->vtcm_scale + (size_t) cur_a * mmctx->scale_exp_stride) : NULL;
++        const uint32_t slot = mmctx->active_slots ? mmctx->active_slots[cur_a] : cur_a;
++        const dma_addr_t src0_row = src0->data + (dma_addr_t) slot * nb02;
++        const float * exp_scale = mmctx->vtcm_scale ? (mmctx->vtcm_scale + (size_t) slot * mmctx->scale_exp_stride) : NULL;
+
+         const uint32_t tile_size = kparams->tile_size;
+         const uint32_t aligned_tile_size = kparams->aligned_tile_size;
+@@ -1379,9 +1384,10 @@ static void hvx_mm_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned
+
+         if (src0->type == HTP_TYPE_Q2_K && hvx_mmid_q2_k_strip(mmctx, th, kparams, dst,
+                 &MMID_MATRIX_ROW(cur_a, 0), cne1, src0_row, ct_start, ct_end, exp_scale,
+-                mmctx->scale_ct_stride, mmctx->store_row, vtcm_src0_ptr, vtcm_dst_ptr)) {
++                mmctx->scale_ct_stride, mmctx->store_row, vtcm_src0_ptr, vtcm_dst_ptr, &stream)) {
+             continue;
+         }
++        hvx_mmid_q2_k_finish(&stream, mmctx, th, vtcm_dst_ptr);
+         dma_queue_push(dma_q, dma_make_data(vtcm_src0_ptr, src0_row + (dma_addr_t) ct_start * tile_row_stride),
+                        aligned_tile_size, tile_size, tile_size, n_k_tiles_w);
+
+@@ -1420,6 +1426,7 @@ static void hvx_mm_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned
+             }
+         }
+     }
++    hvx_mmid_q2_k_finish(&stream, mmctx, th, vtcm_dst_ptr);
+ }
+
+ static void hvx_mv_id_tiled(const htp_thread_t * th, unsigned int nth, unsigned int ith, void * data) {
+@@ -1630,9 +1637,12 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+     uint8_t * restrict vtcm_dst_ptr  = mmctx->vtcm_dst  + mmctx->vtcm_dst_size_per_hvx  * ith;
+     uint8_t * restrict act_data = mmctx->vtcm_act;
+
+-    for (uint32_t cur_a = 0; cur_a < n_as; ++cur_a) {
++    struct hvx_mmid_q2_k_stream stream = {0};
++    const uint32_t n_slots = mmctx->active_slots ? mmctx->n_active : n_as;
++    for (uint32_t cur_a = 0; cur_a < n_slots; ++cur_a) {
+         const int32_t cne1 = matrix_row_counts[cur_a];
+         if (cne1 == 0) continue;
++        const uint32_t slot = mmctx->active_slots ? mmctx->active_slots[cur_a] : cur_a;
+
+         for (uint32_t p = 0; p < n_weights; ++p) {
+             const struct htp_tensor * restrict src_w = octx->src[p];
+@@ -1641,7 +1651,7 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+             dma_queue * dma_q = th->dma_q;
+
+             const uint32_t dst_elem_size = (dst->type == HTP_TYPE_F16) ? sizeof(__fp16) : sizeof(float);
+-            const float * exp_scale = mmctx->vtcm_scales[p] ? (mmctx->vtcm_scales[p] + (size_t) cur_a * mmctx->scales_exp_stride[p]) : NULL;
++            const float * exp_scale = mmctx->vtcm_scales[p] ? (mmctx->vtcm_scales[p] + (size_t) slot * mmctx->scales_exp_stride[p]) : NULL;
+             const uint32_t w_scale_ct_stride = mmctx->scales_ct_stride[p];
+             const hvx_tiled_store_row_fn_t store_row = exp_scale
+                 ? resolve_hvx_tiled_store_row_scaled_fn(dst_elem_size, mmctx->scales_scalar_exp[p] != 0)
+@@ -1663,7 +1673,7 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+             const uint32_t src0_end_row   = MIN(src0_start_row + src0_nrows_per_hvx, end_row);
+             if (src0_start_row >= src0_end_row) continue;
+
+-            const dma_addr_t src0_row = src_w->data + (dma_addr_t) cur_a * src_w->nb[2];
++            const dma_addr_t src0_row = src_w->data + (dma_addr_t) slot * src_w->nb[2];
+
+             const uint32_t tile_size = kparams->tile_size;
+             const uint32_t aligned_tile_size = kparams->aligned_tile_size;
+@@ -1675,9 +1685,10 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+
+             if (src_w->type == HTP_TYPE_Q2_K && hvx_mmid_q2_k_strip(mmctx, th, kparams, dst,
+                     &MMID_MATRIX_ROW(cur_a, 0), cne1, src0_row, ct_start, ct_end, exp_scale,
+-                    w_scale_ct_stride, store_row, vtcm_src0_ptr, vtcm_dst_ptr)) {
++                    w_scale_ct_stride, store_row, vtcm_src0_ptr, vtcm_dst_ptr, &stream)) {
+                 continue;
+             }
++            hvx_mmid_q2_k_finish(&stream, mmctx, th, vtcm_dst_ptr);
+             dma_queue_push(dma_q, dma_make_data(vtcm_src0_ptr, src0_row + (dma_addr_t) ct_start * tile_row_stride),
+                            aligned_tile_size, tile_size, tile_size, n_k_tiles_w);
+
+@@ -1717,6 +1728,7 @@ static void hvx_mm_id_nx_tiled(const htp_thread_t * th, unsigned int nth, unsign
+             }
+         }
+     }
++    hvx_mmid_q2_k_finish(&stream, mmctx, th, vtcm_dst_ptr);
+ }
+
+ static int hvx_mm_init_tiled_vec_dot(struct htp_mm_context * mmctx, enum htp_data_type type) {
+@@ -2176,7 +2188,22 @@ static int hvx_mm_matmul_id_impl(
+
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_INIT, 0);
+
+-    hvx_mm_transfer_act(octx, kparams, act, mmctx->vtcm_act_raw, mmctx->vtcm_act_raw_stride, 0, act_nrows);
++    if (kparams->glu_op == HTP_OP_GLU_SWIGLU) {
++        const struct htp_tensor * up = octx->src[3];
++        if ((kparams->flags & HTP_MM_FLAG_Q2K_PARTIAL) && !mmctx->selected_rows) return HTP_STATUS_INVAL_PARAMS;
++        if (src0->type != HTP_TYPE_Q2_K || ne10 != 512 || ne11 != 8 || ne12 < 2 || ne12 > 8 || ne13 != 1 ||
++            !up || up->type != act->type || (act->type != HTP_TYPE_F16 && act->type != HTP_TYPE_F32) ||
++            kparams->scale_mask || memcmp(up->ne, act->ne, sizeof(act->ne)) ||
++            memcmp(up->nb, act->nb, sizeof(act->nb)) || nb11 != ne10 * act_elem_size ||
++            nb12 != ne11 * nb11 || mmctx->vtcm_src0_size_per_hvx < 4 * nb11 ||
++            mmctx->vtcm_dst_size_per_hvx < nb11) return HTP_STATUS_INVAL_PARAMS;
++        const uint32_t rows = mmctx->selected_rows ? mmctx->n_selected : act_nrows;
++        if (!rows) return HTP_STATUS_OK;
++        n_quant_tasks = MIN(rows, octx->n_hvx);
++        quant_task_func = hvx_mmid_swiglu_quant;
++    } else {
++        hvx_mm_transfer_act(octx, kparams, act, mmctx->vtcm_act_raw, mmctx->vtcm_act_raw_stride, 0, act_nrows);
++    }
+
+     mmctx->n_quant_rows_per_hvx = (act_nrows + n_quant_tasks - 1) / n_quant_tasks;
+     mmctx->n_quant_tasks = n_quant_tasks;
+@@ -2217,6 +2244,10 @@ int hvx_mm_matmul_id(struct htp_ops_context * octx, const struct htp_mmid_mappin
+     mmctx->matrix_row_counts    = map->matrix_row_counts;
+     mmctx->matrix_rows          = map->matrix_rows;
+     mmctx->mapping_stride       = map->mapping_stride;
++    mmctx->active_slots         = map->active;
++    mmctx->n_active             = map->n_active;
++    mmctx->selected_rows        = map->selected_rows;
++    mmctx->n_selected           = map->n_selected;
+     mmctx->mm_div_ne11          = kparams->div_ne1;
+     mmctx->src0_row_size_padded = hex_round_up(nb01, 128);
+     mmctx->act_nrows            = act_nrows;
+@@ -2395,6 +2426,8 @@ int hvx_mm_matmul_id_nx(struct htp_ops_context * octx, const struct htp_mmid_map
+     mmctx->matrix_row_counts    = map->matrix_row_counts;
+     mmctx->matrix_rows          = map->matrix_rows;
+     mmctx->mapping_stride       = map->mapping_stride;
++    mmctx->active_slots         = map->active;
++    mmctx->n_active             = map->n_active;
+     mmctx->mm_div_ne11          = kparams->div_ne1;
+     mmctx->src0_row_size_padded = hex_round_up(src0->nb[1], 128);
+     mmctx->act_nrows            = act_nrows;
+diff --git a/ggml/src/ggml-hexagon/htp/matmul-internal.h b/ggml/src/ggml-hexagon/htp/matmul-internal.h
+index 51d0697a522aefab98781cf9829e887345725892..2da89622bc3c727785d6e2be12213452be85a468 100644
+--- a/ggml/src/ggml-hexagon/htp/matmul-internal.h
++++ b/ggml/src/ggml-hexagon/htp/matmul-internal.h
+@@ -668,12 +668,6 @@ static inline void sync_scattered_dst_rows(
+     }
+ }
+
+-struct htp_mmid_mapping {
+-    const int32_t *           ids_data;
+-    uint32_t *                matrix_row_counts;
+-    struct mmid_row_mapping * matrix_rows;
+-    uint32_t                  mapping_stride;
+-    uint32_t                  n_skipped;
+-};
++#include "mmid-sparse.h"
+
+ #endif // HTP_MATMUL_INTERNAL_H
+diff --git a/ggml/src/ggml-hexagon/htp/matmul-ops.c b/ggml/src/ggml-hexagon/htp/matmul-ops.c
+index 289e14c01ffe78e3ccb896d3632011d2f5f19672..a9a4302cda911265b18c5d39b26ac007122c7573 100644
+--- a/ggml/src/ggml-hexagon/htp/matmul-ops.c
++++ b/ggml/src/ggml-hexagon/htp/matmul-ops.c
+@@ -729,6 +729,24 @@ static int htp_mmid_prepare_mapping(
+
+     const int32_t * ids_data = (const int32_t *) ids_buf;
+
++    const struct htp_mm_kernel_params * kp = (const struct htp_mm_kernel_params *) octx->kernel_params;
++    const bool partial = (kp->flags & HTP_MM_FLAG_Q2K_PARTIAL) != 0;
++    if ((kp->flags & HTP_MM_FLAG_Q2K_SPARSE) && !kp->n_hmx && n_ids == 8 &&
++            act_nrows > 1 && ids->ne[1] > 1 && ids->ne[1] <= 8 && ids->ne[2] == 1 && ids->ne[3] == 1 &&
++            spad_base && spad_avail >= sizeof(struct htp_mmid_sparse)) {
++        if (htp_mmid_sparse_map(map, (struct htp_mmid_sparse *) spad_base, ids_data, ids->ne[1], n_as,
++                                partial ? octx->op_params : NULL)) {
++            *out_ids_alloc = ids_alloc;
++            *out_map_alloc = NULL;
++            return HTP_STATUS_OK;
++        }
++    }
++    // An unsplit fallback must never touch a bank which is still being filled.
++    if (partial) {
++        free(ids_alloc);
++        return HTP_STATUS_INVAL_PARAMS;
++    }
++
+     void *                    map_alloc         = NULL;
+     uint8_t *                 mapping_buf       = spad_base;
+     uint32_t                  mapping_stride    = 1;
+diff --git a/ggml/src/ggml-hexagon/htp/matmul-ops.h b/ggml/src/ggml-hexagon/htp/matmul-ops.h
+index fde8ebb481f1524cdced1c904127552255ba2c5d..7c06065970144a3d26cc38f63a2dca10e50c1eed 100644
+--- a/ggml/src/ggml-hexagon/htp/matmul-ops.h
++++ b/ggml/src/ggml-hexagon/htp/matmul-ops.h
+@@ -147,14 +147,25 @@ enum htp_mm_flags {
+     HTP_MM_FLAG_PIPELINE = (1u << 0), // Pipelined execution
+     HTP_MM_FLAG_FWHT     = (1u << 1), // Online block-32 FWHT rotation along K
+     HTP_MM_FLAG_GROUPED  = (1u << 2), // Grouped batched HMX-F16 layout
++    HTP_MM_FLAG_Q2K_STREAM = (1u << 3), // Cross-expert HVX DMA for cached Q2_K MMID
++    HTP_MM_FLAG_Q2K_COMPACT = (1u << 4), // Preserve 336-byte tiles in the DMA banks
++    HTP_MM_FLAG_Q2K_SPARSE = (1u << 5), // Traverse only the active cache slots
++    HTP_MM_FLAG_Q2K_PARTIAL = (1u << 6), // Write disjoint subsets of a routed projection
+ };
+
++// The host encodes the cache slots reserved for outstanding copies. Positive
++// count selects the resident complement, negative count the uploaded slots.
++// These parameters belong to one enqueued operation, never to a cached plan.
++#define HTP_MM_PARTITION_MAX 24
++#define HTP_MM_PARTITION_TAG 0x32504d4d
++#define HTP_MM_GROUP_TAG     0x33504d4d
++
+ // Op-specific struct for precomputed matmul params
+ struct htp_mm_kernel_params {
+     // Kernel selection and mode variants
+     uint8_t  kernel_type;        // enum htp_mm_kernel_type
+     uint8_t  flags;              // bitmask of enum htp_mm_flags
+-    uint8_t  glu_op;             // HTP_OP_GLU_* for fused MUL_MAT_NX_GLU (0 if none)
++    uint8_t  glu_op;             // HTP_OP_GLU_* for NX_GLU or pre-quantization MMID (0 if none)
+     uint8_t  norm_w_idx;         // Input index of norm weight in octx->src[] (0 if none)
+
+     // Execution resources and fusion counts
+diff --git a/ggml/src/ggml-hexagon/htp/mmid-sparse.h b/ggml/src/ggml-hexagon/htp/mmid-sparse.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1218ae5c7d31726a3cd0c17abe94a4080421d3d0
+--- /dev/null
++++ b/ggml/src/ggml-hexagon/htp/mmid-sparse.h
+@@ -0,0 +1,99 @@
++#pragma once
++
++#include "matmul-ops.h"
++
++struct htp_mmid_mapping {
++    const int32_t *           ids_data;
++    uint32_t *                matrix_row_counts;
++    struct mmid_row_mapping * matrix_rows;
++    uint32_t                  mapping_stride;
++    uint32_t                  n_skipped;
++    const uint32_t *          active;
++    uint32_t                  n_active;
++    const uint8_t *           selected_rows;
++    uint32_t                  n_selected;
++};
++
++// Top-8 verification has at most 64 selected positions regardless of the
++// number of slots mapped into the device. This table lives in the existing
++// scratch region. No worker holds a reference after the operation completes.
++struct htp_mmid_sparse {
++    uint32_t active[64];
++    uint32_t counts[64];
++    struct mmid_row_mapping rows[64 * 8];
++    uint8_t selected_rows[64];
++};
++
++// An entry indexes either a pending slot in the descriptor (128 + m) or
++// an already active weight (1 + j). At most 24 + 64 buckets are occupied.
++// The 128 bytes live only during mapping, never in the HVX weight banks.
++static inline uint32_t htp_mmid_slot_bucket(const uint8_t * index, uint32_t slot,
++                                           const uint32_t * active, const int32_t * partition) {
++    uint32_t b = (slot * 0x9e3779b1u) >> 25;
++    while (index[b]) {
++        const uint32_t entry = index[b];
++        const uint32_t key = entry < 128 ? active[entry - 1] :
++            ((uint32_t) partition[2 + (entry - 128) / 2] >> (16 * (entry & 1))) & 65535u;
++        if (key == slot) break;
++        b = (b + 1) & 127u;
++    }
++    return b;
++}
++
++static inline bool htp_mmid_sparse_map(struct htp_mmid_mapping * map, struct htp_mmid_sparse * storage,
++                                      const int32_t * ids, uint32_t nrows, uint32_t slots, const int32_t * partition) {
++    if (!map || !ids || !storage || !nrows || nrows > 8) return false;
++    int32_t count = 0;
++    const bool grouped = partition && partition[14] == HTP_MM_GROUP_TAG;
++    if (partition) {
++        count = partition[15];
++        if ((!grouped && partition[14] != HTP_MM_PARTITION_TAG) || !count ||
++                count < -HTP_MM_PARTITION_MAX || count > HTP_MM_PARTITION_MAX) return false;
++    }
++    const uint32_t n_miss = (uint32_t) (count < 0 ? -count : count);
++    uint8_t index[128] = {0};
++    for (uint32_t m = 0; m < n_miss; ++m) {
++        const uint32_t word = (uint32_t) partition[2 + m / 2];
++        const uint32_t slot = (word >> (16 * (m & 1))) & 65535u;
++        const uint32_t b = htp_mmid_slot_bucket(index, slot, storage->active, partition);
++        if (slot >= slots || index[b]) return false;
++        index[b] = (uint8_t) (128 + m);
++    }
++    uint32_t unique = 0, selected = 0;
++    for (uint32_t i = 0; i < 8 * nrows; ++i) {
++        const uint32_t slot = (uint32_t) ids[i];
++        if (slot >= slots) return false;
++        const uint32_t b = htp_mmid_slot_bucket(index, slot, storage->active, partition);
++        const uint32_t entry = index[b];
++        // In the second pass a pending entry becomes an active entry on
++        // its first occurrence. All repeats must use the same weight.
++        if (count < 0 ? !entry : entry >= 128) continue;
++        if (grouped) storage->selected_rows[selected++] = (uint8_t) i;
++        uint32_t j;
++        if (entry && entry < 128) {
++            j = entry - 1;
++        } else {
++            j = unique++;
++            index[b] = (uint8_t) (1 + j);
++            storage->active[j] = slot;
++            storage->counts[j] = 0;
++        }
++        const uint32_t row = storage->counts[j]++;
++        if (row >= 8) return false;
++        storage->rows[8 * j + row].i1 = i % 8;
++        storage->rows[8 * j + row].i2 = i / 8;
++    }
++    if ((!unique && !(grouped && count > 0)) || (count < 0 && unique != n_miss)) return false;
++    map->selected_rows = grouped ? storage->selected_rows : NULL;
++    map->n_selected = selected;
++    map->ids_data = ids;
++    map->active = storage->active;
++    map->n_active = unique;
++    map->matrix_row_counts = storage->counts;
++    map->matrix_rows = storage->rows;
++    map->mapping_stride = 8;
++    // The two projections write different original row coordinates. A zero
++    // scatter on the second pass would destroy the first pass's rows.
++    map->n_skipped = 0;
++    return true;
++}
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 68362833a9a51228ca4663c057b97df7ef1569e0..b5626402cca254e679779c6ba24a505bea7a611b 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -2400,6 +2400,11 @@ int llama_context::decode(const llama_batch_ext & batch_inp) {
+
+         ggml_status status;
+
++#ifdef MCA_Q4_LAB
++        // DFlash2 verification consumes every logit. Prompt batches request only
++        // the final position, including a short tail in the same prompt.
++        if (moe_cache) moe_cache->lab_output_batch(n_outputs_all == n_tokens_all);
++#endif
+         const auto * res = process_ubatch(ubatch, ctx_type_to_graph_type(cparams.ctx_type), mctx.get(), status);
+
+         if (!res) {
+@@ -3177,6 +3182,12 @@ ggml_status llama_context::graph_compute(
+
+     copy_experts.reset();
+
++    // Covers cancelled graphs and every backend failure path. Before returning
++    // to the caller no ticket may outlive the current scheduler invocation.
++    struct expert_guard {
++        llama_moe_cache * cache;
++        ~expert_guard() { if (cache) cache->drain_experts(); }
++    } guard{moe_cache.get()};
+     auto status = ggml_backend_sched_graph_compute_async(sched.get(), gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LLAMA_LOG_ERROR("%s: ggml_backend_sched_graph_compute_async failed with error %d\n", __func__, status);
+@@ -5230,6 +5241,32 @@ llama_memory_breakdown llama_get_memory_breakdown(const struct llama_context * c
+     return ctx->memory_breakdown();
+ }
+
++#ifdef MCA_Q4_LAB
++unsigned llama_context::lab_features() const {
++    return moe_cache ? moe_cache->lab_features() : 0;
++}
++
++unsigned llama_q4_lab_features(const llama_context * ctx) {
++    return ctx ? ctx->lab_features() : 0;
++}
++
++void llama_context::lab_draft(unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted) {
++    if (moe_cache) moe_cache->lab_draft(blocks, lazy, copies, copied, accepted);
++}
++
++void llama_q4_lab_draft(llama_context * ctx, unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted) {
++    if (ctx) ctx->lab_draft(blocks, lazy, copies, copied, accepted);
++}
++
++void llama_context::lab_commit(unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection) {
++    if (moe_cache) moe_cache->lab_commit(base, width, accepted, output, rejection);
++}
++
++void llama_q4_lab_commit(llama_context * ctx, unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection) {
++    if (ctx) ctx->lab_commit(base, width, accepted, output, rejection);
++}
++#endif
++
+ llama_moe_cache_stats llama_context::get_moe_cache_stats() const {
+     return moe_cache ? moe_cache->get_stats() : llama_moe_cache_stats{};
+ }
+@@ -5239,7 +5276,7 @@ llama_moe_cache_stats llama_get_moe_cache_stats(const llama_context * ctx) {
+ }
+
+ void llama_context::configure_moe_staging(const std::string & model_path, size_t spare_bytes) {
+-    if (moe_cache) moe_cache->configure_staging(model_path, spare_bytes);
++    if (moe_cache) moe_cache->configure_staging(model_path, spare_bytes, cparams.n_threads);
+ }
+
+ void llama_configure_moe_staging(llama_context * ctx, const std::string & model_path, size_t spare_bytes) {
+diff --git a/src/llama-context.h b/src/llama-context.h
+index c1da50aa6eb40bbe6e87736db3bf83497c09846b..bea19f0661c1c23752cecc42f5679d21c141ce31 100644
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -215,6 +215,11 @@ struct llama_context {
+
+     llama_memory_breakdown memory_breakdown() const;
+     llama_moe_cache_stats get_moe_cache_stats() const;
++#ifdef MCA_Q4_LAB
++    unsigned lab_features() const;
++    void lab_commit(unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection);
++    void lab_draft(unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted);
++#endif
+     void configure_moe_staging(const std::string & model_path, size_t spare_bytes);
+     llama_htp_batches get_htp_batches(bool begin_request);
+
+diff --git a/src/llama-ext.h b/src/llama-ext.h
+index 7519716cc545033fbd0a3fab37e70db02e947b88..4d6789bf6847b280782166ac4ffa1ead9785d851 100644
+--- a/src/llama-ext.h
++++ b/src/llama-ext.h
+@@ -8,6 +8,7 @@
+ #include "llama-arch.h"
+
+ #include <cstdint>
++#include <array>
+ #include <map>
+ #include <string>
+ #include <vector>
+@@ -53,9 +54,21 @@ struct llama_moe_cache_stats {
+     uint64_t victim_hits = 0;
+     uint64_t victim_writes = 0;
+     uint64_t victim_resizes = 0;
++    // Synchronous part of the upload already included in target wall time.
++    uint64_t transfer_wait_us = 0;
++    uint64_t hot_first = 0, assist_us = 0;
++    uint64_t staging_samples = 0, staging_peak = 0;
++    uint64_t staging_low_mib = 0, staging_high_mib = 0;
++    std::array<uint64_t, 7> ready{};
++    std::array<uint64_t, 4> verify{}; // protocol, grouped passes, fused down, GDN
+ };
+
+ LLAMA_API llama_moe_cache_stats llama_get_moe_cache_stats(const llama_context * ctx);
++#ifdef MCA_Q4_LAB
++LLAMA_API unsigned llama_q4_lab_features(const llama_context * ctx);
++LLAMA_API void llama_q4_lab_commit(llama_context * ctx, unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection);
++LLAMA_API void llama_q4_lab_draft(llama_context * ctx, unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted);
++#endif
+ // Call once before the first decode. A missing or incompatible cache is optional.
+ LLAMA_API void llama_configure_moe_staging(llama_context * ctx, const std::string & model, size_t spare_bytes);
+ // Configure the target before the first draft prefill.
+diff --git a/src/llama-moe-cache.cpp b/src/llama-moe-cache.cpp
+index 4cc0af7e96b1c11e930288716d8446c29f390f1f..3df3a63057c5c8f6509009914667ca5b50fff795 100644
+--- a/src/llama-moe-cache.cpp
++++ b/src/llama-moe-cache.cpp
+@@ -1,9 +1,14 @@
+ #include "llama-moe-cache.h"
+ #include "llama-ext.h"
+ #ifdef MCA_MOBILE_MOE
++#include "moe_layer_cache_layout.hpp"
+ #include "moe_transfer_pool.hpp"
+ #include "moe_tile_reader.hpp"
+ #include "moe_victim_cache.hpp"
++#include <optional>
++#ifdef MCA_Q4_LAB
++#include "moe_q4_lab.hpp"
++#endif
+ #endif
+
+ #include "llama-graph.h"
+@@ -28,11 +33,24 @@ namespace {
+ // ClassLRU: one LRU list per frequency class, over the experts of a group of layers
+ // slot_map[il][e] is the slot of expert e of layer il, n_slots or later if not cached, the host slot map tensor
+ // CRF (combined recency and frequency) = uses of an expert, decayed with a half-life of N tokens, retained across evictions
+-// class = floor(log2(CRF)), at most n_class - 1; each slot is in the LRU list of the class, as of its last use
+-// victim: an empty slot, or the least recently used slot of each list not in the current plan() with the max age/2^class
++// class = floor(bins * log2(CRF)), capped at bins * n_class - 1, updated on last use
++// victim: an empty slot, or the unselected LRU of each list with the max age/2^(class/bins)
+ struct moe_cache_lru {
+     static constexpr int   n_class  = 8; // floor(log2(1/(1 - 2^(-1/crf_half_life)))) = 7, class of CRF_max for half-life of 128
+     static constexpr float crf_half_life = 128.0f; // tokens
++    static constexpr int max_class = 4 * n_class;
++    int bins = 1;
++    double age_multiplier[max_class] = {};
++
++    // Preserve the shared slot directory. The fine-grained policy only
++    // changes which unselected slot to replace and never changes a route.
++    void configure_classes(bool fine) {
++        if (n_filled) return;
++        bins = fine ? 4 : 1;
++        for (int i = 0; i < bins * n_class; ++i) {
++            age_multiplier[i] = std::exp2(-double(i) / bins);
++        }
++    }
+
+     int32_t n_expert = 0;
+     int32_t n_slots  = 0;
+@@ -46,8 +64,8 @@ struct moe_cache_lru {
+     // one LRU list per class, the head is the least recently used end
+     std::vector<int32_t> prev;    // [n_slots] -1 at the ends
+     std::vector<int32_t> next;    // [n_slots]
+-    int32_t head[n_class];
+-    int32_t tail[n_class];
++    int32_t head[max_class];
++    int32_t tail[max_class];
+     std::vector<int8_t>  list_of; // [n_slots] class list of the slot
+     int32_t n_filled = 0;         // slots that hold an expert
+
+@@ -74,7 +92,8 @@ struct moe_cache_lru {
+             prev[s] = s - 1;
+             next[s] = s + 1 < n_slots ? s + 1 : -1;
+         }
+-        for (int c = 0; c < n_class; ++c) {
++        configure_classes(false);
++        for (int c = 0; c < max_class; ++c) {
+             head[c] = -1;
+             tail[c] = -1;
+         }
+@@ -122,7 +141,7 @@ struct moe_cache_lru {
+
+     // for a key after use(): its CRF is >= 1, so log2 is >= 0 and the cast is the floor
+     int class_of(int32_t key) const {
+-        return std::min(n_class - 1, (int) std::log2(crf[key]));
++        return std::min(bins * n_class - 1, int(bins * std::log2(crf[key])));
+     }
+
+     // the CRF of a key, decayed by the time since its last use
+@@ -160,7 +179,7 @@ struct moe_cache_lru {
+     int32_t victim(int32_t il) const {
+         int32_t res = -1;
+         double res_score = -1.0;
+-        for (int c = 0; c < n_class; ++c) {
++        for (int c = 0; c < bins * n_class; ++c) {
+             const int32_t s = candidate(c, il);
+             if (s < 0) {
+                 continue;
+@@ -170,7 +189,7 @@ struct moe_cache_lru {
+                 return s; // unused slot
+             }
+             const int64_t age   = clock[key_layer(key)] - last_use[key];
+-            const double  score = std::ldexp((double) age, -c); // age/2^class
++            const double  score = double(age) * age_multiplier[c];
+             if (score > res_score) {
+                 res       = s;
+                 res_score = score;
+@@ -185,6 +204,7 @@ struct moe_cache_lru {
+     struct fill {
+         int32_t expert;
+         int32_t slot;
++        int32_t displaced = -1; // previous layer/expert key, captured before assigning this slot
+     };
+
+     // give a slot to each expert selected by ids (n_tokens tokens) in layer il
+@@ -278,6 +298,7 @@ struct moe_cache_lru {
+         std::sort(misses.begin(), misses.end());
+         for (int32_t e : misses) {
+             const int32_t s = victim(il);
++            const int32_t displaced = key_of[s];
+             if (key_of[s] >= 0) {
+                 slot_map[key_layer(key_of[s])][key_expert(key_of[s])] = empty;
+             } else {
+@@ -287,7 +308,7 @@ struct moe_cache_lru {
+             key_of[s] = key;
+             slots[e]  = s;
+             move(s, class_of(key));
+-            fills.push_back({ e, s });
++            fills.push_back({ e, s, displaced });
+         }
+         clock[il] += n_tokens;
+         return true;
+@@ -342,6 +363,28 @@ struct llama_moe_cache::impl {
+         check_bank_t check_bank = nullptr;
+         check_layout_t check_layout = nullptr;
+         mca::llama::MoeTransferPool::Pack pack = nullptr;
++        using fence_t = bool (*)(ggml_backend_t, const ggml_cgraph *, void (*)(void *, bool), void *,
++                                 const uint16_t *, uint32_t);
++        fence_t fence = nullptr;
++        using poll_t = uint32_t (*)(void *, bool);
++        using ready_fence_t = bool (*)(ggml_backend_t, const ggml_cgraph *, void (*)(void *, bool), void *,
++                                       const uint16_t *, uint32_t, poll_t);
++        ready_fence_t ready_fence = nullptr;
++        using staged_fence_t = bool (*)(ggml_backend_t, const ggml_cgraph *, void (*)(void *, bool), void *,
++                    const uint16_t *, uint32_t, poll_t, uint32_t (*)(void *), ggml_tensor * const *);
++        staged_fence_t staged_fence = nullptr;
++        using ready_stats_t = bool (*)(ggml_backend_t, uint64_t *);
++        ready_stats_t ready_stats = nullptr;
++        using pipeline_t = void (*)(ggml_backend_t);
++        pipeline_t pipeline = nullptr;
++#ifdef MCA_Q4_LAB
++        pipeline_t gdn_verify = nullptr;
++        ready_stats_t verify_stats = nullptr;
++        using mmid_stats_t = bool (*)(ggml_backend_t, uint32_t *);
++        mmid_stats_t mmid_stats = nullptr;
++        using op_times_t = bool (*)(ggml_backend_t, unsigned, uint64_t *);
++        op_times_t op_times = nullptr;
++#endif
+ #endif
+         ggml_backend_buffer_type_t buft;
+         size_t host_bytes = 0; // host experts of the layers it caches
+@@ -401,6 +444,10 @@ struct llama_moe_cache::impl {
+     // because the capacity guard below (min(n_tokens*n_expert_used, n_expert) > n_slots)
+     // can never trigger once n_slots >= n_expert.
+     static constexpr int64_t max_batch = 8;
++    int64_t batch_limit = max_batch;
++#ifdef MCA_Q4_LAB
++    mca::llama::Q4Lab lab;
++#endif
+
+     int32_t n_expert_used;
+
+@@ -410,10 +457,74 @@ struct llama_moe_cache::impl {
+     uint64_t router_us = 0;
+     uint64_t bulk_copies = 0;
+ #ifdef MCA_MOBILE_MOE
++    bool q4 = false;
++    bool asynchronous = false;
++    bool overlap = false;
++    bool partition = false;
++    bool track_ready = false;
++    bool scatter = false, wave = false;
++    bool verifying = false;
++    uint64_t prompt_rows = 0, verify_rows = 0, prompt_calls = 0, verify_calls = 0;
++    uint64_t pairs = 0, prompt_bytes = 0;
++    uint64_t transfer_jobs = 0, transfer_wait_us = 0;
+     mca::llama::MoeTileReader tiles;
+     mca::llama::MoeVictimCache victims;
+     std::unique_ptr<mca::llama::MoeTransferPool> transfers;
+     std::vector<mca::llama::MoeTransferPool::Segment> segments;
++    std::optional<mca::llama::MoeTransferPool::Ticket> inflight;
++    device * fence_device = nullptr;
++    bool tail_layer = false;
++    uint32_t dispatched = 0, overlapped = 0, joined = 0;
++    uint64_t split_wait_us = 0;
++    uint64_t assist_us = 0;
++    uint64_t hot_first = 0;
++
++    static uint32_t ready_experts(void * owner, bool assist) {
++        auto & cache = *static_cast<impl *>(owner);
++        if (!cache.inflight) return 0;
++        if (!assist) return cache.inflight->ready();
++        const auto start = ggml_time_us();
++        const auto mask = cache.inflight->ready(true);
++        const auto elapsed = ggml_time_us() - start;
++        cache.assist_us += elapsed;
++        cache.upload_us += elapsed;
++        return mask;
++    }
++
++    // Count both barriers as transfer wait, including any owner assistance.
++    // The shorter barrier never releases the ticket or its staging buffers.
++    uint64_t gate_wait_us = 0;
++    static uint32_t wait_gate_up(void * owner) {
++        auto & cache = *static_cast<impl *>(owner);
++        if (!cache.inflight) return 0;
++        const auto start = ggml_time_us();
++        const auto mask = cache.inflight->pending_down();
++        cache.gate_wait_us += ggml_time_us() - start;
++        return mask;
++    }
++
++    static void join_experts(void * owner, bool launched) {
++        auto & cache = *static_cast<impl *>(owner);
++        auto start = ggml_time_us();
++        cache.inflight.reset(); // Ticket joins every worker before releasing its queue.
++        const auto wait = ggml_time_us() - start + cache.gate_wait_us;
++        cache.gate_wait_us = 0;
++        cache.fence_device = nullptr;
++        ++cache.joined;
++        cache.overlapped += launched;
++        cache.split_wait_us += wait;
++#ifdef MCA_Q4_LAB
++        cache.lab.waited(cache.tail_layer, uint32_t(wait));
++#endif
++        cache.transfer_wait_us += wait;
++        cache.upload_us += wait;
++    }
++
++    void drain() {
++        if (!inflight) return;
++        fence_device->fence(fence_device->backend, nullptr, nullptr, this, nullptr, 0);
++        join_experts(this, false);
++    }
+ #endif
+     stats stats_copy;  // experts copied from the cache for large batches
+
+@@ -444,6 +555,9 @@ struct llama_moe_cache::impl {
+
+     impl(const llama_model & model, bool no_alloc, const std::vector<ggml_backend_t> & backends, const std::vector<ggml_backend_buffer_type_t> & bufts, size_t size, float cpu_share) :
+             n_expert_used(model.hparams.n_expert_used_max()), layers(model.layers.size()), cpu_share(std::clamp(cpu_share, 0.0f, 1.0f)) {
++#ifdef MCA_MOBILE_MOE
++        q4 = model.arch == LLM_ARCH_QWEN4EXP && n_expert_used == 8;
++#endif
+         for (size_t i = 0; i < backends.size(); ++i) {
+             const auto dev_type = ggml_backend_dev_type(ggml_backend_get_device(backends[i]));
+             if (dev_type == GGML_BACKEND_DEVICE_TYPE_GPU || dev_type == GGML_BACKEND_DEVICE_TYPE_IGPU) {
+@@ -460,6 +574,28 @@ struct llama_moe_cache::impl {
+                     ggml_backend_reg_get_proc_address(reg, "mca_htp_moe_plans_v1"));
+                 d.pack = reinterpret_cast<mca::llama::MoeTransferPool::Pack>(
+                     ggml_backend_reg_get_proc_address(reg, "mca_htp_pack_experts_v1"));
++                d.fence = reinterpret_cast<device::fence_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_fence_v2"));
++                d.ready_fence = reinterpret_cast<device::ready_fence_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_fence_v3"));
++#if defined(MCA_Q4_LAB) && defined(MCA_Q4_PROJECTION_PIPELINE)
++                d.staged_fence = reinterpret_cast<device::staged_fence_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_fence_v4"));
++#endif
++                d.ready_stats = reinterpret_cast<device::ready_stats_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_ready_stats_v1"));
++#ifdef MCA_Q4_LAB
++                d.gdn_verify = reinterpret_cast<device::pipeline_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_gdn_verify_v1"));
++                d.verify_stats = reinterpret_cast<device::ready_stats_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_verify_stats_v1"));
++                d.mmid_stats = reinterpret_cast<device::mmid_stats_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_mmid_stats_v2"));
++                d.op_times = reinterpret_cast<device::op_times_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_op_times_v1"));
++#endif
++                d.pipeline = reinterpret_cast<device::pipeline_t>(
++                    ggml_backend_reg_get_proc_address(reg, "mca_htp_small_pipeline_v1"));
+                 if (d.check_bank && d.pack && !transfers) {
+                     transfers = std::make_unique<mca::llama::MoeTransferPool>(3);
+                 }
+@@ -509,11 +645,10 @@ struct llama_moe_cache::impl {
+             if (it_dev->check_layout) {
+                 // The MTP head runs in a separate context. Never allocate target slots for it.
+                 if (il >= model.hparams.n_layer()) continue;
+-                for (const auto * expert : experts) {
+-                    if (!it_dev->check_layout(expert)) {
+-                        throw std::runtime_error(std::string("unsupported HTP cache layout for ") +
+-                                                 expert->name + " (" + ggml_type_name(expert->type) + ")");
+-                    }
++                if (!mca::llama::moe_layer_cache_layout_supported(experts, it_dev->check_layout)) {
++                    LLAMA_LOG_WARN("%s: skipping HTP expert cache for layer %zu with unsupported tensor layout\n",
++                                   __func__, il);
++                    continue;
+                 }
+             }
+ #endif
+@@ -837,6 +972,44 @@ struct llama_moe_cache::impl {
+     }
+
+     ~impl() {
++#ifdef MCA_MOBILE_MOE
++        drain();
++        if (track_ready) {
++            for (const auto & d : devices) {
++                uint64_t summary[7]{};
++                if (d.ready_stats && d.ready_stats(d.backend, summary)) {
++                    LLAMA_LOG_INFO("moe_cache: ready eligible=%llu promoted=%llu collapsed=%llu split=%llu grouped=%llu extra=%llu extra_slots=%llu assist_us=%llu joined=%u wait_us=%llu\n",
++                            (unsigned long long) summary[0], (unsigned long long) summary[1],
++                            (unsigned long long) summary[2], (unsigned long long) summary[3],
++                            (unsigned long long) summary[4], (unsigned long long) summary[5],
++                            (unsigned long long) summary[6], (unsigned long long) assist_us, joined,
++                            (unsigned long long) transfer_wait_us);
++                }
++            }
++        }
++#endif
++#ifdef MCA_Q4_LAB
++        if (lab.enabled() && lab.expert_flags()) {
++            auto bounded = [](uint64_t n) { return uint32_t(std::min<uint64_t>(n, UINT32_MAX)); };
++            lab.expert_stats(lab.expert_flags(), bounded(tiles.reads()), bounded(tiles.grouped()),
++                             bounded(transfer_jobs), bounded(transfer_wait_us));
++            lab.split_stats(dispatched, overlapped, joined, bounded(split_wait_us));
++            const auto & io = tiles.direct();
++            lab.direct_stats(io.opened(), io.calls(), io.parts(), io.failures());
++            if (lab.expert_flags() & 32) {
++                LLAMA_LOG_INFO("MCA hybrid: prompt_rows=%llu prompt_calls=%llu verify_rows=%llu verify_calls=%llu pairs=%llu prompt_bytes=%llu\n",
++                    (unsigned long long) prompt_rows, (unsigned long long) prompt_calls,
++                    (unsigned long long) verify_rows, (unsigned long long) verify_calls,
++                    (unsigned long long) pairs, (unsigned long long) prompt_bytes);
++                LLAMA_LOG_INFO("MCA wave: layers=%u grouped=%llu bytes=%llu direct=%u parts=%u failed=%u faults=%llu\n",
++                    tiles.layers(), (unsigned long long) tiles.grouped(), (unsigned long long) tiles.bytes(),
++                    io.calls(), io.parts(), io.failures(), (unsigned long long) tiles.faults());
++                LLAMA_LOG_INFO("moe_cache: exclusive=%d promoted=%llu evicted=%llu cold_hint_bytes=%llu\n",
++                    int(victims.exclusive()), (unsigned long long) victims.hits(),
++                    (unsigned long long) victims.writes(), (unsigned long long) victims.advised());
++            }
++        }
++#endif
+         log_stats();
+         if (trace != nullptr) {
+             fclose(trace);
+@@ -852,7 +1025,7 @@ struct llama_moe_cache::impl {
+         const layer & l = layers[il];
+
+         // large batches use most experts of a layer, so they gain little from the cache and would evict the experts used in generation
+-        if (n_tokens == 0 || n_tokens > max_batch || std::min(n_tokens*n_expert_used, l.slot_map->ne[1]) > groups[l.ig].n_slots) {
++        if (n_tokens == 0 || n_tokens > batch_limit || std::min(n_tokens*n_expert_used, l.slot_map->ne[1]) > groups[l.ig].n_slots) {
+             return nullptr;
+         }
+         GGML_ASSERT(!cpu_part || l.slot_map_cpu != nullptr);
+@@ -931,6 +1104,9 @@ struct llama_moe_cache::impl {
+     }
+
+     bool copy(ggml_backend_t backend, const ggml_tensor * src, ggml_tensor * dst, ggml_cgraph * graph) {
++#ifdef MCA_MOBILE_MOE
++        drain();
++#endif
+         const auto it = layer_of.find(src);
+         if (it == layer_of.end()) {
+             return false;
+@@ -1010,8 +1186,37 @@ struct llama_moe_cache::impl {
+         segments.clear();
+         const auto check_bank = devices[g.id].check_bank;
+         const bool host = victims.begin();
+-        const bool tiled = !fills.empty() && n_tokens <= 8 && tiles.begin(il);
+-        const bool staged = n_tokens <= 8 && (host || tiled);
++        if (host && victims.exclusive()) {
++            // Even an upload bypassing the host tier (e.g. prefill)
++            // consumes ownership. Pin every source before the first writer.
++            for (const auto &f : fills) victims.promote(il, f.expert);
++            if (n_tokens <= 8 && fills.size() <= 24 && track_ready) {
++                // Move complete prepacked triplets to the first dispatch
++                // wave. Slot identity and the graph's reduction order are
++                // independent of publication order. No allocation here.
++                size_t hot = 0;
++                for (size_t i = 0; i < fills.size(); ++i) {
++                    if (victims.packed(il, fills[i].expert)) {
++                        std::swap(fills[hot++], fills[i]);
++                    }
++                }
++                hot_first += hot;
++            }
++        }
++        if (wave) {
++            (verifying ? verify_rows : prompt_rows) += n_tokens;
++            ++(verifying ? verify_calls : prompt_calls);
++        }
++        const bool tiled = !fills.empty() && (wave ? !verifying : n_tokens <= 8) && tiles.begin(il);
++        const bool staged = tiled || (n_tokens <= 8 && host);
++        using Pool = mca::llama::MoeTransferPool;
++        const bool grouped = tiled && scatter;
++        const bool early = !fills.empty() && n_tokens <= 8 && asynchronous;
++        bool can_defer = early && !has_cpu && n_tokens > 1 && overlap &&
++                         l.experts.size() == 3 && devices[g.id].fence;
++        const bool track = track_ready && can_defer && partition && devices[g.id].ready_fence &&
++                fills.size() <= 24 && n_hit > 1 && g.n_slots <= UINT16_MAX && n_used == 8;
++        auto ticket = (early || grouped) && transfers ? transfers->begin() : Pool::Ticket{};
+ #endif
+         for (size_t ip = 0; ip < l.experts.size(); ++ip) {
+             const ggml_tensor * w    = l.experts[ip];
+@@ -1019,12 +1224,14 @@ struct llama_moe_cache::impl {
+             const size_t expert_size = w->nb[2];
+ #ifdef MCA_MOBILE_MOE
+             const bool direct = check_bank && devices[g.id].pack && !fills.empty() && check_bank(backend, bank);
++            const size_t begin = segments.size();
++            can_defer = can_defer && direct;
+ #endif
+             for (size_t i = 0; i < fills.size();) {
+                 size_t n = 1;
+                 while (
+ #ifdef MCA_MOBILE_MOE
+-                       !(direct && staged) &&
++                       !(direct && (staged || track)) &&
+ #endif
+                        i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
+                     n++;
+@@ -1039,12 +1246,22 @@ struct llama_moe_cache::impl {
+                     segments.push_back({(uint8_t *) bank->data + dst_off, src_data, n*expert_size, bank, devices[g.id].pack});
+                     if (staged) {
+                         auto & job = segments.back();
+-                        const bool hit = host && victims.assign(job, il, fills[i].expert, ip);
++                        const bool hit = host && victims.assign(job, il, fills[i].expert, ip, fills[i].displaced);
++                        if (job.evict) {
++                            using Layout = mca::llama::MoeTileLayout;
++                            const uint32_t old = uint32_t(fills[i].displaced);
++                            const auto * original = layers[old / Layout::experts].experts[ip];
++                            victims.cool_original(static_cast<const uint8_t *>(original->data) +
++                                                  (old % Layout::experts) * expert_size);
++                        }
+                         if (tiled && !hit) tiles.assign(job, il, fills[i].expert, ip);
+                     }
+                 } else
+ #endif
+                 {
++#ifdef MCA_MOBILE_MOE
++                    can_defer = false;
++#endif
+                     ggml_backend_tensor_set_async(backend, bank, src_data, dst_off, n*expert_size);
+                 }
+                 bytes += n*expert_size;
+@@ -1058,11 +1275,59 @@ struct llama_moe_cache::impl {
+                 }
+                 i += n;
+             }
++#ifdef MCA_MOBILE_MOE
++            // The backend has finished reading the previous layer. Reserve
++            // distinct destinations once, then overlap this projection with
++            // preparation of the others, never with a consumer of this map.
++            if (early && !grouped && !track && segments.size() > begin) {
++                ticket.append(segments.data() + begin, segments.size() - begin);
++            }
++#endif
+         }
+
+ #ifdef MCA_MOBILE_MOE
+         if (!segments.empty()) {
+-            transfers->submit(segments.data(), segments.size());
++            if (early || grouped) {
++                const bool complete = segments.size() == fills.size() * mca::llama::MoeTileLayout::parts;
++                bool staged_pair = false;
++#ifdef MCA_Q4_LAB
++                staged_pair = lab.enabled() && devices[g.id].staged_fence && track && complete && can_defer &&
++                        !tiled && !grouped && fills.size() >= 3 && transfers && transfers->workers() >= 2 &&
++                        ticket.publish_gate_up_first(segments.data(), fills.size());
++#endif
++                if (staged_pair && verifying) ++pairs;
++                const bool published = staged_pair || (track && complete && can_defer &&
++                        ticket.publish(segments.data(), fills.size(), grouped));
++                if ((track || grouped) && !published) {
++                    ticket.append(segments.data(), segments.size(), grouped && complete);
++                }
++                if (ticket.active()) transfer_jobs += segments.size();
++                uint16_t slots[24];
++                uint32_t count = 0;
++                if (can_defer && partition &&
++                        fills.size() <= 24 && n_hit > 1 && g.n_slots <= UINT16_MAX && n_used == 8) {
++                    for (const auto & f : fills) slots[count++] = static_cast<uint16_t>(f.slot);
++                }
++                auto bind = [&] {
++                    auto & dev = devices[g.id];
++                    if (staged_pair) return dev.staged_fence(backend, graph, join_experts, this, slots, count,
++                                                             ready_experts, wait_gate_up, g.banks.data());
++                    if (published) return dev.ready_fence(backend, graph, join_experts, this, slots, count, ready_experts);
++                    return dev.fence(backend, graph, join_experts, this, slots, count);
++                };
++                if (can_defer && ticket.active() && bind()) {
++                    inflight.emplace(std::move(ticket));
++                    fence_device = &devices[g.id];
++                    tail_layer = il >= 32;
++                    ++dispatched;
++                } else {
++                    const auto before_wait = ggml_time_us();
++                    ticket.wait();
++                    transfer_wait_us += ggml_time_us() - before_wait;
++                }
++            } else {
++                transfers->submit(segments.data(), segments.size());
++            }
+             bulk_copies += segments.size();
+         }
+ #endif
+@@ -1072,6 +1337,11 @@ struct llama_moe_cache::impl {
+         st.cpu    += cpu.size();
+         st.bytes  += bytes;
+         upload_us += ggml_time_us() - before_upload;
++#ifdef MCA_Q4_LAB
++        if (lab.tracing() && n_used == 8) {
++            lab.route(il, n_tokens, ids.data(), n_hit, fills.size() + cpu.size(), ggml_time_us() - before_upload);
++        }
++#endif
+
+         // the next copy synchronizes the backend before it changes the slot map again
+         ggml_backend_tensor_set_async(backend, dst, l.slot_map->data, 0, ggml_nbytes(l.slot_map));
+@@ -1106,19 +1376,24 @@ ggml_tensor * llama_moe_cache::get_experts(const ggml_tensor * w) const {
+     return pimpl->get_experts(w);
+ }
+
+-void llama_moe_cache::configure_staging(const std::string & model, size_t spare_bytes) {
++void llama_moe_cache::configure_staging(const std::string & model, size_t spare_bytes, int threads) {
+ #ifdef MCA_MOBILE_MOE
+     using Layout = mca::llama::MoeTileLayout;
+     if (!pimpl->transfers || pimpl->groups.size() != 1) return;
+-    const auto & g = pimpl->groups.front();
++    auto & g = pimpl->groups.front();
+     const auto & d = pimpl->devices[g.id];
+     if (!d.pack || !d.check_bank || !d.check_layout || g.n_slots <= 0 ||
+-            g.layers.size() != Layout::layers || g.banks.size() != Layout::parts) return;
++            g.layers.empty() || g.banks.size() != Layout::parts) return;
+     // Use only an exact Q2_K bank layout. Other formats retain their original
+-    // transfer path, including large prefill and the separate MTP head.
++    // transfer path, including large prefill and the separate MTP head. A
++    // layer skipped by cache admission does not disable staging for the rest.
+     try {
+-        for (uint32_t il = 0; il < Layout::layers; ++il) {
+-            if (g.layers[il] != int32_t(il)) return;
++        int32_t previous_layer = -1;
++        for (int32_t layer_id : g.layers) {
++            if (layer_id <= previous_layer || layer_id < 0 ||
++                    layer_id >= int32_t(Layout::layers)) return;
++            previous_layer = layer_id;
++            const auto il = uint32_t(layer_id);
+             const auto & tensors = pimpl->layers[il].experts;
+             if (tensors.size() != Layout::parts) return;
+             for (uint32_t ip = 0; ip < Layout::parts; ++ip) {
+@@ -1131,21 +1406,150 @@ void llama_moe_cache::configure_staging(const std::string & model, size_t spare_
+         }
+         // A reserved host slot must always be filled before the next plan.
+         pimpl->segments.reserve(Layout::parts * Layout::experts);
+-        pimpl->tiles.open_for(model);
+-        pimpl->victims.configure(spare_bytes);
++        // Only change scheduling for complete, exclusively device-resident
++        // Q2_K banks with the matching fence ABI. A missing optimization
++        // never denies the original path. Freeze the choice before decode.
++        const bool stream = pimpl->q4 && d.fence && !pimpl->cpu_share_q &&
++            g.n_slots >= int32_t(Layout::experts) &&
++            std::all_of(g.banks.begin(), g.banks.end(), [&](auto * b) { return d.check_bank(d.backend, b); });
++        bool direct = false, adaptive = stream, exclusive = false;
++        bool pipeline = stream;
++        bool wide_pool = stream && threads >= 6;
++        unsigned mode = stream ? 4 : 0;
++        pimpl->batch_limit = stream ? 32 : impl::max_batch;
++        pimpl->asynchronous = pimpl->overlap = pimpl->partition = stream;
++#ifdef MCA_Q4_LAB
++        if (pimpl->q4) pimpl->lab.configure(model, g.n_slots);
++        if (pimpl->lab.enabled()) {
++            const auto & lab = pimpl->lab;
++            pipeline = (lab.features() & 128) != 0;
++            wide_pool = (lab.expert_flags() & 16) != 0;
++            if (lab.profiling() && d.op_times) d.op_times(d.backend, 1, nullptr);
++            mode = lab.hvx_mode();
++#ifndef MCA_Q4_VERIFY_SKELS
++            if (mode == 5) {
++                LLAMA_LOG_WARN("%s: HVX verification bundle disabled, using HVX 4\n", __func__);
++                mode = 4;
++            }
++#endif
++            pimpl->batch_limit = lab.limit();
++            pimpl->asynchronous = (lab.expert_flags() & 4) != 0;
++            pimpl->overlap = (lab.features() & 8) && !lab.tracing();
++            pimpl->partition = (lab.features() & 32) && mode >= 3;
++            pimpl->scatter = (lab.expert_flags() & 2) != 0;
++            direct = (lab.expert_flags() & 8) != 0;
++            adaptive = (lab.expert_flags() & 1) != 0;
++            exclusive = stream && (lab.expert_flags() & 32);
++        }
++#endif
++        pimpl->track_ready = stream && d.ready_fence && pimpl->partition && mode == 5;
++        g.lru.configure_classes(pimpl->track_ready);
++#ifdef MCA_Q4_LAB
++        if (g.lru.bins == 4) pimpl->lab.fine_classes();
++#endif
++        if (pipeline && d.pipeline) d.pipeline(d.backend);
++#ifdef MCA_Q4_LAB
++        if (pimpl->lab.enabled() && mode == 5 && d.gdn_verify) d.gdn_verify(d.backend);
++#endif
++        if (wide_pool) pimpl->transfers->grow_idle(5);
++
++        if (mode >= 1 && mode <= 5) {
++            for (size_t ip = 0; ip < g.banks.size(); ++ip) {
++                ggml_format_name(g.banks[ip], "moe_cache.hvx%u.%zu", mode, ip);
++            }
++        }
++#ifdef MCA_Q4_LAB
++        if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
++                pimpl->overlap && g.layers.size() == Layout::layers) {
++            const int64_t start = ggml_time_us();
++            pimpl->wave = pimpl->tiles.build_wave(model, *pimpl->transfers,
++                    [&](uint32_t layer, uint32_t expert, uint32_t ip, mca::llama::MoeTransferPool::Segment &job) {
++                        const auto *w = pimpl->layers[layer].experts[ip];
++                        if (!w->data) return false;
++                        job = {nullptr, static_cast<const uint8_t *>(w->data) + expert * Layout::stride,
++                               Layout::stride, g.banks[ip], d.pack};
++                        return true;
++                    });
++            LLAMA_LOG_INFO("MCA wave: init=%d layers=%u prep_us=%lld errno_hint=%d\n", int(pimpl->wave),
++                pimpl->tiles.layers(), (long long) (ggml_time_us() - start), errno);
++        }
++#endif
++        if (pimpl->wave) {
++            pimpl->scatter = true;
++        } else {
++            pimpl->tiles.open_for(model, direct);
++        }
++        pimpl->victims.configure(spare_bytes, adaptive, exclusive, pimpl->track_ready);
+     } catch (const std::bad_alloc &) {
+         LLAMA_LOG_WARN("moe_cache: insufficient memory for optional host staging\n");
+     }
+ #else
+     (void) model;
+     (void) spare_bytes;
++    (void) threads;
++#endif
++}
++
++bool llama_moe_cache::overlap_experts() const {
++#ifdef MCA_MOBILE_MOE
++    return pimpl->overlap;
++#else
++    return false;
++#endif
++}
++
++void llama_moe_cache::drain_experts() {
++#ifdef MCA_MOBILE_MOE
++    pimpl->drain();
+ #endif
+ }
+
++#ifdef MCA_Q4_LAB
++void llama_moe_cache::lab_output_batch(bool all_logits) {
++#ifdef MCA_MOBILE_MOE
++    if (pimpl->wave && !pimpl->verifying && all_logits) {
++        pimpl->drain();
++        pimpl->prompt_bytes = pimpl->tiles.bytes();
++        pimpl->verifying = true;
++        LLAMA_LOG_INFO("MCA hybrid: switch prompt_bytes=%llu\n", (unsigned long long) pimpl->prompt_bytes);
++    }
++#else
++    (void) all_logits;
++#endif
++}
++
++unsigned llama_moe_cache::lab_features() const {
++    return pimpl->lab.features();
++}
++
++void llama_moe_cache::lab_commit(unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection) {
++    if (pimpl->lab.need_boundary()) {
++        for (const auto & d : pimpl->devices) {
++            if (d.op_times && d.op_times(d.backend, 2, pimpl->lab.profile(true))) {
++                pimpl->lab.captured_boundary();
++                break;
++            }
++        }
++    }
++    pimpl->lab.commit(base, width, accepted, output, rejection);
++}
++
++void llama_moe_cache::lab_draft(unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted) {
++    pimpl->lab.draft_stats(blocks, lazy, copies, copied, accepted);
++}
++#endif
++
+ llama_moe_cache_stats llama_moe_cache::get_stats() const {
+     llama_moe_cache_stats result;
+     for (const auto & d : pimpl->devices) {
+         result.allocated_bytes += d.buf_size;
++#ifdef MCA_Q4_LAB
++        uint32_t stats[6];
++        if (pimpl->lab.profiling() && d.op_times) d.op_times(d.backend, 2, pimpl->lab.profile(false));
++        if (pimpl->lab.enabled() && d.mmid_stats && d.mmid_stats(d.backend, stats)) {
++            pimpl->lab.mmid_stats(stats);
++        }
++#endif
+ #ifdef MCA_MOBILE_MOE
+         uint64_t hits, builds, us;
+         if (d.plans && d.plans(d.backend, &hits, &builds, &us)) {
+@@ -1177,6 +1581,25 @@ llama_moe_cache_stats llama_moe_cache::get_stats() const {
+     result.victim_hits = pimpl->victims.hits();
+     result.victim_writes = pimpl->victims.writes();
+     result.victim_resizes = pimpl->victims.resizes();
++    result.transfer_wait_us = pimpl->transfer_wait_us;
++    result.hot_first = pimpl->hot_first;
++    result.assist_us = pimpl->assist_us;
++    result.staging_samples = pimpl->victims.samples();
++    result.staging_peak = pimpl->victims.peak();
++    result.staging_low_mib = pimpl->victims.low_mib();
++    result.staging_high_mib = pimpl->victims.high_mib();
++    for (const auto & d : pimpl->devices) {
++        uint64_t values[7]{};
++        if (d.ready_stats && d.ready_stats(d.backend, values)) {
++            for (unsigned i = 0; i < 7; ++i) result.ready[i] += values[i];
++        }
++#ifdef MCA_Q4_LAB
++        if (d.verify_stats && d.verify_stats(d.backend, values)) {
++            result.verify[0] = values[0];
++            for (unsigned i = 1; i < 4; ++i) result.verify[i] += values[i];
++        }
++#endif
++    }
+ #endif
+     return result;
+ }
+@@ -1193,6 +1616,9 @@ llama_moe_cache_lookup llama_moe_cache::build_lookup(const llm_graph_context & g
+
+     ggml_tensor * cpu_map  = cpu_part ? pimpl->get_cpu_map(il, selected_experts->ne[1]) : nullptr;
+     ggml_tensor * slot_map = pimpl->get_slot_map(il, selected_experts->ne[1], selected_experts->ne[0], cpu_map != nullptr);
++#ifdef MCA_Q4_LAB
++    pimpl->lab.plan(il, selected_experts->ne[1], slot_map == nullptr);
++#endif
+     if (slot_map == nullptr) {
+         return {};
+     }
+diff --git a/src/llama-moe-cache.h b/src/llama-moe-cache.h
+index f3f52e88ccd8358ebbd14f62e555ee061c58295c..640d4e10158b8e9e46027ac786afded6bffffbbd 100644
+--- a/src/llama-moe-cache.h
++++ b/src/llama-moe-cache.h
+@@ -73,7 +73,15 @@ public:
+
+     std::map<ggml_backend_buffer_type_t, size_t> memory_breakdown() const;
+     llama_moe_cache_stats get_stats() const;
+-    void configure_staging(const std::string & model_path, size_t spare_bytes);
++    bool overlap_experts() const;
++    void drain_experts();
++#ifdef MCA_Q4_LAB
++    void lab_output_batch(bool all_logits);
++    unsigned lab_features() const;
++    void lab_commit(unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection);
++    void lab_draft(unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted);
++#endif
++    void configure_staging(const std::string & model_path, size_t spare_bytes, int threads);
+
+ private:
+     struct impl;
+diff --git a/src/models/dflash2.cpp b/src/models/dflash2.cpp
+index 8fa27cd22ee24021a89e66cbb65188363be86296..420362eb1bef2380377d18b1f0293a9e0e4766f8 100644
+--- a/src/models/dflash2.cpp
++++ b/src/models/dflash2.cpp
+@@ -1,6 +1,14 @@
+ #include "models.h"
+
+ #include "llama-impl.h"
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++#include "moe_draft_recall.hpp"
++#include <cstring>
++#endif
++#ifdef MCA_Q4_LAB
++#include "llama-ext.h"
++#include "moe_draft_selector.hpp"
++#endif
+
+ void llama_model_dflash::load_tensors_dflash2() {
+     LLAMA_LOAD_LOCALS;
+@@ -129,6 +137,150 @@ static void dflash2_map_ids(ggml_tensor * dst, const ggml_tensor * local, int it
+     }
+ }
+
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++using mca::llm::DraftRecall;
++
++static bool dflash2_recall_enabled(const llama_model &model) {
++    char value[64]{};
++    const int n = llama_model_meta_val_str(&model, DraftRecall::key, value, sizeof(value));
++    if (n < 0) return false;
++    if (n != int(std::strlen(DraftRecall::version)) || std::strcmp(value, DraftRecall::version) != 0) {
++        throw std::runtime_error("unsupported DFlash2 recall metadata");
++    }
++    return true;
++}
++
++bool llama_draft_recall_prepare(const llama_model *model, DraftRecall &cache) {
++    const auto *prev = model->dflash_selector_prev;
++    const auto *next = model->dflash_selector_next;
++    const auto &map = static_cast<const llama_model_dflash *>(model)->selector_token_ids;
++    if (!dflash2_recall_enabled(*model) || !prev || !next || !model->d2t ||
++        model->vocab.n_tokens() != DraftRecall::vocab || map.size() != DraftRecall::shortlist ||
++        model->hparams.dflash_selector_top_k != DraftRecall::keep ||
++        model->hparams.dflash_selector_rank != DraftRecall::rank ||
++        prev->type != GGML_TYPE_Q8_0 || next->type != GGML_TYPE_Q8_0 ||
++        prev->nb[1] != DraftRecall::bytes || next->nb[1] != DraftRecall::bytes ||
++        !ggml_is_contiguous(prev) || !ggml_is_contiguous(next) ||
++        !ggml_get_type_traits(GGML_TYPE_Q8_0)->to_float) return false;
++    // Compact raw Q8_0 rows once, in bounded contiguous backend reads.
++    constexpr int chunk = 4096;
++    std::vector<int> inverse(DraftRecall::vocab, -1);
++    for (int j = 0; j < DraftRecall::shortlist; ++j) {
++        if (map[j] < 0 || map[j] >= DraftRecall::vocab || inverse[map[j]] >= 0) return false;
++        inverse[map[j]] = j;
++    }
++    cache.next.resize(DraftRecall::shortlist);
++    std::vector<uint8_t> data(chunk * DraftRecall::bytes);
++    for (int base = 0; base < DraftRecall::vocab; base += chunk) {
++        const int n = std::min(chunk, DraftRecall::vocab - base);
++        ggml_backend_tensor_get(next, data.data(), size_t(base) * next->nb[1], size_t(n) * next->nb[1]);
++        for (int j = 0; j < n; ++j) {
++            const int local = inverse[base + j];
++            if (local >= 0) std::memcpy(cache.next[local].data(), data.data() + j * next->nb[1], DraftRecall::bytes);
++        }
++    }
++    return true;
++}
++
++bool llama_draft_recall_select(const llama_model *model, const DraftRecall &cache, const float *row,
++                               llama_token previous, DraftRecall::Selection &out) {
++    if (previous < 0 || previous >= DraftRecall::vocab || cache.next.size() != DraftRecall::shortlist) return false;
++    const auto &map = static_cast<const llama_model_dflash *>(model)->selector_token_ids;
++    const auto *t = model->dflash_selector_prev;
++    const auto decode = ggml_get_type_traits(GGML_TYPE_Q8_0)->to_float;
++    alignas(32) uint8_t bytes[DraftRecall::bytes];
++    ggml_backend_tensor_get(t, bytes, size_t(previous) * t->nb[1], sizeof(bytes));
++    DraftRecall::Vector pred;
++    decode(bytes, pred.data(), DraftRecall::rank);
++    const auto &hp = model->hparams;
++    const float cap = hp.dflash_softcap_post ? hp.f_final_logit_softcapping : 0.f;
++    return DraftRecall::select(row, map.data(), pred, cap, [&](int local, DraftRecall::Vector &v) {
++        decode(cache.next[local].data(), v.data(), DraftRecall::rank);
++    }, out);
++}
++
++static void dflash2_pack_recall(ggml_tensor *dst, int ith, int, void *) {
++    if (ith) return;
++    const auto *ids = dst->src[0], *unary = dst->src[1], *gate = dst->src[2];
++    GGML_ASSERT(ggml_is_contiguous(dst) && ids->type == GGML_TYPE_I32 &&
++                unary->type == GGML_TYPE_F32 && gate->type == GGML_TYPE_F32);
++    auto *out = static_cast<float *>(dst->data);
++    std::fill_n(out, ggml_nelements(dst), 0.f);
++    out[0] = DraftRecall::marker;
++    out[1] = DraftRecall::count;
++    out[2] = DraftRecall::keep;
++    out[3] = DraftRecall::rank;
++    for (int i = 1; i < dst->ne[1]; ++i) {
++        auto *row = out + dst->ne[0] * i;
++        const auto *local = reinterpret_cast<const int32_t *>(static_cast<const char *>(ids->data) +
++                                                               (i - 1) * ids->nb[1]);
++        for (int k = 0; k < DraftRecall::count; ++k) row[k] = float(local[k]);
++        std::memcpy(row + DraftRecall::count, static_cast<const char *>(unary->data) + (i - 1) * unary->nb[1],
++                    DraftRecall::count * sizeof(float));
++        std::memcpy(row + 2 * DraftRecall::count, static_cast<const char *>(gate->data) + i * gate->nb[1],
++                    DraftRecall::rank * sizeof(float));
++    }
++}
++#endif
++
++#ifdef MCA_Q4_LAB
++using mca::llm::DraftSelector;
++
++// Keep top-k and the two projections on their usual backends. Only the
++// selected IDs, unary logits and gate cross to the host for the CPU walk.
++static void dflash2_pack_lazy(ggml_tensor * dst, int ith, int /*nth*/, void * userdata) {
++    // A CPU split can run with more workers than this node requested.
++    if (ith != 0) return;
++    GGML_ASSERT(ggml_is_contiguous(dst));
++    const auto & map = static_cast<const llama_model_dflash *>(userdata)->selector_token_ids;
++    const auto * ids   = dst->src[0];
++    const auto * unary = dst->src[1];
++    const auto * gate  = dst->src[2];
++    GGML_ASSERT(ids->type == GGML_TYPE_I32 && unary->type == GGML_TYPE_F32 && gate->type == GGML_TYPE_F32);
++    auto * rows = static_cast<float *>(dst->data);
++    std::fill_n(rows, ggml_nelements(dst), 0.0f);
++    rows[0] = DraftSelector::marker;
++    for (int64_t i = 1; i < dst->ne[1]; ++i) {
++        const auto * local = reinterpret_cast<const int32_t *>(static_cast<const char *>(ids->data) + (i - 1) * ids->nb[1]);
++        const auto * logits = reinterpret_cast<const float *>(static_cast<const char *>(unary->data) + (i - 1) * unary->nb[1]);
++        const auto * weights = reinterpret_cast<const float *>(static_cast<const char *>(gate->data) + i * gate->nb[1]);
++        float * row = rows + i * dst->ne[0];
++        if (!DraftSelector::pack(row, local, logits, weights, map.data(), map.size())) {
++            row[0] = -1.0f; // the walk rejects this block before verification
++        }
++    }
++}
++
++static bool dflash2_can_defer(const llm_graph_context & g, const llama_model & model) {
++    const auto & hp = model.hparams;
++    const auto * prev = model.dflash_selector_prev;
++    const auto * next = model.dflash_selector_next;
++    return g.cparams.ctx_other && (llama_q4_lab_features(g.cparams.ctx_other) & DraftSelector::feature) &&
++           hp.dflash_selector_top_k == DraftSelector::candidates && hp.dflash_selector_rank == DraftSelector::rank &&
++           g.n_embd >= DraftSelector::row_size && g.n_tokens <= hp.dflash_block_size &&
++           model.vocab.n_tokens() <= DraftSelector::max_vocab &&
++           prev->type == GGML_TYPE_Q8_0 && next->type == GGML_TYPE_Q8_0 &&
++           ggml_is_contiguous(prev) && ggml_is_contiguous(next) &&
++           ggml_row_size(GGML_TYPE_Q8_0, DraftSelector::rank) == 272 &&
++           ggml_get_type_traits(GGML_TYPE_Q8_0)->to_float;
++}
++
++bool llama_q4_draft_scores(const llama_model * model, const float * row, llama_token previous,
++                           DraftSelector::Scores & scores) {
++    const auto & hp = model->hparams;
++    const float cap = hp.dflash_softcap_post ? hp.f_final_logit_softcapping : 0.0f;
++    const auto decode = ggml_get_type_traits(GGML_TYPE_Q8_0)->to_float;
++    auto read = [&](bool predecessor, int32_t id, DraftSelector::Vector & values) {
++        const auto * t = predecessor ? model->dflash_selector_prev : model->dflash_selector_next;
++        // Let the backend unpack a tiled weight. Reading t->data directly is unsafe.
++        alignas(32) uint8_t bytes[272];
++        ggml_backend_tensor_get(t, bytes, size_t(id) * t->nb[1], sizeof(bytes));
++        decode(bytes, values.data(), DraftSelector::rank);
++    };
++    return DraftSelector::score(row, previous, model->vocab.n_tokens(), cap, read, scores);
++}
++#endif
++
+ // DFlash2 selector: top-k candidates per block position plus the pairwise
+ // transition scores, packed into the nextn output slot for the CPU-side walk.
+ static void build_dflash2_selector(llm_graph_context & g, const llama_model & model, ggml_tensor * tokens) {
+@@ -154,6 +306,26 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     const int64_t block_size = std::min<int64_t>(tokens_per_block, hparams.dflash_block_size);
+     const int64_t row_used   = top_k + top_k * top_k;
+
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++    if (n_blocks == 1 && skipped == 1 && model.d2t && g.n_outputs == 0 &&
++        n_tokens <= hparams.dflash_block_size && n_embd >= DraftRecall::row_size &&
++        res->t_logits->ne[0] == DraftRecall::shortlist && rank == DraftRecall::rank &&
++        top_k == DraftRecall::keep && dflash2_recall_enabled(model)) {
++        auto *local = ggml_top_k(ctx0, res->t_logits, DraftRecall::count);
++        auto *logits = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], projected);
++        auto *unary = ggml_reshape_2d(ctx0, ggml_get_rows(ctx0, logits, local), DraftRecall::count, projected);
++        auto *gate = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
++        ggml_tensor *args[] = { local, unary, gate };
++        auto *packed = ggml_custom_4d(ctx0, GGML_TYPE_F32, n_embd, n_tokens, 1, 1, args, 3,
++                                      dflash2_pack_recall, 1, nullptr);
++        ggml_set_output(packed);
++        g.cb(packed, "dflash2_recall_w01", -1);
++        res->t_h_nextn = packed;
++        ggml_build_forward_expand(g.gf, packed);
++        return;
++    }
++#endif
++
+     ggml_tensor * candidates  = ggml_top_k(ctx0, res->t_logits, top_k);
+     ggml_tensor * logits_rows = ggml_reshape_3d(ctx0, res->t_logits, 1, res->t_logits->ne[0], projected);
+     ggml_tensor * unary       = ggml_reshape_2d(ctx0,
+@@ -161,6 +333,19 @@ static void build_dflash2_selector(llm_graph_context & g, const llama_model & mo
+     if (model.d2t && g.n_outputs == 0) {
+         GGML_ASSERT(res->t_logits->ne[0] == model.d2t->ne[0]);
+         const auto & draft = static_cast<const llama_model_dflash &>(model);
++#ifdef MCA_Q4_LAB
++        if (n_blocks == 1 && skipped == 1 && dflash2_can_defer(g, model)) {
++            auto * gate = g.build_lora_mm(model.dflash_selector_hidden, res->t_embd);
++            ggml_tensor * args[] = { candidates, unary, gate };
++            auto * packed = ggml_custom_4d(ctx0, GGML_TYPE_F32, n_embd, n_tokens, 1, 1, args, 3,
++                    dflash2_pack_lazy, 1, const_cast<llama_model_dflash *>(&draft));
++            ggml_set_output(packed);
++            g.cb(packed, "dflash2_lazy", -1);
++            res->t_h_nextn = packed;
++            ggml_build_forward_expand(g.gf, packed);
++            return;
++        }
++#endif
+         candidates = ggml_map_custom1(ctx0, candidates, dflash2_map_ids, 1,
+                 const_cast<llama_model_dflash *>(&draft));
+         g.cb(candidates, "dflash2_target_ids", -1);
+diff --git a/src/models/qwen4exp.cpp b/src/models/qwen4exp.cpp
+index 098d3c93c1ef8942bc436816b5bdd0dd7e875d50..d033e9efe95cff4f3303a4c5ebaa1ab24b4c9e96 100644
+--- a/src/models/qwen4exp.cpp
++++ b/src/models/qwen4exp.cpp
+@@ -3,6 +3,7 @@
+ #include "llama-memory-hybrid-idx.h"
+ #include "llama-memory-recurrent.h"
+ #ifdef MCA_MOBILE_MOE
++#include "llama-moe-cache.h"
+ #include "moe_ple_conv.hpp"
+ #endif
+
+@@ -1243,6 +1244,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+         return cur;
+     }
+
++#ifdef MCA_MOBILE_MOE
++    const int router_start = ggml_graph_n_nodes(gf);
++#endif
+     ggml_tensor * moe_out =
+         build_moe_ffn(cur,
+             model.layers[il].ffn_gate_inp,
+@@ -1259,6 +1263,9 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+
+     // shared experts, as in the Qwen3Next reference
+     if (model.layers[il].ffn_up_shexp != nullptr) {
++#ifdef MCA_MOBILE_MOE
++        const int shared_start = ggml_graph_n_nodes(gf);
++#endif
+         ggml_tensor * ffn_shexp =
+             build_ffn(cur,
+                 model.layers[il].ffn_up_shexp, NULL,
+@@ -1278,6 +1285,38 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_ffn(ggml_tensor * cur, co
+         ffn_shexp = ggml_mul(ctx0, ffn_shexp, shared_gate);
+         cb(ffn_shexp, "ffn_shexp_gated", il);
+
++#ifdef MCA_MOBILE_MOE
++        // Schedule the independent shared FFN immediately after the slot
++        // lookup. Its only non-weight input is cur, expanded before lookup.
++        // Leave the router, routed projections and final sum in original order.
++        if (moe_cache && moe_cache->overlap_experts() && cur->ne[1] > 1 &&
++            cur->ne[1] <= 8 && loras->empty() && !cparams.moe_random_routing) {
++            auto ** nodes = ggml_graph_nodes(gf);
++            int first = router_start;
++            while (first < shared_start && nodes[first]->op != GGML_OP_MUL_MAT_ID) ++first;
++            if (first < shared_start && nodes[first]->src[2] &&
++                nodes[first]->src[2]->view_src && nodes[first]->src[2]->view_src->op == GGML_OP_GET_ROWS) {
++                ggml_build_forward_expand(gf, ffn_shexp);
++                nodes = ggml_graph_nodes(gf);
++                const int end = ggml_graph_n_nodes(gf);
++                // Decline if a future model variant introduces a dependency
++                // on the routed branch or mutates an existing tensor in place.
++                bool independent = end > shared_start;
++                for (int i = shared_start; i < end && independent; ++i) {
++                    const auto * t = nodes[i];
++                    for (const auto * src : t->src) {
++                        if (!src) continue;
++                        for (int j = first; j < shared_start; ++j) {
++                            if (src == nodes[j] || src->view_src == nodes[j]) independent = false;
++                        }
++                    }
++                    if (t->view_src && t->op != GGML_OP_RESHAPE && t->op != GGML_OP_VIEW &&
++                        t->op != GGML_OP_TRANSPOSE && t->op != GGML_OP_PERMUTE) independent = false;
++                }
++                if (independent) std::rotate(nodes + first, nodes + shared_start, nodes + end);
++            }
++        }
++#endif
+         cur = ggml_add(ctx0, moe_out, ffn_shexp);
+         cb(cur, "ffn_out", il);
+     } else {

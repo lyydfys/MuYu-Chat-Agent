@@ -1,0 +1,2936 @@
+diff --git a/core/native/src/main/cpp/mca/llm/moe_decode_timing.hpp b/core/native/src/main/cpp/mca/llm/moe_decode_timing.hpp
+index f84efccba4565526a8f4ea8dbe0b0d20a637a5bf..d96edb41b1b6b79645ad350de911ac2132921180 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_decode_timing.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_decode_timing.hpp
+@@ -1,10 +1,62 @@
+ #pragma once
+
++#include <algorithm>
+ #include <chrono>
+ #include <cstdint>
++#if defined(MCA_Q4_LAB) && defined(__ANDROID__)
++#include <sys/resource.h>
++#endif
+
+ namespace mca::llm {
+
++// Diagnostic process counters at phase boundaries, never on each token.
++// Linux inblock is per-process block I/O, not a device wear measurement.
++struct MoeProcessUsage {
++    std::uint64_t minor_faults = 0, major_faults = 0, input_blocks = 0;
++    std::uint64_t user_us = 0, kernel_us = 0;
++    bool valid = false;
++
++    static MoeProcessUsage capture() {
++#if defined(MCA_Q4_LAB) && defined(__ANDROID__)
++        rusage usage{};
++        if (getrusage(RUSAGE_SELF, &usage) == 0) {
++            auto us = [](timeval t) { return std::uint64_t(t.tv_sec) * 1000000 + t.tv_usec; };
++            return {std::uint64_t(usage.ru_minflt), std::uint64_t(usage.ru_majflt),
++                    std::uint64_t(usage.ru_inblock), us(usage.ru_utime), us(usage.ru_stime), true};
++        }
++#endif
++        return {};
++    }
++
++    MoeProcessUsage since(const MoeProcessUsage &before) const {
++        if (!valid || !before.valid || minor_faults < before.minor_faults ||
++                major_faults < before.major_faults || input_blocks < before.input_blocks ||
++                user_us < before.user_us || kernel_us < before.kernel_us) return {};
++        return {minor_faults - before.minor_faults, major_faults - before.major_faults,
++                input_blocks - before.input_blocks, user_us - before.user_us,
++                kernel_us - before.kernel_us, true};
++    }
++};
++
++// Context counters are cumulative, including prior requests and prefill.
++// Only expose a phase when both of its boundaries were captured.
++struct MoeTraffic {
++    std::uint64_t hits = 0, misses = 0, bytes = 0, wait_us = 0, plan_us = 0;
++    bool valid = false;
++
++    template<typename Counters>
++    static MoeTraffic capture(const Counters &c) {
++        return {c.hits, c.misses, c.upload_bytes, c.transfer_wait_us, c.plan_us, true};
++    }
++
++    MoeTraffic since(const MoeTraffic &before) const {
++        if (!valid || !before.valid || hits < before.hits || misses < before.misses ||
++                bytes < before.bytes || wait_us < before.wait_us || plan_us < before.plan_us) return {};
++        return {hits - before.hits, misses - before.misses, bytes - before.bytes,
++                wait_us - before.wait_us, plan_us - before.plan_us, true};
++    }
++};
++
+ // One generation, under the same engine lock that owns decode and snapshots.
+ // Gaps include all client work and scheduling between calls. Sampling can
+ // include a wait for asynchronous logits from the preceding forward pass.
+@@ -20,8 +72,34 @@ struct MoeDecodeTiming {
+     std::uint64_t previous_end = 0;
+     std::uint64_t width_switches = 0;
+     std::uint64_t switch_excess_us = 0;
++    bool io_adaptive = false;
++    std::uint64_t proposal_tokens = 0;
++    std::uint64_t trimmed_steps = 0;
++    std::uint64_t trimmed_tokens = 0;
++    std::uint64_t io_observations = 0;
++    std::uint64_t io_fallbacks = 0;
++    // Value read from the actual target sampler for rejection sampling.
++    // -1 means this request has not proposed a stochastic block.
++    std::int64_t sampler_seed = -1;
++    MoeTraffic before_prefill, before_decode, after_decode;
++    MoeProcessUsage usage_prefill_start, usage_decode_start, usage_snapshot;
+     std::uint64_t width_steps[8]{};
+     int thermal = -1;
++    int previous_width = -1;
++
++    // Count the widths actually verified, including early ends and changes
++    // within one policy window. Excess time is a separate policy estimate.
++    void observe_width(int width, int proposed = -1) {
++        if (width < 0 || width >= 8) return;
++        proposal_tokens += std::max(width, proposed);
++        if (proposed > width) {
++            ++trimmed_steps;
++            trimmed_tokens += proposed - width;
++        }
++        if (previous_width >= 0 && previous_width != width) ++width_switches;
++        ++width_steps[width];
++        previous_width = width;
++    }
+ };
+
+ // The sampler can wait on async work. Attribute wall time to the API call
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_history.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_history.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d37657246c99707185811d7dfd2085600d7b6573
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_history.hpp
+@@ -0,0 +1,83 @@
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++namespace mca::llm {
++
++// Request-local proposal. A match must cover the pending token and have a
++// complete continuation in committed output. The prompt is never copied.
++class DraftHistory {
++public:
++    static constexpr unsigned feature = 0x2;
++    static constexpr int window = 4096;
++    static constexpr int max_match = 48;
++
++    void begin(size_t prompt_size) {
++        start_ = prompt_size;
++        cooldown_ = 0;
++        pending_width_ = 0;
++    }
++
++    bool propose(const std::vector<int32_t> &history, int32_t pending, int width, int vocab,
++                 std::vector<int32_t> &out) {
++        pending_width_ = 0;
++        if (cooldown_ > 0) {
++            --cooldown_;
++            return false;
++        }
++        if (history.size() <= start_ || !out.empty() || width < 1 || width > 7 ||
++            pending < 0 || pending >= vocab) return false;
++        const int n = int(std::min<size_t>(history.size() - start_, window));
++        const int minimum = 4 + width;
++        if (n < minimum + width) return false;
++        const int32_t *tokens = history.data() + history.size() - n;
++        int best = minimum - 1;
++        const int32_t *next = nullptr;
++        for (int end = n - 1 - width; end >= best; --end) {
++            if (tokens[end] != pending) continue;
++            int length = 1;
++            while (length <= end && length < max_match &&
++                   tokens[end - length] == tokens[n - length]) ++length;
++            if (length > best) {
++                best = length;
++                next = tokens + end + 1;
++            }
++        }
++        if (!next) return false;
++        // Count support for the winning continuation independent of scan order.
++        // A competing continuation within two tokens of the best is ambiguous.
++        int votes = 0;
++        for (int end = n - 1 - width; end >= minimum - 1; --end) {
++            if (tokens[end] != pending) continue;
++            const bool same = std::equal(next, next + width, tokens + end + 1);
++            const int preceding = (same ? minimum : std::max(minimum, best - 2)) - 1;
++            if (end < preceding || !std::equal(tokens + end - preceding, tokens + end,
++                                                tokens + n - preceding)) continue;
++            if (!same) return false;
++            ++votes;
++        }
++        if (best < minimum + 4 && votes < 2) return false;
++        for (int i = 0; i < width; ++i) if (next[i] < 0 || next[i] >= vocab) return false;
++        out.assign(next, next + width);
++        pending_width_ = width;
++        return true;
++    }
++
++    bool accept(int accepted) {
++        if (!pending_width_) return false;
++        // A false match at a branch should not force another copy immediately.
++        if (accepted < pending_width_) cooldown_ = accepted == 0 ? 8 : 2;
++        pending_width_ = 0;
++        return true;
++    }
++
++private:
++    size_t start_ = size_t(-1);
++    int cooldown_ = 0;
++    int pending_width_ = 0;
++};
++
++} // namespace mca::llm
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_horizon.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_horizon.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5cf9b4ea2fe6fa4e62d6728dd06df275592aba6d
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_horizon.hpp
+@@ -0,0 +1,56 @@
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++namespace mca::llm {
++
++// Diagnostic DFlash2 only. Conditional acceptance for a sampled proposal is
++// E[min(p,q)] / E[q] in each bin, fitted on independent code tasks at T=0.6.
++// Decisions concern future draws only. Neither q nor the verifier is changed.
++class DraftHorizon {
++public:
++    static constexpr unsigned feature = 64;
++
++    void reset() { *this = {}; }
++    void start() { survival_ = 1.; }
++
++    static double conditional(double q) {
++        static constexpr double edge[] = {.01, .035, .09, .16, .26, .4, .56, .72, .85, .93, .98, .995, .9999};
++        static constexpr double rate[] = {.081, .151, .209, .257, .296, .350, .410, .478,
++                                          .543, .651, .733, .839, .947, .994};
++        if (!(q > 0. && q <= 1.)) return 0.;
++        return rate[std::upper_bound(edge, edge + 13, q) - edge];
++    }
++
++    void drawn(double probability) { survival_ *= conditional(probability); }
++
++    // Restrict changes to two verification shapes. Compare expected extra
++    // accepted tokens against marginal verification and graph rebuild cost.
++    // The next row is known, but its random number has not been drawn.
++    bool stop(int drawn, int maximum, const float *next, int count) {
++        if (drawn != 3 || maximum < 5 || maximum > 7 || !next || count != 16) return false;
++        double mass = 0, expected = 0;
++        for (int i = 0; i < count; ++i) {
++            if (!(next[i] >= 0.f && next[i] <= 1.f)) return false;
++            mass += next[i];
++            expected += next[i] * conditional(next[i]);
++        }
++        if (std::abs(mass - 1.) > .0001) return false;
++        double gain = survival_ * expected, sum = 0;
++        for (int i = drawn; i < maximum; ++i) {
++            sum += gain;
++            gain *= .788; // prior mean from the calibration split
++        }
++        const double switch_cost = short_ ? .22 : -.22;
++        short_ = sum < .285 * (maximum - drawn) + switch_cost;
++        return short_;
++    }
++
++private:
++    double survival_ = 1.;
++    bool short_ = false;
++};
++
++} // namespace mca::llm
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_io_policy.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_io_policy.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b91f6259e1c5ff92f977d3eef112c5a980ef3c2
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_io_policy.hpp
+@@ -0,0 +1,368 @@
++#pragma once
++
++#include "moe_draft_horizon.hpp"
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++
++namespace mca::llm {
++
++struct MoeDraftCounters {
++    uint64_t upload_bytes = 0;
++    uint64_t plan_us = 0;
++    // Android thermal service. -1 unknown, 2 moderate, 3 severe.
++    int thermal = -1;
++    uint64_t misses = 0;
++    uint64_t upload_us = 0;
++    uint64_t hits = 0;
++    uint64_t victim_projection_hits = 0;
++    uint64_t transfer_wait_us = 0;
++};
++
++// joint-v2. One request, one controller, one outstanding verification.
++// The outer action selects the next DFlash block before any draws. Within
++// that block the verifier may stop after 3 or 5 proposals. It must admit
++// row j BEFORE consulting the sampled token in that row. The draft's q and
++// the target rejection sampler remain unchanged.
++class MoeDraftIoPolicy {
++public:
++    static constexpr int limit = 7;
++
++    struct Confidence {
++        // For each position, mean over the distribution BEFORE its draw,
++        // and estimated conditional acceptance AFTER observing the draw.
++        std::array<double, limit> before{}, after{};
++        int rows = 0;
++
++        // Called only for a complete block of normalized, validated rows.
++        template<typename Row>
++        void append(int token, const Row &row) {
++            if (rows >= limit) return;
++            for (const auto &candidate : row) {
++                const double p = DraftHorizon::conditional(candidate.p);
++                before[rows] += candidate.p * p;
++                if (candidate.id == token) after[rows] = p;
++            }
++            ++rows;
++        }
++    };
++
++    void reset(int maximum) {
++        *this = {};
++        if (maximum < 2 || maximum > limit) return;
++        maximum_ = maximum;
++        cap_ = maximum;
++        width_ = std::min(maximum, 5);
++    }
++
++    bool enabled() const { return maximum_ > 0; }
++    int width() const { return width_; }
++    unsigned observations() const { return observations_; }
++    unsigned fallbacks() const { return fallbacks_; }
++    unsigned switches() const { return switches_; }
++    uint64_t switch_us() const { return switch_us_; }
++    bool due() const { return enabled() && (!anchored_ || pending_.ready); }
++    bool needs_thermal() const { return !anchored_ || (ticks_ + 1) % 16 == 0; }
++
++    void observe(int proposed, int verified, unsigned accepted, uint64_t wall_us,
++                 uint64_t target_us, const Confidence &confidence) {
++        if (!anchored_ || pending_.ready) return;
++        // Record even a clipped step as a boundary. Its traffic must never
++        // leak into the next complete observation.
++        pending_ = {true, proposed, verified, accepted, wall_us, target_us, confidence};
++    }
++
++    // A snapshot is taken before the first proposal (after prefill), then
++    // once at each completed step. Thermal polling is less frequent.
++    void update(MoeDraftCounters now) {
++        if (!due()) return;
++        const int cap = std::min(maximum_, now.thermal >= 4 ? 0 :
++                now.thermal == 3 ? 2 : now.thermal == 2 ? 3 : maximum_);
++        if (anchored_) {
++            ++ticks_;
++            if (cap == cap_ && width_ > 0) ingest(now);
++        }
++        if (cap != cap_) {
++            cap_ = cap;
++            clear_estimates();
++            select(std::min(cap_, 5));
++        }
++        pending_ = {};
++        anchored_ = true;
++        before_ = now;
++    }
++
++    int verify_width(int proposed, const Confidence &confidence) const {
++        if (!ready() || cooldown_ || proposed != width_ || proposed < 5 ||
++                confidence.rows != proposed) return proposed;
++        double survival = 1.;
++        for (int i = 0; i < proposed; ++i) {
++            // i rows have been admitted. Row i's distribution can depend
++            // on their draws. Its own draw and all later rows are hidden.
++            if (i == 3 || i == 5) {
++                const int next = std::min(i + 2, proposed);
++                const double first = survival * calibrated(i, confidence.before[i]);
++                const double benefit = first * (next > i + 1 ? 1. + conditional(i + 1) : 1.);
++                const double cost = verify_cost(next) - verify_cost(i) +
++                        switch_penalty(next) - switch_penalty(i);
++                if (benefit * token_cost() < cost) return i;
++            }
++            survival *= calibrated(i, confidence.after[i]);
++        }
++        return proposed;
++    }
++
++private:
++    struct Step {
++        bool ready = false;
++        int proposed = 0, verified = 0;
++        unsigned accepted = 0;
++        uint64_t wall = 0, target = 0;
++        Confidence confidence;
++    };
++
++    struct Position {
++        double trials = 0., successes = 0., bias = 0., scores = 0.;
++    };
++
++    struct Shape {
++        double work = 0., misses = 0.;
++        unsigned count = 0, last = 0;
++    };
++
++    // Discard the first two timings after a cold start or discontinuity.
++    // The following short window is long enough to amortize a graph change
++    // without holding an expensive shape throughout a whole paragraph.
++    static constexpr unsigned warmup = 2, period = 8;
++    static constexpr double decay = .94;
++    static double blend(double a, double b, double weight) { return a + weight * (b - a); }
++    static double work_scale(int k) { return 1. + .05 * k; }
++    bool ready() const { return samples_ >= warmup + period; }
++    double token_cost() const { return wall_ / std::max(1., delivery_); }
++
++    void clear_estimates() {
++        samples_ = 0;
++        positions_ = {};
++        shapes_ = {};
++        previous_ = -1;
++        work_ = misses_ = service_ = other_ = delivery_ = wall_ = penalty_ = 0.;
++        proposal_value_ = 0.;
++        scored_ = trims_ = 0;
++        window_us_ = window_tokens_ = 0;
++        baseline_ = 0.;
++        slower_ = cooldown_ = 0;
++        streak_ = 0;
++    }
++
++    void select(int next) {
++        if (next != width_) ++switches_;
++        width_ = next;
++    }
++
++    void ingest(const MoeDraftCounters &now) {
++        const auto &s = pending_;
++        if (s.proposed != width_ || s.verified < 1 || s.verified > width_ ||
++                s.accepted > unsigned(s.verified)) return;
++        if (now.hits < before_.hits || now.misses < before_.misses ||
++                now.transfer_wait_us < before_.transfer_wait_us || now.plan_us < before_.plan_us ||
++                (now.hits == before_.hits && now.misses == before_.misses) ||
++                !s.target || s.target > s.wall) {
++            // Counters reset or unavailable. Use the caller's static
++            // width until a fresh series of observations is available.
++            clear_estimates();
++            select(cap_);
++            return;
++        }
++        ++observations_;
++        ++samples_;
++        const double misses = double(now.misses - before_.misses);
++        const double wait = misses > 0. ?
++                double(std::min(now.transfer_wait_us - before_.transfer_wait_us, s.target)) : 0.;
++        learn_acceptance();
++        if (samples_ <= warmup) return;
++        window_us_ += s.wall;
++        window_tokens_ += 1 + s.accepted;
++        learn_cost(misses, wait, double(now.plan_us - before_.plan_us));
++        if (s.confidence.rows == s.proposed) {
++            ++scored_;
++            trims_ += s.proposed > s.verified;
++            // Value of the option to try a wider block, retaining the
++            // ability to truncate it when the prefix is uncertain.
++            const int next = wider();
++            if (next > width_) {
++                double p = 1.;
++                for (int i = 0; i < width_; ++i) p *= calibrated(i, s.confidence.after[i]);
++                double extra = p * conditional(width_);
++                if (next > width_ + 1) extra *= 1. + conditional(width_ + 1);
++                proposal_value_ += std::max(0., extra * token_cost() -
++                        (verify_cost(next) - verify_cost(width_)));
++            }
++        }
++        if ((samples_ - warmup) % period == 0) {
++            if (!fallback()) plan();
++            window_us_ = window_tokens_ = 0;
++            proposal_value_ = 0.;
++            scored_ = trims_ = 0;
++        }
++    }
++
++    // Compare delivered tokens, including graph changes, with the most
++    // recent full, untrimmed reference block on this request. Two slow
++    // windows in a row suspend both widening and trimming. Re-measure
++    // the reference after the workload changes before considering a retry.
++    bool fallback() {
++        const int reference = std::min(5, cap_);
++        const double actual = double(window_us_) / window_tokens_;
++        if (width_ == reference && !trims_) {
++            baseline_ = actual;
++            slower_ = 0;
++        } else if (baseline_ > 0. && actual > 1.12 * baseline_) {
++            ++slower_;
++        } else {
++            slower_ = 0;
++        }
++        if (cooldown_) {
++            --cooldown_;
++            return true;
++        }
++        if (slower_ < 2) return false;
++        ++fallbacks_;
++        slower_ = 0;
++        cooldown_ = 2;
++        streak_ = 0;
++        select(reference);
++        return true;
++    }
++
++    void learn_acceptance() {
++        const auto &s = pending_;
++        for (int i = 0; i < limit; ++i) {
++            auto &pos = positions_[i];
++            pos.trials *= decay;
++            pos.successes *= decay;
++            pos.bias *= decay;
++            pos.scores *= decay;
++            // Positions after the first rejection were never tried.
++            if (i >= s.verified || unsigned(i) > s.accepted) continue;
++            const double accepted = unsigned(i) < s.accepted ? 1. : 0.;
++            pos.trials += 1.;
++            pos.successes += accepted;
++            if (s.confidence.rows == s.proposed) {
++                pos.bias += accepted - s.confidence.after[i];
++                pos.scores += 1.;
++            }
++        }
++    }
++
++    double calibrated(int i, double score) const {
++        const auto &p = positions_[i];
++        return std::clamp(score + p.bias / (16. + p.scores), .01, .998);
++    }
++
++    double conditional(int i) const {
++        // Pool only *reached* positions as a weak prior for sparse tails.
++        double success = 3., trials = 4.;
++        for (const auto &p : positions_) {
++            success += p.successes;
++            trials += p.trials;
++        }
++        const auto &p = positions_[i];
++        return (p.successes + 3. * success / trials) / (p.trials + 3.);
++    }
++
++    void learn_cost(double misses, double wait, double plan) {
++        const auto &s = pending_;
++        const int k = s.verified;
++        auto &shape = shapes_[k];
++        const double weight = 1. / std::min(12u, samples_ - warmup);
++        // Target wall already contains the exposed wait. Never add upload
++        // time (which also counts preparation and overlapping transfers).
++        double work = s.target - wait;
++        if (previous_ >= 0 && previous_ != k && work_ > 0.) {
++            const double baseline = shape.count ? shape.work : work_ * work_scale(k);
++            const double excess = std::clamp(std::max(plan, work - baseline), 0.,
++                                             std::min(work, .25 * s.wall));
++            penalty_ = blend(penalty_, excess, .25);
++            switch_us_ += uint64_t(excess);
++            work -= excess;
++        }
++        previous_ = k;
++        const double shape_weight = 1. / std::min(8u, ++shape.count);
++        shape.work = blend(shape.work, work, shape_weight);
++        shape.misses = blend(shape.misses, misses, shape_weight);
++        shape.last = samples_;
++        work_ = blend(work_, work / work_scale(k), weight);
++        // The global pool has no fixed per-layer window cliff. Estimate
++        // its demand growth per verification row and learn the actual
++        // nonlinear union separately for each recently observed shape.
++        misses_ = blend(misses_, misses / (k + 1.), weight);
++        if (misses > 0.) service_ = blend(service_, wait / misses, weight);
++        other_ = blend(other_, double(s.wall - s.target), weight);
++        delivery_ = blend(delivery_, 1. + s.accepted, weight);
++        wall_ = blend(wall_, double(s.wall), weight);
++    }
++
++    double verify_cost(int k) const {
++        const auto &shape = shapes_[k];
++        const double evidence = !shape.count ? 0. :
++                std::min(.75, shape.count / (shape.count + 3.)) /
++                        (1. + (samples_ - shape.last) / 24.);
++        const double demand = blend(misses_ * (k + 1), shape.misses, evidence);
++        return blend(work_ * work_scale(k), shape.work, evidence) + service_ * demand;
++    }
++
++    double switch_penalty(int k) const {
++        return k == previous_ ? 0. : std::max(.012 * wall_, penalty_);
++    }
++
++    int wider() const { return std::min(cap_, width_ < 5 ? 5 : 7); }
++    double expected_cost(int k) const {
++        double n = 1., survival = 1.;
++        for (int i = 0; i < k; ++i) {
++            survival *= conditional(i);
++            n += survival;
++        }
++        return (verify_cost(k) + other_ + switch_penalty(k) / period) / n;
++    }
++
++    void plan() {
++        if (cap_ <= 3) return;
++        const int up = wider();
++        const int down = width_ > 5 ? 5 : std::min(3, width_);
++        const double current = expected_cost(width_);
++        const double gain = (current - expected_cost(up)) / current;
++        const double saving = (current - expected_cost(down)) / current;
++        // A wide DFlash block has a small extra draft cost but can still
++        // verify just its prefix. Keep that option while it is used.
++        const bool useful = scored_ && proposal_value_ > .025 * wall_ * scored_;
++        const bool redundant = !scored_ || trims_ * 4 >= 3 * scored_;
++        int direction = 0;
++        if (down < width_ && saving > .06 && redundant) direction = -1;
++        else if (up > width_ && (gain > .03 || useful)) direction = 1;
++        const bool strong = direction < 0 ? saving > .14 : gain > .1;
++        if (direction && (strong || streak_ == direction)) {
++            select(direction > 0 ? up : down);
++            direction = 0;
++        }
++        streak_ = direction;
++    }
++
++    int maximum_ = 0, cap_ = 0, width_ = 0, previous_ = -1, streak_ = 0;
++    unsigned ticks_ = 0, samples_ = 0, observations_ = 0, switches_ = 0;
++    unsigned scored_ = 0, trims_ = 0;
++    unsigned slower_ = 0, cooldown_ = 0, fallbacks_ = 0;
++    uint64_t window_us_ = 0, window_tokens_ = 0;
++    double baseline_ = 0.;
++    uint64_t switch_us_ = 0;
++    double work_ = 0., misses_ = 0., service_ = 0., other_ = 0.;
++    double delivery_ = 0., wall_ = 0., penalty_ = 0., proposal_value_ = 0.;
++    std::array<Position, limit> positions_{};
++    std::array<Shape, limit + 1> shapes_{};
++    MoeDraftCounters before_{};
++    Step pending_{};
++    bool anchored_ = false;
++};
++
++} // namespace mca::llm
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_policy.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_policy.hpp
+index 49a89606e5f987d7780b25aabb9de9f1c39d6df4..63db570b0d16131cddcd3570e93a57d077ea6bf6 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_draft_policy.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_policy.hpp
+@@ -2,7 +2,10 @@
+
+ #include <algorithm>
+ #include <array>
++#include <cstddef>
+ #include <cstdint>
++#include <cstring>
++#include "moe_draft_io_policy.hpp"
+
+ namespace mca::llm {
+
+@@ -11,43 +14,76 @@ namespace mca::llm {
+ // bound remains the user-selected value and the model's rollback window.
+ class MoeDraftPolicy {
+ public:
+-    struct Counters {
+-        uint64_t upload_bytes = 0;
+-        uint64_t plan_us = 0;
+-        // Android thermal service: -1 unknown, 2 moderate, 3 severe.
+-        int thermal = -1;
+-    };
++    enum class MetadataMode { disabled, window_v1, joint_v1, joint_v2 };
++
++    static MetadataMode metadata_mode(const char *value, int bytes) {
++        if (!value || bytes < 0) return MetadataMode::disabled;
++        if (bytes == 9 && std::memcmp(value, "window-v1", 9) == 0) return MetadataMode::window_v1;
++        if (bytes == 8 && std::memcmp(value, "joint-v1", 8) == 0) return MetadataMode::joint_v1;
++        if (bytes == 8 && std::memcmp(value, "joint-v2", 8) == 0) return MetadataMode::joint_v2;
++        return MetadataMode::disabled;
++    }
+
+-    static constexpr int limit = 7;
++    using Counters = MoeDraftCounters;
++
++    static constexpr int limit = MoeDraftIoPolicy::limit;
+     static constexpr unsigned window = 48;
+
+-    void reset(int maximum, bool enable) {
++    void reset(int maximum, MetadataMode mode) {
++        reset(maximum, mode == MetadataMode::window_v1 || mode == MetadataMode::joint_v1,
++              mode == MetadataMode::joint_v1);
++        if (mode == MetadataMode::joint_v2) io_.reset(maximum);
++    }
++
++    void reset(int maximum, bool enable, bool joint = false) {
+         *this = {};
+         if (!enable || maximum < 2 || maximum > limit) return;
+         ceiling_ = maximum;
+-        best_ = width_ = std::min(3, maximum);
++        joint_ = joint;
++        best_ = width_ = std::min(joint ? 5 : 3, maximum);
+     }
+
+-    bool enabled() const { return ceiling_ > 0; }
+-    int choose(int allowed) const { return enabled() ? std::min(width_, allowed) : allowed; }
+-    bool due() const { return enabled() && (!initialized_ || steps_ >= window); }
+-    unsigned switches() const { return switches_; }
+-    int width() const { return width_; }
+-    uint64_t switch_us() const { return switch_us_; }
++    MoeDraftIoPolicy *io() { return io_.enabled() ? &io_ : nullptr; }
++    bool enabled() const { return ceiling_ > 0 || io_.enabled(); }
++    int choose(int allowed) const { return enabled() ? std::min(width(), allowed) : allowed; }
++    bool due() const { return io_.enabled() ? io_.due() : enabled() && (!initialized_ || steps_ >= window); }
++    unsigned switches() const { return io_.enabled() ? io_.switches() : switches_; }
++    int width() const { return io_.enabled() ? io_.width() : width_; }
++    uint64_t switch_us() const { return io_.enabled() ? io_.switch_us() : switch_us_; }
++    bool joint() const { return joint_; }
+
+     // The first step after changing graph shape can pay planning/resize
+     // costs. Include it in the observed time and amortize switches by using
+     // a fixed window. Do not learn from shortened terminal batches.
+-    void observe(int width, unsigned accepted, uint64_t elapsed_us, uint64_t target_us) {
++    void observe(int width, unsigned accepted, uint64_t elapsed_us, uint64_t target_us,
++                 const float *draw_q = nullptr) {
+         if (!initialized_ || width != width_ || accepted > unsigned(width) || !elapsed_us) return;
+         if (steps_ == 0 && switched_) first_us_ = elapsed_us;
+         elapsed_ += elapsed_us;
+         target_ += target_us;
+         committed_ += 1 + accepted;
++        if (joint_) {
++            for (unsigned i = 1; i <= accepted; ++i) ++survival_[i];
++            // A sampled token's q estimates conditional survival. Only learn
++            // AFTER validation. Never discard an unfavorable random draw.
++            if (draw_q && width) {
++                double prefix = 1.;
++                std::array<double, limit + 1> estimated{};
++                for (int i = 1; i <= width; ++i) {
++                    prefix *= DraftHorizon::conditional(draw_q[i - 1]);
++                    estimated[i] = prefix;
++                }
++                if (prefix > 0.) {
++                    ++scored_;
++                    for (int i = 1; i <= width; ++i) confidence_[i] += estimated[i];
++                }
++            }
++        }
+         ++steps_;
+     }
+
+     void update(Counters now) {
++        if (io_.enabled()) return io_.update(now);
+         if (!due()) return;
+         if (!initialized_) {
+             initialized_ = true;
+@@ -73,6 +109,33 @@ public:
+         const bool heavy = uploads > 64. && target_ > .8 * elapsed_;
+         const double margin = expensive ? .08 : .035;
+         const int cap = thermal_cap(now.thermal);
++        if (joint_) {
++            const auto misses = delta(now.misses, before_.misses);
++            const auto hits = delta(now.hits, before_.hits);
++            // The Q2_K host tier counts gate/up/down separately. One
++            // projection hit avoids one third of a full expert transfer
++            // from the source, including partly resident experts.
++            const double recovered = std::min(double(misses),
++                    delta(now.victim_projection_hits, before_.victim_projection_hits) / 3.);
++            const double busy = misses && target_ ?
++                    std::min(1., delta(now.upload_us, before_.upload_us) / double(target_)) : 0.;
++            // All three projections for one logical expert share a slot.
++            // Keep host-tier hits separate from absent device slots. The
++            // cold count is a pressure signal, not a physical read count.
++            record.routes = (double(misses) + hits) / steps_;
++            record.cold = (misses - recovered) / steps_;
++            record.verify = double(target_) / steps_;
++            record.steady = average - first_extra / steps_;
++            const int next = choose_joint(cap, heavy, expensive, cost, busy);
++            before_ = now;
++            survival_.fill(0);
++            confidence_.fill(0.);
++            scored_ = 0;
++            steps_ = committed_ = 0;
++            target_ = elapsed_ = first_us_ = 0;
++            switch_to(next);
++            return;
++        }
+         if (best_ > cap) best_ = cap;
+         if (width_ <= cap && (width_ == best_ || !history_[best_].seen ||
+                 rounds_ - history_[best_].seen > 6 ||
+@@ -107,6 +170,94 @@ public:
+     }
+
+ private:
++    // Compare only nearby windows on this request. Learn the added cost of
++    // one verification row from wall time when the change in unique routes
++    // agrees with the width change. A cold-cache spike at the *shorter*
++    // width is a workload change, not evidence that extra rows are free.
++    double marginal_cost(double prior, double busy) const {
++        const auto &here = history_[width_];
++        if (!here.routes || !here.steady || !here.verify) return prior;
++        double weighted = 0., evidence = 0.;
++        for (int i = 1; i <= ceiling_; ++i) {
++            const auto &old = history_[i];
++            if (i == width_ || !old.seen || rounds_ - old.seen > 3 ||
++                !old.routes || !old.steady || !old.verify) continue;
++            const double distance = width_ - i;
++            const double routes = (here.routes - old.routes) / distance;
++            const double cold = (here.cold - old.cold) / distance;
++            if (routes <= 0. || cold < 0.) continue;
++            const double wall = (here.steady - old.steady) / distance;
++            const double verify = (here.verify - old.verify) / distance;
++            if (wall <= 0. || verify <= 0.) continue;
++            // Bound a noisy measurement. Never add upload time to target
++            // time, which already includes the wait for missing weights.
++            const double measured = std::clamp(wall / here.steady, .015, .20);
++            const double locality = std::min(1., cold / routes);
++            const double weight = (1. + busy * locality) / (rounds_ - old.seen);
++            weighted += weight * measured;
++            evidence += weight;
++        }
++        return (prior + weighted) / (1. + evidence);
++    }
++
++    // The i-th draft is useful only when the whole prefix survives. Estimate
++    // saved work on shorter blocks from measured prefix counts. Forecast at
++    // most one unseen position, discounted by observed conditional survival.
++    // The initial slope is a conservative fraction of target verification,
++    // not a throughput constant. Recently measured pairs override the prior.
++    int choose_joint(int cap, bool heavy, bool expensive, double cost, double busy) const {
++        if (width_ > cap) return cap;
++        if (!width_) return std::min(1, cap);
++        const int lo = std::max(1, width_ - 2);
++        const int hi = std::min(cap, width_ + 1);
++        const double avg = double(elapsed_) / steps_;
++        const double ratio = std::min(1., double(target_) / elapsed_);
++        // Uploads overlap verification. Use their share to interpolate
++        // between a compute-bound and a traffic-bound marginal cost,
++        // never add the two timers together.
++        const double pressure = std::max(heavy ? .5 : 0., busy);
++        const double slope = marginal_cost(
++                std::clamp(ratio / (width_ + 7. - 5. * pressure), .035, .16), busy);
++        const double switch_penalty = std::min(.12, double(switch_us_) /
++                (std::max(1u, switches_) * double(elapsed_)));
++        const double margin = (expensive ? .06 : .018) + switch_penalty;
++        // Use the same posterior on both sides of a width comparison.
++        // Actual accepted prefixes dominate the independent q calibration.
++        auto prefix = [&](int i) {
++            if (!i) return double(steps_);
++            return (survival_[i] + .25 * confidence_[i]) * steps_ / (steps_ + .25 * scored_);
++        };
++        double current = steps_;
++        for (int i = 1; i <= width_; ++i) current += prefix(i);
++        double winner = cost * committed_ / current * (1. - margin);
++        int next = width_;
++        double output = steps_;
++        for (int i = 1; i <= hi; ++i) {
++            if (i <= width_) {
++                output += prefix(i);
++            } else {
++                const double tail = prefix(width_);
++                output += tail * (tail + 2.) / (prefix(width_ - 1) + 4.);
++            }
++            if (i < lo || i == width_) continue;
++            double predicted = avg * (1. + slope * (i - width_)) * steps_ / output;
++            const auto &candidate = history_[i];
++            if (candidate.seen && rounds_ - candidate.seen <= 3) {
++                predicted = .60 * predicted + .40 * candidate.cost;
++            }
++            if (predicted < winner) {
++                winner = predicted;
++                next = i;
++            }
++        }
++        return next;
++    }
++
++    MoeDraftIoPolicy io_;
++    bool joint_ = false;
++    unsigned scored_ = 0;
++    std::array<double, limit + 1> confidence_{};
++    std::array<unsigned, limit + 1> survival_{};
+     static uint64_t delta(uint64_t end, uint64_t start) { return end > start ? end - start : 0; }
+     int thermal_cap(int status) const {
+         return std::min(ceiling_, status >= 4 ? 0 : status >= 3 ? 2 : status == 2 ? 3 : limit);
+@@ -118,6 +269,7 @@ private:
+     }
+     struct Record {
+         double cost = 0, bytes = 0;
++        double routes = 0, cold = 0, verify = 0, steady = 0;
+         unsigned seen = 0;
+     };
+     std::array<Record, limit + 1> history_{};
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_recall.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_recall.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..03b3bf2e3fcf6e5f04d45183c0a120fda56c128a
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_recall.hpp
+@@ -0,0 +1,83 @@
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <numeric>
++#include <vector>
++
++namespace mca::llm {
++
++// W01 carries local shortlist IDs until the actual predecessor is available.
++// No 64 x 64 transition lattice is allocated or transferred.
++struct DraftRecall {
++    static constexpr int count = 64, keep = 16, rank = 256, vocab = 248320, shortlist = 32768;
++    static constexpr int row_size = count * 2 + rank, bytes = 272;
++    static constexpr float marker = -40202.f;
++    static constexpr const char *key = "mca.draft.recall";
++    static constexpr const char *version = "W01/64/16/256/32768/248320/1";
++    using Vector = std::array<float, rank>;
++    struct Selection {
++        std::array<float, keep> ids, unary, scores;
++        std::array<int32_t, count> global;
++        std::array<float, count> conditional;
++        Vector condition;
++    };
++    // Per proposer, owned until the speculative engine is destroyed.
++    std::vector<std::array<uint8_t, bytes>> next;
++
++    static bool header(const float *data) {
++        return data && data[0] == marker && data[1] == count && data[2] == keep && data[3] == rank;
++    }
++
++    template<class Decode>
++    static bool select(const float *row, const int32_t *map, const Vector &previous, float cap,
++                       Decode decode, Selection &out) {
++        if (!row || !map || !std::isfinite(cap) || cap < 0) return false;
++        for (int i = 0; i < rank; ++i) {
++            out.condition[i] = previous[i] * row[2 * count + i];
++            if (!std::isfinite(out.condition[i])) return false;
++        }
++        for (int j = 0; j < count; ++j) {
++            if (!(row[j] >= 0 && row[j] < shortlist) || row[j] != std::floor(row[j])) return false;
++            const int local = int(row[j]);
++            const int id = map[local];
++            if (id < 0 || id >= vocab || std::find(out.global.begin(), out.global.begin() + j, id) !=
++                    out.global.begin() + j) return false;
++            out.global[j] = id;
++            Vector successor;
++            decode(local, successor);
++            float lanes[8]{};
++            for (int r = 0; r < rank; r += 8) {
++                for (int lane = 0; lane < 8; ++lane)
++                    lanes[lane] += successor[r + lane] * out.condition[r + lane];
++            }
++            const float score = row[count + j] + std::accumulate(lanes, lanes + 8, 0.f);
++            if (!std::isfinite(score)) return false;
++            out.conditional[j] = cap > 0 ? cap * std::tanh(score / cap) : score;
++        }
++        std::array<int, count> order;
++        std::iota(order.begin(), order.end(), 0);
++        std::partial_sort(order.begin(), order.begin() + keep, order.end(), [&](int i, int j) {
++            return out.conditional[i] == out.conditional[j] ? out.global[i] < out.global[j] :
++                   out.conditional[i] > out.conditional[j];
++        });
++        for (int i = 0; i < keep; ++i) {
++            const int k = order[i];
++            out.ids[i] = float(out.global[k]);
++            out.unary[i] = row[count + k];
++            out.scores[i] = out.conditional[k];
++        }
++        return true;
++    }
++};
++} // namespace mca::llm
++
++#if defined(MCA_Q4_LAB) || defined(MCA_DRAFT_WIDE)
++#include "llama.h"
++LLAMA_API bool llama_draft_recall_prepare(const llama_model *model, mca::llm::DraftRecall &cache);
++LLAMA_API bool llama_draft_recall_select(const llama_model *model, const mca::llm::DraftRecall &cache,
++                                       const float *row, llama_token previous,
++                                       mca::llm::DraftRecall::Selection &out);
++#endif
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_reranker.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_reranker.hpp
+index 017d01a6eb946c54cc460a115fe68c02aaf71e5f..da63bbd3edab849d58c46477e7f3401323a2660c 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_draft_reranker.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_reranker.hpp
+@@ -25,7 +25,10 @@ public:
+
+     bool load(const char *encoded, int bytes) {
+         ready_ = false;
+-        if (!encoded || bytes != encoded_bytes || std::memcmp(encoded, "R01/", 4)) return false;
++        if (!encoded || bytes != encoded_bytes) return false;
++        if (!std::memcmp(encoded, "R01/", 4)) positions_ = 3;
++        else if (!std::memcmp(encoded, "R02/", 4)) positions_ = 5;
++        else return false;
+         for (int j = 0; j < parameters; ++j) {
+             int value = 0;
+             for (int i = 0; i < 4; ++i) {
+@@ -41,6 +44,7 @@ public:
+     }
+
+     bool ready() const { return ready_; }
++    unsigned positions() const { return ready_ ? positions_ : 0; }
+
+     static Inputs inputs(const int32_t *prefix, int length, const float *ids,
+                          const float *scores, int step) {
+@@ -82,7 +86,7 @@ public:
+
+     bool apply(const std::vector<int32_t> &history, int32_t last, const std::vector<int32_t> &draft,
+                const float *ids, const float *scores, int k, Scores &out) const {
+-        if (!ready_ || k != candidates || draft.size() >= 3) return false;
++        if (!ready_ || k != candidates || draft.size() >= positions_) return false;
+         for (int i = 0; i < k; ++i) {
+             if (!std::isfinite(ids[i]) || ids[i] < 0 || ids[i] >= 248320 ||
+                 ids[i] != std::floor(ids[i]) || !std::isfinite(scores[i])) return false;
+@@ -108,6 +112,7 @@ public:
+
+ private:
+     bool ready_ = false;
++    unsigned positions_ = 0;
+     std::array<float, parameters> weights_{};
+ };
+
+diff --git a/core/native/src/main/cpp/mca/llm/moe_draft_selector.hpp b/core/native/src/main/cpp/mca/llm/moe_draft_selector.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..039c74fdf7ab2bb8914ab155ed3594f35492fe06
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_draft_selector.hpp
+@@ -0,0 +1,71 @@
++#pragma once
++
++#include <array>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++
++namespace mca::llm {
++
++// Lab-only h_nextn layout. The original selector leaves the anchor row zero.
++// Each remaining row holds [global IDs, unary scores, gate] in F32.
++struct DraftSelector {
++    static constexpr unsigned feature = 0x4;
++    static constexpr float marker = -40201.f;
++    static constexpr int candidates = 16;
++    static constexpr int rank = 256;
++    static constexpr int row_size = 2 * candidates + rank;
++    static constexpr int max_vocab = 1 << 24;
++    using Scores = std::array<float, candidates>;
++    using Vector = std::array<float, rank>;
++
++    static bool pack(float *out, const int32_t *ids, const float *unary, const float *gate,
++                     const int32_t *mapping, size_t size) {
++        for (int i = 0; i < candidates; ++i) {
++            if (ids[i] < 0 || size_t(ids[i]) >= size) return false;
++            out[i] = float(mapping[ids[i]]);
++            out[candidates + i] = unary[i];
++        }
++        for (int i = 0; i < rank; ++i) out[2 * candidates + i] = gate[i];
++        return true;
++    }
++
++    // Read exactly the previous token (possibly outside the shortlist) and
++    // one successor row per candidate. No sampling or top-k selection here.
++    template<class Read>
++    static bool score(const float *row, int32_t previous, int vocab, float softcap,
++                      Read read, Scores &out) {
++        if (previous < 0 || previous >= vocab || vocab > max_vocab) return false;
++        const float *unary = row + candidates;
++        const float *gate = unary + candidates;
++        Vector condition, successor;
++        read(true, previous, condition);
++        for (int i = 0; i < rank; ++i) condition[i] *= gate[i];
++        for (int k = 0; k < candidates; ++k) {
++            const float id = row[k];
++            if (!(id >= 0 && id < float(vocab)) || id != std::floor(id)) return false;
++            read(false, int32_t(id), successor);
++            // Independent lanes allow vectorization without fast-math.
++            float partial[8]{};
++            for (int j = 0; j < rank; j += 8) {
++                for (int i = 0; i < 8; ++i) partial[i] += condition[j + i] * successor[j + i];
++            }
++            float dot = 0;
++            for (float lane : partial) dot += lane;
++            const float value = unary[k] + dot;
++            if (!std::isfinite(value)) return false;
++            out[k] = softcap > 0 ? softcap * std::tanh(value / softcap) : value;
++        }
++        return true;
++    }
++};
++
++} // namespace mca::llm
++
++#ifdef MCA_Q4_LAB
++#include "llama.h"
++
++// Keep the GGML weight layout and backend reads inside libllama.
++LLAMA_API bool llama_q4_draft_scores(const llama_model *model, const float *row, llama_token previous,
++                                    mca::llm::DraftSelector::Scores &scores);
++#endif
+diff --git a/core/native/src/main/cpp/mca/llm/moe_layer_cache_layout.hpp b/core/native/src/main/cpp/mca/llm/moe_layer_cache_layout.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d9f4636a07f590097ea9aa043070d13d0803ac9
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_layer_cache_layout.hpp
+@@ -0,0 +1,15 @@
++#pragma once
++
++#include <algorithm>
++
++namespace mca::llama {
++
++// Cache layout support is a per-layer optimization decision. An unsupported
++// tensor must leave its layer on the original expert-weight path.
++template <typename Experts, typename CheckLayout>
++bool moe_layer_cache_layout_supported(const Experts &experts, CheckLayout check_layout) {
++    return !experts.empty() && std::all_of(experts.begin(), experts.end(),
++            [check_layout](const auto *expert) { return check_layout(expert); });
++}
++
++} // namespace mca::llama
+diff --git a/core/native/src/main/cpp/mca/llm/moe_q4_lab.hpp b/core/native/src/main/cpp/mca/llm/moe_q4_lab.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..ceee7ceb7232c5931f62dbbb3812f44b68d58d1f
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_q4_lab.hpp
+@@ -0,0 +1,178 @@
++#pragma once
++// Opt-in diagnostic build only. The instrumented test owns a private, empty
++// output and a versioned request next to its temporary, layout-checked GGUF.
++#include <array>
++#include <cstdint>
++#include <cstring>
++#include <fcntl.h>
++#include <memory>
++#include <string>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace mca::llama {
++class Q4Lab {
++    static constexpr size_t capacity = 8u << 20;
++    int out_ = -1;
++    std::unique_ptr<uint8_t[]> buf_;
++    size_t used_ = 0;
++    uint32_t dropped_ = 0;
++
++    static bool owned(int fd, off_t length) {
++        struct stat st{};
++        return fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
++               st.st_uid == getuid() && st.st_nlink == 1 && st.st_size == length;
++    }
++    void append(const void *data, size_t n) {
++        std::memcpy(buf_.get() + used_, data, n);
++        used_ += n;
++    }
++    bool room(size_t bytes) {
++        if (!buf_) return false;
++        if (bytes <= capacity - used_) return true;
++        ++dropped_;
++        return false;
++    }
++    void words(uint32_t kind, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e) {
++        const uint32_t values[] = {kind, a, b, c, d, e};
++        append(values, sizeof(values));
++    }
++
++public:
++    bool enabled() const { return out_ >= 0; }
++    bool tracing() const { return bool(buf_); }
++    unsigned limit() const { return limit_; }
++    unsigned features() const { return features_; }
++    unsigned hvx_mode() const { return hvx_; }
++    unsigned expert_flags() const { return experts_; }
++    // Q4L6 is an output marker only. A v5 request may fall back to the
++    // standard cache, in which case it still produces a v5 trace.
++    void fine_classes() {
++        if (enabled() && version_ == 5 && hvx_ == 5 && (features_ & 32)) {
++            version_ = 6;
++            summary_[0] = 0x364d3451u;
++        }
++    }
++    void mmid_stats(const uint32_t (&stats)[6]) {
++        std::memcpy(summary_ + 12, stats, sizeof(stats));
++    }
++    void draft_stats(unsigned blocks, unsigned lazy, unsigned copies, unsigned copied, unsigned accepted) {
++        summary_[18] = blocks;
++        summary_[19] = lazy;
++        summary_[20] = copies;
++        summary_[21] = copied;
++        summary_[22] = accepted;
++    }
++    bool profiling() const { return (features_ & 16) && version_ >= 3; }
++    void direct_stats(bool opened, uint32_t calls, uint32_t parts, uint32_t failures) {
++        summary_[24] = opened;
++        summary_[25] = calls;
++        summary_[26] = parts;
++        summary_[27] = failures;
++    }
++    // Use identical layer bins with or without the optional eight-layer sidecar.
++    void waited(bool tail, uint32_t us) {
++        if (version_ < 4) return;
++        const unsigned i = tail ? 30 : 28;
++        summary_[i] += us;
++        ++summary_[i + 1];
++    }
++    bool need_boundary() const { return profiling() && !summary_[23]; }
++    uint64_t * profile(bool initial) { return times_ + (initial ? 0 : 256); }
++    void captured_boundary() { summary_[23] = 1; }
++
++    void expert_stats(unsigned flags, unsigned reads, unsigned grouped, unsigned jobs, unsigned wait_us) {
++        summary_[3] = flags;
++        summary_[4] = reads;
++        summary_[5] = grouped;
++        summary_[6] = jobs;
++        summary_[7] = wait_us;
++    }
++    void split_stats(uint32_t dispatched, uint32_t overlapped, uint32_t joined, uint32_t wait_us) {
++        summary_[8] = dispatched;
++        summary_[9] = overlapped;
++        summary_[10] = joined;
++        summary_[11] = wait_us;
++    }
++
++    void configure(const std::string &model, uint32_t slots) {
++        if (enabled() || model.empty() || model.front() != '/' ||
++            model.find('\0') != std::string::npos) return;
++        const auto prefix = model + ".q4lab";
++        int in = open(prefix.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
++        if (in < 0) return;
++        uint8_t flags[6]{};
++        const bool extended = owned(in, 6);
++        const ssize_t length = extended ? 6 : 2;
++        bool valid = (extended || owned(in, 2)) && read(in, flags, length) == length &&
++                     (!extended || (flags[2] == 2 && flags[3] <= 15 && flags[4] <= 2 && flags[5] <= 7) ||
++                         (flags[2] == 3 && flags[3] <= 127 && flags[4] <= 4 && flags[5] <= 7) ||
++                         (flags[2] == 4 && flags[4] <= 4 && flags[5] <= 31) ||
++                         (flags[2] == 5 && flags[4] <= 5 && flags[5] <= 63)) &&
++                     (flags[0] == 8 || flags[0] == 32) && flags[1] <= 1;
++        close(in);
++        if (!valid) return;
++        int out = open((prefix + ".out").c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
++        if (out < 0) return;
++        if (!owned(out, 0)) { close(out); return; }
++        if (flags[1]) {
++            buf_.reset(new (std::nothrow) uint8_t[capacity]);
++            if (!buf_) { close(out); return; }
++        }
++        out_ = out;
++        version_ = extended ? flags[2] : 1;
++        features_ = flags[3];
++        hvx_ = flags[4];
++        experts_ = flags[5];
++        summary_[0] = 0x304d3451u + (uint32_t(version_) << 24);
++        summary_[1] = features_;
++        summary_[2] = hvx_;
++        summary_[3] = experts_;
++        limit_ = flags[0];
++        slots_ = slots;
++    }
++
++    void plan(unsigned il, unsigned rows, bool bypass) {
++        if (tracing() && il < 40 && rows <= 32 && room(24)) words(1, il, rows, bypass, 0, 0);
++    }
++    void route(unsigned il, unsigned rows, const int32_t *ids, unsigned hits, unsigned misses,
++               uint64_t time_us) {
++        if (!tracing() || !rows || rows > 32 || il >= 40) return;
++        const size_t n = size_t(rows) * 8;
++        if (!room(24 + n)) return;
++        words(2, il, rows, hits, misses, uint32_t(time_us));
++        for (size_t i = 0; i < n; ++i) buf_[used_++] = uint8_t(ids[i]);
++    }
++    void commit(unsigned base, unsigned width, unsigned accepted, unsigned output, bool rejection) {
++        if (room(24)) words(3, base, width, accepted, output, rejection);
++    }
++    ~Q4Lab() {
++        if (!enabled()) return;
++        const uint32_t header[] = {0x304c3451u + (uint32_t(version_) << 24), limit_, slots_,
++                                   uint32_t(used_), dropped_, uint32_t(tracing())};
++        const size_t size = version_ >= 4 ? sizeof(summary_) :
++                version_ == 3 ? 24 * sizeof(uint32_t) : version_ == 2 ? 16 * sizeof(uint32_t) : 0;
++        // No file I/O in the measured interval. Partial files fail the size check.
++        if (write(out_, header, sizeof(header)) == ssize_t(sizeof(header)) &&
++            (!size || write(out_, summary_, size) == ssize_t(size)) &&
++            (!profiling() || write(out_, times_, sizeof(times_)) == ssize_t(sizeof(times_)))) {
++            size_t pos = 0;
++            while (pos < used_) {
++                const ssize_t n = write(out_, buf_.get() + pos, used_ - pos);
++                if (n <= 0) break;
++                pos += size_t(n);
++            }
++        }
++        close(out_);
++    }
++private:
++    unsigned limit_ = 8;
++    uint32_t slots_ = 0;
++    uint8_t version_ = 1;
++    uint8_t features_ = 0;
++    uint8_t hvx_ = 0;
++    uint8_t experts_ = 0;
++    uint32_t summary_[32]{};
++    uint64_t times_[512]{};
++};
++} // namespace mca::llama
+diff --git a/core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp b/core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..0610e4f177be6625f1d07e16e37c1c5372df262d
+--- /dev/null
++++ b/core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp
+@@ -0,0 +1,100 @@
++#pragma once
++
++#include "moe_tile_layout.hpp"
++
++#include <array>
++#include <atomic>
++#include <cerrno>
++#include <cstdlib>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++namespace mca::llama {
++
++// Optional direct reads into ordinary addressable memory. Device slots may
++// not be page aligned or pinnable. The owner closes both descriptors only
++// after the transfer pool drains. No scratch address escapes consume().
++class MoeTileDirect {
++    using L = MoeTileLayout;
++    static constexpr size_t size = L::parts * L::stride;
++    static constexpr size_t align = 4096;
++    static_assert(L::stride % align == 0 && L::header_bytes % align == 0);
++    struct Buffer {
++        std::atomic_flag busy = ATOMIC_FLAG_INIT;
++        void *ptr = nullptr;
++        ~Buffer() { std::free(ptr); }
++    };
++public:
++    MoeTileDirect() = default;
++    MoeTileDirect(const MoeTileDirect &) = delete;
++    MoeTileDirect &operator=(const MoeTileDirect &) = delete;
++    ~MoeTileDirect() { if (fd_ >= 0) close(fd_); }
++
++    bool open_same(const std::string &path, const struct stat &original) noexcept {
++#if defined(O_DIRECT) && defined(__linux__)
++        if (fd_ >= 0) return false;
++        const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_DIRECT);
++        if (fd < 0) return false;
++        struct stat st{};
++        if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_dev != original.st_dev ||
++                st.st_ino != original.st_ino || st.st_size != original.st_size) {
++            close(fd);
++            return false;
++        }
++        fd_ = fd;
++        return true;
++#else
++        (void) path;
++        (void) original;
++        return false;
++#endif
++    }
++
++    template <class Consume>
++    bool read(uint64_t offset, unsigned parts, Consume consume) noexcept {
++        if (fd_ < 0 || off_ || (parts != 1 && parts != L::parts) ||
++                offset % align != 0 || offset > INT64_MAX - size) return false;
++        for (auto &buffer : buffers_) {
++            if (buffer.busy.test_and_set(std::memory_order_acquire)) continue;
++            struct Lease {
++                Buffer &b;
++                ~Lease() { b.busy.clear(std::memory_order_release); }
++            } lease{buffer};
++            if (!buffer.ptr && posix_memalign(&buffer.ptr, align, size)) {
++                off_ = true;
++                ++failures_;
++                return false;
++            }
++            const size_t bytes = parts * L::stride;
++            ssize_t got;
++            do {
++                got = pread(fd_, buffer.ptr, bytes, static_cast<off_t>(offset));
++            } while (got < 0 && errno == EINTR);
++            if (got != static_cast<ssize_t>(bytes)) {
++                // Short reads, unsupported alignments or pinning failures
++                // retry the ordinary verified path from the original offset.
++                off_ = true;
++                ++failures_;
++                return false;
++            }
++            ++calls_;
++            parts_ += parts;
++            consume(static_cast<const uint8_t *>(buffer.ptr));
++            return true;
++        }
++        return false;
++    }
++
++    bool opened() const { return fd_ >= 0; }
++    uint32_t calls() const { return calls_.load(); }
++    uint32_t parts() const { return parts_.load(); }
++    uint32_t failures() const { return failures_.load(); }
++
++private:
++    int fd_ = -1;
++    std::array<Buffer, 6> buffers_{}; // At most five workers and their synchronous owner.
++    std::atomic<bool> off_{false};
++    std::atomic<uint32_t> calls_{0}, parts_{0}, failures_{0};
++};
++} // namespace mca::llama
+diff --git a/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp b/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp
+index 3744a64e79c2cd91dcf611bc2115f3f8572d77b0..5a084aa840ec4d3bfcd3e893bb997736fd3dabe3 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+
+ #include "moe_tile_layout.hpp"
++#include "moe_tile_direct.hpp"
+ #include "moe_transfer_pool.hpp"
+ #include "hash/xxhash/xxhash.h"
+
+@@ -10,6 +11,8 @@
+ #include <memory>
+ #include <new>
+ #include <sys/stat.h>
++#include <sys/uio.h>
++#include <sys/statvfs.h>
+ #include <unistd.h>
+
+ namespace mca::llama {
+@@ -33,7 +36,7 @@ public:
+     MoeTileReader &operator=(const MoeTileReader &) = delete;
+     ~MoeTileReader() { if (fd_ >= 0) close(fd_); }
+
+-    bool open_for(const std::string &model) {
++    bool open_for(const std::string &model, bool direct = false) {
+         if (fd_ >= 0 || model.empty() || model[0] != '/' || model.find('\0') != std::string::npos)
+             return false;
+         const auto path = model + ".mca-hvxtiles";
+@@ -58,13 +61,106 @@ public:
+         fd_ = fd;
+         entries_ = std::move(entries);
+         identity_ = st;
++        if (direct) direct_.open_same(path, identity_);
+         return true;
+     }
+
++    // Experimental, context-local. Source weights are the already admitted
++    // tensors. Only their own packed bytes can establish trusted fingerprints.
++    template<class Source>
++    bool build_wave(const std::string &model, MoeTransferPool &pool, Source source,
++                    uint32_t limit = Layout::layers) {
++        if (fd_ >= 0 || model.empty() || model.front() != '/' || model.find('\0') != std::string::npos ||
++                !limit || limit > Layout::layers) return false;
++        constexpr size_t batch = 8;
++        constexpr uint64_t layer_size = uint64_t(Layout::experts) * Layout::parts * Layout::stride;
++        constexpr uint64_t reserve = 4ull << 30;
++        static_assert(Layout::experts % batch == 0);
++        auto path = model + ".wave-XXXXXX";
++        struct File {
++            int fd;
++            ~File() { if (fd >= 0) close(fd); }
++        } tmp{mkstemp(path.data())};
++        if (tmp.fd < 0) return false;
++        struct stat st{};
++        const bool opened = !fstat(tmp.fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
++                st.st_uid == geteuid() && !(st.st_mode & 0077) && direct_.open_same(path, st);
++        // No visible files or reusable untrusted cache, even if interrupted.
++        if (unlink(path.c_str()) || !opened || fcntl(tmp.fd, F_SETFD, FD_CLOEXEC)) return false;
++        auto free_bytes = [&]() -> uint64_t {
++            struct statvfs fs{};
++            if (fstatvfs(tmp.fd, &fs) || !fs.f_frsize) return 0;
++            return uint64_t(fs.f_bavail) * fs.f_frsize;
++        };
++        const auto room = free_bytes();
++        if (room < reserve + layer_size + Layout::header_bytes) return false;
++        const uint32_t count = uint32_t(std::min<uint64_t>(
++                limit, (room - reserve - Layout::header_bytes) / layer_size));
++        const Layout layout{0, count};
++        std::unique_ptr<Entry[]> entries(new (std::nothrow) Entry[count * Layout::experts * Layout::parts]);
++        constexpr size_t block = batch * Layout::parts * Layout::stride;
++        std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[block]);
++        if (!entries || !buf) return false;
++        auto append = [&](const uint8_t *ptr, size_t size) {
++            while (size) {
++                auto n = write(tmp.fd, ptr, size);
++                if (n < 0 && errno == EINTR) continue;
++                if (n <= 0) return false;
++                ptr += n;
++                size -= size_t(n);
++            }
++            return true;
++        };
++        const auto header = layout.header();
++        if (!append(header.data(), header.size())) return false;
++        size_t index = 0;
++        for (uint32_t layer = 0; layer < count; ++layer) {
++            if (free_bytes() < reserve + layer_size) return false;
++            for (unsigned first = 0; first < Layout::experts; first += batch) {
++                std::array<MoeTransferPool::Segment, batch * Layout::parts> jobs{};
++                for (size_t i = 0; i < jobs.size(); ++i) {
++                    auto &job = jobs[i];
++                    if (!source(layer, first + i / Layout::parts, i % Layout::parts, job) ||
++                            !job.src || !job.layout || !job.pack || job.bytes != Layout::stride ||
++                            job.evict || job.retain || job.source) return false;
++                    job.dst = buf.get() + i * Layout::stride;
++                }
++                pool.submit(jobs.data(), jobs.size());
++                for (const auto &job : jobs) {
++                    auto &e = entries[index++];
++                    e.fingerprint = XXH3_128bits(job.dst, job.bytes);
++                    e.checked = true;
++                }
++                if (!append(buf.get(), block)) return false;
++            }
++        }
++        if (fdatasync(tmp.fd) || fstat(tmp.fd, &st) || st.st_nlink || uint64_t(st.st_size) != layout.size() ||
++                free_bytes() < reserve) return false;
++        (void) posix_fadvise(tmp.fd, 0, 0, POSIX_FADV_DONTNEED);
++        // Probe the actual direct reader before any graph uses the cache.
++        bool exact = false;
++        if (!direct_.read(layout.offset(0, 0, 0), Layout::parts, [&](const uint8_t *data) {
++                exact = true;
++                for (unsigned j = 0; j < Layout::parts; ++j)
++                    exact &= XXH128_isEqual(entries[j].fingerprint,
++                            XXH3_128bits(data + j * Layout::stride, Layout::stride));
++            }) || !exact) return false;
++        layout_ = layout;
++        entries_ = std::move(entries);
++        identity_ = st;
++        fd_ = tmp.fd;
++        tmp.fd = -1;
++        return true;
++    }
++
++
+     bool covers(uint32_t layer) const { return fd_ >= 0 && !changed_ && layout_.covers(layer); }
+     uint32_t layers() const { return changed_ ? 0 : layout_.count; }
+     uint64_t bytes() const { return bytes_.load(std::memory_order_relaxed); }
+     uint64_t faults() const { return faults_.load(std::memory_order_relaxed); }
++    uint64_t reads() const { return reads_.load(std::memory_order_relaxed); }
++    uint64_t grouped() const { return grouped_.load(std::memory_order_relaxed); }
++    const MoeTileDirect &direct() const { return direct_; }
+
+     // Called on the context owner before dispatching a lookup. No worker
+     // retains an entry between submissions. The router deduplicates IDs.
+@@ -99,31 +195,111 @@ public:
+         auto &e = entries_[index];
+         if (job.bytes != Layout::stride || !job.pack || e.bad) return false;
+         const auto offset = Layout::header_bytes + uint64_t(index) * Layout::stride;
+-        if (read_all(fd_, offset, job.dst, job.bytes)) {
+-            const auto fingerprint = XXH3_128bits(job.dst, job.bytes);
+-            if (!e.checked) {
+-                std::unique_ptr<uint8_t[]> reference(new (std::nothrow) uint8_t[job.bytes]);
+-                if (!reference) return false;
+-                job.pack(job.layout, reference.get(), job.src, job.bytes);
+-                if (!std::memcmp(reference.get(), job.dst, job.bytes)) {
+-                    e.fingerprint = fingerprint;
+-                    e.checked = true;
++        bool verified = false;
++        if (direct_.read(offset, 1, [&](const uint8_t *src) {
++                verified = verify(e, job, src);
++            })) {
++            ++reads_;
++            return verified;
++        }
++        if (read_all(fd_, offset, job.dst, job.bytes, &reads_)) return verify(e, job);
++        e.bad = true;
++        ++faults_;
++        return false;
++    }
++
++    // The pool passes disjoint, final destinations (including retained host
++    // slots). No 1 MiB scratch copy. A missing projection or an unsupported
++    // scatter read falls back to the three normal, independently checked reads.
++    bool read_expert(const MoeTransferPool::Segment *jobs) noexcept override {
++        if (changed_ || !jobs || !entries_) return false;
++        const size_t index = jobs[0].key;
++        if (index % Layout::parts || index >= layout_.count * Layout::experts * Layout::parts)
++            return false;
++        iovec vectors[Layout::parts];
++        for (unsigned p = 0; p < Layout::parts; ++p) {
++            const auto &job = jobs[p];
++            if (job.source != this || job.key != index + p || job.bytes != Layout::stride ||
++                    !job.dst || !job.src || !job.pack || entries_[index + p].bad) return false;
++            vectors[p] = {job.dst, job.bytes};
++        }
++        const auto offset = Layout::header_bytes + uint64_t(index) * Layout::stride;
++        if (direct_.read(offset, Layout::parts, [&](const uint8_t *src) {
++                for (unsigned p = 0; p < Layout::parts; ++p) {
++                    const auto &job = jobs[p];
++                    if (!verify(entries_[index + p], job, src + p * Layout::stride))
++                        job.pack(job.layout, job.dst, job.src, job.bytes);
+                 }
++            })) {
++            ++reads_;
++            ++grouped_;
++            return true;
++        }
++        if (!scatter(offset, vectors)) return false;
++        grouped_.fetch_add(1, std::memory_order_relaxed);
++        for (unsigned p = 0; p < Layout::parts; ++p) {
++            const auto &job = jobs[p];
++            if (!verify(entries_[index + p], job)) job.pack(job.layout, job.dst, job.src, job.bytes);
++        }
++        return true;
++    }
++
++private:
++    bool verify(Entry &e, const MoeTransferPool::Segment &job, const uint8_t *staged = nullptr) noexcept {
++        const void *data = staged ? staged : job.dst;
++        const auto fingerprint = XXH3_128bits(data, job.bytes);
++        if (!e.checked) {
++            std::unique_ptr<uint8_t[]> reference(new (std::nothrow) uint8_t[job.bytes]);
++            if (!reference) return false;
++            job.pack(job.layout, reference.get(), job.src, job.bytes);
++            if (!std::memcmp(reference.get(), data, job.bytes)) {
++                e.fingerprint = fingerprint;
++                e.checked = true;
+             }
+-            if (e.checked && XXH128_isEqual(e.fingerprint, fingerprint)) {
+-                bytes_.fetch_add(job.bytes, std::memory_order_relaxed);
+-                return true;
+-            }
++        }
++        if (e.checked && XXH128_isEqual(e.fingerprint, fingerprint)) {
++            if (staged) std::memcpy(job.dst, staged, job.bytes);
++            bytes_.fetch_add(job.bytes, std::memory_order_relaxed);
++            return true;
+         }
+         e.bad = true;
+         ++faults_;
+         return false;
+     }
+
+-private:
+-    static bool read_all(int fd, uint64_t start, void *dest, size_t count) {
++    bool scatter(uint64_t offset, iovec *vectors) noexcept {
++#if defined(__linux__) || (defined(__APPLE__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ >= 110000)
++        unsigned next = 0;
++        while (next < Layout::parts) {
++            reads_.fetch_add(1, std::memory_order_relaxed);
++            const auto got = preadv(fd_, vectors + next, int(Layout::parts - next), off_t(offset));
++            if (got < 0 && errno == EINTR) continue;
++            if (got <= 0) return false;
++            offset += got;
++            size_t remaining = size_t(got);
++            while (next < Layout::parts && remaining >= vectors[next].iov_len) {
++                remaining -= vectors[next++].iov_len;
++            }
++            if (remaining) {
++                if (next >= Layout::parts) return false;
++                auto &v = vectors[next];
++                v.iov_base = static_cast<uint8_t *>(v.iov_base) + remaining;
++                v.iov_len -= remaining;
++            }
++        }
++        return true;
++#else
++        (void) offset;
++        (void) vectors;
++        return false;
++#endif
++    }
++
++    static bool read_all(int fd, uint64_t start, void *dest, size_t count,
++                         std::atomic<uint64_t> *counter = nullptr) {
+         auto *p = static_cast<uint8_t *>(dest);
+         while (count) {
++            if (counter) counter->fetch_add(1, std::memory_order_relaxed);
+             const auto got = pread(fd, p, count, static_cast<off_t>(start));
+             if (got < 0 && errno == EINTR) continue;
+             if (got <= 0) return false;
+@@ -135,11 +311,13 @@ private:
+     }
+
+     int fd_ = -1;
++    MoeTileDirect direct_;
+     Layout layout_;
+     struct stat identity_{};
+     bool changed_ = false;
+     std::unique_ptr<Entry[]> entries_;
+     std::atomic<uint64_t> bytes_{0}, faults_{0};
++    std::atomic<uint64_t> reads_{0}, grouped_{0};
+ };
+
+ } // namespace mca::llama
+diff --git a/core/native/src/main/cpp/mca/llm/moe_transfer_pool.hpp b/core/native/src/main/cpp/mca/llm/moe_transfer_pool.hpp
+index 4446eb31ac357bc7a4ea53a688ead79bde867347..77724f629b3931b552695e824c5b029575644824 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_transfer_pool.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_transfer_pool.hpp
+@@ -1,11 +1,16 @@
+ #pragma once
+
++#include <algorithm>
++#include <array>
+ #include <condition_variable>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>
++#include <memory>
+ #include <mutex>
++#include <new>
+ #include <thread>
++#include <utility>
+ #include <vector>
+ #if defined(__ANDROID__)
+ #include <sys/mman.h>
+@@ -15,16 +20,19 @@
+ namespace mca::llama {
+
+ // A single cache callback submits disjoint, already validated host-to-shared
+-// copies. No thread calls a backend or retains an mmap address across submit().
++// copies. No worker calls a backend or outlives its ticket's completion fence.
+ class MoeTransferPool {
+ public:
+     using Pack = void (*)(const void *, void *, const void *, std::size_t);
+     struct Segment;
+     class PackedSource {
+     public:
+-        // The caller owns this source and the segment until submit returns.
++        // The caller owns this source and all buffers until the batch joins.
+         // Each distinct key has at most one writer in the current batch.
+         virtual bool read(std::size_t key, const Segment &job) noexcept = 0;
++        // Optional gate/up/down scatter read. Returning false asks the pool
++        // to overwrite every destination with its individual transfer.
++        virtual bool read_expert(const Segment *) noexcept { return false; }
+         virtual ~PackedSource() = default;
+     };
+     struct Segment {
+@@ -35,16 +43,24 @@ public:
+         Pack pack = nullptr;
+         PackedSource *source = nullptr;
+         std::size_t key = 0;
+-        // Optional host slot, exclusively reserved until submit() returns.
++        // Optional host slot, exclusively reserved until the batch joins.
+         // Pack directly into it to avoid reading device memory back.
+         void *retain = nullptr;
++        // Exclusive tier only. Save the old packed bank slot before any
++        // operation can overwrite it, including a partially successful read.
++        void *evict = nullptr;
+     };
+
+     explicit MoeTransferPool(unsigned workers) {
++        grow_idle(workers);
++    }
++
++    // Context initialization only, before the first ticket is issued.
++    void grow_idle(unsigned workers) {
+         // If Android declines to start another thread, the owner can still
+         // drain all work. Never abandon a joinable thread on partial startup.
+         try {
+-            for (unsigned i = 0; i < workers && i < 5; ++i) {
++            for (auto i = threads_.size(); i < workers && i < 5; ++i) {
+                 threads_.emplace_back([this] { worker(); });
+             }
+         } catch (...) {
+@@ -55,6 +71,93 @@ public:
+     MoeTransferPool(const MoeTransferPool &) = delete;
+     MoeTransferPool &operator=(const MoeTransferPool &) = delete;
+
++    // One in-flight layer per context. The owner publishes complete immutable
++    // descriptors, then may prepare the other projections while workers start
++    // on the first. The owner may hand a ticket to the same synchronous graph
++    // evaluation, which joins before reading the bank or exiting on any path.
++    class Ticket {
++        friend class MoeTransferPool;
++        explicit Ticket(MoeTransferPool *pool) : pool_(pool) {}
++        MoeTransferPool *pool_;
++    public:
++        Ticket() : pool_(nullptr) {}
++        Ticket(Ticket &&other) noexcept : pool_(std::exchange(other.pool_, nullptr)) {}
++        Ticket(const Ticket &) = delete;
++        Ticket &operator=(const Ticket &) = delete;
++        ~Ticket() { wait(); }
++        bool active() const { return pool_ != nullptr; }
++        // With grouped=true the array is projection-major: all gate jobs,
++        // all up jobs, then all down jobs in identical expert order.
++        void append(const Segment *jobs, std::size_t count, bool grouped = false) {
++            if (!count) return;
++            grouped = grouped && count % 3 == 0;
++            if (pool_ && pool_->enqueue(jobs, count, grouped)) return;
++            // Empty pool, allocation failure or a full queue. The caller
++            // still owns these disjoint destinations until wait().
++            for (std::size_t i = 0; i < count; ++i) hint(jobs[i]);
++            if (grouped) {
++                for (std::size_t i = 0; i < count / 3; ++i) copy_expert(jobs + i, count / 3);
++            } else {
++                for (std::size_t i = 0; i < count; ++i) copy(jobs[i]);
++            }
++        }
++        // Single owner. A complete layer is stored projection-major, but
++        // scheduled in expert order so early slots become usable together.
++        // A failed admission publishes nothing and leaves append() available.
++        bool publish(const Segment *jobs, std::size_t experts, bool scatter = false) {
++            return pool_ && jobs && experts && experts <= 24 &&
++                   pool_->enqueue(jobs, 3 * experts, scatter, experts);
++        }
++        // Projection-major input. A scatter reader owns all three parts at
++        // once, so only independent transfers can use the shorter barrier.
++        bool publish_gate_up_first(const Segment *jobs, std::size_t experts) {
++            return pool_ && jobs && experts && experts <= 24 &&
++                   pool_->enqueue(jobs, 3 * experts, false, experts, true);
++        }
++        // Zero means use the ordinary join. A nonzero result guarantees
++        // both input projections are visible and names outstanding down
++        // slots. The ticket still pins ALL buffers until wait().
++        uint32_t pending_down() {
++            if (!pool_) return 0;
++            std::unique_lock<std::mutex> lock(pool_->mutex_);
++            if (!pool_->gate_first_) return 0;
++            pool_->drain(lock, true);
++            pool_->done_.wait(lock, [this] { return pool_->gate_up_done(); });
++            return pool_->all_slots() & ~pool_->completed_[2];
++        }
++        // The queue mutex publishes all three projection stores. An assist
++        // may claim unstarted jobs but never waits for another worker's IO.
++        uint32_t ready(bool assist = false) {
++            if (!pool_) return 0;
++            std::unique_lock<std::mutex> lock(pool_->mutex_);
++            if (!pool_->tracked_) return 0;
++            if (assist && pool_->next_ < pool_->end_) pool_->drain(lock);
++            const auto &done = pool_->completed_;
++            return done[0] & done[1] & done[2];
++        }
++        void wait() {
++            if (!pool_) return;
++            pool_->join_batch();
++            pool_ = nullptr;
++        }
++    };
++
++    unsigned workers() const { return unsigned(threads_.size()); }
++
++    Ticket begin(bool enabled = true) {
++        if (!enabled || threads_.empty()) return Ticket(nullptr);
++        if (!queue_) queue_.reset(new (std::nothrow) Queue);
++        if (!queue_) return Ticket(nullptr);
++        std::lock_guard<std::mutex> lock(mutex_);
++        if (jobs_ || queued_) return Ticket(nullptr);
++        queued_ = true;
++        count_ = next_ = next_hint_ = end_ = 0;
++        tracked_ = 0;
++        gate_first_ = false;
++        completed_.fill(0);
++        return Ticket(this);
++    }
++
+     // Random expert pages must not trigger sequential readahead of nearby
+     // experts. Explicitly request just the selected ranges before packing.
+     static void advise(const void *ptr, std::size_t bytes, bool selected) {
+@@ -114,10 +217,47 @@ public:
+     }
+
+ private:
++    // The complete largest Q2_K lookup (256 experts * 3 projections).
++    // Only descriptors are copied. Source and destination data remain pinned
++    // by the current layer. A joined queue contains no live descriptors.
++    struct Queue {
++        struct Run { std::size_t start, stride; };
++        std::array<Segment, 3 * 256> jobs;
++        std::array<Run, 3 * 256> runs;
++    };
++
++    bool enqueue(const Segment *jobs, std::size_t count, bool grouped, std::size_t track = 0,
++                 bool gate_first = false) {
++        std::lock_guard<std::mutex> lock(mutex_);
++        if (tracked_ || (track && count_) || count > queue_->jobs.size() - count_) return false;
++        tracked_ = track;
++        gate_first_ = gate_first;
++        std::copy_n(jobs, count, queue_->jobs.data() + count_);
++        const auto n = grouped ? count / 3 : count;
++        for (std::size_t i = 0; i < n; ++i) {
++            // For a split consumer, alternate gate/up by slot, then down.
++            // Otherwise keep the original whole-expert completion order.
++            const std::size_t width = gate_first ? 2 : 3;
++            const auto offset = !grouped && i < width * track ? (i % width) * track + i / width : i;
++            queue_->runs[end_++] = {count_ + offset, grouped ? n : 0};
++        }
++        count_ += count;
++        ready_.notify_all();
++        return true;
++    }
++
++    void join_batch() {
++        std::unique_lock<std::mutex> lock(mutex_);
++        drain(lock);
++        done_.wait(lock, [this] { return pending_ == 0; });
++        std::fill_n(queue_->jobs.data(), count_, Segment{});
++        queued_ = false;
++    }
++
+     static void hint(const Segment &s) {
+         if (s.pack && !s.source) advise(s.src, s.bytes, true);
+     }
+-    static void copy(const Segment &s) {
++    static void replace(const Segment &s) {
+         Segment job = s;
+         if (s.retain) job.dst = s.retain;
+         if (!job.source || !job.source->read(job.key, job)) {
+@@ -126,11 +266,62 @@ private:
+         }
+         if (s.retain) std::memcpy(s.dst, s.retain, s.bytes);
+     }
+-    void drain(std::unique_lock<std::mutex> &lock) {
++    static void copy(const Segment &s) {
++        if (s.evict) std::memcpy(s.evict, s.dst, s.bytes);
++        replace(s);
++    }
++    static void copy_expert(const Segment *first, std::size_t stride) {
++        Segment parts[3] = {first[0], first[stride], first[2 * stride]};
++        for (const auto &part : parts) {
++            if (part.evict) std::memcpy(part.evict, part.dst, part.bytes);
++        }
++        if (parts[0].source && parts[0].source == parts[1].source && parts[0].source == parts[2].source) {
++            for (auto &part : parts) if (part.retain) part.dst = part.retain;
++            if (parts[0].source->read_expert(parts)) {
++                for (unsigned i = 0; i < 3; ++i) {
++                    if (parts[i].retain) std::memcpy(first[i * stride].dst, parts[i].retain, parts[i].bytes);
++                }
++                return;
++            }
++        }
++        // A short vector read may already have changed the bank. The old
++        // bytes were saved above and must never be copied out a second time.
++        for (unsigned i = 0; i < 3; ++i) replace(first[i * stride]);
++    }
++    uint32_t all_slots() const { return (uint32_t(1) << tracked_) - 1; }
++    bool gate_up_done() const { return (completed_[0] & completed_[1]) == all_slots(); }
++
++    void drain(std::unique_lock<std::mutex> &lock, bool gate_only = false) {
+         // Only wait for participants that actually claimed work. A late
+         // wakeup sees the current range under the lock and never a stale job.
+         ++pending_;
+-        while (next_ < end_) {
++        while (next_ < end_ && (!gate_only || next_ < 2 * tracked_)) {
++            if (queued_) {
++                // Hints take priority as projections arrive. An append only
++                // writes unused positions in the fixed array, never a run
++                // already held by a worker outside the lock.
++                const bool prefetch = next_hint_ < count_;
++                const auto run = prefetch ? Queue::Run{next_hint_++, 0} : queue_->runs[next_++];
++                const auto *part = queue_->jobs.data() + run.start;
++                lock.unlock();
++                if (prefetch) hint(*part);
++                else if (run.stride) copy_expert(part, run.stride);
++                else copy(*part);
++                lock.lock();
++                if (tracked_ && !prefetch) {
++                    const auto bit = uint32_t(1) << (run.start % tracked_);
++                    if (run.stride) {
++                        for (auto &mask : completed_) mask |= bit;
++                    } else {
++                        const auto projection = run.start / tracked_;
++                        completed_[projection] |= bit;
++                        // Wake the sole owner while down readers are still
++                        // running. The final join also waits for live hints.
++                        if (gate_first_ && projection < 2 && gate_up_done()) done_.notify_one();
++                    }
++                }
++                continue;
++            }
+             const auto i = next_++;
+             const auto &job = jobs_[i < count_ ? i : i - count_];
+             const bool prefetch = parallel_ && i < count_;
+@@ -153,6 +344,12 @@ private:
+     std::mutex mutex_;
+     std::condition_variable ready_;
+     std::condition_variable done_;
++    std::unique_ptr<Queue> queue_;
++    bool queued_ = false;
++    std::size_t tracked_ = 0;
++    bool gate_first_ = false;
++    std::array<uint32_t, 3> completed_{};
++    std::size_t next_hint_ = 0;
+     const Segment *jobs_ = nullptr;
+     std::size_t count_ = 0;
+     std::size_t pending_ = 0;
+diff --git a/core/native/src/main/cpp/mca/llm/moe_victim_cache.hpp b/core/native/src/main/cpp/mca/llm/moe_victim_cache.hpp
+index 2523297d558f76ffd678ac79867e85af6d9be036..4a04f77f24a1d7e0323f864903ce4a7ffda8f98a 100644
+--- a/core/native/src/main/cpp/mca/llm/moe_victim_cache.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_victim_cache.hpp
+@@ -6,6 +6,8 @@
+
+ #include <algorithm>
+ #include <array>
++#include <cerrno>
++#include <chrono>
+ #include <memory>
+ #include <new>
+
+@@ -23,7 +25,9 @@ class MoeVictimCache {
+     struct History {
+         int32_t slot = -1;
+         uint16_t count = 0;
++        int16_t pinned = -1;
+     };
++    static_assert(keys <= INT16_MAX, "packed host slot index");
+     struct Slot {
+         int32_t key = -1;
+         uint64_t used = 0;
+@@ -37,60 +41,157 @@ class MoeVictimCache {
+ public:
+     static constexpr size_t chunk_bytes = sizeof(Chunk);
+
+-    void configure(size_t spare_bytes) {
++    void configure(size_t spare_bytes, bool adaptive = false, bool exclusive = false, bool compact = false) {
+         if (history_ || spare_bytes < chunk_bytes + keys * sizeof(History)) return;
++        adaptive_ = adaptive;
++        exclusive_ = exclusive;
++        compact_ = compact && adaptive && exclusive;
+         ceiling_ = std::min(max_chunks, (spare_bytes - keys * sizeof(History)) / chunk_bytes);
+         history_.reset(new (std::nothrow) History[keys]);
+         if (!history_) ceiling_ = 0;
+     }
+
+-    // At most one new chunk per check. A missing pressure reading is treated
++    // A missing pressure reading is treated
+     // conservatively. Never touch or free a chunk while a worker is active.
+     void pressure(int64_t available_mib) {
+         if (!ceiling_) return;
+-        constexpr int64_t low = 1920, high = 2176;
++        ++samples_;
++        low_mib_ = samples_ == 1 ? available_mib : std::min(low_mib_, available_mib);
++        high_mib_ = std::max(high_mib_, available_mib);
++        // Below the normal growth watermark, allow only a small exclusive
++        // tier. No read-through duplicate, no extra mapping or disk writes.
++        // Drop it as soon as available memory falls below the reserve.
++        const bool constrained = compact_ && available_mib < 2176;
++        const int64_t low = constrained ? 1280 : 1920, high = constrained ? 1536 : 2176;
++        const size_t cap = constrained ? std::min<size_t>(ceiling_, 4) : ceiling_;
+         if (available_mib < low) {
+             const int64_t deficit = (high - std::max<int64_t>(0, available_mib)) << 20;
+             size_t drop = available_mib <= 0 ? chunks_ : (deficit + chunk_bytes - 1) / chunk_bytes;
+-            while (chunks_ && drop) {
+-                auto &chunk = memory_[--chunks_];
+-                for (const auto &slot : chunk->slots) {
+-                    if (slot.key >= 0) history_[slot.key].slot = -1;
+-                }
+-                chunk.reset();
+-                --drop;
+-                ++resizes_;
+-            }
+-            next_free_ = std::min(next_free_, capacity());
+-        } else if (available_mib >= high && chunks_ < ceiling_) {
+-            memory_[chunks_].reset(new (std::nothrow) Chunk);
+-            if (memory_[chunks_]) {
++            shrink(constrained || drop >= chunks_ ? 0 : chunks_ - drop);
++            if (adaptive_) cooldown_ = 4;
++        } else if (chunks_ > cap) {
++            shrink(cap);
++            cooldown_ = 4;
++        } else if (adaptive_ && cooldown_) {
++            --cooldown_;
++        } else if (available_mib >= high && chunks_ < cap) {
++            // Ramp up only with substantial free memory. After the warmup
++            // stop adding copies when retention costs more than it saves.
++            const auto reuse = hits_ - previous_hits_;
++            const auto writes = writes_ - previous_writes_;
++            const bool useful = !adaptive_ || chunks_ < 4 || (reuse && reuse * 2 >= writes);
++            const size_t add = adaptive_ && available_mib >= high + 512 ? 2 : 1;
++            for (size_t i = 0; useful && i < add && chunks_ < cap; ++i) {
++                memory_[chunks_].reset(new (std::nothrow) Chunk);
++                if (!memory_[chunks_]) break;
+                 ++chunks_;
++                peak_ = std::max(peak_, bytes());
+                 ++resizes_;
+             }
+         }
++        previous_hits_ = hits_;
++        previous_writes_ = writes_;
+     }
+
+     // One batch is a single layer. Even layers without a miss can be used
+     // to react to pressure. Shrinking invalidates only the removed slots.
+     bool begin() {
+         if (!ceiling_) return false;
+-        if ((++generation_ & 255u) == 0) pressure(available_memory_mib());
++        if ((++generation_ & (adaptive_ ? 127u : 255u)) == 0) pressure(available_memory_mib());
+         return chunks_ != 0;
+     }
+
++    // Owner only, after the previous ticket joined. Remove *all* incoming
++    // experts before selecting destinations for displaced bank slots. Each
++    // removed source remains pinned until the next begin(), including when
++    // a projection falls back to direct backend upload or large prefill.
++    bool exclusive() const { return exclusive_; }
++    // Owner-only, between promote() and assign(). A partially retained
++    // expert remains usable by the normal, projection-wise fallback.
++    bool packed(uint32_t layer, uint32_t expert) const {
++        if (!exclusive_ || !chunks_ || layer >= L::layers || expert >= L::experts) return false;
++        const size_t base = (layer * L::experts + expert) * L::parts;
++        for (unsigned p = 0; p < L::parts; ++p) {
++            const auto index = history_[base + p].pinned;
++            if (index < 0 || size_t(index) >= capacity()) return false;
++            const auto &slot = memory_[index / per_chunk]->slots[index % per_chunk];
++            if (slot.used != generation_ || slot.key != -2 - int32_t(base + p)) return false;
++        }
++        return true;
++    }
++    size_t peak() const { return peak_; }
++    uint64_t samples() const { return samples_; }
++    int64_t low_mib() const { return low_mib_; }
++    int64_t high_mib() const { return high_mib_; }
++    // Only the unmodified model mapping is eligible. Protect partial pages
++    // shared with neighbouring weights. MADV_COLD merely changes reclaim
++    // priority and never discards private modifications. Unsupported kernels
++    // retain normal reclamation, with no further calls from this context.
++    void cool_original(const void *source) {
++#if defined(__ANDROID__) && defined(MADV_COLD)
++        // Sample one retained projection in eight. Back off for the rest
++        // of this context on a slow syscall as well as unsupported kernels.
++        if (!exclusive_ || !source || !cool_enabled_ || (writes_ & 7u)) return;
++        static const long page = sysconf(_SC_PAGESIZE);
++        if (page <= 0) return;
++        const auto address = reinterpret_cast<uintptr_t>(source);
++        const size_t skip = (page - address % page) % page;
++        if (skip >= L::stride) return;
++        const size_t size = ((L::stride - skip) / page) * page;
++        if (!size) return;
++        const auto start = std::chrono::steady_clock::now();
++        if (madvise(reinterpret_cast<void *>(address + skip), size, MADV_COLD) == 0) {
++            advised_ += size;
++        } else if (errno == EINVAL || errno == ENOSYS || errno == EPERM) {
++            cool_enabled_ = false;
++        }
++        if (std::chrono::steady_clock::now() - start > std::chrono::microseconds(50)) cool_enabled_ = false;
++#else
++        (void)source;
++#endif
++    }
++    uint64_t advised() const { return advised_; }
++
++    void promote(uint32_t layer, uint32_t expert) {
++        if (!exclusive_ || !chunks_ || layer >= L::layers || expert >= L::experts) return;
++        const size_t base = (layer * L::experts + expert) * L::parts;
++        for (unsigned p = 0; p < L::parts; ++p) {
++            auto &record = history_[base + p];
++            record.pinned = static_cast<int16_t>(record.slot);
++            if (record.slot < 0) continue;
++            at(record.slot) = {-2 - static_cast<int32_t>(base + p), generation_};
++            record.slot = -1;
++        }
++    }
++
+     // On a hit the job is a plain copy. Otherwise it may retain the result
+     // of a normal pack or of a verified sidecar read. Admission uses only
+     // past misses, including those not admitted. Age out old workloads.
+-    bool assign(MoeTransferPool::Segment &job, uint32_t layer, uint32_t expert, uint32_t part) {
++    bool assign(MoeTransferPool::Segment &job, uint32_t layer, uint32_t expert, uint32_t part,
++                int32_t displaced = -1) {
+         if (!chunks_ || layer >= L::layers || expert >= L::experts || part >= L::parts ||
+-                job.bytes != L::stride || !job.pack || job.retain) return false;
++                job.bytes != L::stride || !job.pack || job.retain || job.evict) return false;
+         const uint32_t key = (layer * L::experts + expert) * L::parts + part;
+         auto &record = history_[key];
+         if ((++lookups_ & 65535u) == 0) {
+             for (size_t i = 0; i < keys; ++i) history_[i].count >>= 1;
+         }
+         if (record.count < UINT16_MAX) ++record.count;
++        if (exclusive_) {
++            const int32_t read = record.pinned;
++            record.pinned = -1;
++            const bool hit = read >= 0 && size_t(read) < capacity() &&
++                    at(read).key == -2 - static_cast<int32_t>(key) && at(read).used == generation_;
++            if (hit) {
++                job = {job.dst, data(read), job.bytes};
++                ++hits_;
++            }
++            if (displaced >= 0 && uint32_t(displaced) < L::layers * L::experts &&
++                    uint32_t(displaced) != key / L::parts) {
++                reserve_eviction(job, uint32_t(displaced) * L::parts + part);
++            }
++            return hit;
++        }
+         if (record.slot >= 0) {
+             auto &slot = at(record.slot);
+             if (slot.used == generation_) return false;
+@@ -135,11 +236,63 @@ public:
+     uint64_t resizes() const { return resizes_; }
+
+ private:
++    void shrink(size_t keep) {
++        while (chunks_ > keep) {
++            auto &chunk = memory_[--chunks_];
++            for (const auto &slot : chunk->slots) {
++                if (slot.key >= 0) history_[slot.key].slot = -1;
++            }
++            chunk.reset();
++            ++resizes_;
++        }
++        next_free_ = std::min(next_free_, capacity());
++    }
++    // A readback costs a full bank-to-host copy. Sample four slots and
++    // require recurring misses plus a lead over an occupied destination.
++    // Reclaim holes from promotions without a scan or an auxiliary free list.
++    void reserve_eviction(MoeTransferPool::Segment &job, uint32_t key) {
++        auto &record = history_[key];
++        if (record.slot >= 0 || record.count < 6) return;
++        int32_t chosen = -1;
++        uint16_t lowest = record.count - 3;
++        for (unsigned i = 0; i < 4; ++i) {
++            random_ = random_ * 1664525u + 1013904223u;
++            const uint32_t index = (uint64_t(random_) * capacity()) >> 32;
++            const auto &slot = at(index);
++            if (slot.used == generation_) continue;
++            if (slot.key < 0) {
++                chosen = static_cast<int32_t>(index);
++                break;
++            }
++            const auto score = history_[slot.key].count;
++            if (score < lowest || (score == lowest && generation_ - slot.used > 4096)) {
++                chosen = static_cast<int32_t>(index);
++                lowest = score;
++            }
++        }
++        if (chosen < 0) return;
++        auto &slot = at(chosen);
++        if (slot.key >= 0) history_[slot.key].slot = -1;
++        record.slot = chosen;
++        slot = {static_cast<int32_t>(key), generation_};
++        job.evict = data(chosen);
++        ++writes_;
++    }
++
+     size_t capacity() const { return chunks_ * per_chunk; }
+     Slot &at(size_t i) { return memory_[i / per_chunk]->slots[i % per_chunk]; }
+     uint8_t *data(size_t i) { return memory_[i / per_chunk]->data.data() + (i % per_chunk) * L::stride; }
+
+     size_t chunks_ = 0, ceiling_ = 0, next_free_ = 0;
++    bool adaptive_ = false, exclusive_ = false;
++    bool compact_ = false;
++    size_t peak_ = 0;
++    uint64_t samples_ = 0;
++    int64_t low_mib_ = 0, high_mib_ = 0;
++    bool cool_enabled_ = true;
++    uint64_t advised_ = 0;
++    unsigned cooldown_ = 0;
++    uint64_t previous_hits_ = 0, previous_writes_ = 0;
+     uint32_t random_ = 1;
+     uint64_t generation_ = 0, lookups_ = 0, hits_ = 0, writes_ = 0, resizes_ = 0;
+     std::unique_ptr<History[]> history_;
+diff --git a/tools/native/moe/hvx-mmid-sim.sh b/tools/native/moe/hvx-mmid-sim.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..fba6df6bbc3a2f5739fb3f8c37e5c6c118bfa6db
+--- /dev/null
++++ b/tools/native/moe/hvx-mmid-sim.sh
+@@ -0,0 +1,38 @@
++#!/usr/bin/env bash
++# Run on Linux/WSL under the same MCA build lock used for the HTP skeleton.
++set -euo pipefail
++: "${HEXAGON_SDK_ROOT:?Set HEXAGON_SDK_ROOT to the Linux Hexagon SDK root}"
++tools="${HEXAGON_TOOLS_ROOT:-$HEXAGON_SDK_ROOT/tools/HEXAGON_Tools/21.0.04}"
++export PATH="$tools/Tools/bin:$PATH"
++root="$(cd "$(dirname "$0")/../../.." && pwd)"
++src="$root/third_party/llama.cpp/ggml/src/ggml-hexagon/htp"
++out="${MCA_HVX_SIM_OUTPUT:-$root/.verify/qwen4-mobile/hvx/sim}"
++mkdir -p "$out"
++suite="${MCA_HVX_SIM_SUITE:-full}"
++defines=()
++case "$suite" in
++    full) ;;
++    partition) defines=(-DHVX_PARTITION_ONLY=1) ;;
++    verify) defines=(-DHVX_VERIFY_ONLY=1) ;;
++    *) echo "Expected MCA_HVX_SIM_SUITE=full, partition or verify" >&2; exit 2 ;;
++esac
++if [[ $# -eq 0 ]]; then set -- v79 v81; fi
++for arch in "$@"; do
++    [[ "$arch" =~ ^v[0-9]+$ ]] || exit 2
++    qurt="$HEXAGON_SDK_ROOT/rtos/qurt/compute$arch/include"
++    bin="$out/hvx-mmid-$arch"
++    if [[ "$suite" != full ]]; then bin="$bin-$suite"; fi
++    hexagon-clang "-m$arch" "-mhvx=$arch" -mhmx -O2 -mllvm -enable-xqf-gen=true \
++        -G0 -ffunction-sections -fdata-sections -Wl,--gc-sections "${defines[@]}" \
++        -I"$qurt" -I"$qurt/qurt" -I"$qurt/posix" \
++        -I"$HEXAGON_SDK_ROOT/ipc/fastrpc/rtld/ship/toolv21_$arch" \
++        -I"$src/../../../include" -I"$src/../.." -I"$src/.." -I"$src" \
++        -isystem "$HEXAGON_SDK_ROOT/incs" -isystem "$HEXAGON_SDK_ROOT/incs/stddef" \
++        -isystem "$HEXAGON_SDK_ROOT/ipc/fastrpc/incs" \
++        "$root/tools/native/moe/hvx-mmid-test.c" -lhexagon -o "$bin" 2>&1 | tee "$bin.build"
++    hexagon-sim "-m$arch" -r "$bin" 2>&1 | tee "$bin.log"
++    if [[ "$suite" != verify ]]; then grep -qx 'partition cases=4' "$bin.log"; fi
++    if [[ "$suite" != partition ]]; then grep -qx 'replay cases=14' "$bin.log"; fi
++    if [[ "$suite" == full ]]; then grep -qx 'exact cases=268' "$bin.log"; fi
++    if [[ "$suite" == verify ]]; then grep -qx 'exact cases=28' "$bin.log"; fi
++done
+diff --git a/tools/native/moe/hvx-mmid-test.c b/tools/native/moe/hvx-mmid-test.c
+index c85d765a669dfd207ada031407634d6860689da8..ca4d14933e5fefc8bd228d791835983e8feba36f 100644
+--- a/tools/native/moe/hvx-mmid-test.c
++++ b/tools/native/moe/hvx-mmid-test.c
+@@ -4,31 +4,76 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+
+-// Model the FIFO and perform each transfer only on pop. This catches reads
+-// from the wrong ring slot, misplaced flushes and premature output reuse.
++// Run with deferred transfers to catch premature output reuse. Also complete
++// reads on enqueue to catch a DMA overwriting the weights still in use.
+ struct transfer {
+     dma_data data;
+     size_t dst_stride, src_stride, bytes, rows;
+ };
+ static struct transfer transfers[32];
+ static unsigned head, tail;
++static bool eager_reads;
++static unsigned reads, read_bytes, writes, flushes;
++// While a group is running, a read of an unready activation is a failure
++// even if a later scatter would happen to hide it in the final tensor.
++static uintptr_t group_sources[2];
++static unsigned group_stride, group_count;
++static uint64_t group_allowed, group_seen[2];
++static uintptr_t group_weights;
++static unsigned group_step, weight_allowed, weight_seen;
++static void fake_transfer(struct transfer t) {
++    for (size_t i = 0; i < t.rows; ++i) {
++        memcpy((uint8_t *) (uintptr_t) t.data.dst + i * t.dst_stride,
++               (const uint8_t *) (uintptr_t) t.data.src + i * t.src_stride, t.bytes);
++    }
++}
+ static bool fake_dma_push(dma_queue * q, dma_data data, size_t ds, size_t ss, size_t size, size_t rows) {
+     (void) q;
+     if (tail - head >= 32) abort();
+-    transfers[tail++ % 32] = (struct transfer){data, ds, ss, size, rows};
++    if (group_step) {
++        const uintptr_t offset = (uintptr_t) data.src - group_weights;
++        if (offset < 8 * group_step) {
++            const unsigned bit = 1u << (offset / group_step);
++            if (offset % group_step || !(weight_allowed & bit) || (weight_seen & bit) ||
++                    !rows || size + (rows - 1) * ss != group_step) abort();
++            weight_seen |= bit;
++        }
++    }
++    if (group_stride) {
++        for (unsigned s = 0; s < 2; ++s) {
++            const uintptr_t offset = (uintptr_t) data.src - group_sources[s];
++            if (offset >= group_stride * group_count) continue;
++            if (offset % group_stride || size != group_stride || ss != group_stride) abort();
++            for (unsigned i = 0; i < rows; ++i) {
++                const unsigned r = offset / group_stride + i;
++                if (r >= group_count || !(group_allowed & (1ull << r)) || (group_seen[s] & (1ull << r))) abort();
++                group_seen[s] |= 1ull << r;
++            }
++        }
++    }
++    struct transfer t = {data, ds, ss, size, rows};
++    if (rows > 1) {
++        ++reads;
++        read_bytes += size * rows;
++        if (eager_reads) {
++            fake_transfer(t);
++            t.rows = 0;
++        }
++    } else {
++        ++writes;
++    }
++    transfers[tail++ % 32] = t;
+     return true;
+ }
+ static dma_data fake_dma_pop(dma_queue * q) {
+     (void) q;
+     if (head >= tail) abort();
+     struct transfer t = transfers[head++ % 32];
+-    for (size_t i = 0; i < t.rows; ++i) {
+-        memcpy((uint8_t *) t.data.dst + i * t.dst_stride,
+-               (const uint8_t *) t.data.src + i * t.src_stride, t.bytes);
+-    }
++    fake_transfer(t);
+     return t.data;
+ }
+ static void fake_dma_flush(dma_queue * q) {
++    ++flushes;
+     while (head != tail) fake_dma_pop(q);
+ }
+ #define dma_queue_push fake_dma_push
+@@ -41,7 +86,7 @@ static void fake_dma_flush(dma_queue * q) {
+ static ALIGN uint8_t weights[K_MAX / 32 * 384];
+ static ALIGN uint8_t activations[4][K_MAX / 32 * 1280];
+ static ALIGN float input[K_MAX], scale[32];
+-static ALIGN uint8_t ref[4][256], paired[4][256], full[4][256];
++static ALIGN uint8_t ref[4][256], paired[4][256], full[4][256], triple[3][256];
+ static uint32_t state = 1000003;
+ static uint32_t random_bits(void) {
+     state = state * 1664525u + 1013904223u;
+@@ -75,6 +120,7 @@ static int run(unsigned n, unsigned valid, unsigned size, int scaled, unsigned o
+     memset(ref, 0xcc, sizeof ref);
+     memset(paired, 0xcc, sizeof paired);
+     memset(full, 0xcc, sizeof full);
++    memset(triple, 0xcc, sizeof triple);
+     const uint8_t * x[] = { activations[2], activations[0], activations[3], activations[1] };
+     uint8_t * dst[] = { full[0]+offset, full[1]+offset, full[2]+offset, full[3]+offset };
+     uint64_t c1 = cycles();
+@@ -87,27 +133,38 @@ static int run(unsigned n, unsigned valid, unsigned size, int scaled, unsigned o
+     uint64_t c4 = cycles();
+     tiled_vec_dot_q2_k_32x4(n, dst, weights, x, valid, s, store);
+     uint64_t end = cycles();
+-    if (c2 <= c1 || c4 <= c2 || end <= c4) {
++    uint64_t base3_start = cycles();
++    tiled_vec_dot_q2_k_32x2(n, paired[0]+offset, paired[1]+offset, weights,
++                            x[0], x[1], valid, s, s, store);
++    tiled_vec_dot_q2_k_32x1(n, paired[2]+offset, weights, x[2], valid, s, store);
++    uint64_t base3_end = cycles();
++    uint8_t * tri_dst[] = { triple[0]+offset, triple[1]+offset, triple[2]+offset };
++    uint64_t tri_start = cycles();
++    hvx_mmid_q2_k_dot3(n, tri_dst, weights, x, valid, s, store);
++    uint64_t tri_end = cycles();
++    if (c2 <= c1 || c4 <= c2 || end <= c4 || base3_end <= base3_start || tri_end <= tri_start) {
+         puts("cycle counter unavailable");
+         return 1;
+     }
+-    if (memcmp(ref, paired, sizeof ref) || memcmp(ref, full, sizeof ref)) {
++    if (memcmp(ref, paired, sizeof ref) || memcmp(ref, full, sizeof ref) ||
++            memcmp(ref, triple, sizeof triple)) {
+         printf("mismatch k=%u valid=%u size=%u scale=%d offset=%u\n", n, valid, size, scaled, offset);
+         return 1;
+     }
+     if (valid == 32 && scaled == 0) {
+-        printf("k=%u size=%u cycles singles=%llu pairs=%llu four=%llu\n", n, size,
+-               (unsigned long long)(c2-c1), (unsigned long long)(c4-c2), (unsigned long long)(end-c4));
++        printf("k=%u size=%u cycles singles=%llu pairs=%llu four=%llu three_baseline=%llu three_shared=%llu\n", n, size,
++               (unsigned long long)(c2-c1), (unsigned long long)(c4-c2), (unsigned long long)(end-c4),
++               (unsigned long long)(base3_end-base3_start), (unsigned long long)(tri_end-tri_start));
+     }
+     return 0;
+ }
+
+ enum { TILES = 37, DIM = 32 * TILES - 7, PREFETCH = 4 };
+ static ALIGN uint8_t packed[TILES][K_MAX / 32 * 336];
+-static ALIGN uint8_t banks[PREFETCH][sizeof weights], stage[4096];
++static ALIGN uint8_t banks[HTP_MM_MAX_PREFETCH][sizeof weights], stage[4096];
+ static ALIGN float scales[TILES * 32];
+
+-static int routing(unsigned count, unsigned size, unsigned n, unsigned ne1) {
++static int routing(unsigned count, unsigned size, unsigned n, unsigned ne1, bool compact) {
+     const struct mmid_row_mapping rows[] = {
+         {6,1}, {2,0}, {1,1}, {7,0}, {0,1}, {1,0}, {3,1}, {0,0}
+     };
+@@ -123,7 +180,9 @@ static int routing(unsigned count, unsigned size, unsigned n, unsigned ne1) {
+         .n_prefetch = PREFETCH, .tile_size = 336, .aligned_tile_size = 384
+     };
+     struct htp_thread_trace trace = {0};
+-    htp_thread_t th = { .trace = &trace };
++    dma_ring ring = { .capacity = 32 };
++    dma_queue q = { .ring0 = &ring };
++    htp_thread_t th = { .trace = &trace, .dma_q = &q };
+     const unsigned first = 2;
+     prepare(n);
+     const unsigned step = n / 32 * 336;
+@@ -149,8 +208,9 @@ static int routing(unsigned count, unsigned size, unsigned n, unsigned ne1) {
+                     MIN(32u, DIM - i * 32), scales + i * 32, store);
+         }
+     }
++    struct hvx_mmid_q2_k_stream stream = {0};
+     bool ok = hvx_mmid_q2_k_strip(&ctx, &th, &kp, &dst, rows, count, (dma_addr_t) raw, first,
+-            TILES, scales, 32, store, (uint8_t *) banks, stage);
++            TILES, scales, 32, store, (uint8_t *) banks, stage, &stream);
+     if (!ok || head != tail || memcmp(target, baseline, sizeof target)) {
+         printf("scatter mismatch rows=%u size=%u n=%u ne1=%u\n", count, size, n, ne1);
+         printf("accepted=%d fifo=%u/%u\n", ok, head, tail);
+@@ -164,16 +224,160 @@ static int routing(unsigned count, unsigned size, unsigned n, unsigned ne1) {
+         printf("total mismatches %d\n", mismatches);
+         return 1;
+     }
++    kp.flags = HTP_MM_FLAG_Q2K_STREAM | (compact ? HTP_MM_FLAG_Q2K_COMPACT : 0);
++    kp.n_prefetch = 2u << ((count - 1) % 4);
++    ctx.vtcm_src0_size_per_hvx = n / 32 * 384 * kp.n_prefetch;
++    eager_reads = size == 2;
++    memset(target, 0x5e, sizeof target);
++    reads = read_bytes = writes = flushes = 0;
++    if (!hvx_mmid_q2_k_strip(&ctx, &th, &kp, &dst, rows, count, (dma_addr_t) raw, first,
++            TILES, scales, 32, store, (uint8_t *) banks, stage, &stream)) return 1;
++    if (!stream.pending.count || head == tail) return 1;
++    hvx_mmid_q2_k_finish(&stream, &ctx, &th, stage);
++    if (head != tail || flushes != 1 || read_bytes != step * (TILES - first) ||
++            memcmp(target, baseline, sizeof target)) {
++        printf("stream mismatch rows=%u size=%u n=%u depth=%u\n", count, size, n, kp.n_prefetch);
++        return 1;
++    }
+     if (hvx_mmid_q2_k_strip(&ctx, &th, &kp, &dst, rows, 9, (dma_addr_t) raw, first,
+-            TILES, scales, 32, store, (uint8_t *) banks, stage)) return 1;
++            TILES, scales, 32, store, (uint8_t *) banks, stage, &stream)) return 1;
+     ctx.vtcm_dst_size_per_hvx = 511;
+     if (hvx_mmid_q2_k_strip(&ctx, &th, &kp, &dst, rows, count, (dma_addr_t) raw, first,
+-            TILES, scales, 32, store, (uint8_t *) banks, stage)) return 1;
++            TILES, scales, 32, store, (uint8_t *) banks, stage, &stream)) return 1;
++    return 0;
++}
++
++// Drive the actual MMID workers over sparse experts and two projections.
++// A nine-row group in the middle must drain the pipeline before fallback.
++static int worker(unsigned n, unsigned depth, unsigned projections, unsigned fallback, bool eager, bool compact) {
++    enum { E = 5, N = 128, S = 9 };
++    const unsigned step = n / 32 * 336;
++    uint8_t * raw = (uint8_t *) packed;
++    prepare(n);
++    for (unsigned i = 0; i < (E + 1) * (N / 32); ++i) {
++        for (unsigned t = 0; t < n / 32; ++t) memcpy(raw + i * step + t * 336, weights + t * 384, 336);
++        for (unsigned j = 0; j < 32; ++j) scales[i * 32 + j] = scale[j] + i * 0.03f;
++        raw[i * step + 13] ^= i;
++    }
++    static struct htp_context hctx;
++    struct htp_ops_context * op = &hctx.octx;
++    op->ctx = &hctx;
++    op->n_hvx_div = init_fastdiv_values(1);
++    struct htp_mm_kernel_params * kp = (struct htp_mm_kernel_params *) op->kernel_params;
++    *kp = (struct htp_mm_kernel_params) {
++        .n_prefetch = depth, .tile_size = 336, .aligned_tile_size = 384, .n_weights = projections,
++    };
++    static ALIGN uint8_t target[2][16][N * 4], baseline[2][16][N * 4];
++    struct htp_tensor act = { .ne = {n, 2, 2, 1} };
++    struct htp_tensor src[2], dst[2];
++    for (unsigned p = 0; p < projections; ++p) {
++        src[p] = (struct htp_tensor) {
++            .type = HTP_TYPE_Q2_K, .data = (uintptr_t) (raw + p * (N / 32) * step),
++            .ne = {n, N, E, 1}, .nb = {84, n / 256 * 84, N / 32 * step, 0},
++        };
++        dst[p] = (struct htp_tensor) {
++            .type = p ? HTP_TYPE_F32 : HTP_TYPE_F16, .data = (uintptr_t) target[p],
++            .ne = {N, 8, 2, 1}, .nb = {p ? 4u : 2u, N * 4, 8 * N * 4, 0},
++        };
++        op->src[p] = &src[p];
++        op->dsts[p] = &dst[p];
++    }
++    op->src[projections] = &act;
++    uint32_t counts[E] = {1, 0, fallback == 1 ? 9u : 3u, fallback == 1 ? 2u : 8u, 4};
++    struct mmid_row_mapping rows[E * S];
++    unsigned id = 0;
++    for (unsigned e = 0; e < E; ++e) {
++        for (unsigned i = 0; i < counts[e]; ++i, ++id) {
++            unsigned pos = (id * 7) % 16;
++            rows[e * S + i] = (struct mmid_row_mapping) { pos % 8, pos / 8 };
++        }
++    }
++    dma_ring ring = { .capacity = fallback == 2 ? 10u : 32u };
++    dma_queue q = { .ring0 = &ring };
++    struct htp_thread_trace trace = {0};
++    htp_thread_t th = { .trace = &trace, .dma_q = &q };
++    struct htp_mm_context ctx = {
++        .octx = op, .act = &act, .vtcm_act = activations[0], .vtcm_act_stride = sizeof activations[0],
++        .mm_div_ne11 = init_fastdiv_values(2), .matrix_row_counts = counts, .matrix_rows = rows,
++        .mapping_stride = S, .src0_nrows_per_hvx = N, .src0_row_end = N,
++        .vtcm_src0 = (uint8_t *) banks, .vtcm_src0_size_per_hvx = depth * (n / 32) * 384,
++        .vtcm_dst = stage, .vtcm_dst_size_per_hvx = sizeof stage, .vec_dot_32x1 = tiled_vec_dot_q2_k_32x1,
++        .store_row = resolve_hvx_tiled_store_row_fn(2, false, 4),
++        .vtcm_scales = { scales, scales }, .scales_exp_stride = { N, 1 },
++        .scales_ct_stride = { 32, 0 }, .scales_scalar_exp = { 0, 1 },
++    };
++    work_queue_func_t task = projections == 2 ? hvx_mm_id_nx_tiled : hvx_mm_id_tiled;
++    eager_reads = eager;
++    memset(target, 0x5a, sizeof target);
++    task(&th, 1, 0, &ctx);
++    if (head != tail) return 1;
++    memcpy(baseline, target, sizeof target);
++    memset(target, 0x5a, sizeof target);
++    reads = read_bytes = writes = flushes = 0;
++    kp->flags = HTP_MM_FLAG_Q2K_STREAM | (compact ? HTP_MM_FLAG_Q2K_COMPACT : 0);
++    task(&th, 1, 0, &ctx);
++    const unsigned expected_reads = 4 * projections * ((N / 32 + depth / 2 - 1) / (depth / 2));
++    if (head != tail || memcmp(target, baseline, sizeof target) ||
++            read_bytes != 4 * projections * N / 32 * step ||
++            (!fallback && (reads != expected_reads || flushes != 1 || writes != 16 * projections)) ||
++            (fallback == 2 && flushes != 4 * projections)) {
++        printf("worker mismatch n=%u depth=%u projections=%u fallback=%u eager=%d reads=%u bytes=%u writes=%u flushes=%u\n",
++                n, depth, projections, fallback, eager, reads, read_bytes, writes, flushes);
++        return 1;
++    }
++    if (fallback != 1) {
++        int32_t ids[16];
++        for (unsigned e = 0; e < E; ++e) {
++            for (unsigned i = 0; i < counts[e]; ++i) {
++                struct mmid_row_mapping row = rows[e * S + i];
++                ids[row.i2 * 8 + row.i1] = e;
++            }
++        }
++        struct htp_mmid_mapping map = {0};
++        static struct htp_mmid_sparse sparse;
++        int32_t part[16] = {0};
++        part[2] = 2 | (4 << 16);
++        part[14] = HTP_MM_PARTITION_TAG;
++        for (int pass = 0; pass < 3; ++pass) {
++            part[15] = pass == 1 ? 2 : -2;
++            if (!htp_mmid_sparse_map(&map, &sparse, ids, 2, E, pass ? part : NULL)) return 1;
++            ctx.active_slots = map.active;
++            ctx.n_active = map.n_active;
++            ctx.matrix_rows = map.matrix_rows;
++            ctx.mapping_stride = map.mapping_stride;
++            ctx.matrix_row_counts = map.matrix_row_counts;
++            if (pass != 2) memset(target, 0x5a, sizeof target);
++            reads = read_bytes = writes = flushes = 0;
++            task(&th, 1, 0, &ctx);
++            if (head != tail || read_bytes != (pass ? 2u : 4u) * projections * N / 32 * step) return 1;
++            if (pass != 1 && memcmp(target, baseline, sizeof target)) return 1;
++            if (pass == 1) {
++                for (unsigned j = 0; j < 16; ++j) {
++                    if (ids[j] != 2 && ids[j] != 4) continue;
++                    for (unsigned k = 0; k < N * 4; ++k) if (target[0][j][k] != 0x5a) return 1;
++                }
++            }
++        }
++        part[15] = -25;
++        if (htp_mmid_sparse_map(&map, &sparse, ids, 2, E, part)) return 1;
++        ids[0] = E;
++        if (htp_mmid_sparse_map(&map, &sparse, ids, 2, E, NULL)) return 1;
++    }
+     return 0;
+ }
+
++#include "hvx-verify-test.h"
++#include "hvx-partition-test.h"
++
+ int main(void) {
++    setbuf(stdout, NULL);
++    printf("starting HVX numerical tests\n");
++#if !defined(HVX_VERIFY_ONLY)
++    if (verify_partitions()) return 1;
++#endif
++#if !defined(HVX_PARTITION_ONLY)
+     int cases = 0;
++#if !defined(HVX_VERIFY_ONLY)
+     for (unsigned n = 256; n <= K_MAX; n *= 2) {
+         prepare(n);
+         for (unsigned size = 2; size <= 4; size += 2) {
+@@ -186,12 +390,39 @@ int main(void) {
+             }
+         }
+     }
++    printf("dot cases=%d\n", cases);
+     for (unsigned count = 1; count <= 8; ++count) {
+         for (unsigned size = 2; size <= 4; size += 2) {
+-            if (routing(count, size, 512, 2) || routing(count, size, 2048, 1)) return 1;
++            for (int compact = 0; compact <= 1; ++compact) {
++                if (routing(count, size, 512, 2, compact) || routing(count, size, 2048, 1, compact)) return 1;
++            }
++            cases += 6;
++        }
++    }
++    printf("routes complete\n");
++    for (unsigned projections = 1; projections <= 2; ++projections) {
++        for (unsigned depth = 2; depth <= 16; depth *= 2) {
++            for (unsigned fallback = 0; fallback < 3; ++fallback) {
++                for (int compact = 0; compact <= 1; ++compact) {
++                    if (worker(projections == 1 ? 512 : 2048, depth, projections, fallback, depth >= 8, compact)) return 1;
++                    ++cases;
++                }
++            }
++        }
++    }
++    printf("legacy cases=%d\n", cases);
++#endif
++    unsigned replay_cases = 0;
++    for (unsigned f16 = 0; f16 <= 1; ++f16) {
++        for (unsigned n = 2; n <= 8; ++n) {
++            if (verify_down(n, f16) || verify_gdn(n, f16, false) || verify_gdn(n, f16, true)) return 1;
++            ++replay_cases;
+             cases += 2;
++            printf("verify tokens=%u f16=%u\n", n, f16);
+         }
+     }
++    printf("replay cases=%u\n", replay_cases);
+     printf("exact cases=%d\n", cases);
++#endif
+     return 0;
+ }
+diff --git a/tools/native/moe/hvx-partition-test.h b/tools/native/moe/hvx-partition-test.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e03fcf588c49ce1d4ab9b60d326cef7a6479ad6
+--- /dev/null
++++ b/tools/native/moe/hvx-partition-test.h
+@@ -0,0 +1,147 @@
++// Exercise the actual sparse map, fused quantizer and one output tile of
++// the down worker. Compare to ungrouped standalone GLU + Q8 + scalar-row
++// projection. Every expert repeats across tokens at a different position.
++static int verify_partition(unsigned nt, bool f16) {
++    enum { K = 512, M = 64, E = 8, W = 3, STEP = K / 32 * 336, STRIDE = K / 32 * 1280 };
++    static ALIGN uint8_t gate[M * K * 4], up[M * K * 4], tmp[M * K * 4];
++    static ALIGN uint8_t expected[M * STRIDE], actual[M * STRIDE], work[W * 4096];
++    static ALIGN uint8_t refs[M][128], outputs[M][128];
++    const unsigned rows = 8 * nt, bytes = K * (f16 ? 2 : 4);
++    const unsigned elem = f16 ? 2 : 4;
++    int32_t ids[M];
++    uint64_t missing = 0;
++    prepare(K);
++    for (unsigned slot = 0; slot < E; ++slot) {
++        for (unsigned j = 0; j < K / 32; ++j) {
++            uint8_t * tile = (uint8_t *) packed + slot * STEP + j * 336;
++            memcpy(tile, weights + j * 384, 336);
++            tile[13] ^= slot;
++        }
++    }
++    for (unsigned i = 0; i < rows; ++i) {
++        ids[i] = (i + 5 * (i / 8)) % E;
++        if (ids[i] == 2 || ids[i] == 4 || ids[i] == 7) missing |= 1ull << i;
++    }
++    for (unsigned i = 0; i < rows * K; ++i) {
++        const float x = (int32_t) random_bits() / 268435456.f;
++        const float y = (int32_t) random_bits() / 536870912.f;
++        if (f16) {
++            ((_Float16 *) gate)[i] = x;
++            ((_Float16 *) up)[i] = y;
++        } else {
++            ((float *) gate)[i] = x;
++            ((float *) up)[i] = y;
++        }
++    }
++    struct htp_glu_context glu = {
++        .src0_row_size_aligned = bytes, .src1_row_size_aligned = bytes, .dst_row_size_aligned = bytes, .nc = K,
++    };
++    memset(expected, 0xcd, rows * STRIDE);
++    memset(actual, 0xcd, rows * STRIDE);
++    memset(refs, 0xd3, sizeof refs);
++    memset(outputs, 0xd3, sizeof outputs);
++    if (f16) {
++        swiglu_f16((const _Float16 *) gate, (const _Float16 *) up, (_Float16 *) tmp, rows, &glu);
++        quantize_f16_q8_1_s16_tiled_kernel(tmp, expected, NULL, K, rows, bytes, STRIDE);
++    } else {
++        swiglu_f32((const float *) gate, (const float *) up, (float *) tmp, rows, &glu);
++        quantize_f32_q8_1_s16_tiled_kernel(tmp, expected, NULL, K, rows, bytes, STRIDE);
++    }
++    hvx_tiled_store_row_fn_t store = resolve_hvx_tiled_store_row_fn(elem, false, 4);
++    for (unsigned r = 0; r < rows; ++r) {
++        for (unsigned j = 0; j < K / 32; ++j) {
++            memcpy(weights + j * 384, (uint8_t *) packed + ids[r] * STEP + j * 336, 336);
++        }
++        tiled_vec_dot_q2_k_32x1(K, refs[r], weights, expected + r * STRIDE, 32, NULL, store);
++    }
++    static struct htp_context hctx;
++    struct htp_ops_context * op = &hctx.octx;
++    op->ctx = &hctx;
++    struct htp_tensor w = { .data = (uintptr_t) packed, .type = HTP_TYPE_Q2_K,
++        .ne = { K, 32, E, 1 }, .nb = {84, 168, STEP, E * STEP} };
++    struct htp_tensor x = { .data = (uintptr_t) gate, .type = f16 ? HTP_TYPE_F16 : HTP_TYPE_F32,
++        .ne = { K, 8, nt, 1 }, .nb = {elem, bytes, 8 * bytes, rows * bytes} };
++    struct htp_tensor y = x;
++    y.data = (uintptr_t) up;
++    struct htp_tensor out = { .data = (uintptr_t) outputs, .type = x.type,
++        .ne = {32, 8, nt, 1}, .nb = {elem, 128, 8 * 128, rows * 128} };
++    op->src[0] = &w;
++    op->src[1] = &x;
++    op->src[3] = &y;
++    op->dst = &out;
++    struct htp_mm_kernel_params * kp = (struct htp_mm_kernel_params *) op->kernel_params;
++    *kp = (struct htp_mm_kernel_params) {
++        .n_prefetch = 2, .tile_size = 336, .aligned_tile_size = 384, .glu_op = HTP_OP_GLU_SWIGLU,
++        .flags = HTP_MM_FLAG_Q2K_STREAM | HTP_MM_FLAG_Q2K_COMPACT | HTP_MM_FLAG_Q2K_SPARSE | HTP_MM_FLAG_Q2K_PARTIAL,
++    };
++    dma_ring ring = { .capacity = 32 };
++    dma_queue q = { .ring0 = &ring };
++    struct htp_thread_trace trace = {0};
++    htp_thread_t th = { .trace = &trace, .dma_q = &q };
++    struct htp_mm_context ctx = {
++        .octx = op, .act = &x, .act_nrows = rows, .vtcm_src0 = (uint8_t *) banks,
++        .vtcm_src0_size_per_hvx = nt == 2 ? 12288 : 98304, .vtcm_dst = work, .store_row = store,
++        .vtcm_dst_size_per_hvx = 4096, .vtcm_act = actual, .vtcm_act_stride = STRIDE,
++        .mm_div_ne11 = init_fastdiv_values(8), .src0_nrows_per_hvx = 32, .src0_row_end = 32,
++        .vec_dot_32x1 = tiled_vec_dot_q2_k_32x1,
++    };
++    static struct htp_mmid_sparse sparse;
++    struct htp_mmid_mapping map = {0};
++    int32_t part[16] = { [2] = 2 | (4 << 16), [3] = 7, [14] = HTP_MM_GROUP_TAG };
++    eager_reads = f16;
++    for (unsigned pass = 0; pass < 2; ++pass) {
++        part[15] = pass ? -3 : 3;
++        if (!htp_mmid_sparse_map(&map, &sparse, ids, nt, E, part)) return 1;
++        ctx.selected_rows = map.selected_rows;
++        ctx.n_selected = map.n_selected;
++        ctx.active_slots = map.active;
++        ctx.n_active = map.n_active;
++        ctx.matrix_rows = map.matrix_rows;
++        ctx.mapping_stride = map.mapping_stride;
++        ctx.matrix_row_counts = map.matrix_row_counts;
++        group_sources[0] = (uintptr_t) gate;
++        group_sources[1] = (uintptr_t) up;
++        group_stride = bytes;
++        group_count = rows;
++        group_allowed = pass ? missing : ((UINT64_MAX >> (64 - rows)) ^ missing);
++        group_seen[0] = group_seen[1] = 0;
++        for (unsigned i = 0; i < W; ++i) hvx_mmid_swiglu_quant(&th, W, i, &ctx);
++        group_stride = 0;
++        if (head != tail || group_seen[0] != group_allowed || group_seen[1] != group_allowed) return 1;
++        group_weights = (uintptr_t) packed;
++        group_step = STEP;
++        weight_seen = 0;
++        const unsigned delayed = (1u << 2) | (1u << 4) | (1u << 7);
++        weight_allowed = pass ? delayed : (255u ^ delayed);
++        hvx_mm_id_tiled(&th, 1, 0, &ctx);
++        group_step = 0;
++        if (head != tail || weight_seen != weight_allowed) return 1;
++        for (unsigned r = 0; r < rows; ++r) {
++            if (!pass && (missing & (1ull << r))) {
++                for (unsigned j = 0; j < 128; ++j) if (outputs[r][j] != 0xd3) return 1;
++            } else if (memcmp(refs[r], outputs[r], 128) ||
++                       memcmp(expected + r * STRIDE, actual + r * STRIDE, STRIDE)) return 1;
++        }
++    }
++    for (unsigned i = 0; i < E; ++i) part[2 + i / 2] = (int32_t) ((i & ~1u) | ((i | 1u) << 16));
++    part[15] = E;
++    if (!htp_mmid_sparse_map(&map, &sparse, ids, nt, E, part) || map.n_selected || map.n_active) return 1;
++    part[15] = -E;
++    if (!htp_mmid_sparse_map(&map, &sparse, ids, nt, E, part) || map.n_selected != rows) return 1;
++    part[2] = 0;
++    if (htp_mmid_sparse_map(&map, &sparse, ids, nt, E, part)) return 1;
++    return 0;
++}
++
++static int verify_partitions(void) {
++    unsigned cases = 0;
++    for (unsigned n = 2; n <= 8; n += 6) {
++        for (unsigned f16 = 0; f16 <= 1; ++f16) {
++            printf("partition tokens=%u f16=%u\n", n, f16);
++            if (verify_partition(n, f16)) return 1;
++            ++cases;
++        }
++    }
++    printf("partition cases=%u\n", cases);
++    return 0;
++}
+diff --git a/tools/native/moe/hvx-verify-test.h b/tools/native/moe/hvx-verify-test.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9564f2af645ccd2b993b384705a15137f55b87f0
+--- /dev/null
++++ b/tools/native/moe/hvx-verify-test.h
+@@ -0,0 +1,134 @@
++// Included after the simulator's deferred DMA implementation. Compare the
++// optimized workers with the actual standalone operators, byte for byte.
++#include "glu-ops.c"
++#if !defined(HVX_PARTITION_ONLY)
++#include "gated-delta-net-ops.c"
++
++static int verify_down(unsigned tokens, bool f16) {
++    enum { K = 512, M = 64, W = 3, STRIDE = K / 32 * HTP_MM_ACT_TILE_SIZE_Q8_1 };
++    static ALIGN uint8_t gate[M * K * 4], up[M * K * 4], tmp[M * K * 4];
++    static ALIGN uint8_t expected[M * STRIDE], actual[M * STRIDE], work[W * 4096];
++    const unsigned rows = 8 * tokens, bytes = K * (f16 ? 2 : 4);
++    for (unsigned i = 0; i < rows * K; ++i) {
++        const float x = (int32_t) random_bits() / 268435456.f;
++        const float y = (int32_t) random_bits() / 536870912.f;
++        if (f16) {
++            ((_Float16 *) gate)[i] = x;
++            ((_Float16 *) up)[i] = y;
++        } else {
++            ((float *) gate)[i] = x;
++            ((float *) up)[i] = y;
++        }
++    }
++    struct htp_glu_context glu = {
++        .src0_row_size_aligned = bytes, .src1_row_size_aligned = bytes, .dst_row_size_aligned = bytes, .nc = K,
++    };
++    memset(expected, 0xcd, sizeof expected);
++    memset(actual, 0xcd, sizeof actual);
++    if (f16) {
++        swiglu_f16((const _Float16 *) gate, (const _Float16 *) up, (_Float16 *) tmp, rows, &glu);
++        quantize_f16_q8_1_s16_tiled_kernel(tmp, expected, NULL, K, rows, bytes, STRIDE);
++    } else {
++        swiglu_f32((const float *) gate, (const float *) up, (float *) tmp, rows, &glu);
++        quantize_f32_q8_1_s16_tiled_kernel(tmp, expected, NULL, K, rows, bytes, STRIDE);
++    }
++    struct htp_tensor x = { .data = (uintptr_t) gate, .type = f16 ? HTP_TYPE_F16 : HTP_TYPE_F32 };
++    struct htp_tensor y = { .data = (uintptr_t) up, .type = x.type };
++    static struct htp_ops_context op;
++    op.src[3] = &y;
++    struct htp_thread_trace trace = {0};
++    htp_thread_t th = { .trace = &trace };
++    struct htp_mm_context ctx = {
++        .octx = &op, .act = &x, .act_nrows = rows, .vtcm_src0 = (uint8_t *) banks,
++        .vtcm_src0_size_per_hvx = (tokens & 1) ? 12288 : 98304, .vtcm_dst = work,
++        .vtcm_dst_size_per_hvx = 4096, .vtcm_act = actual, .vtcm_act_stride = STRIDE,
++    };
++    eager_reads = tokens & 2;
++    for (unsigned i = 0; i < W; ++i) hvx_mmid_swiglu_quant(&th, W, i, &ctx);
++    if (head == tail && !memcmp(expected, actual, sizeof expected)) return 0;
++    printf("swiglu mismatch tokens=%u f16=%d\n", tokens, f16);
++    return 1;
++}
++
++static int verify_gdn(unsigned nt, bool f16, bool replay) {
++    enum { SV = 128, H = 5, W = 2, T = 8, P = 10, ROW = SV * SV, ATT = H * T * SV };
++    static ALIGN uint8_t inputs[5][ATT * 4], scratch[W * 256 * 1024];
++    static ALIGN float initial[2 * H * ROW], result[2][ATT + T * H * ROW];
++    static ALIGN float pending[3][P * H * SV * 2];
++    static struct htp_ops_context op;
++    struct htp_tensor src[9] = {0}, dst = {0}, cache = {0};
++    memset(&op, 0, sizeof op);
++    for (unsigned i = 0; i < 5; ++i) {
++        const unsigned width = i == 4 || (i == 3 && nt != 3) ? 1 : SV;
++        const unsigned size = f16 && i < 3 ? 2 : 4;
++        const unsigned nh = i < 2 ? 2 : H;
++        src[i] = (struct htp_tensor) {
++            .data = (uintptr_t) inputs[i], .type = size == 2 ? HTP_TYPE_F16 : HTP_TYPE_F32,
++            .ne = {width, nh, nt, 1}, .nb = {size, width * size, nh * width * size, nt * nh * width * size},
++        };
++        for (unsigned j = 0; j < width * nh * nt; ++j) {
++            const float v = (int32_t) random_bits() / 17179869184.f;
++            if (size == 2) ((__fp16 *) inputs[i])[j] = v;
++            else ((float *) inputs[i])[j] = v;
++        }
++        op.src[i] = &src[i];
++    }
++    for (unsigned i = 0; i < 2 * H * ROW; ++i) initial[i] = (int32_t) random_bits() / 8589934592.f;
++    src[5].data = (uintptr_t) initial;
++    op.src[5] = &src[5];
++    op.dst = &dst;
++    dst.type = f16 ? HTP_TYPE_F16 : HTP_TYPE_F32;
++    op.dsts[1] = (nt & 1) ? &cache : NULL;
++    struct htp_gdn_kernel_params p = {
++        .S_v = SV, .H = H, .n_seqs = 1, .n_tokens = nt, .K = nt == 4 ? 1 : nt == 7 ? 3 : nt,
++        .kda = nt == 3, .scale = 0.0883883476f, .state_seq_stride = H * ROW, .state_size_per_snap = H * ROW,
++        .div_H = init_fastdiv_values(H), .div_q1 = init_fastdiv_values(2), .div_k1 = init_fastdiv_values(2),
++        .div_rq3 = init_fastdiv_values(1), .div_rk3 = init_fastdiv_values(1),
++    };
++    const int32_t id = 1;
++    const int32_t counts[] = { 0, 0, 0, 1, 3, 4, -1, 10, 17 };
++    if (replay) {
++        p.K = 1;
++        for (unsigned i = 0; i < 3; ++i) {
++            const unsigned width = i == 2 && !p.kda ? 1 : SV;
++            const unsigned nh = i == 0 ? 2 : H;
++            const unsigned n = i == 2 ? 2 * P : P;
++            for (unsigned j = 0; j < n * nh * width; ++j) {
++                pending[i][j] = (int32_t) random_bits() / 17179869184.f;
++            }
++            src[6 + i] = (struct htp_tensor) {
++                .data = (uintptr_t) pending[i], .type = HTP_TYPE_F32, .ne = {width, nh, n, 1},
++                .nb = {4, width * 4, nh * width * 4, n * nh * width * 4},
++            };
++            op.src[6 + i] = &src[6 + i];
++        }
++    }
++    struct htp_gdn_context ctx = {
++        .octx = &op, .kparams = &p, .vtcm_base = scratch, .nrows = H,
++        .ids_data = !replay && (nt & 1) ? &id : NULL, .ids_type = HTP_TYPE_I32,
++        .replay = replay, .keep = replay && nt != 4 && nt != 7, .n_rep_data = counts + nt, .n_pend = P,
++        .load_q = f16 ? gdn_load_vec_f16_to_f32 : gdn_load_vec_f32,
++        .load_k = f16 ? gdn_load_vec_f16_to_f32 : gdn_load_vec_f32,
++        .load_v = f16 ? gdn_load_vec_f16_to_f32 : gdn_load_vec_f32,
++        .store_out = f16 ? gdn_store_vec_f16 : gdn_store_vec_f32,
++        .step_fn = p.kda ? gdn_step_kda_f32 : gdn_step_scalar_f32,
++    };
++    htp_gdn_vtcm_layout_build(&ctx.layout, SV, W);
++    if (ctx.layout.total_bytes > sizeof scratch) return 1;
++    struct htp_thread_trace trace = {0};
++    htp_thread_t th = { .trace = &trace };
++    eager_reads = false;
++    memset(result, 0xab, sizeof result);
++    for (int pass = 0; pass < 2; ++pass) {
++        dst.data = (uintptr_t) result[pass];
++        cache.data = (uintptr_t) (result[pass] + ATT);
++        memset(scratch, 0x5d + pass, sizeof scratch);
++        work_queue_func_t task = pass ? gated_delta_net_f32_verify_thread : gated_delta_net_f32_pp_thread;
++        for (unsigned i = 0; i < W; ++i) task(&th, W, i, &ctx);
++        if (head != tail) return 1;
++    }
++    if (!memcmp(result[0], result[1], sizeof result[0])) return 0;
++    printf("gdn mismatch tokens=%u f16=%d K=%u replay=%d keep=%d\n", nt, f16, (unsigned) p.K, replay, ctx.keep);
++    return 1;
++}
++#endif

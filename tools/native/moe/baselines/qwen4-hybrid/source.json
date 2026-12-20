@@ -1,0 +1,35 @@
+{
+  "mca": "abd08f8175113dfd848bb3056c90463c8371198a",
+  "llama": "1579b02545274244eb159d204218d8dfab37baf0",
+  "patchedLlamaTree": "f7e52ceb8ab6f5339b7aa9ddfa46757356c25ee0",
+  "patches": {
+    "mca.patch": "bba04b2c08c72bf2c37409ccece9f3111b38dcfe6e6855b701f088cb84e4bed1",
+    "llama.patch": "3110be3f4d91edb799816807f58c46f5e448366ed756845fdc1e6ebd54e46b22"
+  },
+  "inputs": {
+    "core/native/src/main/cpp/mca/llm/moe_cache_budget.hpp": "ff332da4e39a88dfe9489a513c15e3d76330035fec714dc4df7da6067f443075",
+    "core/native/src/main/cpp/mca/llm/moe_code_draft.hpp": "514e7b73382ae919d44c2af49c7016c8ea7ca6200c6e8a0901709938425a3539",
+    "core/native/src/main/cpp/mca/llm/moe_decode_timing.hpp": "623f4e3fef751f7981628cbfadd72cb51d2ff9e8e0e7a67d349f6adf6cffedd5",
+    "core/native/src/main/cpp/mca/llm/moe_draft_history.hpp": "9af8d44934be7f67220ab8f6669a408c91198b1e3c64e92b83e4902cb1237476",
+    "core/native/src/main/cpp/mca/llm/moe_draft_horizon.hpp": "69133706e783aedb4bf5ae75671c12feca1ba812332daf763c33374b8ad3c945",
+    "core/native/src/main/cpp/mca/llm/moe_draft_io_policy.hpp": "36121e833c082b4036f310a1e1fe63b3abc920f2201c3784095868531fbb9e30",
+    "core/native/src/main/cpp/mca/llm/moe_draft_policy.hpp": "312c455c9e12ce75b3b6fb66989b71c4effd5e034ab995d88bd9e98400cbd2e0",
+    "core/native/src/main/cpp/mca/llm/moe_draft_recall.hpp": "3810ab98fc16e070e8a8245428365d8c5c1827c4e46f79227f65ccd99c1cf370",
+    "core/native/src/main/cpp/mca/llm/moe_draft_reranker.hpp": "68089837f4a50a8f7ce1d8e2347dc0f1a0c67bd3034d86931418d72a9e4852b9",
+    "core/native/src/main/cpp/mca/llm/moe_draft_selector.hpp": "b116ef5b30314ce47c0713badd59fe2fe12b1aa8b3e3a291171f934ff497e5ed",
+    "core/native/src/main/cpp/mca/llm/moe_expert_mapping.hpp": "09e55e1c33c929f969ee6437dcc05e9e2112735326a514f48645ca4c39b3e99c",
+    "core/native/src/main/cpp/mca/llm/moe_layer_cache_layout.hpp": "bd6a08ae8db4ca2af4cedcc031eed84d66e56f5e0035ab251f5aa22503913bcb",
+    "core/native/src/main/cpp/mca/llm/moe_ple_conv.hpp": "50440828e9ff421fd6ebb100b9f2fd9775bd0df304c8ce8efdf7471d9184d9f1",
+    "core/native/src/main/cpp/mca/llm/moe_q4_lab.hpp": "5aee9ad1e040e9cff9932d27e706099c4d60c2f09fd7655e7f69831348f97266",
+    "core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp": "9fd02bb4b2c1ad8b8cbc4417788a861b6584e44ac067b73b0ec5734f31c38679",
+    "core/native/src/main/cpp/mca/llm/moe_tile_layout.hpp": "69e69ffaf5acc811e020feb6d3549ff22b908764e423be4efbe1346d234cbd6c",
+    "core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp": "eb49bb97bba5a1083998993ced2dcb48ef3c82dcc512fee088f03657eaac4231",
+    "core/native/src/main/cpp/mca/llm/moe_transfer_pool.hpp": "d7c7d00b47113caa91d7a5efe4fc25485a512b87c8233b117696ecfa67aaa6ee",
+    "core/native/src/main/cpp/mca/llm/moe_victim_cache.hpp": "c193aa2934e7cabc7667ba01f5395401c3be2f0272ff998e0eaa44ba2991e69a",
+    "tools/native/moe/build-htp.sh": "098ac5e126a02becd72f1554c052537bfdf0bc6d7a1aa66dee2795e264ca1f1b",
+    "tools/native/moe/hvx-mmid-sim.sh": "4b4444047d6154bb4ff3d351bca6deb83c5f061cc617b8e618ae8f7cf69c7e94",
+    "tools/native/moe/hvx-mmid-test.c": "366afd4476169e66038eda362589c2cfd734a6f911ee5fba56b54c8130c3d734",
+    "tools/native/moe/hvx-partition-test.h": "19aefe0fd937b25b1b5503e7e1999891c3a2dca52019ee57354fa1876831583a",
+    "tools/native/moe/hvx-verify-test.h": "6f454a95c5f9b79d265a4a572b0058b5d78a83030eaa7cf7fa4a237874c41b68"
+  }
+}
