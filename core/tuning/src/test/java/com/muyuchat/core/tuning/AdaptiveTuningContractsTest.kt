@@ -16,6 +16,43 @@ import org.junit.Test
 
 class AdaptiveTuningContractsTest {
     @Test
+    fun codeV3SpeedUsesFullVerificationBlockAndRespectsContextLimit() {
+        fun plan(offload: Boolean, cap: Int? = null, mode: PerformanceMode = PerformanceMode.Speed): AdaptiveTuningRecommendation {
+            val flags = buildSet {
+                add("sparse_moe")
+                add("hexq2k_dflash2")
+                add("hexq2k_code_v3")
+                if (offload) add("gpu_offload")
+            }
+            return TuningEngine().recommendAdaptive(
+                device = device(), modelParametersB = 35.0, modelName = "Qwen4-35B-A3B HEXQ2K + Code v3",
+                runtimeIdentity = identity("qwen4", flags),
+                capabilities = ModelTuningCapabilities(
+                    runtime = TuningRuntime.LLAMA_CPP, supportsBatchTuning = true,
+                    supportsGpuOffload = offload, maxContextTokens = cap
+                ),
+                preference = UserPreference(mode), modelSizeBytes = 24_443_228_448L
+            )
+        }
+        val result = plan(true)
+        val fast = result.executionProfile
+        assertEquals(16_384, fast.loadBound.nCtx)
+        assertEquals(8_192, result.generationRecommendation.maxOutputTokens)
+        assertTrue(result.generationRecommendation.explicitApplyRequired)
+        assertEquals(7, fast.engineProfile.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals("draft-dflash2", fast.loadBound.speculativeType)
+        assertEquals(3072, fast.loadBound.moeCacheMib)
+        assertEquals(true, fast.loadBound.moeCacheElastic)
+        assertEquals(512, fast.loadBound.nBatch)
+        assertEquals(32, fast.loadBound.nUbatch)
+        assertEquals(0, fast.engineProfile.hotExecutionValues.value("cache_reuse"))
+        assertEquals(8192, plan(true, 8192).executionProfile.loadBound.nCtx)
+        assertEquals(3, plan(false).executionProfile.loadBound.speculativeDraftMax)
+        assertEquals(3, plan(true, mode = PerformanceMode.Balanced).executionProfile.loadBound.speculativeDraftMax)
+        assertEquals("none", plan(true, mode = PerformanceMode.PowerSave).executionProfile.loadBound.speculativeType)
+    }
+
+    @Test
     fun pairedHexq2kDefaultsAreScopedAndRespectCpuFallbackAndPowerSave() {
         val engine = TuningEngine()
         fun recommend(paired: Boolean, offload: Boolean, mode: PerformanceMode = PerformanceMode.Balanced): AdaptiveTuningRecommendation {

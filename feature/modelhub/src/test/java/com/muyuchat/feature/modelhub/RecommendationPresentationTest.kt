@@ -18,8 +18,8 @@ class RecommendationPresentationTest {
     fun splitTargetCountsOnlyItsOwnFilesAndIncludesThePairedDraftExactlyOnce() {
         val paired = catalog.getValue("qwen4_35b_a3b_hexq2k_dflash2")
         val plain = catalog.getValue("qwen4_35b_a3b_ud_iq1_s")
-        assertEquals(24_778_670_592L, recommendationDownloadSizeBytes(paired))
-        assertEquals("下载大小：约 24.78 GB", recommendationDownloadSizeLine(paired, recommendationDownloadSizeBytes(paired)))
+        assertEquals(24_874_352_224L, recommendationDownloadSizeBytes(paired))
+        assertEquals("下载大小：约 24.87 GB", recommendationDownloadSizeLine(paired, recommendationDownloadSizeBytes(paired)))
         assertEquals("llama.cpp · Hexagon / CPU", recommendedRouteLabel(paired))
         assertEquals(21_272_334_624L, recommendationDownloadSizeBytes(plain))
         assertEquals("llama.cpp · CPU", recommendedRouteLabel(plain))

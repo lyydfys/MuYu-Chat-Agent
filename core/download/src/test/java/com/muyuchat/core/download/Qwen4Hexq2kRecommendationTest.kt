@@ -24,17 +24,20 @@ class Qwen4Hexq2kRecommendationTest {
         "Qwen4-35B-A3B-HEXQ2K-00002-of-00002.gguf",
         "dflash2.gguf"
     )
-    private val sizes = listOf(12_922_970_208L, 11_520_258_240L, 335_442_144L)
+    private val sizes = listOf(12_922_970_208L, 11_520_258_240L, 431_123_776L)
     private val hashes = listOf(
         "e9e21a445df8efd4824ec5dc7c5a907cc9c84d17e48ed7760d698efbcf225089",
         "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
-        "bd4bf359b94162a51afc369074a8707f099ec5fbfb8876dc8f1eed5b2c71b8e2"
+        "e738c27675318a72ce83ff8d38b0bd73cc4c59fd3c7d331533b09c4a84827384"
     )
 
     @Test
     fun cardBindsTwoShardsAndSeparateDraftToThePublicModelScopeRelease() {
         assertEquals("lyydfys/MCA-Qwen4-35B-A3B-HEXQ2K", model.repoId)
-        assertEquals("57896eadedcdfef41698d67f5793aef0a80122f0", model.revision)
+        assertEquals("84e11b77d56fdf61c1f08edecdd00d2f75d3278d", model.revision)
+        assertEquals("Qwen4-35B-A3B HEXQ2K + Code v3", model.title)
+        assertTrue(model.description.contains("RadixArk DFlash2 Q8_0"))
+        assertFalse(model.description.contains("Code v2"))
         assertEquals(ModelRepositoryProvider.MODELSCOPE, model.provider)
         assertEquals(ModelScopeRecommendedGroup.QUALITY_CHAT, model.group)
         assertEquals(RecommendedModelSection.CPU_CHAT, model.section)
@@ -47,7 +50,7 @@ class Qwen4Hexq2kRecommendationTest {
         val files = client.recommendedGgufShardFiles(model)
         assertEquals(names, files.map { it.relativePath })
         assertEquals(sizes, files.map { it.sizeBytes })
-        assertEquals(24_778_670_592L, files.sumOf { requireNotNull(it.sizeBytes) })
+        assertEquals(24_874_352_224L, files.sumOf { requireNotNull(it.sizeBytes) })
         assertEquals(hashes, files.map { it.sha256 })
         assertEquals(RemoteModelFileKind.SPECULATIVE, files.last().fileKind())
         assertFalse(files.last().isChatModelCandidate())
@@ -56,6 +59,16 @@ class Qwen4Hexq2kRecommendationTest {
         files.forEach {
             assertEquals("https://www.modelscope.cn/models/${model.repoId}/resolve/${model.revision}/${it.name}", it.downloadUrl)
         }
+    }
+
+    @Test
+    fun retiredDraftCannotBeInstalledWithUnchangedTargetShards() {
+        val old = entry("dflash2.gguf").put("Size", 335_442_144L)
+            .put("Sha256", "bd4bf359b94162a51afc369074a8707f099ec5fbfb8876dc8f1eed5b2c71b8e2")
+        val error = runCatching {
+            client(names.take(2).map(::entry) + old).recommendedGgufShardFiles(model)
+        }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("dflash2.gguf"))
     }
 
     @Test

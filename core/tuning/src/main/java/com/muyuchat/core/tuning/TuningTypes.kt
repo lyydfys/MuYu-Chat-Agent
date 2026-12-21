@@ -207,15 +207,17 @@ class TuningEngine {
             lastDecodeTps = lastDecodeTps,
             modelSizeBytes = modelSizeBytes
         )
-        // 只有权重可常驻内存的模型才在默认档位补 speculative MTP；边算边读的档位
-        // 保留前缀缓存复用（原生层在 spec_requested 时会把 cache_reuse 归零）。
+        // 通用 MTP 仅用于可常驻的模型。配对 DFlash2 有独立的专家预算和前缀复用策略。
         val cannotBeResident = modelSizeBytes != null && modelSizeBytes > 0L &&
             modelSizeBytes > device.availableRamBytes
         val adaptivePlan = when {
             runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
                 "hexq2k_dflash2" in runtimeIdentity.capabilities &&
                 preference.mode != PerformanceMode.PowerSave ->
-                stablePlan.withHexq2kDraft(stableDevice, capabilities)
+                stablePlan.withHexq2kDraft(
+                    stableDevice, capabilities, preference.mode,
+                    codeV3 = "hexq2k_code_v3" in runtimeIdentity.capabilities
+                )
             cannotBeResident -> stablePlan
             else -> stablePlan.withVerifiedSpeculativeMtp(capabilities)
         }
@@ -362,10 +364,21 @@ class TuningEngine {
     private companion object {
         const val GB = 1024L * 1024L * 1024L
 
-        fun TuningPlan.withHexq2kDraft(device: DeviceProfile, capabilities: ModelTuningCapabilities): TuningPlan {
+        fun TuningPlan.withHexq2kDraft(
+            device: DeviceProfile,
+            capabilities: ModelTuningCapabilities,
+            mode: PerformanceMode,
+            codeV3: Boolean
+        ): TuningPlan {
             val workers = device.cpuCores.coerceIn(1, 6)
             val accelerated = capabilities.supportsGpuOffload
+            val speed = accelerated && mode == PerformanceMode.Speed
+            val codeSpeed = speed && codeV3
             return copy(
+                // Only recommend the measured window for the authenticated three-file set.
+                // The backend context cap and explicit generation opt-in still apply.
+                nCtx = if (codeSpeed) 16_384 else nCtx,
+                nPredict = if (codeSpeed) 8_192 else nPredict,
                 nThreads = workers,
                 advancedJson = LlamaAdvancedParams(
                     nThreadsBatch = workers,
@@ -374,9 +387,10 @@ class TuningEngine {
                     nGpuLayers = if (accelerated) -1 else 0,
                     splitMode = "none",
                     moeCacheMib = if (accelerated) 3072 else 0,
+                    // Keep the mapping window available to the verifier even at full draft width.
                     moeCacheElastic = accelerated,
                     specType = "draft-dflash2",
-                    specDraftNMax = 3
+                    specDraftNMax = if (speed) 7 else 3
                 ).toJsonString()
             )
         }

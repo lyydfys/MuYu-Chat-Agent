@@ -166,6 +166,11 @@ internal fun buildTuningExecutionProfile(
             if (runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP) {
                 putIfNotNull("moe_cache_mib", loadBound.moeCacheMib)
                 putIfNotNull("moe_cache_elastic", loadBound.moeCacheElastic)
+                if (kind == ExecutionProfileKind.SPEED && "hexq2k_code_v3" in runtimeIdentity.capabilities &&
+                    loadBound.speculativeType == "draft-dflash2" && loadBound.speculativeDraftMax == 7
+                ) {
+                    put("cache_reuse", 0)
+                }
             }
             putIfNotNull("spec_type", loadBound.speculativeType)
             putIfNotNull("spec_draft_n_max", loadBound.speculativeDraftMax)

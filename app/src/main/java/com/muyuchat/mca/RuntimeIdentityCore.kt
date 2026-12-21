@@ -133,7 +133,8 @@ import java.io.File
         val capabilities = if (runtime == LocalChatRuntime.LLAMA_CPP &&
             QWEN4_HEXQ2K_DFLASH2.matchesDFlash2Pair(root, artifactFingerprint, session)
         ) {
-            baseCapabilities + "hexq2k_dflash2"
+            // The main shards are unchanged. Separate persisted Code v3 profiles from Code v2.
+            baseCapabilities + "hexq2k_dflash2" + "hexq2k_code_v3"
         } else {
             baseCapabilities
         }
