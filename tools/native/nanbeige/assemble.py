@@ -202,4 +202,3 @@ class Assembly:
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     Assembly(root,Checkpoint(root)).write(root/"Nanbeige4.3-3B-SM8750.litertlm")
-

@@ -97,4 +97,3 @@ int main() {
     ggml_backend_free(backend);
     puts("PASS masked GQA16");
 }
-

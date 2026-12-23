@@ -198,4 +198,3 @@ if __name__ == "__main__":
     args = cli.parse_args()
     torch.set_num_threads(2)
     export(args.directory, args.out)
-

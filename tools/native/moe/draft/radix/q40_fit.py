@@ -161,4 +161,3 @@ if __name__ == "__main__":
     p.add_argument("--anchor", type=float, default=.85)
     p.add_argument("--aux", type=float, default=.085)
     train(p.parse_args())
-

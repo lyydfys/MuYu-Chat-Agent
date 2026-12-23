@@ -92,4 +92,3 @@ def convert_batch(items, cal, fit, pack, pool, device, *, adjust=False):
         if adjust and (a > 0).sum() >= 4 and (b > 0).sum() >= 4:
             changed = compensate(raw, target, (cal[0], a), (fit[0], b), device)
         yield eid, changed, changed is not raw
-

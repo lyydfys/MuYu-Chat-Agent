@@ -84,4 +84,3 @@ static int mlp_guess(const Mlp *m,const float *a,const float *b,int token,
     }
     return MLP_D;
 }
-

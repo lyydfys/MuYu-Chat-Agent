@@ -98,4 +98,3 @@ public final class DecoderProbe implements AutoCloseable {
         }
     }
 }
-

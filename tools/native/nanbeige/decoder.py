@@ -179,5 +179,3 @@ if __name__ == "__main__":
     args = parser.parse_args()
     layer(Checkpoint(args.root), args.index, args.length,
           args.root / f"layer{args.index}.tflite", args.ffn_bits)
-
-

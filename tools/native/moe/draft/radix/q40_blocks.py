@@ -108,4 +108,3 @@ class BlockScales(nn.Module):
     @torch.no_grad()
     def project(self):
         self.update.clamp_(-.2, .2)
-

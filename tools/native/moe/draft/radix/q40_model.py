@@ -112,4 +112,3 @@ def packed_state(trunk, selector):
     if set(states) != set(names()):
         raise ValueError("incomplete draft")
     return {names()[k][1]: w for k, w in states.items()}
-
