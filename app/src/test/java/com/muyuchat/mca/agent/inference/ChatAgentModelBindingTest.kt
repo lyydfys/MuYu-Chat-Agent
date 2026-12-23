@@ -6,6 +6,7 @@ import com.muyuchat.core.agent.contract.AgentProtocolMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -134,5 +135,46 @@ class ChatAgentModelBindingTest {
         val binding = ChatAgentModelBinding.resolve(listOf(local()), selectedCloudChatModelId = null)
         assertEquals("sha256-local", binding?.assetFingerprint)
         assertEquals("Qwen3 4B", binding?.modelDisplayName)
+    }
+
+    @Test
+    fun `local backend preference ignores stale cloud selection and uses loaded local engine`() {
+        val binding = ChatAgentModelBinding.resolve(
+            choices = listOf(local(), cloud()),
+            selectedCloudChatModelId = "rec-1",
+            preferCloud = false
+        )
+        assertNotNull(binding)
+        assertEquals(AGENT_LOCAL_PROVIDER_ID, binding!!.providerId)
+    }
+
+    @Test
+    fun `local backend preference does not hijack unloaded local engine with leftover cloud model`() {
+        val choices = listOf(local(loader = AgentModelLoadState.UNLOADED), cloud())
+        val binding = ChatAgentModelBinding.resolve(
+            choices = choices,
+            selectedCloudChatModelId = "rec-1",
+            preferCloud = false
+        )
+        assertNull(binding)
+        val diagnosis = ChatAgentModelBinding.diagnoseUnresolved(
+            choices = choices,
+            selectedCloudChatModelId = "rec-1",
+            preferCloud = false
+        )
+        assertNotNull(diagnosis)
+        assertTrue(diagnosis!!.contains("本地模型"))
+    }
+
+    @Test
+    fun `diagnoseUnresolved explains unsupported cloud protocol explicitly`() {
+        val choices = listOf(cloud(protocol = AgentProtocolMode.NONE))
+        val diagnosis = ChatAgentModelBinding.diagnoseUnresolved(
+            choices = choices,
+            selectedCloudChatModelId = "rec-1",
+            preferCloud = true
+        )
+        assertNotNull(diagnosis)
+        assertTrue(diagnosis!!.contains("暂不支持 Agent 协议"))
     }
 }

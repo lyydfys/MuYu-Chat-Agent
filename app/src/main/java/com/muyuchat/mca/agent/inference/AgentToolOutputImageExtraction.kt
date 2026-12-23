@@ -60,3 +60,14 @@ internal fun extractInlineImage(content: String, name: String = "device-screen")
         )
     )
 }
+
+/**
+ * Strips an obsolete inline screenshot from an earlier step so multi-step screen runs retain the
+ * accessibility/OCR text without feeding redundant base64 payloads or hitting per-request image caps.
+ */
+internal fun stripInlineImageAsStale(content: String): String {
+    val match = INLINE_IMAGE_FIELD.find(content) ?: return content
+    return content
+        .replace(match.value, "\"imageAttached\":false,\"staleScreenshotOmitted\":true")
+        .let { IMAGE_DROPPED_FIELD.replace(it, "\"imageAttached\":false") }
+}

@@ -97,4 +97,68 @@ class AgentImageAttachmentMappingTest {
         assertEquals(listOf("artifact-a", "artifact-b"), user.imageAttachments.map { it.name })
         assertEquals(listOf("image/png", "image/jpeg"), user.imageAttachments.map { it.mimeType })
     }
+
+    @Test
+    fun `local multi-step inline screenshots retain only the latest step image`() {
+        val dataUrl1 = "data:image/jpeg;base64,AAAA"
+        val dataUrl2 = "data:image/jpeg;base64,BBBB"
+        val request = agentRequest(
+            binding = modelBinding("fp-local", modelId = "qwen3-vl-4b", runtime = "mnn_cpu"),
+            messages = listOf(
+                AgentModelMessage(
+                    messageId = "m-shot-1",
+                    role = AgentTranscriptRole.USER,
+                    content = """{"text":"step1","imageDataUrl":"$dataUrl1"}"""
+                ),
+                AgentModelMessage(
+                    messageId = "m-reply-1",
+                    role = AgentTranscriptRole.ASSISTANT,
+                    content = """{"protocol":"mca.agent.v1","kind":"tool","name":"device.screen","arguments":{"action":"screenshot"}}"""
+                ),
+                AgentModelMessage(
+                    messageId = "m-shot-2",
+                    role = AgentTranscriptRole.USER,
+                    content = """{"text":"step2","imageDataUrl":"$dataUrl2"}"""
+                )
+            )
+        )
+
+        val chat = mapAgentRequestToChatRequest(request, sampling)
+        val firstShot = chat.messages.first { it.id == "m-shot-1" }
+        val secondShot = chat.messages.first { it.id == "m-shot-2" }
+
+        assertTrue("older local screenshot must be stripped", firstShot.imageAttachments.isEmpty())
+        assertTrue(!firstShot.content.contains("base64,"))
+        assertTrue(firstShot.content.contains("\"staleScreenshotOmitted\":true"))
+        assertEquals(1, secondShot.imageAttachments.size)
+        assertEquals(dataUrl2, secondShot.imageAttachments.single().dataBase64)
+        assertTrue(secondShot.content.contains("\"imageAttached\":true"))
+    }
+
+    @Test
+    fun `cloud multi-step inline screenshots retain up to two recent images`() {
+        val dataUrl1 = "data:image/jpeg;base64,AAAA"
+        val dataUrl2 = "data:image/jpeg;base64,BBBB"
+        val dataUrl3 = "data:image/jpeg;base64,CCCC"
+        val request = agentRequest(
+            binding = com.muyuchat.core.agent.contract.AgentModelBinding(
+                providerId = "cloud:rec-1",
+                modelId = "gpt-4o",
+                runtime = "CLOUD_OPENAI_COMPATIBLE",
+                assetFingerprint = "fp-cloud",
+                protocolMode = com.muyuchat.core.agent.contract.AgentProtocolMode.PROMPTED_V1,
+                modelDisplayName = "GPT-4o"
+            ),
+            messages = listOf(
+                AgentModelMessage("m-1", AgentTranscriptRole.USER, """{"text":"s1","imageDataUrl":"$dataUrl1"}"""),
+                AgentModelMessage("m-2", AgentTranscriptRole.USER, """{"text":"s2","imageDataUrl":"$dataUrl2"}"""),
+                AgentModelMessage("m-3", AgentTranscriptRole.USER, """{"text":"s3","imageDataUrl":"$dataUrl3"}""")
+            )
+        )
+
+        val chat = mapAgentRequestToChatRequest(request, sampling)
+        assertTrue(chat.messages.first { it.id == "m-1" }.imageAttachments.isEmpty())
+        assertEquals(1, chat.messages.first { it.id == "m-2" }.imageAttachments.size)
+        assertEquals(1, chat.messages.first { it.id == "m-3" }.imageAttachments.size)
+    }
 }

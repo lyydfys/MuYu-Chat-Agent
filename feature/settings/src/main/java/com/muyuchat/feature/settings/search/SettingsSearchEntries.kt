@@ -204,7 +204,7 @@ private fun settingsRuntimeLogsPrivacyEntries(): List<SettingsSearchEntry> = lis
         section = SettingsSection.RUNTIME,
         title = "",
         titleRes = R.string.settings_search_entries_runtime_offline_translation,
-        keywords = listOf("翻译", "translation", "Hy-MT2", "图片提示词", "离线翻译", "下载", "导入"),
+        keywords = listOf("翻译", "translation", "Hy-MT3", "Hy-MT2", "图片提示词", "离线翻译", "下载", "导入"),
         group = SettingsSearchGroupKind.RUNTIME
     ),
     // SettingsRuntimeScreen.kt:376

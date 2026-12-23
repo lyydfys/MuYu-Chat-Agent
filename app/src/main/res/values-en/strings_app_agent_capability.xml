@@ -23,8 +23,28 @@
 
     <string name="agent_capability_privilege_title">Privileged channel</string>
     <string name="agent_capability_privilege_ready">Can launch apps, capture frames and inject input on the hidden display</string>
-    <string name="agent_capability_privilege_missing">Requires the external privileged service to run and authorize this app</string>
-    <string name="agent_capability_privilege_action">Grant</string>
-    <string name="agent_capability_privilege_stalled">The external privileged service is authorized, but the privileged channel probe failed (restart the external privileged service)</string>
+    <string name="agent_capability_privilege_missing">Enable via the built-in ADB channel or external privileged service</string>
+    <string name="agent_capability_privilege_action">Configure</string>
+    <string name="agent_capability_privilege_stalled">External service authorized, but probe failed (restart it or use the built-in channel)</string>
     <string name="agent_capability_footnote">The privileged channel hosts the hidden display: it can launch apps, capture frames and inject taps or swipes. Screen capture is only needed for device.screen screenshots.</string>
+
+    <string name="agent_capability_expand">Expand permission details</string>
+    <string name="agent_capability_collapse">Collapse permission details</string>
+    <string name="agent_capability_summary_all_ready">All required capabilities are ready</string>
+    <string name="agent_capability_summary_missing">%1$d required item(s) still need setup</string>
+
+    <string name="agent_privilege_dialog_title">Configure privileged channel</string>
+    <string name="agent_privilege_dialog_builtin_title">Option 1: Built-in channel (recommended, no extra app)</string>
+    <string name="agent_privilege_dialog_external_title">Option 2: External privileged service</string>
+    <string name="agent_privilege_dialog_external_authorize">Request external authorization</string>
+    <string name="agent_privilege_dialog_external_open_app">Open external service</string>
+    <string name="agent_privilege_dialog_external_absent">No external privileged service detected; use Option 1 directly.</string>
+    <string name="agent_privilege_dialog_external_stalled_hint">External service is authorized but the probe failed. Restart it or use Option 1.</string>
+    <string name="agent_privilege_dialog_recheck">Check now</string>
+    <string name="agent_privilege_dialog_checking">Checking channel status…</string>
+    <string name="agent_privilege_dialog_recheck_ready">Channel probe succeeded and is ready.</string>
+    <string name="agent_privilege_dialog_recheck_still_waiting">No active channel yet. Run the command above via ADB or start the external service, then check again.</string>
+    <string name="agent_privilege_dialog_external_request_failed">Could not open external authorization prompt; use the built-in command above instead.</string>
+    <string name="agent_privilege_dialog_external_denied">External authorization was not granted; you can enable the built-in channel above.</string>
+    <string name="agent_privilege_dialog_close">Close</string>
 </resources>

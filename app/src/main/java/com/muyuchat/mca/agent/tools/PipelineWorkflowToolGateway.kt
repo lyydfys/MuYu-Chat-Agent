@@ -20,7 +20,6 @@ import com.muyuchat.core.agent.runtime.run.AgentInvocationProposalRequest
 import com.muyuchat.core.agent.runtime.run.AgentLoopResume
 import com.muyuchat.core.agent.runtime.run.AgentMonotonicClock
 import com.muyuchat.core.agent.runtime.run.AgentResumeToolDecision
-import com.muyuchat.core.agent.runtime.run.AgentToolAuthorizationBasis
 import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceKeyResolver
 import com.muyuchat.core.agent.runtime.run.AgentDeviceResourceLock
 import com.muyuchat.core.agent.runtime.run.AgentToolExecutionPipeline
@@ -205,7 +204,7 @@ class PipelineWorkflowToolGateway(
                 AuthorizedToolCommand(
                     command = prepared.command,
                     approvalId = null,
-                    basis = AgentToolAuthorizationBasis.WORKSPACE_READ_GRANT
+                    basis = prepared.basis
                 ),
                 call,
                 callHash,

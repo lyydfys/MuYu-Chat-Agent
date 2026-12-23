@@ -522,7 +522,8 @@ class AgentRuntimeAssembly(
     suspend fun createTaskFromConversation(
         command: CreateAgentTask,
         history: List<com.muyuchat.core.engine.ChatMessage>,
-        seedFileName: String
+        seedFileName: String,
+        localImages: List<java.io.File> = emptyList()
     ): AgentCommandResult {
         val seed = com.muyuchat.mca.agent.projection.buildSeed(
             history = history,
@@ -530,6 +531,10 @@ class AgentRuntimeAssembly(
         )
         val goalWithHint = seed.goalHint?.let { hint -> "${command.goal}\n\n$hint" } ?: command.goal
         val result = createTask(command.copy(goal = goalWithHint))
+        if (result is AgentCommandResult.Accepted && localImages.isNotEmpty()) {
+            val receipt = requireNotNull(result.creationReceipt)
+            data.saveLocalImages(receipt.workspaceId, receipt.taskId, localImages)
+        }
         if (result is AgentCommandResult.Accepted && !seed.isEmpty) {
             val receipt = result.creationReceipt
             if (receipt != null) {

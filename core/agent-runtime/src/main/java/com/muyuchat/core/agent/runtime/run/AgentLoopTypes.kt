@@ -240,7 +240,12 @@ data class AgentFrozenCommandRequest(
  * returns a ready command, a pending approval, or a typed denial/failure.
  */
 sealed interface AgentFrozenCommandDecision {
-    data class ReadyToExecute(val command: FrozenToolCommand) : AgentFrozenCommandDecision
+    data class ReadyToExecute(
+        val command: FrozenToolCommand,
+        val basis: AgentToolAuthorizationBasis = AgentToolAuthorizationBasis.WORKSPACE_READ_GRANT
+    ) : AgentFrozenCommandDecision {
+        init { require(basis != AgentToolAuthorizationBasis.APPROVED_ONCE) }
+    }
 
     data class WaitingApproval(
         val command: FrozenToolCommand,

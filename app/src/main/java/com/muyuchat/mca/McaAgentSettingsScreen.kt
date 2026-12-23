@@ -3,10 +3,10 @@ package com.muyuchat.mca
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,12 +15,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +48,9 @@ import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Agent 配置页。
@@ -91,6 +94,53 @@ internal fun AgentSettingsScreen(
     }
     // 实际落盘的启动脚本路径：引导卡用它拼命令，避免印出shell读不到的路径。
     var embeddedScriptPath by remember { mutableStateOf<String?>(null) }
+    var capabilitiesExpanded by remember { mutableStateOf(false) }
+    var showPrivDialog by remember { mutableStateOf(false) }
+    var privDialogChecking by remember { mutableStateOf(false) }
+    var privDialogFeedback by remember { mutableStateOf<String?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    val externalLaunchIntent = remember(context) {
+        runCatching {
+            context.packageManager.getLaunchIntentForPackage(EXTERNAL_PRIVILEGE_PACKAGE)
+        }.getOrNull()
+    }
+
+    suspend fun refreshPrivilegeStates(): Pair<com.muyuchat.mca.priv.PrivChannelState, Boolean> {
+        val embedded = withContext(Dispatchers.IO) {
+            runCatching { com.muyuchat.mca.priv.McaPrivilegedChannelAccess.state(context) }
+                .getOrDefault(com.muyuchat.mca.priv.PrivChannelState.Probing)
+        }
+        embeddedState = embedded
+        embeddedScriptPath = com.muyuchat.mca.priv.McaPrivilegedChannelAccess.startScriptPath(context)
+        val externalAuthorized = withContext(Dispatchers.IO) {
+            runCatching { viewModel.probeVirtualScreenPrivilege() }.getOrDefault(privilegeOn)
+        }
+        privilegeProbed = true
+        val ready = com.muyuchat.mca.priv.PrivChannelHints.satisfied(embedded, externalAuthorized)
+        privilegeOn = ready
+        return embedded to ready
+    }
+
+    fun triggerPrivilegeRecheck(updateDialogFeedback: Boolean) {
+        if (privDialogChecking) return
+        privDialogChecking = true
+        coroutineScope.launch {
+            try {
+                val (_, ready) = refreshPrivilegeStates()
+                if (updateDialogFeedback) {
+                    privDialogFeedback = context.getString(
+                        if (ready) {
+                            R.string.agent_privilege_dialog_recheck_ready
+                        } else {
+                            R.string.agent_privilege_dialog_recheck_still_waiting
+                        }
+                    )
+                }
+            } finally {
+                privDialogChecking = false
+            }
+        }
+    }
 
     // 授权是在**系统对话框**里完成的，回来时进程内的状态已经变了；
     // 不重读就会一直停在"未授权"，比不显示更误导。
@@ -169,79 +219,160 @@ internal fun AgentSettingsScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
                 PageHeader(onBack = onBack)
-                AgentCapabilityPanel(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    footnote = stringResource(R.string.agent_capability_footnote),
-                    rows = listOf(
-                        CapabilityState(
-                            icon = McaIcons.Visibility,
-                            title = stringResource(R.string.agent_capability_screen_title),
-                            detail = if (screenControlOn) {
-                                stringResource(R.string.agent_capability_screen_ready)
-                            } else {
-                                stringResource(R.string.agent_capability_screen_missing)
-                            },
-                            ready = screenControlOn,
-                            actionLabel = stringResource(R.string.agent_capability_screen_action),
-                            onAction = { McaScreenAccess.openSettings(context) }
-                        ),
-                        // 特权通道排在截屏授权之前：它现在是隐藏屏的**唯一**前置条件，
-                        // 用户最常缺的就是它。
-                        CapabilityState(
-                            icon = McaIcons.Shield,
-                            title = stringResource(R.string.agent_capability_privilege_title),
-                            detail = when {
-                                privilegeOn -> stringResource(R.string.agent_capability_privilege_ready)
-                                // 已授权但探测失败：这才是真机上最常见的状态，说清楚该做什么。
-                                privilegeProbed && McaExternalPrivilegeAccess.isAuthorized() ->
-                                    stringResource(R.string.agent_capability_privilege_stalled)
-                                else -> stringResource(R.string.agent_capability_privilege_missing)
-                            },
-                            ready = privilegeOn,
-                            actionLabel = stringResource(R.string.agent_capability_privilege_action),
-                            onAction = {
-                                val host = activity ?: return@CapabilityState
-                                if (McaExternalPrivilegeAccess.isBinderAlive()) {
-                                    McaExternalPrivilegeAccess.requestNow(host)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = CAPABILITY_SECTION_MAX_HEIGHT_DP.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    com.muyuchat.feature.settings.AgentApprovalSettingsCard(
+                        selected = viewModel.rememberAgentApprovalPreset(),
+                        onSelect = viewModel::setAgentApprovalPreset,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                    AgentCapabilityPanel(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        footnote = stringResource(R.string.agent_capability_footnote),
+                        expanded = capabilitiesExpanded,
+                        onToggleExpanded = { capabilitiesExpanded = !capabilitiesExpanded },
+                        rows = listOf(
+                            CapabilityState(
+                                icon = McaIcons.Visibility,
+                                title = stringResource(R.string.agent_capability_screen_title),
+                                detail = if (screenControlOn) {
+                                    stringResource(R.string.agent_capability_screen_ready)
                                 } else {
-                                    // 服务没起：直接打开外部特权服务，而不是点了没反应。
-                                    runCatching {
-                                        host.startActivity(
-                                            host.packageManager.getLaunchIntentForPackage(
-                                                "moe.shizuku.privileged.api"
-                                            )
+                                    stringResource(R.string.agent_capability_screen_missing)
+                                },
+                                ready = screenControlOn,
+                                actionLabel = stringResource(R.string.agent_capability_screen_action),
+                                onAction = { McaScreenAccess.openSettings(context) }
+                            ),
+                            // 特权通道排在截屏授权之前：它现在是隐藏屏的**唯一**前置条件，
+                            // 用户最常缺的就是它。
+                            CapabilityState(
+                                icon = McaIcons.Shield,
+                                title = stringResource(R.string.agent_capability_privilege_title),
+                                detail = when {
+                                    privilegeOn -> stringResource(R.string.agent_capability_privilege_ready)
+                                    // 已授权但探测失败：这才是真机上最常见的状态，说清楚该做什么。
+                                    privilegeProbed && McaExternalPrivilegeAccess.isAuthorized() ->
+                                        stringResource(R.string.agent_capability_privilege_stalled)
+                                    else -> stringResource(R.string.agent_capability_privilege_missing)
+                                },
+                                ready = privilegeOn,
+                                actionLabel = stringResource(R.string.agent_capability_privilege_action),
+                                onAction = {
+                                    val host = activity
+                                    val externalAlive = McaExternalPrivilegeAccess.isBinderAlive()
+                                    val externalAuth = McaExternalPrivilegeAccess.isAuthorized()
+                                    when (
+                                        PrivChannelActionResolver.resolveTapAction(
+                                            embeddedState = embeddedState,
+                                            externalBinderAlive = externalAlive,
+                                            externalAuthorized = externalAuth
                                         )
+                                    ) {
+                                        PrivChannelTapAction.REQUEST_EXTERNAL_PERMISSION -> {
+                                            if (host == null) {
+                                                privDialogFeedback = null
+                                                showPrivDialog = true
+                                            } else {
+                                                val dispatched = McaExternalPrivilegeAccess.requestNow(host) { granted ->
+                                                    coroutineScope.launch {
+                                                        if (granted) {
+                                                            triggerPrivilegeRecheck(updateDialogFeedback = false)
+                                                        } else {
+                                                            privDialogFeedback = context.getString(
+                                                                R.string.agent_privilege_dialog_external_denied
+                                                            )
+                                                            showPrivDialog = true
+                                                        }
+                                                    }
+                                                }
+                                                if (!dispatched) {
+                                                    privDialogFeedback = context.getString(
+                                                        R.string.agent_privilege_dialog_external_request_failed
+                                                    )
+                                                    showPrivDialog = true
+                                                }
+                                            }
+                                        }
+                                        PrivChannelTapAction.OPEN_SETUP_DIALOG -> {
+                                            privDialogFeedback = null
+                                            showPrivDialog = true
+                                        }
                                     }
                                 }
-                            }
-                        ),
-                        // 隐藏屏改由特权通道承载后，截屏授权只剩 `device.screen` 截图在用。
-                        // 放进就绪总数会让"缺一项"变成永久错觉，所以标成按需。
-                        CapabilityState(
-                            icon = McaIcons.PhotoCamera,
-                            title = stringResource(R.string.agent_capability_capture_title),
-                            detail = if (captureOn) {
-                                stringResource(R.string.agent_capability_capture_ready)
-                            } else {
-                                stringResource(R.string.agent_capability_capture_missing)
-                            },
-                            ready = captureOn,
-                            actionLabel = stringResource(R.string.agent_capability_capture_action),
-                            onAction = { if (captureIntent != null) captureLauncher.launch(captureIntent) },
-                            optional = true
+                            ),
+                            // 隐藏屏改由特权通道承载后，截屏授权只剩 `device.screen` 截图在用。
+                            // 放进就绪总数会让"缺一项"变成永久错觉，所以标成按需。
+                            CapabilityState(
+                                icon = McaIcons.PhotoCamera,
+                                title = stringResource(R.string.agent_capability_capture_title),
+                                detail = if (captureOn) {
+                                    stringResource(R.string.agent_capability_capture_ready)
+                                } else {
+                                    stringResource(R.string.agent_capability_capture_missing)
+                                },
+                                ready = captureOn,
+                                actionLabel = stringResource(R.string.agent_capability_capture_action),
+                                onAction = { if (captureIntent != null) captureLauncher.launch(captureIntent) },
+                                optional = true
+                            )
                         )
                     )
-                )
-                Spacer(Modifier.height(10.dp))
-                // 内置特权通道的引导卡：回答「这一项怎么补上」——命令、状态、为什么需要它。
-                com.muyuchat.mca.PrivChannelGuideCard(
-                    state = embeddedState,
-                    scriptPath = embeddedScriptPath,
-                    packageName = context.packageName,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                )
+                    AnimatedVisibility(visible = capabilitiesExpanded) {
+                        com.muyuchat.mca.PrivChannelGuideCard(
+                            state = embeddedState,
+                            scriptPath = embeddedScriptPath,
+                            packageName = context.packageName,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 workspace()
             }
+        }
+        if (showPrivDialog) {
+            PrivChannelSetupDialog(
+                embeddedState = embeddedState,
+                scriptPath = embeddedScriptPath,
+                packageName = context.packageName,
+                privilegeReady = privilegeOn,
+                externalBinderAlive = McaExternalPrivilegeAccess.isBinderAlive(),
+                externalAuthorized = McaExternalPrivilegeAccess.isAuthorized(),
+                externalLaunchIntent = externalLaunchIntent,
+                hostActivity = activity,
+                initialFeedback = privDialogFeedback,
+                checking = privDialogChecking,
+                onRecheck = { triggerPrivilegeRecheck(updateDialogFeedback = true) },
+                onRequestExternal = {
+                    val host = activity ?: return@PrivChannelSetupDialog
+                    val dispatched = McaExternalPrivilegeAccess.requestNow(host) { granted ->
+                        coroutineScope.launch {
+                            if (granted) {
+                                triggerPrivilegeRecheck(updateDialogFeedback = true)
+                            } else {
+                                privDialogFeedback = context.getString(
+                                    R.string.agent_privilege_dialog_external_denied
+                                )
+                            }
+                        }
+                    }
+                    if (!dispatched) {
+                        privDialogFeedback = context.getString(
+                            R.string.agent_privilege_dialog_external_request_failed
+                        )
+                    }
+                },
+                onLaunchExternalError = { message -> privDialogFeedback = message },
+                onDismiss = {
+                    showPrivDialog = false
+                    privDialogFeedback = null
+                }
+            )
         }
     }
 }
@@ -284,6 +415,8 @@ private fun PageHeader(onBack: () -> Unit) {
 
 /** 能力面板在可见期间的刷新间隔。只读进程内状态，成本可忽略。 */
 private const val CAPABILITY_REFRESH_INTERVAL_MILLIS = 1_500L
+private const val CAPABILITY_SECTION_MAX_HEIGHT_DP = 360
+private const val EXTERNAL_PRIVILEGE_PACKAGE = "moe.shizuku.privileged.api"
 
 /** 从 Compose 的 Context 找到宿主 Activity（系统授权对话框需要它）。 */
 private fun Context.findActivity(): Activity? {

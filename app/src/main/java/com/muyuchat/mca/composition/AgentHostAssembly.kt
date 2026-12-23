@@ -153,6 +153,28 @@ internal class AgentHostAssembly(
     @Volatile
     private var activeChatSessionIdProvider: () -> String? = { null }
 
+    @Volatile
+    private var activeRunningBinding: Pair<String, com.muyuchat.core.agent.contract.AgentModelBinding>? = null
+
+    internal fun isLocalEngineVisionReady(
+        expectedBinding: com.muyuchat.core.agent.contract.AgentModelBinding? = null
+    ): Boolean {
+        if (!engine.stats.value.loaded) return false
+        val profile = engine.activeExecutionProfile() ?: return false
+        if (expectedBinding != null &&
+            (profile.modelId != expectedBinding.modelId ||
+                profile.runtimeIdentity.identityHash != expectedBinding.assetFingerprint)
+        ) {
+            return false
+        }
+        val nativeStats = runCatching { engine.nativeStatsJson() }.getOrDefault("")
+        return com.muyuchat.mca.agent.inference.AgentRunVisionSupport.isLocalEngineStatsVisionReady(
+            runtime = profile.runtimeIdentity.runtime,
+            loaded = true,
+            nativeStatsJson = nativeStats
+        )
+    }
+
     internal fun bindActiveChatSession(provider: () -> String?) {
         activeChatSessionIdProvider = provider
     }
@@ -411,6 +433,7 @@ internal class AgentHostAssembly(
             reportLateSettlement = { receipt -> agentRuntimeRef?.reportStopSettlement(receipt) }
         )
         val localModelPort = McaAgentLocalModelAdapter(
+            loadImages = data::loadLocalImages,
             engine = McaInferenceServiceEngineSurface(engine),
             facade = facade,
             pendingProfiles = RuntimeProfileStorePendingProfileGuard(runtimeProfileStore),
@@ -545,17 +568,20 @@ internal class AgentHostAssembly(
                 // 给它一段 8000 字符的 base64 只会白占一半工具结果预算（16 KiB）而不提供任何信息。
                 // 在**调用时**读取配置：用户可以在会话中途切换模型。
                 modelAcceptsImages = {
-                    // 只有云端视觉模型能消费截图。
-                    //
-                    // **本地多模态模型不能**——不是因为模型没有视觉能力，而是因为
-                    // `AgentModelRequest` / `AgentModelMessage` **没有任何图片通道**
-                    // （`content` 是纯 `String`，没有图片字段）。所以即使本地包下载了 `visual.mnn`，
-                    // 截图也只会变成 8000 字符 base64 塞进文本，对模型是纯损耗。
-                    //
-                    // 2026-11-13 曾一度把本地视觉判定接到这里（`isLocalVisionRunnerAvailable`），
-                    // 但那是**只打开开关而没有管道**：反而会让本地模型收到一大段垃圾 base64。
-                    // 已回退。要让本地视觉真正可用，需要先给 Agent 模型契约加图片通道。
-                    runCatching { cloudApiStore.load().supportsVision }.getOrDefault(false)
+                    val runningBinding = activeRunningBinding?.second
+                    com.muyuchat.mca.agent.inference.AgentRunVisionSupport.modelAcceptsImages(
+                        binding = runningBinding,
+                        cloudRecordSupportsVision = { recordId ->
+                            runCatching {
+                                com.muyuchat.mca.agent.inference.AgentRunVisionSupport.recordSupportsVision(
+                                    records = cloudApiStore.loadModels(),
+                                    fallbackStoreSupportsVision = cloudApiStore.load().supportsVision,
+                                    recordId = recordId
+                                )
+                            }.getOrDefault(false)
+                        },
+                        localEngineVisionReady = { isLocalEngineVisionReady(runningBinding) }
+                    )
                 },
                 // 用户正在自己操作屏幕时，拒绝改屏动作（不暂停 run）。
                 // 判据在无障碍控制器里采集：内容变化 + 不在我们自己的冷却期内 + 连续多次。
@@ -682,6 +708,11 @@ internal class AgentHostAssembly(
             // native runner may ignore coroutine cancellation and keep its lease while STOPPING.
             stopLiveModelAttempts = { runId -> localModelPort.stopRun(runId) },
             runObserver = { run ->
+                if (run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING) {
+                    activeRunningBinding = run.runId to run.modelBinding
+                } else if (activeRunningBinding?.first == run.runId) {
+                    activeRunningBinding = null
+                }
                 val outcome = agentRunProcessGuard.update(run)
                 // After the guard, not before: when a run stops being self-propelling the guard
                 // releases the foreground service, and that release removes the notification this

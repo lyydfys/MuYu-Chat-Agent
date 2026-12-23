@@ -9,6 +9,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.muyuchat.core.designsystem.McaButton
+import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -72,7 +79,7 @@ enum class AgentApprovalPresetUi(
         id = "ask_money_only",
         titleRes = R.string.agent_approval_settings_ask_money_only_title,
         descriptionRes = R.string.agent_approval_settings_ask_money_only_description,
-        title = "Costly only",
+        title = "Auto-review",
         description = "Read-only and routine tools run directly; actions that can cost money or reach outside the app still ask first."
     ),
 
@@ -81,8 +88,8 @@ enum class AgentApprovalPresetUi(
         id = "autonomous",
         titleRes = R.string.agent_approval_settings_autonomous_title,
         descriptionRes = R.string.agent_approval_settings_autonomous_description,
-        title = "Autonomous",
-        description = "No more prompts except for dangerous actions, including payments and actions outside the app; use it only for fully trusted tasks."
+        title = "Full access",
+        description = "Skips Agent tool prompts, including actions with external effects or costs."
     );
 
     companion object {
@@ -108,6 +115,25 @@ fun AgentApprovalSettingsCard(
     onSelect: (AgentApprovalPresetUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var confirmFullAccess by remember(selected) { mutableStateOf(false) }
+    if (confirmFullAccess) {
+        McaDialog(
+            onDismissRequest = { confirmFullAccess = false },
+            title = { Text(stringResource(R.string.agent_approval_settings_confirm_title)) },
+            text = { Text(stringResource(R.string.agent_approval_settings_autonomous_warning)) },
+            confirmButton = {
+                McaButton(style = McaButtonStyle.Destructive, onClick = {
+                    confirmFullAccess = false
+                    onSelect(AgentApprovalPresetUi.AUTONOMOUS)
+                }) { Text(stringResource(R.string.agent_approval_settings_confirm)) }
+            },
+            dismissButton = {
+                McaButton(style = McaButtonStyle.Text, onClick = { confirmFullAccess = false }) {
+                    Text(stringResource(R.string.agent_approval_settings_cancel))
+                }
+            }
+        )
+    }
     RuntimeSurfaceCard(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -142,7 +168,13 @@ fun AgentApprovalSettingsCard(
                 )
                 McaChip(
                     selected = preset == selected,
-                    onClick = { onSelect(preset) },
+                    onClick = {
+                        if (preset == AgentApprovalPresetUi.AUTONOMOUS && selected != preset) {
+                            confirmFullAccess = true
+                        } else {
+                            onSelect(preset)
+                        }
+                    },
                     label = { Text(title) },
                     modifier = Modifier.semantics {
                         contentDescription = tierDescription

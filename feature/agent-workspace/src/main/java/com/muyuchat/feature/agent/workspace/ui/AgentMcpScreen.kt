@@ -69,7 +69,8 @@ import com.muyuchat.feature.agent.workspace.R
 internal fun AgentMcpScreen(
     state: AgentMcpUiState,
     actions: AgentWorkspaceActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false
 ) {
     val titleText = stringResource(R.string.agent_mcp_screen_title)
     val backDescription = stringResource(R.string.agent_mcp_screen_action_back)
@@ -95,34 +96,36 @@ internal fun AgentMcpScreen(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    TopAppBar(
-                        expandedHeight = 52.dp,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        title = { Text(titleText, style = MaterialTheme.typography.titleMedium) },
-                        navigationIcon = {
-                            McaIconButton(
-                                contentDescription = backDescription,
-                                onClick = actions.onCloseMcp
-                            ) {
-                                Icon(McaIcons.Back, contentDescription = null)
-                            }
-                        },
-                        actions = {
-                            McaButton(
-                                style = McaButtonStyle.Text,
-                                shape = ButtonDefaults.textShape,
-                                onClick = actions.onRefreshMcp,
-                                enabled = state.busy == null && !state.loading,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text(refreshLabel)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                    if (!embeddedInSettingsHost) {
+                        TopAppBar(
+                            expandedHeight = 52.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            title = { Text(titleText, style = MaterialTheme.typography.titleMedium) },
+                            navigationIcon = {
+                                McaIconButton(
+                                    contentDescription = backDescription,
+                                    onClick = actions.onCloseMcp
+                                ) {
+                                    Icon(McaIcons.Back, contentDescription = null)
+                                }
+                            },
+                            actions = {
+                                McaButton(
+                                    style = McaButtonStyle.Text,
+                                    shape = ButtonDefaults.textShape,
+                                    onClick = actions.onRefreshMcp,
+                                    enabled = state.busy == null && !state.loading,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(refreshLabel)
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
+                            )
                         )
-                    )
+                    }
                 }
             ) { innerPadding ->
                 LazyColumn(

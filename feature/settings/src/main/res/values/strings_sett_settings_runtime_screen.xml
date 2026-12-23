@@ -18,7 +18,7 @@
 
     <!-- Page title and the offline image-prompt-translation card. -->
     <string name="settings_runtime_screen_title">运行状态</string>
-    <string name="settings_runtime_screen_offline_translation_title">离线图片提示词翻译 · Hy-MT2</string>
+    <string name="settings_runtime_screen_offline_translation_title">离线图片提示词翻译 · Hy-MT3</string>
     <string name="settings_runtime_screen_download_progress">下载进度 %1$d%%</string>
     <string name="settings_runtime_screen_download_cancel">取消下载</string>
     <string name="settings_runtime_screen_download_retry">重试下载</string>

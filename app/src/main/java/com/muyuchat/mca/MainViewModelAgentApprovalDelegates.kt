@@ -1,5 +1,9 @@
 package com.muyuchat.mca
 
+import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.muyuchat.feature.settings.AgentApprovalPresetUi
 import com.muyuchat.mca.agent.security.AgentToolApprovalPolicyStore
 
@@ -20,10 +24,15 @@ internal fun MainViewModel.setAgentApprovalPreset(preset: AgentApprovalPresetUi)
         // document the user hand-edited into a preset shape in the meantime.
         return
     }
-    val applied = AgentApprovalPolicyPresets.apply(store, preset)
-    showStatus("Agent 工具审批已切换为「${preset.title}」 · ${AgentApprovalPolicyPresets.modeLabel(applied.defaultMode)}")
+    AgentApprovalPolicyPresets.apply(store, preset)
+    showStatus(getApplication<Application>().getString(preset.titleRes))
 }
 
-/** Current tier for the settings card; read on each composition of the experiments page. */
-internal fun MainViewModel.agentApprovalPreset(): AgentApprovalPresetUi =
-    AgentApprovalPolicyPresets.selectedFor(AgentToolApprovalPolicyStore(getApplication()))
+/** One persisted policy shared by the Agent and experiment settings pages. */
+@Composable
+internal fun MainViewModel.rememberAgentApprovalPreset(): AgentApprovalPresetUi {
+    val store = remember(this) { AgentToolApprovalPolicyStore(getApplication()) }
+    val updates = remember(store) { store.policies() }
+    val initial = remember(store) { store.current() }
+    return AgentApprovalPolicyPresets.presetFor(updates.collectAsStateWithLifecycle(initial).value)
+}

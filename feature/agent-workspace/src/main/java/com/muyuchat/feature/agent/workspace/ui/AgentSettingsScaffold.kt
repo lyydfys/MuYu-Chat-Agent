@@ -52,6 +52,7 @@ internal fun AgentSettingsScaffold(
     onRefresh: () -> Unit,
     refreshEnabled: Boolean,
     modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false,
     content: LazyListScope.() -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -69,34 +70,36 @@ internal fun AgentSettingsScaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    TopAppBar(
-                        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
-                        expandedHeight = 52.dp,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        navigationIcon = {
-                            McaIconButton(
-                                contentDescription = backDescription,
-                                onClick = onBack
-                            ) {
-                                Icon(McaIcons.Back, contentDescription = null)
-                            }
-                        },
-                        actions = {
-                            McaButton(
-                                style = McaButtonStyle.Text,
-                                shape = ButtonDefaults.textShape,
-                                onClick = onRefresh,
-                                enabled = refreshEnabled,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text("刷新")
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                    if (!embeddedInSettingsHost) {
+                        TopAppBar(
+                            title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+                            expandedHeight = 52.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            navigationIcon = {
+                                McaIconButton(
+                                    contentDescription = backDescription,
+                                    onClick = onBack
+                                ) {
+                                    Icon(McaIcons.Back, contentDescription = null)
+                                }
+                            },
+                            actions = {
+                                McaButton(
+                                    style = McaButtonStyle.Text,
+                                    shape = ButtonDefaults.textShape,
+                                    onClick = onRefresh,
+                                    enabled = refreshEnabled,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("刷新")
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
+                            )
                         )
-                    )
+                    }
                 }
             ) { innerPadding ->
                 LazyColumn(

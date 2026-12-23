@@ -322,9 +322,10 @@ class AgentPromptedLoopCoordinator(
                 // retry inside the step cannot see a different fragment than the first attempt.
                 val operationKnowledge = knowledgePort.relevantKnowledgeSafely(task.goal)
                 val userPreferences = preferencePort.preferenceTextSafely()
+                val stepTools = selectAgentTools(currentRun.modelBinding, task.goal, entries, catalog.snapshot())
                 val systemPrompt = withBudgetAdvisory(
                     systemPromptBuilder.build(
-                        catalog.snapshot(),
+                        stepTools,
                         currentRun.policy.policyVersion,
                         budgetSummaryJson(currentRun.budget),
                         currentRun.modelBinding.protocolMode,
@@ -400,7 +401,7 @@ class AgentPromptedLoopCoordinator(
                     samplingJson = currentRun.modelBinding.samplingJson,
                     // The frozen run catalog, not a live extension map: a native adapter declares
                     // exactly the tools this run resolved (N05c).
-                    tools = catalog.snapshot()
+                    tools = stepTools
                 )
                 val modelStartedAt = clock.nowMillis()
                 // Bound the call itself, not only the elapsed time afterwards.

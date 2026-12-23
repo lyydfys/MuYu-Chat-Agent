@@ -1,6 +1,11 @@
 package com.muyuchat.mca.agent.security
 
 import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Persisted global default + per-tool exceptions for tool approval.
@@ -10,8 +15,7 @@ import android.content.Context
  * The store caches the decoded policy keyed by the raw string, so the hot path (one call per tool
  * invocation) never re-parses an unchanged document.
  *
- * There is deliberately no UI in this change: the settings surface that writes these values is a
- * separate task, and until it exists every install keeps the ASK default.
+ * Settings and runtime may use separate instances backed by the same preferences.
  */
 class AgentToolApprovalPolicyStore(context: Context) : AgentToolApprovalPolicySource {
 
@@ -21,6 +25,16 @@ class AgentToolApprovalPolicyStore(context: Context) : AgentToolApprovalPolicySo
     private var cachedRaw: String? = null
     private var cachedPolicy: ToolApprovalPolicy = ToolApprovalPolicy.DEFAULT
 
+    fun policies(): Flow<ToolApprovalPolicy> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == KEY_POLICY) trySend(current())
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        trySend(current())
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
+    @Synchronized
     override fun current(): ToolApprovalPolicy {
         val raw = runCatching { preferences.getString(KEY_POLICY, null) }.getOrNull()
         if (raw == cachedRaw) return cachedPolicy
@@ -31,6 +45,7 @@ class AgentToolApprovalPolicyStore(context: Context) : AgentToolApprovalPolicySo
     }
 
     /** Replaces the whole policy. The next [current] call observes it. */
+    @Synchronized
     fun setPolicy(policy: ToolApprovalPolicy) {
         val encoded = ToolApprovalPolicyCodec.encode(policy)
         preferences.edit().putString(KEY_POLICY, encoded).apply()

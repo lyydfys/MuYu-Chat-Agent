@@ -37,18 +37,28 @@ internal suspend fun MainViewModel.submitAgentTurn(
     displayTitle: String,
     binding: AgentModelBinding?,
     history: List<ChatMessage> = emptyList(),
-    seedFileName: String = "chat-history.txt"
+    seedFileName: String = "chat-history.txt",
+    turnCommandNonce: String = java.util.UUID.randomUUID().toString(),
+    unresolvedModelReason: String? = null,
+    images: List<com.muyuchat.core.engine.ChatImageAttachment> = emptyList(),
+    onTaskCreatedAccepted: (suspend () -> Unit)? = null
 ): AgentTurnSubmission {
     val goal = input.trim()
     if (goal.isEmpty()) return AgentTurnSubmission(failure = null)
     if (binding == null) {
-        return AgentTurnSubmission(failure = "请先选择一个可用于 Agent 的模型。" + NO_AGENT_MODEL_HINT)
+        return AgentTurnSubmission(
+            failure = unresolvedModelReason
+                ?: ("请先选择一个可用于 Agent 的模型。" + NO_AGENT_MODEL_HINT)
+        )
     }
+    val turnKey = stableAgentTurnId(goal, sessionId.orEmpty(), turnCommandNonce)
     val command = CreateAgentTask(
-        commandId = "chat-agent-" + stableAgentTurnId(goal, sessionId.orEmpty()),
+        commandId = "chat-agent-$turnKey",
         goal = goal,
         displayTitle = displayTitle.take(MAX_AGENT_TITLE_CHARS),
-        modelBinding = binding,
+        modelBinding = if (images.isEmpty()) binding else binding.copy(
+            capabilityEvidenceVersion = com.muyuchat.mca.agent.data.AGENT_LOCAL_IMAGES
+        ),
         // The policy default is LOCAL_ONLY/offlineForced, which is right for the standalone Agent page
         // and wrong here: this turn uses the conversation's own model, and a cloud model cannot run
         // offline. The invariant in AgentRunPolicy requires the two to move together.
@@ -61,8 +71,8 @@ internal suspend fun MainViewModel.submitAgentTurn(
             offlineForced = !binding.isCloud
         ),
         // 视觉 run 申请更大的工具结果预算：截图是几十 KB 量级的图片，16 KiB 顶不住，
-        // 图片会被整段丢弃、模型只能读文字层（真机实测过）。非视觉 run 维持默认 16 KiB。
-        budget = if (binding.isCloud && cloudModelAcceptsImages()) {
+        // 图片会被整段丢弃、模型只能读文字层（真机实测过）。支持视觉的云端与本地模型均启用。
+        budget = if (agentBindingAcceptsImages(binding)) {
             AgentBudget(
                 toolResultToModelBytes =
                     com.muyuchat.core.agent.contract.AgentContract
@@ -76,11 +86,23 @@ internal suspend fun MainViewModel.submitAgentTurn(
     // The history travels beside the goal, not inside it: the goal is capped at 8 KiB and the runtime
     // has no context channel. The seed is written only after the task exists, because a workspace path
     // needs a task id.
-    val created = agentWorkspacePorts.runtime.createTaskFromConversation(
-        command = command,
-        history = history,
-        seedFileName = seedFileName
-    )
+    val temporary = mutableListOf<java.io.File>()
+    val created = try {
+        if (images.isNotEmpty()) {
+            require(!binding.isCloud && images.size <= MAX_CHAT_IMAGES_PER_MESSAGE)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                images.forEach { it.compressedForLocalVision(visionAttachmentPort, temporary) }
+            }
+        }
+        agentWorkspacePorts.runtime.createTaskFromConversation(
+            command = command,
+            history = history,
+            seedFileName = seedFileName,
+            localImages = temporary
+        )
+    } finally {
+        temporary.forEach { it.delete() }
+    }
     if (created is AgentCommandResult.Rejected) {
         // 不直接把 `safeMessage` 抛给用户：那是内部措辞（英文 + 命令 id），
         // 真机上曾把 "command chat-agent-… was already applied with different content" 原样念给用户。
@@ -97,10 +119,11 @@ internal suspend fun MainViewModel.submitAgentTurn(
         ?: return AgentTurnSubmission(
             failure = "Agent 任务已创建，但拿不到任务锚点，无法启动执行。"
         )
+    onTaskCreatedAccepted?.invoke()
     return when (
         val started = agentWorkspacePorts.runtime.startRun(
             StartAgentRun(
-                commandId = "chat-agent-start-" + stableAgentTurnId(goal, sessionId.orEmpty()),
+                commandId = "chat-agent-start-$turnKey",
                 taskId = receipt.taskId,
                 expectedTaskRevision = receipt.appliedRevision
             )
@@ -137,9 +160,13 @@ internal data class AgentTurnSubmission(
  * task. Hashing rather than counting means a process restart re-derives the same id from the same input,
  * which is what makes a retried send safe after a crash.
  */
-internal fun stableAgentTurnId(goal: String, sessionId: String): String {
+internal fun stableAgentTurnId(
+    goal: String,
+    sessionId: String,
+    turnNonce: String = ""
+): String {
     val digest = java.security.MessageDigest.getInstance("SHA-256")
-        .digest("$sessionId\u0000$goal".toByteArray(Charsets.UTF_8))
+        .digest("$sessionId\u0000$goal\u0000$turnNonce".toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { byte -> "%02x".format(byte) }.take(24)
 }
 
@@ -167,3 +194,21 @@ internal val AgentModelBinding.isCloud: Boolean
  */
 internal fun MainViewModel.cloudModelAcceptsImages(): Boolean =
     runCatching { cloudApiStore.load().supportsVision }.getOrDefault(false)
+
+/**
+ * Checks whether the resolved Agent model binding (either a configured cloud record or the loaded
+ * local multimodal engine) accepts screen-capture images so the run gets the 64 KiB tool budget.
+ */
+internal suspend fun MainViewModel.agentBindingAcceptsImages(binding: AgentModelBinding): Boolean =
+    if (binding.isCloud) {
+        val recordId = com.muyuchat.mca.agent.inference.cloudModelRecordId(binding.providerId)
+        runCatching {
+            com.muyuchat.mca.agent.inference.AgentRunVisionSupport.recordSupportsVision(
+                records = cloudApiStore.loadModels(),
+                fallbackStoreSupportsVision = cloudApiStore.load().supportsVision,
+                recordId = recordId
+            )
+        }.getOrDefault(false)
+    } else {
+        runCatching { isLocalVisionRunnerAvailable(visionAttachmentPort) }.getOrDefault(false)
+    }

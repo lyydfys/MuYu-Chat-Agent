@@ -108,7 +108,8 @@ class AgentToolInvocationPipeline(
         data class Ready(
             val invocationId: String,
             val run: AgentRun,
-            val command: FrozenToolCommand
+            val command: FrozenToolCommand,
+            val basis: AgentToolAuthorizationBasis
         ) : Preparation
     }
 
@@ -286,7 +287,8 @@ class AgentToolInvocationPipeline(
             is AgentFrozenCommandDecision.ReadyToExecute -> Preparation.Ready(
                 invocationId = invocation.invocationId,
                 run = runAfterProposal,
-                command = decision.command
+                command = decision.command,
+                basis = decision.basis
             )
         }
     }

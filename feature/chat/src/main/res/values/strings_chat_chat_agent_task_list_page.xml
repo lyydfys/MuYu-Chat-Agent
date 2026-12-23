@@ -23,8 +23,8 @@
     <!-- 加载态与空态 -->
     <string name="chat_agent_task_list_page_loading">正在读取任务…</string>
     <string name="chat_agent_task_list_page_loading_more">正在读取更多…</string>
-    <string name="chat_agent_task_list_page_empty_no_tasks">还没有 Agent 任务。</string>
-    <string name="chat_agent_task_list_page_empty_no_active_tasks">还没有进行中的 Agent 任务。</string>
+    <string name="chat_agent_task_list_page_empty_no_tasks">还没有 Agent 任务；在聊天输入框点「+」开启「Agent 模式」发送消息即可创建。</string>
+    <string name="chat_agent_task_list_page_empty_no_active_tasks">还没有进行中的 Agent 任务；可在聊天点「+」开启「Agent 模式」下发任务，或切换「显示已归档」查看历史。</string>
 
     <!-- 行内状态与溢出菜单动作 -->
     <string name="chat_agent_task_list_page_archived_badge">已归档</string>

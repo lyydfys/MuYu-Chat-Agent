@@ -68,7 +68,8 @@ import com.muyuchat.feature.agent.workspace.R
 internal fun AgentSkillsScreen(
     state: AgentSkillsUiState,
     actions: AgentWorkspaceActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false
 ) {
     val backDescription = stringResource(R.string.agent_skills_screen_action_back)
     val refreshLabel = stringResource(R.string.agent_skills_screen_action_refresh)
@@ -102,34 +103,36 @@ internal fun AgentSkillsScreen(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
-                    TopAppBar(
-                        expandedHeight = 52.dp,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        title = { Text("Skills", style = MaterialTheme.typography.titleMedium) },
-                        navigationIcon = {
-                            McaIconButton(
-                                contentDescription = backDescription,
-                                onClick = actions.onCloseSkills
-                            ) {
-                                Icon(McaIcons.Back, contentDescription = null)
-                            }
-                        },
-                        actions = {
-                            McaButton(
-                                style = McaButtonStyle.Text,
-                                shape = ButtonDefaults.textShape,
-                                onClick = actions.onRefreshSkills,
-                                enabled = state.busy == null && !state.loading,
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text(refreshLabel)
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = Color.Transparent,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface
+                    if (!embeddedInSettingsHost) {
+                        TopAppBar(
+                            expandedHeight = 52.dp,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            title = { Text("Skills", style = MaterialTheme.typography.titleMedium) },
+                            navigationIcon = {
+                                McaIconButton(
+                                    contentDescription = backDescription,
+                                    onClick = actions.onCloseSkills
+                                ) {
+                                    Icon(McaIcons.Back, contentDescription = null)
+                                }
+                            },
+                            actions = {
+                                McaButton(
+                                    style = McaButtonStyle.Text,
+                                    shape = ButtonDefaults.textShape,
+                                    onClick = actions.onRefreshSkills,
+                                    enabled = state.busy == null && !state.loading,
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text(refreshLabel)
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
+                            )
                         )
-                    )
+                    }
                 }
             ) { innerPadding ->
                 LazyColumn(

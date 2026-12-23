@@ -38,13 +38,43 @@ internal object ChatAgentModelBinding {
      */
     fun resolve(
         choices: List<AgentModelChoice>,
-        selectedCloudChatModelId: String?
+        selectedCloudChatModelId: String?,
+        preferCloud: Boolean = true
     ): AgentModelBinding? {
         val loaded = choices.filter { it.loadState == AgentModelLoadState.LOADED }
         val cloud = selectedCloudChatModelId
             ?.let { id -> loaded.firstOrNull { it.providerId == CLOUD_PROVIDER_PREFIX + id } }
         val local = loaded.firstOrNull { it.providerId == AGENT_LOCAL_PROVIDER_ID }
-        return (cloud ?: local)?.toBinding()
+        val chosen = if (preferCloud) {
+            cloud ?: local
+        } else {
+            // User explicitly selected Local backend in chat; do not hijack with a stale cloud id.
+            local
+        }
+        return chosen?.toBinding()
+    }
+
+    /** Returns an actionable Chinese hint explaining why [resolve] returned null. */
+    fun diagnoseUnresolved(
+        choices: List<AgentModelChoice>,
+        selectedCloudChatModelId: String?,
+        preferCloud: Boolean
+    ): String? {
+        if (preferCloud && !selectedCloudChatModelId.isNullOrBlank()) {
+            val selectedCloud = choices.firstOrNull {
+                it.providerId == CLOUD_PROVIDER_PREFIX + selectedCloudChatModelId
+            }
+            if (selectedCloud != null && selectedCloud.protocolMode == AgentProtocolMode.NONE) {
+                return "当前所选云端模型（${selectedCloud.displayName}）暂不支持 Agent 协议，请切换为 OpenAI 兼容 / OpenAI Responses 云端模型或已加载的本地模型。"
+            }
+        }
+        if (!preferCloud) {
+            val hasInstalledLocal = choices.any { it.providerId == AGENT_LOCAL_PROVIDER_ID }
+            if (hasInstalledLocal) {
+                return "当前处于本地模型模式，请先在聊天页或模型管理中加载一个本地模型（或切换为已配置的云端对话模型）。"
+            }
+        }
+        return null
     }
 
     /**

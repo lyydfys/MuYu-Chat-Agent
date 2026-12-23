@@ -109,7 +109,7 @@ internal fun McaSettingsTab(
             onClearPersistentPrefixCache = viewModel::clearPersistentPrefixCache,
             onChatLocalToolsEnabledChanged = viewModel::setChatLocalToolsEnabled,
             onRichBlocksEnabledChanged = { enabled -> viewModel.setRichBlocksEnabled(enabled) },
-            agentApprovalPreset = viewModel.agentApprovalPreset(),
+            agentApprovalPreset = viewModel.rememberAgentApprovalPreset(),
             onAgentApprovalPresetChanged = viewModel::setAgentApprovalPreset,
             offlineTranslationStatus = state.offlineTranslationStatus,
             offlineTranslationStatusKind = state.offlineTranslationStatusKind,

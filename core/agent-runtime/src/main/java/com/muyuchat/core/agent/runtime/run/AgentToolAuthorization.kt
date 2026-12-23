@@ -13,7 +13,10 @@ enum class AgentToolAuthorizationBasis {
     WORKSPACE_READ_GRANT,
 
     /** Fresh `ALLOW_ONCE` approval atomically consumed exactly once. */
-    APPROVED_ONCE
+    APPROVED_ONCE,
+
+    /** The permission broker applied the user's saved tool policy without a one-shot grant. */
+    POLICY_ALLOW
 }
 
 /**

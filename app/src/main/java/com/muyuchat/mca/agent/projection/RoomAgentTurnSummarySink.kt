@@ -73,6 +73,11 @@ class RoomAgentTurnSummarySink(
                 events = events,
                 chatSessionId = chatSessionId,
                 createdAtMillis = nowMillis()
+            ) ?: AgentFailureNoticeWriter.messageFor(
+                run = run,
+                events = events,
+                chatSessionId = chatSessionId,
+                createdAtMillis = nowMillis()
             )
         ) ?: return
 

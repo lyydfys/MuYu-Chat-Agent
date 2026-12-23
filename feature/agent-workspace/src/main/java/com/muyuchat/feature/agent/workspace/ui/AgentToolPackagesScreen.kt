@@ -56,7 +56,8 @@ import com.muyuchat.feature.agent.workspace.R
 internal fun AgentToolPackagesScreen(
     state: AgentToolPackagesUiState,
     actions: AgentWorkspaceActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false
 ) {
     val confirmation = state.executable.confirmation
     if (confirmation != null) {
@@ -69,7 +70,8 @@ internal fun AgentToolPackagesScreen(
         onBack = actions.settings.onCloseToolPackages,
         onRefresh = actions.settings.onRefreshToolPackages,
         refreshEnabled = state.canRefresh,
-        modifier = modifier
+        modifier = modifier,
+        embeddedInSettingsHost = embeddedInSettingsHost
     ) {
         val notice = state.notice
         if (notice != null) {

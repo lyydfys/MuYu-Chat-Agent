@@ -45,7 +45,8 @@ import com.muyuchat.core.designsystem.McaIconSize
 internal fun AgentMemoryScreen(
     state: AgentMemoryUiState,
     actions: AgentWorkspaceActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false
 ) {
     val titleText = stringResource(R.string.agent_memory_screen_title)
     val backDescription = stringResource(R.string.agent_memory_screen_back_description)
@@ -70,7 +71,8 @@ internal fun AgentMemoryScreen(
         onBack = actions.settings.onCloseMemory,
         onRefresh = actions.settings.onRefreshMemory,
         refreshEnabled = state.canRefresh,
-        modifier = modifier
+        modifier = modifier,
+        embeddedInSettingsHost = embeddedInSettingsHost
     ) {
         val notice = state.notice
         if (notice != null) {

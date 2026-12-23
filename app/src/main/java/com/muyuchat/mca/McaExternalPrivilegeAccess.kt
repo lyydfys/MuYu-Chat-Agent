@@ -55,21 +55,44 @@ internal object McaExternalPrivilegeAccess {
         runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
     /**
-     * 用户在 Agent 配置页主动点「去授权」时的入口。
+     * 用户在 Agent 配置页主动点「去配置 / 去授权」时的入口。
      *
      * 与 [requestOnceIfAvailable] 的区别：那个是进程内只跑一次的后台尝试，
-     * 这个是**用户明确要求**，所以不看 `requestedThisProcess`，再请求一次。
+     * 这个是**用户明确要求**，所以不看 `requestedThisProcess`，再请求一次，并将授权弹窗能否
+     * 发出以及用户选择的结果回调给 UI，避免外部服务未启动或拒绝时页面毫无反馈。
      */
-    fun requestNow(activity: Activity) {
+    fun requestNow(
+        activity: Activity,
+        onResult: ((Boolean) -> Unit)? = null
+    ): Boolean {
         requestedThisProcess = true
-        runCatching {
-            Shizuku.addRequestPermissionResultListener { code, result ->
-                Log.w(TAG, "manual permission result code=" + code + " granted=" + (result == 0))
+        if (!isBinderAlive()) {
+            Log.w(TAG, "manual permission requested while external binder is absent")
+            return false
+        }
+        var listener: Shizuku.OnRequestPermissionResultListener? = null
+        return runCatching {
+            val createdListener = Shizuku.OnRequestPermissionResultListener { code, result ->
+                listener?.let { registered ->
+                    runCatching { Shizuku.removeRequestPermissionResultListener(registered) }
+                }
+                if (code == REQUEST_CODE) {
+                    val granted = result == PackageManager.PERMISSION_GRANTED
+                    Log.w(TAG, "manual permission result code=$code granted=$granted")
+                    onResult?.invoke(granted)
+                }
             }
+            listener = createdListener
+            Shizuku.addRequestPermissionResultListener(createdListener)
             Shizuku.requestPermission(REQUEST_CODE)
             Log.w(TAG, "manual permission request sent")
-        }.onFailure { failure ->
-            Log.w(TAG, "manual permission request failed: " + failure.javaClass.simpleName)
+            true
+        }.getOrElse { failure ->
+            listener?.let { registered ->
+                runCatching { Shizuku.removeRequestPermissionResultListener(registered) }
+            }
+            Log.w(TAG, "manual permission request failed: ${failure.javaClass.simpleName}")
+            false
         }
     }
 

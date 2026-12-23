@@ -49,7 +49,8 @@ internal fun AgentWorkflowsScreen(
     launch: AgentWorkflowLaunchUiState,
     schedule: AgentWorkflowScheduleUiState,
     actions: AgentWorkspaceActions,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    embeddedInSettingsHost: Boolean = false
 ) {
     val titleText = stringResource(R.string.agent_workflows_screen_title)
     val backDescription = stringResource(R.string.agent_workflows_screen_back_description)
@@ -73,7 +74,8 @@ internal fun AgentWorkflowsScreen(
         onBack = actions.settings.onCloseWorkflows,
         onRefresh = actions.settings.onRefreshWorkflows,
         refreshEnabled = state.canRefresh,
-        modifier = modifier
+        modifier = modifier,
+        embeddedInSettingsHost = embeddedInSettingsHost
     ) {
         val notice = state.notice
         if (notice != null) {

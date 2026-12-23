@@ -102,6 +102,20 @@ class AgentToolInvocationPipelineTest {
     }
 
     @Test
+    fun policyApprovalKeepsItsBasisWithoutAOneShotPrompt() = runBlocking {
+        setup()
+        val hook = RecordingFrozenCommandHook(ledger = journal) {
+            AgentFrozenCommandDecision.ReadyToExecute(
+                AgentRuntimeFixtures.frozenCommand(it), AgentToolAuthorizationBasis.POLICY_ALLOW
+            )
+        }
+        val prepared = pipeline(hook).prepare(request()) { _, _, _, _ -> run }
+        val ready = prepared as AgentToolInvocationPipeline.Preparation.Ready
+        assertEquals(AgentToolAuthorizationBasis.POLICY_ALLOW, ready.basis)
+        assertEquals(ToolInvocationStatus.VALIDATED, journal.readInvocation(ready.invocationId)!!.status)
+    }
+
+    @Test
     fun anUnknownToolIsRejectedBeforeAnyDurableProposal() = runBlocking {
         setup()
         val prepared = pipeline().prepare(request(name = "workspace.missing")) { _, _, _, _ -> run }

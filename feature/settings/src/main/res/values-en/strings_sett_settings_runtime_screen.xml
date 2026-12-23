@@ -14,7 +14,7 @@
 
     <!-- Page title and the offline image-prompt-translation card. -->
     <string name="settings_runtime_screen_title">Runtime status</string>
-    <string name="settings_runtime_screen_offline_translation_title">Offline image prompt translation · Hy-MT2</string>
+    <string name="settings_runtime_screen_offline_translation_title">Offline image prompt translation · Hy-MT3</string>
     <string name="settings_runtime_screen_download_progress">Download progress %1$d%%</string>
     <string name="settings_runtime_screen_download_cancel">Cancel download</string>
     <string name="settings_runtime_screen_download_retry">Retry download</string>

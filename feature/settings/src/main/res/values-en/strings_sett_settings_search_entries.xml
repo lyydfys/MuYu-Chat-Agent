@@ -14,7 +14,7 @@
 <resources>
 
     <!-- RUNTIME page rows -->
-    <string name="settings_search_entries_runtime_offline_translation">Offline image prompt translation · Hy-MT2</string>
+    <string name="settings_search_entries_runtime_offline_translation">Offline image prompt translation · Hy-MT3</string>
     <string name="settings_search_entries_runtime_app_update">App updates</string>
     <string name="settings_search_entries_runtime_model">Current model</string>
     <string name="settings_search_entries_runtime_performance">Performance</string>

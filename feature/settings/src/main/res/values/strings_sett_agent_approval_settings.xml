@@ -18,20 +18,23 @@
 
     <!-- 卡片标题与说明 -->
     <string name="agent_approval_settings_card_title">Agent 工具审批</string>
-    <string name="agent_approval_settings_card_summary">决定 Agent 调用工具前是否需要你确认。改动立即生效，下一轮运行就会使用。</string>
+    <string name="agent_approval_settings_card_summary">应用于所有 Agent 会话，重启后保留。下次调用工具时生效，已弹出的请求仍需处理。</string>
 
     <!-- 三档审批：chip 标签与档位说明 -->
     <string name="agent_approval_settings_cautious_title">谨慎（默认）</string>
-    <string name="agent_approval_settings_cautious_description">每次工具调用都先询问；只读工具自动放行，因为读没有可批准的动作。</string>
-    <string name="agent_approval_settings_ask_money_only_title">仅确认花钱操作</string>
-    <string name="agent_approval_settings_ask_money_only_description">只读与常规工具直接执行；截图、联网、命令这类可能产生费用或触达外部的动作仍需确认。</string>
-    <string name="agent_approval_settings_autonomous_title">全自动</string>
-    <string name="agent_approval_settings_autonomous_description">除危险操作外不再询问，包括支付与外部动作；只在完全信任的任务里使用。</string>
+    <string name="agent_approval_settings_cautious_description">只读工具自动执行，写入和外部操作先询问。</string>
+    <string name="agent_approval_settings_ask_money_only_title">帮我审批</string>
+    <string name="agent_approval_settings_ask_money_only_description">按工具风险自动审批只读和工作区写入。联网、终端、设备控制和外部操作仍需确认。</string>
+    <string name="agent_approval_settings_autonomous_title">完全访问权限</string>
+    <string name="agent_approval_settings_autonomous_description">在已授权范围内自动执行所有 Agent 工具。系统权限、离线限制和工作区边界仍然有效。</string>
 
     <!-- 无障碍：chip 的档位描述，%1$s 是档位名称 -->
     <string name="agent_approval_settings_tier_content_description">审批档位：%1$s</string>
 
     <!-- 选中「全自动」档位时的额外警告 -->
-    <string name="agent_approval_settings_autonomous_warning">全自动会跳过所有确认，包括可能产生费用的操作；请确认任务来源可信。</string>
+    <string name="agent_approval_settings_autonomous_warning">所有会话和正在运行的任务都将跳过后续工具确认，包括修改文件、执行命令、向外发送数据和可能产生费用的操作。仅在信任任务来源时开启，可随时切回谨慎。</string>
 
+    <string name="agent_approval_settings_confirm_title">开启完全访问权限？</string>
+    <string name="agent_approval_settings_confirm">确认开启</string>
+    <string name="agent_approval_settings_cancel">取消</string>
 </resources>

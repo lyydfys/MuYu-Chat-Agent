@@ -369,7 +369,7 @@ internal suspend fun AgentPromptedLoopCoordinator.prepareToolCall(
                     authorization = AuthorizedToolCommand(
                         command = prepared.command,
                         approvalId = null,
-                        basis = AgentToolAuthorizationBasis.WORKSPACE_READ_GRANT
+                        basis = prepared.basis
                     ),
                     invocationId = prepared.invocationId,
                     callHash = callHash,

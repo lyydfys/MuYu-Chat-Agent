@@ -73,4 +73,16 @@ class AgentToolOutputImageExtractionTest {
         assertTrue(extracted.content.contains("\"imageAttached\":true"))
         assertTrue(!extracted.content.contains("imageDropped"))
     }
+
+    @Test
+    fun `stripInlineImageAsStale removes obsolete base64 payload while keeping text`() {
+        val content = """{"text":"Settings screen","imageDataUrl":"$dataUrl"}"""
+
+        val stripped = stripInlineImageAsStale(content)
+
+        assertTrue(!stripped.contains("base64,"))
+        assertTrue(stripped.contains("\"imageAttached\":false"))
+        assertTrue(stripped.contains("\"staleScreenshotOmitted\":true"))
+        assertTrue(stripped.contains("Settings screen"))
+    }
 }

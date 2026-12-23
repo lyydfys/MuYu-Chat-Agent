@@ -25,7 +25,7 @@
 <resources>
 
     <!-- RUNTIME page rows -->
-    <string name="settings_search_entries_runtime_offline_translation">离线图片提示词翻译 · Hy-MT2</string>
+    <string name="settings_search_entries_runtime_offline_translation">离线图片提示词翻译 · Hy-MT3</string>
     <string name="settings_search_entries_runtime_app_update">应用更新</string>
     <string name="settings_search_entries_runtime_model">当前模型</string>
     <string name="settings_search_entries_runtime_performance">性能</string>

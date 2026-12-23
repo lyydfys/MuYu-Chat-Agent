@@ -75,6 +75,15 @@ class AgentDataAssembly(
      */
     internal val transactions = RoomAgentTransactionRunner(database)
     private val agentRoot = File(filesDir, AGENT_ROOT_DIRECTORY)
+    private val localImages = com.muyuchat.mca.agent.data.AgentLocalImages(agentRoot)
+
+    internal suspend fun saveLocalImages(workspaceId: String, taskId: String, files: List<File>) =
+        withContext(ioDispatcher) { localImages.save(workspaceId, taskId, files) }
+
+    internal suspend fun loadLocalImages(runId: String): List<com.muyuchat.core.engine.ChatImageAttachment> {
+        val task = checkNotNull(journal.readRun(runId)).task
+        return withContext(ioDispatcher) { localImages.read(task.workspaceId, task.taskId) }
+    }
 
     /**
      * Writes an already-built chat-history seed into a task's read-only `inputs/` area.

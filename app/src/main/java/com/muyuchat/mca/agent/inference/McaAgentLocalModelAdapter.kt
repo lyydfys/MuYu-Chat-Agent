@@ -89,7 +89,8 @@ internal class McaAgentLocalModelAdapter(
      */
     private val leaseSettlements: AgentLeaseSettlementListener? = null,
     private val lateProofWindowMillis: Long = DEFAULT_LATE_PROOF_WINDOW_MILLIS,
-    private val lateProofRetryMillis: Long = DEFAULT_LATE_PROOF_RETRY_MILLIS
+    private val lateProofRetryMillis: Long = DEFAULT_LATE_PROOF_RETRY_MILLIS,
+    private val loadImages: suspend (String) -> List<com.muyuchat.core.engine.ChatImageAttachment> = { emptyList() }
 ) : AgentModelPort {
 
     private val activeLock = Any()
@@ -198,6 +199,16 @@ internal class McaAgentLocalModelAdapter(
                 AgentInferenceErrors.staleAttempt(attempt)
             )
         }
+        val images = if (request.binding.capabilityEvidenceVersion == com.muyuchat.mca.agent.data.AGENT_LOCAL_IMAGES) {
+            try {
+                loadImages(attempt.runId).also { require(it.isNotEmpty()) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                return AgentInferenceErrors.failure(AgentInferenceErrorCodes.MODEL_GENERATION_FAILED,
+                    AgentErrorCategory.MODEL, "任务图片缺失或不可读，请重新附图发送。", attempt)
+            }
+        } else emptyList()
         // Reject load-bound sampling keys before taking the native resource; the profile-based
         // parse after acquisition is still authoritative for the values actually sent.
         val preValidation = parseAgentSampling(request.samplingJson, request.maxOutputTokens)
@@ -289,7 +300,10 @@ internal class McaAgentLocalModelAdapter(
         val chatRequest = mapAgentRequestToChatRequest(
             request,
             sampling,
-            nPredict = activeSampling.nPredict
+            userImages = images,
+            nPredict = if (request.binding.runtime == LocalChatRuntime.LITERT_LM.backendId) {
+                minOf(activeSampling.effectiveNPredict(), request.maxOutputTokens)
+            } else activeSampling.nPredict
         )
         val context = LocalChatExecutionContext(
             requestId = active.requestId,
@@ -375,7 +389,7 @@ internal class McaAgentLocalModelAdapter(
             return AgentModelResult.Cancelled(AgentInferenceErrors.staleAttempt(request.attempt))
         }
         return AgentModelResult.Success(
-            visibleText = text.toString(),
+            visibleText = normalizeLocalAgentReply(request, text.toString()),
             usage = usageFromStats(completed.stats)
         )
     }

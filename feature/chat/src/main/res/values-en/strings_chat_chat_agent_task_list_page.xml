@@ -31,8 +31,8 @@
     <!-- Loading and empty states -->
     <string name="chat_agent_task_list_page_loading">Loading tasks…</string>
     <string name="chat_agent_task_list_page_loading_more">Loading more…</string>
-    <string name="chat_agent_task_list_page_empty_no_tasks">There are no agent tasks yet.</string>
-    <string name="chat_agent_task_list_page_empty_no_active_tasks">There are no agent tasks in progress yet.</string>
+    <string name="chat_agent_task_list_page_empty_no_tasks">There are no agent tasks yet. Tap + in chat and turn on Agent mode to start one.</string>
+    <string name="chat_agent_task_list_page_empty_no_active_tasks">There are no active agent tasks. Tap + in chat to start one, or toggle Show archived to browse past runs.</string>
 
     <!-- Row status and overflow menu actions -->
     <string name="chat_agent_task_list_page_archived_badge">Archived</string>

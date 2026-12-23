@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceSurface
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
@@ -85,25 +89,29 @@ fun AgentSettingsContent(
                 AgentWorkspaceSurface.MCP -> AgentMcpScreen(
                     state = state.mcp,
                     actions = actions,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    embeddedInSettingsHost = true
                 )
 
                 AgentWorkspaceSurface.SKILLS -> AgentSkillsScreen(
                     state = state.skills,
                     actions = actions,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    embeddedInSettingsHost = true
                 )
 
                 AgentWorkspaceSurface.TOOL_PACKAGES -> AgentToolPackagesScreen(
                     state = state.settings.toolPackages,
                     actions = actions,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    embeddedInSettingsHost = true
                 )
 
                 AgentWorkspaceSurface.MEMORY -> AgentMemoryScreen(
                     state = state.settings.memory,
                     actions = actions,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    embeddedInSettingsHost = true
                 )
 
                 AgentWorkspaceSurface.WORKFLOWS -> AgentWorkflowsScreen(
@@ -111,7 +119,8 @@ fun AgentSettingsContent(
                     launch = state.settings.workflowLaunch,
                     schedule = state.settings.workflowSchedule,
                     actions = actions,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    embeddedInSettingsHost = true
                 )
 
                 // Unreachable: HOME/DETAIL were mapped to MCP above. Kept so the `when` stays
@@ -144,48 +153,84 @@ private fun AgentSettingsSurfaceTabs(
         AgentWorkspaceSurface.MEMORY to stringResource(R.string.agent_settings_tab_memory),
         AgentWorkspaceSurface.WORKFLOWS to stringResource(R.string.agent_settings_tab_workflows)
     )
+    val refreshAction: (() -> Unit)? = when (current) {
+        AgentWorkspaceSurface.MCP -> actions.onRefreshMcp
+        AgentWorkspaceSurface.SKILLS -> actions.onRefreshSkills
+        AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onRefreshToolPackages
+        AgentWorkspaceSurface.MEMORY -> actions.settings.onRefreshMemory
+        AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onRefreshWorkflows
+        AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> null
+    }
+    val refreshEnabled = when (current) {
+        AgentWorkspaceSurface.MCP -> state.mcp.busy == null && !state.mcp.loading
+        AgentWorkspaceSurface.SKILLS -> state.skills.busy == null && !state.skills.loading
+        AgentWorkspaceSurface.TOOL_PACKAGES -> state.settings.toolPackages.canRefresh
+        AgentWorkspaceSurface.MEMORY -> state.settings.memory.canRefresh
+        AgentWorkspaceSurface.WORKFLOWS -> state.settings.workflows.canRefresh
+        AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> false
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        entries.forEach { (surface, label) ->
-            val selected = surface == current
-            McaButton(
-                style = if (selected) McaButtonStyle.Primary else McaButtonStyle.Outlined,
-                shape = ButtonDefaults.textShape,
-                onClick = {
-                    // Close every other settings surface first, then open the chosen one.
-                    //
-                    // `state.surface` is a projection of five independent `visible` flags resolved
-                    // by a fixed priority (MCP > SKILLS > TOOL_PACKAGES > MEMORY > WORKFLOWS). Opening
-                    // a tab without closing the others therefore does nothing visible: the higher
-                    // priority surface keeps winning. On device exactly that happened — tapping 工具包
-                    // / 记忆 / 工作流 left the SKILLS content in place, while tapping MCP appeared to
-                    // work only because MCP is the highest-priority surface anyway.
-                    if (surface != AgentWorkspaceSurface.MCP) actions.onCloseMcp()
-                    if (surface != AgentWorkspaceSurface.SKILLS) actions.onCloseSkills()
-                    if (surface != AgentWorkspaceSurface.TOOL_PACKAGES) {
-                        actions.settings.onCloseToolPackages()
-                    }
-                    if (surface != AgentWorkspaceSurface.MEMORY) actions.settings.onCloseMemory()
-                    if (surface != AgentWorkspaceSurface.WORKFLOWS) actions.settings.onCloseWorkflows()
-                    when (surface) {
-                        AgentWorkspaceSurface.MCP -> actions.onOpenMcp()
-                        AgentWorkspaceSurface.SKILLS -> actions.onOpenSkills()
-                        AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onOpenToolPackages()
-                        AgentWorkspaceSurface.MEMORY -> actions.settings.onOpenMemory()
-                        AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onOpenWorkflows()
-                        else -> Unit
-                    }
-                },
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .testTag("agent-settings-tab-" + surface.name)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            entries.forEach { (surface, label) ->
+                val selected = surface == current
+                McaButton(
+                    style = if (selected) McaButtonStyle.Primary else McaButtonStyle.Outlined,
+                    shape = ButtonDefaults.textShape,
+                    onClick = {
+                        // Close every other settings surface first, then open the chosen one.
+                        //
+                        // `state.surface` is a projection of five independent `visible` flags resolved
+                        // by a fixed priority (MCP > SKILLS > TOOL_PACKAGES > MEMORY > WORKFLOWS). Opening
+                        // a tab without closing the others therefore does nothing visible: the higher
+                        // priority surface keeps winning. On device exactly that happened — tapping 工具包
+                        // / 记忆 / 工作流 left the SKILLS content in place, while tapping MCP appeared to
+                        // work only because MCP is the highest-priority surface anyway.
+                        if (surface != AgentWorkspaceSurface.MCP) actions.onCloseMcp()
+                        if (surface != AgentWorkspaceSurface.SKILLS) actions.onCloseSkills()
+                        if (surface != AgentWorkspaceSurface.TOOL_PACKAGES) {
+                            actions.settings.onCloseToolPackages()
+                        }
+                        if (surface != AgentWorkspaceSurface.MEMORY) actions.settings.onCloseMemory()
+                        if (surface != AgentWorkspaceSurface.WORKFLOWS) actions.settings.onCloseWorkflows()
+                        when (surface) {
+                            AgentWorkspaceSurface.MCP -> actions.onOpenMcp()
+                            AgentWorkspaceSurface.SKILLS -> actions.onOpenSkills()
+                            AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onOpenToolPackages()
+                            AgentWorkspaceSurface.MEMORY -> actions.settings.onOpenMemory()
+                            AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onOpenWorkflows()
+                            else -> Unit
+                        }
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("agent-settings-tab-" + surface.name)
+                ) {
+                    Text(label, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        if (refreshAction != null) {
+            McaIconButton(
+                contentDescription = stringResource(R.string.agent_mcp_screen_action_refresh),
+                onClick = refreshAction,
+                enabled = refreshEnabled,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             ) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Icon(
+                    imageVector = McaIcons.Refresh,
+                    contentDescription = null
+                )
             }
         }
     }

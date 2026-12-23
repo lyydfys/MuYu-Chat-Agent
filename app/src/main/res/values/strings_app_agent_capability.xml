@@ -25,8 +25,28 @@
 
     <string name="agent_capability_privilege_title">特权通道</string>
     <string name="agent_capability_privilege_ready">可在隐藏屏上启动应用、抓帧并注入输入</string>
-    <string name="agent_capability_privilege_missing">需要外部特权服务运行并授权本应用</string>
-    <string name="agent_capability_privilege_action">去授权</string>
-    <string name="agent_capability_privilege_stalled">外部特权服务已授权，但特权通道探测失败（请重启外部特权服务）</string>
+    <string name="agent_capability_privilege_missing">可通过内置 ADB 通道或外部特权服务启用</string>
+    <string name="agent_capability_privilege_action">去配置</string>
+    <string name="agent_capability_privilege_stalled">外部特权服务已授权，但探测未通过（可重开服务或改用内置通道）</string>
     <string name="agent_capability_footnote">隐藏屏由特权通道承载：能启动应用、抓取画面、注入点击与滑动。截屏授权只在 device.screen 截图时用到。</string>
+
+    <string name="agent_capability_expand">展开权限细节</string>
+    <string name="agent_capability_collapse">收起权限细节</string>
+    <string name="agent_capability_summary_all_ready">核心权限已全部就绪</string>
+    <string name="agent_capability_summary_missing">仍有 %1$d 项前置条件待配置</string>
+
+    <string name="agent_privilege_dialog_title">配置特权通道</string>
+    <string name="agent_privilege_dialog_builtin_title">方式一：内置特权通道（无需装第三方 App，推荐）</string>
+    <string name="agent_privilege_dialog_external_title">方式二：外部特权服务</string>
+    <string name="agent_privilege_dialog_external_authorize">向外部服务申请授权</string>
+    <string name="agent_privilege_dialog_external_open_app">打开外部特权服务</string>
+    <string name="agent_privilege_dialog_external_absent">未检测到已安装的外部特权服务，直接使用方式一的内置通道即可。</string>
+    <string name="agent_privilege_dialog_external_stalled_hint">外部服务已授权但探测失败，建议在外部服务内重启，或直接使用方式一。</string>
+    <string name="agent_privilege_dialog_recheck">立即检测</string>
+    <string name="agent_privilege_dialog_checking">正在检测通道状态…</string>
+    <string name="agent_privilege_dialog_recheck_ready">通道检测通过，已就绪。</string>
+    <string name="agent_privilege_dialog_recheck_still_waiting">尚未检测到可用通道，请确认已在电脑执行上方命令或启动外部服务后再试。</string>
+    <string name="agent_privilege_dialog_external_request_failed">未能拉起外部授权弹窗，请改用上方内置命令或先启动外部服务。</string>
+    <string name="agent_privilege_dialog_external_denied">外部特权授权未通过，可使用上方内置命令启用特权通道。</string>
+    <string name="agent_privilege_dialog_close">关闭</string>
 </resources>

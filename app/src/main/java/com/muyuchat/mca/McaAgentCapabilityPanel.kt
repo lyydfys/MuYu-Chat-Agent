@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSoftGlassTier
@@ -68,12 +72,20 @@ internal fun AgentCapabilityPanel(
      * 它能抓帧、能注入输入，但 Android 14+ 不允许普通应用把别的应用跑在上面。
      * 不写这一句，用户会以为「已就绪」=「什么都能做」。
      */
-    footnote: String? = null
+    footnote: String? = null,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null
 ) {
     val softGlass = LocalMcaSoftGlassTheme.current
     // 可选能力不进分母：把「按需」的东西算进就绪数，会让"还差一项"变成永久错觉。
     val requiredRows = rows.filter { !it.optional }
     val readyCount = requiredRows.count { it.ready }
+    val missingCount = (requiredRows.size - readyCount).coerceAtLeast(0)
+    val toggleLabel = if (expanded) {
+        stringResource(R.string.agent_capability_collapse)
+    } else {
+        stringResource(R.string.agent_capability_expand)
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -85,44 +97,85 @@ internal fun AgentCapabilityPanel(
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.34f else 0.6f)
         )
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.agent_capability_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.weight(1f))
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (onToggleExpanded != null) {
+                            Modifier
+                                .clickable(onClick = onToggleExpanded)
+                                .semantics { contentDescription = toggleLabel }
+                        } else {
+                            Modifier
+                        }
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.agent_capability_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (!expanded) {
+                            if (missingCount == 0) {
+                                stringResource(R.string.agent_capability_summary_all_ready)
+                            } else {
+                                stringResource(R.string.agent_capability_summary_missing, missingCount)
+                            }
+                        } else {
+                            stringResource(R.string.agent_capability_hint)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 ReadinessChip(
                     ready = readyCount,
                     total = requiredRows.size
                 )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.agent_capability_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(12.dp))
-            rows.forEachIndexed { index, row ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 48.dp),
-                        thickness = com.muyuchat.core.designsystem.McaHairline.Width,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
+                if (onToggleExpanded != null) {
+                    McaIconButton(
+                        contentDescription = toggleLabel,
+                        onClick = onToggleExpanded,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) McaIcons.ExpandLess else McaIcons.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
                 }
-                CapabilityRow(row)
             }
-            if (footnote != null) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = footnote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                )
+            AnimatedVisibility(visible = expanded) {
+                Column {
+                    Spacer(Modifier.height(10.dp))
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 48.dp),
+                                thickness = com.muyuchat.core.designsystem.McaHairline.Width,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            )
+                        }
+                        CapabilityRow(row)
+                    }
+                    if (footnote != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = footnote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                        )
+                    }
+                }
             }
         }
     }

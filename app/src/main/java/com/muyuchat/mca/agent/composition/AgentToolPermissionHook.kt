@@ -5,6 +5,8 @@ import com.muyuchat.core.agent.runtime.journal.AgentFrozenInvocation
 import com.muyuchat.core.agent.runtime.journal.AgentToolInvocationLedger
 import com.muyuchat.core.agent.runtime.journal.AgentToolInvocationRecord
 import com.muyuchat.core.agent.runtime.journal.AgentToolScope
+import com.muyuchat.core.agent.runtime.run.AgentToolAuthorizationBasis
+import com.muyuchat.mca.agent.security.AgentPermissionBasis
 import com.muyuchat.core.agent.runtime.run.AgentFrozenCommandDecision
 import com.muyuchat.core.agent.runtime.run.AgentFrozenCommandHook
 import com.muyuchat.core.agent.runtime.run.AgentFrozenCommandRequest
@@ -139,7 +141,14 @@ class AgentToolPermissionHook(
         }
         return when (val decision = broker.decide(candidate, policy, grant, now, approvalPolicy)) {
             is AgentPermissionDecision.AllowForTask ->
-                AgentFrozenCommandDecision.ReadyToExecute(decision.command)
+                AgentFrozenCommandDecision.ReadyToExecute(
+                    decision.command,
+                    when (decision.basis) {
+                        AgentPermissionBasis.POLICY_ALLOW -> AgentToolAuthorizationBasis.POLICY_ALLOW
+                        AgentPermissionBasis.WORKSPACE_READ_GRANT -> AgentToolAuthorizationBasis.WORKSPACE_READ_GRANT
+                        AgentPermissionBasis.APPROVED_ONCE -> error("One-shot approvals require a pending invocation")
+                    }
+                )
             is AgentPermissionDecision.NeedsApproval ->
                 AgentFrozenCommandDecision.WaitingApproval(decision.command, decision.approval)
             is AgentPermissionDecision.Denied -> AgentFrozenCommandDecision.Denied(

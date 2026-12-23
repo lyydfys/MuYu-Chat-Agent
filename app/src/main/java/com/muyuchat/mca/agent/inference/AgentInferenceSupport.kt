@@ -99,29 +99,45 @@ internal class AgentRequestIdLedger {
  * Translation of the frozen Agent transcript into the local chat request shape.
  *
  * Deliberately explicit: exactly one SYSTEM message from [AgentModelRequest.systemPrompt], then
- * USER/ASSISTANT turns only. Tools, tool exchanges and every persistent cache identity stay empty;
+ * USER/ASSISTANT turns only. LiteRT can receive declarations. Tool exchanges and cache ids stay empty;
  * request-scoped runtime context stays empty because the Agent SYSTEM is already explicit.
  */
 internal fun mapAgentRequestToChatRequest(
     request: AgentModelRequest,
     sampling: GenerationParams,
     nPredict: Int = request.maxOutputTokens.coerceAtLeast(1),
-    responseFormatJson: String? = null
+    responseFormatJson: String? = null,
+    userImages: List<ChatImageAttachment> = emptyList()
 ): ChatRequest {
     val messages = ArrayList<ChatMessage>(request.messages.size + 1)
     messages += ChatMessage(
         role = Role.SYSTEM,
-        content = request.systemPrompt,
+        content = localAgentPrompt(request),
         id = "agent-system:${request.attempt.attemptId}"
     )
-    request.conversationalMessages.forEach { message ->
-        // 工具输出里内联的截图在这里转成真正的图片附件（并从正文剥掉）。
-        // 契约的 `attachments` 通道目前没有写入方，所以模型此前只能看到一长串 base64 字符 ——
-        // 真机实测它对一张白底截图回答"深色主题"。见 AgentToolOutputImageExtraction 的说明。
-        val inline = extractInlineImage(message.content)
+    // Multi-step screen tasks accumulate one inline screenshot per step; keeping only the most recent
+    // screenshot(s) avoids overflowing LocalVisionInputPreparer.MAX_REQUEST_IMAGES and keeps VLM prefill fast.
+    val inlineRetainLimit = if (agentModelRouteFor(request.binding) == AgentModelRoute.LOCAL) {
+        MAX_RETAINED_INLINE_SCREENSHOTS_LOCAL
+    } else {
+        MAX_RETAINED_INLINE_SCREENSHOTS_CLOUD
+    }
+    val conversational = request.conversationalMessages
+    val inlineIndices = conversational.mapIndexedNotNull { index, msg ->
+        if (extractInlineImage(msg.content).attachment != null) index else null
+    }
+    val keptInlineIndices = inlineIndices.takeLast(inlineRetainLimit).toSet()
+
+    conversational.forEachIndexed { index, message ->
+        val (resolvedContent, inlineAttachment) = if (index in keptInlineIndices) {
+            val inline = extractInlineImage(message.content)
+            inline.content to inline.attachment
+        } else {
+            stripInlineImageAsStale(message.content) to null
+        }
         messages += ChatMessage(
             role = message.role.toEngineRole(),
-            content = inline.content,
+            content = resolvedContent,
             id = message.messageId,
             // 图片引用转成引擎的附件形态。
             //
@@ -137,7 +153,7 @@ internal fun mapAgentRequestToChatRequest(
                     uriString = ref.artifactId,
                     mimeType = ref.mediaType
                 )
-            } + listOfNotNull(inline.attachment)
+            } + listOfNotNull(inlineAttachment) + if (index == 0) userImages else emptyList()
         )
     }
     return ChatRequest(
@@ -162,7 +178,7 @@ internal fun mapAgentRequestToChatRequest(
         persistentRoleCardVersion = null,
         persistentMemoryVersion = null,
         protectedMessageIds = emptySet(),
-        tools = emptyList(),
+        tools = liteRtAgentDeclarations(request),
         toolExchanges = emptyList(),
         conversationContextRevision = null
     )
@@ -278,6 +294,10 @@ internal fun agentEngineFailure(
         )
     }
 }
+
+/** Keeps local VLM prefill fast while giving cloud models brief visual continuity. */
+private const val MAX_RETAINED_INLINE_SCREENSHOTS_LOCAL = 1
+private const val MAX_RETAINED_INLINE_SCREENSHOTS_CLOUD = 2
 
 internal fun usageFromStats(stats: RuntimeStats?): AgentModelUsage? {
     if (stats == null) return null

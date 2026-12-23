@@ -18,20 +18,23 @@
 
     <!-- Card title and summary -->
     <string name="agent_approval_settings_card_title">Agent tool approval</string>
-    <string name="agent_approval_settings_card_summary">Decides whether the agent asks for your confirmation before it calls a tool. Changes apply immediately and take effect on the next run.</string>
+    <string name="agent_approval_settings_card_summary">Applies to all Agent chats, including after restart. Takes effect on the next tool call. Pending requests still need a decision.</string>
 
     <!-- Three tiers: chip labels and tier explanations -->
     <string name="agent_approval_settings_cautious_title">Cautious (default)</string>
-    <string name="agent_approval_settings_cautious_description">Asks before every tool call; read-only tools run without a prompt because there is no action to approve.</string>
-    <string name="agent_approval_settings_ask_money_only_title">Costly actions only</string>
-    <string name="agent_approval_settings_ask_money_only_description">Read-only and routine tools run directly; actions that can cost money or reach outside the app, such as screen capture, network access and commands, still ask first.</string>
-    <string name="agent_approval_settings_autonomous_title">Autonomous</string>
-    <string name="agent_approval_settings_autonomous_description">No more prompts except for dangerous actions, including payments and actions outside the app; use it only for tasks whose outcome you fully trust.</string>
+    <string name="agent_approval_settings_cautious_description">Run read-only tools automatically. Ask before writes and external actions.</string>
+    <string name="agent_approval_settings_ask_money_only_title">Auto-review</string>
+    <string name="agent_approval_settings_ask_money_only_description">Automatically approve reads and workspace writes by tool risk. Ask before network, terminal, device control and external actions.</string>
+    <string name="agent_approval_settings_autonomous_title">Full access</string>
+    <string name="agent_approval_settings_autonomous_description">Automatically run all Agent tools within granted access. System permissions, offline restrictions and workspace limits still apply.</string>
 
     <!-- Accessibility: chip tier description, %1$s is the tier name -->
     <string name="agent_approval_settings_tier_content_description">Approval tier: %1$s</string>
 
     <!-- Extra warning while the fully autonomous tier is selected -->
-    <string name="agent_approval_settings_autonomous_warning">Fully autonomous skips every confirmation, including actions that can cost money; make sure the task source is trustworthy.</string>
+    <string name="agent_approval_settings_autonomous_warning">All chats and active tasks will skip future tool prompts, including file changes, commands, data sharing and actions that may cost money. Enable only for trusted tasks. Switch back to Cautious at any time.</string>
 
+    <string name="agent_approval_settings_confirm_title">Enable full access?</string>
+    <string name="agent_approval_settings_confirm">Enable</string>
+    <string name="agent_approval_settings_cancel">Cancel</string>
 </resources>
