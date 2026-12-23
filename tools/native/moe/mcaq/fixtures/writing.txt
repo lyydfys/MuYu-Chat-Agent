@@ -1,0 +1,2 @@
+图书编辑核对了目录和页码，发现第二章的标题比正文多了一个字。她先在原稿上标注差异，然后联系作者确认，最后将修订内容录入系统。出版之前，校对人员又逐页检查了一遍。
+A product manager asked for a summary of the weekly report. The team delivered a short note describing what changed, what remained uncertain and which decisions were due on Friday. No customer names appeared in the note.

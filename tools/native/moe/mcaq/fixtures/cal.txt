@@ -1,0 +1,5 @@
+列车从甲站开往乙站，去程速度每小时六十公里，返回时每小时四十公里，往返的平均速度是多少？解法是把两站之间的距离设为一百二十公里，去程两小时，返程三小时，总路程二百四十公里除以五小时得到四十八公里每小时。
+Write a function that counts distinct words without punctuation. Use a set to avoid duplicates and handle empty strings explicitly.
+def unique_words(s):
+    return len({w.lower().strip(".,!?") for w in s.split() if w.strip(".,!?")})
+解释为什么月球表面有许多环形山，指出大气层、撞击和地质活动的影响。阅读记录并提取地点与日期，返回合法 JSON。{"city":"杭州","date":"2026-03-15"}

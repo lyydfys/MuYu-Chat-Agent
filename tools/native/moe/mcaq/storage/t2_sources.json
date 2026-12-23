@@ -1,0 +1,30 @@
+{
+  "llama-context.cpp": {
+    "original": "62ab292cb41dce887d6f4014b5854dcd9169de92a5e4fcf4f92676ec7c3458eb",
+    "candidate": "f9e9086f7eafe7c7737800fa4250b79a23c4c473f0be5d8be43a1fe3f82979b8"
+  },
+  "llama-model-loader.cpp": {
+    "original": "0e7bf0066ecbde41f696ecdb449228061d03222506f12063c7f5f449b940c279",
+    "candidate": "dfc7c1057947cf5aa726d979fac2594e11ae5fc79960439ad5b0cc33c54ae62a"
+  },
+  "llama-moe-cache.cpp": {
+    "original": "e92e8f386be27faf80b04d468f57e5fa27be95848a886a6650083447747beb77",
+    "candidate": "2f01e665ef125b61ae6a4e8177390da74ff390c3fb95149a91770fc13c1f325c"
+  },
+  "t1.hpp": {
+    "original": "4b56c5625a80b3932be0ad51308903c76878f587c18441ced35c2c2ef02356af",
+    "candidate": "6b68ae44b13a50f88b1a727c819476b17a79773b460747d6abd3432bad6777bf"
+  },
+  "moe_transfer_pool.hpp": {
+    "original": "d7c7d00b47113caa91d7a5efe4fc25485a512b87c8233b117696ecfa67aaa6ee",
+    "candidate": "a771f50ecc702ca18a283bc5dcf8796cc311f644bcf480327664e7d969c43ac5"
+  },
+  "moe_tile_reader.hpp": {
+    "original": "eb49bb97bba5a1083998993ced2dcb48ef3c82dcc512fee088f03657eaac4231",
+    "candidate": "eb49bb97bba5a1083998993ced2dcb48ef3c82dcc512fee088f03657eaac4231"
+  },
+  "moe_victim_cache.hpp": {
+    "original": "c193aa2934e7cabc7667ba01f5395401c3be2f0272ff998e0eaa44ba2991e69a",
+    "candidate": "c193aa2934e7cabc7667ba01f5395401c3be2f0272ff998e0eaa44ba2991e69a"
+  }
+}

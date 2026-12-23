@@ -86,4 +86,4 @@
 
 ## 资料
 
-参考 [llama.cpp 的 MoE 缓存说明](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/moe-cache.md)、[QVAC 的 Hexagon 实现讨论](https://github.com/tetherto/qvac-fabric-llm.cpp/pull/719)、[Hexagon Qwen4](https://github.com/afsozer/hexagon-qwen4) 和 [Mobiinfer Android 的实现讨论](https://github.com/IPADS-SAI/Mobiinfer-Android/pull/15)。上述速度均来自本项目在本机的测量。
+参考 [llama.cpp 的 MoE 缓存说明](https://github.com/ggml-org/llama.cpp/blob/1579b02545274244eb159d204218d8dfab37baf0/docs/moe-cache.md)、[QVAC 的 Hexagon 实现讨论](https://github.com/tetherto/qvac-fabric-llm.cpp/pull/719) 和 [Hexagon Qwen4](https://github.com/afsozer/hexagon-qwen4)。上述速度均来自本项目在本机的测量。

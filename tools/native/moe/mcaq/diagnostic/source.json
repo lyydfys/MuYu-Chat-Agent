@@ -1,0 +1,22 @@
+{
+  "third_party/llama.cpp/src/llama-sampler.cpp": {
+    "original": "4ebee0f29e27d356433811f6724959d4d96b89d968f6e38faa3747972bab00d2",
+    "candidate": "96f8776a10f93800063f4178cf0758daaa30cb1e7bb3db852c567ccb971c10b7"
+  },
+  "third_party/llama.cpp/src/llama-moe-cache.cpp": {
+    "original": "c9a3ca030ba9958d4bc56abea74dcc378131216e86893262f90f08bfa18279ea",
+    "candidate": "f96660343ba5cf423e4bb8250e43ca5e5dacbf452b0b44792fa4e7696a1d9bbd"
+  },
+  "core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp": {
+    "original": "9fd02bb4b2c1ad8b8cbc4417788a861b6584e44ac067b73b0ec5734f31c38679",
+    "candidate": "c82b028aeb9fd1f86b945a7dfda51f153ab90c04160626d2095ed06c33175c5e"
+  },
+  "core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp": {
+    "original": "eb49bb97bba5a1083998993ced2dcb48ef3c82dcc512fee088f03657eaac4231",
+    "candidate": "e217dc251e7b62fafcc3e4ce0ce24160badbac15d7facd7a3a2938523725c7db"
+  },
+  "wave_test.cpp": {
+    "original": "68eade7d7f2e7e5bea3fe08468b2c320f283f283bfee5ec17a0180a3923e873e",
+    "candidate": "21a467e4bf4a48373b2d917c5196bfc813c7c83e3049e36013f3ac8a3e769bf0"
+  }
+}

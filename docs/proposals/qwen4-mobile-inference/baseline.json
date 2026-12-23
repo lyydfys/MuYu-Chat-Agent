@@ -1,0 +1,124 @@
+{
+  "protocol": "mca-q4-mobile-v1",
+  "workload": "pelican-svg",
+  "profile": "baseline",
+  "catalogRevision": "57896eadedcdfef41698d67f5793aef0a80122f0",
+  "assets": [
+    {
+      "file": "Qwen4-35B-A3B-HEXQ2K-00001-of-00002.gguf",
+      "bytes": 12922970208,
+      "sha256": "e9e21a445df8efd4824ec5dc7c5a907cc9c84d17e48ed7760d698efbcf225089"
+    },
+    {
+      "file": "Qwen4-35B-A3B-HEXQ2K-00002-of-00002.gguf",
+      "bytes": 11520258240,
+      "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4"
+    },
+    {
+      "file": "MCA-Qwen4-35B-A3B-HEXQ2K-DFlash2-Code-v2-32k.gguf",
+      "bytes": 335442144,
+      "sha256": "bd4bf359b94162a51afc369074a8707f099ec5fbfb8876dc8f1eed5b2c71b8e2"
+    }
+  ],
+  "request": {
+    "activity": "MainActivity",
+    "backend": "LOCAL",
+    "chatTemplateMode": "auto",
+    "systemPrompt": "你是一个有帮助的助手。",
+    "prompt": "创建一个HTML，内容是SVG绘制一个鹈鹕骑自行车的2D动画。",
+    "seed": 42,
+    "nPredict": 8192,
+    "stopWords": [],
+    "tools": false,
+    "memory": false,
+    "webSearch": false,
+    "fileContext": false,
+    "agent": false
+  },
+  "effectiveConfig": {
+    "n_ctx": 16384,
+    "n_threads": 6,
+    "n_threads_batch": 6,
+    "n_batch": 512,
+    "n_ubatch": 32,
+    "n_gpu_layers": -1,
+    "main_gpu": 0,
+    "split_mode": "none",
+    "n_cpu_moe": 0,
+    "moe_cache_mib": 3072,
+    "moe_cache_elastic": true,
+    "cache_type_k": "f16",
+    "cache_type_v": "f16",
+    "flash_attn": "auto",
+    "perf": true,
+    "n_parallel": 1,
+    "cache_reuse": 0,
+    "spec_type": "draft-dflash2",
+    "spec_draft_n_max": 3,
+    "mmap": true,
+    "mlock": false
+  },
+  "native": {
+    "temperature": 0.6,
+    "topK": 20,
+    "topP": 0.9,
+    "minP": 0,
+    "repeatPenalty": 1.05,
+    "repeatLastN": 64,
+    "presencePenalty": 0,
+    "frequencyPenalty": 0,
+    "useJinja": true,
+    "enableThinking": false,
+    "maxNewTokens": 8192
+  },
+  "observations": {
+    "timingStart": "send_action_down",
+    "timingEnd": "second_stable_visible_frame",
+    "load": "preloaded_fresh_chat",
+    "preview": "after_timing",
+    "recording": false,
+    "clock": "elapsedRealtimeNanos",
+    "units": "ms",
+    "targetBackend": "HTP",
+    "roundsPerDevice": [
+      "1",
+      "2",
+      "3",
+      "heat"
+    ]
+  },
+  "review": [
+    "airgapLocalOnly",
+    "freshChatNoPrefixReuse",
+    "sendActionDown",
+    "visibleAnswerStableTwoFrames",
+    "completeNoLoop",
+    "appPreviewSourceMatch",
+    "offlineNoDependencies",
+    "pelicanRidesBike",
+    "wheelAndRiderMotion",
+    "restartWorks",
+    "inlineSvg",
+    "validHtml",
+    "firstTextVisible",
+    "previewRunsOffline",
+    "noTruncation"
+  ],
+  "evidence": [
+    "build",
+    "device",
+    "assets",
+    "request",
+    "native",
+    "result",
+    "review",
+    "events",
+    "render",
+    "terminal"
+  ],
+  "rates": {
+    "wall": "1000 * completionTokens / elapsedMs",
+    "decode": "1000 * completionTokens / decodeMs",
+    "pooled": "1000 * sum(completionTokens) / sum(elapsedMs)"
+  }
+}

@@ -1,0 +1,3 @@
+水库原有四百二十立方米水。进水管每分钟注入十二立方米，排水管每分钟排出五立方米。两管同时打开，水量每分钟净增加七立方米。过了二十分钟，水库中共有五百六十立方米水。若再单独开启排水管十二分钟，剩余水量为五百立方米。
+There are six ways to select a pair of people from a group of four. To see this, count the twelve ordered pairs of distinct people and divide by two. Each unordered pair appears twice in the ordered list. The same argument gives n times n minus one, divided by two, for a group of size n.
+一个正方形的边长增加百分之十，面积就会增加百分之二十一。原因是新面积等于原面积乘以一点一的平方，不能简单地把两个方向上的增幅相加。

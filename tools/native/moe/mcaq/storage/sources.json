@@ -1,0 +1,14 @@
+{
+  "llama-model-loader.cpp": {
+    "original": "afd4c460855e548758800346a117bdd2a2f6ab6d4fdfcd1c765b2c98c8ea0719",
+    "candidate": "0e7bf0066ecbde41f696ecdb449228061d03222506f12063c7f5f449b940c279"
+  },
+  "llama-context.cpp": {
+    "original": "23d9c33fc8ffd7cea66c0e6cf7af71daf506d0be845f34679f2bdceb3b81b72e",
+    "candidate": "62ab292cb41dce887d6f4014b5854dcd9169de92a5e4fcf4f92676ec7c3458eb"
+  },
+  "llama-moe-cache.cpp": {
+    "original": "c9a3ca030ba9958d4bc56abea74dcc378131216e86893262f90f08bfa18279ea",
+    "candidate": "e92e8f386be27faf80b04d468f57e5fa27be95848a886a6650083447747beb77"
+  }
+}

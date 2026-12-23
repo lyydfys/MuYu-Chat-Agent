@@ -1,0 +1,186 @@
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index ba81d859ed26907faa196e9acb73a5e42519fa94..daf04277ac45b2c8d3506c60c8745279a34a43e4 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2753,6 +2753,8 @@ struct ggml_hexagon_backend_instance : ggml_backend {
+     uint64_t grouped_submissions = 0;
+     uint64_t fused_down = 0;
+     uint64_t verified_gdn = 0;
++    uint64_t draft_conv = 0;
++    uint64_t draft_residual = 0;
+ #endif
+     bool small_pipeline = false;
+     bool gdn_verify = false;
+@@ -2918,6 +2920,11 @@ static ggml_hexagon_split_plan * ggml_hexagon_moe_plan(ggml_backend_t backend, c
+ static void ggml_backend_hexagon_free(ggml_backend_t backend) {
+ #ifdef MCA_Q4_LAB
+     const auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
++    if (instance->draft_conv) {
++        GGML_LOG_INFO("MCA DFlash2 HTP: conv=%llu residual=%llu protocol=%u\n",
++                      (unsigned long long) instance->draft_conv,
++                      (unsigned long long) instance->draft_residual, HTP_VERIFY_GROUP_VERSION);
++    }
+     if (instance->gdn_verify) {
+         const auto * session = static_cast<ggml_hexagon_session *>(backend->context);
+         GGML_LOG_INFO("MCA Q4 verify: protocol=%u grouped=%llu fused_down=%llu gdn=%llu\n",
+@@ -3006,8 +3013,10 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+     // descriptors when a session no longer advertises the same protocol.
+     const bool group_ready = sess->verify_group && (plan || instance->gdn_verify);
+     const bool gdn_ready = group_ready && instance->gdn_verify;
++    const bool conv_ready = !plan && !instance->gdn_verify && sess->verify_group &&
++                            sess->mdev.count == 1 && htp_fusion_enabled(HTP_FUSE_DFLASH2_CONV);
+     const uint8_t options = uint8_t(group_ready) | (uint8_t(gdn_ready) << 1) |
+-                            (uint8_t(instance->small_pipeline) << 2);
++                            (uint8_t(instance->small_pipeline) << 2) | (uint8_t(conv_ready) << 3);
+     auto & cached_options = plan ? plan->options : sess->cached_options;
+     const bool cache_hit = graph->uid != 0 && uid == graph->uid && cached_options == options;
+     if (plan) sess->cached_uid = 0;
+@@ -3042,6 +3051,7 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+         }
+ 
+         htp_lower_graph(sess, graph, nodes);
++        if (conv_ready) htp_fusion_dflash2_nodes(sess, graph, nodes);
+         if (group_ready) {
+             htp_fusion_verify_nodes(sess, graph, nodes, gdn_ready);
+         }
+@@ -3083,6 +3093,10 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+         const bool mmid = node.opcode == HTP_OP_MUL_MAT_ID || node.opcode == HTP_OP_MUL_MAT_ID_NX;
+ #ifdef MCA_Q4_LAB
+         auto * diagnostics = static_cast<ggml_hexagon_backend_instance *>(backend);
++        if (node.opcode == HTP_OP_DFLASH2_CONV) {
++            ++diagnostics->draft_conv;
++            diagnostics->draft_residual += node.inputs.size() == 4;
++        }
+         if (node.opcode == HTP_OP_GATED_DELTA_NET &&
+                 node.kparams<htp_gdn_kernel_params>()->verify_heads) ++diagnostics->verified_gdn;
+         if (mmid) {
+@@ -3367,7 +3381,10 @@ static void ggml_backend_hexagon_graph_optimize(ggml_backend_t backend, ggml_cgr
+         }
+     }
+ 
+-    GGML_UNUSED(params);
++    auto * instance = static_cast<ggml_hexagon_backend_instance *>(backend);
++    if (!instance->gdn_verify && sess->mdev.count == 1 && htp_fusion_enabled(HTP_FUSE_DFLASH2_CONV)) {
++        htp_fusion_retain_dflash2(gf, params);
++    }
+ }
+ 
+ static uint64_t ggml_hexagon_session_key(const ggml_hexagon_session * sess) {
+diff --git a/ggml/src/ggml-hexagon/htp-fusion.cpp b/ggml/src/ggml-hexagon/htp-fusion.cpp
+index cf559d28b255267ef58683bb5a15369d432e91e3..3c32d2a55212b2d938757f32fb41abb47a3651ae 100644
+--- a/ggml/src/ggml-hexagon/htp-fusion.cpp
++++ b/ggml/src/ggml-hexagon/htp-fusion.cpp
+@@ -1,5 +1,6 @@
+ #include "htp-fusion.h"
+ #include "htp-kparams.h"
++#include "htp-mca-dflash2.h"
+ #include "htp-repack.h"
+ #include "ggml-impl.h"
+ 
+@@ -1002,6 +1003,17 @@ static bool htp_fuse_verify_down(const ggml_cgraph * graph, const htp_opnode & g
+     return true;
+ }
+ 
++void htp_fusion_retain_dflash2(ggml_cgraph * graph, ggml_backend_graph_optimize_params * params) {
++    if (graph && htp_fusion_enabled(HTP_FUSE_DFLASH2_CONV)) mca_htp::df2::retain(graph, params);
++}
++
++void htp_fusion_dflash2_nodes(const ggml_hexagon_session * sess, const ggml_cgraph * graph,
++                              std::vector<htp_opnode> & nodes) {
++    if (!graph || !sess || !htp_fusion_enabled(HTP_FUSE_DFLASH2_CONV) ||
++        htp_session_mdev_count(sess) != 1 || htp_session_n_hvx(sess) == 0) return;
++    mca_htp::df2::fuse(sess, graph, nodes);
++}
++
+ void htp_fusion_verify_nodes(const ggml_hexagon_session * sess, const ggml_cgraph * graph,
+                              std::vector<htp_opnode> & nodes, bool enable_gdn) {
+     if (htp_session_mdev_count(sess) != 1) return;
+diff --git a/ggml/src/ggml-hexagon/htp-fusion.h b/ggml/src/ggml-hexagon/htp-fusion.h
+index 8db579c38d80897cef7a77ba3c0c2c3876b07f16..99393fc8d5dec26442fa0b350d22249e0b836f35 100644
+--- a/ggml/src/ggml-hexagon/htp-fusion.h
++++ b/ggml/src/ggml-hexagon/htp-fusion.h
+@@ -23,6 +23,7 @@ enum htp_fusion_flags {
+     HTP_FUSE_MUL_MAT_NX_GLU   = (1 << 17), // 131072
+     HTP_FUSE_RMS_NORM_MUL_MM  = (1 << 18), // 262144
+     HTP_FUSE_SWIGLU_MMID      = (1 << 19),
++    HTP_FUSE_DFLASH2_CONV     = (1 << 20),
+ };
+ 
+ static inline bool htp_fusion_enabled(int flag) {
+@@ -35,6 +36,9 @@ bool htp_fusion_can_stack(const struct ggml_tensor * a);
+ bool htp_fusion_can_stack(const struct ggml_tensor * a, const struct ggml_tensor * b);
+ int  htp_fusion_max(const struct ggml_cgraph * graph, int idx);
+ void htp_fusion_tag_graph(struct ggml_cgraph * graph);
++void htp_fusion_retain_dflash2(struct ggml_cgraph * graph, struct ggml_backend_graph_optimize_params * params);
++void htp_fusion_dflash2_nodes(const struct ggml_hexagon_session * sess, const struct ggml_cgraph * graph,
++                              std::vector<struct htp_opnode> & nodes);
+ void htp_fusion_verify_nodes(const struct ggml_hexagon_session * sess, const struct ggml_cgraph * graph,
+                              std::vector<struct htp_opnode> & nodes, bool enable_gdn);
+ bool htp_fusion_try_fuse(const struct ggml_hexagon_session * sess, struct htp_opnode & prev, const struct htp_opnode & cur);
+diff --git a/ggml/src/ggml-hexagon/htp-opnode.cpp b/ggml/src/ggml-hexagon/htp-opnode.cpp
+index 761bf65e9d1cbf72c3c44262e919199086f62cc5..399680622acf95dfbf73c59c9b53a495136952df 100644
+--- a/ggml/src/ggml-hexagon/htp-opnode.cpp
++++ b/ggml/src/ggml-hexagon/htp-opnode.cpp
+@@ -53,6 +53,7 @@ std::string htp_opnode::name() const {
+         }
+         case HTP_OP_MUL_MAT_ID_NX:  return "MUL_MAT_ID_NX";
+         case HTP_OP_MUL_ID:         return "MUL_ID";
++        case HTP_OP_DFLASH2_CONV:   return inputs.size() == 4 ? "DFLASH2_CONV_ADD" : "DFLASH2_CONV";
+         case HTP_OP_ADD:
+         case HTP_OP_SUB:
+         case HTP_OP_MUL:
+diff --git a/ggml/src/ggml-hexagon/htp/CMakeLists.txt b/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+index 037a83a1c0474459d380ad1baad5d9f85cb26f94..57fa222959b30dc9266ab5959921f81048b8c365 100644
+--- a/ggml/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -28,6 +28,7 @@ add_library(${HTP_LIB} SHARED
+     matmul-hvx.c
+     flash-attn-ops.c
+     gated-delta-net-ops.c
++    dflash2-conv.c
+     binary-ops.c
+     unary-ops.c
+     sum-rows-ops.c
+diff --git a/ggml/src/ggml-hexagon/htp/htp-ops.h b/ggml/src/ggml-hexagon/htp/htp-ops.h
+index 1d4c21bab3de3da1b31430440b73fe108ed5e57e..bcf9c048e58007731ec702b8aeed13f224d10286 100644
+--- a/ggml/src/ggml-hexagon/htp/htp-ops.h
++++ b/ggml/src/ggml-hexagon/htp/htp-ops.h
+@@ -132,6 +132,7 @@ enum htp_op_code {
+     HTP_OP_TIMESTEP_EMBEDDING,
+     HTP_OP_MUL_MAT_NX_GLU,
+     HTP_OP_MUL_ID,
++    HTP_OP_DFLASH2_CONV,
+     HTP_OP_INVALID
+ };
+ 
+@@ -302,7 +303,7 @@ struct htp_opbatch_req {
+ 
+ // The final trace counter is unused when no trace was requested. Earlier
+ // skeletons zero this word. Only a positive reply enables grouped down.
+-#define HTP_VERIFY_GROUP_VERSION 0x48563502u
++#define HTP_VERIFY_GROUP_VERSION 0x48563512u
+ struct htp_opbatch_rsp {
+     uint64_t seq;            // Sequence number
+     uint64_t cycles_start;   // Start cycle counter
+diff --git a/ggml/src/ggml-hexagon/htp/main.c b/ggml/src/ggml-hexagon/htp/main.c
+index 3eb510b0555ee9dc10cb6f95bb64287c3fdd45c9..02af794cf7f429caa474098737422fe505a8e2f7 100644
+--- a/ggml/src/ggml-hexagon/htp/main.c
++++ b/ggml/src/ggml-hexagon/htp/main.c
+@@ -32,6 +32,7 @@
+ #include "htp-trace.h"
+ #include "allreduce-ops.h"
+ #include "dsv4-hc-ops.h"
++#include "dflash2-conv.h"
+ #include "htp-fence.h"
+ 
+ // Build-time evidence for the Android bundle check. Dispatch still needs
+@@ -978,6 +979,9 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_MUL_ID:
+             return op_binary(octx);
+ 
++        case HTP_OP_DFLASH2_CONV:
++            return op_dflash2_conv(octx);
++
+         case HTP_OP_NORM:
+         case HTP_OP_RMS_NORM:
+         case HTP_OP_RMS_NORM_MUL:

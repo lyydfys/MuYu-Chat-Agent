@@ -1,0 +1,286 @@
+--- a/llama-context.cpp
++++ b/llama-context.cpp
+@@ -596,7 +596,7 @@
+ 
+         if (!model.layers.empty() && mcaq::t1::packed(model.layers[0].ffn_gate_exps) &&
+                 (!cparams.moe_cache_size || cparams.moe_cache_cpu_share != 0 || cparams.n_ubatch > 32)) {
+-            throw std::runtime_error("MCAQ-T1 requires device MoE cache, no CPU spill and ubatches <= 32");
++            throw std::runtime_error("MCAQ-T2 requires device MoE cache, no CPU spill and ubatches <= 32");
+         }
+         if (cparams.moe_cache_size > 0) {
+             moe_cache = std::make_unique<llama_moe_cache>(model, model.no_alloc(), backend_ptrs, backend_buft, cparams.moe_cache_size, cparams.moe_cache_cpu_share);
+--- a/llama-model-loader.cpp
++++ b/llama-model-loader.cpp
+@@ -588,7 +588,7 @@
+         storage.bind(metadata, ctx);
+         files.emplace_back(new llama_file(storage.path.c_str(), "rb", use_direct_io));
+         if (storage.active) {
+-            LLAMA_LOG_INFO("MCAQ T1: opened bytes=%llu packed=%llu projections=30720 metadata_offset=%zu\n",
++            LLAMA_LOG_INFO("MCAQ T2: opened bytes=%llu packed=%llu projections=30720 metadata_offset=%zu\n",
+                 (unsigned long long) files.back()->size(), (unsigned long long) (120*mcaq::t1::tensor_bytes),
+                 gguf_get_data_offset(metadata));
+         }
+@@ -613,7 +613,7 @@
+         get_key(llm_kv(LLM_KV_SPLIT_COUNT), n_split, false);
+ 
+         if (storage.active) {
+-            if (n_split != 2 || !splits.empty()) throw std::runtime_error("MCAQ-T1 needs the paired PLE only");
++            if (n_split != 2 || !splits.empty()) throw std::runtime_error("MCAQ-T2 needs the paired PLE only");
+             paths = {storage.path, storage.ple};
+             n_backbone = 2;
+         } else if (n_split > 1) {
+@@ -1918,7 +1918,7 @@
+             GGML_ASSERT(buf_mmap || cur->data); // either we have a buffer to allocate the tensor in, or it is already allocated
+             if (mcaq::t1::packed(weight->tensor)) {
+                 if (!buf_mmap || cur->data || !ggml_backend_buffer_is_host(buf_mmap))
+-                    throw std::runtime_error("MCAQ-T1 expert requires direct host mapping");
++                    throw std::runtime_error("MCAQ-T2 expert requires direct host mapping");
+                 cur->flags |= mcaq::t1::packed_flag;
+             }
+             if (buf_mmap && cur->data == nullptr) {
+--- a/llama-moe-cache.cpp
++++ b/llama-moe-cache.cpp
+@@ -464,6 +464,12 @@
+     bool partition = false;
+     bool track_ready = false;
+     bool t1 = false;
++    const uint8_t *expert_base = nullptr;
++    uint64_t triplet_hints = 0, single_hints = 0;
++
++    const uint8_t *physical_source(unsigned layer, unsigned expert, unsigned part) const {
++        return expert_base + (mcaq::t1::physical(layer, expert, part) - mcaq::t1::begin);
++    }
+     uint64_t t1_segments = 0, t1_bytes = 0, empty_lookups = 0;
+     bool scatter = false, wave = false;
+     bool verifying = false;
+@@ -674,7 +680,7 @@
+             }
+         }
+         if (groups.empty()) {
+-            if (t1) throw std::runtime_error("MCAQ-T1 has no mapped expert cache");
++            if (t1) throw std::runtime_error("MCAQ-T2 has no mapped expert cache");
+             LLAMA_LOG_WARN("%s: no layer has all of its experts in host memory, MoE cache is disabled\n", __func__);
+             return;
+         }
+@@ -919,19 +925,24 @@
+         if (t1) {
+             if (!q4 || !transfers || groups.size() != 1 || groups.front().layers.size() != 40 ||
+                     groups.front().n_slots < 256 || cpu_share_q)
+-                throw std::runtime_error("MCAQ-T1 requires complete cache coverage");
++                throw std::runtime_error("MCAQ-T2 requires complete cache coverage");
+             const auto & g = groups.front();
++            LLAMA_LOG_INFO("MCAQ T2: active layers=40 slots=%d temp_bytes=0 prep_us=0\n", g.n_slots);
+             const auto & d = devices[g.id];
+             if (!d.pack || !d.check_bank || !d.check_layout || g.banks.size() != 3 ||
+                     !std::all_of(g.banks.begin(), g.banks.end(), [&](auto *b) { return d.check_bank(d.backend, b); }))
+-                throw std::runtime_error("MCAQ-T1 tile ABI unavailable");
++                throw std::runtime_error("MCAQ-T2 tile ABI unavailable");
+             for (int il = 0; il < 40; ++il) {
+                 const auto & w = layers[il].experts;
+-                if (w.size() != 3 || !layers[il].slot_map) throw std::runtime_error("MCAQ-T1 incomplete layer");
++                if (w.size() != 3 || !layers[il].slot_map) throw std::runtime_error("MCAQ-T2 incomplete layer");
+                 for (unsigned ip = 0; ip < 3; ++ip) {
+                     if (!mcaq::t1::packed(w[ip]) || !w[ip]->data || !d.check_layout(w[ip]) ||
+                         mca::llama::MoeTileLayout::name(il, ip) != w[ip]->name)
+-                        throw std::runtime_error("MCAQ-T1 mismatched projection");
++                        throw std::runtime_error("MCAQ-T2 mismatched projection");
++                    if (il == 0 && ip == 0) expert_base = static_cast<const uint8_t *>(w[ip]->data);
++                    const auto delta = mcaq::t1::offset(il, ip) - mcaq::t1::begin;
++                    if (uintptr_t(w[ip]->data) != uintptr_t(expert_base) + delta)
++                        throw std::runtime_error("MCAQ-T2 requires one contiguous expert mapping");
+                 }
+             }
+         }
+@@ -999,9 +1010,11 @@
+     ~impl() {
+ #ifdef MCA_MOBILE_MOE
+         drain();
+-        if (t1) LLAMA_LOG_INFO("MCAQ T1: empty_lookups=%llu layers=%zu temp_bytes=0\n",
++        if (t1) LLAMA_LOG_INFO("MCAQ T2: triplet_hints=%llu single_hints=%llu\n",
++            (unsigned long long)triplet_hints, (unsigned long long)single_hints);
++        if (t1) LLAMA_LOG_INFO("MCAQ T2: empty_lookups=%llu layers=%zu temp_bytes=0\n",
+             (unsigned long long)empty_lookups, groups.empty() ? size_t(0) : groups.front().layers.size());
+-        if (t1) LLAMA_LOG_INFO("MCAQ T1: direct_segments=%llu source_bytes=%llu wave_bytes=%llu\n",
++        if (t1) LLAMA_LOG_INFO("MCAQ T2: direct_segments=%llu source_bytes=%llu wave_bytes=%llu\n",
+             (unsigned long long)t1_segments, (unsigned long long)t1_bytes, (unsigned long long)tiles.bytes());
+         if (track_ready) {
+             for (const auto & d : devices) {
+@@ -1260,12 +1273,15 @@
+                 size_t n = 1;
+                 while (
+ #ifdef MCA_MOBILE_MOE
+-                       !(direct && (staged || track)) &&
++                       !t1 && !(direct && (staged || track)) &&
+ #endif
+                        i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
+                     n++;
+                 }
+                 const auto * src_data = (const uint8_t *) w->data + fills[i].expert*expert_size;
++#ifdef MCA_MOBILE_MOE
++                if (t1) src_data = physical_source(il, fills[i].expert, ip);
++#endif
+                 const size_t dst_off = fills[i].slot*expert_size;
+ #ifdef MCA_MOBILE_MOE
+                 // plan() assigns each miss one distinct slot. No graph is
+@@ -1280,7 +1296,8 @@
+                             using Layout = mca::llama::MoeTileLayout;
+                             const uint32_t old = uint32_t(fills[i].displaced);
+                             const auto * original = layers[old / Layout::experts].experts[ip];
+-                            victims.cool_original(static_cast<const uint8_t *>(original->data) +
++                            victims.cool_original(t1 ? physical_source(old / Layout::experts, old % Layout::experts, ip)
++                                                      : static_cast<const uint8_t *>(original->data) +
+                                                   (old % Layout::experts) * expert_size);
+                         }
+                         if (tiled && !hit) tiles.assign(job, il, fills[i].expert, ip);
+@@ -1291,14 +1308,25 @@
+                         if (job.pack) {
+                             ++t1_segments;
+                             t1_bytes += job.bytes;
++                            // Gate leads a contiguous three-projection hint. A partial
++                            // victim hit can leave the gate in RAM, so keep an individual
++                            // hint for each mapped sibling when no leader was published.
++                            job.pack = mcaq::t1::copy_tiles;
++                            if (ip == 0) {
++                                job.hint_bytes = 3 * expert_size;
++                                ++triplet_hints;
++                            } else if (segments[i].hint_bytes) {
++                                job.pack = nullptr; // already packed, ordinary memcpy
++                            } else {
++                                ++single_hints;
++                            }
+                         }
+-                        if (job.pack) job.pack = mcaq::t1::copy_tiles;
+                     }
+                 } else
+ #endif
+                 {
+ #ifdef MCA_MOBILE_MOE
+-                    if (t1) throw std::runtime_error("MCAQ-T1 lost direct bank");
++                    if (t1) throw std::runtime_error("MCAQ-T2 lost direct bank");
+                     can_defer = false;
+ #endif
+                     ggml_backend_tensor_set_async(backend, bank, src_data, dst_off, n*expert_size);
+@@ -1501,7 +1529,7 @@
+         if (pimpl->t1) {
+             pimpl->wave = true;
+             pimpl->batch_limit = 32;
+-            LLAMA_LOG_INFO("MCAQ T1: active layers=40 slots=%d temp_bytes=0 prep_us=0\n", g.n_slots);
++            LLAMA_LOG_INFO("MCAQ T2: configured layers=40 slots=%d temp_bytes=0 prep_us=0\n", g.n_slots);
+         } else if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
+                 pimpl->overlap && g.layers.size() == Layout::layers) {
+             const int64_t start = ggml_time_us();
+@@ -1553,7 +1581,7 @@
+     if (pimpl->wave && !pimpl->verifying && all_logits) {
+         pimpl->drain();
+         pimpl->prompt_bytes = pimpl->tiles.bytes();
+-        if (pimpl->t1) LLAMA_LOG_INFO("MCAQ T1: prefill_segments=%llu empty_lookups=%llu\n",
++        if (pimpl->t1) LLAMA_LOG_INFO("MCAQ T2: prefill_segments=%llu empty_lookups=%llu\n",
+             (unsigned long long)pimpl->t1_segments, (unsigned long long)pimpl->empty_lookups);
+         pimpl->verifying = true;
+         LLAMA_LOG_INFO("MCA hybrid: switch prompt_bytes=%llu\n", (unsigned long long) pimpl->prompt_bytes);
+@@ -1661,7 +1689,7 @@
+     }
+     auto unavailable = [&]() -> llama_moe_cache_lookup {
+         if (pimpl->t1 && il >= 0 && il < 40)
+-            throw std::runtime_error("MCAQ-T1 cannot execute raw expert fallback");
++            throw std::runtime_error("MCAQ-T2 cannot execute raw expert fallback");
+         return llama_moe_cache_lookup{};
+     };
+     // part of the misses may be computed from the host experts, but not with weights before the FFN, LoRAs or rotated experts
+--- a/t1.hpp
++++ b/t1.hpp
+@@ -38,11 +38,16 @@
+     return begin + tensor_bytes * (p == 2 ? 80 + order : 2 * order + p);
+ }
+ 
++// GGUF offsets are logical tensor descriptors only. Physical spans are interleaved.
++inline uint64_t physical(unsigned layer, unsigned expert, unsigned part) {
++    return begin + ((uint64_t(layer) * L::experts + expert) * L::parts + part) * L::stride;
++}
++
+ using Header = std::array<uint8_t, header>;
+ inline Header canonical() {
+     Header h{};
+-    std::memcpy(h.data(), "MCAQT001", 8);
+-    const uint32_t attrs[] = {header, 1, 40, 256, 3, 344064, 336, 256};
++    std::memcpy(h.data(), "MCAQT002", 8);
++    const uint32_t attrs[] = {header, 2, 40, 256, 3, 344064, 336, 256};
+     const uint64_t lengths[] = {primary_size, ple_size, begin, 120 * tensor_bytes};
+     std::memcpy(h.data() + 8, attrs, sizeof(attrs));
+     std::memcpy(h.data() + 40, lengths, sizeof(lengths));
+@@ -52,7 +57,7 @@
+     auto nibble = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+     for (int i = 0; i < 64; ++i) h[72+i] = uint8_t(16*nibble(hex[2*i]) + nibble(hex[2*i+1]));
+     for (unsigned j = 0; j < 120; ++j) {
+-        const uint64_t pos = offset(j / 3, j % 3);
++        const uint64_t pos = physical(j / 3, 0, j % 3);
+         std::memcpy(h.data() + 136 + j * 8, &pos, 8);
+     }
+     return h;
+@@ -70,11 +75,11 @@
+             ple = name.substr(0, name.size()-5) + ".ple";
+             active = true;
+         }
+-#ifdef MCAQ_T1_FRONTEND_TRIAL
++#ifdef MCAQ_T2_FRONTEND_TRIAL
+         // Only the historical instrumentation fixture uses the old repository key.
+         if (ends("/q4-lab/Qwen4-35B-A3B-HEXQ2K-00001-of-00002.gguf")) {
+             const auto dir = name.substr(0, name.find_last_of('/') + 1);
+-            path = dir + "mcaq42/model.mcaq";
++            path = dir + "mcaq43/model.mcaq";
+             ple = dir + "Qwen4-35B-A3B-HEXQ2K-00002-of-00002.gguf";
+             active = true;
+         }
+@@ -82,20 +87,20 @@
+     }
+     gguf_context *open(gguf_init_params params, bool mapped, bool validate_raw) const {
+         if (!active) return gguf_init_from_file(path.c_str(), params);
+-        if (!mapped || validate_raw) throw std::runtime_error("MCAQ-T1 requires mapped, preverified weights");
++        if (!mapped || validate_raw) throw std::runtime_error("MCAQ-T2 requires mapped, preverified weights");
+         std::unique_ptr<FILE, decltype(&fclose)> f(std::fopen(path.c_str(), "rb"), fclose);
+         struct stat a{}, b{};
+         Header actual{};
+         if (!f || fstat(fileno(f.get()), &a) || !S_ISREG(a.st_mode) || a.st_size != primary_size ||
+             stat(ple.c_str(), &b) || !S_ISREG(b.st_mode) || b.st_size != ple_size ||
+             fread(actual.data(), 1, header, f.get()) != header || actual != canonical())
+-            throw std::runtime_error("MCAQ-T1 incompatible or incomplete volumes");
++            throw std::runtime_error("MCAQ-T2 incompatible or incomplete volumes");
+         return gguf_init_from_file_ptr(f.get(), params);
+     }
+     void bind(gguf_context *meta, ggml_context *ctx) const {
+         if (!active) return;
+         if (!ctx || gguf_get_n_tensors(meta) != 911 || gguf_get_data_offset(meta) != header + 11006560)
+-            throw std::runtime_error("MCAQ-T1 metadata size mismatch");
++            throw std::runtime_error("MCAQ-T2 metadata size mismatch");
+         for (unsigned j = 0; j < 120; ++j) {
+             auto n = L::name(j / 3, j % 3);
+             auto id = gguf_find_tensor(meta, n.c_str());
+@@ -104,7 +109,7 @@
+                 t->ne[1] != L::rows(j % 3) || t->ne[2] != L::experts || t->ne[3] != 1 ||
+                 t->nb[2] != L::stride || ggml_nbytes(t) != tensor_bytes ||
+                 gguf_get_data_offset(meta) + gguf_get_tensor_offset(meta, id) != offset(j / 3, j % 3))
+-                throw std::runtime_error("MCAQ-T1 invalid projection " + n);
++                throw std::runtime_error("MCAQ-T2 invalid projection " + n);
+             t->flags |= packed_flag;
+         }
+     }
+--- a/moe_transfer_pool.hpp
++++ b/moe_transfer_pool.hpp
+@@ -49,6 +49,8 @@
+         // Exclusive tier only. Save the old packed bank slot before any
+         // operation can overwrite it, including a partially successful read.
+         void *evict = nullptr;
++        // Optional contiguous source hint. Copy and eviction still use bytes.
++        std::size_t hint_bytes = 0;
+     };
+ 
+     explicit MoeTransferPool(unsigned workers) {
+@@ -255,7 +257,7 @@
+     }
+ 
+     static void hint(const Segment &s) {
+-        if (s.pack && !s.source) advise(s.src, s.bytes, true);
++        if (s.pack && !s.source) advise(s.src, s.hint_bytes ? s.hint_bytes : s.bytes, true);
+     }
+     static void replace(const Segment &s) {
+         Segment job = s;

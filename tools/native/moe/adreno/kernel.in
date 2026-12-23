@@ -1,0 +1,1 @@
+static constexpr char lco_source[] = R"mcacl(@MCA_LCO_KERNEL@)mcacl";

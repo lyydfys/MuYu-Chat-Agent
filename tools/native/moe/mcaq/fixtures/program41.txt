@@ -1,0 +1,17 @@
+from collections import deque
+
+def shortest_distance(graph, start, goal):
+    queue = deque([(start, 0)])
+    seen = {start}
+    while queue:
+        node, distance = queue.popleft()
+        if node == goal:
+            return distance
+        for child in graph.get(node, ()):
+            if child not in seen:
+                seen.add(child)
+                queue.append((child, distance + 1))
+    return None
+
+广度优先搜索按路径长度从小到大访问结点。如果每条边的代价相同，第一次取出终点时，记录的距离就是最短距离。入队时标记可以防止同一结点被重复加入队列。若边的权重不同，以上结论不一定成立。
+For a directed graph, the set of outgoing neighbors does not necessarily contain every vertex with an edge to the current vertex. Reversing the direction of each edge can therefore change the answer.

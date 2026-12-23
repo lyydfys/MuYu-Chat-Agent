@@ -1,0 +1,12 @@
+给社区植物交换会做一个完整离线单页 HTML。实现植物卡片网格、光照筛选、按名称检索和换盆提醒。写出可访问的弹窗、响应式 CSS 与至少八条示例数据，输出完整源码。
+Create a standalone JavaScript CSV reader supporting double quotes, embedded newlines, byte order marks, streaming chunks and helpful error coordinates. Include a complete set of executable assertions.
+用 Python 实现带部分选主元的高斯消元，区分无解和无穷多解，返回残差。写出完整代码和三个不同类型的测试。
+我要设计一个公交票价计算器，先给出计价规则。	起步两元可乘五站，之后每三站加一元，每次最多十元。	把上面的规则实现为完整的 TypeScript 模块，验证站数和错误输入，附边界测试和一张按站数列出的示例表。
+编写一份完整的单文件 HTML 壁纸配色工具。可从六个色板中选择主色，生成五档明度，支持复制色码、切换背景、键盘焦点和窄屏布局，不使用外部库。
+Write a complete ECMAScript module implementing a bounded task scheduler with priorities, backpressure and cancellation, with deterministic tests using controllable promises.
+用 Python 写一套完整的分数四则运算表达式求值代码，支持负数和括号，禁止 eval，附优先级、约分和非法输入测试。
+我们有一排自助取件柜，如何定义柜格状态？	用空闲、预留、占用和维修四种状态描述。	实现一个有状态迁移检查的 Kotlin 取件柜管理类和演示程序。覆盖失败操作并给出期望结果。
+为一座小型天文馆编写完整离线单页 HTML 售票页面。需要日历式场次表、SVG 座位图、可选座位、合计和打印票据。给出样式与交互脚本，支持无鼠标操作。
+Build a complete JavaScript module for a text editor's undo and redo history. Support grouped edits, bounded history, cursor restoration and branching after undo. Include executable tests.
+用 Python 完整实现二维三次贝塞尔曲线的自适应弧长积分和按弧长等距采样。写出数值误差判据、退化曲线处理和可复现的自测。
+我想给木工作坊制作排料工具，请先定义输入。	输入是带编号与长度的木条清单、原料长度和锯缝宽度，长度单位为毫米。	按此前定义写完整的 Rust 程序，用首次适应递减法给出分组、每组余量与总损耗，附例子和边界测试。

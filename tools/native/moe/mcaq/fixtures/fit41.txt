@@ -1,0 +1,12 @@
+城市公交调度需要同时考虑路况、车辆数量和乘客需求。如果一条线路单程行驶三十六分钟，两端各停四分钟，那么一辆车往返需要八十分钟。每五分钟发出一班，至少需要十六辆车。这个估算忽略了交接班与意外延误，因此实际排班还要留出备用车辆。
+有四本不同的书，随机排在书架上，甲和乙相邻的概率是多少？可以把甲乙看作一个整体，先对三个对象排序，再乘以两本书的内部排列数，最终用十二除以二十四，得到二分之一。
+Before publishing the report, compare the totals against the original table. A missing entry and a zero have different meanings. Explain why each row was included and keep the raw observations separate from the estimates.
+def first_duplicate(values):
+    known = set()
+    for item in values:
+        if item in known:
+            return item
+        known.add(item)
+    return None
+
+When a file changes, invalidate only the entries that depend on it. The next query can then recompute those entries without discarding unrelated results.

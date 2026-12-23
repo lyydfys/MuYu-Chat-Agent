@@ -1,0 +1,7 @@
+水蒸气遇冷会凝结成小水滴。清晨，草叶表面的温度降低到露点以下，空气中的水汽就在叶片上形成露珠。把冰水倒进玻璃杯后，杯子外壁也会出现类似现象。
+If a train travels at a constant speed of 80 kilometers per hour, it covers 120 kilometers in one and a half hours.
+def clamp(x, low, high):
+    if low > high:
+        raise ValueError("invalid bounds")
+    return min(high, max(low, x))
+一个袋子里有红球三个，蓝球两个。随机取出一个球，取到蓝球的概率为五分之二。

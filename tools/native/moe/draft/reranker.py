@@ -77,15 +77,17 @@ def inputs(rows):
     return x
 
 
-def encode(weights):
+def encode(weights, *, version="R01"):
+    require(version in ("R01", "R02"), "unsupported reranker version")
     require(weights.shape == (PARAMS,) and np.isfinite(weights).all(), "nonfinite weights")
     q = np.rint(weights * 4096)
     require(np.all((q >= -32768) & (q <= 32767)), "residual weight out of range")
-    return "R01/" + q.astype(">i2").tobytes().hex()
+    return version + "/" + q.astype(">i2").tobytes().hex()
 
 
-def decode(value):
-    require(len(value) == 4 + PARAMS * 4 and value.startswith("R01/"), "model version")
+def decode(value, *, version="R01"):
+    require(version in ("R01", "R02") and len(value) == 4 + PARAMS * 4 and
+            value.startswith(version + "/"), "model version")
     raw = bytes.fromhex(value[4:])
     require(len(raw) == PARAMS * 2 and raw.hex() == value[4:], "invalid encoding")
     return np.frombuffer(raw, dtype=">i2").astype(np.float32) / 4096
@@ -141,11 +143,11 @@ def optimize(train, val, epochs=30, device="cpu"):
     return weights, history
 
 
-def export(base, out, encoded):
+def export(base, out, encoded, *, version="R01"):
     import gguf
     require(digest(base) == BASE, "expected MCA Code v2 32K")
     require(out.suffix == ".gguf" and not out.exists(), "choose a new destination")
-    decode(encoded)
+    decode(encoded, version=version)
     original = gguf.GGUFReader(base)
     align = original.alignment
     first = min(t.field.offset for t in original.tensors)
@@ -172,8 +174,11 @@ def export(base, out, encoded):
             require(a.name == b.name and a.tensor_type == b.tensor_type and
                     np.array_equal(a.shape, b.shape) and np.array_equal(a.data.view("u1"), b.data.view("u1")),
                     "tensor mismatch " + a.name)
+        mapping_digest = next(hashlib.sha256(t.data.tobytes()).hexdigest()
+                              for t in original.tensors if t.name == "d2t")
         del a, b, after
         os.link(tmpfile, out)
+        return mapping_digest
     finally:
         tmpfile.unlink(missing_ok=True)
 

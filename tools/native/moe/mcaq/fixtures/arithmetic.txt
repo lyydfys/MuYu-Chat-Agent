@@ -1,0 +1,2 @@
+某班学生参加志愿服务，第一组有十二人，第二组比第一组少三人，第三组人数是第二组的两倍。三组没有重复成员，所以总人数为十二加九加十八，等于三十九人。若每人每天工作两小时，则一天总共完成七十八个工时。
+For integers a and b with b not equal to zero, the division algorithm gives a unique quotient and remainder when the remainder is required to be nonnegative and smaller than the absolute value of b.

@@ -1,0 +1,110 @@
+--- a/moe_transfer_pool.hpp
++++ b/moe_transfer_pool.hpp
+@@ -112,9 +112,9 @@
+         }
+         // Projection-major input. A scatter reader owns all three parts at
+         // once, so only independent transfers can use the shorter barrier.
+-        bool publish_gate_up_first(const Segment *jobs, std::size_t experts) {
++        bool publish_gate_up_first(const Segment *jobs, std::size_t experts, bool delay_down = false) {
+             return pool_ && jobs && experts && experts <= 24 &&
+-                   pool_->enqueue(jobs, 3 * experts, false, experts, true);
++                   pool_->enqueue(jobs, 3 * experts, false, experts, true, delay_down);
+         }
+         // Zero means use the ordinary join. A nonzero result guarantees
+         // both input projections are visible and names outstanding down
+@@ -229,11 +229,12 @@
+     };
+ 
+     bool enqueue(const Segment *jobs, std::size_t count, bool grouped, std::size_t track = 0,
+-                 bool gate_first = false) {
++                 bool gate_first = false, bool delay_down = false) {
+         std::lock_guard<std::mutex> lock(mutex_);
+         if (tracked_ || (track && count_) || count > queue_->jobs.size() - count_) return false;
+         tracked_ = track;
+         gate_first_ = gate_first;
++        delay_down_ = gate_first && delay_down;
+         std::copy_n(jobs, count, queue_->jobs.data() + count_);
+         const auto n = grouped ? count / 3 : count;
+         for (std::size_t i = 0; i < n; ++i) {
+@@ -302,7 +303,11 @@
+                 // Hints take priority as projections arrive. An append only
+                 // writes unused positions in the fixed array, never a run
+                 // already held by a worker outside the lock.
+-                const bool prefetch = next_hint_ < count_;
++                // Only the gate/up consumer has a shorter barrier. Let workers
++                // claim its copies before issuing any down hints. Never wait for
++                // IO here: the first free worker can hint while copies finish.
++                const bool prefetch = next_hint_ < count_ &&
++                        (!delay_down_ || next_hint_ < 2 * tracked_ || next_ >= 2 * tracked_);
+                 const auto run = prefetch ? Queue::Run{next_hint_++, 0} : queue_->runs[next_++];
+                 const auto *part = queue_->jobs.data() + run.start;
+                 lock.unlock();
+@@ -350,6 +355,7 @@
+     bool queued_ = false;
+     std::size_t tracked_ = 0;
+     bool gate_first_ = false;
++    bool delay_down_ = false;
+     std::array<uint32_t, 3> completed_{};
+     std::size_t next_hint_ = 0;
+     const Segment *jobs_ = nullptr;
+--- a/llama-moe-cache.cpp
++++ b/llama-moe-cache.cpp
+@@ -466,6 +466,7 @@
+     bool t1 = false;
+     const uint8_t *expert_base = nullptr;
+     uint64_t triplet_hints = 0, single_hints = 0;
++    uint64_t pair_hints = 0, down_hints = 0, delayed_batches = 0;
+ 
+     const uint8_t *physical_source(unsigned layer, unsigned expert, unsigned part) const {
+         return expert_base + (mcaq::t1::physical(layer, expert, part) - mcaq::t1::begin);
+@@ -1007,9 +1008,41 @@
+         fwrite(ids.data(), sizeof(int32_t), ids.size(), trace);
+     }
+ 
++#if defined(MCA_Q4_LAB) && defined(MCA_MOBILE_MOE)
++    // Called after all three projections and victim sources are resolved.
++    // Admission is all-or-nothing. Keep the T2 policy outside verification.
++    bool publish_pair(mca::llama::MoeTransferPool::Ticket &ticket, size_t n) {
++        if (!t1 || !verifying || !ticket.active()) {
++            return ticket.publish_gate_up_first(segments.data(), n);
++        }
++        size_t paired = 0, split = 0;
++        for (size_t i = 0; i < n; ++i) {
++            auto &gate = segments[i];
++            if (!gate.hint_bytes) continue; // RAM gate, remaining hints already independent
++            gate.hint_bytes = 2 * gate.bytes;
++            ++paired;
++            auto &down = segments[2 * n + i];
++            if (down.src == static_cast<const uint8_t *>(gate.src) + 2 * gate.bytes) {
++                // Only mapped siblings have this address. Never hint a RAM victim.
++                down.pack = mcaq::t1::copy_tiles;
++                ++split;
++            }
++        }
++        // If publication fails, append handles the independent hints synchronously.
++        triplet_hints -= paired;
++        pair_hints += paired;
++        down_hints += split;
++        const bool queued = ticket.publish_gate_up_first(segments.data(), n, true);
++        if (queued) ++delayed_batches;
++        return queued;
++    }
++#endif
++
+     ~impl() {
+ #ifdef MCA_MOBILE_MOE
+         drain();
++        if (t1) LLAMA_LOG_INFO("MCAQ staged: batches=%llu pair_hints=%llu down_hints=%llu\n",
++            (unsigned long long)delayed_batches, (unsigned long long)pair_hints, (unsigned long long)down_hints);
+         if (t1) LLAMA_LOG_INFO("MCAQ T2: triplet_hints=%llu single_hints=%llu\n",
+             (unsigned long long)triplet_hints, (unsigned long long)single_hints);
+         if (t1) LLAMA_LOG_INFO("MCAQ T2: empty_lookups=%llu layers=%zu temp_bytes=0\n",
+@@ -1360,7 +1393,7 @@
+ #ifdef MCA_Q4_LAB
+                 staged_pair = lab.enabled() && devices[g.id].staged_fence && track && complete && can_defer &&
+                         !tiled && !grouped && fills.size() >= 3 && transfers && transfers->workers() >= 2 &&
+-                        ticket.publish_gate_up_first(segments.data(), fills.size());
++                        publish_pair(ticket, fills.size());
+ #endif
+                 if (staged_pair && verifying) ++pairs;
+                 const bool published = staged_pair || (track && complete && can_defer &&

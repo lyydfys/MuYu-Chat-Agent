@@ -1,0 +1,258 @@
+--- a/llama-model-loader.cpp
++++ b/llama-model-loader.cpp
+@@ -1,4 +1,5 @@
+ #include "llama-model-loader.h"
++#include "t1.hpp"
+ 
+ #include "ggml-alloc.h"
+ #include "ggml.h"
+@@ -573,7 +574,8 @@
+             /*.ctx      = */ &ctx,
+         };
+ 
+-        metadata_ptr.reset(gguf_init_from_file(fname.c_str(), params));
++        const mcaq::t1::Mount storage(fname);
++        metadata_ptr.reset(storage.open(params, use_mmap, check_tensors));
+         metadata = metadata_ptr.get();
+         if (metadata == nullptr) {
+             throw std::runtime_error(format("%s: failed to load model from %s", __func__, fname.c_str()));
+@@ -582,8 +584,14 @@
+         get_key(llm_kv(LLM_KV_GENERAL_ARCHITECTURE), arch_name, false);
+         llm_kv = LLM_KV(llm_arch_from_string(arch_name));
+ 
+-        files.emplace_back(new llama_file(fname.c_str(), "rb", use_direct_io));
+         contexts.emplace_back(ctx);
++        storage.bind(metadata, ctx);
++        files.emplace_back(new llama_file(storage.path.c_str(), "rb", use_direct_io));
++        if (storage.active) {
++            LLAMA_LOG_INFO("MCAQ T1: opened bytes=%llu packed=%llu projections=30720 metadata_offset=%zu\n",
++                (unsigned long long) files.back()->size(), (unsigned long long) (120*mcaq::t1::tensor_bytes),
++                gguf_get_data_offset(metadata));
++        }
+ 
+         // Save tensors data offset of the main file.
+         // For subsidiary files, `meta` tensor data offset must not be used,
+@@ -604,7 +612,11 @@
+         const std::string kv_split_no = llm_kv(LLM_KV_SPLIT_NO);
+         get_key(llm_kv(LLM_KV_SPLIT_COUNT), n_split, false);
+ 
+-        if (n_split > 1) {
++        if (storage.active) {
++            if (n_split != 2 || !splits.empty()) throw std::runtime_error("MCAQ-T1 needs the paired PLE only");
++            paths = {storage.path, storage.ple};
++            n_backbone = 2;
++        } else if (n_split > 1) {
+             uint16_t idx = 0;
+             get_key(kv_split_no, idx);
+             if (idx != 0) {
+@@ -1904,6 +1916,11 @@
+             }
+ 
+             GGML_ASSERT(buf_mmap || cur->data); // either we have a buffer to allocate the tensor in, or it is already allocated
++            if (mcaq::t1::packed(weight->tensor)) {
++                if (!buf_mmap || cur->data || !ggml_backend_buffer_is_host(buf_mmap))
++                    throw std::runtime_error("MCAQ-T1 expert requires direct host mapping");
++                cur->flags |= mcaq::t1::packed_flag;
++            }
+             if (buf_mmap && cur->data == nullptr) {
+                 ggml_backend_tensor_alloc(buf_mmap, cur, data);
+ 
+--- a/llama-context.cpp
++++ b/llama-context.cpp
+@@ -9,6 +9,7 @@
+ #include "llama-memory.h"
+ #include "llama-mmap.h"
+ #include "llama-model.h"
++#include "t1.hpp"
+ #include "llama-moe-cache.h"
+ #include "llama-ext.h"
+ #include "llama-sampler.h"
+@@ -593,6 +594,10 @@
+             LLAMA_LOG_INFO("%s: pipeline parallelism enabled\n", __func__);
+         }
+ 
++        if (!model.layers.empty() && mcaq::t1::packed(model.layers[0].ffn_gate_exps) &&
++                (!cparams.moe_cache_size || cparams.moe_cache_cpu_share != 0 || cparams.n_ubatch > 32)) {
++            throw std::runtime_error("MCAQ-T1 requires device MoE cache, no CPU spill and ubatches <= 32");
++        }
+         if (cparams.moe_cache_size > 0) {
+             moe_cache = std::make_unique<llama_moe_cache>(model, model.no_alloc(), backend_ptrs, backend_buft, cparams.moe_cache_size, cparams.moe_cache_cpu_share);
+         }
+--- a/llama-moe-cache.cpp
++++ b/llama-moe-cache.cpp
+@@ -4,6 +4,7 @@
+ #include "moe_layer_cache_layout.hpp"
+ #include "moe_transfer_pool.hpp"
+ #include "moe_tile_reader.hpp"
++#include "t1.hpp"
+ #include "moe_victim_cache.hpp"
+ #include <optional>
+ #ifdef MCA_Q4_LAB
+@@ -462,6 +463,8 @@
+     bool overlap = false;
+     bool partition = false;
+     bool track_ready = false;
++    bool t1 = false;
++    uint64_t t1_segments = 0, t1_bytes = 0, empty_lookups = 0;
+     bool scatter = false, wave = false;
+     bool verifying = false;
+     uint64_t prompt_rows = 0, verify_rows = 0, prompt_calls = 0, verify_calls = 0;
+@@ -557,6 +560,8 @@
+             n_expert_used(model.hparams.n_expert_used_max()), layers(model.layers.size()), cpu_share(std::clamp(cpu_share, 0.0f, 1.0f)) {
+ #ifdef MCA_MOBILE_MOE
+         q4 = model.arch == LLM_ARCH_QWEN4EXP && n_expert_used == 8;
++        t1 = !model.layers.empty() && mcaq::t1::packed(model.layers[0].ffn_gate_exps);
++        if (t1) batch_limit = 32;
+ #endif
+         for (size_t i = 0; i < backends.size(); ++i) {
+             const auto dev_type = ggml_backend_dev_type(ggml_backend_get_device(backends[i]));
+@@ -669,6 +674,7 @@
+             }
+         }
+         if (groups.empty()) {
++            if (t1) throw std::runtime_error("MCAQ-T1 has no mapped expert cache");
+             LLAMA_LOG_WARN("%s: no layer has all of its experts in host memory, MoE cache is disabled\n", __func__);
+             return;
+         }
+@@ -910,6 +916,25 @@
+             }
+         }
+         ggml_backend_buffer_set_usage(buf_host.get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++        if (t1) {
++            if (!q4 || !transfers || groups.size() != 1 || groups.front().layers.size() != 40 ||
++                    groups.front().n_slots < 256 || cpu_share_q)
++                throw std::runtime_error("MCAQ-T1 requires complete cache coverage");
++            const auto & g = groups.front();
++            const auto & d = devices[g.id];
++            if (!d.pack || !d.check_bank || !d.check_layout || g.banks.size() != 3 ||
++                    !std::all_of(g.banks.begin(), g.banks.end(), [&](auto *b) { return d.check_bank(d.backend, b); }))
++                throw std::runtime_error("MCAQ-T1 tile ABI unavailable");
++            for (int il = 0; il < 40; ++il) {
++                const auto & w = layers[il].experts;
++                if (w.size() != 3 || !layers[il].slot_map) throw std::runtime_error("MCAQ-T1 incomplete layer");
++                for (unsigned ip = 0; ip < 3; ++ip) {
++                    if (!mcaq::t1::packed(w[ip]) || !w[ip]->data || !d.check_layout(w[ip]) ||
++                        mca::llama::MoeTileLayout::name(il, ip) != w[ip]->name)
++                        throw std::runtime_error("MCAQ-T1 mismatched projection");
++                }
++            }
++        }
+ 
+         for (size_t id = 0; id < devices.size(); ++id) {
+             const device & d = devices[id];
+@@ -974,6 +999,10 @@
+     ~impl() {
+ #ifdef MCA_MOBILE_MOE
+         drain();
++        if (t1) LLAMA_LOG_INFO("MCAQ T1: empty_lookups=%llu layers=%zu temp_bytes=0\n",
++            (unsigned long long)empty_lookups, groups.empty() ? size_t(0) : groups.front().layers.size());
++        if (t1) LLAMA_LOG_INFO("MCAQ T1: direct_segments=%llu source_bytes=%llu wave_bytes=%llu\n",
++            (unsigned long long)t1_segments, (unsigned long long)t1_bytes, (unsigned long long)tiles.bytes());
+         if (track_ready) {
+             for (const auto & d : devices) {
+                 uint64_t summary[7]{};
+@@ -1256,10 +1285,20 @@
+                         }
+                         if (tiled && !hit) tiles.assign(job, il, fills[i].expert, ip);
+                     }
++                    if (t1) {
++                        // Victim hits are already packed. Misses come from the T1 mapping.
++                        auto &job = segments.back();
++                        if (job.pack) {
++                            ++t1_segments;
++                            t1_bytes += job.bytes;
++                        }
++                        if (job.pack) job.pack = mcaq::t1::copy_tiles;
++                    }
+                 } else
+ #endif
+                 {
+ #ifdef MCA_MOBILE_MOE
++                    if (t1) throw std::runtime_error("MCAQ-T1 lost direct bank");
+                     can_defer = false;
+ #endif
+                     ggml_backend_tensor_set_async(backend, bank, src_data, dst_off, n*expert_size);
+@@ -1459,7 +1498,11 @@
+             }
+         }
+ #ifdef MCA_Q4_LAB
+-        if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
++        if (pimpl->t1) {
++            pimpl->wave = true;
++            pimpl->batch_limit = 32;
++            LLAMA_LOG_INFO("MCAQ T1: active layers=40 slots=%d temp_bytes=0 prep_us=0\n", g.n_slots);
++        } else if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
+                 pimpl->overlap && g.layers.size() == Layout::layers) {
+             const int64_t start = ggml_time_us();
+             pimpl->wave = pimpl->tiles.build_wave(model, *pimpl->transfers,
+@@ -1475,7 +1518,7 @@
+         }
+ #endif
+         if (pimpl->wave) {
+-            pimpl->scatter = true;
++            pimpl->scatter = !pimpl->t1;
+         } else {
+             pimpl->tiles.open_for(model, direct);
+         }
+@@ -1510,6 +1553,8 @@
+     if (pimpl->wave && !pimpl->verifying && all_logits) {
+         pimpl->drain();
+         pimpl->prompt_bytes = pimpl->tiles.bytes();
++        if (pimpl->t1) LLAMA_LOG_INFO("MCAQ T1: prefill_segments=%llu empty_lookups=%llu\n",
++            (unsigned long long)pimpl->t1_segments, (unsigned long long)pimpl->empty_lookups);
+         pimpl->verifying = true;
+         LLAMA_LOG_INFO("MCA hybrid: switch prompt_bytes=%llu\n", (unsigned long long) pimpl->prompt_bytes);
+     }
+@@ -1608,6 +1653,17 @@
+     const int32_t il = layer.il;
+     ggml_context * ctx0 = g.ctx0;
+ 
++    // A prompt microbatch with no requested logits crops the last layer
++    // to zero rows. No expert executes, and the scheduler drops this node.
++    if (pimpl->t1 && selected_experts->ne[1] == 0) {
++        ++pimpl->empty_lookups;
++        return llama_moe_cache_lookup{};
++    }
++    auto unavailable = [&]() -> llama_moe_cache_lookup {
++        if (pimpl->t1 && il >= 0 && il < 40)
++            throw std::runtime_error("MCAQ-T1 cannot execute raw expert fallback");
++        return llama_moe_cache_lookup{};
++    };
+     // part of the misses may be computed from the host experts, but not with weights before the FFN, LoRAs or rotated experts
+     bool cpu_part = !layer.weight_before_ffn && g.loras->empty();
+     for (ggml_tensor * w : { layer.up_exps, layer.gate_exps, layer.down_exps, layer.gate_up_exps }) {
+@@ -1620,7 +1676,7 @@
+     pimpl->lab.plan(il, selected_experts->ne[1], slot_map == nullptr);
+ #endif
+     if (slot_map == nullptr) {
+-        return {};
++        return unavailable();
+     }
+     for (ggml_tensor * w : { layer.up_exps, layer.gate_exps, layer.down_exps, layer.gate_up_exps }) {
+         if (w == nullptr) {
+@@ -1628,14 +1684,14 @@
+         }
+         ggml_tensor * experts = pimpl->get_experts(w);
+         if (experts == nullptr) {
+-            return {};
++            return unavailable();
+         }
+         // the device of the cache must compute the matmul, else the scheduler copies the cache to another backend
+         ggml_tensor * w_s = g.get_weight_scale(w) ? pimpl->get_scales(w, LLAMA_MOE_CACHE_SCALE_WEIGHT) : nullptr;
+         ggml_tensor * x_s = g.get_input_scale(w)  ? pimpl->get_scales(w, LLAMA_MOE_CACHE_SCALE_INPUT)  : nullptr;
+         ggml_tensor * b   = ggml_new_tensor_3d(ctx0, GGML_TYPE_F32, experts->ne[0], w == layer.down_exps ? selected_experts->ne[0] : 1, selected_experts->ne[1]);
+         if (!ggml_backend_supports_op(pimpl->backend(il), ggml_mul_mat_id_ext(ctx0, experts, b, selected_experts, w_s, x_s))) {
+-            return {};
++            return unavailable();
+         }
+     }
+ 
+@@ -1649,7 +1705,7 @@
+     // the callback reads the selected experts, uploads the missing ones and updates the slot map
+     ggml_tensor * slots = ggml_get_rows(ctx0, slot_map, ids); // [1, n_expert_used*n_tokens]
+     if (!ggml_backend_supports_op(pimpl->backend(il), slots)) {
+-        return {};
++        return unavailable();
+     }
+     ggml_backend_sched_set_tensor_backend(g.sched, slots, pimpl->backend(il));
+     g.cb(slots, "ffn_moe_slots", il);

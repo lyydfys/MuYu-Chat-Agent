@@ -1,0 +1,206 @@
+--- a/third_party/llama.cpp/src/llama-moe-cache.cpp
++++ b/third_party/llama.cpp/src/llama-moe-cache.cpp
+@@ -4,6 +4,11 @@
+ #include "moe_layer_cache_layout.hpp"
+ #include "moe_transfer_pool.hpp"
+ #include "moe_tile_reader.hpp"
++#include "scale_bank.hpp"
++#include "weights.hpp"
++extern "C" {
++#include "hash/sha256/sha256.h"
++}
+ #include "moe_victim_cache.hpp"
+ #include <optional>
+ #ifdef MCA_Q4_LAB
+@@ -462,6 +467,8 @@
+     bool overlap = false;
+     bool partition = false;
+     bool track_ready = false;
++    mcaq::ScaleBank corrections;
++    uint64_t correction_calls = 0;
+     bool scatter = false, wave = false;
+     bool verifying = false;
+     uint64_t prompt_rows = 0, verify_rows = 0, prompt_calls = 0, verify_calls = 0;
+@@ -974,6 +981,8 @@
+     ~impl() {
+ #ifdef MCA_MOBILE_MOE
+         drain();
++        if (corrections.active()) LLAMA_LOG_INFO("MCAQ S1: selected_segments=%llu\n",
++                (unsigned long long) correction_calls);
+         if (track_ready) {
+             for (const auto & d : devices) {
+                 uint64_t summary[7]{};
+@@ -1231,12 +1240,20 @@
+                 size_t n = 1;
+                 while (
+ #ifdef MCA_MOBILE_MOE
+-                       !(direct && (staged || track)) &&
++                       !corrections.active() && !(direct && (staged || track)) &&
+ #endif
+                        i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
+                     n++;
+                 }
+                 const auto * src_data = (const uint8_t *) w->data + fills[i].expert*expert_size;
++#ifdef MCA_MOBILE_MOE
++                if (corrections.active()) {
++                    GGML_ASSERT(n == 1 && expert_size == mcaq::ScaleBank::bytes);
++                    const auto *replacement = corrections.lookup(il, fills[i].expert, ip, src_data);
++                    correction_calls += (replacement != src_data);
++                    src_data = replacement;
++                }
++#endif
+                 const size_t dst_off = fills[i].slot*expert_size;
+ #ifdef MCA_MOBILE_MOE
+                 // plan() assigns each miss one distinct slot. No graph is
+@@ -1461,12 +1478,25 @@
+ #ifdef MCA_Q4_LAB
+         if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
+                 pimpl->overlap && g.layers.size() == Layout::layers) {
++            auto hash = [](const uint8_t *ptr, size_t n) {
++                mcaq::ScaleBank::Digest result{};
++                sha256_hash(result.data(), ptr, n);
++                return result;
++            };
++            const bool loaded = stream && !pimpl->corrections.active() &&
++                    pimpl->corrections.init(mcaq_s1, mcaq_s1_length, mcaq_s1_digest, hash,
++                        [&](unsigned layer, unsigned expert, unsigned ip) -> const uint8_t * {
++                            const auto *w = pimpl->layers[layer].experts[ip];
++                            return w->data ? static_cast<const uint8_t *>(w->data) + expert * Layout::stride : nullptr;
++                        });
++            LLAMA_LOG_INFO("MCAQ S1: loaded=%d projections=%zu\n", int(loaded), pimpl->corrections.count());
+             const int64_t start = ggml_time_us();
+             pimpl->wave = pimpl->tiles.build_wave(model, *pimpl->transfers,
+                     [&](uint32_t layer, uint32_t expert, uint32_t ip, mca::llama::MoeTransferPool::Segment &job) {
+                         const auto *w = pimpl->layers[layer].experts[ip];
+                         if (!w->data) return false;
+-                        job = {nullptr, static_cast<const uint8_t *>(w->data) + expert * Layout::stride,
++                        auto *raw = static_cast<const uint8_t *>(w->data) + expert * Layout::stride;
++                        job = {nullptr, pimpl->corrections.lookup(layer, expert, ip, raw),
+                                Layout::stride, g.banks[ip], d.pack};
+                         return true;
+                     });
+@@ -1477,7 +1507,7 @@
+         if (pimpl->wave) {
+             pimpl->scatter = true;
+         } else {
+-            pimpl->tiles.open_for(model, direct);
++            if (!pimpl->corrections.active()) pimpl->tiles.open_for(model, direct);
+         }
+         pimpl->victims.configure(spare_bytes, adaptive, exclusive, pimpl->track_ready);
+     } catch (const std::bad_alloc &) {
+@@ -1511,6 +1541,8 @@
+         pimpl->drain();
+         pimpl->prompt_bytes = pimpl->tiles.bytes();
+         pimpl->verifying = true;
++        pimpl->tiles.retire_wave();
++        LLAMA_LOG_INFO("MCAQ S1: prefill released direct=%d\n", int(pimpl->tiles.direct().opened()));
+         LLAMA_LOG_INFO("MCA hybrid: switch prompt_bytes=%llu\n", (unsigned long long) pimpl->prompt_bytes);
+     }
+ #else
+--- a/core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_tile_direct.hpp
+@@ -86,6 +86,14 @@
+         return false;
+     }
+ 
++    // The transfer owner calls this only before publication or after drain.
++    void close_idle() noexcept {
++        if (fd_ >= 0) {
++            close(fd_);
++            fd_ = -1;
++        }
++    }
++
+     bool opened() const { return fd_ >= 0; }
+     uint32_t calls() const { return calls_.load(); }
+     uint32_t parts() const { return parts_.load(); }
+--- a/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp
++++ b/core/native/src/main/cpp/mca/llm/moe_tile_reader.hpp
+@@ -83,6 +83,11 @@
+         } tmp{mkstemp(path.data())};
+         if (tmp.fd < 0) return false;
+         struct stat st{};
++        struct Pending {
++            MoeTileDirect &reader;
++            bool keep = false;
++            ~Pending() { if (!keep) reader.close_idle(); }
++        } pending{direct_};
+         const bool opened = !fstat(tmp.fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1 &&
+                 st.st_uid == geteuid() && !(st.st_mode & 0077) && direct_.open_same(path, st);
+         // No visible files or reusable untrusted cache, even if interrupted.
+@@ -92,11 +97,15 @@
+             if (fstatvfs(tmp.fd, &fs) || !fs.f_frsize) return 0;
+             return uint64_t(fs.f_bavail) * fs.f_frsize;
+         };
+-        const auto room = free_bytes();
++        // Leave room for other writers while the file is being built.
++        constexpr uint64_t margin = 512ull << 20;
++        const auto available = free_bytes();
++        const auto room = available > margin ? available - margin : 0;
++
+         if (room < reserve + layer_size + Layout::header_bytes) return false;
+         const uint32_t count = uint32_t(std::min<uint64_t>(
+                 limit, (room - reserve - Layout::header_bytes) / layer_size));
+-        const Layout layout{0, count};
++        Layout layout{0, count};
+         std::unique_ptr<Entry[]> entries(new (std::nothrow) Entry[count * Layout::experts * Layout::parts]);
+         constexpr size_t block = batch * Layout::parts * Layout::stride;
+         std::unique_ptr<uint8_t[]> buf(new (std::nothrow) uint8_t[block]);
+@@ -115,7 +124,15 @@
+         if (!append(header.data(), header.size())) return false;
+         size_t index = 0;
+         for (uint32_t layer = 0; layer < count; ++layer) {
+-            if (free_bytes() < reserve + layer_size) return false;
++            if (free_bytes() < reserve + layer_size + margin / 2) {
++                if (layer == 0) return false;
++                // Only fully written layers may be published. The inode is
++                // private and the header is rewritten before the sync/probe.
++                layout.count = layer;
++                const auto partial = layout.header();
++                if (pwrite(tmp.fd, partial.data(), partial.size(), 0) != ssize_t(partial.size())) return false;
++                break;
++            }
+             for (unsigned first = 0; first < Layout::experts; first += batch) {
+                 std::array<MoeTransferPool::Segment, batch * Layout::parts> jobs{};
+                 for (size_t i = 0; i < jobs.size(); ++i) {
+@@ -150,9 +167,21 @@
+         identity_ = st;
+         fd_ = tmp.fd;
+         tmp.fd = -1;
+-        return true;
+-    }
+-
++        pending.keep = true;
++        return true;
++    }
++
++
++    // Discard only after all transfer jobs and direct reads have joined.
++    // Keep the historical layout and counters for end-of-session telemetry.
++    void retire_wave() noexcept {
++        direct_.close_idle();
++        if (fd_ >= 0) {
++            close(fd_);
++            fd_ = -1;
++        }
++        entries_.reset();
++    }
+ 
+     bool covers(uint32_t layer) const { return fd_ >= 0 && !changed_ && layout_.covers(layer); }
+     uint32_t layers() const { return changed_ ? 0 : layout_.count; }
+--- a/wave_test.cpp
++++ b/wave_test.cpp
+@@ -39,6 +39,13 @@
+         assert(!failed.covers(0) && fs::is_empty(name));
+         printf("rejected incomplete source after %d callbacks\n",seen);
+         assert(seen==49);
++        assert(!failed.direct().opened());
++        assert(failed.build_wave(path,pool,source,1));
++        assert(failed.direct().opened());
++        failed.retire_wave();
++        assert(!failed.direct().opened() && !failed.begin(0));
++        assert(failed.layers()==1);
++        puts("early retirement and retry passed");
+     }
+     {
+         MoeTileReader wave;

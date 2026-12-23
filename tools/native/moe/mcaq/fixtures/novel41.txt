@@ -1,0 +1,10 @@
+前厅里有两只钟。左边那只每天快两分钟，右边那只每天慢一分钟。周一中午，同时把两只钟对准标准时间；到了周四中午，左边那只显示十二点零六分，右边那只显示十一点五十七分，两者相差九分钟。倘若只知道它们读数相差九分钟，而不知道走时偏差，就无法倒推出校准日期。
+气象站搬迁后，新站的最低气温经常高于旧站。仅凭这一点，不能确定整个地区的气候发生了变化。附近建筑物的高度、地面材料、仪器的安放位置都可能影响记录。为便于比较，工作人员保留了半年重叠观测资料。
+A good experiment describes how measurements were taken and what changed between trials. If the test equipment was replaced halfway through a study, report that fact even when both devices came from the same factory. Identical product labels do not guarantee identical measurements.
+def merge_counts(left, right):
+    result = dict(left)
+    for key, value in right.items():
+        result[key] = result.get(key, 0) + value
+    return result
+
+The function returns a new dictionary. Changing an integer value in the result does not modify the original dictionaries. For nested mutable objects, a shallow copy can still share references with the input.

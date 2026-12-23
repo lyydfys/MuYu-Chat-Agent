@@ -1,0 +1,10 @@
+[
+ ["数学","3箱各8瓶，喝掉5瓶还剩几瓶？A.17 B.19 C.21 D.24","B"],
+ ["推理","所有甲都是乙，没有乙是丙。甲与丙有交集吗？A.有 B.不确定 C.没有 D.必相等","C"],
+ ["代码","Python 的 len(set([3,3,5])) 等于？A.2 B.3 C.5 D.0","A"],
+ ["常识","标准大气压下纯水的沸点是？A.0℃ B.50℃ C.80℃ D.100℃","D"],
+ ["英语","Choose the correct verb. She ___ here every day. A.walk B.walking C.walks D.walked yesterday","C"],
+ ["阅读","小舟先到车站，小林比她晚到五分钟。谁先到？A.小舟 B.小林 C.同时 D.未知","A"],
+ ["代码","What does 7 % 4 return in Python? A.1 B.4 C.0 D.3","D"],
+ ["数学","长方形长7宽4，周长是多少？A.11 B.22 C.28 D.14","B"]
+]

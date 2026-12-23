@@ -1,0 +1,2 @@
+周末图书馆开放时间为上午九点到下午五点。借书证可以在一楼服务台办理，归还图书时请先检查书页中是否夹有个人物品。读者每次最多可借五本书，借期为三十天。如果一本书已经被其他人预约，则不能续借。
+The diameter of a circle is twice its radius. To find the area, multiply pi by the square of the radius. For example, a radius of three gives an area of nine times pi.

@@ -1,0 +1,3 @@
+如果每个盒子能放九个杯子，装完一百零三个杯子至少需要多少个盒子？请给出完整推导，并说明最后一个盒子还空多少位置。
+Compare a stable merge sort with in-place quicksort, then give a counterexample involving repeated keys. Show how a binary search should handle a missing target.
+输入是一个无向图的边列表。写出广度优先遍历算法，标记已经访问过的顶点，保证在有环时能够结束。概括光合作用和呼吸作用的主要区别。将以下短句翻译成英文，保持委婉语气。请在明天下午三点以前确认会议地点。

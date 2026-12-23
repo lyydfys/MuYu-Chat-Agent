@@ -1,0 +1,8 @@
+A stack follows the last-in, first-out rule. A queue follows the first-in, first-out rule. In Python, a list can serve as a stack.
+def reverse_values(values):
+    stack = list(values)
+    result = []
+    while stack:
+        result.append(stack.pop())
+    return result
+若一个三角形的两条直角边分别是三和四，根据勾股定理，斜边长的平方等于九加十六，也就是二十五。因此斜边长为五。

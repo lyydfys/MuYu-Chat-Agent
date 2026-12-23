@@ -1,4 +1,4 @@
-"""Fit the m2v13 proposal distribution on offline DFlash2 teacher traces."""
+"""Fit the Q4_0 draft proposal distribution on offline DFlash2 teacher traces."""
 import argparse
 import hashlib
 import json
@@ -51,7 +51,7 @@ def trace(path):
 
 def layout(path):
     # Parse only after checking the exact supported GGUF, never infer offsets from a filename.
-    require(digest(path) == SOURCE, "expected the unmodified m2v13 Q4_0 GGUF")
+    require(digest(path) == SOURCE, "Q4_0 draft GGUF does not match the required SHA-256")
     import gguf
     reader = gguf.GGUFReader(str(path))
     f = reader.get_field("dflash.logit_scale")

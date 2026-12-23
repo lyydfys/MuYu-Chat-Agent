@@ -1,0 +1,111 @@
+--- a/llama-moe-cache.cpp
++++ b/llama-moe-cache.cpp
+@@ -3,6 +3,7 @@
+ #ifdef MCA_MOBILE_MOE
+ #include "moe_layer_cache_layout.hpp"
+ #include "moe_transfer_pool.hpp"
++#include "t3_prompt.hpp"
+ #include "moe_tile_reader.hpp"
+ #include "moe_victim_cache.hpp"
+ #include <optional>
+@@ -462,7 +463,8 @@
+     bool overlap = false;
+     bool partition = false;
+     bool track_ready = false;
+-    bool scatter = false, wave = false;
++    bool scatter = false, prompt_mode = false;
++    mca::llama::T3Prompt t3;
+     bool verifying = false;
+     uint64_t prompt_rows = 0, verify_rows = 0, prompt_calls = 0, verify_calls = 0;
+     uint64_t pairs = 0, prompt_bytes = 0;
+@@ -997,6 +999,9 @@
+             const auto & io = tiles.direct();
+             lab.direct_stats(io.opened(), io.calls(), io.parts(), io.failures());
+             if (lab.expert_flags() & 32) {
++                LLAMA_LOG_INFO("MCAQ T3: batches=%llu pieces=%llu bytes=%llu fallback=%llu\n",
++                    (unsigned long long) t3.batches, (unsigned long long) t3.pieces,
++                    (unsigned long long) t3.bytes, (unsigned long long) t3.fallback);
+                 LLAMA_LOG_INFO("MCA hybrid: prompt_rows=%llu prompt_calls=%llu verify_rows=%llu verify_calls=%llu pairs=%llu prompt_bytes=%llu\n",
+                     (unsigned long long) prompt_rows, (unsigned long long) prompt_calls,
+                     (unsigned long long) verify_rows, (unsigned long long) verify_calls,
+@@ -1203,11 +1208,12 @@
+                 hot_first += hot;
+             }
+         }
+-        if (wave) {
++        if (prompt_mode) {
+             (verifying ? verify_rows : prompt_rows) += n_tokens;
+             ++(verifying ? verify_calls : prompt_calls);
+         }
+-        const bool tiled = !fills.empty() && (wave ? !verifying : n_tokens <= 8) && tiles.begin(il);
++        const bool rolling = prompt_mode && !verifying && n_tokens > 8 && !fills.empty() && !has_cpu;
++        const bool tiled = !prompt_mode && !fills.empty() && n_tokens <= 8 && tiles.begin(il);
+         const bool staged = tiled || (n_tokens <= 8 && host);
+         using Pool = mca::llama::MoeTransferPool;
+         const bool grouped = tiled && scatter;
+@@ -1231,7 +1237,7 @@
+                 size_t n = 1;
+                 while (
+ #ifdef MCA_MOBILE_MOE
+-                       !(direct && (staged || track)) &&
++                       !(direct && (rolling || staged || track)) &&
+ #endif
+                        i + n < fills.size() && fills[i + n].expert == fills[i].expert + (int32_t) n && fills[i + n].slot == fills[i].slot + (int32_t) n) {
+                     n++;
+@@ -1326,7 +1332,13 @@
+                     transfer_wait_us += ggml_time_us() - before_wait;
+                 }
+             } else {
+-                transfers->submit(segments.data(), segments.size());
++                // Only the non-ticket bulk path may reorder copies. All banks
++                // are pinned until submit joins, before the slot map is sent.
++                const bool complete = segments.size() == fills.size() * mca::llama::MoeTileLayout::parts;
++                if (!rolling || !complete || !t3.submit(*transfers, segments.data(), segments.size())) {
++                    if (rolling) ++t3.fallback;
++                    transfers->submit(segments.data(), segments.size());
++                }
+             }
+             bulk_copies += segments.size();
+         }
+@@ -1461,24 +1473,11 @@
+ #ifdef MCA_Q4_LAB
+         if (pimpl->lab.enabled() && !pimpl->lab.tracing() && pimpl->track_ready &&
+                 pimpl->overlap && g.layers.size() == Layout::layers) {
+-            const int64_t start = ggml_time_us();
+-            pimpl->wave = pimpl->tiles.build_wave(model, *pimpl->transfers,
+-                    [&](uint32_t layer, uint32_t expert, uint32_t ip, mca::llama::MoeTransferPool::Segment &job) {
+-                        const auto *w = pimpl->layers[layer].experts[ip];
+-                        if (!w->data) return false;
+-                        job = {nullptr, static_cast<const uint8_t *>(w->data) + expert * Layout::stride,
+-                               Layout::stride, g.banks[ip], d.pack};
+-                        return true;
+-                    });
+-            LLAMA_LOG_INFO("MCA wave: init=%d layers=%u prep_us=%lld errno_hint=%d\n", int(pimpl->wave),
+-                pimpl->tiles.layers(), (long long) (ggml_time_us() - start), errno);
+-        }
+-#endif
+-        if (pimpl->wave) {
+-            pimpl->scatter = true;
+-        } else {
+-            pimpl->tiles.open_for(model, direct);
+-        }
++            pimpl->prompt_mode = true;
++            LLAMA_LOG_INFO("MCAQ T3: rolling prefill workers=%u\n", pimpl->transfers->workers());
++        }
++#endif
++        if (!pimpl->prompt_mode) pimpl->tiles.open_for(model, direct);
+         pimpl->victims.configure(spare_bytes, adaptive, exclusive, pimpl->track_ready);
+     } catch (const std::bad_alloc &) {
+         LLAMA_LOG_WARN("moe_cache: insufficient memory for optional host staging\n");
+@@ -1507,9 +1506,9 @@
+ #ifdef MCA_Q4_LAB
+ void llama_moe_cache::lab_output_batch(bool all_logits) {
+ #ifdef MCA_MOBILE_MOE
+-    if (pimpl->wave && !pimpl->verifying && all_logits) {
++    if (pimpl->prompt_mode && !pimpl->verifying && all_logits) {
+         pimpl->drain();
+-        pimpl->prompt_bytes = pimpl->tiles.bytes();
++        pimpl->prompt_bytes = pimpl->t3.bytes;
+         pimpl->verifying = true;
+         LLAMA_LOG_INFO("MCA hybrid: switch prompt_bytes=%llu\n", (unsigned long long) pimpl->prompt_bytes);
+     }

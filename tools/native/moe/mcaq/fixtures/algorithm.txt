@@ -1,0 +1,14 @@
+def intersect_sorted(a, b):
+    i = j = 0
+    result = []
+    while i < len(a) and j < len(b):
+        if a[i] == b[j]:
+            result.append(a[i])
+            i += 1
+            j += 1
+        elif a[i] < b[j]:
+            i += 1
+        else:
+            j += 1
+    return result
+上述算法每一步至少移动一个指针，时间复杂度为 O(m+n)。若数组长度分别为六和四，循环次数不会超过十次。

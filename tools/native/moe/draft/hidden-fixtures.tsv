@@ -1,0 +1,8 @@
+为一间咖啡烘焙店写一份完整的单文件 HTML。用 SVG 表现烘焙曲线和实时转动的滚筒，显示温度与时间轴，能暂停、拖动进度并查看各阶段的说明。
+Make a complete offline HTML page for a tide clock. Animate the shoreline with SVG, use a circular dial with hours and tide marks, display local time, and allow changing the tide period with a slider.
+用纯 JavaScript 写一个支持依赖拓扑排序的打包任务执行器，有并发数限制、错误传播和循环检测。给出完整的实现和可以运行的测试。
+写一个独立的离线网页，展示一座正在运作的机械钟塔。用内嵌 SVG 画出转动的齿轮和钟摆，能切换日夜主题，请给出完整 HTML。
+做一个完整的单文件 HTML 交互演示，用 SVG 动画表现拼图块如何经过平移和旋转拼成一只纸船。带播放按钮、步骤说明与键盘操作。
+Create a complete Python module that computes dependency-free, streaming quantile estimates with bounded memory. Include examples, an exact reference implementation, and deterministic tests.
+用 SVG 和 JavaScript 制作一个能离线运行的单文件 HTML 网页，表现热气球在不同气流间穿过山谷的航线，带高度曲线和可交互的滑杆。输出完整代码。
+Build a self-contained HTML document with an animated SVG cutaway of a working pinball machine. Include a launcher, bumpers, a score counter, and accessible controls. Show the full source.
