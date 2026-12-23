@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_lora_manager_title">LoRA Manager &amp; Stack</string>
+    <string name="video_lora_manager_available_count">%1$d available</string>
+    <string name="video_lora_manager_import_file">+ Import .safetensors</string>
+    <string name="video_lora_manager_import_file_a11y">Import a local safetensors LoRA</string>
+    <string name="video_lora_manager_scan_dir">Scan folder</string>
+    <string name="video_lora_manager_scan_dir_a11y">Scan a folder to batch import LoRAs</string>
+    <string name="video_lora_manager_import_url">Download URL</string>
+    <string name="video_lora_manager_import_url_a11y">Download LoRA from URL</string>
+    <string name="video_lora_manager_flash_mutex_hint">Flash 14B skips external LoRAs. Switch to Q4_K (31B) to stack custom LoRAs.</string>
+    <string name="video_lora_manager_flash_switch_q4k">Switch to Q4_K (31B)</string>
+    <string name="video_lora_manager_flash_switch_q4k_a11y">Switch to Q4_K 31B backbone to stack LoRAs</string>
+    <string name="video_lora_manager_empty">No custom or style LoRAs found yet. Tap "Import .safetensors" to add from local storage.</string>
+    <string name="video_lora_manager_family_unknown">Generic / Unknown</string>
+    <string name="video_lora_manager_weight_label">Weight %1$.2f</string>
+    <string name="video_lora_manager_insert_trigger">Insert triggers</string>
+    <string name="video_lora_manager_insert_trigger_a11y">Insert trigger words %1$s</string>
+    <string name="video_lora_manager_edit_trigger">Triggers</string>
+    <string name="video_lora_manager_edit_trigger_a11y">Edit trigger words for %1$s</string>
+    <string name="video_lora_manager_delete">Delete</string>
+    <string name="video_lora_manager_delete_a11y">Delete custom LoRA %1$s</string>
+    <string name="video_lora_manager_url_dialog_title">Download LoRA from URL</string>
+    <string name="video_lora_manager_url_dialog_desc">Only direct HTTP/HTTPS links to .safetensors files are supported. Header and SHA-256 are verified after download.</string>
+    <string name="video_lora_manager_url_dialog_placeholder">https://.../my_lora.safetensors</string>
+    <string name="video_lora_manager_url_dialog_confirm">Download</string>
+    <string name="video_lora_manager_url_dialog_confirm_a11y">Start downloading LoRA</string>
+    <string name="video_lora_manager_cancel">Cancel</string>
+    <string name="video_lora_manager_trigger_dialog_title">Edit triggers: %1$s</string>
+    <string name="video_lora_manager_trigger_dialog_placeholder">e.g. dance, smooth motion</string>
+    <string name="video_lora_manager_trigger_dialog_save">Save</string>
+    <string name="video_lora_manager_trigger_dialog_save_a11y">Save trigger words</string>
+    <string name="video_lora_manager_delete_dialog_title">Delete custom LoRA</string>
+    <string name="video_lora_manager_delete_dialog_body">This deletes the local imported file "%1$s". Built-in weights are unaffected.</string>
+    <string name="video_lora_manager_delete_dialog_confirm_a11y">Confirm deleting LoRA</string>
+    <string name="video_lora_manager_delete_dialog_cancel_a11y">Cancel deletion</string>
+</resources>

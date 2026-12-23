@@ -111,13 +111,20 @@ class VideoMediaPublisher(
         if (!staged.isFile || staged.length() <= 0L) {
             return@withContext PublishResult.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "暂存视频不存在或为空")
         }
+        val interpMeta = readInterpolationMeta(runDir)
+        val expectedOutputFrames = interpMeta?.outputFrames ?: params.frames.toInt()
+        val upscaleMeta = readUpscaleMeta(runDir, params.width.toInt(), params.height.toInt())
+        val expectedOutputWidth = upscaleMeta?.width ?: params.width.toInt()
+        val expectedOutputHeight = upscaleMeta?.height ?: params.height.toInt()
+        val allowAudio = readHasAudioMeta(runDir)
         val verified = when (
             val result = verifier.verify(
                 file = staged,
-                expectedWidth = params.width.toInt(),
-                expectedHeight = params.height.toInt(),
-                expectedFrames = params.frames.toInt(),
+                expectedWidth = expectedOutputWidth,
+                expectedHeight = expectedOutputHeight,
+                expectedFrames = expectedOutputFrames,
                 fps = params.fps.toInt(),
+                allowAudio = allowAudio,
             )
         ) {
             is VideoMp4Verifier.Result.Verified -> result.probe
@@ -140,13 +147,13 @@ class VideoMediaPublisher(
             relativePath = "$mediaId.mp4",
             sizeBytes = staged.length(),
             sha256 = sha,
-            width = params.width,
-            height = params.height,
+            width = expectedOutputWidth.toLong(),
+            height = expectedOutputHeight.toLong(),
             durationUs = verified.durationUs,
             fps = params.fps,
-            frameCount = params.frames,
+            frameCount = expectedOutputFrames.toLong(),
             codec = "h264",
-            hasAudio = false,
+            hasAudio = verified.hasAudio,
             createdAt = clock(),
             deletedAt = null,
         )
@@ -455,6 +462,32 @@ class VideoMediaPublisher(
         return candidatePath.startsWith(rootPath + File.separator)
     }
 
+    private fun readHasAudioMeta(runDir: File): Boolean = runCatching {
+        val file = File(runDir, AUDIO_META_NAME)
+        if (!file.isFile) return@runCatching false
+        JSONObject(file.readText(Charsets.UTF_8)).optBoolean("hasAudio", false)
+    }.getOrDefault(false)
+
+    private fun readInterpolationMeta(runDir: File): InterpolationMeta? = runCatching {
+        val file = File(runDir, INTERPOLATION_META_NAME)
+        if (!file.isFile) return@runCatching null
+        val root = JSONObject(file.readText(Charsets.UTF_8))
+        val outputFrames = root.optInt("outputFrames", 0)
+        val factor = root.optInt("interpolationFactor", 1)
+        if (outputFrames <= 0 || factor !in 2..3) null else InterpolationMeta(outputFrames, factor)
+    }.getOrNull()
+
+    private data class InterpolationMeta(
+        val outputFrames: Int,
+        val factor: Int,
+    )
+
+    internal data class UpscaleMeta(
+        val width: Int,
+        val height: Int,
+        val factor: Int,
+    )
+
     private data class Journal(
         val phase: String,
         val runId: String,
@@ -464,14 +497,31 @@ class VideoMediaPublisher(
         val media: VideoMediaRecord,
     )
 
-    private companion object {
+    internal companion object {
         const val STAGED_OUTPUT = "output.mp4"
         const val JOURNAL_NAME = "journal.json"
+        const val INTERPOLATION_META_NAME = "interpolation-meta.json"
+        const val NATIVE_EFFECTIVE_META_NAME = "native-effective.json"
+        const val AUDIO_META_NAME = "audio-meta.json"
         const val MIME_MP4 = "video/mp4"
         const val PHASE_VERIFIED = "verified"
         const val PHASE_RENAMED = "renamed"
         const val PHASE_COMMITTED = "committed"
         const val STALE_TEMP_MS = 24L * 60L * 60L * 1000L
         val TERMINAL_STATES = setOf("COMPLETED", "CANCELLED", "FAILED", "INTERRUPTED")
+
+        internal fun readUpscaleMeta(runDir: File, baseWidth: Int, baseHeight: Int): UpscaleMeta? = runCatching {
+            if (baseWidth <= 0 || baseHeight <= 0) return@runCatching null
+            val file = File(runDir, NATIVE_EFFECTIVE_META_NAME)
+            if (!file.isFile) return@runCatching null
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            if (!root.optBoolean("upscaled", false)) return@runCatching null
+            val factor = root.optInt("upscaleFactor", 1)
+            if (factor != 2 && factor != 4) return@runCatching null
+            val width = root.optInt("width", 0)
+            val height = root.optInt("height", 0)
+            if (width != baseWidth * factor || height != baseHeight * factor) return@runCatching null
+            UpscaleMeta(width = width, height = height, factor = factor)
+        }.getOrNull()
     }
 }

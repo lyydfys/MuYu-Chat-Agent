@@ -98,7 +98,8 @@ internal fun ChatGeneratedImageContent(
     onContinueAssistantImageTurn: () -> Unit,
     onOpenImageModels: () -> Unit,
     onUseImageAsset: (String) -> Unit,
-    onDeleteImageAsset: (String) -> Unit
+    onDeleteImageAsset: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var selectedImageId by remember(request.id) { mutableStateOf(images.firstOrNull()?.id) }
@@ -355,6 +356,19 @@ internal fun ChatGeneratedImageContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         McaButton(style = McaButtonStyle.Text,onClick = { previewImageId = selectedImage.id }) { Text(stringResource(R.string.chat_generated_image_views_view)) }
+                        if (onImageToVideo != null && selectedImage.uriString.isNotBlank()) {
+                            McaButton(
+                                style = McaButtonStyle.Text,
+                                onClick = {
+                                    val promptText = selectedImage.generationPrompt
+                                        .ifBlank { selectedImage.prompt }
+                                        .ifBlank { request.prompt }
+                                    onImageToVideo(selectedImage.uriString, promptText)
+                                }
+                            ) {
+                                Text(stringResource(R.string.chat_generated_image_views_image_to_video))
+                            }
+                        }
                         if (!readOnly) {
                             McaButton(style = McaButtonStyle.Text,onClick = { onUseImageAsset(selectedImage.id) }) { Text(stringResource(R.string.chat_generated_image_views_edit)) }
                             McaButton(style = McaButtonStyle.Text,onClick = onRetry) { Text(stringResource(R.string.chat_generated_image_views_regenerate)) }

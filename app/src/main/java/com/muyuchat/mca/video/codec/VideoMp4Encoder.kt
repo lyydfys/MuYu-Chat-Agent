@@ -46,7 +46,13 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
      * frame blocks that thread until the codec takes it — the generator cannot outrun the encoder
      * and no frame ever touches the disk.
      */
-    fun open(width: Int, height: Int, fps: Int, output: File): Result? {
+    fun open(
+        width: Int,
+        height: Int,
+        fps: Int,
+        output: File,
+        preferHevc: Boolean = false,
+    ): Result? {
         if (width <= 0 || height <= 0 || width % 2 != 0 || height % 2 != 0) {
             return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "编码尺寸必须是正偶数")
         }
@@ -55,29 +61,44 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
         if (output.exists() && !output.delete()) {
             return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "无法清理旧的暂存编码文件")
         }
-        val bitrate = (width.toLong() * height * fps * 0.12).toInt().coerceIn(1_000_000, 20_000_000)
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+        val hevcSelected = if (preferHevc) selectEncoder(width, height, MediaFormat.MIMETYPE_VIDEO_HEVC) else null
+        val useHevc = hevcSelected != null
+        val mime = if (useHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+        val bitrate = computeTargetBitrate(width, height, fps, hevc = useHevc)
+        val baseFormat = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
-        val selected = selectEncoder(width, height)
+        val selected = hevcSelected ?: selectEncoder(width, height, MediaFormat.MIMETYPE_VIDEO_AVC)
         val created = if (selected != null) {
             runCatching { MediaCodec.createByCodecName(selected) }
-                .getOrElse { return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "无法创建 H.264 编码器 $" + "{selected}") }
+                .getOrElse { return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "无法创建视频编码器 $" + "{selected}") }
         } else {
-            runCatching { MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC) }
-                .getOrElse { return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "设备没有支持 $" + "{width}x$height 的 H.264 编码器") }
+            runCatching { MediaCodec.createEncoderByType(mime) }
+                .getOrElse { return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "设备没有支持 $" + "{width}x$height 的视频编码器") }
         }
-        val configured = runCatching {
-            created.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        }.isSuccess || runCatching {
-            created.reset()
-            format.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-            format.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
-            created.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        }.isSuccess
+        val configured = if (useHevc) {
+            configureWithProfile(
+                created,
+                baseFormat,
+                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain,
+                MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel41,
+            ) || configurePlain(created, baseFormat)
+        } else {
+            configureWithProfile(
+                created,
+                baseFormat,
+                MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+                MediaCodecInfo.CodecProfileLevel.AVCLevel41,
+            ) || configurePlain(created, baseFormat) || configureWithProfile(
+                created,
+                baseFormat,
+                MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline,
+                MediaCodecInfo.CodecProfileLevel.AVCLevel41,
+            )
+        }
         if (!configured) {
             created.release()
             return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "编码器 $" + "{created.name} 拒绝 YUV420 输入配置")
@@ -307,15 +328,18 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
         height: Int,
         fps: Int,
         output: File,
+        preferHevc: Boolean = false,
+        frameTransform: ((ByteArray) -> Unit)? = null,
     ): Result {
         if (frameNames.isEmpty()) return Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "没有可编码的视频帧")
-        open(width, height, fps, output)?.let { return it }
+        open(width, height, fps, output, preferHevc = preferHevc)?.let { return it }
         val rgb = ByteArray(width * height * 3)
         try {
             for (name in frameNames) {
                 if (isCancelled()) return Result.Cancelled
                 val read = readPpm(frameDir, name, rgb, width, height)
                     ?: return Result.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "帧文件损坏或尺寸不符：$name")
+                frameTransform?.invoke(read)
                 if (!submit(read)) return failure ?: Result.Failed(VideoErrorCode.ENCODER_UNAVAILABLE, "编码失败")
                 frameDir.resolve(name).delete()
             }
@@ -365,22 +389,75 @@ class VideoMp4Encoder(private val isCancelled: () -> Boolean = { false }) {
         return if (builder.isEmpty()) null else builder.toString()
     }
 
-    /** Prefer an encoder that advertises the exact size and flexible YUV input. */
-    private fun selectEncoder(width: Int, height: Int): String? =
+    private fun configureWithProfile(
+        codec: MediaCodec,
+        baseFormat: MediaFormat,
+        profile: Int,
+        level: Int,
+    ): Boolean = runCatching {
+        codec.reset()
+        val copy = MediaFormat(baseFormat)
+        copy.setInteger(MediaFormat.KEY_PROFILE, profile)
+        copy.setInteger(MediaFormat.KEY_LEVEL, level)
+        codec.configure(copy, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+    }.isSuccess
+
+    private fun configurePlain(codec: MediaCodec, baseFormat: MediaFormat): Boolean = runCatching {
+        codec.reset()
+        codec.configure(baseFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+    }.isSuccess
+
+    /** Prefer an encoder that advertises the exact size and flexible YUV input for [mimeType]. */
+    private fun selectEncoder(
+        width: Int,
+        height: Int,
+        mimeType: String = MediaFormat.MIMETYPE_VIDEO_AVC,
+    ): String? =
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
-            info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, true) } &&
+            info.isEncoder && info.supportedTypes.any { it.equals(mimeType, true) } &&
                 runCatching {
-                    val capabilities = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    val capabilities = info.getCapabilitiesForType(mimeType)
                     capabilities.colorFormats.contains(
                         MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible,
                     ) && capabilities.videoCapabilities?.isSizeSupported(width, height) == true
                 }.getOrDefault(false)
         }?.name
 
-    private companion object {
-        const val INPUT_TIMEOUT_US = 10_000L
-        const val OUTPUT_TIMEOUT_US = 10_000L
-        const val ENCODER_STALL_TIMEOUT_MS = 60_000L
+    companion object {
+        private const val INPUT_TIMEOUT_US = 10_000L
+        private const val OUTPUT_TIMEOUT_US = 10_000L
+        private const val ENCODER_STALL_TIMEOUT_MS = 60_000L
+
+        internal const val H264_BITS_PER_PIXEL = 0.28
+        internal const val H264_MIN_BITRATE_BPS = 3_500_000
+        internal const val H264_MAX_BITRATE_BPS = 28_000_000
+
+        internal const val HEVC_BITS_PER_PIXEL = 0.20
+        internal const val HEVC_MIN_BITRATE_BPS = 2_500_000
+        internal const val HEVC_MAX_BITRATE_BPS = 22_000_000
+
+        /**
+         * Computes target bitrate for H.264 High Profile or HEVC Main Profile.
+         * Uses a higher floor (3.5 Mbps H.264 / 2.5 Mbps HEVC) so 480p-960p AI video stays free of
+         * dark-scene banding and motion macroblocking.
+         */
+        internal fun computeTargetBitrate(
+            width: Int,
+            height: Int,
+            fps: Int,
+            hevc: Boolean = false,
+        ): Int {
+            val pixelsPerSec = width.coerceAtLeast(1).toLong() * height.coerceAtLeast(1) * fps.coerceAtLeast(1)
+            return if (hevc) {
+                (pixelsPerSec * HEVC_BITS_PER_PIXEL).toLong()
+                    .coerceIn(HEVC_MIN_BITRATE_BPS.toLong(), HEVC_MAX_BITRATE_BPS.toLong())
+                    .toInt()
+            } else {
+                (pixelsPerSec * H264_BITS_PER_PIXEL).toLong()
+                    .coerceIn(H264_MIN_BITRATE_BPS.toLong(), H264_MAX_BITRATE_BPS.toLong())
+                    .toInt()
+            }
+        }
     }
 }
 
@@ -396,32 +473,58 @@ internal class YuvFrameBuffer(val width: Int, val height: Int) {
     var colorFormat: Int = MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
 
     fun fillFromRgb(rgb: ByteArray) {
+        val rowStrideBytes = width * 3
         var yIndex = 0
-        var chromaIndex = 0
-        for (row in 0 until height) {
-            for (col in 0 until width) {
-                val base = (row * width + col) * 3
-                val r = rgb[base].toInt() and 0xff
-                val g = rgb[base + 1].toInt() and 0xff
-                val b = rgb[base + 2].toInt() and 0xff
-                y[yIndex++] = clamp(((66 * r + 129 * g + 25 * b + 128) shr 8) + 16)
-            }
+        var base = 0
+        val totalPixels = width * height
+        while (yIndex < totalPixels) {
+            val r = rgb[base].toInt() and 0xff
+            val g = rgb[base + 1].toInt() and 0xff
+            val b = rgb[base + 2].toInt() and 0xff
+            y[yIndex++] = clamp(((66 * r + 129 * g + 25 * b + 128) shr 8) + 16)
+            base += 3
         }
-        for (row in 0 until height step 2) {
-            for (col in 0 until width step 2) {
+        var chromaIndex = 0
+        val evenWidth = width and 1.inv()
+        var row = 0
+        while (row < height) {
+            val row0Start = row * rowStrideBytes
+            val hasRow1 = row + 1 < height
+            val row1Start = row0Start + rowStrideBytes
+            var col = 0
+            if (hasRow1) {
+                while (col < evenWidth) {
+                    val p00 = row0Start + col * 3
+                    val p01 = p00 + 3
+                    val p10 = row1Start + col * 3
+                    val p11 = p10 + 3
+                    val r = ((rgb[p00].toInt() and 0xff) + (rgb[p01].toInt() and 0xff) +
+                        (rgb[p10].toInt() and 0xff) + (rgb[p11].toInt() and 0xff)) shr 2
+                    val g = ((rgb[p00 + 1].toInt() and 0xff) + (rgb[p01 + 1].toInt() and 0xff) +
+                        (rgb[p10 + 1].toInt() and 0xff) + (rgb[p11 + 1].toInt() and 0xff)) shr 2
+                    val b = ((rgb[p00 + 2].toInt() and 0xff) + (rgb[p01 + 2].toInt() and 0xff) +
+                        (rgb[p10 + 2].toInt() and 0xff) + (rgb[p11 + 2].toInt() and 0xff)) shr 2
+                    u[chromaIndex] = clamp(((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128)
+                    v[chromaIndex] = clamp(((112 * r - 94 * g - 18 * b + 128) shr 8) + 128)
+                    chromaIndex += 1
+                    col += 2
+                }
+            }
+            while (col < width) {
                 var r = 0
                 var g = 0
                 var b = 0
                 var samples = 0
                 for (dy in 0 until 2) {
+                    val yRow = row + dy
+                    if (yRow >= height) continue
                     for (dx in 0 until 2) {
-                        val yRow = row + dy
                         val xCol = col + dx
-                        if (yRow >= height || xCol >= width) continue
-                        val base = (yRow * width + xCol) * 3
-                        r += rgb[base].toInt() and 0xff
-                        g += rgb[base + 1].toInt() and 0xff
-                        b += rgb[base + 2].toInt() and 0xff
+                        if (xCol >= width) continue
+                        val p = yRow * rowStrideBytes + xCol * 3
+                        r += rgb[p].toInt() and 0xff
+                        g += rgb[p + 1].toInt() and 0xff
+                        b += rgb[p + 2].toInt() and 0xff
                         samples += 1
                     }
                 }
@@ -431,7 +534,9 @@ internal class YuvFrameBuffer(val width: Int, val height: Int) {
                 u[chromaIndex] = clamp(((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128)
                 v[chromaIndex] = clamp(((112 * r - 94 * g - 18 * b + 128) shr 8) + 128)
                 chromaIndex += 1
+                col += 2
             }
+            row += 2
         }
     }
 
@@ -449,6 +554,23 @@ internal class YuvFrameBuffer(val width: Int, val height: Int) {
         val buffer: ByteBuffer = plane.buffer
         val rowStride = plane.rowStride
         val pixelStride = plane.pixelStride
+        if (pixelStride == 1) {
+            val totalBytes = planeWidth * planeHeight
+            if (rowStride == planeWidth && totalBytes <= data.size && totalBytes <= buffer.capacity()) {
+                buffer.position(0)
+                buffer.put(data, 0, totalBytes)
+                return
+            }
+            var source = 0
+            for (row in 0 until planeHeight) {
+                val copyLen = minOf(planeWidth, data.size - source)
+                if (copyLen <= 0) break
+                buffer.position(row * rowStride)
+                buffer.put(data, source, copyLen)
+                source += planeWidth
+            }
+            return
+        }
         var source = 0
         for (row in 0 until planeHeight) {
             val rowStart = row * rowStride

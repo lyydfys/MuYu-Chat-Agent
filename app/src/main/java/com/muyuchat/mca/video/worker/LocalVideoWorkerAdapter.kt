@@ -113,6 +113,159 @@ class LocalVideoWorkerAdapter(
         if (cancelledWhileWaiting.remove(request.requestId.value)) {
             return VideoExecutionOutcome.Stopped
         }
+        val isMiniMaxH3 = request.snapshot.resolvedParams.engine ==
+            com.muyuchat.core.video.contract.VideoLocalEngine.MINIMAX_H3
+        val prefs = runCatching { VideoEnginePreferenceStore(context) }.getOrNull()
+        val threads = optimalVideoCpuThreads()
+        val runDir = publisher.ensureRunDirectory(request.runId.value)
+        val payload = if (isMiniMaxH3) {
+            val h3Root = File(context.filesDir, "video_models/${com.muyuchat.mca.video.model.MiniMaxH3Profiles.MODEL_ID}")
+            val ditMode = prefs?.miniMaxH3DitMode() ?: "q2_k_xl"
+            val dit = com.muyuchat.mca.video.model.MiniMaxH3Profiles.resolveDitFile(h3Root, ditMode)
+            val te = File(h3Root, com.muyuchat.mca.video.model.MiniMaxH3Profiles.component(com.muyuchat.mca.video.model.MiniMaxH3ComponentRole.TEXT_ENCODER).relativePath)
+            val vaeMode = prefs?.miniMaxH3VaeMode() ?: "auto"
+            val vae = com.muyuchat.mca.video.model.MiniMaxH3Profiles.resolveVideoVaeFile(h3Root, vaeMode)
+            val audioVae = File(h3Root, com.muyuchat.mca.video.model.MiniMaxH3Profiles.component(com.muyuchat.mca.video.model.MiniMaxH3ComponentRole.AUDIO_VAE).relativePath)
+            listOf(dit, te, vae).firstOrNull { !it.isFile }?.let { missing ->
+                return VideoExecutionOutcome.Failed(
+                    VideoErrorCode.MODEL_MISSING,
+                    "缺少 MiniMax-H3 组件：${missing.name}（目录 ${h3Root.absolutePath}）",
+                )
+            }
+            val prompt = promptPair(request)
+            if (!promptMatchesSnapshot(prompt.first, request.snapshot.resolvedParams.promptSha256)) {
+                return VideoExecutionOutcome.Failed(
+                    VideoErrorCode.INPUT_INVALID,
+                    "提示词与提交时的快照不一致，已拒绝执行；请重新提交该修订",
+                )
+            }
+            val isFlash14b = com.muyuchat.mca.video.model.MiniMaxH3Profiles.isFlash14bDit(dit)
+            val frozenLoras = if (isFlash14b) {
+                emptyList()
+            } else {
+                request.snapshot.resolvedParams.loraSpecs.map { it.path to it.weight }
+            }
+            frozenLoras.firstOrNull { !File(it.first).isFile }?.let { (missing, _) ->
+                return VideoExecutionOutcome.Failed(
+                    VideoErrorCode.MODEL_MISSING,
+                    "缺少 MiniMax-H3 LoRA：$missing",
+                )
+            }
+            val audioEnabled = (prefs?.miniMaxH3AudioEnabled() ?: true) && audioVae.isFile
+            val (flashSteps, flashSigmas) = if (isFlash14b) {
+                com.muyuchat.mca.video.model.MiniMaxH3Profiles.flash14bSchedule(
+                    requestedRecipe = prefs?.miniMaxH3Recipe(),
+                    width = request.snapshot.resolvedParams.width.toInt(),
+                    height = request.snapshot.resolvedParams.height.toInt(),
+                )
+            } else {
+                0 to emptyList()
+            }
+            val sigmas = if (isFlash14b) {
+                flashSigmas
+            } else {
+                MiniMaxH3WorkerSupport.sigmasForLoras(
+                    loraPaths = frozenLoras.map { it.first },
+                    requestedRecipe = prefs?.miniMaxH3Recipe(),
+                )
+            }
+            val resolvedSteps = if (isFlash14b) flashSteps else request.snapshot.resolvedParams.steps.toInt()
+            val resolvedFlowShift = if (isFlash14b) {
+                // Always emit explicit modality shift (12.0 <=544p, 6.0 >=960p) so effective.flowShift
+                // and H3AVFlowDenoiser audio shift=3.0 stay explicitly aligned for both 6- and 8-step runs.
+                if (maxOf(
+                        request.snapshot.resolvedParams.width.toInt(),
+                        request.snapshot.resolvedParams.height.toInt(),
+                    ) >= 960
+                ) {
+                    6.0
+                } else {
+                    12.0
+                }
+            } else {
+                request.snapshot.resolvedParams.flowShift.decimalToDouble.let { fs ->
+                    when {
+                        fs > 0.0 -> fs
+                        sigmas.isNotEmpty() -> 0.0
+                        else -> com.muyuchat.mca.video.model.MiniMaxH3Recipe.fromId(prefs?.miniMaxH3Recipe())
+                            .recommendedFlowShift(
+                                request.snapshot.resolvedParams.width.toInt(),
+                                request.snapshot.resolvedParams.height.toInt(),
+                            )
+                    }
+                }
+            }
+            val upscaleMode = prefs?.miniMaxH3UpscaleMode() ?: "off"
+            val upscaleFactor = when (upscaleMode) {
+                "esrgan_2x" -> 2
+                "esrgan_4x" -> 4
+                else -> 0
+            }
+            val upscalerFile = if (upscaleFactor > 0) {
+                com.muyuchat.mca.video.model.MiniMaxH3Profiles.resolveUpscalerFile(h3Root, upscaleFactor)
+            } else {
+                null
+            }
+            val faceRestoreEnabled = context.getSharedPreferences(
+                VideoEnginePreferenceStore.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).getBoolean("minimax_h3_face_restore", false)
+            val h3ImageBinding = request.snapshot.resolvedParams.imageRef
+            val h3StagedImage = if (h3ImageBinding != null) {
+                withContext(Dispatchers.IO) { stageInputImage(h3ImageBinding, runDir, "input.image") }
+                    ?: return VideoExecutionOutcome.Failed(
+                        VideoErrorCode.INPUT_MISSING,
+                        "MiniMax-H3 输入图片无法解析为受控暂存文件",
+                    )
+            } else {
+                null
+            }
+            val h3EndRef = request.snapshot.inputRefs["n_end_image"]
+                ?: prefs?.miniMaxH3EndImageUri()?.let { uri ->
+                    com.muyuchat.core.video.contract.VideoInputBinding(
+                        nodeId = "n_end_image",
+                        kind = com.muyuchat.core.video.contract.VideoPortKind.IMAGE_REF,
+                        reference = uri,
+                    )
+                }
+            val h3StagedEndImage = if (h3EndRef != null) {
+                withContext(Dispatchers.IO) { stageInputImage(h3EndRef, runDir, "input_end.image") }
+                    ?: return VideoExecutionOutcome.Failed(
+                        VideoErrorCode.INPUT_MISSING,
+                        "MiniMax-H3 尾帧图片无法解析为受控暂存文件",
+                    )
+            } else {
+                null
+            }
+            MiniMaxH3WorkerSupport.buildPayload(
+                runDir = runDir.absolutePath,
+                stagingRoot = File(context.filesDir, "video/runs").absolutePath,
+                modelRoot = h3Root,
+                ditPath = dit.absolutePath,
+                textEncoderPath = te.absolutePath,
+                vaePath = vae.absolutePath,
+                audioVaePath = if (audioEnabled) audioVae.absolutePath else "",
+                prompt = prompt.first,
+                negativePrompt = prompt.second,
+                width = request.snapshot.resolvedParams.width.toInt(),
+                height = request.snapshot.resolvedParams.height.toInt(),
+                frames = request.snapshot.resolvedParams.frames.toInt(),
+                fps = request.snapshot.resolvedParams.fps.toInt(),
+                steps = resolvedSteps,
+                seed = request.snapshot.resolvedParams.seed,
+                guidance = request.snapshot.resolvedParams.guidance.decimalToDouble,
+                flowShift = resolvedFlowShift,
+                sampler = request.snapshot.resolvedParams.sampler,
+                threads = threads,
+                loras = frozenLoras,
+                customSigmas = sigmas,
+                upscaleModelPath = upscalerFile?.absolutePath.orEmpty(),
+                upscaleFactor = if (upscalerFile != null) upscaleFactor else 0,
+                faceRestoreEnabled = faceRestoreEnabled,
+                initImagePath = h3StagedImage?.absolutePath.orEmpty(),
+                endImagePath = h3StagedEndImage?.absolutePath.orEmpty(),
+            )
+        } else {
         val modelFiles = modelFilePaths()
         modelFiles.firstOrNull { !it.isFile }?.let { missing ->
             return VideoExecutionOutcome.Failed(
@@ -122,54 +275,68 @@ class LocalVideoWorkerAdapter(
         }
         // Decode quality is a device-local preference read at execution time: full Wan VAE with
         // spatial tiling (~32 min per 480p clip) instead of the TAE head (~6 min).
-        val fullVaeDecode = runCatching {
-            VideoEnginePreferenceStore(context).isFullVaeEnabled()
-        }.getOrDefault(false)
-        android.util.Log.i("McaVideoWorker", "fullVae=$fullVaeDecode")
-        val runDir = publisher.ensureRunDirectory(request.runId.value)
-        // Native accepts auxiliary decoder weights only as a regular file inside the run staging
-        // directory (it resolves the path and refuses anything outside), so the TAE head is copied
-        // in rather than referenced from the model root.
+        val fullVaeDecode = prefs?.isFullVaeEnabled() ?: false
+        val teBackend = prefs?.teBackend() ?: "auto"
+        val vaeBackend = prefs?.vaeBackend() ?: "cpu"
+        val cacheMode = prefs?.cacheMode() ?: "disabled"
+        val cacheThreshold = prefs?.cacheThreshold() ?: 0.2
+        val cacheWarmup = prefs?.cacheWarmup()
+        val samplerOverride = prefs?.samplerOverride().orEmpty()
+        val availMemBytes = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(info)
+            if (info.availMem > 0L) info.availMem else 0L
+        }.getOrDefault(0L)
+        val paramsBackend = selectVideoParamsBackend(availMemBytes, fullVaeDecode)
+        // Native now accepts auxiliary weights under either the run staging directory or the
+        // validated modelRoot, so in-place model files avoid 355 MB of redundant flash writes on
+        // every run. External files outside modelRoot are still copied into runDir.
+        var taeCopied = false
         val stagedTae = withContext(Dispatchers.IO) {
             val source = File(modelRoot, "vae/taew2_2.safetensors")
-            val target = File(runDir, "tae.safetensors")
-            if (!source.isFile) {
-                null
-            } else if (target.isFile && target.length() == source.length()) {
-                target
-            } else {
-                runCatching {
-                    source.copyTo(target, overwrite = true)
-                    target
-                }.getOrNull()
+            when {
+                !source.isFile -> null
+                isPathInsideRoot(source, modelRoot) -> source.canonicalFile
+                else -> {
+                    val target = File(runDir, "tae.safetensors")
+                    if (!(target.isFile && target.length() == source.length())) {
+                        target.delete()
+                        runCatching { source.copyTo(target, overwrite = true) }
+                        taeCopied = target.isFile
+                    }
+                    target.takeIf { it.isFile }
+                }
             }
         }
-        // Native resolves every auxiliary weight file and refuses anything outside the run staging
-        // directory, so LoRA files are linked (or copied) in before the payload is built. A hard
-        // link keeps the 300+ MB asset single-instance and survives the run-directory cleanup.
         val requestedLoras = request.snapshot.resolvedParams.loraSpecs
+        var loraCopiedCount = 0
         val stagedLoras = withContext(Dispatchers.IO) {
             requestedLoras.mapIndexedNotNull { index, spec ->
                 val source = File(spec.path)
                 if (!source.isFile) return@mapIndexedNotNull null
-                val target = File(runDir, "lora_$index.safetensors")
-                if (!(target.isFile && target.length() == source.length())) {
-                    target.delete()
-                    val linked = runCatching {
-                        java.nio.file.Files.createLink(target.toPath(), source.toPath())
-                    }.isSuccess
-                    if (!linked) {
+                val resolved = if (isPathInsideRoot(source, modelRoot)) {
+                    source.canonicalFile
+                } else {
+                    val target = File(runDir, "lora_$index.safetensors")
+                    if (!(target.isFile && target.length() == source.length())) {
+                        target.delete()
                         runCatching { source.copyTo(target, overwrite = true) }
+                        if (target.isFile) loraCopiedCount += 1
                     }
+                    target.takeIf { it.isFile }
                 }
-                target.takeIf { it.isFile }?.let {
+                resolved?.let {
                     com.muyuchat.core.video.contract.VideoLoraBinding(it.absolutePath, spec.weight)
                 }
             }
         }
         android.util.Log.i(
             "McaVideoWorker",
-            "lora requested=${requestedLoras.size} staged=${stagedLoras.size}",
+            "fullVae=$fullVaeDecode teBackend=$teBackend vaeBackend=$vaeBackend cacheMode=$cacheMode " +
+                "sampler=${samplerOverride.ifEmpty { request.snapshot.resolvedParams.sampler }} " +
+                "paramsBackend=$paramsBackend availMemMb=${availMemBytes / (1024L * 1024L)} threads=$threads " +
+                "taeCopied=$taeCopied lora requested=${requestedLoras.size} staged=${stagedLoras.size} copied=$loraCopiedCount",
         )
         if (stagedLoras.size != requestedLoras.size) {
             return VideoExecutionOutcome.Failed(
@@ -198,9 +365,9 @@ class LocalVideoWorkerAdapter(
                 "提示词与提交时的快照不一致，已拒绝执行；请重新提交该修订",
             )
         }
-        val manifest = Wan22Ti2v5bProfiles.Q4_0_Q4_K_M
+        val manifest = Wan22Ti2v5bProfiles.resolveManifest(prefs?.wan22DitQuant(), modelRoot)
         val modelFilesByRole = manifest.components.associateBy { it.role }
-        val payload = videoNativeRequestPayload(
+        videoNativeRequestPayload(
             runDir = runDir.absolutePath,
             stagingRoot = File(context.filesDir, "video/runs").absolutePath,
             modelRoot = modelRoot.absolutePath,
@@ -228,8 +395,19 @@ class LocalVideoWorkerAdapter(
             prompt = prompt.first,
             negativePrompt = prompt.second,
             imagePath = stagedImage?.absolutePath.orEmpty(),
-            params = request.snapshot.resolvedParams.copy(loraSpecs = stagedLoras),
+            params = request.snapshot.resolvedParams.copy(
+                loraSpecs = stagedLoras,
+                sampler = samplerOverride.ifEmpty { request.snapshot.resolvedParams.sampler },
+            ),
+            threads = threads,
+            paramsBackend = paramsBackend,
+            teBackend = teBackend,
+            vaeBackend = vaeBackend,
+            cacheMode = cacheMode,
+            cacheThreshold = cacheThreshold,
+            cacheWarmup = cacheWarmup,
         )
+        }
         val snapshotJson = VideoSnapshotCodec.encode(request.snapshot)
         val events = Channel<Event>(Channel.UNLIMITED)
         val connected = CompletableDeferred<ILocalVideoWorker>()
@@ -311,7 +489,12 @@ class LocalVideoWorkerAdapter(
             }
             var lastProgressAt = System.currentTimeMillis()
             while (true) {
-                val stallLimit = if (fullVaeDecode) FULL_VAE_PROGRESS_TIMEOUT_MS else PROGRESS_TIMEOUT_MS
+                val fullVaeDecode = !isMiniMaxH3 && (prefs?.isFullVaeEnabled() ?: false)
+                val stallLimit = when {
+                    isMiniMaxH3 -> MINIMAX_H3_PROGRESS_TIMEOUT_MS
+                    fullVaeDecode -> FULL_VAE_PROGRESS_TIMEOUT_MS
+                    else -> PROGRESS_TIMEOUT_MS
+                }
                 val remaining = stallLimit - (System.currentTimeMillis() - lastProgressAt)
                 val event = if (remaining <= 0L) null else withTimeoutOrNull(remaining) { events.receive() }
                 if (event == null) {
@@ -348,12 +531,16 @@ class LocalVideoWorkerAdapter(
     private suspend fun stageInputImage(
         binding: com.muyuchat.core.video.contract.VideoInputBinding,
         runDir: File,
+        targetName: String = "input.image",
     ): File? {
         val reference = binding.reference
-        val target = File(runDir, "input.image")
+        val target = File(runDir, targetName)
         return withContext(Dispatchers.IO) {
             val source = when {
-                reference.startsWith("content://") -> context.contentResolver.openInputStream(Uri.parse(reference))
+                reference.startsWith("content://", ignoreCase = true) ->
+                    context.contentResolver.openInputStream(Uri.parse(reference))
+                reference.startsWith("file://", ignoreCase = true) ->
+                    Uri.parse(reference).path?.let(::File)?.takeIf { it.isFile }?.inputStream()
                 reference.startsWith("/") -> File(reference).takeIf { it.isFile }?.inputStream()
                 else -> null
             } ?: return@withContext null
@@ -430,6 +617,7 @@ class LocalVideoWorkerAdapter(
         // ~30 min at 480p, which is longer than the generic stall guard. Give that profile its own
         // bound instead of weakening the guard for every run.
         const val FULL_VAE_PROGRESS_TIMEOUT_MS = 60L * 60L * 1000L
+        const val MINIMAX_H3_PROGRESS_TIMEOUT_MS = 90L * 60L * 1000L
         const val MAX_INPUT_BYTES = 32L * 1024L * 1024L
     }
 }
@@ -459,6 +647,38 @@ private val com.muyuchat.core.video.contract.VideoNodeValue.DecimalValue.decimal
  * `"engine": ""` instead would still select the built-in path, but it would change the request
  * bytes, and the default contract is "no engine chosen" means exactly today's request.
  */
+internal fun optimalVideoCpuThreads(availableProcessors: Int = Runtime.getRuntime().availableProcessors()): Int =
+    when {
+        availableProcessors >= 8 -> 6
+        availableProcessors >= 6 -> 5
+        else -> availableProcessors.coerceIn(1, 4)
+    }
+
+/**
+ * Runtime-memory-based per-module parameter residency selection (zero chipset/model gating).
+ *
+ * `ggml_extend_backend.cpp` (`sd_parse_backend_assignment`) accepts per-module `params_backend`
+ * specs directly in the prebuilt `libstable-diffusion.so`. Keeping only the 2.89 GB DiT in CPU RAM
+ * while spilling UMT5 (3.48 GB) and VAE back to disk (`diffusion=cpu,te=disk,vae=disk`) avoids
+ * the 6.83 GiB UID PSS spike observed with global `paramsBackend="cpu"` (UMT5 stays released right
+ * after conditioning) while keeping the measured ~19%/step DiT speedup.
+ */
+internal const val PER_MODULE_RAM_PARAMS_MIN_AVAIL_BYTES: Long = 6_000L * 1024L * 1024L
+internal const val PER_MODULE_DIT_RAM_SPEC: String = "diffusion=cpu,te=disk,vae=disk"
+
+internal fun selectVideoParamsBackend(availMemBytes: Long, fullVaeDecode: Boolean): String =
+    if (!fullVaeDecode && availMemBytes >= PER_MODULE_RAM_PARAMS_MIN_AVAIL_BYTES) {
+        PER_MODULE_DIT_RAM_SPEC
+    } else {
+        "disk"
+    }
+
+internal fun isPathInsideRoot(candidate: File, root: File): Boolean = runCatching {
+    val rootPath = root.canonicalFile.path
+    val candidatePath = candidate.canonicalFile.path
+    candidatePath.startsWith(rootPath + File.separator)
+}.getOrDefault(false)
+
 internal fun videoNativeRequestPayload(
     runDir: String,
     stagingRoot: String,
@@ -474,6 +694,12 @@ internal fun videoNativeRequestPayload(
     params: com.muyuchat.core.video.contract.VideoResolvedParams,
     threads: Int = 4,
     fullVaeDecode: Boolean = false,
+    paramsBackend: String = "disk",
+    teBackend: String = "cpu",
+    vaeBackend: String = "cpu",
+    cacheMode: String = "disabled",
+    cacheThreshold: Double = 0.2,
+    cacheWarmup: Int? = null,
 ): JSONObject = JSONObject().apply {
     put("runDir", runDir)
     put("stagingRoot", stagingRoot)
@@ -516,7 +742,14 @@ internal fun videoNativeRequestPayload(
                     .put("tileFrames", 1),
             )
         }
-        put("paramsBackend", "disk")
+        put("paramsBackend", paramsBackend)
+        if (teBackend.isNotBlank() && teBackend != "cpu") put("teBackend", teBackend)
+        if (vaeBackend.isNotBlank() && vaeBackend != "cpu") put("vaeBackend", vaeBackend)
+        if (cacheMode.isNotBlank() && cacheMode != "disabled") {
+            put("cacheMode", cacheMode)
+            put("cacheThreshold", cacheThreshold)
+            if (cacheWarmup != null) put("cacheWarmup", cacheWarmup)
+        }
         // Distillation LoRA weights. Omitted when empty, so every built-in and plain-external
         // request keeps its previous bytes.
         if (params.loraSpecs.isNotEmpty()) {

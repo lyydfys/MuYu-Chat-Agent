@@ -231,3 +231,36 @@ private fun scaleDown(bitmap: Bitmap, maxWidth: Int): Bitmap {
     if (scaled !== bitmap) bitmap.recycle()
     return scaled
 }
+
+/**
+ * Extracts the last frame of a published clip to `files/video/cache/last_frame_<mediaId>.png`
+ * so the user can seamlessly continue generation in I2V / I2VA mode.
+ */
+internal fun extractLastFrameToCache(
+    context: Context,
+    media: VideoMediaProjection,
+): java.io.File? {
+    val uri = runCatching { Uri.parse(media.reference) }.getOrNull() ?: return null
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, uri)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull() ?: (media.durationUs / 1_000L)
+        val targetUs = ((durationMs - 40L).coerceAtLeast(0L)) * 1_000L
+        val bitmap = retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            ?: retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: return null
+        val cacheDir = java.io.File(context.filesDir, "video/cache").apply { mkdirs() }
+        val safeId = media.mediaId.value.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val outFile = java.io.File(cacheDir, "last_frame_$safeId.png")
+        outFile.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bitmap.recycle()
+        outFile.takeIf { it.isFile && it.length() > 0L }
+    } catch (_: Exception) {
+        null
+    } finally {
+        runCatching { retriever.release() }
+    }
+}

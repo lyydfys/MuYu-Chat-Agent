@@ -123,5 +123,21 @@ int main(int argc, char** argv) {
     require_contains(contract, "input_image_wired && summary.actual_vae_encode_tiling_invocation_count <= 0");
     require_absent(source, "vae_tile_overlap_pixels");
     require_absent(source, "{\"tileSize\", gen.vae_tiling_params.tile_size_x}");
+
+    // New open-weight DiT/UiT models: multi-TE, zero-cond-t, chroma-disable-dit-mask,
+    // monolithic/pixel-space component selection, and in-tree engine routing.
+    const std::string resolver_src = read_required_text(dir + "/mca/sd/sd_component_resolver.cpp");
+    const std::string dit_client_src = read_required_text(dir + "/mca/sd/mca_dit_client.cpp");
+    require_contains(source, "params.chroma_use_dit_mask = chroma_use_dit_mask;");
+    require_contains(source, "params.qwen_image_zero_cond_t = qwen_image_zero_cond_t;");
+    require_contains(contract, "promote_edit_input_image");
+    require_contains(resolver_src, "componentClipLPath");
+    require_contains(resolver_src, "componentClipGPath");
+    require_contains(resolver_src, "componentT5XxlPath");
+    require_contains(resolver_src, "optional_boolean(params, \"componentRequireVae\", split_family)");
+    require_contains(dit_client_src, "contract.family == \"ERNIE_IMAGE\"");
+    require_contains(dit_client_src, "contract.family == \"HIDREAM_O1\"");
+    require_contains(dit_client_src, "contract.family == \"OVIS_IMAGE\"");
+    require_contains(dit_client_src, "contract.variant == \"QWEN_IMAGE_EDIT\"");
     return 0;
 }

@@ -497,7 +497,8 @@ object ImageGenerationApiContract {
         // but a current loopback response must never re-admit either deprecated execution path.
         // New requests use canonical English tags or evidence-bound native multilingual encoding.
         if (method == PROMPT_METHOD_LOCAL_LLM ||
-            method == PROMPT_METHOD_DIRECT_UTF8_PASSTHROUGH
+            method == PROMPT_METHOD_DIRECT_UTF8_PASSTHROUGH ||
+            method == PROMPT_METHOD_OFFLINE_HY_MT2
         ) {
             reject(
                 "unsupported_legacy_prompt_processing_method",
@@ -505,7 +506,7 @@ object ImageGenerationApiContract {
             )
         }
         when (method) {
-            PROMPT_METHOD_OFFLINE_HY_MT2 -> {
+            PROMPT_METHOD_OFFLINE_HY_MT3 -> {
                 if ((!sourceContainsHan &&
                         negativePromptSource != NEGATIVE_PROMPT_SOURCE_MODEL_DEFAULT) ||
                     executedLanguageCapability != PROMPT_LANGUAGE_ENGLISH_DOMINANT ||
@@ -548,7 +549,7 @@ object ImageGenerationApiContract {
                 ) {
                     reject(
                         "invalid_prompt_processing_evidence",
-                        "Offline Hy-MT2 prompt_processing evidence is incomplete or does not match the pinned translator contract."
+                        "Offline Hy-MT3 prompt_processing evidence is incomplete or does not match the pinned translator contract."
                     )
                 }
             }
@@ -994,11 +995,12 @@ object ImageGenerationApiContract {
     private const val PROMPT_METHOD_DIRECT_UTF8_PASSTHROUGH = "DIRECT_UTF8_PASSTHROUGH"
     private const val PROMPT_METHOD_LOCAL_LLM = "LOCAL_LLM_ZH_TO_EN"
     private const val PROMPT_METHOD_OFFLINE_HY_MT2 = "OFFLINE_HY_MT2_ZH_TO_EN"
-    private const val OFFLINE_PROMPT_TRANSLATOR_MODEL_ID = "tencent/Hy-MT2-1.8B-GGUF"
-    private const val OFFLINE_PROMPT_TRANSLATOR_MODEL_NAME = "Hy-MT2 1.8B Q4_K_M"
+    private const val PROMPT_METHOD_OFFLINE_HY_MT3 = "OFFLINE_HY_MT3_ZH_TO_EN"
+    private const val OFFLINE_PROMPT_TRANSLATOR_MODEL_ID = "tencent/Hy-MT3-1.8B-GGUF"
+    private const val OFFLINE_PROMPT_TRANSLATOR_MODEL_NAME = "Hy-MT3 1.8B Q4_K_M"
     private const val OFFLINE_PROMPT_TRANSLATOR_RUNTIME = "llama.cpp/offline_translation"
     private const val OFFLINE_PROMPT_TRANSLATOR_MODEL_SHA256 =
-        "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+        "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
     private const val PROMPT_LANGUAGE_ENGLISH_DOMINANT = "ENGLISH_DOMINANT"
     private const val PROMPT_LANGUAGE_NATIVE_MULTILINGUAL = "NATIVE_MULTILINGUAL"
     private const val NEGATIVE_PROMPT_SOURCE_USER = "USER"

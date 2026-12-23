@@ -36,19 +36,33 @@ class ImageExecutionProfileResolverTest {
         val expected = linkedMapOf(
             "cyberrealistic_sd15_qnn228" to "community.sd15.qnn228",
             "realisticvisionhyper_sd15_qnn228" to "community.sd15.hyper.qnn228",
-            "dreamshaper_sd15_qnn228" to "community.sd15.qnn228",
+            "dreamshaper_sd15_qnn228" to "community.sd15.legacy-fp32.qnn228",
             "meinamix_sd15_qnn228" to "community.sd15.legacy-fp32.qnn228",
+            "anythingv5_qnn228" to "community.sd15.qnn228",
+            "qteamix_qnn228" to "community.sd15.qnn228",
+            "absolutereality_qnn228" to "community.sd15.qnn228",
+            "cuteyukimix_qnn228" to "community.sd15.qnn228",
+            "chilloutmix_qnn228" to "community.sd15.qnn228",
             "sdxl_base_qnn228" to "community.sdxl.base.qnn228",
             "realismsdxl_dmd2_alt_qnn228" to "community.sdxl.dmd2-alt.qnn228",
             "animagine_xl_v4_qnn228" to "community.sdxl.base.qnn228",
             "cyberrealisticxl_qnn228" to "community.sdxl.base.qnn228",
+            "cyberrealisticxl_dmd2_qnn228" to "community.sdxl.dmd2-lcm.qnn228",
+            "illustrious_v16_qnn228" to "community.sdxl.base.qnn228",
+            "illustrious_v16_dmd2_qnn228" to "community.sdxl.dmd2-lcm.qnn228",
             "qualcomm_sd15_gen5_qnn" to "qualcomm.sd15.gen5.qnn245",
             "qualcomm_sd21_gen5_qnn" to "qualcomm.sd21.gen5.qnn245",
             "qualcomm_controlnet_canny_gen5_qnn" to "qualcomm.controlnet-canny.gen5.qnn245",
             "sd15_mnn_512_quality" to "mnn.sd15.official.512",
+            "anythingv5_mnn" to "mnn.sd15.community.512",
+            "qteamix_mnn" to "mnn.sd15.community.512",
+            "absolutereality_mnn" to "mnn.sd15.community.512",
+            "cuteyukimix_mnn" to "mnn.sd15.community.512",
+            "chilloutmix_mnn" to "mnn.sd15.community.512",
             "mnn_sana_edit_v2" to "mnn.sana-edit.v2",
             "sd_turbo_512_experimental" to "sdcpp.sd-turbo",
             "z_image_turbo_q4" to "sdcpp.z-image-turbo",
+            "z_image_turbo_fp8" to "sdcpp.z-image-turbo-fp8",
             "flux2_klein_4b_q4" to "sdcpp.flux2-klein",
             "flux2_klein_9b_q4" to "sdcpp.flux2-klein-9b",
             "flux3_klein" to "sdcpp.flux3-klein",
@@ -59,6 +73,20 @@ class ImageExecutionProfileResolverTest {
             "qwen_image_21_fp8" to "sdcpp.qwen-image-2.1-fp8",
             "qwen_image_21_mnn_opencl" to "mnn.qwen-image-2.1.opencl",
             "longcat_image_q4" to "sdcpp.longcat-image",
+            "ernie_image_turbo_q3" to "sdcpp.ernie-image-turbo",
+            "ernie_image_q3" to "sdcpp.ernie-image",
+            "hidream_o1_image_q4" to "sdcpp.hidream-o1-image",
+            "ovis_image_7b_q4" to "sdcpp.ovis-image-7b",
+            "chroma1_hd_q4" to "sdcpp.chroma1-hd",
+            "chroma1_radiance_q4" to "sdcpp.chroma1-radiance",
+            "z_image_base_q4" to "sdcpp.z-image-base",
+            "qwen_image_edit_2511_q2" to "sdcpp.qwen-image-edit-2511",
+            "flux1_schnell_q4" to "sdcpp.flux1-schnell",
+            "flux1_dev_q4" to "sdcpp.flux1-dev",
+            "flux1_krea_dev_q4" to "sdcpp.flux1-krea-dev",
+            "flux1_kontext_dev_q4" to "sdcpp.flux1-kontext-dev",
+            "sd35_medium_q4" to "sdcpp.sd35-medium",
+            "sd35_large_turbo_q4" to "sdcpp.sd35-large-turbo",
             "anima_preview_q4" to "sdcpp.anima-preview"
         )
 
@@ -79,7 +107,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(26, models.size)
+        assertEquals(54, models.size)
         models.forEach { model ->
             val catalogProfile = requireNotNull(
                 materializeDownloadedImageExecutionProfile(
@@ -131,12 +159,27 @@ class ImageExecutionProfileResolverTest {
             "anima_preview_q4",
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
+            "z_image_turbo_fp8",
             "flux2_klein_4b_q4",
             "flux2_klein_9b_q4",
             "flux3_klein",
             "krea2_turbo",
             "qwen_image_2512_q2",
-            "longcat_image_q4"
+            "longcat_image_q4",
+            "ernie_image_turbo_q3",
+            "ernie_image_q3",
+            "hidream_o1_image_q4",
+            "ovis_image_7b_q4",
+            "chroma1_hd_q4",
+            "chroma1_radiance_q4",
+            "z_image_base_q4",
+            "qwen_image_edit_2511_q2",
+            "flux1_schnell_q4",
+            "flux1_dev_q4",
+            "flux1_krea_dev_q4",
+            "flux1_kontext_dev_q4",
+            "sd35_medium_q4",
+            "sd35_large_turbo_q4"
         )
         ModelScopeClient().recommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
@@ -156,6 +199,7 @@ class ImageExecutionProfileResolverTest {
         val sdcppIds = listOf(
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
+            "z_image_turbo_fp8",
             "flux2_klein_4b_q4",
             "flux2_klein_9b_q4",
             "flux3_klein",
@@ -165,7 +209,21 @@ class ImageExecutionProfileResolverTest {
             "anima_preview_q4",
             "qwen_image_21_q4_k_m",
             "qwen_image_21_turbo",
-            "qwen_image_21_fp8"
+            "qwen_image_21_fp8",
+            "ernie_image_turbo_q3",
+            "ernie_image_q3",
+            "hidream_o1_image_q4",
+            "ovis_image_7b_q4",
+            "chroma1_hd_q4",
+            "chroma1_radiance_q4",
+            "z_image_base_q4",
+            "qwen_image_edit_2511_q2",
+            "flux1_schnell_q4",
+            "flux1_dev_q4",
+            "flux1_krea_dev_q4",
+            "flux1_kontext_dev_q4",
+            "sd35_medium_q4",
+            "sd35_large_turbo_q4"
         )
         sdcppIds.forEach { id ->
             val defaultProfile = resolve(id).profile
@@ -214,7 +272,7 @@ class ImageExecutionProfileResolverTest {
             .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
             .filter { it.imageEngineBundle != null }
 
-        assertEquals(26, models.size)
+        assertEquals(54, models.size)
         models.forEach { model ->
             val bundle = requireNotNull(model.imageEngineBundle)
             val primary = bundle.requiredComponents.first {
@@ -271,7 +329,50 @@ class ImageExecutionProfileResolverTest {
                 )
             )
         )
-        assertEquals("community.sd15.qnn228", bundlePathOnly.profile.profileId)
+        assertEquals("community.sd15.legacy-fp32.qnn228", bundlePathOnly.profile.profileId)
+
+        val mirrorSource = ImageExecutionProfileResolver.resolve(
+            input(
+                recommendationId = null,
+                recommendationEvidence = ImageRecommendationEvidence(
+                    sourceRepositories = listOf(
+                        "modelscope:lyydfys/MCA-QNN2.28-SD-Image-Models"
+                    ),
+                    artifactPaths = listOf("CyberRealistic_qnn2.28_8gen2.zip")
+                )
+            )
+        )
+        assertEquals("community.sd15.qnn228", mirrorSource.profile.profileId)
+        assertEquals(
+            "cyberrealistic_sd15_qnn228",
+            mirrorSource.profile.provenance.recommendationId
+        )
+
+        val mirrorDreamShaper = ImageExecutionProfileResolver.resolve(
+            input(
+                recommendationId = null,
+                recommendationEvidence = ImageRecommendationEvidence(
+                    sourceRepositories = listOf(
+                        "modelscope:lyydfys/MCA-QNN2.28-SD-Image-Models"
+                    ),
+                    artifactPaths = listOf("DreamShaperV8_qnn2.28_min.zip")
+                )
+            )
+        )
+        assertEquals("community.sd15.legacy-fp32.qnn228", mirrorDreamShaper.profile.profileId)
+        assertEquals(7, mirrorDreamShaper.profile.profileRevision)
+
+        assertFalse(shouldAttachCommunityQnnResolutionPatch(mirrorDreamShaper.profile))
+        assertFalse(
+            shouldAttachCommunityQnnResolutionPatch(
+                resolve("meinamix_sd15_qnn228").profile
+            )
+        )
+        assertTrue(
+            shouldAttachCommunityQnnResolutionPatch(
+                resolve("anythingv5_qnn228").profile
+            )
+        )
     }
 
     @Test
@@ -410,23 +511,27 @@ class ImageExecutionProfileResolverTest {
         assertEquals(ImageEmbeddingConversionStrategy.NONE, cyber.conditioning.conversionStrategy)
 
         listOf(
-            "realisticvisionhyper_sd15_qnn228",
-            "dreamshaper_sd15_qnn228"
+            "realisticvisionhyper_sd15_qnn228"
         ).forEach { id ->
             val profile = resolve(id).profile
             assertEquals(ImageEmbeddingDiskDataType.FP16, profile.conditioning.diskDataType)
             assertEquals(ImageEmbeddingConversionStrategy.NONE, profile.conditioning.conversionStrategy)
         }
-        val meina = resolve("meinamix_sd15_qnn228").profile
-        assertEquals(ImageEmbeddingDiskDataType.FP32, meina.conditioning.diskDataType)
-        assertEquals(
-            ImageEmbeddingConversionStrategy.FP32_TO_FP16_STREAMING,
-            meina.conditioning.conversionStrategy
-        )
+        listOf(
+            "dreamshaper_sd15_qnn228",
+            "meinamix_sd15_qnn228"
+        ).forEach { id ->
+            val profile = resolve(id).profile
+            assertEquals(ImageEmbeddingDiskDataType.FP32, profile.conditioning.diskDataType)
+            assertEquals(
+                ImageEmbeddingConversionStrategy.FP32_TO_FP16_STREAMING,
+                profile.conditioning.conversionStrategy
+            )
+        }
         val expectedQnnSd15ProfileRevisions = mapOf(
             "cyberrealistic_sd15_qnn228" to 5,
             "realisticvisionhyper_sd15_qnn228" to 6,
-            "dreamshaper_sd15_qnn228" to 6,
+            "dreamshaper_sd15_qnn228" to 7,
             "meinamix_sd15_qnn228" to 5
         )
         listOf(
@@ -643,6 +748,7 @@ class ImageExecutionProfileResolverTest {
             "realismsdxl_dmd2_alt_qnn228",
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
+            "z_image_turbo_fp8",
             "flux2_klein_4b_q4"
         ).forEach { id ->
             val profile = resolve(id).profile
@@ -654,6 +760,7 @@ class ImageExecutionProfileResolverTest {
         listOf(
             "sd_turbo_512_experimental",
             "z_image_turbo_q4",
+            "z_image_turbo_fp8",
             "flux2_klein_4b_q4"
         ).forEach { id ->
             assertEquals(

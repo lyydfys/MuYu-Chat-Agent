@@ -69,4 +69,103 @@ class VideoNativePayloadTilingTest {
         assertEquals(1, tiling.getInt("tileFrames"))
         assertFalse("the TAE head is not sent when decoding with the full VAE", json.has("taePath"))
     }
+
+    @Test
+    fun `optimal cpu thread heuristic stays bounded across core counts`() {
+        assertEquals(1, optimalVideoCpuThreads(0))
+        assertEquals(2, optimalVideoCpuThreads(2))
+        assertEquals(4, optimalVideoCpuThreads(4))
+        assertEquals(5, optimalVideoCpuThreads(6))
+        assertEquals(6, optimalVideoCpuThreads(8))
+        assertEquals(6, optimalVideoCpuThreads(16))
+    }
+
+    @Test
+    fun `htp skeleton dir is attached only when a real skeleton library is present`() {
+        val basePayload = "{\"engine\":\"sdcpp_external\"}"
+        val emptyDir = java.nio.file.Files.createTempDirectory("mca-htp-empty").toFile()
+        val skelDir = java.nio.file.Files.createTempDirectory("mca-htp-skel").toFile()
+        try {
+            assertEquals(basePayload, enrichExternalPayloadWithHtpSkelDir(basePayload, null))
+            assertEquals(basePayload, enrichExternalPayloadWithHtpSkelDir(basePayload, emptyDir.absolutePath))
+            java.io.File(skelDir, "libggml-htp-mca-v79.so").writeBytes(byteArrayOf(0))
+            val enriched = JSONObject(enrichExternalPayloadWithHtpSkelDir(basePayload, skelDir.absolutePath))
+            assertEquals(skelDir.absolutePath, enriched.getString("htpSkelDir"))
+            val already = "{\"engine\":\"sdcpp_external\",\"htpSkelDir\":\"/custom\"}"
+            val preserved = JSONObject(enrichExternalPayloadWithHtpSkelDir(already, skelDir.absolutePath))
+            assertEquals("/custom", preserved.getString("htpSkelDir"))
+        } finally {
+            emptyDir.deleteRecursively()
+            skelDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `external flash attention is enabled by default without overriding explicit setting`() {
+        val basePayload = "{\"engine\":\"sdcpp_external\"}"
+        val enabled = JSONObject(enrichExternalPayloadWithFlashAttn(basePayload))
+        assertEquals(true, enabled.getBoolean("flashAttn"))
+        val explicitOff = "{\"engine\":\"sdcpp_external\",\"flashAttn\":false}"
+        val preserved = JSONObject(enrichExternalPayloadWithFlashAttn(explicitOff))
+        assertEquals(false, preserved.getBoolean("flashAttn"))
+    }
+
+    @Test
+    fun `umt5 cache dir is attached without overriding explicit setting`() {
+        val basePayload = "{\"engine\":\"sdcpp_external\"}"
+        assertEquals(basePayload, enrichExternalPayloadWithUmT5CacheDir(basePayload, null))
+        assertEquals(basePayload, enrichExternalPayloadWithUmT5CacheDir(basePayload, ""))
+        val enriched = JSONObject(enrichExternalPayloadWithUmT5CacheDir(basePayload, "/cache/umt5/enc-1234"))
+        assertEquals("/cache/umt5/enc-1234", enriched.getString("umt5CacheDir"))
+        val already = "{\"engine\":\"sdcpp_external\",\"umt5CacheDir\":\"/custom\"}"
+        assertEquals("/custom", JSONObject(enrichExternalPayloadWithUmT5CacheDir(already, "/other")).getString("umt5CacheDir"))
+    }
+
+    @Test
+    fun `params backend keeps only dit in cpu ram when memory allows and tae decode is active`() {
+        assertEquals("disk", selectVideoParamsBackend(availMemBytes = 0L, fullVaeDecode = false))
+        assertEquals("disk", selectVideoParamsBackend(availMemBytes = PER_MODULE_RAM_PARAMS_MIN_AVAIL_BYTES - 1L, fullVaeDecode = false))
+        assertEquals(
+            PER_MODULE_DIT_RAM_SPEC,
+            selectVideoParamsBackend(availMemBytes = PER_MODULE_RAM_PARAMS_MIN_AVAIL_BYTES, fullVaeDecode = false),
+        )
+        assertEquals("disk", selectVideoParamsBackend(availMemBytes = 12_000L * 1024L * 1024L, fullVaeDecode = true))
+        val payload = videoNativeRequestPayload(
+            runDir = "/tmp/run",
+            stagingRoot = "/tmp",
+            modelRoot = "/tmp/models",
+            modelFingerprint = "fp",
+            ditPath = "/tmp/dit.gguf",
+            encoderPath = "/tmp/te.gguf",
+            vaePath = "/tmp/vae.safetensors",
+            taePath = "/tmp/models/vae/taew2_2.safetensors",
+            prompt = "a cat",
+            negativePrompt = "",
+            imagePath = "",
+            params = params(),
+            fullVaeDecode = false,
+            paramsBackend = PER_MODULE_DIT_RAM_SPEC,
+        )
+        assertEquals(PER_MODULE_DIT_RAM_SPEC, payload.getString("paramsBackend"))
+    }
+
+    @Test
+    fun `zero copy root containment accepts children and rejects siblings`() {
+        val root = java.nio.file.Files.createTempDirectory("mca-root").toFile()
+        val sibling = java.io.File(root.parentFile, root.name + "-evil")
+        val inside = java.io.File(root, "loras/turbo.safetensors")
+        val outside = java.io.File(sibling, "turbo.safetensors")
+        try {
+            inside.parentFile?.mkdirs()
+            inside.writeBytes(byteArrayOf(1))
+            sibling.mkdirs()
+            outside.writeBytes(byteArrayOf(1))
+            assertTrue(isPathInsideRoot(inside, root))
+            assertFalse(isPathInsideRoot(outside, root))
+            assertFalse(isPathInsideRoot(root, root))
+        } finally {
+            root.deleteRecursively()
+            sibling.deleteRecursively()
+        }
+    }
 }

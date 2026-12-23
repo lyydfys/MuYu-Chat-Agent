@@ -23,9 +23,6 @@ class McaLoopbackServerImageUpscalePeerTest {
     fun peerAndUpscaleRoutesRequireBearerAuth() {
         val owner = Any()
         LocalApiRuntime.claimOwner(owner) {}
-        val port = freePort()
-        val server = McaLoopbackServer(port = port, apiKey = "peer-secret")
-        server.start()
         try {
             listOf(
                 "GET /v1/mca/peer/models",
@@ -35,16 +32,25 @@ class McaLoopbackServerImageUpscalePeerTest {
                 "POST /v1/images/upscale",
                 "POST /upscale"
             ).forEach { target ->
+                // A fresh server gives each route its own auth-failure budget; reusing one server
+                // for six unauthenticated calls would legitimately trip the shared throttle on the
+                // sixth attempt and hide whether that route itself requires a Bearer token.
+                val port = freePort()
+                val server = McaLoopbackServer(port = port, apiKey = "peer-secret")
+                server.start()
                 val (method, path) = target.split(" ")
                 val body = if (method == "POST") "{}" else ""
-                val response = rawHttp(port, httpRequest(method, path, apiKey = null, body = body))
-                assertTrue(
-                    "Expected 401 Unauthorized for $target, got: $response",
-                    response.startsWith("HTTP/1.1 401 Unauthorized")
-                )
+                try {
+                    val response = rawHttp(port, httpRequest(method, path, apiKey = null, body = body))
+                    assertTrue(
+                        "Expected 401 Unauthorized for $target, got: $response",
+                        response.startsWith("HTTP/1.1 401 Unauthorized")
+                    )
+                } finally {
+                    server.shutdown()
+                }
             }
         } finally {
-            server.shutdown()
             LocalApiRuntime.releaseOwner(owner)
         }
     }

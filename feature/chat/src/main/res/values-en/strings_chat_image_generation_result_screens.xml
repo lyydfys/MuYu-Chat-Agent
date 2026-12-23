@@ -48,6 +48,7 @@
     <string name="image_generation_result_screens_thumbnail_unreadable">Cannot read this image. Tap to retry</string>
     <string name="image_generation_result_screens_image_unreadable">This image file cannot be read right now</string>
     <string name="image_generation_result_screens_edit">Edit</string>
+    <string name="image_generation_result_screens_image_to_video">Image to video</string>
     <string name="image_generation_result_screens_share_image">Share image</string>
     <string name="image_generation_result_screens_share_failed">Failed to share image</string>
 

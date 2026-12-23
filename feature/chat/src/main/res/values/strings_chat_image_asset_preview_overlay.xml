@@ -83,5 +83,6 @@
     <string name="image_asset_preview_overlay_reuse_hint">参数会填入当前模型的生成面板，不会立即开始生成。</string>
     <string name="image_asset_preview_overlay_reuse_hint_with_hidden">参数会填入当前模型的生成面板，不会立即开始生成。 当前模型不兼容的 %1$d 项参数已隐藏。</string>
     <string name="image_asset_preview_overlay_apply">应用</string>
+    <string name="image_asset_preview_overlay_image_to_video">图生视频</string>
 
 </resources>

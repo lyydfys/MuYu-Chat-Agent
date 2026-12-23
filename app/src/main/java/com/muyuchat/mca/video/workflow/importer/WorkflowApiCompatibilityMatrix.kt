@@ -91,6 +91,8 @@ object WorkflowApiCompatibilityMatrix {
     const val VAE_DECODE = "VAEDecode"
     const val CREATE_VIDEO = "CreateVideo"
     const val SAVE_VIDEO = "SaveVideo"
+    const val LORA_LOADER = "LoraLoader"
+    const val LORA_LOADER_MODEL_ONLY = "LoraLoaderModelOnly"
 
     private fun link(name: String, required: Boolean, vararg sources: Pair<String, Set<Int>>): WorkflowApiInputSpec =
         WorkflowApiInputSpec(
@@ -130,11 +132,33 @@ object WorkflowApiCompatibilityMatrix {
             outputNames = listOf("VAE"),
         ),
         WorkflowApiNodeSpec(
+            classType = LORA_LOADER,
+            role = "LoRA 叠加（MODEL+CLIP）；按链式顺序展平为 comfy.loras 并提示本地配对",
+            inputs = listOf(
+                link("model", true, UNET_LOADER to setOf(0), LORA_LOADER to setOf(0), LORA_LOADER_MODEL_ONLY to setOf(0)),
+                link("clip", true, CLIP_LOADER to setOf(0), LORA_LOADER to setOf(1)),
+                WorkflowApiInputSpec("lora_name", WorkflowApiInputKind.STRING, required = true),
+                WorkflowApiInputSpec("strength_model", WorkflowApiInputKind.DECIMAL, required = true),
+                WorkflowApiInputSpec("strength_clip", WorkflowApiInputKind.DECIMAL, required = true),
+            ),
+            outputNames = listOf("MODEL", "CLIP"),
+        ),
+        WorkflowApiNodeSpec(
+            classType = LORA_LOADER_MODEL_ONLY,
+            role = "仅模型 LoRA 叠加（MODEL）；按链式顺序展平为 comfy.loras 并提示本地配对",
+            inputs = listOf(
+                link("model", true, UNET_LOADER to setOf(0), LORA_LOADER to setOf(0), LORA_LOADER_MODEL_ONLY to setOf(0)),
+                WorkflowApiInputSpec("lora_name", WorkflowApiInputKind.STRING, required = true),
+                WorkflowApiInputSpec("strength_model", WorkflowApiInputKind.DECIMAL, required = true),
+            ),
+            outputNames = listOf("MODEL"),
+        ),
+        WorkflowApiNodeSpec(
             classType = CLIP_TEXT_ENCODE,
             role = "文本条件；由 KSampler positive/negative 的连线方向决定正负",
             inputs = listOf(
                 WorkflowApiInputSpec("text", WorkflowApiInputKind.STRING, required = true),
-                link("clip", true, CLIP_LOADER to setOf(0)),
+                link("clip", true, CLIP_LOADER to setOf(0), LORA_LOADER to setOf(1)),
             ),
             outputNames = listOf("CONDITIONING"),
         ),
@@ -161,6 +185,7 @@ object WorkflowApiCompatibilityMatrix {
                 WorkflowApiInputSpec("length", WorkflowApiInputKind.INTEGER, required = true),
                 WorkflowApiInputSpec("batch_size", WorkflowApiInputKind.INTEGER, required = true),
                 link("start_image", true, LOAD_IMAGE to setOf(0)),
+                link("end_image", false, LOAD_IMAGE to setOf(0)),
             ),
             outputNames = listOf("positive", "negative", "latent"),
         ),
@@ -178,7 +203,7 @@ object WorkflowApiCompatibilityMatrix {
             role = "flow shift 映射",
             inputs = listOf(
                 WorkflowApiInputSpec("shift", WorkflowApiInputKind.DECIMAL, required = true),
-                link("model", true, UNET_LOADER to setOf(0)),
+                link("model", true, UNET_LOADER to setOf(0), LORA_LOADER to setOf(0), LORA_LOADER_MODEL_ONLY to setOf(0)),
             ),
             outputNames = listOf("MODEL"),
         ),
@@ -270,6 +295,14 @@ object WorkflowApiCompatibilityMatrix {
 
     fun baseFileName(path: String): String =
         path.substringAfterLast('/').substringAfterLast('\\')
+
+    /** Detects MiniMax-H3 loader triples so H3 ComfyUI API graphs bind cleanly without silent loss. */
+    fun isMiniMaxH3Profile(unetName: String, clipName: String, vaeName: String): Boolean {
+        val u = baseFileName(unetName).lowercase()
+        val c = baseFileName(clipName).lowercase()
+        val v = baseFileName(vaeName).lowercase()
+        return u.contains("minimax_h3") || c.contains("minimax-h3") || c.contains("minimax_h3") || v.contains("minimax_h3")
+    }
 
     /**
      * Binds the three workflow loader file names to one pinned profile. A role present in no

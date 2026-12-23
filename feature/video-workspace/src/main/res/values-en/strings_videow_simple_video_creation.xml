@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_simple_model_ready_title">Model ready</string>
+    <string name="video_simple_model_ready_detail">Wan2.2 TI2V-5B · Tap to inspect components</string>
+    <string name="video_simple_model_checking_title">Checking local model</string>
+    <string name="video_simple_model_verifying_title">Re-verifying SHA-256</string>
+    <string name="video_simple_model_checking_detail">Wan2.2 TI2V-5B · Tap to inspect details</string>
+    <string name="video_simple_model_hide_detail">Hide component details</string>
+
+    <string name="video_simple_prompt_label">Prompt</string>
+    <string name="video_simple_prompt_placeholder">Describe the scene and motion in one sentence, e.g. An orange cat stretching by a sunlit window, slow camera push-in…</string>
+    <string name="video_simple_prompt_no_text_node">The current workflow has no text input node. Switch to Advanced mode to edit it.</string>
+    <string name="video_simple_prompt_counter">%1$d chars</string>
+    <string name="video_simple_examples_label">Try an idea</string>
+    <string name="video_simple_i2v_tip">Tip: switch to Image-to-video with a first frame for steadier subjects and framing</string>
+
+    <string name="video_simple_image_upload_title">Upload first frame</string>
+    <string name="video_simple_image_upload_hint">Pick a photo to animate with your prompt and aspect ratio</string>
+    <string name="video_simple_image_selected_title">First frame selected</string>
+    <string name="video_simple_image_change">Change</string>
+    <string name="video_simple_image_remove">Remove</string>
+    <string name="video_simple_image_missing_notice">Please select a first-frame image before generating an image-to-video clip.</string>
+
+    <string name="video_simple_tier_label">Resolution</string>
+    <string name="video_simple_tier_draft">Draft 320p</string>
+    <string name="video_simple_tier_standard">Standard 480p</string>
+
+    <string name="video_simple_aspect_label">Aspect ratio</string>
+    <string name="video_simple_aspect_portrait">9:16 Portrait</string>
+    <string name="video_simple_aspect_landscape">16:9 Landscape</string>
+    <string name="video_simple_aspect_square">1:1 Square</string>
+
+    <string name="video_simple_duration_label">Duration</string>
+    <string name="video_simple_duration_chip">%1$ss</string>
+    <string name="video_simple_duration_chip_a11y">%1$d frames, about %2$s seconds at %3$d fps</string>
+
+    <string name="video_simple_quality_label">Speed &amp; quality</string>
+    <string name="video_simple_quality_fast">Fast</string>
+    <string name="video_simple_quality_fast_desc">4 steps · TAEHV (~3 min)</string>
+    <string name="video_simple_quality_balanced">Balanced · Rec.</string>
+    <string name="video_simple_quality_balanced_desc">6 steps · Cleaner (~4 min)</string>
+    <string name="video_simple_quality_hq">HD · Slower</string>
+    <string name="video_simple_quality_hq_desc">Full Wan VAE (~30–40 min)</string>
+
+    <string name="video_simple_sampler_label">Sampling style</string>
+    <string name="video_simple_sampler_lcm">Realistic · LCM</string>
+    <string name="video_simple_sampler_dpm2m">Dynamic · DPM++</string>
+    <string name="video_simple_sampler_euler">Standard · Euler</string>
+
+    <string name="video_simple_interp_label">Smooth frames (RIFE)</string>
+    <string name="video_simple_interp_off">Off</string>
+    <string name="video_simple_interp_x2">2×</string>
+    <string name="video_simple_interp_x3">3×</string>
+    <string name="video_simple_interp_note"> · Interpolated to %1$d frames (~%2$ss)</string>
+    <string name="video_simple_interp_missing">RIFE model (~9.8 MB) is not installed; interpolation will be skipped</string>
+    <string name="video_simple_interp_download_cta">Download RIFE model (9.8 MB)</string>
+    <string name="video_simple_interp_downloading">Downloading RIFE model… %1$s / %2$s</string>
+    <string name="video_simple_interp_verifying">Verifying RIFE model SHA-256…</string>
+    <string name="video_simple_interp_download_failed">RIFE download failed: %1$s</string>
+
+    <string name="video_simple_summary_turbo_on">%1$d×%2$d · %3$d frames (~%4$ss) · %5$d steps · Turbo ready (CFG 1.0)</string>
+    <string name="video_simple_summary_turbo_off">%1$d×%2$d · %3$d frames (~%4$ss) · %5$d steps · Turbo LoRA missing</string>
+    <string name="video_simple_eta_line">Estimated time: ~%1$s</string>
+    <string name="video_simple_cache_hit_hint">Text cache hit · saves ~1 min</string>
+    <string name="video_simple_high_ram_note">Note: longer videos use significantly more RAM</string>
+    <string name="video_simple_output_ready">Video ready. Tap Play now below to watch.</string>
+
+    <string name="video_simple_generate_cta">Generate now</string>
+    <string name="video_simple_open_advanced_hint">Need node editing, workflow import, or remote execution? Switch to Advanced</string>
+    <string name="video_simple_chip_selected">%1$s (selected)</string>
+
+    <!-- Prompt expansion (one-tap LLM rewrite). -->
+    <string name="video_simple_expand_prompt">Expand prompt</string>
+    <string name="video_simple_expand_prompt_loading">Expanding…</string>
+    <string name="video_simple_expand_prompt_a11y">Expand video prompt using the chat model</string>
+    <string name="video_simple_expand_prompt_success">Prompt expanded (via %1$s)</string>
+    <string name="video_simple_expand_prompt_unavailable">Prompt expansion unavailable: %1$s</string>
+    <string name="video_simple_expand_prompt_failed">Prompt expansion failed: %1$s</string>
+
+    <!-- Scene templates & negative prompt drawer. -->
+    <string name="video_simple_scene_templates_label">Scene templates (one-tap camera &amp; framing)</string>
+    <string name="video_simple_scene_portrait_dance">Portrait dance</string>
+    <string name="video_simple_scene_landscape_cam">Scenic pan</string>
+    <string name="video_simple_scene_product_showcase">Product shot</string>
+    <string name="video_simple_scene_cinema_closeup">Cinema close-up</string>
+    <string name="video_simple_scene_anime_remake">Anime style</string>
+    <string name="video_simple_scene_neon_night">Neon night</string>
+    <string name="video_simple_negative_prompt_empty">Negative prompt (optional, reduce blur/artifacts)</string>
+    <string name="video_simple_negative_prompt_filled">Negative prompt (set)</string>
+    <string name="video_simple_negative_prompt_placeholder">blurry, deformed hands, flicker, watermark</string>
+
+    <!-- Simplified H3 quality card, LoRA & post-processing card. -->
+    <string name="video_simple_quality_h3_title">Cinema A/V · H3 (Flash 14B Q6_K)</string>
+    <string name="video_simple_quality_h3_desc">Native audio + I2VA/FL2VA HD realism · ~1–2.5h · Charger advised</string>
+    <string name="video_simple_end_frame_label">End frame (FL2VA)</string>
+    <string name="video_simple_end_frame_add">+ End frame (optional)</string>
+    <string name="video_simple_end_frame_selected">End frame · Change</string>
+    <string name="video_simple_end_frame_clear">Clear</string>
+    <string name="video_simple_lora_quick_label">Quick style LoRA stack</string>
+    <string name="video_simple_lora_import_btn">+ Import LoRA</string>
+    <string name="video_simple_lora_flash_hint">Cinema A/V · H3 uses Flash 14B with baked flow-map distillation; external LoRAs are skipped (switch to Q4_K in Advanced to stack LoRAs).</string>
+    <string name="video_simple_post_process_label">One-tap post-processing</string>
+    <string name="video_simple_post_rife2">RIFE 2×</string>
+    <string name="video_simple_post_rife3">RIFE 3×</string>
+    <string name="video_simple_post_x2plus">NPU 2× Upscale</string>
+    <string name="video_simple_post_codeformer">CodeFormer</string>
+    <string name="video_simple_post_enhance">Deflicker &amp; Sharpen</string>
+    <string name="video_simple_post_q4km">Q4_K_M DiT</string>
+    <string name="video_simple_post_hevc">HEVC (H.265)</string>
+    <string name="video_simple_post_audio">Native audio</string>
+    <string name="video_simple_h3_eta_prefix">H3 est. %1$s · </string>
+    <string name="video_simple_avail_ram_disk">Free RAM %1$.1f GB · Storage %2$.1f GB</string>
+    <string name="video_simple_eta_seconds">%1$ds</string>
+    <string name="video_simple_eta_minutes">%1$d min</string>
+    <string name="video_simple_eta_minutes_seconds">%1$dm %2$ds</string>
+
+    <!-- Recent generated images quick-pick strip (I2V first-frame selection). -->
+    <string name="video_recent_images_title">Recent generated images</string>
+    <string name="video_recent_images_empty_hint">No local generated images yet — generate one or pick from gallery</string>
+    <string name="video_recent_images_thumb_pick_a11y">Use this recent generated image as the I2V first frame</string>
+    <string name="video_recent_images_thumb_selected_a11y">Selected recent generated image as first frame</string>
+    <string name="video_recent_images_selected_with_prompt">First frame set with original prompt</string>
+    <string name="video_recent_images_selected_keep_prompt">First frame set; kept your current prompt</string>
+    <string name="video_recent_images_selected_only">First frame set</string>
+    <string name="video_recent_images_use_prompt_cta">Use original prompt</string>
+</resources>

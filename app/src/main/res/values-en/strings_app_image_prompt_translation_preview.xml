@@ -20,16 +20,16 @@
     <string name="image_prompt_translation_preview_field_negative">negative prompt</string>
 
     <!-- Translation in progress; %1$s is the field name. -->
-    <string name="image_prompt_translation_preview_translating">Hy-MT2 is translating the %1$s</string>
+    <string name="image_prompt_translation_preview_translating">Hy-MT3 is translating the %1$s</string>
 
     <!-- Translation draft; %1$s is the field name, %2$s the truncated text, %3$s the ellipsis. -->
     <string name="image_prompt_translation_preview_translated">%1$s English draft: %2$s%3$s</string>
 
     <!-- Translation finished; %1$s is the field name. -->
-    <string name="image_prompt_translation_preview_completed">Hy-MT2 finished the offline %1$s translation; the English draft is ready to edit and confirm.</string>
+    <string name="image_prompt_translation_preview_completed">Hy-MT3 finished the offline %1$s translation; the English draft is ready to edit and confirm.</string>
 
     <!-- Translation failed; %1$s is the failure reason reported by the worker. -->
-    <string name="image_prompt_translation_preview_failed">Hy-MT2 translation failed: %1$s; the original prompt was kept.</string>
+    <string name="image_prompt_translation_preview_failed">Hy-MT3 translation failed: %1$s; the original prompt was kept.</string>
 
     <!-- Input guards (the reason a require rejects the request; it travels as an exception message) -->
     <string name="image_prompt_translation_preview_require_blank_prompt">Enter an image prompt first.</string>

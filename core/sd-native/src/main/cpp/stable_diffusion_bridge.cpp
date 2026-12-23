@@ -353,7 +353,10 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
                          bool unload_after_stages,
                          sd_qwen_image_21_phase_t qwen_phase,
                          const std::string &requested_backend_mode,
-                         std::string *effective_backend_mode) {
+                         std::string *effective_backend_mode,
+                         bool chroma_use_dit_mask,
+                         bool qwen_image_zero_cond_t,
+                         bool flash_attn) {
     static std::string g_ctx_effective_backend = "cpu";
     if (g_ctx != nullptr && g_ctx_key == ctx_key) {
         if (effective_backend_mode != nullptr) {
@@ -397,8 +400,10 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
     params.keep_clip_on_cpu = true;
     params.keep_vae_on_cpu = true;
     params.vae_conv_direct = true;
-    params.diffusion_flash_attn = true;
-    params.flash_attn = true;
+    params.diffusion_flash_attn = flash_attn;
+    params.flash_attn = flash_attn;
+    params.chroma_use_dit_mask = chroma_use_dit_mask;
+    params.qwen_image_zero_cond_t = qwen_image_zero_cond_t;
     params.max_vram = 0.0f;
     std::vector<sd_embedding_t> native_embeddings;
     native_embeddings.reserve(textual_inversions.size());
@@ -413,8 +418,10 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
 
     const bool hexagon_available = mca::sd::sd_hexagon_runtime_available();
     const bool opencl_available = mca::sd::sd_opencl_runtime_available();
+    const bool vulkan_available = mca::sd::sd_vulkan_runtime_available();
     const bool explicit_hexagon = requested_backend_mode == "hexagon";
     const bool explicit_opencl = requested_backend_mode == "opencl";
+    const bool explicit_vulkan = requested_backend_mode == "vulkan";
     const bool auto_backend = requested_backend_mode == "auto" || requested_backend_mode.empty();
     const bool try_hexagon =
             (qwen_phase != SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER) &&
@@ -423,9 +430,16 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
     const bool try_opencl =
             (qwen_phase != SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER) &&
             (explicit_opencl || ((auto_backend || explicit_hexagon) && opencl_available));
+    const bool try_vulkan =
+            (qwen_phase != SD_QWEN_IMAGE_21_PHASE_TEXT_ENCODER) &&
+            (explicit_vulkan || ((auto_backend || explicit_hexagon) && vulkan_available));
 
     if (explicit_opencl && !opencl_available) {
         set_last_error("OpenCL GPU backend is unavailable on this device");
+        return nullptr;
+    }
+    if (explicit_vulkan && !vulkan_available) {
+        set_last_error("Vulkan GPU backend is unavailable on this device");
         return nullptr;
     }
 
@@ -436,7 +450,7 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
             __android_log_print(
                     ANDROID_LOG_WARN,
                     "MCA-SD",
-                    "Hexagon HTP backend does not support required diffusion graph op (%s); falling back to OpenCL/CPU",
+                    "Hexagon HTP backend does not support required diffusion graph op (%s); falling back to GPU/CPU",
                     unsupported_hexagon_op.c_str());
         } else {
             params.backend = "default=htp0,te=cpu,vae=cpu,controlnet=cpu";
@@ -449,7 +463,7 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
                 __android_log_print(
                         ANDROID_LOG_WARN,
                         "MCA-SD",
-                        "Hexagon HTP context creation failed; falling back to OpenCL/CPU: %s",
+                        "Hexagon HTP context creation failed; falling back to GPU/CPU: %s",
                         g_last_sd_error.c_str());
                 g_last_sd_error.clear();
             }
@@ -474,13 +488,33 @@ sd_ctx_t *ensure_context(const ComponentPaths &paths,
             __android_log_print(
                     ANDROID_LOG_WARN,
                     "MCA-SD",
-                    "OpenCL context creation failed; falling back to CPU: %s",
+                    "OpenCL context creation failed; falling back to Vulkan/CPU: %s",
+                    g_last_sd_error.c_str());
+            g_last_sd_error.clear();
+        }
+    }
+    if (g_ctx == nullptr && try_vulkan) {
+        const std::string vulkan_device_name = mca::sd::sd_vulkan_device_name();
+        const std::string vulkan_backend_spec = vulkan_device_name.empty()
+                ? std::string("default=vulkan,te=cpu,vae=cpu,controlnet=cpu")
+                : ("default=" + vulkan_device_name + ",te=cpu,vae=cpu,controlnet=cpu");
+        params.backend = vulkan_backend_spec.c_str();
+        params.params_backend = nullptr;
+        params.offload_params_to_cpu = false;
+        g_ctx = new_sd_ctx(&params);
+        if (g_ctx != nullptr) {
+            active_backend = "vulkan";
+        } else if (auto_backend || explicit_hexagon) {
+            __android_log_print(
+                    ANDROID_LOG_WARN,
+                    "MCA-SD",
+                    "Vulkan context creation failed; falling back to CPU: %s",
                     g_last_sd_error.c_str());
             g_last_sd_error.clear();
         }
     }
 
-    if (g_ctx == nullptr && !explicit_opencl) {
+    if (g_ctx == nullptr && !explicit_opencl && !explicit_vulkan) {
         params.offload_params_to_cpu = false;
         params.backend = "cpu";
         params.params_backend = "cpu";

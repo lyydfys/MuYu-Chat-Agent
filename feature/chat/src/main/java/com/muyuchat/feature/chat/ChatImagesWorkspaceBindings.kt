@@ -50,6 +50,7 @@ internal class ImagesWorkspaceOverlayBindings(
     val onCancelImageLibraryBackup: () -> Unit,
     val onRecreateImageAsset: (String) -> Unit,
     val onMeasureImagePromptTokens: (suspend (String, String) -> ImagePromptTokenMeasurement?)?,
+    val onImageToVideo: ((String, String) -> Unit)? = null,
     val onDownloadOfflineTranslation: () -> Unit,
     val onCancelOfflineTranslationDownload: () -> Unit,
     val onOpenRecommendedModels: () -> Unit,

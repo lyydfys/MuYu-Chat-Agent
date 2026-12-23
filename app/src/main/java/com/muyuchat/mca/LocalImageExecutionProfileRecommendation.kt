@@ -74,6 +74,9 @@ internal fun localImageManifestRecommendationEvidence(
 }
 
 private val PRIMARY_IMAGE_COMPONENT_ROLES = setOf("DIFFUSION", "MODEL", "UNET", "TRANSFORMER")
+internal val LCM_BUNDLE_HINT_REGEX = Regex("""(^|[^a-z0-9])lcm([^a-z0-9]|$)""")
+internal val TURBO_BUNDLE_HINT_REGEX = Regex("""(^|[^a-z0-9])turbo([^a-z0-9]|$)""")
+internal val LIGHTNING_BUNDLE_HINT_REGEX = Regex("""(^|[^a-z0-9])lightning([^a-z0-9]|$)""")
 
 internal fun inferLocalImageFamilyFromBundleTopology(
     bundleRoot: File,
@@ -107,7 +110,8 @@ internal fun inferLocalImageFamilyFromBundleTopology(
 internal fun discoverLocalImageExecutionCapabilities(
     root: File,
     runtime: LocalImageRuntime,
-    family: LocalImageModelFamily
+    family: LocalImageModelFamily,
+    nameHints: String = ""
 ): ImageCapabilityDiscovery? {
     if (runtime != LocalImageRuntime.QNN_HTP && runtime != LocalImageRuntime.MNN_DIFFUSION) return null
     val artifactSet = root.selectImageCapabilityArtifactSet(runtime, family) ?: return null
@@ -133,13 +137,15 @@ internal fun discoverLocalImageExecutionCapabilities(
     )
     if (tokenizerJson == null && textEncoder == null && unet == null && vae == null) return null
     val textEncoderName = textEncoder?.name?.lowercase()
+    val isSingleClipMnn = textEncoderName == "clip_v2.mnn" ||
+        (textEncoderName == "clip.mnn" && clip2 == null && tokenEmbedding2 == null)
     val discoveredFamily = when {
         isAnimaQnn -> LocalImageModelFamily.ANIMA
         clip2 != null && tokenEmbedding2 != null -> LocalImageModelFamily.SDXL
-        textEncoderName == "clip_v2.mnn" ->
+        isSingleClipMnn ->
             if (family == LocalImageModelFamily.SD21) LocalImageModelFamily.SD21 else LocalImageModelFamily.SD15
         family != LocalImageModelFamily.CUSTOM -> family
-        else -> inferLocalImageFamilyFromBundleTopology(root, root.name)
+        else -> inferLocalImageFamilyFromBundleTopology(root, "$nameHints/${root.name}")
             .takeUnless { it == LocalImageModelFamily.CUSTOM }
             ?: LocalImageModelFamily.SD15
     }
@@ -149,9 +155,12 @@ internal fun discoverLocalImageExecutionCapabilities(
     } else {
         CommunityQnnPatchInventory()
     }
-    val bundleHints = "${root.name}/${artifactDirectory.name}".lowercase()
+    val bundleHints = "${root.name}/${artifactDirectory.name}/$nameHints".lowercase()
     val isDmd2 = "dmd2" in bundleHints
     val isHyper = !isDmd2 && "hyper" in bundleHints
+    val isLcm = !isDmd2 && !isHyper && LCM_BUNDLE_HINT_REGEX.containsMatchIn(bundleHints)
+    val isLightning = !isDmd2 && !isHyper && !isLcm && LIGHTNING_BUNDLE_HINT_REGEX.containsMatchIn(bundleHints)
+    val isTurbo = !isDmd2 && !isHyper && !isLcm && !isLightning && TURBO_BUNDLE_HINT_REGEX.containsMatchIn(bundleHints)
     val discoveredVariant = when {
         isDmd2 -> ImageModelVariant.DMD2_ALT
         isHyper -> ImageModelVariant.HYPER
@@ -159,23 +168,25 @@ internal fun discoverLocalImageExecutionCapabilities(
         else -> ImageModelVariant.STANDARD
     }
     val heuristicDefaultSteps = when {
-        isDmd2 -> 4
+        isDmd2 || isLightning || isTurbo -> 4
+        isLcm -> 6
         isHyper -> 8
         isAnimaQnn -> 20
         discoveredFamily == LocalImageModelFamily.SDXL -> 30
         else -> 20
     }
     val heuristicDefaultCfg = when {
-        isDmd2 -> 1.0
+        isDmd2 || isTurbo -> 1.0
+        isLcm || isLightning -> 1.5
         isHyper -> 2.0
         isAnimaQnn -> 4.5
         else -> 7.0
     }
     val defaultSteps = bundleConfig?.defaultSteps ?: heuristicDefaultSteps
     val defaultCfg = bundleConfig?.defaultCfg ?: heuristicDefaultCfg
-    val useCfg = if (bundleConfig?.defaultCfg != null) defaultCfg > 1.0 else !isDmd2
-    val supportsNegativePrompt = useCfg || !isDmd2
-    val minSteps = if (isDmd2 || isHyper || defaultSteps < 10) 1 else 10
+    val useCfg = if (bundleConfig?.defaultCfg != null) defaultCfg > 1.0 else !(isDmd2 || isTurbo)
+    val supportsNegativePrompt = useCfg || !(isDmd2 || isTurbo)
+    val minSteps = if (isDmd2 || isHyper || isLcm || isLightning || isTurbo || defaultSteps < 10) 1 else 10
     val isSdxl = discoveredFamily == LocalImageModelFamily.SDXL
     val maxLength = when {
         isAnimaQnn -> 512
@@ -242,7 +253,7 @@ internal fun discoverLocalImageExecutionCapabilities(
             isSdxl &&
             textEncoderName == "clip.mnn" -> ImageWorkerStrategy.SPLIT_UNET_VAE
         runtime == LocalImageRuntime.QNN_HTP &&
-            textEncoderName == "clip_v2.mnn" -> ImageWorkerStrategy.SHARED_UNET_VAE
+            isSingleClipMnn -> ImageWorkerStrategy.SHARED_UNET_VAE
         qnnGraphInternalVae -> ImageWorkerStrategy.SHARED_TEXT_UNET_VAE
         else -> ImageWorkerStrategy.IN_PROCESS
     }
@@ -258,7 +269,9 @@ internal fun discoverLocalImageExecutionCapabilities(
             "token_emb_2.bin",
             "pos_emb.bin",
             "pos_emb_2.bin",
-            "config.json"
+            "config.json",
+            "model_info.json",
+            "model_config.json"
         ).forEach { fileName ->
             artifactDirectory.findDirectExecutionArtifact(fileName)
                 ?.relativeTo(root)
@@ -272,6 +285,7 @@ internal fun discoverLocalImageExecutionCapabilities(
     val defaultAlgorithm = when {
         isAnimaQnn -> ImageSchedulerAlgorithm.FLOW_MATCH
         bundleConfig?.defaultScheduler != null -> bundleConfig.defaultScheduler
+        isLcm -> ImageSchedulerAlgorithm.LCM
         qnnGraphInternalVae -> ImageSchedulerAlgorithm.PNDM_PLMS
         isSdxl -> ImageSchedulerAlgorithm.EULER
         else -> ImageSchedulerAlgorithm.DPMPP_2M
@@ -539,6 +553,19 @@ private fun File.selectImageCapabilityArtifactSet(
             }
         )?.let { directory ->
             ImageCapabilityArtifactSet(directory, arrayOf("clip_v2.mnn"))
+        } ?: findCompleteExecutionArtifactDirectory(
+            requiredNames = arrayOf(
+                "clip.mnn",
+                "tokenizer.json",
+                "token_emb.bin",
+                "pos_emb.bin"
+            ),
+            additionalRequirement = { directory ->
+                directory.findDirectExecutionArtifact("clip_2.mnn") == null &&
+                    directory.hasCompleteDirectDiffusionGraph(runtime)
+            }
+        )?.let { directory ->
+            ImageCapabilityArtifactSet(directory, arrayOf("clip.mnn"))
         }
     } else {
         null

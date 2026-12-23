@@ -13,14 +13,18 @@ import org.json.JSONObject
 
 /** Pins the official GGUF export and the existing llama.cpp implementation independently. */
 internal object HyMt2PromptTranslationContract {
-    const val SOURCE_ID = "tencent/Hy-MT2-1.8B-GGUF"
-    const val SOURCE_REVISION = "a0c709d9fac510f2c807aa3af52872340dc37a4a"
-    const val MODEL_FILE = "Hy-MT2-1.8B-Q4_K_M.gguf"
-    const val MODEL_SHA256 = "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
-    const val MODEL_BYTES = 1_133_080_448L
+    const val SOURCE_ID = "tencent/Hy-MT3-1.8B-GGUF"
+    const val SOURCE_REVISION = "02969629feae5b30a9c084179517a5de188f8862"
+    const val MODEL_FILE = "Hy-MT3-1.8B-Q4_K_M.gguf"
+    const val MODEL_DISPLAY_NAME = "Hy-MT3 1.8B Q4_K_M"
+    const val MODEL_SHA256 = "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
+    const val MODEL_BYTES = 1_348_432_160L
     const val ARCHITECTURE = "hunyuan-dense"
-    const val MODEL_NOTICE = "NOTICE.tencent-Hy-MT2-Apache-2.0.txt"
-    const val MODEL_NOTICE_SHA256 = "a1d52d448f81c584a47c583e19dfab2d3851c7c84431b07baee093c1113ed114"
+    const val MODEL_NOTICE = "NOTICE.tencent-Hy-MT3-Apache-2.0.txt"
+    const val MODEL_NOTICE_SHA256 = "974b62424d5627567283a4808181293e3ea53894cea7e75341d8e9f5f1b874cc"
+    const val MODEL_NOTICE_BYTES = 9_673L
+    const val TRANSLATION_PHASE_PROMPT_ID = "mca-offline-hy-mt3-translation-phase-v1"
+    const val VERIFICATION_PHASE_PROMPT_ID = "mca-offline-hy-mt3-output-validation-v1"
     const val RUNTIME_SOURCE_ID = "ggml-org/llama.cpp"
     const val RUNTIME_REVISION = "4ceb1719101f32637b841206c172f3f058ffc182"
     const val RUNTIME_NOTICE = "NOTICE.ggml-org-llama.cpp-MIT.txt"
@@ -68,11 +72,11 @@ internal class HyMt2IsolatedPromptTranslationRuntime(private val appContext: Con
         bundle: VerifiedOfflinePromptTranslationBundle,
         request: OfflinePromptTranslationRequest
     ): OfflinePromptTranslationRuntimeOutcome {
-        if (bundle.identity.translatorFamily != OfflineTranslatorFamily.HY_MT2 ||
+        if (bundle.identity.translatorFamily != OfflineTranslatorFamily.HY_MT3 ||
             bundle.identity.runtimeKind != OfflineTranslationRuntimeKind.LLAMA_CPP
         ) return OfflinePromptTranslationRuntimeOutcome.Unavailable(
             OfflinePromptTranslationUnavailableReason.NATIVE_RUNTIME_UNSUPPORTED,
-            "The verified package is not the pinned Hy-MT2 llama.cpp package."
+            "The verified package is not the pinned Hy-MT3 llama.cpp package."
         )
         val library = File(appContext.applicationInfo.nativeLibraryDir, nativeLibraryFileName)
         if (!library.isFile) return OfflinePromptTranslationRuntimeOutcome.Unavailable(
@@ -156,7 +160,7 @@ internal class HyMt2IsolatedPromptTranslationRuntime(private val appContext: Con
                 loadStarted.set(true)
                 val loaded = runner.loadModel(verified.modelFile.absolutePath, params.toString())
                 if (loaded != 0) throw HyMt2TranslationStageException(
-                    stage, "hy_mt2_load_failed", "Hy-MT2 native model load did not complete.", loaded
+                    stage, "hy_mt2_load_failed", "Hy-MT3 native model load did not complete.", loaded
                 )
                 val positive = translateBranch(runner, params, positivePlan, request.maxOutputChars, cancelled, ::moveToStage)
                 val negative = if (request.negativePrompt.isBlank()) null else {
@@ -299,7 +303,7 @@ internal fun hyMt2TranslationFailure(
     }.joinToString("; ")
     return OfflinePromptTranslationRuntimeOutcome.Failed(
         message = sanitizeOfflinePromptTranslationFailureDetail(detail, sourceTexts)
-            .ifBlank { "Hy-MT2 native translation failed before completed output was verified." },
+            .ifBlank { "Hy-MT3 native translation failed before completed output was verified." },
         stage = stage,
         errorCode = errorCode,
         nativeCode = explicit?.nativeCode ?:
@@ -327,7 +331,7 @@ internal fun requireCompletedHyMt2Translation(runtimeStatsJson: String, output: 
         require(runtimeStatsJson.length <= 65_536)
         JSONObject(runtimeStatsJson)
     }.getOrElse {
-        throw HyMt2TranslationStageException("decode", "hy_mt2_stats_invalid", "Hy-MT2 returned invalid execution statistics.")
+        throw HyMt2TranslationStageException("decode", "hy_mt2_stats_invalid", "Hy-MT3 returned invalid execution statistics.")
     }
     val lastError = stats.optString("lastError")
     if (lastError.isNotBlank()) throw HyMt2TranslationStageException(
@@ -337,16 +341,16 @@ internal fun requireCompletedHyMt2Translation(runtimeStatsJson: String, output: 
     if (!stats.optBoolean("loaded", false) || backend !in setOf("llama.cpp-cpu", "llama.cpp-gpu") ||
         stats.optBoolean("runtimeStatsDeferred", false) || stats.optBoolean(OFFLINE_TRANSLATION_WORKER_SESSION_LOST_FIELD, false)
     ) throw HyMt2TranslationStageException(
-        "decode", "hy_mt2_execution_unverified", "Hy-MT2 did not report a live native llama.cpp execution: backend=$backend."
+        "decode", "hy_mt2_execution_unverified", "Hy-MT3 did not report a live native llama.cpp execution: backend=$backend."
     )
     val stopReason = stats.optString("generationStopReason")
     if (stats.optBoolean("generationActive", false) || stats.optBoolean("stopRequested", false) ||
         stopReason !in setOf("stop_token", "normal_finished")
     ) throw HyMt2TranslationStageException(
-        "decode", "hy_mt2_decode_incomplete", "Hy-MT2 did not complete its translation: stopReason=$stopReason."
+        "decode", "hy_mt2_decode_incomplete", "Hy-MT3 did not complete its translation: stopReason=$stopReason."
     )
     if (stats.optLong("generationSequence", 0L) <= 0L || stats.optLong("completionTokens", 0L) <= 0L || output.isBlank()) {
-        throw HyMt2TranslationStageException("decode", "hy_mt2_empty_output", "Hy-MT2 produced no completed native translation text.")
+        throw HyMt2TranslationStageException("decode", "hy_mt2_empty_output", "Hy-MT3 produced no completed native translation text.")
     }
     return stats
 }

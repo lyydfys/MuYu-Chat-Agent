@@ -61,6 +61,19 @@
     <string name="video_run_status_section_restart_task_a11y">重新运行任务</string>
     <string name="video_run_status_section_retry_task_a11y">重试任务</string>
 
+    <!-- Live elapsed wall clock for active runs. -->
+    <string name="video_run_status_section_elapsed">已用时 %1$s</string>
+
+    <!-- Inline playback and seed-reroll actions shown on completed runs. -->
+    <string name="video_run_status_section_play_now">立即播放</string>
+    <string name="video_run_status_section_play_now_a11y">播放刚生成的视频</string>
+    <string name="video_run_status_section_reroll_seed">换种子再抽</string>
+    <string name="video_run_status_section_reroll_seed_a11y">保留提示词更换随机种子重新生成</string>
+
+    <!-- Recent runs list labels. -->
+    <string name="video_recent_runs_title">最近运行</string>
+    <string name="video_recent_runs_play_hint">播放</string>
+
     <!-- Update stamp of the last owner-reported change. -->
     <string name="video_run_status_section_updated_at">更新于 %1$s</string>
 

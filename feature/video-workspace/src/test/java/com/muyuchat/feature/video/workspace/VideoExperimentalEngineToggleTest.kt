@@ -70,11 +70,11 @@ class VideoExperimentalEngineToggleTest {
     }
 
     @Test
-    fun `the full-VAE switch defaults on and persists through the same preference port`() {
+    fun `the full-VAE switch defaults off for fast TAEHV decoding and persists through the same preference port`() {
         val viewModel = source("VideoWorkspaceViewModel.kt")
         assertTrue(
-            "an absent preference must select the full-VAE decode",
-            viewModel.contains("enginePreference?.isFullVaeEnabled() ?: true"),
+            "an absent preference must default to fast TAEHV decoding (full VAE off)",
+            viewModel.contains("enginePreference?.isFullVaeEnabled() ?: false"),
         )
         assertTrue(
             "the full-VAE state must exist as a read-only projection",
@@ -83,6 +83,15 @@ class VideoExperimentalEngineToggleTest {
         assertTrue(
             "turning the switch persists it through the injected preference port",
             viewModel.contains("enginePreference?.setFullVaeEnabled(enabled)"),
+        )
+    }
+
+    @Test
+    fun `the workspace opens in simplified creation mode by default`() {
+        val viewModel = source("VideoWorkspaceViewModel.kt")
+        assertTrue(
+            "the video workspace must open in SIMPLIFIED mode by default",
+            viewModel.contains("MutableStateFlow(ViewMode.SIMPLIFIED)"),
         )
     }
 

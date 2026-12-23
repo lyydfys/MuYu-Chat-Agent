@@ -239,12 +239,20 @@ std::string sd_generate_execute(SdGenerateContext &state) {
         gen.batch_count = contract.batch_count;
         gen.clip_skip = contract.clip_skip;
         gen.strength = backend_denoising_strength(contract);
-        if (!input_image.pixels.empty()) gen.init_image = input_image.view();
+        if (contract.task_mode != "edit" && !input_image.pixels.empty()) {
+            gen.init_image = input_image.view();
+        }
         std::vector<LoadedInputImage> loaded_ref_images;
         std::vector<sd_image_t> native_ref_views;
-        if (!contract.reference_images.empty()) {
+        const bool promote_edit_input_image =
+                contract.task_mode == "edit" && !input_image.pixels.empty();
+        if (!contract.reference_images.empty() || promote_edit_input_image) {
             loaded_ref_images.reserve(contract.reference_images.size());
-            native_ref_views.reserve(contract.reference_images.size());
+            native_ref_views.reserve(
+                    contract.reference_images.size() + (promote_edit_input_image ? 1u : 0u));
+            if (promote_edit_input_image) {
+                native_ref_views.push_back(input_image.view());
+            }
             for (const auto &ref_spec : contract.reference_images) {
                 LoadedInputImage decoded_ref;
                 std::string ref_error;

@@ -422,11 +422,12 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
     contract.backend_mode = lower_copy(required_string(params, "backendMode"));
     if (contract.backend_mode != "cpu" &&
         contract.backend_mode != "opencl" &&
+        contract.backend_mode != "vulkan" &&
         contract.backend_mode != "hexagon" &&
         contract.backend_mode != "auto") {
         unsupported_contract(
                 "backendMode",
-                "Android stable-diffusion.cpp supports backendMode=auto, hexagon, opencl, or cpu");
+                "Android stable-diffusion.cpp supports backendMode=auto, hexagon, opencl, vulkan, or cpu");
     }
     contract.task_mode = optional_string(params, "taskMode", "text_to_image");
     if (contract.task_mode != "text_to_image" &&
@@ -448,6 +449,9 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
     contract.diffusion_conv_direct = optional_boolean(params, "diffusionConvDirect", true);
     contract.is_convrot = optional_boolean(params, "isConvRot", false);
     contract.preserve_alpha = optional_boolean(params, "preserveAlpha", false);
+    contract.chroma_use_dit_mask = optional_boolean(params, "chromaUseDitMask", true);
+    contract.qwen_image_zero_cond_t = optional_boolean(params, "qwenImageZeroCondT", false);
+    contract.flash_attn = optional_boolean(params, "flashAttn", true);
     contract.ref_image_args = optional_string(params, "refImageArgs", "");
     contract.llm_vision_path = optional_string(params, "llmVisionPath", "");
     const auto ref_images_it = params.find("referenceImages");
@@ -779,7 +783,8 @@ StableDiffusionExecutionContract parse_execution_contract(const json &params) {
             invalid_contract("preview.mode", "must be projection, tae, or vae");
         }
     }
-    if (task_uses_input_image(contract) != !contract.input_image_path.empty()) {
+    if (contract.task_mode != "edit" &&
+        task_uses_input_image(contract) != !contract.input_image_path.empty()) {
         invalid_contract(
                 "inputImagePath",
                 task_uses_input_image(contract)

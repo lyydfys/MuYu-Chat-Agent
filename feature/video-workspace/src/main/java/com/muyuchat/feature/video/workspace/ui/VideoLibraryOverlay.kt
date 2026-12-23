@@ -102,6 +102,8 @@ internal fun VideoLibraryHost(
     // receipts are formatted from the same resource file through `context.getString`.
     val shareOpenedNotice = stringResource(R.string.video_library_overlay_share_opened)
     val deletedNotice = stringResource(R.string.video_library_overlay_deleted)
+    val continueLastFrameFailedNotice = stringResource(R.string.video_library_overlay_continue_last_frame_failed)
+    val duplicateParamsMissingNotice = stringResource(R.string.video_library_overlay_duplicate_params_missing)
 
     val saveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(VIDEO_SAVE_MIME_TYPE),
@@ -181,6 +183,26 @@ internal fun VideoLibraryHost(
         onDelete = { item ->
             deleteMediaId = item.mediaId.value
             deleteError = null
+        },
+        onContinueLastFrame = { item ->
+            scope.launch {
+                val frame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    extractLastFrameToCache(context, item)
+                }
+                if (frame != null) {
+                    viewModel.continueFromLastFrame(item, frame.absolutePath)
+                    onDismiss()
+                } else {
+                    notice = VideoLibraryNotice(continueLastFrameFailedNotice, isError = true)
+                }
+            }
+        },
+        onDuplicateParams = { item ->
+            if (viewModel.restoreFromMedia(item)) {
+                onDismiss()
+            } else {
+                notice = VideoLibraryNotice(duplicateParamsMissingNotice, isError = true)
+            }
         },
         onDismiss = onDismiss,
     )
@@ -262,6 +284,8 @@ private fun VideoLibraryDialog(
     onShare: (VideoMediaProjection) -> Unit,
     onSave: (VideoMediaProjection) -> Unit,
     onDelete: (VideoMediaProjection) -> Unit,
+    onContinueLastFrame: (VideoMediaProjection) -> Unit,
+    onDuplicateParams: (VideoMediaProjection) -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(
@@ -356,6 +380,8 @@ private fun VideoLibraryDialog(
                                     onShare = { onShare(item) },
                                     onSave = { onSave(item) },
                                     onDelete = { onDelete(item) },
+                                    onContinueLastFrame = { onContinueLastFrame(item) },
+                                    onDuplicateParams = { onDuplicateParams(item) },
                                 )
                             }
                         }
@@ -469,6 +495,8 @@ private fun VideoMediaCard(
     onShare: () -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
+    onContinueLastFrame: () -> Unit,
+    onDuplicateParams: () -> Unit,
 ) {
     // The creation stamp feeds both the metadata line and the spoken identity of every action, so
     // it is resolved once per card and never re-parsed per button.
@@ -496,6 +524,10 @@ private fun VideoMediaCard(
         mediaIdentity,
     )
     val savingReceipt = stringResource(R.string.video_library_overlay_saving)
+    val continueLastFrameLabel = stringResource(R.string.video_library_overlay_continue_last_frame)
+    val continueLastFrameA11y = stringResource(R.string.video_library_overlay_continue_last_frame_a11y, mediaIdentity)
+    val duplicateParamsLabel = stringResource(R.string.video_library_overlay_duplicate_params)
+    val duplicateParamsA11y = stringResource(R.string.video_library_overlay_duplicate_params_a11y, mediaIdentity)
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -512,12 +544,26 @@ private fun VideoMediaCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        formatVideoDuration(media.durationUs),
+                        formatVideoClipDuration(media.durationUs),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium,
                     )
+                    val specLine = if (media.frameCount > 0L) {
+                        stringResource(
+                            R.string.video_library_overlay_meta_frames,
+                            formatVideoResolution(media.width, media.height),
+                            media.frameCount,
+                            media.fps,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.video_library_overlay_meta,
+                            formatVideoResolution(media.width, media.height),
+                            media.fps,
+                        )
+                    }
                     Text(
-                        "${formatVideoResolution(media.width, media.height)} · ${media.fps} fps",
+                        specLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -581,6 +627,31 @@ private fun VideoMediaCard(
                     enabled = deleteEnabled,
                     tint = MaterialTheme.colorScheme.error,
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                A11yLabeledControl(
+                    contentDescription = continueLastFrameA11y,
+                    onClick = onContinueLastFrame,
+                ) {
+                    McaButton(
+                        onClick = onContinueLastFrame,
+                        style = McaButtonStyle.Tonal,
+                        modifier = Modifier.testTag("video.media_continue_last_frame"),
+                    ) { Text(continueLastFrameLabel) }
+                }
+                A11yLabeledControl(
+                    contentDescription = duplicateParamsA11y,
+                    onClick = onDuplicateParams,
+                ) {
+                    McaButton(
+                        onClick = onDuplicateParams,
+                        style = McaButtonStyle.Outlined,
+                        modifier = Modifier.testTag("video.media_duplicate_params"),
+                    ) { Text(duplicateParamsLabel) }
+                }
             }
         }
     }

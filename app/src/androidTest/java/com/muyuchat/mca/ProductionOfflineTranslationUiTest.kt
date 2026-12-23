@@ -147,7 +147,7 @@ class ProductionOfflineTranslationUiTest {
         // Only this initial UI click uses Compose. The runtime can take minutes;
         // reading StateFlow or accessibility below never asks Compose to idle.
         compose.onNodeWithTag("image.prompt.translate").performClick()
-        awaitStatus("translation started", 20_000L) { it.startsWith("Hy-MT2 正在翻译") }
+        awaitStatus("translation started", 20_000L) { it.startsWith("Hy-MT3 正在翻译") }
         saveDiagnostics("translation-running")
     }
 
@@ -163,7 +163,7 @@ class ProductionOfflineTranslationUiTest {
             device.wait(Until.hasObject(By.text("使用英文")), 15_000L))
         val translated = compose.onNodeWithTag("image.prompt.translation.draft")
             .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
-        assertTrue("Real Hy-MT2 output must be nonempty", translated.isNotBlank())
+        assertTrue("Real Hy-MT3 output must be nonempty", translated.isNotBlank())
         assertFalse("The English draft must not retain untranslated Han text",
             translated.codePoints().anyMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN })
         assertEquals("Translation must not apply itself without user confirmation", source, promptText())

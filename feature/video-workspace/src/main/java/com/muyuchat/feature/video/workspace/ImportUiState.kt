@@ -7,6 +7,21 @@ import com.muyuchat.core.video.contract.VideoRevisionId
 import com.muyuchat.core.video.contract.VideoWorkflowDocument
 
 /**
+ * Explicit user pairing decision for one LoRA token referenced by an imported ComfyUI workflow.
+ */
+@Immutable
+sealed interface ImportLoraDecision {
+    data class Bound(
+        val entryId: String,
+        val displayName: String,
+        val weight: Double,
+        val filePath: String,
+    ) : ImportLoraDecision
+
+    data object Skipped : ImportLoraDecision
+}
+
+/**
  * Observable import flow of the API-format workflow import entry (proposal §10, V1-05).
  *
  * The page never treats a missing or thrown result as success: every transition below is driven
@@ -29,6 +44,7 @@ sealed interface ImportUiState {
         val document: VideoWorkflowDocument,
         val runnable: Boolean,
         val diagnostics: List<VideoImportDiagnostic>,
+        val loraDecisions: Map<String, ImportLoraDecision> = emptyMap(),
     ) : ImportUiState
 
     /**
@@ -49,6 +65,7 @@ sealed interface ImportUiState {
         val document: VideoWorkflowDocument,
         val runnable: Boolean,
         val diagnostics: List<VideoImportDiagnostic>,
+        val loraDecisions: Map<String, ImportLoraDecision> = emptyMap(),
     ) : ImportUiState
 
     /** Revision persisted by the port; the returned document is already loaded into the editor. */

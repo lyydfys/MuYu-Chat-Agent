@@ -174,7 +174,7 @@ internal suspend fun runLocalImageUpscale(
                 !nativeEffective.optBoolean("fallback", true) &&
                 nativeEffective.optString("operation") == "ESRGAN_UPSCALE" &&
                 nativeEffective.optString("runtime") == LocalImageRuntime.STABLE_DIFFUSION_CPP.name &&
-                nativeEffective.optString("backendMode").trim().lowercase() in setOf("cpu", "opencl")
+                nativeEffective.optString("backendMode").trim().lowercase() in setOf("cpu", "opencl", "vulkan")
             ) { "ESRGAN upscale did not prove direct stable-diffusion.cpp execution." }
             require(nativeEffective.optString("upscalerId") == upscaler.id &&
                 nativeEffective.optString("upscalerFileName") == File(upscaler.path).name &&

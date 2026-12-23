@@ -56,14 +56,24 @@ internal object LocalImageBundleContract {
         "vae_encoder.mnn.weight"
     )
 
-    private val stableDiffusion15RequiredComponentPaths = listOf(
-        "text_encoder.mnn",
-        "text_encoder.mnn.weight",
+    private val stableDiffusion15CommonGraphPaths = listOf(
         "unet.mnn",
         "unet.mnn.weight",
         "vae_decoder.mnn",
         "vae_decoder.mnn.weight"
     )
+
+    private val stableDiffusion15CommunityClipPaths = listOf(
+        "clip_v2.mnn",
+        "tokenizer.json",
+        "token_emb.bin",
+        "pos_emb.bin"
+    )
+
+    private val stableDiffusion15RequiredComponentPaths = listOf(
+        "text_encoder.mnn",
+        "text_encoder.mnn.weight"
+    ) + stableDiffusion15CommonGraphPaths
 
     private const val TOKENIZER_REQUIREMENT =
         "tokenizer.mtok/tokenizer.txt or vocab.json + merges.txt"
@@ -224,12 +234,17 @@ internal object LocalImageBundleContract {
             return sanaRequiredComponentPaths.filterNot { path -> root.hasNonEmptyFile(path) }
         }
 
+        val hasCommunityClip = stableDiffusion15CommunityClipPaths.all { path -> root.hasNonEmptyFile(path) }
         return buildList {
-            addAll(stableDiffusion15RequiredComponentPaths.filterNot { path -> root.hasNonEmptyFile(path) })
-            val hasTokenizer = root.hasNonEmptyFile("tokenizer.mtok") ||
-                root.hasNonEmptyFile("tokenizer.txt") ||
-                (root.hasNonEmptyFile("vocab.json") && root.hasNonEmptyFile("merges.txt"))
-            if (!hasTokenizer) add(TOKENIZER_REQUIREMENT)
+            if (hasCommunityClip) {
+                addAll(stableDiffusion15CommonGraphPaths.filterNot { path -> root.hasNonEmptyFile(path) })
+            } else {
+                addAll(stableDiffusion15RequiredComponentPaths.filterNot { path -> root.hasNonEmptyFile(path) })
+                val hasTokenizer = root.hasNonEmptyFile("tokenizer.mtok") ||
+                    root.hasNonEmptyFile("tokenizer.txt") ||
+                    (root.hasNonEmptyFile("vocab.json") && root.hasNonEmptyFile("merges.txt"))
+                if (!hasTokenizer) add(TOKENIZER_REQUIREMENT)
+            }
         }
     }
 

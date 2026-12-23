@@ -51,6 +51,8 @@
     <string name="video_library_overlay_delete_failed">删除失败：%1$s — %2$s</string>
 
     <!-- Card metadata: the creation stamp, and the resolution-plus-stamp identity used by a11y. -->
+    <string name="video_library_overlay_meta">%1$s · %2$d fps</string>
+    <string name="video_library_overlay_meta_frames">%1$s · %2$d 帧 · %3$d fps</string>
     <string name="video_library_overlay_created_at">创建于 %1$s</string>
     <string name="video_library_overlay_identity">%1$s，创建于 %2$s</string>
 
@@ -71,5 +73,13 @@
     <!-- 系统分享面板用的片段标签与标题。 -->
     <string name="video_library_overlay_share_clip_label">MCA 视频</string>
     <string name="video_library_overlay_share_chooser_title">分享视频</string>
+
+    <!-- Continue from last frame & duplicate parameters. -->
+    <string name="video_library_overlay_continue_last_frame">以尾帧续拍</string>
+    <string name="video_library_overlay_continue_last_frame_a11y">以尾帧续拍 %1$s</string>
+    <string name="video_library_overlay_continue_last_frame_failed">提取尾帧失败，无法继续拍摄</string>
+    <string name="video_library_overlay_duplicate_params">同款复现</string>
+    <string name="video_library_overlay_duplicate_params_a11y">同款复现参数 %1$s</string>
+    <string name="video_library_overlay_duplicate_params_missing">该作品缺少可复现的历史快照记录</string>
 
 </resources>

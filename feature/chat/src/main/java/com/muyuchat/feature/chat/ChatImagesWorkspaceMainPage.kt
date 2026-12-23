@@ -137,6 +137,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                     onCancelGeneration = onCancelImageGeneration,
                     onRetryJob = { job -> onRetryImageGeneration(job.id) },
                     onRecreateImageAsset = onRecreateImageAsset,
+                    onImageToVideo = onImageToVideo,
                     onBack = closePage,
                     onTaskModeChange = { mode ->
                         imageInputRestoreWarning = null

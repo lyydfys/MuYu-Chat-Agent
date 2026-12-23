@@ -36,6 +36,7 @@ class VideoMp4Verifier {
         expectedHeight: Int,
         expectedFrames: Int,
         fps: Int,
+        allowAudio: Boolean = false,
     ): Result {
         if (!file.isFile || file.length() <= 0) {
             return Result.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "暂存视频文件不存在或为空")
@@ -74,7 +75,7 @@ class VideoMp4Verifier {
             if (mime != MediaFormat.MIMETYPE_VIDEO_AVC) {
                 return Result.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "V1 只发布 H.264/AVC，实际为 $mime")
             }
-            if (hasAudio) {
+            if (hasAudio && !allowAudio) {
                 return Result.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "V1 视频不应包含音轨")
             }
             extractor.selectTrack(videoTrack)
@@ -145,7 +146,7 @@ class VideoMp4Verifier {
                     height = height,
                     durationUs = durationUs,
                     sampleCount = sampleCount,
-                    hasAudio = false,
+                    hasAudio = hasAudio,
                 ),
             )
         } catch (error: Exception) {

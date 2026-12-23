@@ -69,7 +69,8 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
             val aspectPadDiscovery = discoverLocalImageExecutionCapabilities(
                 root = bundleRoot,
                 runtime = LocalImageRuntime.QNN_HTP,
-                family = model.family
+                family = model.family,
+                nameHints = "${model.displayName}/${model.fileName}"
             )
             val aspectPadGeometry = if (baseSeededOptions.ultraFix == null &&
                 aspectPadDiscovery?.graph?.vaeEncoder != null &&
@@ -389,7 +390,11 @@ internal suspend fun CoroutineScope.runQnnHtpPreparation(
                     ?: bundleRoot,
                 family = effectiveFamily
             )
-            val resolvedResolutionPatch = patchInventory.patchForResolution(width, height)
+            val resolvedResolutionPatch = if (shouldAttachCommunityQnnResolutionPatch(profile)) {
+                patchInventory.patchForResolution(width, height)
+            } else {
+                null
+            }
             if (resolvedResolutionPatch != null) {
                 params.put("unetPatchBinary", resolvedResolutionPatch)
             } else if (isSdxlQnn && patchInventory.tokenChunkPatches.isNotEmpty()) {

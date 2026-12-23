@@ -156,13 +156,15 @@ object WorkflowApiLowerer {
                 "model 连接必须是 ModelSamplingSD3，收到 '${modelSource.classType}'",
             )
         }
-        val unet = resolveLink(state, modelSampling, "model", WorkflowApiCompatibilityMatrix.UNET_LOADER)
+        val loraNodes = LinkedHashMap<String, WorkflowApiNode>()
+        val modelChain = walkModelWithLoras(state, modelSampling, loraNodes)
+        val unet = modelChain
         val flowShift = modelSampling.decimalInput("shift")
 
         val positive = resolvePrompt(state, sampler, "positive")
         val negative = resolvePrompt(state, sampler, "negative")
-        val clipForPositive = resolveLink(state, positive, "clip", WorkflowApiCompatibilityMatrix.CLIP_LOADER)
-        val clipForNegative = resolveLink(state, negative, "clip", WorkflowApiCompatibilityMatrix.CLIP_LOADER)
+        val clipForPositive = walkClipWithLoras(state, positive, loraNodes)
+        val clipForNegative = walkClipWithLoras(state, negative, loraNodes)
         if (clipForPositive.id != clipForNegative.id) {
             rejectImport(
                 VideoErrorCode.WORKFLOW_TYPE_MISMATCH,
@@ -179,7 +181,13 @@ object WorkflowApiLowerer {
         } else {
             null
         }
+        val endImageNode = if (latent.classType == WorkflowApiCompatibilityMatrix.WAN_IMAGE_TO_VIDEO && latent.inputs.containsKey("end_image")) {
+            resolveLink(state, latent, "end_image", WorkflowApiCompatibilityMatrix.LOAD_IMAGE)
+        } else {
+            null
+        }
         val imageSource = imageNode?.stringInput("image")
+        val endImageSource = endImageNode?.stringInput("image")
 
         val consumedIds = buildSet {
             add(save.id)
@@ -193,7 +201,9 @@ object WorkflowApiLowerer {
             add(negative.id)
             add(clip.id)
             add(vae.id)
+            addAll(loraNodes.keys)
             imageNode?.let { add(it.id) }
+            endImageNode?.let { add(it.id) }
         }
         val leftovers = state.graph.nodes.filterNot { it.id in consumedIds }
         if (leftovers.isNotEmpty()) {
@@ -244,15 +254,26 @@ object WorkflowApiLowerer {
         val saveCodec = save.optionalStringInput("codec")
         val savePrefix = save.optionalStringInput("filename_prefix")
 
+        val isMiniMaxH3 = WorkflowApiCompatibilityMatrix.isMiniMaxH3Profile(unetName, clipName, vaeName)
         requireGeometry(latent, "width", width)
         requireGeometry(latent, "height", height)
-        if (!isWanAlignedFrameCount(frames)) {
+        if (!isMiniMaxH3 && !isWanAlignedFrameCount(frames)) {
             rejectImport(
                 VideoErrorCode.WORKFLOW_INVALID,
                 latent.id,
                 "${latent.id}/inputs/length",
                 "帧数 $frames 不是 Wan 对齐的 4k+1；建议显式使用 ${resolveWanAlignedFrameCount(frames)}",
             )
+        }
+        val effectiveFrames = if (isMiniMaxH3 && !isWanAlignedFrameCount(frames)) {
+            state.warn(
+                latent.id,
+                "${latent.id}/inputs/length",
+                "检测到 MiniMax-H3 工作流（$frames 帧，17k+5）；预览图保留元数据，执行前请切至 MiniMax-H3 模式",
+            )
+            resolveWanAlignedFrameCount(frames)
+        } else {
+            frames
         }
         if (steps < 1) {
             rejectImport(
@@ -301,17 +322,43 @@ object WorkflowApiLowerer {
                 "LoadImage.image='$imageSource' 仅记录来源名，尚未解析为本地已验证资产；runnable=false",
             )
         }
+        if (endImageSource != null && endImageNode != null) {
+            state.warn(
+                endImageNode.id,
+                "${endImageNode.id}/inputs/image",
+                "LoadImage(end_image)='$endImageSource' 仅记录来源名，导入后请绑定本地尾帧资产；runnable=false",
+            )
+        }
+        val loraSpecsSummary = loraNodes.values.map { node ->
+            val name = node.stringInput("lora_name")
+            val sm = WorkflowApiCompatibilityMatrix.formatDecimal(node.decimalInput("strength_model"))
+            val sc = if (node.classType == WorkflowApiCompatibilityMatrix.LORA_LOADER) {
+                WorkflowApiCompatibilityMatrix.formatDecimal(node.decimalInput("strength_clip"))
+            } else {
+                "0"
+            }
+            state.warn(
+                node.id,
+                "${node.id}/inputs/lora_name",
+                "LoRA '$name' (model=$sm, clip=$sc) 需在本地 LoRA 管理区配对或导入；未配对不会静默丢弃",
+            )
+            "$name:$sm:$sc"
+        }
 
-        val modelBinding = when (
-            val binding = WorkflowApiCompatibilityMatrix.bindModelFiles(unetName, clipName, vaeName)
-        ) {
-            is WorkflowApiModelBindingResult.Bound -> binding.profile
-            is WorkflowApiModelBindingResult.Unbound -> {
-                for (issue in binding.issues) {
-                    val (node, input) = anchorForRoles(issue.roles, unet, clip, vae)
-                    state.warn(node.id, "${node.id}/inputs/$input", issue.message)
+        val modelBinding = if (isMiniMaxH3) {
+            null
+        } else {
+            when (
+                val binding = WorkflowApiCompatibilityMatrix.bindModelFiles(unetName, clipName, vaeName)
+            ) {
+                is WorkflowApiModelBindingResult.Bound -> binding.profile
+                is WorkflowApiModelBindingResult.Unbound -> {
+                    for (issue in binding.issues) {
+                        val (node, input) = anchorForRoles(issue.roles, unet, clip, vae)
+                        state.warn(node.id, "${node.id}/inputs/$input", issue.message)
+                    }
+                    null
                 }
-                null
             }
         }
         val guidanceMilli = WorkflowApiCompatibilityMatrix.toFixedScale(cfg)
@@ -350,7 +397,7 @@ object WorkflowApiLowerer {
                 mapOf(
                     "width" to VideoNodeValue.LongValue(width),
                     "height" to VideoNodeValue.LongValue(height),
-                    "frames" to VideoNodeValue.LongValue(frames),
+                    "frames" to VideoNodeValue.LongValue(effectiveFrames),
                     "seed" to VideoNodeValue.LongValue(seed),
                 ),
             ),
@@ -408,10 +455,24 @@ object WorkflowApiLowerer {
             sanitizeName(savePrefix)?.let { put("comfy.saveFilenamePrefix", it) }
             put(
                 "comfy.modelBinding",
-                modelBinding?.let { "profile:${it.profileRevision}" } ?: "unbound",
+                when {
+                    isMiniMaxH3 -> "minimax_h3"
+                    modelBinding != null -> "profile:${modelBinding.profileRevision}"
+                    else -> "unbound"
+                },
             )
+            put("comfy.modelFamily", if (isMiniMaxH3) "minimax_h3" else "wan22")
+            if (isMiniMaxH3) {
+                put("comfy.h3Frames", frames.toString())
+            }
+            if (loraSpecsSummary.isNotEmpty()) {
+                put("comfy.loras", loraSpecsSummary.joinToString("|"))
+            }
             if (imageSource != null) {
                 put("comfy.imageSource", imageSource)
+            }
+            if (endImageSource != null) {
+                put("comfy.endImageSource", endImageSource)
             }
         }
 
@@ -452,6 +513,68 @@ object WorkflowApiLowerer {
         VideoEdge("n_decode", "frames", "n_encode", "frames"),
         VideoEdge("n_encode", "mp4", "n_save", "mp4"),
     )
+
+    private fun walkModelWithLoras(
+        state: LoweringState,
+        consumer: WorkflowApiNode,
+        collectedLoras: LinkedHashMap<String, WorkflowApiNode>,
+    ): WorkflowApiNode {
+        var current = resolveLink(
+            state,
+            consumer,
+            "model",
+            WorkflowApiCompatibilityMatrix.UNET_LOADER,
+            WorkflowApiCompatibilityMatrix.LORA_LOADER,
+            WorkflowApiCompatibilityMatrix.LORA_LOADER_MODEL_ONLY,
+        )
+        val seen = mutableSetOf<String>()
+        while (current.classType == WorkflowApiCompatibilityMatrix.LORA_LOADER ||
+            current.classType == WorkflowApiCompatibilityMatrix.LORA_LOADER_MODEL_ONLY
+        ) {
+            if (!seen.add(current.id)) {
+                rejectImport(VideoErrorCode.WORKFLOW_INVALID, current.id, current.id, "LoRA 模型链存在循环引用")
+            }
+            collectedLoras[current.id] = current
+            current = resolveLink(
+                state,
+                current,
+                "model",
+                WorkflowApiCompatibilityMatrix.UNET_LOADER,
+                WorkflowApiCompatibilityMatrix.LORA_LOADER,
+                WorkflowApiCompatibilityMatrix.LORA_LOADER_MODEL_ONLY,
+            )
+        }
+        return current
+    }
+
+    private fun walkClipWithLoras(
+        state: LoweringState,
+        consumer: WorkflowApiNode,
+        collectedLoras: LinkedHashMap<String, WorkflowApiNode>,
+    ): WorkflowApiNode {
+        var current = resolveLink(
+            state,
+            consumer,
+            "clip",
+            WorkflowApiCompatibilityMatrix.CLIP_LOADER,
+            WorkflowApiCompatibilityMatrix.LORA_LOADER,
+        )
+        val seen = mutableSetOf<String>()
+        while (current.classType == WorkflowApiCompatibilityMatrix.LORA_LOADER) {
+            if (!seen.add(current.id)) {
+                rejectImport(VideoErrorCode.WORKFLOW_INVALID, current.id, current.id, "LoRA CLIP 链存在循环引用")
+            }
+            collectedLoras[current.id] = current
+            current = resolveLink(
+                state,
+                current,
+                "clip",
+                WorkflowApiCompatibilityMatrix.CLIP_LOADER,
+                WorkflowApiCompatibilityMatrix.LORA_LOADER,
+            )
+        }
+        return current
+    }
 
     private fun resolvePrompt(
         state: LoweringState,

@@ -18,7 +18,8 @@ internal enum class ImagePreviewAction {
     UPSCALE,
     USE_AS_IMAGE_INPUT,
     USE_PARAMETERS,
-    SHOW_GENERATION_DETAILS
+    SHOW_GENERATION_DETAILS,
+    IMAGE_TO_VIDEO
 }
 
 /**

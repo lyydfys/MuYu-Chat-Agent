@@ -180,4 +180,12 @@ class MediaTekImageProductContractTest {
             first.imageProfileFingerprint != first.promptLanguageFingerprint
         )
     }
+
+    @Test
+    fun `vulkan backend mode resolves and matches auto execution`() {
+        assertEquals("vulkan", resolveStableDiffusionBackendMode("vulkan"))
+        assertTrue(stableDiffusionBackendModeMatches("auto", "vulkan"))
+        assertTrue(stableDiffusionBackendModeMatches("vulkan", "vulkan"))
+        assertFalse(stableDiffusionBackendModeMatches("vulkan", "cpu"))
+    }
 }

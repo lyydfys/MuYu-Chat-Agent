@@ -62,9 +62,14 @@ enum class LocalImageModelFamily(val label: String) {
     QWEN_IMAGE("Qwen-Image"),
     GLM_IMAGE("GLM-Image"),
     LONGCAT_IMAGE("LongCat-Image"),
+    ERNIE_IMAGE("ERNIE-Image"),
+    HIDREAM_O1("HiDream-O1"),
+    OVIS_IMAGE("Ovis-Image"),
     DREAMLITE("DreamLite"),
     SANA("Sana"),
     FLUX("Flux"),
+    CHROMA("Chroma"),
+    SD3("SD3.5"),
     SD_TURBO("SD-Turbo"),
     SDXL("SDXL"),
     SD21("Stable Diffusion 2.1"),
@@ -78,6 +83,7 @@ enum class LocalImageModelFamily(val label: String) {
             val normalized = value?.trim()?.uppercase()
             return when (normalized) {
                 "QWEN_IMAGE_21", "QWEN-IMAGE-2.1", "QWEN_IMAGE_2_1" -> QWEN_IMAGE
+                "SD35", "SD3.5" -> SD3
                 else -> entries.firstOrNull { it.name == normalized } ?: CUSTOM
             }
         }
@@ -89,6 +95,10 @@ enum class LocalImageModelFamily(val label: String) {
                 // animagine SDXL checkpoints must not be captured by this token.
                 "anima-preview" in lower || "anima_preview" in lower ||
                     lower.startsWith("anima.") || lower.startsWith("anima-") -> ANIMA
+                "ernie-image" in lower || "ernie_image" in lower -> ERNIE_IMAGE
+                "hidream-o1" in lower || "hidream_o1" in lower -> HIDREAM_O1
+                "ovis-image" in lower || "ovis_image" in lower -> OVIS_IMAGE
+                "chroma" in lower -> CHROMA
                 "z-image" in lower || "z_image" in lower || "zimage" in lower -> Z_IMAGE
                 "qwen-image" in lower || "qwen_image" in lower -> QWEN_IMAGE
                 "glm-image" in lower || "glm_image" in lower -> GLM_IMAGE
@@ -96,16 +106,22 @@ enum class LocalImageModelFamily(val label: String) {
                 "dreamlite" in lower -> DREAMLITE
                 "sana" in lower -> SANA
                 "flux" in lower || "krea2" in lower || "krea-2" in lower || "krea_2" in lower -> FLUX
+                "sd3.5" in lower || "sd35" in lower || "stable-diffusion-3" in lower || "sd3_" in lower -> SD3
                 "sd-turbo" in lower || "sd_turbo" in lower -> SD_TURBO
                 "sdxl" in lower || "stable-diffusion-xl" in lower ||
                     "pony" in lower || "illustrious" in lower || "noobai" in lower ||
                     "animagine" in lower || "juggernaut-xl" in lower || "juggernaut_xl" in lower ||
-                    "dreamshaperxl" in lower || "realvisxl" in lower -> SDXL
+                    "dreamshaperxl" in lower || "realvisxl" in lower ||
+                    "cyberrealisticxl" in lower || "cyber_realistic_xl" in lower ||
+                    "realisticvisionxl" in lower || "realistic_vision_xl" in lower -> SDXL
                 "sd-2.1" in lower || "sd2.1" in lower || "sd21" in lower || "v2-1" in lower || "stable-diffusion-2-1" in lower -> SD21
                 "sd-1.5" in lower || "sd1.5" in lower || "sd15" in lower || "v1-5" in lower || "stable-diffusion-v1-5" in lower ||
                     "chilloutmix" in lower || "anything-v" in lower || "anythingv" in lower ||
                     "counterfeit" in lower || "rev-animated" in lower || "revanimated" in lower ||
-                    "meinamix" in lower -> SD15
+                    "meinamix" in lower || "dreamshaper" in lower ||
+                    "absolutereality" in lower || "cyberrealistic" in lower || "cyber_realistic" in lower ||
+                    "realisticvision" in lower || "realistic_vision" in lower ||
+                    "epicrealism" in lower || "majicmix" in lower || "deliberate" in lower -> SD15
                 "wan" in lower -> WAN
                 else -> CUSTOM
             }

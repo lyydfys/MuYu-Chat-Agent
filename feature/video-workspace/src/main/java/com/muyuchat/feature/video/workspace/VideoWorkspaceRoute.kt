@@ -7,9 +7,14 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.muyuchat.core.video.contract.MiniMaxH3AssetPort
+import com.muyuchat.core.video.contract.VideoI2vHandoffPort
 import com.muyuchat.core.video.contract.VideoImportPort
 import com.muyuchat.core.video.contract.VideoModelAssetPort
+import com.muyuchat.core.video.contract.VideoPromptExpanderPort
+import com.muyuchat.core.video.contract.VideoRecentImagesPort
 import com.muyuchat.core.video.contract.VideoRemoteProbePort
+import com.muyuchat.core.video.contract.VideoRifeAssetPort
 import com.muyuchat.core.video.contract.VideoWorkflowPort
 import com.muyuchat.feature.video.workspace.ui.VideoWorkspaceScreen
 
@@ -36,8 +41,22 @@ fun VideoWorkspaceRoute(
     enginePreference: VideoExperimentalEnginePreference? = null,
     /** Installed Turbo LoRA for the external engine; null when the composition root has none. */
     turboLoraPathProvider: (() -> String?)? = null,
+    /** Whether optional RIFE frame-interpolation weights are installed; null reports unavailable. */
+    rifeModelInstalledProvider: (() -> Boolean)? = null,
+    /** Process-scoped optional RIFE ONNX downloader; null disables in-app download cleanly. */
+    rifeAssetPort: VideoRifeAssetPort? = null,
+    /** Process-scoped optional MiniMax-H3 audiovisual pack downloader. */
+    miniMaxH3AssetPort: MiniMaxH3AssetPort? = null,
+    /** Resolves an installed MiniMax-H3 LoRA file path for a recipe id. */
+    miniMaxH3LoraPathProvider: ((String) -> String?)? = null,
     /** Durable draft store; null keeps saved-state-only persistence. */
     draftStore: VideoDraftStore? = null,
+    /** Optional chat-LLM-backed prompt expander; null reports unavailable honestly. */
+    promptExpander: VideoPromptExpanderPort? = null,
+    /** Read-only port exposing recent local generated images for I2V quick-pick. */
+    recentImagesPort: VideoRecentImagesPort? = null,
+    /** One-shot handoff port for T2I → I2V direct jump. */
+    i2vHandoffPort: VideoI2vHandoffPort? = null,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -49,7 +68,14 @@ fun VideoWorkspaceRoute(
             modelAssetPort,
             enginePreference,
             turboLoraPathProvider,
+            rifeModelInstalledProvider,
+            rifeAssetPort,
+            miniMaxH3AssetPort,
+            miniMaxH3LoraPathProvider,
             draftStore,
+            promptExpander,
+            recentImagesPort,
+            i2vHandoffPort,
         ),
     )
     VideoWorkspaceScreen(
@@ -66,7 +92,14 @@ private fun videoWorkspaceViewModelFactory(
     modelAssetPort: VideoModelAssetPort?,
     enginePreference: VideoExperimentalEnginePreference?,
     turboLoraPathProvider: (() -> String?)?,
+    rifeModelInstalledProvider: (() -> Boolean)?,
+    rifeAssetPort: VideoRifeAssetPort?,
+    miniMaxH3AssetPort: MiniMaxH3AssetPort?,
+    miniMaxH3LoraPathProvider: ((String) -> String?)?,
     draftStore: VideoDraftStore?,
+    promptExpander: VideoPromptExpanderPort?,
+    recentImagesPort: VideoRecentImagesPort?,
+    i2vHandoffPort: VideoI2vHandoffPort?,
 ): ViewModelProvider.Factory = viewModelFactory {
     initializer {
         VideoWorkspaceViewModel(
@@ -77,7 +110,14 @@ private fun videoWorkspaceViewModelFactory(
             modelAssetPort = modelAssetPort,
             enginePreference = enginePreference,
             turboLoraPathProvider = turboLoraPathProvider,
+            rifeModelInstalledProvider = rifeModelInstalledProvider,
+            rifeAssetPort = rifeAssetPort,
+            miniMaxH3AssetPort = miniMaxH3AssetPort,
+            miniMaxH3LoraPathProvider = miniMaxH3LoraPathProvider,
             draftStore = draftStore,
+            promptExpander = promptExpander,
+            recentImagesPort = recentImagesPort,
+            i2vHandoffPort = i2vHandoffPort,
         )
     }
 }

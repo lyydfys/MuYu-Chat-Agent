@@ -146,14 +146,49 @@ class MediaTekAotTokenizer private constructor(
      * lk-1 and receive EOS=1, and an empty Qwen stream becomes 151643.
      */
     fun encodePrompt(prompt: String, lk: Int): PromptTokens {
+        val weighted = encodeWeightedPrompt(prompt, lk)
+        return PromptTokens(weighted.qwen, weighted.t5)
+    }
+
+    /**
+     * Parses A1111/sd.cpp attention weighting `(word:1.2)` / `(word)` / `[word]`
+     * and matches upstream Anima: uniform 1.0 weights on Qwen, parsed attention weights on T5.
+     */
+    fun encodeWeightedPrompt(prompt: String, lk: Int): WeightedPromptTokens {
         require(lk >= 2) { "lk must be at least 2" }
-        val qwen = encodeQwen(prompt)
-        val t5 = encodeT5(prompt)
-        val qwenOut = if (qwen.isEmpty()) intArrayOf(QWEN_END_OF_TEXT) else qwen.copyOf(min(qwen.size, lk))
-        val t5Out = IntArray(min(t5.size, lk - 1) + 1)
-        System.arraycopy(t5, 0, t5Out, 0, t5Out.size - 1)
+        val segments = parsePromptAttention(prompt)
+        val qwenList = ArrayList<Int>(64)
+        val t5List = ArrayList<Int>(64)
+        val t5WeightList = ArrayList<Float>(64)
+        for ((text, weight) in segments) {
+            if (text.isEmpty()) continue
+            val qwenPart = encodeQwen(text)
+            for (token in qwenPart) {
+                if (qwenList.size >= lk) break
+                qwenList += token
+            }
+            val t5Part = encodeT5(text)
+            val safeWeight = if (weight.isFinite() && weight >= 0f) weight else 1.0f
+            for (token in t5Part) {
+                if (t5List.size >= lk - 1) break
+                t5List += token
+                t5WeightList += safeWeight
+            }
+        }
+        val qwenOut = if (qwenList.isEmpty()) {
+            intArrayOf(QWEN_END_OF_TEXT)
+        } else {
+            IntArray(min(qwenList.size, lk)) { qwenList[it] }
+        }
+        val t5Out = IntArray(t5List.size + 1)
+        val weightsOut = FloatArray(t5List.size + 1)
+        for (index in t5List.indices) {
+            t5Out[index] = t5List[index]
+            weightsOut[index] = t5WeightList[index]
+        }
         t5Out[t5Out.size - 1] = T5_EOS_ID
-        return PromptTokens(qwenOut, t5Out)
+        weightsOut[weightsOut.size - 1] = 1.0f
+        return WeightedPromptTokens(qwenOut, t5Out, weightsOut)
     }
 
     private fun merge(ids: IntArray): IntArray {
@@ -253,6 +288,21 @@ class MediaTekAotTokenizer private constructor(
         override fun hashCode(): Int = 31 * qwen.contentHashCode() + t5.contentHashCode()
     }
 
+    data class WeightedPromptTokens(
+        val qwen: IntArray,
+        val t5: IntArray,
+        val t5Weights: FloatArray,
+    ) {
+        override fun equals(other: Any?): Boolean =
+            other is WeightedPromptTokens &&
+                qwen.contentEquals(other.qwen) &&
+                t5.contentEquals(other.t5) &&
+                t5Weights.contentEquals(other.t5Weights)
+
+        override fun hashCode(): Int =
+            (31 * qwen.contentHashCode() + t5.contentHashCode()) * 31 + t5Weights.contentHashCode()
+    }
+
     companion object {
         const val MAGIC = 0x4B4F5441
         const val VERSION = 2
@@ -260,6 +310,69 @@ class MediaTekAotTokenizer private constructor(
         const val T5_EOS_ID = 1
         private const val MAX_PIECE_BYTES = 20
         private val CONTRACTIONS = arrayOf("'s", "'t", "'re", "'ve", "'m", "'ll", "'d")
+        private val RE_ATTENTION = Regex("""\\\(|\\\)|\\\[|\\\]|\\\\|\\|\(|\[|:([+-]?[.\d]+)\)|\)|\]|\bBREAK\b|[^\\()\[\]:B]+|:|\bB""")
+
+        fun parsePromptAttention(text: String): List<Pair<String, Float>> {
+            val res = ArrayList<Pair<String, Float>>()
+            val roundBrackets = ArrayList<Int>()
+            val squareBrackets = ArrayList<Int>()
+            val roundMultiplier = 1.1f
+            val squareMultiplier = 1f / 1.1f
+
+            fun multiplyRange(start: Int, multiplier: Float) {
+                for (index in start until res.size) {
+                    res[index] = res[index].first to (res[index].second * multiplier)
+                }
+            }
+
+            var cursor = 0
+            while (cursor < text.length) {
+                val match = RE_ATTENTION.find(text, cursor) ?: break
+                val token = match.value
+                val weightText = match.groupValues[1]
+                when {
+                    token == "(" -> roundBrackets.add(res.size)
+                    token == "[" -> squareBrackets.add(res.size)
+                    weightText.isNotEmpty() -> {
+                        if (roundBrackets.isNotEmpty()) {
+                            val weight = weightText.toFloatOrNull() ?: 1.0f
+                            multiplyRange(roundBrackets.removeAt(roundBrackets.lastIndex), weight)
+                        }
+                    }
+                    token == ")" && roundBrackets.isNotEmpty() -> {
+                        multiplyRange(roundBrackets.removeAt(roundBrackets.lastIndex), roundMultiplier)
+                    }
+                    token == "]" && squareBrackets.isNotEmpty() -> {
+                        multiplyRange(squareBrackets.removeAt(squareBrackets.lastIndex), squareMultiplier)
+                    }
+                    token.startsWith("\\") && token.length >= 2 -> {
+                        res.add(token.substring(1) to 1.0f)
+                    }
+                    token == "BREAK" -> {
+                        res.add(" " to 1.0f)
+                    }
+                    else -> {
+                        res.add(token to 1.0f)
+                    }
+                }
+                cursor = match.range.last + 1
+            }
+
+            for (pos in roundBrackets) multiplyRange(pos, roundMultiplier)
+            for (pos in squareBrackets) multiplyRange(pos, squareMultiplier)
+            if (res.isEmpty()) res.add("" to 1.0f)
+
+            var index = 0
+            while (index + 1 < res.size) {
+                if (res[index].second == res[index + 1].second) {
+                    res[index] = (res[index].first + res[index + 1].first) to res[index].second
+                    res.removeAt(index + 1)
+                } else {
+                    index++
+                }
+            }
+            return res
+        }
 
         fun parse(file: File): MediaTekAotTokenizer = parse(file.readBytes())
 

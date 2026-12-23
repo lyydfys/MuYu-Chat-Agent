@@ -137,7 +137,8 @@ internal fun ImageGenerationCanvas(
     onSelectImageModel: (String) -> Unit,
     onRetry: () -> Unit,
     onCancelGeneration: () -> Unit,
-    onUseImageAsset: (String) -> Unit
+    onUseImageAsset: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null
 ) {
     val darkTheme = LocalMcaDarkTheme.current
     val softGlass = LocalMcaSoftGlassTheme.current
@@ -213,7 +214,8 @@ internal fun ImageGenerationCanvas(
                 images = images,
                 onRetry = onRetry,
                 onCancelGeneration = onCancelGeneration,
-                onUseImageAsset = onUseImageAsset
+                onUseImageAsset = onUseImageAsset,
+                onImageToVideo = onImageToVideo
             )
         }
     }
@@ -252,7 +254,8 @@ private fun ImageAssistantResultCard(
     images: List<ImageAssetUiItem> = image?.let(::listOf).orEmpty(),
     onRetry: () -> Unit,
     onCancelGeneration: () -> Unit,
-    onUseImageAsset: (String) -> Unit
+    onUseImageAsset: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null
 ) {
     val fallbackStartedAtElapsedMs = remember(job?.id) { SystemClock.elapsedRealtime() }
     Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -264,7 +267,8 @@ private fun ImageAssistantResultCard(
             ImageAssistantCardKind.RESULT -> ImageGenerationResultImage(
                 image = requireNotNull(image),
                 images = images,
-                onUseImageAsset = onUseImageAsset
+                onUseImageAsset = onUseImageAsset,
+                onImageToVideo = onImageToVideo
             )
             ImageAssistantCardKind.TERMINAL -> ImageGenerationTerminalCard(
                 job = requireNotNull(job),
@@ -577,7 +581,8 @@ private fun ImageGenerationFailureCard(job: ImageGenerationUiJob, onRetry: () ->
 private fun ImageGenerationResultImage(
     image: ImageAssetUiItem,
     images: List<ImageAssetUiItem>,
-    onUseImageAsset: (String) -> Unit
+    onUseImageAsset: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -731,21 +736,43 @@ private fun ImageGenerationResultImage(
                 )
             }
         }
-        Surface(
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(16.dp)
-                .clickable { onUseImageAsset(image.id) },
-            color = Color.Black.copy(alpha = 0.54f),
-            shape = CircleShape
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                stringResource(R.string.image_generation_result_screens_edit),
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
-            )
+            Surface(
+                modifier = Modifier.clickable { onUseImageAsset(image.id) },
+                color = Color.Black.copy(alpha = 0.54f),
+                shape = CircleShape
+            ) {
+                Text(
+                    stringResource(R.string.image_generation_result_screens_edit),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+            }
+            if (onImageToVideo != null && image.uriString.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.clickable {
+                        onImageToVideo(image.uriString, image.generationPrompt.ifBlank { image.prompt })
+                    },
+                    color = Color.Black.copy(alpha = 0.54f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        stringResource(R.string.image_generation_result_screens_image_to_video),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
         }
         Box(
             modifier = Modifier

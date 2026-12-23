@@ -49,6 +49,7 @@
     <string name="image_generation_result_screens_thumbnail_unreadable">图片无法读取，点按重试</string>
     <string name="image_generation_result_screens_image_unreadable">图片文件暂时无法读取</string>
     <string name="image_generation_result_screens_edit">编辑</string>
+    <string name="image_generation_result_screens_image_to_video">图生视频</string>
     <string name="image_generation_result_screens_share_image">分享图片</string>
     <string name="image_generation_result_screens_share_failed">图片分享失败</string>
 

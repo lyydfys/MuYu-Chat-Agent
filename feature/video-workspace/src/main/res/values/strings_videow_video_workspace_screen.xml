@@ -61,8 +61,12 @@
     <string name="video_workspace_screen_full_vae_title">完整 Wan VAE 解码</string>
     <string name="video_workspace_screen_full_vae_description">完整 Wan VAE 解码（空间分块）</string>
     <string name="video_workspace_screen_full_vae_on_hint">画质优先 · 480p 约 30–40 分钟</string>
-    <string name="video_workspace_screen_full_vae_off_hint">TAE 解码 · 约 6 分钟</string>
-    <string name="video_workspace_screen_switch_on_default">已启用（默认）</string>
+    <string name="video_workspace_screen_full_vae_off_hint">TAE 解码（默认，480p 约 3–4 分钟）</string>
+    <string name="video_workspace_screen_opencl_te_title">OpenCL 文本编码加速</string>
+    <string name="video_workspace_screen_opencl_te_description">OpenCL 文本编码加速（失败自动回退 CPU）</string>
+    <string name="video_workspace_screen_opencl_te_on_hint">自动 · 可用时约省 25–28s，失败回退 CPU</string>
+    <string name="video_workspace_screen_opencl_te_off_hint">仅使用 CPU 文本编码</string>
+    <string name="video_workspace_screen_switch_on_default">已启用</string>
     <string name="video_workspace_screen_switch_off">已关闭</string>
 
     <!-- API-format workflow import row. -->
@@ -90,5 +94,31 @@
     <!-- Simplified chain row: "label, summary" plus the optional issue count. -->
     <string name="video_workspace_screen_chain_row_description">%1$s，%2$s</string>
     <string name="video_workspace_screen_chain_row_issues">，有 %1$d 个问题</string>
+
+    <!-- Advanced sub-tabs, recipe import/export, LoRA & optional cleanup notices. -->
+    <string name="video_workspace_screen_advanced_tab_params">参数台</string>
+    <string name="video_workspace_screen_advanced_tab_params_a11y">高级参数台</string>
+    <string name="video_workspace_screen_advanced_tab_workflow">工作流</string>
+    <string name="video_workspace_screen_advanced_tab_workflow_a11y">节点工作流</string>
+    <string name="video_workspace_screen_export_recipe">导出配方</string>
+    <string name="video_workspace_screen_export_recipe_a11y">导出配方 JSON</string>
+    <string name="video_workspace_screen_export_comfy_api">导出 ComfyUI API</string>
+    <string name="video_workspace_screen_export_comfy_api_a11y">导出 ComfyUI API JSON</string>
+    <string name="video_workspace_screen_recipe_imported">已导入配方：%1$s</string>
+    <string name="video_workspace_screen_export_success">导出成功</string>
+    <string name="video_workspace_screen_export_failed">导出失败</string>
+    <string name="video_workspace_screen_optional_deleted">已清理可选组件</string>
+    <string name="video_workspace_screen_optional_delete_missing">未找到可清理的可选组件</string>
+    <string name="video_workspace_screen_lora_importing">正在校验并导入 LoRA…</string>
+    <string name="video_workspace_screen_lora_unreadable">无法读取所选 LoRA 文件</string>
+    <string name="video_workspace_screen_lora_dedup">已存在相同 SHA-256：%1$s</string>
+    <string name="video_workspace_screen_lora_imported">已导入 %1$s（%2$d tensors）</string>
+    <string name="video_workspace_screen_lora_scanning">正在扫描目录…</string>
+    <string name="video_workspace_screen_lora_scan_done">目录扫描完成：导入 %1$d 个，跳过/失败 %2$d 个</string>
+    <string name="video_workspace_screen_lora_downloading">正在下载 LoRA…</string>
+    <string name="video_workspace_screen_lora_downloaded">已下载 %1$s</string>
+    <string name="video_workspace_screen_lora_deleted">已删除自定义 LoRA</string>
+    <string name="video_workspace_screen_lora_paired">已配对 %1$s → %2$s (%3$.2f)</string>
+    <string name="video_workspace_screen_lora_skipped">已显式跳过 LoRA：%1$s</string>
 
 </resources>

@@ -67,7 +67,7 @@ internal suspend fun prepareLocalImagePromptExecution(
         // text-conditioning graph. It has no ImageExecutionProfile, so it must not be forced
         // through the stable-diffusion prompt/profile machinery.
         if (model.runtime == LocalImageRuntime.MEDIATEK_NEURON) {
-            return prepareMediaTekImagePromptExecution(model, prompt, options)
+            return prepareMediaTekImagePromptExecution(port, model, prompt, options, captured)
         }
         val profileOptions = options.normalizedForPromptExecutionProfile(model.runtime)
         val bundleRoot = model.bundleRoot
@@ -165,11 +165,11 @@ internal suspend fun prepareLocalImagePromptExecution(
             ) { "Captured image prompt execution does not match the request." }
             if (execution.promptLanguageBindingFingerprint ==
                 profile.promptLanguageBindingFingerprint && execution.method == requiredMethod &&
-                (execution.method != LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+                (execution.method != LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN ||
                     execution.translationPlanSha256 == translationRequest?.fingerprint)
             ) {
                 val rebound = if (execution.method ==
-                    LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+                    LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
                 ) {
                     // The request fingerprint already binds the raw effective negative. Keep its
                     // translated value when replaying; the generic rebinder treats model defaults
@@ -209,11 +209,11 @@ internal suspend fun prepareLocalImagePromptExecution(
             )
         }
 
-        check(requiredMethod == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN)
+        check(requiredMethod == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN)
         val request = requireNotNull(translationRequest)
         port.publishTranslationStatus(
-            status = "Hy-MT2 正在真实翻译中文提示词",
-            taskMessage = "正在使用 Hy-MT2 将中文提示词翻译为英文；图片生成尚未开始。",
+            status = "Hy-MT3 正在真实翻译中文提示词",
+            taskMessage = "正在使用 Hy-MT3 将中文提示词翻译为英文；图片生成尚未开始。",
             statusKind = OfflineTranslationStatusKind.NEUTRAL
         )
         val translationResolution = try {
@@ -258,10 +258,10 @@ internal suspend fun prepareLocalImagePromptExecution(
                     OfflinePromptTranslationFallbackReason.RUNTIME_FAILED ->
                         "image_prompt_translation_failed"
                 }
-                val failureMessage = "Hy-MT2 离线翻译未能完成（${resolution.reason.name}），原始提示词已保留，" +
+                val failureMessage = "Hy-MT3 离线翻译未能完成（${resolution.reason.name}），原始提示词已保留，" +
                     "尚未启动图片生成。请检查翻译模型后重试。"
                 port.publishTranslationStatus(
-                    status = "Hy-MT2 翻译失败：${resolution.reason.name}",
+                    status = "Hy-MT3 翻译失败：${resolution.reason.name}",
                     taskMessage = failureMessage,
                     statusKind = OfflineTranslationStatusKind.FAILED
                 )
@@ -294,7 +294,7 @@ internal suspend fun prepareLocalImagePromptExecution(
         ) {
             throw LocalImageProductContractException(
                 code = "image_prompt_translation_invalid",
-                message = "Hy-MT2 翻译结果超过图片模型长度限制，尚未启动图片生成。"
+                message = "Hy-MT3 翻译结果超过图片模型长度限制，尚未启动图片生成。"
             )
         }
         val effectiveProfile = effectiveExecutionProfile(effectiveNegativePrompt)
@@ -308,10 +308,10 @@ internal suspend fun prepareLocalImagePromptExecution(
             translationPlanSha256 = translation.result.requestFingerprint,
             verificationReceiptSha256 = translation.result.bundleFingerprint,
             translationPhaseSystemPromptSha256 = promptFingerprint(
-                "mca-offline-hy-mt2-translation-phase-v1"
+                HyMt2PromptTranslationContract.TRANSLATION_PHASE_PROMPT_ID
             ),
             verificationPhaseSystemPromptSha256 = promptFingerprint(
-                "mca-offline-hy-mt2-output-validation-v1"
+                HyMt2PromptTranslationContract.VERIFICATION_PHASE_PROMPT_ID
             ),
             translatorRuntime = "llama.cpp/offline_translation",
             translatorModelSha256 = HyMt2PromptTranslationContract.MODEL_SHA256,
@@ -323,21 +323,21 @@ internal suspend fun prepareLocalImagePromptExecution(
             originalNegativePrompt = options.negativePrompt,
             effectiveNegativePrompt = effectiveNegativePrompt,
             negativePromptSource = finalNegativePrompt.source,
-            method = LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+            method = LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN,
             translationContractVersion = CURRENT_OFFLINE_IMAGE_PROMPT_TRANSLATION_CONTRACT_VERSION,
             imageProfileBindingFingerprint = effectiveProfile.bindingFingerprint,
             promptLanguageBindingFingerprint = effectiveProfile.promptLanguageBindingFingerprint,
             translatorModelId = HyMt2PromptTranslationContract.SOURCE_ID,
-            translatorModelName = "Hy-MT2 1.8B Q4_K_M",
+            translatorModelName = HyMt2PromptTranslationContract.MODEL_DISPLAY_NAME,
             translatorRuntime = "llama.cpp/offline_translation",
             translatorModelSha256 = HyMt2PromptTranslationContract.MODEL_SHA256,
             translationPlanSha256 = translation.result.requestFingerprint,
             verificationReceiptSha256 = translation.result.bundleFingerprint,
             translationPhaseSystemPromptSha256 = promptFingerprint(
-                "mca-offline-hy-mt2-translation-phase-v1"
+                HyMt2PromptTranslationContract.TRANSLATION_PHASE_PROMPT_ID
             ),
             verificationPhaseSystemPromptSha256 = promptFingerprint(
-                "mca-offline-hy-mt2-output-validation-v1"
+                HyMt2PromptTranslationContract.VERIFICATION_PHASE_PROMPT_ID
             ),
             translationProofFingerprint = translationProof
         )

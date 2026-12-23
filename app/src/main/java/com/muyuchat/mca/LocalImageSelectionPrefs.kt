@@ -60,6 +60,7 @@ internal fun LocalImageModelStore.importBundleFromSource(
             }
             val family = manifest?.family
                 ?: LocalImageModelFamily.infer(fileName).takeIf { it != LocalImageModelFamily.CUSTOM }
+                ?: inferLocalImageFamilyFromBundleTopology(stagedRoot, fileName).takeIf { it != LocalImageModelFamily.CUSTOM }
                 ?: LocalImageModelFamily.infer(primary.name)
             val draft = LocalImageModelRecord(
                 displayName = manifest?.displayName ?: fileName.substringBeforeLast('.', fileName),

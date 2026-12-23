@@ -370,10 +370,37 @@ class VideoGenerationOwner(
                 backend = com.muyuchat.core.video.contract.VideoBackendKind.valueOf(row.backend),
                 seedOverride = snapshot.resolvedParams.seed,
                 // A retry re-runs the SAME frozen execution choice; silently falling back to the
-                // built-in engine or a different external backend would make the snapshot a lie.
+                // built-in engine, a different backend, or dropping LoRAs would make the snapshot a lie.
                 engine = snapshot.resolvedParams.engine,
                 externalBackend = snapshot.resolvedParams.externalBackend,
+                loraSpecs = snapshot.resolvedParams.loraSpecs,
             ),
+        )
+    }
+
+    override fun runDetailsFor(runId: VideoRunId): com.muyuchat.core.video.contract.VideoMediaRunDetails? {
+        val row = store.runById(runId.value) ?: return null
+        val snapshot = store.decodeSnapshot(row.snapshotJson, null) ?: return null
+        val revision = store.revisionById(row.revisionId)
+        val doc = revision?.let { store.decodeRevisionDocument(it) }
+        val textNode = doc?.nodes?.firstOrNull { it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId }
+        val prompt = (textNode?.params?.get("prompt") as? VideoNodeValue.TextValue)?.text.orEmpty()
+        val negativePrompt = (textNode?.params?.get("negative_prompt") as? VideoNodeValue.TextValue)?.text.orEmpty()
+        val p = snapshot.resolvedParams
+        return com.muyuchat.core.video.contract.VideoMediaRunDetails(
+            prompt = prompt,
+            negativePrompt = negativePrompt,
+            width = p.width,
+            height = p.height,
+            frames = p.frames,
+            fps = p.fps,
+            steps = p.steps,
+            sampler = p.sampler,
+            seed = p.seed,
+            engine = p.engine,
+            ditMode = doc?.metadata?.get("minimax_h3.dit_mode"),
+            loraSpecs = p.loraSpecs,
+            imageReference = p.imageRef?.reference,
         )
     }
 

@@ -100,9 +100,15 @@ internal fun qnnSdxlProfile(
     steps: Int = 30,
     cfg: Double = 7.0,
     useCfg: Boolean = true,
+    algorithm: ImageSchedulerAlgorithm = ImageSchedulerAlgorithm.DPMPP_2M,
     timestepSpacing: ImageTimestepSpacing = ImageTimestepSpacing.TRAILING,
     defaultNegativePrompt: String? = RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT,
-    supportsNegativePrompt: Boolean = true
+    supportsNegativePrompt: Boolean = true,
+    supportedSchedulers: Set<ImageSchedulerAlgorithm> = setOf(
+        ImageSchedulerAlgorithm.DPMPP_2M,
+        ImageSchedulerAlgorithm.DPMPP_2M_SDE,
+        ImageSchedulerAlgorithm.EULER
+    )
 ): ImageExecutionProfile = imageExecutionProfileContract(
     profileId = profileId,
     fingerprint = fingerprint,
@@ -110,13 +116,13 @@ internal fun qnnSdxlProfile(
     family = LocalImageModelFamily.SDXL,
     variant = variant,
     scheduler = imageExecutionProfileSchedulerContract(
-        ImageSchedulerAlgorithm.DPMPP_2M,
+        algorithm,
         ImagePredictionType.EPSILON,
         steps,
         1,
         50,
         timestepSpacing = timestepSpacing,
-        order = 2
+        order = if (algorithm == ImageSchedulerAlgorithm.LCM) 1 else 2
     ),
     tokenizer = imageExecutionProfileClipTokenizerContract(
         ImageTokenizerBackend.TOKENIZERS_CPP,
@@ -143,26 +149,28 @@ internal fun qnnSdxlProfile(
     defaults = imageExecutionProfileDefaults(1024, steps, cfg, useCfg, defaultNegativePrompt),
     capabilities = imageExecutionProfileCapabilities(
         1024,
-        setOf(
-            ImageSchedulerAlgorithm.DPMPP_2M,
-            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
-            ImageSchedulerAlgorithm.EULER
-        ),
+        supportedSchedulers,
         supportsTextualInversion = true,
         supportsNegativePrompt = supportsNegativePrompt,
         // Split UNet/VAE workers have no resumable scheduler checkpoint. A projection frame
         // would be an approximation and is intentionally not part of the product contract.
         supportsLivePreview = false
-    ).copy(
-        supportsUltraFix = true,
-        ultraFixMinWidth = QNN_SPLIT_SDXL_ULTRAFIX_MIN_SIDE,
-        ultraFixMaxWidth = QNN_SPLIT_SDXL_ULTRAFIX_MAX_SIDE,
-        ultraFixMinHeight = QNN_SPLIT_SDXL_ULTRAFIX_MIN_SIDE,
-        ultraFixMaxHeight = QNN_SPLIT_SDXL_ULTRAFIX_MAX_SIDE,
-        ultraFixWidthMultiple = QNN_SPLIT_SDXL_ULTRAFIX_DIMENSION_MULTIPLE,
-        ultraFixHeightMultiple = QNN_SPLIT_SDXL_ULTRAFIX_DIMENSION_MULTIPLE,
-        ultraFixRequiredTileSize = QNN_SPLIT_SDXL_ULTRAFIX_TILE_SIZE
-    ),
+    ).let { base ->
+        if (algorithm == ImageSchedulerAlgorithm.LCM) {
+            base
+        } else {
+            base.copy(
+                supportsUltraFix = true,
+                ultraFixMinWidth = QNN_SPLIT_SDXL_ULTRAFIX_MIN_SIDE,
+                ultraFixMaxWidth = QNN_SPLIT_SDXL_ULTRAFIX_MAX_SIDE,
+                ultraFixMinHeight = QNN_SPLIT_SDXL_ULTRAFIX_MIN_SIDE,
+                ultraFixMaxHeight = QNN_SPLIT_SDXL_ULTRAFIX_MAX_SIDE,
+                ultraFixWidthMultiple = QNN_SPLIT_SDXL_ULTRAFIX_DIMENSION_MULTIPLE,
+                ultraFixHeightMultiple = QNN_SPLIT_SDXL_ULTRAFIX_DIMENSION_MULTIPLE,
+                ultraFixRequiredTileSize = QNN_SPLIT_SDXL_ULTRAFIX_TILE_SIZE
+            )
+        }
+    },
     profileRevision = QNN_SDXL_EXECUTION_PROFILE_REVISION
 )
 

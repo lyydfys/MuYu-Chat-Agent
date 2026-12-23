@@ -330,6 +330,27 @@ class OfflinePromptTranslationRuntimeTest {
         }
     }
 
+    @Test
+    fun `superseded hy-mt2 manifest on disk is rejected cleanly for upgrade`() {
+        val root = Files.createTempDirectory("mca-hymt2-legacy").toFile()
+        try {
+            val translation = File(root, OfflinePromptTranslationContract.TRANSLATION_DIRECTORY)
+            assertTrue(translation.mkdirs())
+            File(translation, OfflinePromptTranslationContract.MANIFEST_FILE_NAME).writeText(
+                hyMt2PinnedManifest().put("translatorFamily", OfflineTranslatorFamily.HY_MT2.name).toString(),
+                Charsets.UTF_8
+            )
+            val verification = OfflinePromptTranslationBundleVerifier.verify(root)
+            assertTrue(verification is OfflinePromptTranslationBundleVerification.Rejected)
+            assertEquals(
+                OfflinePromptTranslationBundleRejectionCode.MANIFEST_INVALID,
+                (verification as OfflinePromptTranslationBundleVerification.Rejected).code
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 
     @Test
     fun `nested weights schedules and alternatives translate without changing syntax`() {

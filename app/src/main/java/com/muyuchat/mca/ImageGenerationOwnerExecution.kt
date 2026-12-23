@@ -107,7 +107,8 @@ internal suspend fun runImageGenerationExecution(
                     val translationStatusMessage = if (
                         promptExecution.method in setOf(
                             LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN,
-                            LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+                            LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+                            LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
                         )
                     ) {
                         val (label, translatedText) = if (promptExecution.originalPrompt.containsHanScript()) {

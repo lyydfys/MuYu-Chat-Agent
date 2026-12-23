@@ -50,6 +50,63 @@ internal fun mnnSd15Profile(profileId: String, fingerprint: String): ImageExecut
     )
 )
 
+internal fun mnnSd15CommunityProfile(
+    profileId: String,
+    fingerprint: String,
+    defaultNegativePrompt: String
+): ImageExecutionProfile = imageExecutionProfileContract(
+    profileId = profileId,
+    fingerprint = fingerprint,
+    runtime = LocalImageRuntime.MNN_DIFFUSION,
+    family = LocalImageModelFamily.SD15,
+    variant = ImageModelVariant.STANDARD,
+    scheduler = imageExecutionProfileSchedulerContract(
+        ImageSchedulerAlgorithm.DPMPP_2M,
+        ImagePredictionType.EPSILON,
+        20,
+        10,
+        50,
+        timestepSpacing = ImageTimestepSpacing.LEADING,
+        order = 2
+    ),
+    tokenizer = imageExecutionProfileClipTokenizerContract(
+        ImageTokenizerBackend.TOKENIZERS_CPP,
+        supportsPromptWeighting = true,
+        supportsTextualInversion = true
+    ),
+    conditioning = imageExecutionProfileConditioningContract(
+        ImageEmbeddingDiskDataType.FP16,
+        ImageEmbeddingConversionStrategy.NONE,
+        768
+    ),
+    vae = imageExecutionProfileVaeContract(ImageVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215, 512),
+    graph = ImageGraphContract(
+        textEncoder = ImageGraphArtifactContract("clip_v2.mnn"),
+        unet = ImageGraphArtifactContract("unet.mnn"),
+        vae = ImageGraphArtifactContract("vae_decoder.mnn"),
+        configSidecars = listOf("clip_v2.mnn.weight", "tokenizer.json", "token_emb.bin", "pos_emb.bin"),
+        workerStrategy = ImageWorkerStrategy.IN_PROCESS
+    ),
+    defaults = imageExecutionProfileDefaults(
+        512,
+        20,
+        7.0,
+        useCfg = true,
+        defaultNegativePrompt = defaultNegativePrompt
+    ),
+    capabilities = imageExecutionProfileCapabilities(
+        512,
+        setOf(
+            ImageSchedulerAlgorithm.DPMPP_2M,
+            ImageSchedulerAlgorithm.DPMPP_2M_SDE,
+            ImageSchedulerAlgorithm.EULER,
+            ImageSchedulerAlgorithm.PNDM_PLMS
+        ),
+        supportsPromptWeighting = true,
+        supportsTextualInversion = true
+    )
+)
+
 internal fun sanaEditProfile(profileId: String, fingerprint: String): ImageExecutionProfile = imageExecutionProfileContract(
     profileId = profileId,
     fingerprint = fingerprint,

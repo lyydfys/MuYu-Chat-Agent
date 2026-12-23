@@ -167,6 +167,8 @@ bool likely_split_diffusion_family(const std::string &family, const std::string 
            contains_str(key, "wan") ||
            contains_str(key, "chroma") ||
            contains_str(key, "ernie") ||
+           contains_str(key, "ovis") ||
+           contains_str(key, "sd3") ||
            contains_str(key, "longcat");
 }
 
@@ -425,6 +427,9 @@ std::string component_selection_json(const ComponentPaths &paths) {
         << "\"vaePath\":\"" << escape_json_str(paths.vae) << "\","
         << "\"textEncoderPath\":\"" << escape_json_str(paths.text_encoder_path) << "\","
         << "\"textEncoderSlot\":\"" << escape_json_str(paths.text_encoder_slot) << "\","
+        << "\"clipLPath\":\"" << escape_json_str(paths.clip_l) << "\","
+        << "\"clipGPath\":\"" << escape_json_str(paths.clip_g) << "\","
+        << "\"t5xxlPath\":\"" << escape_json_str(paths.t5xxl) << "\","
         << "\"controlNetPath\":\"" << escape_json_str(paths.control_net) << "\","
         << "\"tokenizerPath\":\"" << escape_json_str(paths.tokenizer_path) << "\","
         << "\"llmVisionPath\":\"" << escape_json_str(paths.llm_vision) << "\","
@@ -504,12 +509,11 @@ bool resolve_component_paths(const std::string &model_path,
         paths.diffusion = paths.primary_path;
     }
 
-    const bool require_vae = split_family ||
-                             optional_boolean(params, "componentRequireVae", false);
-    const bool require_text_encoder = split_family || optional_boolean(
+    const bool require_vae = optional_boolean(params, "componentRequireVae", split_family);
+    const bool require_text_encoder = optional_boolean(
             params,
             "componentRequireTextEncoder",
-            false);
+            split_family);
     const bool require_tokenizer = optional_boolean(
             params,
             "componentRequireTokenizer",
@@ -525,6 +529,31 @@ bool resolve_component_paths(const std::string &model_path,
         }
     } else if (require_vae) {
         error = "explicit component selection is missing required VAE";
+        return false;
+    }
+
+    const std::string requested_clip_l = optional_string(params, "componentClipLPath", "");
+    if (!requested_clip_l.empty() && !canonical_existing_file_within_root(
+            requested_clip_l,
+            paths.bundle_root,
+            paths.clip_l,
+            error)) {
+        return false;
+    }
+    const std::string requested_clip_g = optional_string(params, "componentClipGPath", "");
+    if (!requested_clip_g.empty() && !canonical_existing_file_within_root(
+            requested_clip_g,
+            paths.bundle_root,
+            paths.clip_g,
+            error)) {
+        return false;
+    }
+    const std::string requested_t5xxl = optional_string(params, "componentT5XxlPath", "");
+    if (!requested_t5xxl.empty() && !canonical_existing_file_within_root(
+            requested_t5xxl,
+            paths.bundle_root,
+            paths.t5xxl,
+            error)) {
         return false;
     }
 
@@ -556,7 +585,10 @@ bool resolve_component_paths(const std::string &model_path,
             error = "unsupported explicit text encoder slot: " + paths.text_encoder_slot;
             return false;
         }
-    } else if (require_text_encoder) {
+    } else if (require_text_encoder &&
+               paths.clip_l.empty() &&
+               paths.clip_g.empty() &&
+               paths.t5xxl.empty()) {
         error = "explicit component selection is missing required text encoder";
         return false;
     } else if (!paths.text_encoder_slot.empty()) {

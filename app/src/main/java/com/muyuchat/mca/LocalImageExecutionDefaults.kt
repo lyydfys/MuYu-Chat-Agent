@@ -70,6 +70,11 @@ internal fun LocalImageModelRecord.legacyExecutionDefaultsForUi(
     val fallbackSize = parseImageSizeForUi(imageSize) ?: when (family) {
         LocalImageModelFamily.SDXL,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE -> 1_024 to 1_024
         else -> 512 to 512
@@ -79,7 +84,11 @@ internal fun LocalImageModelRecord.legacyExecutionDefaultsForUi(
     val steps = defaults?.optPositiveInt("steps") ?: when (family) {
         LocalImageModelFamily.SDXL -> 30
         LocalImageModelFamily.SD_TURBO -> 4
-        LocalImageModelFamily.Z_IMAGE -> 8
+        LocalImageModelFamily.Z_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE -> 8
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3 -> 28
+        LocalImageModelFamily.HIDREAM_O1 -> 50
         LocalImageModelFamily.QWEN_IMAGE -> 40
         LocalImageModelFamily.FLUX -> 4
         LocalImageModelFamily.SANA -> 10
@@ -91,9 +100,14 @@ internal fun LocalImageModelRecord.legacyExecutionDefaultsForUi(
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.FLUX -> 1.0
-        LocalImageModelFamily.SANA -> 4.5
+        LocalImageModelFamily.CHROMA -> 4.0
+        LocalImageModelFamily.SANA,
+        LocalImageModelFamily.SD3 -> 4.5
         LocalImageModelFamily.QWEN_IMAGE -> 2.5
-        LocalImageModelFamily.LONGCAT_IMAGE -> 5.0
+        LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE -> 5.0
         else -> 7.0
     }
     val seedLong = defaults?.optLong("seed", 42L) ?: 42L

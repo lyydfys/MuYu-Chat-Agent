@@ -318,9 +318,7 @@ android {
                     "-DSD_WEBM=OFF",
                     "-DSD_BUILD_SHARED_LIBS=OFF",
                     "-DSD_BUILD_SHARED_GGML_LIB=OFF",
-                    "-DSD_VULKAN=OFF",
                     "-DGGML_NATIVE=OFF",
-                    "-DGGML_VULKAN=OFF",
                     "-DGGML_BACKEND_DL=OFF",
                     "-DGGML_LLAMAFILE=OFF"
                 )

@@ -33,6 +33,8 @@ void clear_last_sd_error();
  * Returns true if the compiled OpenCL GPU backend discovered a usable OpenCL device at runtime.
  */
 [[nodiscard]] bool sd_opencl_runtime_available() noexcept;
+[[nodiscard]] std::string sd_vulkan_device_name() noexcept;
+[[nodiscard]] bool sd_vulkan_runtime_available() noexcept;
 [[nodiscard]] bool sd_hexagon_runtime_available() noexcept;
 
 /**
@@ -48,6 +50,12 @@ void clear_last_sd_error();
  * When returning false, optionally populates missing_op_out with the first unsupported op name.
  */
 [[nodiscard]] bool sd_opencl_supports_esrgan_ops(std::string* missing_op_out = nullptr) noexcept;
+
+/**
+ * Returns true if the discovered Vulkan GPU backend supports every ggml op required
+ * by RRDBNet ESRGAN upscalers without aborting inside graph_compute.
+ */
+[[nodiscard]] bool sd_vulkan_supports_esrgan_ops(std::string* missing_op_out = nullptr) noexcept;
 
 /**
  * Returns canonical default execution backend label ("opencl" when available, else "cpu").

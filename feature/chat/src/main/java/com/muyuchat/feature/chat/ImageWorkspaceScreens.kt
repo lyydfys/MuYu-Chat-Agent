@@ -229,6 +229,7 @@ internal fun ImagesWorkspaceScreen(
     onExportBackup: (String, Boolean) -> Unit,
     onImportBackup: (String) -> Unit,
     onCancelBackup: () -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -403,7 +404,8 @@ internal fun ImagesWorkspaceScreen(
                 onSelectImageModel = onSelectImageModel,
                 onRetry = { activeJob?.let(onRetryJob) },
                 onCancelGeneration = onCancelGeneration,
-                onUseImageAsset = onUseImageAsset
+                onUseImageAsset = onUseImageAsset,
+                onImageToVideo = onImageToVideo
             )
         } else if (imageModels.isEmpty() && images.isEmpty()) {
             ImageWorkspaceEmptyState(
@@ -764,7 +766,8 @@ internal fun ImagesWorkspaceScreen(
             onSetImageAssetFavorite = { id, fav -> onSetImageAssetFavorite(id, fav) },
             onRecreateImageAsset = onRecreateImageAsset,
             onOpenGenerationCanvas = { showGenerationCanvas = true },
-            onSetPendingConversationPrompt = { pendingConversationPrompt = it }
+            onSetPendingConversationPrompt = { pendingConversationPrompt = it },
+            onImageToVideo = onImageToVideo
         )
     }
     ImageWorkspaceDeleteDialog(

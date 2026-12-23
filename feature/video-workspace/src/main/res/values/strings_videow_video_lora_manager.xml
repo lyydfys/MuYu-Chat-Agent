@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_lora_manager_title">LoRA 管理与叠加</string>
+    <string name="video_lora_manager_available_count">%1$d 个可用</string>
+    <string name="video_lora_manager_import_file">+ 导入 .safetensors</string>
+    <string name="video_lora_manager_import_file_a11y">导入本地 safetensors LoRA</string>
+    <string name="video_lora_manager_scan_dir">扫描目录</string>
+    <string name="video_lora_manager_scan_dir_a11y">扫描文件夹批量导入 LoRA</string>
+    <string name="video_lora_manager_import_url">链接下载</string>
+    <string name="video_lora_manager_import_url_a11y">从链接下载 LoRA</string>
+    <string name="video_lora_manager_flash_mutex_hint">当前 Flash 14B 主干会跳过外部 LoRA；如需叠加请切换到 Q4_K (31B)。</string>
+    <string name="video_lora_manager_flash_switch_q4k">一键切换 Q4_K (31B)</string>
+    <string name="video_lora_manager_flash_switch_q4k_a11y">一键切换至 Q4_K 31B 主干以叠加 LoRA</string>
+    <string name="video_lora_manager_empty">尚未发现自定义或风格 LoRA。点击「导入 .safetensors」从本地存储添加。</string>
+    <string name="video_lora_manager_family_unknown">通用/待确认</string>
+    <string name="video_lora_manager_weight_label">权重 %1$.2f</string>
+    <string name="video_lora_manager_insert_trigger">插入触发词</string>
+    <string name="video_lora_manager_insert_trigger_a11y">插入触发词 %1$s</string>
+    <string name="video_lora_manager_edit_trigger">触发词</string>
+    <string name="video_lora_manager_edit_trigger_a11y">编辑 %1$s 触发词</string>
+    <string name="video_lora_manager_delete">删除</string>
+    <string name="video_lora_manager_delete_a11y">删除自定义 LoRA %1$s</string>
+    <string name="video_lora_manager_url_dialog_title">从链接下载 LoRA</string>
+    <string name="video_lora_manager_url_dialog_desc">仅支持直接指向 .safetensors 的 HTTP/HTTPS 链接，下载后会自动校验文件头与 SHA-256。</string>
+    <string name="video_lora_manager_url_dialog_placeholder">https://.../my_lora.safetensors</string>
+    <string name="video_lora_manager_url_dialog_confirm">下载</string>
+    <string name="video_lora_manager_url_dialog_confirm_a11y">开始下载 LoRA</string>
+    <string name="video_lora_manager_cancel">取消</string>
+    <string name="video_lora_manager_trigger_dialog_title">编辑触发词：%1$s</string>
+    <string name="video_lora_manager_trigger_dialog_placeholder">例如：dance, smooth motion</string>
+    <string name="video_lora_manager_trigger_dialog_save">保存</string>
+    <string name="video_lora_manager_trigger_dialog_save_a11y">保存触发词</string>
+    <string name="video_lora_manager_delete_dialog_title">删除自定义 LoRA</string>
+    <string name="video_lora_manager_delete_dialog_body">将删除本地导入文件「%1$s」，内置权重不受影响。</string>
+    <string name="video_lora_manager_delete_dialog_confirm_a11y">确认删除 LoRA</string>
+    <string name="video_lora_manager_delete_dialog_cancel_a11y">取消删除</string>
+</resources>

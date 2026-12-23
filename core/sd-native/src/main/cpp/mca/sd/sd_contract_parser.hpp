@@ -127,6 +127,9 @@ struct StableDiffusionExecutionContract {
     bool diffusion_conv_direct = true;
     bool is_convrot = false;
     bool preserve_alpha = false;
+    bool chroma_use_dit_mask = true;
+    bool qwen_image_zero_cond_t = false;
+    bool flash_attn = true;
     std::string ref_image_args;
     std::string llm_vision_path;
     double strength = 1.0;

@@ -29,3 +29,19 @@ fun resolveWanAlignedFrameCount(requestedFrames: Long): Long {
     val latentFrames = ((requestedFrames - 1) / WAN_FRAME_STRIDE) + 1
     return (latentFrames - 1) * WAN_FRAME_STRIDE + 1
 }
+
+private const val MINIMAX_H3_FRAME_BASE = 5L
+private const val MINIMAX_H3_FRAME_STRIDE = 17L
+
+/**
+ * True when MiniMax-H3 (`stable-diffusion.cpp` `diffusion_engine.cpp:2591,2606`) keeps the
+ * requested frame count unchanged: `5 + 17k` (`5, 22, 39, 56, ...`).
+ */
+fun isMiniMaxH3AlignedFrameCount(frames: Long): Boolean =
+    frames >= MINIMAX_H3_FRAME_BASE && (frames - MINIMAX_H3_FRAME_BASE) % MINIMAX_H3_FRAME_STRIDE == 0L
+
+fun resolveMiniMaxH3AlignedFrameCount(requestedFrames: Long): Long {
+    if (requestedFrames <= MINIMAX_H3_FRAME_BASE) return MINIMAX_H3_FRAME_BASE
+    val chunks = (requestedFrames - MINIMAX_H3_FRAME_BASE) / MINIMAX_H3_FRAME_STRIDE
+    return chunks * MINIMAX_H3_FRAME_STRIDE + MINIMAX_H3_FRAME_BASE
+}

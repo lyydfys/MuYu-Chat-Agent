@@ -15,7 +15,8 @@ private val stableDiffusionCppSchedulers = setOf(
 internal fun genericProfile(
     runtime: LocalImageRuntime,
     family: LocalImageModelFamily,
-    fingerprint: String
+    fingerprint: String,
+    modelHints: String = ""
 ): ImageExecutionProfile {
     require(runtime != LocalImageRuntime.MEDIATEK_NEURON) {
         "MediaTek Anima profiles must be projected from the validated v3 bundle manifest."
@@ -33,34 +34,65 @@ internal fun genericProfile(
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.DREAMLITE,
-        LocalImageModelFamily.FLUX
+        LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3
     )
+    val hintsLower = modelHints.lowercase()
+    val distilledEligible = !flowFamily && family != LocalImageModelFamily.SD_TURBO
+    val isDmd2 = distilledEligible && "dmd2" in hintsLower
+    val isHyper = distilledEligible && !isDmd2 && "hyper" in hintsLower
+    val isLcm = distilledEligible && !isDmd2 && !isHyper && LCM_BUNDLE_HINT_REGEX.containsMatchIn(hintsLower)
+    val isLightning = distilledEligible && !isDmd2 && !isHyper && !isLcm &&
+        LIGHTNING_BUNDLE_HINT_REGEX.containsMatchIn(hintsLower)
+    val isTurbo = distilledEligible && !isDmd2 && !isHyper && !isLcm && !isLightning &&
+        TURBO_BUNDLE_HINT_REGEX.containsMatchIn(hintsLower)
     val size = if (family == LocalImageModelFamily.SDXL || flowFamily) 1024 else 512
     val conditionalOnly = family in setOf(
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.FLUX
-    )
-    val genericSteps = when (family) {
-        LocalImageModelFamily.SD_TURBO,
-        LocalImageModelFamily.FLUX -> 4
-        LocalImageModelFamily.Z_IMAGE -> 8
-        LocalImageModelFamily.QWEN_IMAGE -> 40
+    ) || isDmd2 || isTurbo
+    val genericSteps = when {
+        family == LocalImageModelFamily.SD_TURBO || family == LocalImageModelFamily.FLUX -> 4
+        family == LocalImageModelFamily.Z_IMAGE || family == LocalImageModelFamily.ERNIE_IMAGE -> 8
+        family == LocalImageModelFamily.CHROMA || family == LocalImageModelFamily.SD3 -> 28
+        family == LocalImageModelFamily.HIDREAM_O1 -> 50
+        family == LocalImageModelFamily.QWEN_IMAGE -> 40
+        isDmd2 || isLightning || isTurbo -> 4
+        isLcm -> 6
+        isHyper -> 8
         else -> 20
     }
-    val genericCfg = when (family) {
-        LocalImageModelFamily.QWEN_IMAGE -> 2.5
-        LocalImageModelFamily.LONGCAT_IMAGE -> 5.0
-        else -> if (conditionalOnly) 1.0 else 7.0
+    val genericCfg = when {
+        family == LocalImageModelFamily.QWEN_IMAGE -> 2.5
+        family == LocalImageModelFamily.CHROMA -> 4.0
+        family == LocalImageModelFamily.SD3 -> 4.5
+        family in setOf(
+            LocalImageModelFamily.LONGCAT_IMAGE,
+            LocalImageModelFamily.HIDREAM_O1,
+            LocalImageModelFamily.OVIS_IMAGE,
+            LocalImageModelFamily.ERNIE_IMAGE
+        ) -> 5.0
+        isDmd2 || isTurbo || conditionalOnly -> 1.0
+        isLcm || isLightning -> 1.5
+        isHyper -> 2.0
+        else -> 7.0
     }
     val algorithm = when (runtime) {
-        LocalImageRuntime.STABLE_DIFFUSION_CPP -> if (flowFamily) {
-            ImageSchedulerAlgorithm.FLOW_MATCH
-        } else {
-            ImageSchedulerAlgorithm.EULER_A
+        LocalImageRuntime.STABLE_DIFFUSION_CPP -> when {
+            flowFamily -> ImageSchedulerAlgorithm.FLOW_MATCH
+            isLcm -> ImageSchedulerAlgorithm.LCM
+            else -> ImageSchedulerAlgorithm.EULER_A
         }
-        LocalImageRuntime.QNN_HTP, LocalImageRuntime.MNN_DIFFUSION -> ImageSchedulerAlgorithm.PNDM_PLMS
+        LocalImageRuntime.QNN_HTP, LocalImageRuntime.MNN_DIFFUSION -> when {
+            isLcm -> ImageSchedulerAlgorithm.LCM
+            else -> ImageSchedulerAlgorithm.PNDM_PLMS
+        }
         else -> ImageSchedulerAlgorithm.EULER
     }
     val graph = when (runtime) {
@@ -85,7 +117,11 @@ internal fun genericProfile(
         fingerprint = fingerprint,
         runtime = runtime,
         family = family,
-        variant = ImageModelVariant.GENERIC_COMPATIBLE,
+        variant = when {
+            isDmd2 -> ImageModelVariant.DMD2_ALT
+            isHyper -> ImageModelVariant.HYPER
+            else -> ImageModelVariant.GENERIC_COMPATIBLE
+        },
         scheduler = imageExecutionProfileSchedulerContract(
             algorithm,
             if (algorithm == ImageSchedulerAlgorithm.FLOW_MATCH) {

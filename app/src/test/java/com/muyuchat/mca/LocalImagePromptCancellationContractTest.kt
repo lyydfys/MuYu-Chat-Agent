@@ -100,7 +100,7 @@ class LocalImagePromptCancellationContractTest {
         assertTrue(preview.contains("catch (error: OfflinePromptTranslationCleanupException)"))
         assertTrue(preview.contains("LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_STATUS"))
         assertTrue(prepare.contains("requireLocalImagePromptLanguageAdmission("))
-        assertTrue(prepare.contains("OFFLINE_HY_MT2_ZH_TO_EN"))
+        assertTrue(prepare.contains("OFFLINE_HY_MT3_ZH_TO_EN"))
         assertFalse(prepare.contains("legacy V4 LLM prompt translation path"))
     }
 
@@ -207,7 +207,7 @@ class LocalImagePromptCancellationContractTest {
             )
         )
         assertEquals(
-            LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+            LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN,
             requiredLocalImagePromptTransformationMethod(
                 containsChinese = true,
                 languageCapability = LocalImageTextEncoderLanguageCapability.ENGLISH_DOMINANT
@@ -407,7 +407,7 @@ class LocalImagePromptCancellationContractTest {
         assertTrue(prepare.contains("effectivePrompt = translation.translatedPrompt"))
         assertTrue(prepare.contains("translation.effectiveNegativePrompt"))
         assertTrue(prepare.contains("throw LocalImageProductContractException("))
-        assertTrue(prepare.contains("OFFLINE_HY_MT2_ZH_TO_EN"))
+        assertTrue(prepare.contains("OFFLINE_HY_MT3_ZH_TO_EN"))
 
         val uiPrepare = enqueue.indexOf("prepareLocalImagePromptExecution(")
         val uiWorker = enqueue.indexOf("localImageWorkerClient.begin(", uiPrepare)

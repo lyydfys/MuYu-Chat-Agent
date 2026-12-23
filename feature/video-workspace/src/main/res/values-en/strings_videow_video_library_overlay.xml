@@ -41,6 +41,8 @@
     <string name="video_library_overlay_delete_failed">Delete failed: %1$s — %2$s</string>
 
     <!-- Card metadata: the creation stamp, and the resolution-plus-stamp identity used by a11y. -->
+    <string name="video_library_overlay_meta">%1$s · %2$d fps</string>
+    <string name="video_library_overlay_meta_frames">%1$s · %2$d frames · %3$d fps</string>
     <string name="video_library_overlay_created_at">Created %1$s</string>
     <string name="video_library_overlay_identity">%1$s, created %2$s</string>
 
@@ -61,5 +63,13 @@
     <!-- Clip label and chooser title handed to the system share sheet. -->
     <string name="video_library_overlay_share_clip_label">MCA video</string>
     <string name="video_library_overlay_share_chooser_title">Share video</string>
+
+    <!-- Continue from last frame & duplicate parameters. -->
+    <string name="video_library_overlay_continue_last_frame">Continue from last frame</string>
+    <string name="video_library_overlay_continue_last_frame_a11y">Continue from last frame of %1$s</string>
+    <string name="video_library_overlay_continue_last_frame_failed">Failed to extract the last frame; cannot continue.</string>
+    <string name="video_library_overlay_duplicate_params">Duplicate recipe</string>
+    <string name="video_library_overlay_duplicate_params_a11y">Duplicate parameters of %1$s</string>
+    <string name="video_library_overlay_duplicate_params_missing">This clip has no reproducible snapshot record.</string>
 
 </resources>

@@ -1,0 +1,25 @@
+# Source: ggml/src/ggml-hexagon/htp-drv.cpp (happyyzy/ggml @ d511d8b0)
+# Change: Log rpcmem_alloc2 fallback once per process instead of 400+ times per video run.
+diff --git a/ggml/src/ggml-hexagon/htp-drv.cpp b/ggml/src/ggml-hexagon/htp-drv.cpp
+--- a/ggml/src/ggml-hexagon/htp-drv.cpp
++++ b/ggml/src/ggml-hexagon/htp-drv.cpp
+@@ -1,6 +1,7 @@
+ #include <filesystem>
+ #include <set>
+ #include <sstream>
++#include <atomic>
+ #include <string>
+ 
+ #ifdef _WIN32
+@@ -114,7 +115,10 @@
+     if (rpcmem_alloc2_pfn) {
+         return rpcmem_alloc2_pfn(heapid, flags, size);
+     } else {
+-        GGML_LOG_INFO("ggml-hex: rpcmem_alloc2 not found, falling back to rpcmem_alloc\n");
++        static std::atomic<bool> warned{false};
++        if (!warned.exchange(true, std::memory_order_relaxed)) {
++            GGML_LOG_INFO("ggml-hex: rpcmem_alloc2 not found, falling back to rpcmem_alloc\n");
++        }
+         return rpcmem_alloc_pfn(heapid, flags, size);
+     }
+ }

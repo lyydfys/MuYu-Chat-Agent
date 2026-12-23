@@ -176,6 +176,7 @@ class LocalImageStableDiffusionDefaultsTest {
         assertEquals("lcm", resolveStableDiffusionSampleMethod(" LCM "))
         assertEquals("cpu", resolveStableDiffusionBackendMode(" CPU "))
         assertEquals("opencl", resolveStableDiffusionBackendMode("opencl"))
+        assertEquals("vulkan", resolveStableDiffusionBackendMode(" Vulkan "))
         assertEquals("opencl", resolveStableDiffusionBackendMode(" GPU "))
         assertEquals("hexagon", resolveStableDiffusionBackendMode(" hexagon "))
         assertEquals("hexagon", resolveStableDiffusionBackendMode(" HTP "))
@@ -183,9 +184,13 @@ class LocalImageStableDiffusionDefaultsTest {
         assertEquals("auto", resolveStableDiffusionBackendMode(" AUTO "))
         assertTrue(stableDiffusionBackendModeMatches("auto", "hexagon"))
         assertTrue(stableDiffusionBackendModeMatches("auto", "opencl"))
+        assertTrue(stableDiffusionBackendModeMatches("auto", "vulkan"))
         assertTrue(stableDiffusionBackendModeMatches("auto", "cpu"))
         assertTrue(stableDiffusionBackendModeMatches("hexagon", "hexagon"))
         assertTrue(stableDiffusionBackendModeMatches("hexagon", "opencl"))
+        assertTrue(stableDiffusionBackendModeMatches("hexagon", "vulkan"))
+        assertTrue(stableDiffusionBackendModeMatches("vulkan", "vulkan"))
+        assertFalse(stableDiffusionBackendModeMatches("vulkan", "cpu"))
         assertFalse(stableDiffusionBackendModeMatches("opencl", "cpu"))
         assertFalse(stableDiffusionBackendModeMatches("cpu", "opencl"))
         assertEquals(2.75, resolveStableDiffusionFiniteControl("cfgScale", 2.75, 1.0), 0.0)
@@ -200,7 +205,7 @@ class LocalImageStableDiffusionDefaultsTest {
         assertInvalid { resolveStableDiffusionThreads(0, 4) }
         assertInvalid { resolveStableDiffusionThreads(65, 4) }
         assertInvalid { resolveStableDiffusionSampleMethod("not-a-sampler") }
-        assertInvalid { resolveStableDiffusionBackendMode("vulkan") }
+        assertInvalid { resolveStableDiffusionBackendMode("metal") }
         assertInvalid { resolveStableDiffusionBackendMode("") }
         assertInvalid { resolveStableDiffusionFiniteControl("cfgScale", Double.NaN, 1.0) }
         assertInvalid { resolveStableDiffusionFiniteControl("flowShift", -0.5, -1.0) }

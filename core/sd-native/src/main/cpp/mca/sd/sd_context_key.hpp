@@ -22,7 +22,10 @@ std::string make_context_key(
         int threads,
         const std::string &execution_asset_composite,
         sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL,
-        const std::string &backend_mode = "");
+        const std::string &backend_mode = "",
+        bool chroma_use_dit_mask = true,
+        bool qwen_image_zero_cond_t = false,
+        bool flash_attn = true);
 
 /**
  * Maps numeric prediction enum to internal stable-diffusion prediction name

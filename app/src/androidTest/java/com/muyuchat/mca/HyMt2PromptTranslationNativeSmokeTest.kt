@@ -20,7 +20,7 @@ class HyMt2PromptTranslationNativeSmokeTest {
         val modelFile = File(translationDirectory, HyMt2PromptTranslationContract.MODEL_FILE)
         val modelNotice = File(translationDirectory, HyMt2PromptTranslationContract.MODEL_NOTICE)
         assumeTrue(
-            "Stage the pinned Hy-MT2 weight and license under app external files/translation_seed to run this smoke test.",
+            "Stage the pinned Hy-MT3 weight and license under app external files/translation_seed to run this smoke test.",
             modelFile.isFile && modelFile.length() == HyMt2PromptTranslationContract.MODEL_BYTES &&
                 modelNotice.isFile
         )
@@ -45,7 +45,7 @@ class HyMt2PromptTranslationNativeSmokeTest {
             AppOfflinePromptTranslationRuntimeProvider(context)
         ).translate(bundle, request)
         val translated = resolution as? OfflinePromptTranslationResolution.Translated
-            ?: error("Hy-MT2 native smoke test failed: $resolution")
+            ?: error("Hy-MT3 native smoke test failed: $resolution")
         val resultFile = File(context.cacheDir, "hy-mt2-prompt-translation-smoke.txt")
         resultFile.writeText(
             "positive=${translated.translatedPrompt}\nnegative=${translated.effectiveNegativePrompt}",

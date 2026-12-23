@@ -64,7 +64,12 @@ internal fun resolveLocalImageExecutionProfile(
         ?: inferredRecommendationFamily
         ?: model.family
     val discovery = canonicalRoot?.let { root ->
-        discoverLocalImageExecutionCapabilities(root, model.runtime, effectiveFamily)
+        discoverLocalImageExecutionCapabilities(
+            root = root,
+            runtime = model.runtime,
+            family = effectiveFamily,
+            nameHints = "${model.displayName}/${model.fileName}"
+        )
     }
     val schedulerOverride = options.sampleMethod
         ?.trim()

@@ -71,7 +71,7 @@ internal fun ImageUpscaleHistoryMetadata.Companion.fromNativeExecution(
                 root.historyBooleanOrNull("contextReleased") == true)
             require(effective.getString("operation") == "ESRGAN_UPSCALE")
             require(effective.getString("runtime") == LocalImageRuntime.STABLE_DIFFUSION_CPP.name)
-            require(effective.getString("backendMode").trim().lowercase() in setOf("cpu", "opencl"))
+            require(effective.getString("backendMode").trim().lowercase() in setOf("cpu", "opencl", "vulkan"))
             require(effective.historyBooleanOrNull("fallback") == false)
             require(effective.getString("upscalerId") == upscaler.id)
             require(effective.getString("upscalerSha256").lowercase() == upscaler.sha256)

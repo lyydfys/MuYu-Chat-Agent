@@ -218,6 +218,23 @@ object Wan22Ti2v5bProfiles {
     fun byModelId(modelId: String): VideoModelManifest? =
         ALL.firstOrNull { it.modelId == modelId }
 
+    /**
+     * Resolves the active Wan 2.2 manifest for [ditQuant] (`"q4_0"` default | `"q4_k_m"`).
+     * When [modelRoot] is provided and the higher-precision Q4_K_M DiT file is not present on disk,
+     * falls back cleanly to [Q4_0_Q4_K_M] so existing installations never break.
+     */
+    fun resolveManifest(ditQuant: String?, modelRoot: java.io.File? = null): VideoModelManifest {
+        if (!ditQuant.equals("q4_k_m", ignoreCase = true)) return Q4_0_Q4_K_M
+        if (modelRoot != null) {
+            val ditComponent = Q4_K_M_Q4_K_M.componentFor(VideoModelComponentRole.DIT)
+            val file = java.io.File(modelRoot, ditComponent.relativePath)
+            if (!file.isFile || file.length() != ditComponent.sizeBytes) {
+                return Q4_0_Q4_K_M
+            }
+        }
+        return Q4_K_M_Q4_K_M
+    }
+
     private fun build(
         revision: String,
         ditFile: VideoModelComponentFile,

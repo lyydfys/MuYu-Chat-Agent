@@ -93,13 +93,16 @@ object VideoWorkflowCompiler {
                 ),
             )
         }
-        if (loraSpecs.isNotEmpty() && engine != com.muyuchat.core.video.contract.VideoLocalEngine.SDCPP_EXTERNAL) {
+        if (loraSpecs.isNotEmpty() &&
+            engine != com.muyuchat.core.video.contract.VideoLocalEngine.SDCPP_EXTERNAL &&
+            engine != com.muyuchat.core.video.contract.VideoLocalEngine.MINIMAX_H3
+        ) {
             return Result.Rejected(
                 listOf(
                     VideoWorkflowIssue(
                         code = VideoErrorCode.INPUT_INVALID,
                         path = "loras",
-                        detail = "LoRA 权重只支持 external 引擎",
+                        detail = "LoRA 权重只支持 external 或 minimax_h3 引擎",
                     ),
                 ),
             )
@@ -136,7 +139,10 @@ object VideoWorkflowCompiler {
         }
 
         // 1. Full structural validation of the materialized graph; any issue blocks compilation.
-        val issues = validateVideoWorkflow(materialized)
+        val issues = validateVideoWorkflow(
+            document = materialized,
+            miniMaxH3FrameAlignment = engine == com.muyuchat.core.video.contract.VideoLocalEngine.MINIMAX_H3,
+        )
         if (issues.isNotEmpty()) return Result.Rejected(issues)
 
         // 2. Locate the typed chain from the single output root.

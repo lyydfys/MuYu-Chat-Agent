@@ -1,7 +1,10 @@
 package com.muyuchat.feature.video.workspace.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,8 +15,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,10 +37,12 @@ import com.muyuchat.core.designsystem.McaHairline
 import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaSoftGlass
+import com.muyuchat.core.video.contract.VideoMediaProjection
 import com.muyuchat.core.video.contract.VideoRunProjection
 import com.muyuchat.core.video.contract.VideoRunState
 import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
+import kotlinx.coroutines.delay
 
 /**
  * Real run status of the video owner (V1-05). Shows the active projection's state, stage, step
@@ -42,10 +53,20 @@ import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
  * and progress labels stay owned by VideoWorkspacePresentation.kt and are wrapped, not re-formatted.
  */
 @Composable
-internal fun VideoRunStatusSection(viewModel: VideoWorkspaceViewModel) {
+internal fun VideoRunStatusSection(
+    viewModel: VideoWorkspaceViewModel,
+    showTechnicalIds: Boolean = true,
+    onRerollSeed: (() -> Unit)? = null,
+) {
     val activeRun by viewModel.activeRun.collectAsStateWithLifecycle()
     val runsError by viewModel.runsError.collectAsStateWithLifecycle()
     val retryNotice by viewModel.retryNotice.collectAsStateWithLifecycle()
+    val media by viewModel.media.collectAsStateWithLifecycle()
+    var playingMediaId by rememberSaveable { mutableStateOf<String?>(null) }
+    val playingMedia = playingMediaId?.let { id -> media.firstOrNull { it.mediaId.value == id } }
+    LaunchedEffect(media, playingMediaId) {
+        if (playingMediaId != null && playingMedia == null) playingMediaId = null
+    }
     val title = stringResource(R.string.video_run_status_section_title)
     val unwiredBody = stringResource(R.string.video_run_status_section_unwired)
     // The port failure detail is a runtime value, so the template keeps the sentence structure.
@@ -97,22 +118,41 @@ internal fun VideoRunStatusSection(viewModel: VideoWorkspaceViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            else -> VideoRunStatusCard(
-                run = activeRun!!,
-                retryNotice = retryNotice,
-                onCancel = { viewModel.requestCancel(activeRun!!.runId) },
-                onRetry = { viewModel.retry(activeRun!!.runId) },
-            )
+            else -> {
+                val run = activeRun!!
+                val outputMedia = run.outputMediaId?.let { id -> media.firstOrNull { it.mediaId == id } }
+                VideoRunStatusCard(
+                    run = run,
+                    retryNotice = retryNotice,
+                    showTechnicalIds = showTechnicalIds,
+                    outputMedia = outputMedia,
+                    onPlayOutput = outputMedia?.let { item -> { playingMediaId = item.mediaId.value } },
+                    onCancel = { viewModel.requestCancel(run.runId) },
+                    onRetry = { viewModel.retry(run.runId) },
+                    onRerollSeed = onRerollSeed,
+                )
+            }
         }
+    }
+    if (playingMedia != null) {
+        VideoPlayerDialog(
+            media = playingMedia,
+            onDismiss = { playingMediaId = null },
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VideoRunStatusCard(
     run: VideoRunProjection,
     retryNotice: String?,
+    showTechnicalIds: Boolean,
+    outputMedia: VideoMediaProjection?,
+    onPlayOutput: (() -> Unit)?,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onRerollSeed: (() -> Unit)?,
 ) {
     // Each label is resolved once and shared by the visible line and the spoken name.
     val stateLabel = videoRunStateLabel(run.state)
@@ -153,10 +193,14 @@ private fun VideoRunStatusCard(
         R.string.video_run_status_section_error_code,
         run.errorCode?.name.orEmpty(),
     )
-    val publishedLine = stringResource(
-        R.string.video_run_status_section_output_published,
-        run.outputMediaId?.value.orEmpty(),
-    )
+    val publishedLine = if (showTechnicalIds) {
+        stringResource(
+            R.string.video_run_status_section_output_published,
+            run.outputMediaId?.value.orEmpty(),
+        )
+    } else {
+        stringResource(R.string.video_simple_output_ready)
+    }
     val cancelLabel = stringResource(R.string.video_run_status_section_cancel)
     val cancelDescription = stringResource(R.string.video_run_status_section_cancel_a11y)
     val runStateDescription = stringResource(
@@ -173,6 +217,28 @@ private fun VideoRunStatusCard(
     } else {
         stringResource(R.string.video_run_status_section_retry_task_a11y)
     }
+    val isActiveRun = run.state in CANCELABLE_STATES
+    // Key must match LaunchedEffect below; keying on run.state recreates the state object on
+    // PREPARING -> SAMPLING while the running coroutine keeps mutating the stale instance.
+    var nowMs by remember(run.runId) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(run.runId, isActiveRun) {
+        while (isActiveRun) {
+            nowMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+    val elapsedLine = if (isActiveRun && run.createdAtMs > 0L) {
+        stringResource(
+            R.string.video_run_status_section_elapsed,
+            formatElapsedMs(nowMs - run.createdAtMs),
+        )
+    } else {
+        null
+    }
+    val playNowLabel = stringResource(R.string.video_run_status_section_play_now)
+    val playNowDescription = stringResource(R.string.video_run_status_section_play_now_a11y)
+    val rerollSeedLabel = stringResource(R.string.video_run_status_section_reroll_seed)
+    val rerollSeedDescription = stringResource(R.string.video_run_status_section_reroll_seed_a11y)
     val updatedLine = stringResource(
         R.string.video_run_status_section_updated_at,
         formatVideoCreatedAt(run.updatedAtMs),
@@ -214,11 +280,22 @@ private fun VideoRunStatusCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                snapshotLine,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (elapsedLine != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    elapsedLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("video.run_elapsed"),
+                )
+            }
+            if (showTechnicalIds) {
+                Text(
+                    snapshotLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (run.errorCode != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -261,21 +338,62 @@ private fun VideoRunStatusCard(
                     }
                 }
             }
-            if (run.state in RETRYABLE_STATES) {
+            if (outputMedia != null && onPlayOutput != null || run.state in RETRYABLE_STATES) {
                 Spacer(Modifier.height(8.dp))
-                A11yLabeledControl(
-                    contentDescription = retryActionDescription,
-                    stateDescription = runStateDescription,
-                    onClick = onRetry,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    McaButton(
-                        onClick = onRetry,
-                        style = McaButtonStyle.Outlined,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("video.run_retry_action"),
-                    ) {
-                        Text(retryActionLabel)
+                    if (outputMedia != null && onPlayOutput != null) {
+                        A11yLabeledControl(
+                            contentDescription = playNowDescription,
+                            stateDescription = runStateDescription,
+                            onClick = onPlayOutput,
+                        ) {
+                            McaButton(
+                                onClick = onPlayOutput,
+                                style = McaButtonStyle.Primary,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("video.run_play_now"),
+                            ) {
+                                Text(playNowLabel)
+                            }
+                        }
+                    }
+                    if (run.state == VideoRunState.COMPLETED && onRerollSeed != null) {
+                        A11yLabeledControl(
+                            contentDescription = rerollSeedDescription,
+                            stateDescription = runStateDescription,
+                            onClick = onRerollSeed,
+                        ) {
+                            McaButton(
+                                onClick = onRerollSeed,
+                                style = McaButtonStyle.Outlined,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("video.run_reroll_seed"),
+                            ) {
+                                Text(rerollSeedLabel)
+                            }
+                        }
+                    }
+                    if (run.state in RETRYABLE_STATES) {
+                        A11yLabeledControl(
+                            contentDescription = retryActionDescription,
+                            stateDescription = runStateDescription,
+                            onClick = onRetry,
+                        ) {
+                            McaButton(
+                                onClick = onRetry,
+                                style = McaButtonStyle.Outlined,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("video.run_retry_action"),
+                            ) {
+                                Text(retryActionLabel)
+                            }
+                        }
                     }
                 }
             }

@@ -50,6 +50,54 @@ internal object MediaTekNeuronJniBridge : MediaTekNeuronNativeBridge {
     external override fun nativeClose()
 
     external override fun nativeLastError(): String
+
+    external fun nativeTextOpen(path: String, expectedSize: Long): Long
+
+    external fun nativeTextClose(handle: Long)
+
+    external fun nativeTextLinear(
+        handle: Long,
+        byteOffset: Long,
+        rows: Int,
+        cols: Int,
+        x: FloatArray,
+        bias: FloatArray?,
+        out: FloatArray,
+    ): Boolean
+}
+
+internal object MediaTekTextNativeAccel {
+    private val available: Boolean by lazy {
+        runCatching {
+            System.loadLibrary("mca_mediatek_neuron")
+            true
+        }.getOrDefault(false)
+    }
+
+    fun open(path: String, expectedSize: Long): Long {
+        if (!available) return 0L
+        return runCatching { MediaTekNeuronJniBridge.nativeTextOpen(path, expectedSize) }.getOrDefault(0L)
+    }
+
+    fun close(handle: Long) {
+        if (handle == 0L || !available) return
+        runCatching { MediaTekNeuronJniBridge.nativeTextClose(handle) }
+    }
+
+    fun linear(
+        handle: Long,
+        byteOffset: Long,
+        rows: Int,
+        cols: Int,
+        x: FloatArray,
+        bias: FloatArray?,
+        out: FloatArray,
+    ): Boolean {
+        if (handle == 0L || !available) return false
+        return runCatching {
+            MediaTekNeuronJniBridge.nativeTextLinear(handle, byteOffset, rows, cols, x, bias, out)
+        }.getOrDefault(false)
+    }
 }
 
 data class MediaTekNeuronRuntimeInfo(

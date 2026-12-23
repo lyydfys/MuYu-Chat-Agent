@@ -283,6 +283,12 @@ internal fun ChatImagesWorkspaceOverlay(
         onCancelImageLibraryBackup = actions.image.onCancelImageLibraryBackup,
         onRecreateImageAsset = actions.image.onRecreateImageAsset,
         onMeasureImagePromptTokens = actions.image.onMeasureImagePromptTokens,
+        onImageToVideo = actions.image.onImageToVideo?.let { callback ->
+            { uriString, prompt ->
+                onDismiss()
+                callback(uriString, prompt)
+            }
+        },
         onDownloadOfflineTranslation = onDownloadOfflineTranslation,
         onCancelOfflineTranslationDownload = onCancelOfflineTranslationDownload,
         onOpenRecommendedModels = onOpenRecommendedModels,

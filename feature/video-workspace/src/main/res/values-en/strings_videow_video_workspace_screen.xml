@@ -56,8 +56,12 @@
     <string name="video_workspace_screen_full_vae_title">Full Wan VAE decoding</string>
     <string name="video_workspace_screen_full_vae_description">Full Wan VAE decoding (spatial tiling)</string>
     <string name="video_workspace_screen_full_vae_on_hint">Quality first · about 30–40 minutes at 480p</string>
-    <string name="video_workspace_screen_full_vae_off_hint">TAE decoding · about 6 minutes</string>
-    <string name="video_workspace_screen_switch_on_default">On (default)</string>
+    <string name="video_workspace_screen_full_vae_off_hint">TAE decoding (default, ~3–4 min at 480p)</string>
+    <string name="video_workspace_screen_opencl_te_title">OpenCL text-encoder acceleration</string>
+    <string name="video_workspace_screen_opencl_te_description">OpenCL text-encoder acceleration with CPU fallback</string>
+    <string name="video_workspace_screen_opencl_te_on_hint">Auto · saves ~25–28s when available, falls back to CPU</string>
+    <string name="video_workspace_screen_opencl_te_off_hint">CPU text encoder only</string>
+    <string name="video_workspace_screen_switch_on_default">On</string>
     <string name="video_workspace_screen_switch_off">Off</string>
 
     <!-- API-format workflow import row. -->
@@ -85,5 +89,31 @@
     <!-- Simplified chain row: "label, summary" plus the optional issue count. -->
     <string name="video_workspace_screen_chain_row_description">%1$s, %2$s</string>
     <string name="video_workspace_screen_chain_row_issues">, with %1$d issue(s)</string>
+
+    <!-- Advanced sub-tabs, recipe import/export, LoRA & optional cleanup notices. -->
+    <string name="video_workspace_screen_advanced_tab_params">Parameters</string>
+    <string name="video_workspace_screen_advanced_tab_params_a11y">Advanced parameters</string>
+    <string name="video_workspace_screen_advanced_tab_workflow">Workflow</string>
+    <string name="video_workspace_screen_advanced_tab_workflow_a11y">Node workflow</string>
+    <string name="video_workspace_screen_export_recipe">Export recipe</string>
+    <string name="video_workspace_screen_export_recipe_a11y">Export recipe JSON</string>
+    <string name="video_workspace_screen_export_comfy_api">Export ComfyUI API</string>
+    <string name="video_workspace_screen_export_comfy_api_a11y">Export ComfyUI API JSON</string>
+    <string name="video_workspace_screen_recipe_imported">Recipe imported: %1$s</string>
+    <string name="video_workspace_screen_export_success">Export succeeded</string>
+    <string name="video_workspace_screen_export_failed">Export failed</string>
+    <string name="video_workspace_screen_optional_deleted">Optional component removed</string>
+    <string name="video_workspace_screen_optional_delete_missing">No removable optional component found</string>
+    <string name="video_workspace_screen_lora_importing">Verifying and importing LoRA…</string>
+    <string name="video_workspace_screen_lora_unreadable">Cannot read the selected LoRA file</string>
+    <string name="video_workspace_screen_lora_dedup">Matching SHA-256 already exists: %1$s</string>
+    <string name="video_workspace_screen_lora_imported">Imported %1$s (%2$d tensors)</string>
+    <string name="video_workspace_screen_lora_scanning">Scanning folder…</string>
+    <string name="video_workspace_screen_lora_scan_done">Folder scan finished: %1$d imported, %2$d skipped/failed</string>
+    <string name="video_workspace_screen_lora_downloading">Downloading LoRA…</string>
+    <string name="video_workspace_screen_lora_downloaded">Downloaded %1$s</string>
+    <string name="video_workspace_screen_lora_deleted">Custom LoRA deleted</string>
+    <string name="video_workspace_screen_lora_paired">Paired %1$s → %2$s (%3$.2f)</string>
+    <string name="video_workspace_screen_lora_skipped">Explicitly skipped LoRA: %1$s</string>
 
 </resources>

@@ -1,15 +1,15 @@
 {
   "kind": "mca-offline-prompt-translation",
   "contractVersion": 2,
-  "translatorFamily": "HY_MT2",
+  "translatorFamily": "HY_MT3",
   "runtimeKind": "LLAMA_CPP",
   "model": {
-    "sourceId": "tencent/Hy-MT2-1.8B-GGUF",
-    "sourceRevision": "a0c709d9fac510f2c807aa3af52872340dc37a4a",
+    "sourceId": "tencent/Hy-MT3-1.8B-GGUF",
+    "sourceRevision": "02969629feae5b30a9c084179517a5de188f8862",
     "license": "Apache-2.0",
-    "fileName": "Hy-MT2-1.8B-Q4_K_M.gguf",
-    "sha256": "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699",
-    "sizeBytes": 1133080448,
+    "fileName": "Hy-MT3-1.8B-Q4_K_M.gguf",
+    "sha256": "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+    "sizeBytes": 1348432160,
     "architecture": "hunyuan-dense",
     "quantization": "Q4_K_M"
   },

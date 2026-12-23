@@ -23,6 +23,8 @@ class WorkflowApiCompatibilityMatrixTest {
                 "VAEDecode",
                 "CreateVideo",
                 "SaveVideo",
+                "LoraLoader",
+                "LoraLoaderModelOnly",
             ),
             WorkflowApiCompatibilityMatrix.supportedClassTypes,
         )

@@ -54,7 +54,7 @@ internal data class OfflinePromptTranslationNotice(
 }
 
 /** Identity pinned by compiled artifact anchors and by the verified local bytes. */
-internal enum class OfflineTranslatorFamily { M2M100, HY_MT2 }
+internal enum class OfflineTranslatorFamily { M2M100, HY_MT2, HY_MT3 }
 
 internal enum class OfflineTranslationRuntimeKind { CRISP_ASR_M2M100, LLAMA_CPP }
 
@@ -75,7 +75,7 @@ internal data class OfflinePromptTranslationBundleIdentity(
     val runtimeKind: OfflineTranslationRuntimeKind = OfflineTranslationRuntimeKind.CRISP_ASR_M2M100
 ) {
     init {
-        if (translatorFamily == OfflineTranslatorFamily.HY_MT2) {
+        if (translatorFamily == OfflineTranslatorFamily.HY_MT3) {
             require(runtimeKind == OfflineTranslationRuntimeKind.LLAMA_CPP)
             require(model == HyMt2PromptTranslationContract.modelProvenance)
             require(runtime == HyMt2PromptTranslationContract.runtimeProvenance)
@@ -138,7 +138,7 @@ internal data class OfflinePromptTranslationBundleIdentity(
                     modelSha256,
                     modelSizeBytes.toString(),
                     nativeLibraryFileName
-                ) + (if (translatorFamily == OfflineTranslatorFamily.HY_MT2) {
+                ) + (if (translatorFamily == OfflineTranslatorFamily.HY_MT3) {
                     listOf(translatorFamily.name, runtimeKind.name)
                 } else emptyList()) + notices.flatMap { notice ->
                     listOf(

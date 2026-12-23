@@ -61,5 +61,6 @@
     <!-- 全屏预览浮层 -->
     <string name="chat_generated_image_views_close">关闭</string>
     <string name="chat_generated_image_views_preview_unreadable">图片文件暂时无法读取。</string>
+    <string name="chat_generated_image_views_image_to_video">图生视频</string>
 
 </resources>

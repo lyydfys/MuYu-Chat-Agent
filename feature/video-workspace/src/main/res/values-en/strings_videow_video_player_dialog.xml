@@ -42,7 +42,15 @@
     <string name="video_player_dialog_retry_a11y">Prepare the video again</string>
     <string name="video_player_dialog_retry_state">Playback failed</string>
 
+    <!-- Loop toggle control: spoken name per state, spoken state, then visible label. -->
+    <string name="video_player_dialog_loop">Loop</string>
+    <string name="video_player_dialog_loop_on">Looping enabled</string>
+    <string name="video_player_dialog_loop_off">Looping disabled</string>
+    <string name="video_player_dialog_loop_on_a11y">Turn off looping</string>
+    <string name="video_player_dialog_loop_off_a11y">Turn on looping</string>
+
     <!-- Media meta line: duration clock, resolution and frame rate are runtime values. -->
     <string name="video_player_dialog_meta">Duration %1$s · %2$s · %3$d fps</string>
+    <string name="video_player_dialog_meta_frames">Duration %1$s · %2$s · %3$d frames · %4$d fps</string>
 
 </resources>

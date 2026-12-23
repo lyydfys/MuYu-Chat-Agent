@@ -50,8 +50,11 @@ object VideoLocalEngine {
     /** External stable-diffusion.cpp backend loaded by the native video bridge. */
     const val SDCPP_EXTERNAL: String = "sdcpp_external"
 
+    /** Isolated MiniMax-H3 audiovisual engine bridge (libmca_minimax_h3.so). */
+    const val MINIMAX_H3: String = "minimax_h3"
+
     /** Values the native bridge accepts; anything else is rejected before dispatch. */
-    val supported: Set<String> = setOf(DEFAULT, SDCPP_EXTERNAL)
+    val supported: Set<String> = setOf(DEFAULT, SDCPP_EXTERNAL, MINIMAX_H3)
 
     fun isSupported(value: String): Boolean = value in supported
 }
@@ -104,7 +107,13 @@ data class VideoResolvedParams(
     init {
         require(width > 0 && width % 32 == 0L) { "width must be a positive multiple of 32" }
         require(height > 0 && height % 32 == 0L) { "height must be a positive multiple of 32" }
-        require(isWanAlignedFrameCount(frames)) { "frames must be Wan-aligned (4k+1)" }
+        require(
+            if (engine == VideoLocalEngine.MINIMAX_H3) isMiniMaxH3AlignedFrameCount(frames)
+            else isWanAlignedFrameCount(frames),
+        ) {
+            if (engine == VideoLocalEngine.MINIMAX_H3) "frames must be MiniMax-H3-aligned (17k+5)"
+            else "frames must be Wan-aligned (4k+1)"
+        }
         require(fps > 0) { "fps must be a positive integer" }
         require(steps > 0) { "steps must be positive" }
         require(VideoLocalEngine.isSupported(engine)) { "unsupported video engine '$engine'" }

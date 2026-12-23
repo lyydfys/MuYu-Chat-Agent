@@ -552,6 +552,15 @@ internal suspend fun QnnHtpExecutionContext.runQnnHtpExecution(): LocalImageResu
                     outputBytes = verifiedOutput.bytes,
                     outputMimeType = verifiedOutput.mimeType
                 )
+                detectLocalImageSolidColorCollapse(verifiedOutput.bytes)?.takeIf { it.collapsed }?.let { collapse ->
+                    val resolved = profileResolution.layers.resolved
+                    error(
+                        "QNN NPU 生图输出异常（纯色 ${collapse.rgbHex}，" +
+                            "scheduler=${resolved.scheduler.name}，steps=${resolved.steps}，" +
+                            "cfg=${resolved.cfgScale}，pixelRange=${profile.vae.outputRange.name}）。" +
+                            "若是 LCM/蒸馏模型请将采样器设为 LCM、步数 4~8、CFG 1.0~2.0；若所有 QNN 模型均复现请检查该机型 HTP 运行时兼容性。"
+                    )
+                }
                 if (!usesSplitQnnWorkers) {
                     coroutineContext.ensureActive()
                     if (cancellationRequested.get()) throw LocalImageWorkerCancelledException()

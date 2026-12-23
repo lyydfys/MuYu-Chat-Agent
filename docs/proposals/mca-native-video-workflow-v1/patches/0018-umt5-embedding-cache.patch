@@ -1,0 +1,226 @@
+# Source: src/pipeline/video.cpp (happyyzy/stable-diffusion.cpp @ 417f7cc2c630f6034e3944f8f95289b1c8cae238)
+# Change: Optional disk cache for pure-text UMT5/T5 conditioning embeddings inside
+#         prepare_video_generation_embeds(), enabled only when MCA_UMT5_CACHE_DIR is set.
+# Why:    On Snapdragon 8 Gen 2 (SM8550) CPU, UMT5-XXL Q4_K_M takes 56-84s on every single video
+#         generation run even when the prompt did not change (seed tweaks, step/frame/aspect changes,
+#         I2V retries). Each pure-text embedding (c_crossattn + c_vector) is ~8.0 MiB float32.
+# Safety: Only caches pure-text embeddings (no ref_images, no image embeds, no t5_ids/input_ids).
+#         Keyed by FNV-1a 64-bit x2 over (version, model_version, clip_skip, zero_out_masked, text).
+#         Writes atomically via tmp file + rename. Validates magic/version/ranks/size (<=64 MiB).
+#         The app scopes MCA_UMT5_CACHE_DIR under files/video/cache/umt5/<encoderSha16>/ and runs
+#         bounded LRU eviction so different encoder quantizations never collide.
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -2,9 +2,14 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
++#include <cstring>
+ #include <optional>
++#include <string>
++#include <unistd.h>
++#include <vector>
+ 
+ #include "core/rng.hpp"
+ #include "core/rng_philox.hpp"
+@@ -1082,6 +1087,150 @@
+         return latents;
+     }
+ 
++    namespace umt5_cache {
++        static constexpr uint8_t kMagic[8] = {'M', 'C', 'A', 'E', 'M', 'B', '0', '1'};
++        static constexpr uint32_t kMaxRank = 8;
++        static constexpr size_t kMaxBytes  = 64u * 1024u * 1024u;
++
++        static uint64_t fnv1a_64(const void* data, size_t len, uint64_t seed) {
++            const auto* bytes = static_cast<const uint8_t*>(data);
++            uint64_t hash     = seed;
++            for (size_t i = 0; i < len; ++i) {
++                hash ^= static_cast<uint64_t>(bytes[i]);
++                hash *= 1099511628211ULL;
++            }
++            return hash;
++        }
++
++        static std::string build_cache_path(const char* dir,
++                                            int model_version,
++                                            int clip_skip,
++                                            bool zero_out_masked,
++                                            const std::string& text) {
++            uint64_t h1 = 14695981039346656037ULL;
++            uint64_t h2 = 1099511628211ULL ^ 0x9e3779b97f4a7c15ULL;
++            auto mix    = [&](const void* ptr, size_t n) {
++                h1 = fnv1a_64(ptr, n, h1);
++                h2 = fnv1a_64(ptr, n, h2);
++            };
++            const int32_t meta[3] = {model_version, clip_skip, zero_out_masked ? 1 : 0};
++            mix(meta, sizeof(meta));
++            const uint64_t text_len = static_cast<uint64_t>(text.size());
++            mix(&text_len, sizeof(text_len));
++            if (!text.empty()) {
++                mix(text.data(), text.size());
++            }
++            char name[96];
++            std::snprintf(name, sizeof(name), "%016llx%016llx.emb",
++                          static_cast<unsigned long long>(h1),
++                          static_cast<unsigned long long>(h2));
++            return std::string(dir) + "/" + name;
++        }
++
++        static bool is_pure_text_condition(const SDCondition& cond) {
++            return !cond.c_crossattn.empty() &&
++                   cond.c_concat.empty() &&
++                   cond.c_t5_ids.empty() &&
++                   cond.c_t5_weights.empty() &&
++                   cond.c_input_ids.empty() &&
++                   cond.c_position_ids.empty() &&
++                   cond.c_token_types.empty() &&
++                   cond.c_vinput_mask.empty() &&
++                   cond.c_image_embeds.empty() &&
++                   cond.c_ref_images.empty() &&
++                   cond.c_ref_audios.empty() &&
++                   cond.c_reference_blocks.empty() &&
++                   cond.extra_c_crossattns.empty();
++        }
++
++        static bool read_tensor(FILE* fp, sd::Tensor<float>* out, size_t* budget) {
++            uint32_t rank = 0;
++            if (std::fread(&rank, sizeof(rank), 1, fp) != 1 || rank > kMaxRank) {
++                return false;
++            }
++            std::vector<int64_t> shape(rank);
++            int64_t numel = rank == 0 ? 0 : 1;
++            for (uint32_t i = 0; i < rank; ++i) {
++                int64_t dim = 0;
++                if (std::fread(&dim, sizeof(dim), 1, fp) != 1 || dim <= 0 || dim > (1LL << 26)) {
++                    return false;
++                }
++                shape[i] = dim;
++                if (numel > static_cast<int64_t>(kMaxBytes / sizeof(float)) / dim) {
++                    return false;
++                }
++                numel *= dim;
++            }
++            const size_t bytes = static_cast<size_t>(numel) * sizeof(float);
++            if (bytes > *budget) {
++                return false;
++            }
++            if (rank == 0) {
++                *out = sd::Tensor<float>();
++                return true;
++            }
++            std::vector<float> data(static_cast<size_t>(numel));
++            if (bytes > 0 && std::fread(data.data(), 1, bytes, fp) != bytes) {
++                return false;
++            }
++            *budget -= bytes;
++            *out = sd::Tensor<float>(std::move(shape), std::move(data));
++            return true;
++        }
++
++        static bool write_tensor(FILE* fp, const sd::Tensor<float>& t) {
++            const uint32_t rank = t.empty() ? 0u : static_cast<uint32_t>(t.shape().size());
++            if (rank > kMaxRank || std::fwrite(&rank, sizeof(rank), 1, fp) != 1) {
++                return false;
++            }
++            for (uint32_t i = 0; i < rank; ++i) {
++                const int64_t dim = t.shape()[i];
++                if (std::fwrite(&dim, sizeof(dim), 1, fp) != 1) {
++                    return false;
++                }
++            }
++            const size_t bytes = t.empty() ? 0u : static_cast<size_t>(t.numel()) * sizeof(float);
++            return bytes == 0u || std::fwrite(t.data(), 1, bytes, fp) == bytes;
++        }
++
++        static bool try_load(const std::string& path, SDCondition* out) {
++            FILE* fp = std::fopen(path.c_str(), "rb");
++            if (fp == nullptr) return false;
++            uint8_t magic[8] = {};
++            bool ok          = std::fread(magic, 1, sizeof(magic), fp) == sizeof(magic) &&
++                      std::memcmp(magic, kMagic, sizeof(kMagic)) == 0;
++            size_t budget = kMaxBytes;
++            SDCondition loaded;
++            if (ok) ok = read_tensor(fp, &loaded.c_crossattn, &budget) && !loaded.c_crossattn.empty();
++            if (ok) ok = read_tensor(fp, &loaded.c_vector, &budget);
++            std::fclose(fp);
++            if (!ok) return false;
++            *out = std::move(loaded);
++            return true;
++        }
++
++        static bool save_atomic(const std::string& path, const SDCondition& cond) {
++            if (!is_pure_text_condition(cond)) return false;
++            const size_t cross_bytes = static_cast<size_t>(cond.c_crossattn.numel()) * sizeof(float);
++            const size_t vec_bytes   = cond.c_vector.empty() ? 0u : static_cast<size_t>(cond.c_vector.numel()) * sizeof(float);
++            if (cross_bytes + vec_bytes > kMaxBytes) return false;
++            const std::string tmp = path + ".tmp." + std::to_string(static_cast<long>(getpid()));
++            FILE* fp              = std::fopen(tmp.c_str(), "wb");
++            if (fp == nullptr) return false;
++            bool ok = std::fwrite(kMagic, 1, sizeof(kMagic), fp) == sizeof(kMagic) &&
++                      write_tensor(fp, cond.c_crossattn) &&
++                      write_tensor(fp, cond.c_vector) &&
++                      std::fflush(fp) == 0 &&
++                      fsync(fileno(fp)) == 0;
++            ok = (std::fclose(fp) == 0) && ok;
++            if (!ok || std::rename(tmp.c_str(), path.c_str()) != 0) {
++                std::remove(tmp.c_str());
++                return false;
++            }
++            return true;
++        }
++    }  // namespace umt5_cache
++
+     static ImageGenerationEmbeds prepare_video_generation_embeds(StableDiffusionGGML* sd,
+                                                                  const sd_vid_gen_params_t* sd_vid_gen_params,
+                                                                  const GenerationRequest& request,
+@@ -1099,9 +1248,32 @@
+             condition_params.ref_image_params.vlm_resize_mode = RefImageResizeMode::AREA;
+         }
+ 
++        const char* cache_dir = std::getenv("MCA_UMT5_CACHE_DIR");
++        const bool can_cache_text = cache_dir != nullptr && cache_dir[0] != '\0' &&
++                                    latents.ref_images.empty() &&
++                                    latents.minimax_presentation_refs.empty();
++        auto eval_text_condition = [&](const std::string& prompt_text) -> SDCondition {
++            condition_params.text = prompt_text;
++            if (can_cache_text) {
++                const std::string cache_path = umt5_cache::build_cache_path(
++                    cache_dir, static_cast<int>(sd->version), condition_params.clip_skip,
++                    condition_params.zero_out_masked, prompt_text);
++                SDCondition cached;
++                if (umt5_cache::try_load(cache_path, &cached)) {
++                    LOG_INFO("UMT5 cache HIT: %s", cache_path.c_str());
++                    return cached;
++                }
++                SDCondition computed = sd->cond_stage_model->get_learned_condition(sd->n_threads, condition_params);
++                if (umt5_cache::save_atomic(cache_path, computed)) {
++                    LOG_INFO("UMT5 cache STORE: %s", cache_path.c_str());
++                }
++                return computed;
++            }
++            return sd->cond_stage_model->get_learned_condition(sd->n_threads, condition_params);
++        };
++
+         int64_t prepare_start_ms = ggml_time_ms();
+-        embeds.cond              = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                               condition_params);
++        embeds.cond              = eval_text_condition(request.prompt);
+         embeds.cond.c_concat     = latents.concat_latent;
+         embeds.cond.c_vector     = latents.clip_vision_output;
+         if (sd_version_is_minimax_h3(sd->version)) {
+@@ -1115,9 +1287,7 @@
+             }
+         }
+         if (request.use_uncond) {
+-            condition_params.text  = request.negative_prompt;
+-            embeds.uncond          = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                                 condition_params);
++            embeds.uncond          = eval_text_condition(request.negative_prompt);
+             embeds.uncond.c_concat = latents.concat_latent;
+             embeds.uncond.c_vector = latents.clip_vision_output;
+             if (sd_version_is_minimax_h3(sd->version)) {

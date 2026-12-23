@@ -71,8 +71,11 @@ internal object OfflinePromptTranslationBundleVerifier {
         )
         val selectedManifest = requireDirectRegularFile(translationDirectory, OfflinePromptTranslationContract.MANIFEST_FILE_NAME)
         val selectedJson = JSONObject(readUtf8File(selectedManifest, OfflinePromptTranslationContract.MAX_MANIFEST_BYTES))
-        if (selectedJson.optString("translatorFamily") == OfflineTranslatorFamily.HY_MT2.name) {
+        if (selectedJson.optString("translatorFamily") == OfflineTranslatorFamily.HY_MT3.name) {
             return verifyHyMt2OrThrow(root, translationDirectory, selectedManifest, selectedJson)
+        }
+        if (selectedJson.optString("translatorFamily") == OfflineTranslatorFamily.HY_MT2.name) {
+            fail(OfflinePromptTranslationBundleRejectionCode.MANIFEST_INVALID, "Installed Hy-MT2 package has been superseded by Hy-MT3.")
         }
         requireExactDirectoryEntries(
             translationDirectory,
@@ -161,7 +164,7 @@ internal object OfflinePromptTranslationBundleVerifier {
         if (json.requireString("manifest", "kind") != OfflinePromptTranslationContract.MANIFEST_KIND ||
             json.requireInt("manifest", "contractVersion") != 2 ||
             json.requireString("manifest", "runtimeKind") != OfflineTranslationRuntimeKind.LLAMA_CPP.name
-        ) fail(OfflinePromptTranslationBundleRejectionCode.MANIFEST_INVALID, "Unsupported Hy-MT2 translation contract.")
+        ) fail(OfflinePromptTranslationBundleRejectionCode.MANIFEST_INVALID, "Unsupported Hy-MT3 translation contract.")
         val model = json.requireObject("manifest", "model")
         val runtime = json.requireObject("manifest", "runtime")
         model.requireExactlyKeys("model", setOf("sourceId", "sourceRevision", "license", "fileName", "sha256", "sizeBytes", "architecture", "quantization"))
@@ -178,7 +181,7 @@ internal object OfflinePromptTranslationBundleVerifier {
             runtime.requireString("runtime", "sourceRevision") != HyMt2PromptTranslationContract.RUNTIME_REVISION ||
             runtime.requireString("runtime", "license") != "MIT" ||
             runtime.requireString("runtime", "nativeLibraryFileName") != HyMt2PromptTranslationContract.NATIVE_LIBRARY
-        ) fail(OfflinePromptTranslationBundleRejectionCode.PROVENANCE_MISMATCH, "Hy-MT2 model or llama.cpp provenance does not match the pinned contract.")
+        ) fail(OfflinePromptTranslationBundleRejectionCode.PROVENANCE_MISMATCH, "Hy-MT3 model or llama.cpp provenance does not match the pinned contract.")
         requireExactDirectoryEntries(translationDirectory, setOf(
             OfflinePromptTranslationContract.MANIFEST_FILE_NAME, HyMt2PromptTranslationContract.MODEL_FILE,
             HyMt2PromptTranslationContract.MODEL_NOTICE, HyMt2PromptTranslationContract.RUNTIME_NOTICE
@@ -191,7 +194,7 @@ internal object OfflinePromptTranslationBundleVerifier {
             fail(OfflinePromptTranslationBundleRejectionCode.PROVENANCE_MISMATCH, "Pinned translation artifact is not a hunyuan-dense GGUF.")
         }
         val noticeSpecs = listOf(
-            Triple(HyMt2PromptTranslationContract.MODEL_NOTICE, HyMt2PromptTranslationContract.MODEL_NOTICE_SHA256, 11_639L),
+            Triple(HyMt2PromptTranslationContract.MODEL_NOTICE, HyMt2PromptTranslationContract.MODEL_NOTICE_SHA256, HyMt2PromptTranslationContract.MODEL_NOTICE_BYTES),
             Triple(HyMt2PromptTranslationContract.RUNTIME_NOTICE, OfflinePromptTranslationContract.RUNTIME_NOTICE_ARTIFACT_SHA256, 1_099L)
         )
         val notices = noticeSpecs.mapIndexed { index, (name, hash, bytes) ->
@@ -213,7 +216,7 @@ internal object OfflinePromptTranslationBundleVerifier {
             modelSizeBytes = HyMt2PromptTranslationContract.MODEL_BYTES,
             nativeLibraryFileName = HyMt2PromptTranslationContract.NATIVE_LIBRARY,
             notices = notices,
-            translatorFamily = OfflineTranslatorFamily.HY_MT2,
+            translatorFamily = OfflineTranslatorFamily.HY_MT3,
             runtimeKind = OfflineTranslationRuntimeKind.LLAMA_CPP
         ))
     }

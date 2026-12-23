@@ -1,0 +1,57 @@
+# Source: src/pipeline/video.cpp (happyyzy/stable-diffusion.cpp @ 417f7cc2)
+# Change: Optional MCA_SD_CACHE_{MODE,THRESHOLD,START,END,WARMUP} override for built-in
+#         EasyCache/DBCache/CacheDiT/Spectrum without breaking libmca_wan.so ABI v2.
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -1976,6 +1976,41 @@
+             LOG_ERROR("cancelling generation before sampling");
+             return false;
+         }
++        sd_cache_params_t env_cache_params;
++        sd_cache_params_init(&env_cache_params);
++        const sd_cache_params_t* effective_cache_params = request.cache_params;
++        if (effective_cache_params == nullptr || effective_cache_params->mode == SD_CACHE_DISABLED) {
++            const char* mode_env = std::getenv("MCA_SD_CACHE_MODE");
++            if (mode_env != nullptr && mode_env[0] != '\0') {
++                std::string mode(mode_env);
++                if (mode == "easycache") env_cache_params.mode = SD_CACHE_EASYCACHE;
++                else if (mode == "dbcache") env_cache_params.mode = SD_CACHE_DBCACHE;
++                else if (mode == "cachedit") env_cache_params.mode = SD_CACHE_CACHE_DIT;
++                else if (mode == "spectrum") env_cache_params.mode = SD_CACHE_SPECTRUM;
++                if (env_cache_params.mode != SD_CACHE_DISABLED) {
++                    if (const char* t = std::getenv("MCA_SD_CACHE_THRESHOLD"); t && t[0]) {
++                        const float v = std::strtof(t, nullptr);
++                        if (std::isfinite(v) && v >= 0.0f) {
++                            env_cache_params.reuse_threshold = v;
++                            env_cache_params.residual_diff_threshold = v;
++                        }
++                    }
++                    if (const char* s = std::getenv("MCA_SD_CACHE_START"); s && s[0]) {
++                        const float v = std::strtof(s, nullptr);
++                        if (std::isfinite(v) && v >= 0.0f && v < 1.0f) env_cache_params.start_percent = v;
++                    }
++                    if (const char* e = std::getenv("MCA_SD_CACHE_END"); e && e[0]) {
++                        const float v = std::strtof(e, nullptr);
++                        if (std::isfinite(v) && v > 0.0f && v <= 1.0f) env_cache_params.end_percent = v;
++                    }
++                    if (const char* w = std::getenv("MCA_SD_CACHE_WARMUP"); w && w[0]) {
++                        env_cache_params.max_warmup_steps = std::max(0, std::atoi(w));
++                    }
++                    effective_cache_params = &env_cache_params;
++                    LOG_INFO("MCA_SD_CACHE_MODE=%s active", mode.c_str());
++                }
++            }
++        }
+         LOG_VERBOSE("sample %dx%dx%d", W, H, T);
+         int64_t sampling_start         = ggml_time_ms();
+         sd::Tensor<float> final_latent = sd->sample(sd->diffusion_model,
+@@ -2001,7 +2036,7 @@
+                                                     request.vace_strength,
+                                                     latents.audio_length,
+                                                     static_cast<float>(request.fps),
+-                                                    request.cache_params,
++                                                    effective_cache_params,
+                                                     plan.high_noise_sample_steps <= 0,
+                                                     latents.video_positions);
+ 

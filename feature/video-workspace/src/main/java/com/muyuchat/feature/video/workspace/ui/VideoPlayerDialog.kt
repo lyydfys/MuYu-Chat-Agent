@@ -1,7 +1,10 @@
 package com.muyuchat.feature.video.workspace.ui
 
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
-import android.widget.VideoView
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,10 +61,12 @@ import kotlinx.coroutines.delay
 /**
  * Playback surface of one published video (V1-05).
  *
- * Uses the platform [VideoView] (no Media3 dependency) bound to the owner's content URI. The
- * player owns nothing of the generation job: closing the dialog, leaving the page or a lifecycle
- * stop only pauses/stops this view. A broken file shows the platform error with close/retry, and
- * every path releases the surface via [AndroidView]'s `onRelease` plus a disposal guard.
+ * Uses the platform [MediaPlayer] bound to a [TextureView] (no Media3 dependency). A
+ * [TextureView] composites inside the Compose dialog window without the `SurfaceView` punch-hole
+ * occlusion bug (where setting an opaque black background on `VideoView` covered every frame).
+ * The player owns nothing of the generation job: closing the dialog, leaving the page or a
+ * lifecycle stop only pauses/stops this view. A broken file shows the platform error with
+ * close/retry, and every path releases both the player and its [Surface].
  *
  * Every user-visible string lives in values/strings_videow_video_player_dialog.xml and is read
  * through `stringResource` at composable scope. The `remember` initializer, the `VideoView`
@@ -80,24 +86,53 @@ internal fun VideoPlayerDialog(
         referenceUri.scheme.equals("content", ignoreCase = true)
 
     var attempt by remember { mutableStateOf(0) }
-    var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var videoSurface by remember { mutableStateOf<Surface?>(null) }
     var prepared by remember(attempt) { mutableStateOf(false) }
     var playing by remember(attempt) { mutableStateOf(false) }
+    var looping by remember { mutableStateOf(true) }
     var durationMs by remember(attempt) { mutableLongStateOf(media.durationUs / 1_000L) }
     var positionMs by remember(attempt) { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var dragValueMs by remember { mutableFloatStateOf(0f) }
+    var decodedAspect by remember(attempt) {
+        mutableFloatStateOf(
+            if (media.width > 0L && media.height > 0L) {
+                (media.width.toFloat() / media.height.toFloat()).coerceIn(0.35f, 3.0f)
+            } else {
+                16f / 9f
+            },
+        )
+    }
     // The remember initializer below is not a composable scope, so the fallback text is hoisted.
     val invalidReferenceError = stringResource(R.string.video_player_dialog_error_invalid_reference)
     var error by remember(attempt) {
         mutableStateOf(if (validReference) null else invalidReferenceError)
     }
 
+    fun releasePlayer() {
+        val player = mediaPlayer
+        mediaPlayer = null
+        if (player != null) {
+            runCatching { if (player.isPlaying) player.pause() }
+            runCatching { player.stop() }
+            runCatching { player.setSurface(null) }
+            runCatching { player.release() }
+        }
+        val surface = videoSurface
+        videoSurface = null
+        if (surface != null) {
+            runCatching { surface.release() }
+        }
+        prepared = false
+        playing = false
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                videoView?.pause()
+                runCatching { mediaPlayer?.takeIf { it.isPlaying }?.pause() }
                 playing = false
             }
         }
@@ -105,45 +140,52 @@ internal fun VideoPlayerDialog(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     DisposableEffect(Unit) {
-        onDispose {
-            videoView?.pause()
-            videoView?.stopPlayback()
-            videoView = null
-        }
+        onDispose { releasePlayer() }
     }
 
     LaunchedEffect(playing, prepared, error) {
         while (playing && prepared && error == null) {
-            val view = videoView
-            if (view != null && !dragging) {
-                positionMs = view.currentPosition.toLong().coerceAtLeast(0L)
-                dragValueMs = positionMs.toFloat()
+            val player = mediaPlayer
+            if (player != null && !dragging) {
+                val current = runCatching { player.currentPosition.toLong().coerceAtLeast(0L) }
+                    .getOrDefault(positionMs)
+                positionMs = current
+                dragValueMs = current.toFloat()
             }
-            delay(200)
+            delay(if (durationMs in 1L..5_000L) 50L else 100L)
         }
     }
 
     fun togglePlayback() {
-        val view = videoView ?: return
+        val player = mediaPlayer ?: return
         if (!prepared || error != null) return
-        if (view.isPlaying) {
-            view.pause()
-            positionMs = view.currentPosition.toLong().coerceAtLeast(0L)
+        val isCurrentlyPlaying = runCatching { player.isPlaying }.getOrDefault(false)
+        if (isCurrentlyPlaying) {
+            runCatching { player.pause() }
+            positionMs = runCatching { player.currentPosition.toLong().coerceAtLeast(0L) }
+                .getOrDefault(positionMs)
             playing = false
         } else {
-            if (durationMs > 0L && view.currentPosition >= durationMs - 250L) {
-                view.seekTo(0)
+            val currentPos = runCatching { player.currentPosition.toLong() }.getOrDefault(0L)
+            if (durationMs > 0L && currentPos >= durationMs - 250L) {
+                runCatching { player.seekTo(0) }
                 positionMs = 0L
+                dragValueMs = 0f
             }
-            view.start()
+            runCatching { player.start() }
             playing = true
         }
     }
 
+    fun toggleLoop() {
+        val next = !looping
+        looping = next
+        runCatching { mediaPlayer?.isLooping = next }
+    }
+
     Dialog(
         onDismissRequest = {
-            videoView?.pause()
-            videoView?.stopPlayback()
+            releasePlayer()
             onDismiss()
         },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -182,50 +224,95 @@ internal fun VideoPlayerDialog(
                         .background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val aspect = if (media.width > 0L && media.height > 0L) {
-                        media.width.toFloat() / media.height.toFloat()
-                    } else {
-                        16f / 9f
-                    }
-                    val videoHeight = (maxWidth / aspect.coerceIn(0.45f, 2.2f))
-                        .coerceIn(180.dp, 420.dp)
+                    val maxVideoHeight = 460.dp
+                    val fitWidth = minOf(maxWidth, maxVideoHeight * decodedAspect)
+                    val fitHeight = (fitWidth / decodedAspect).coerceIn(180.dp, maxVideoHeight)
                     if (validReference && error == null) {
                         key(attempt) {
                             AndroidView(
                                 factory = { viewContext ->
-                                    VideoView(viewContext).apply {
-                                        setBackgroundColor(android.graphics.Color.BLACK)
-                                        setOnPreparedListener { player ->
-                                            prepared = true
-                                            durationMs = player.duration.toLong().coerceAtLeast(0L)
-                                            seekTo(1)
+                                    TextureView(viewContext).apply {
+                                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                                            override fun onSurfaceTextureAvailable(
+                                                texture: SurfaceTexture,
+                                                width: Int,
+                                                height: Int,
+                                            ) {
+                                                releasePlayer()
+                                                val uri = referenceUri ?: return
+                                                val surface = Surface(texture)
+                                                val player = MediaPlayer()
+                                                videoSurface = surface
+                                                mediaPlayer = player
+                                                runCatching {
+                                                    player.setSurface(surface)
+                                                    player.setOnVideoSizeChangedListener { _, vw, vh ->
+                                                        if (vw > 0 && vh > 0) {
+                                                            decodedAspect = (vw.toFloat() / vh.toFloat())
+                                                                .coerceIn(0.35f, 3.0f)
+                                                        }
+                                                    }
+                                                    player.setOnPreparedListener { mp ->
+                                                        prepared = true
+                                                        durationMs = mp.duration.toLong().coerceAtLeast(0L)
+                                                        runCatching { mp.isLooping = looping }
+                                                        runCatching { mp.start() }
+                                                        playing = true
+                                                    }
+                                                    player.setOnCompletionListener {
+                                                        if (!looping) {
+                                                            playing = false
+                                                            positionMs = durationMs
+                                                            dragValueMs = durationMs.toFloat()
+                                                        }
+                                                    }
+                                                    player.setOnErrorListener { _, what, extra ->
+                                                        error = viewContext.getString(
+                                                            R.string.video_player_dialog_error_player,
+                                                            what,
+                                                            extra,
+                                                        )
+                                                        prepared = false
+                                                        playing = false
+                                                        true
+                                                    }
+                                                    player.setDataSource(viewContext, uri)
+                                                    player.prepareAsync()
+                                                }.onFailure { failure ->
+                                                    error = viewContext.getString(
+                                                        R.string.video_player_dialog_error_player,
+                                                        MediaPlayer.MEDIA_ERROR_UNKNOWN,
+                                                        failure.hashCode(),
+                                                    )
+                                                    releasePlayer()
+                                                }
+                                            }
+
+                                            override fun onSurfaceTextureSizeChanged(
+                                                texture: SurfaceTexture,
+                                                width: Int,
+                                                height: Int,
+                                            ) = Unit
+
+                                            override fun onSurfaceTextureDestroyed(
+                                                texture: SurfaceTexture,
+                                            ): Boolean {
+                                                releasePlayer()
+                                                return true
+                                            }
+
+                                            override fun onSurfaceTextureUpdated(
+                                                texture: SurfaceTexture,
+                                            ) = Unit
                                         }
-                                        setOnCompletionListener {
-                                            playing = false
-                                            positionMs = durationMs
-                                            dragValueMs = durationMs.toFloat()
-                                        }
-                                        setOnErrorListener { _, what, extra ->
-                                            // Listener scope, not composition: the same resource is
-                                            // formatted through the view's own context.
-                                            error = viewContext.getString(
-                                                R.string.video_player_dialog_error_player,
-                                                what,
-                                                extra,
-                                            )
-                                            prepared = false
-                                            playing = false
-                                            true
-                                        }
-                                        referenceUri?.let { uri -> setVideoURI(uri) }
-                                    }.also { view -> videoView = view }
+                                    }
                                 },
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(videoHeight),
+                                    .width(fitWidth)
+                                    .height(fitHeight),
                                 onRelease = { view ->
-                                    view.pause()
-                                    view.stopPlayback()
+                                    view.surfaceTextureListener = null
+                                    releasePlayer()
                                 },
                             )
                         }
@@ -233,7 +320,7 @@ internal fun VideoPlayerDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(videoHeight),
+                                .height(fitHeight),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -282,7 +369,7 @@ internal fun VideoPlayerDialog(
                     },
                     onValueChangeFinished = {
                         val target = dragValueMs.toLong().coerceIn(0L, durationMs)
-                        videoView?.seekTo(target.toInt())
+                        runCatching { mediaPlayer?.seekTo(target.toInt()) }
                         positionMs = target
                         dragging = false
                     },
@@ -335,6 +422,37 @@ internal fun VideoPlayerDialog(
                             Text(playPauseLabel)
                         }
                     }
+                    val loopDescription = stringResource(
+                        if (looping) R.string.video_player_dialog_loop_on_a11y
+                        else R.string.video_player_dialog_loop_off_a11y,
+                    )
+                    val loopState = stringResource(
+                        if (looping) R.string.video_player_dialog_loop_on
+                        else R.string.video_player_dialog_loop_off,
+                    )
+                    A11yLabeledControl(
+                        contentDescription = loopDescription,
+                        stateDescription = loopState,
+                        enabled = canPlay,
+                        onClick = { toggleLoop() },
+                    ) {
+                        McaButton(
+                            onClick = { toggleLoop() },
+                            style = if (looping) McaButtonStyle.Tonal else McaButtonStyle.Outlined,
+                            enabled = canPlay,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("video.player_loop"),
+                        ) {
+                            Icon(
+                                McaIcons.Replay,
+                                contentDescription = null,
+                                modifier = Modifier.size(McaIconSize.S),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.video_player_dialog_loop))
+                        }
+                    }
                     // The semantics block below is not a composable scope, so both values are hoisted.
                     val clockText = formatVideoClock(positionMs, durationMs)
                     val clockDescription = stringResource(
@@ -377,13 +495,24 @@ internal fun VideoPlayerDialog(
                         }
                     }
                 }
-                Text(
+                val metaText = if (media.frameCount > 0L) {
+                    stringResource(
+                        R.string.video_player_dialog_meta_frames,
+                        formatVideoClipDuration(media.durationUs),
+                        formatVideoResolution(media.width, media.height),
+                        media.frameCount,
+                        media.fps,
+                    )
+                } else {
                     stringResource(
                         R.string.video_player_dialog_meta,
-                        formatVideoDuration(media.durationUs),
+                        formatVideoClipDuration(media.durationUs),
                         formatVideoResolution(media.width, media.height),
                         media.fps,
-                    ),
+                    )
+                }
+                Text(
+                    metaText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

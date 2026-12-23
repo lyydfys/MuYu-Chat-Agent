@@ -72,10 +72,11 @@ std::string SdUpscaler::execute(
                 lower_copy(optional_string(params, "backendMode", "auto"));
         if (requested_backend != "auto" &&
             requested_backend != "opencl" &&
+            requested_backend != "vulkan" &&
             requested_backend != "cpu") {
             unsupported_contract(
                     "backendMode",
-                    "ESRGAN upscaler supports backendMode=auto, opencl, or cpu");
+                    "ESRGAN upscaler supports backendMode=auto, opencl, vulkan, or cpu");
         }
         if (!is_sha256(requested_upscaler_sha256)) {
             invalid_contract("upscalerSha256", "must be a 64-character SHA-256 value");
@@ -197,7 +198,12 @@ std::string SdUpscaler::execute(
         std::string missing_esrgan_op;
         const bool opencl_esrgan_supported =
                 opencl_available && sd_opencl_supports_esrgan_ops(&missing_esrgan_op);
+        const bool vulkan_available = sd_vulkan_runtime_available();
+        std::string missing_vulkan_esrgan_op;
+        const bool vulkan_esrgan_supported =
+                vulkan_available && sd_vulkan_supports_esrgan_ops(&missing_vulkan_esrgan_op);
         const bool explicit_opencl = requested_backend == "opencl";
+        const bool explicit_vulkan = requested_backend == "vulkan";
         const bool auto_backend = requested_backend == "auto";
         if (explicit_opencl && !opencl_available) {
             return runtime_failure(
@@ -210,7 +216,18 @@ std::string SdUpscaler::execute(
                     std::string("OpenCL GPU backend does not support required ESRGAN op: ") +
                             (missing_esrgan_op.empty() ? "unknown" : missing_esrgan_op)).dump();
         }
-        bool used_opencl = false;
+        if (explicit_vulkan && !vulkan_available) {
+            return runtime_failure(
+                    "UPSCALER_BACKEND_UNAVAILABLE",
+                    "Vulkan GPU backend is unavailable on this device").dump();
+        }
+        if (explicit_vulkan && !vulkan_esrgan_supported) {
+            return runtime_failure(
+                    "UPSCALER_BACKEND_UNSUPPORTED",
+                    std::string("Vulkan GPU backend does not support required ESRGAN op: ") +
+                            (missing_vulkan_esrgan_op.empty() ? "unknown" : missing_vulkan_esrgan_op)).dump();
+        }
+        std::string used_gpu_backend;
         std::unique_ptr<upscaler_ctx_t, decltype(&free_upscaler_ctx)> upscaler_ctx(
                 nullptr,
                 &free_upscaler_ctx);
@@ -226,18 +243,41 @@ std::string SdUpscaler::execute(
                     backend_name,
                     backend_name));
             if (upscaler_ctx) {
-                used_opencl = true;
+                used_gpu_backend = "opencl";
             }
         } else if (auto_backend && opencl_available && !opencl_esrgan_supported) {
 #if defined(__ANDROID__)
             __android_log_print(
                     ANDROID_LOG_WARN,
                     "MCA-SD",
-                    "OpenCL backend missing ESRGAN op (%s); falling back to CPU",
+                    "OpenCL backend missing ESRGAN op (%s); checking Vulkan/CPU",
                     missing_esrgan_op.c_str());
 #endif
         }
-        if (!upscaler_ctx && !explicit_opencl) {
+        if (!upscaler_ctx && (explicit_vulkan || (auto_backend && vulkan_esrgan_supported))) {
+            const std::string vulkan_device_name = sd_vulkan_device_name();
+            const char* backend_name = vulkan_device_name.empty() ? "vulkan" : vulkan_device_name.c_str();
+            upscaler_ctx.reset(new_upscaler_ctx(
+                    upscaler_path.c_str(),
+                    false,
+                    false,
+                    threads,
+                    tile_size,
+                    backend_name,
+                    backend_name));
+            if (upscaler_ctx) {
+                used_gpu_backend = "vulkan";
+            }
+        } else if (auto_backend && vulkan_available && !vulkan_esrgan_supported) {
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_WARN,
+                    "MCA-SD",
+                    "Vulkan backend missing ESRGAN op (%s); falling back to CPU",
+                    missing_vulkan_esrgan_op.c_str());
+#endif
+        }
+        if (!upscaler_ctx && !explicit_opencl && !explicit_vulkan) {
             upscaler_ctx.reset(new_upscaler_ctx(
                     upscaler_path.c_str(),
                     false,
@@ -246,7 +286,7 @@ std::string SdUpscaler::execute(
                     tile_size,
                     "cpu",
                     "cpu"));
-            used_opencl = false;
+            used_gpu_backend.clear();
         }
         if (!upscaler_ctx) {
             return runtime_failure(
@@ -424,7 +464,7 @@ std::string SdUpscaler::execute(
         json native_effective = {
                 {"operation", "ESRGAN_UPSCALE"},
                 {"runtime", "STABLE_DIFFUSION_CPP"},
-                {"backendMode", used_opencl ? "opencl" : "cpu"},
+                {"backendMode", used_gpu_backend.empty() ? "cpu" : used_gpu_backend},
                 {"fallback", false},
                 {"upscalerId", upscaler_id},
                 {"upscalerFileName", upscaler_file_name},

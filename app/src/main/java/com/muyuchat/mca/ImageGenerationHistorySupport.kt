@@ -144,6 +144,7 @@ internal fun ImageGenerationHistoryMetadata.executionFacets(): ImageHistoryExecu
         transportHtpArch != null -> "HTP V$transportHtpArch"
         backendMode == "hexagon" -> "Hexagon NPU"
         backendMode == "opencl" -> "OpenCL GPU"
+        backendMode == "vulkan" -> "Vulkan GPU"
         backendMode == "cpu" -> "CPU"
         runtime == LocalImageRuntime.QNN_HTP && root.optBoolean("npuActive", false) -> "NPU"
         else -> ""

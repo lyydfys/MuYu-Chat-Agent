@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 
 /**
@@ -17,7 +18,9 @@ class MediaTekAotTextWeights private constructor(
     private val data: ByteBuffer,
     val dataBase: Int,
     private val tensors: Map<String, Tensor>,
+    nativeHandle: Long,
 ) : AutoCloseable {
+    private val nativeHandle = AtomicLong(nativeHandle)
     data class Tensor(val name: String, val dims: IntArray, val offset: Long) {
         val rowCount: Int = if (dims.size >= 2) dims[0] else 1
         val rowLength: Int = if (dims.size >= 2) dims[1] else dims[0]
@@ -62,6 +65,19 @@ class MediaTekAotTextWeights private constructor(
         }
         if (bias != null) require(bias.size == tensor.rowCount) { "bias size mismatch for $name" }
         val out = FloatArray(tensor.rowCount)
+        val handle = nativeHandle.get()
+        if (handle != 0L && MediaTekTextNativeAccel.linear(
+                handle = handle,
+                byteOffset = dataBase.toLong() + tensor.offset,
+                rows = tensor.rowCount,
+                cols = tensor.rowLength,
+                x = x,
+                bias = bias,
+                out = out,
+            )
+        ) {
+            return out
+        }
         val scratch = ByteArray(tensor.rowLength * 2)
         val source = data.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         for (row in 0 until tensor.rowCount) {
@@ -88,6 +104,10 @@ class MediaTekAotTextWeights private constructor(
     }
 
     override fun close() {
+        val handle = nativeHandle.getAndSet(0L)
+        if (handle != 0L) {
+            MediaTekTextNativeAccel.close(handle)
+        }
         channel.close()
     }
 
@@ -139,7 +159,8 @@ class MediaTekAotTextWeights private constructor(
                         "${tensor.name} exceeds the ATXW data region"
                     }
                 }
-                return MediaTekAotTextWeights(file, channel, buffer, dataBase, tensors)
+                val nativeHandle = MediaTekTextNativeAccel.open(file.absolutePath, size)
+                return MediaTekAotTextWeights(file, channel, buffer, dataBase, tensors, nativeHandle)
             } catch (error: Throwable) {
                 channel.close()
                 throw error

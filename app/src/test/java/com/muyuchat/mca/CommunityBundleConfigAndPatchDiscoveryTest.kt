@@ -120,4 +120,123 @@ class CommunityBundleConfigAndPatchDiscoveryTest {
         assertTrue(unknown.all { it.socSuffix == "min" && it.mirrorUrls.isNotEmpty() })
         assertTrue(unknown.all { d -> d.mirrorUrls.all { it.endsWith("/upscaler_min.bin") } })
     }
+
+    @Test
+    fun parsesLocalDreamModelInfoAndDiffusersSchedulerFallback() {
+        val dir = tempFolder.newFolder("local_dream_lcm_bundle")
+        File(dir, "model_info.json").writeText(
+            """
+            {
+              "prompt": "a cute pig",
+              "negative_prompt": "blurry",
+              "num_inference_steps": 6,
+              "guidance_scale": 1.5
+            }
+            """.trimIndent()
+        )
+        val schedulerDir = File(dir, "scheduler").apply { mkdirs() }
+        File(schedulerDir, "scheduler_config.json").writeText(
+            """
+            {
+              "_class_name": "LCMScheduler",
+              "use_karras_sigmas": false
+            }
+            """.trimIndent()
+        )
+
+        val parsed = readCommunityBundleConfigDefaults(bundleRoot = dir, artifactDirectory = dir)
+        assertNotNull(parsed)
+        assertEquals("a cute pig", parsed!!.defaultPrompt)
+        assertEquals("blurry", parsed.defaultNegativePrompt)
+        assertEquals(6, parsed.defaultSteps)
+        assertEquals(1.5, parsed.defaultCfg!!, 1e-6)
+        assertEquals(ImageSchedulerAlgorithm.LCM, parsed.defaultScheduler)
+        assertFalse(parsed.useKarrasSigmas)
+    }
+
+    @Test
+    fun infersCommunityFamiliesAndQnnRuntimeWithoutClipPrefix() {
+        assertEquals(LocalImageModelFamily.SD15, LocalImageModelFamily.infer("dreamshaper-7-lcm-f16.gguf"))
+        assertEquals(LocalImageModelFamily.SD15, LocalImageModelFamily.infer("absolutereality_v181.safetensors"))
+        assertEquals(LocalImageModelFamily.SDXL, LocalImageModelFamily.infer("cyberrealisticxl_v5.safetensors"))
+
+        val qnnDir = tempFolder.newFolder("qnn_text_encoder_bundle")
+        val unetFile = File(qnnDir, "unet.bin").apply { writeBytes(byteArrayOf(1)) }
+        File(qnnDir, "text_encoder.bin").writeBytes(byteArrayOf(2))
+        File(qnnDir, "vae_decoder.bin").writeBytes(byteArrayOf(3))
+        assertEquals(LocalImageRuntime.QNN_HTP, inferLocalImageRuntimeForBundle(qnnDir, unetFile))
+    }
+
+    @Test
+    fun discoversLocalDreamSingleClipMnnQnnSd15BundleWithLcmNameHints() {
+        val bundleDir = tempFolder.newFolder("qnn_single_clip_sd15")
+        File(bundleDir, "clip.mnn").writeBytes(byteArrayOf(1))
+        File(bundleDir, "unet.bin").writeBytes(byteArrayOf(2))
+        File(bundleDir, "vae_decoder.bin").writeBytes(byteArrayOf(3))
+        File(bundleDir, "tokenizer.json").writeText("{}")
+        File(bundleDir, "token_emb.bin").writeBytes(byteArrayOf(4))
+        File(bundleDir, "pos_emb.bin").writeBytes(byteArrayOf(5))
+
+        val capability = discoverLocalImageExecutionCapabilities(
+            root = bundleDir,
+            runtime = LocalImageRuntime.QNN_HTP,
+            family = LocalImageModelFamily.CUSTOM,
+            nameHints = "dreamshaper-7-lcm-qnn"
+        )
+        assertNotNull(capability)
+        assertEquals(LocalImageModelFamily.SD15, capability!!.family)
+        assertEquals(ImageWorkerStrategy.SHARED_UNET_VAE, capability.graph!!.workerStrategy)
+        assertEquals(ImageSchedulerAlgorithm.LCM, capability.scheduler!!.algorithm)
+        assertEquals(6, capability.defaults!!.steps)
+        assertEquals(1.5, capability.defaults!!.cfgScale, 1e-6)
+        assertTrue(capability.defaults!!.useCfg)
+    }
+
+    @Test
+    fun genericSdcppFallbackAppliesDistilledDefaultsForExternalLcmLightningTurboAndHyperCheckpoints() {
+        val lcmResolution = ImageExecutionProfileResolver.resolve(
+            ImageExecutionProfileResolverInput(
+                modelFingerprint = "f".repeat(64),
+                runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                family = LocalImageModelFamily.infer("dreamshaper-7-lcm-f16.gguf"),
+                recommendationEvidence = ImageRecommendationEvidence(
+                    artifactPaths = listOf("/models/dreamshaper-7-lcm-f16.gguf")
+                )
+            )
+        )
+        assertEquals(ImageProfileSource.GENERIC_FALLBACK, lcmResolution.profile.provenance.primarySource)
+        assertEquals(LocalImageModelFamily.SD15, lcmResolution.profile.family)
+        assertEquals(ImageSchedulerAlgorithm.LCM, lcmResolution.profile.scheduler.algorithm)
+        assertEquals(6, lcmResolution.profile.defaults.steps)
+        assertEquals(1.5, lcmResolution.profile.defaults.cfgScale, 1e-6)
+        assertTrue(lcmResolution.profile.defaults.useCfg)
+
+        val turboResolution = ImageExecutionProfileResolver.resolve(
+            ImageExecutionProfileResolverInput(
+                modelFingerprint = "e".repeat(64),
+                runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                family = LocalImageModelFamily.SDXL,
+                recommendationEvidence = ImageRecommendationEvidence(
+                    artifactPaths = listOf("/models/sdxl-turbo-q4_k_m.gguf")
+                )
+            )
+        )
+        assertEquals(4, turboResolution.profile.defaults.steps)
+        assertEquals(1.0, turboResolution.profile.defaults.cfgScale, 1e-6)
+        assertFalse(turboResolution.profile.defaults.useCfg)
+
+        val lightningResolution = ImageExecutionProfileResolver.resolve(
+            ImageExecutionProfileResolverInput(
+                modelFingerprint = "d".repeat(64),
+                runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP,
+                family = LocalImageModelFamily.SDXL,
+                recommendationEvidence = ImageRecommendationEvidence(
+                    artifactPaths = listOf("/models/realvisxl-v4-lightning.safetensors")
+                )
+            )
+        )
+        assertEquals(4, lightningResolution.profile.defaults.steps)
+        assertEquals(1.5, lightningResolution.profile.defaults.cfgScale, 1e-6)
+        assertTrue(lightningResolution.profile.defaults.useCfg)
+    }
 }

@@ -11,19 +11,33 @@ internal object ImageExecutionProfileResolver {
     val builtInTargets: List<BuiltInImageProfileTarget> = listOf(
         BuiltInImageProfileTarget("cyberrealistic_sd15_qnn228", "community.sd15.qnn228"),
         BuiltInImageProfileTarget("realisticvisionhyper_sd15_qnn228", "community.sd15.hyper.qnn228"),
-        BuiltInImageProfileTarget("dreamshaper_sd15_qnn228", "community.sd15.qnn228"),
+        BuiltInImageProfileTarget("dreamshaper_sd15_qnn228", "community.sd15.legacy-fp32.qnn228"),
         BuiltInImageProfileTarget("meinamix_sd15_qnn228", "community.sd15.legacy-fp32.qnn228"),
+        BuiltInImageProfileTarget("anythingv5_qnn228", "community.sd15.qnn228"),
+        BuiltInImageProfileTarget("qteamix_qnn228", "community.sd15.qnn228"),
+        BuiltInImageProfileTarget("absolutereality_qnn228", "community.sd15.qnn228"),
+        BuiltInImageProfileTarget("cuteyukimix_qnn228", "community.sd15.qnn228"),
+        BuiltInImageProfileTarget("chilloutmix_qnn228", "community.sd15.qnn228"),
         BuiltInImageProfileTarget("sdxl_base_qnn228", "community.sdxl.base.qnn228"),
         BuiltInImageProfileTarget("realismsdxl_dmd2_alt_qnn228", "community.sdxl.dmd2-alt.qnn228"),
         BuiltInImageProfileTarget("animagine_xl_v4_qnn228", "community.sdxl.base.qnn228"),
         BuiltInImageProfileTarget("cyberrealisticxl_qnn228", "community.sdxl.base.qnn228"),
+        BuiltInImageProfileTarget("cyberrealisticxl_dmd2_qnn228", "community.sdxl.dmd2-lcm.qnn228"),
+        BuiltInImageProfileTarget("illustrious_v16_qnn228", "community.sdxl.base.qnn228"),
+        BuiltInImageProfileTarget("illustrious_v16_dmd2_qnn228", "community.sdxl.dmd2-lcm.qnn228"),
         BuiltInImageProfileTarget("qualcomm_sd15_gen5_qnn", "qualcomm.sd15.gen5.qnn245"),
         BuiltInImageProfileTarget("qualcomm_sd21_gen5_qnn", "qualcomm.sd21.gen5.qnn245"),
         BuiltInImageProfileTarget("qualcomm_controlnet_canny_gen5_qnn", "qualcomm.controlnet-canny.gen5.qnn245"),
         BuiltInImageProfileTarget("sd15_mnn_512_quality", "mnn.sd15.official.512"),
+        BuiltInImageProfileTarget("anythingv5_mnn", "mnn.sd15.community.512"),
+        BuiltInImageProfileTarget("qteamix_mnn", "mnn.sd15.community.512"),
+        BuiltInImageProfileTarget("absolutereality_mnn", "mnn.sd15.community.512"),
+        BuiltInImageProfileTarget("cuteyukimix_mnn", "mnn.sd15.community.512"),
+        BuiltInImageProfileTarget("chilloutmix_mnn", "mnn.sd15.community.512"),
         BuiltInImageProfileTarget("mnn_sana_edit_v2", "mnn.sana-edit.v2"),
         BuiltInImageProfileTarget("sd_turbo_512_experimental", "sdcpp.sd-turbo"),
         BuiltInImageProfileTarget("z_image_turbo_q4", "sdcpp.z-image-turbo"),
+        BuiltInImageProfileTarget("z_image_turbo_fp8", "sdcpp.z-image-turbo-fp8"),
         BuiltInImageProfileTarget("flux2_klein_4b_q4", "sdcpp.flux2-klein"),
         BuiltInImageProfileTarget("flux2_klein_9b_q4", "sdcpp.flux2-klein-9b"),
         BuiltInImageProfileTarget("flux3_klein", "sdcpp.flux3-klein"),
@@ -34,6 +48,20 @@ internal object ImageExecutionProfileResolver {
         BuiltInImageProfileTarget("qwen_image_21_fp8", "sdcpp.qwen-image-2.1-fp8"),
         BuiltInImageProfileTarget("qwen_image_21_mnn_opencl", "mnn.qwen-image-2.1.opencl"),
         BuiltInImageProfileTarget("longcat_image_q4", "sdcpp.longcat-image"),
+        BuiltInImageProfileTarget("ernie_image_turbo_q3", "sdcpp.ernie-image-turbo"),
+        BuiltInImageProfileTarget("ernie_image_q3", "sdcpp.ernie-image"),
+        BuiltInImageProfileTarget("hidream_o1_image_q4", "sdcpp.hidream-o1-image"),
+        BuiltInImageProfileTarget("ovis_image_7b_q4", "sdcpp.ovis-image-7b"),
+        BuiltInImageProfileTarget("chroma1_hd_q4", "sdcpp.chroma1-hd"),
+        BuiltInImageProfileTarget("chroma1_radiance_q4", "sdcpp.chroma1-radiance"),
+        BuiltInImageProfileTarget("z_image_base_q4", "sdcpp.z-image-base"),
+        BuiltInImageProfileTarget("qwen_image_edit_2511_q2", "sdcpp.qwen-image-edit-2511"),
+        BuiltInImageProfileTarget("flux1_schnell_q4", "sdcpp.flux1-schnell"),
+        BuiltInImageProfileTarget("flux1_dev_q4", "sdcpp.flux1-dev"),
+        BuiltInImageProfileTarget("flux1_krea_dev_q4", "sdcpp.flux1-krea-dev"),
+        BuiltInImageProfileTarget("flux1_kontext_dev_q4", "sdcpp.flux1-kontext-dev"),
+        BuiltInImageProfileTarget("sd35_medium_q4", "sdcpp.sd35-medium"),
+        BuiltInImageProfileTarget("sd35_large_turbo_q4", "sdcpp.sd35-large-turbo"),
         BuiltInImageProfileTarget("anima_preview_q4", "sdcpp.anima-preview")
     )
 
@@ -125,7 +153,12 @@ internal object ImageExecutionProfileResolver {
                 else -> {
                     sourceChain += ImageProfileSource.GENERIC_FALLBACK
                     imageExecutionProfileMarkAllFields(fieldSources, ImageProfileSource.GENERIC_FALLBACK)
-                    genericProfile(input.runtime, fallbackFamily, fingerprint)
+                    genericProfile(
+                        runtime = input.runtime,
+                        family = fallbackFamily,
+                        fingerprint = fingerprint,
+                        modelHints = input.recommendationEvidence.artifactPaths.joinToString("/")
+                    )
                 }
             }
         }

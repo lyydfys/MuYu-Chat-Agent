@@ -273,6 +273,29 @@ bool should_use_dit_runtime(
     if (contract.ultrafix_enabled || !contract.textual_inversions.empty()) {
         return false;
     }
+    // Models handled exclusively by the in-tree stable-diffusion.cpp engine (new open-weight DiT/UiT
+    // architectures, FLUX.1 variants, Chroma/Chroma-Radiance, SD 3.5, Z-Image Base, Qwen Edit 2511).
+    if (contract.family == "ERNIE_IMAGE" ||
+        contract.family == "HIDREAM_O1" ||
+        contract.family == "OVIS_IMAGE" ||
+        contract.family == "CHROMA" ||
+        contract.family == "SD3" ||
+        contract.variant == "ERNIE_IMAGE" ||
+        contract.variant == "ERNIE_IMAGE_TURBO" ||
+        contract.variant == "HIDREAM_O1" ||
+        contract.variant == "OVIS_IMAGE" ||
+        contract.variant == "CHROMA1_HD" ||
+        contract.variant == "CHROMA1_RADIANCE" ||
+        contract.variant == "SD35_MEDIUM" ||
+        contract.variant == "SD35_LARGE_TURBO" ||
+        contract.variant == "FLUX1_SCHNELL" ||
+        contract.variant == "FLUX1_DEV" ||
+        contract.variant == "FLUX1_KREA" ||
+        contract.variant == "FLUX1_KONTEXT" ||
+        contract.variant == "Z_IMAGE_BASE" ||
+        contract.variant == "QWEN_IMAGE_EDIT") {
+        return false;
+    }
     const DitRuntimeCapabilities caps = probe_dit_runtime();
     if (!caps.available) {
         return false;
@@ -280,10 +303,7 @@ bool should_use_dit_runtime(
     if (contract.task_mode == "edit" || !contract.reference_images.empty()) {
         return true;
     }
-    if (contract.backend_mode == "hexagon" || contract.is_convrot) {
-        return true;
-    }
-    if (contract.scheduler_wire == "DPMPP_2M_SDE") {
+    if (contract.is_convrot || contract.scheduler_wire == "DPMPP_2M_SDE") {
         return true;
     }
     const std::string primary_low = lower_ascii(paths.diffusion + " " + paths.model);
@@ -292,10 +312,26 @@ bool should_use_dit_runtime(
         primary_low.find("flux3") != std::string::npos) {
         return true;
     }
+    if (contract.variant == "KREA_2" || contract.variant == "FLUX3_KLEIN") {
+        return true;
+    }
+    if (contract.backend_mode == "vulkan") {
+        return false;
+    }
+    if (contract.backend_mode == "hexagon" && caps.hexagon_available) {
+        return true;
+    }
+    // On non-Qualcomm GPUs (e.g. MediaTek Dimensity Mali/Immortalis), libmca_dit.so has neither
+    // Hexagon nor Mali OpenCL. Prefer the Vulkan-accelerated in-tree stable-diffusion.cpp path
+    // whenever Vulkan is ready, unless the request needs DiT-only features handled above.
+    if (contract.backend_mode == "auto" &&
+        !caps.hexagon_available &&
+        !caps.opencl_available &&
+        sd_vulkan_runtime_available()) {
+        return false;
+    }
     if (contract.variant == "QWEN_IMAGE_21" ||
-        contract.variant == "KREA_2" ||
         contract.variant == "FLUX2_KLEIN" ||
-        contract.variant == "FLUX3_KLEIN" ||
         contract.variant == "ANIMA_PREVIEW" ||
         contract.variant == "Z_IMAGE_TURBO" ||
         contract.variant == "SANA_EDIT" ||

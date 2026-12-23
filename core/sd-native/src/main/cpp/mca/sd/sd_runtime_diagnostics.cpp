@@ -240,7 +240,16 @@ std::string sd_opencl_device_name() noexcept {
                 }
                 if (resolved_name.empty() &&
                     lower_copy(std::string(name)).find("opencl") != std::string::npos) {
-                    resolved_name = name;
+                    const char* desc = ggml_backend_dev_description(dev);
+                    const std::string lower_desc = desc != nullptr ? lower_copy(std::string(desc)) : std::string();
+                    const bool is_supported_opencl_vendor =
+                        lower_desc.empty() ||
+                        lower_desc.find("adreno") != std::string::npos ||
+                        lower_desc.find("qualcomm") != std::string::npos ||
+                        lower_desc.find("intel") != std::string::npos;
+                    if (is_supported_opencl_vendor) {
+                        resolved_name = name;
+                    }
                 }
             }
 #if defined(__ANDROID__)
@@ -263,6 +272,58 @@ std::string sd_opencl_device_name() noexcept {
 
 bool sd_opencl_runtime_available() noexcept {
     return !sd_opencl_device_name().empty();
+}
+
+std::string sd_vulkan_device_name() noexcept {
+#if defined(MCA_SD_VULKAN) && MCA_SD_VULKAN
+    static std::once_flag probe_once;
+    static std::string resolved_name;
+    std::call_once(probe_once, []() {
+        try {
+            const size_t count = ggml_backend_dev_count();
+            std::string device_list;
+            for (size_t i = 0; i < count; ++i) {
+                ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+                if (dev == nullptr) continue;
+                const char* name = ggml_backend_dev_name(dev);
+                if (name == nullptr) continue;
+                if (!device_list.empty()) device_list += ",";
+                device_list += name;
+                const enum ggml_backend_dev_type type = ggml_backend_dev_type(dev);
+                if (type != GGML_BACKEND_DEVICE_TYPE_GPU &&
+                    type != GGML_BACKEND_DEVICE_TYPE_IGPU) {
+                    continue;
+                }
+                const std::string lower = lower_copy(std::string(name));
+                if (lower.rfind("vulkan", 0) == 0 || lower.find("vulkan") != std::string::npos) {
+                    ggml_backend_t vk = ggml_backend_dev_init(dev, nullptr);
+                    if (vk != nullptr) {
+                        resolved_name = name;
+                        ggml_backend_free(vk);
+                        break;
+                    }
+                }
+            }
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_INFO,
+                    "MCA-SD",
+                    "ggml vulkan probe devices=[%s] resolved_vulkan=[%s]",
+                    device_list.c_str(),
+                    resolved_name.c_str());
+#endif
+        } catch (...) {
+            resolved_name.clear();
+        }
+    });
+    return resolved_name;
+#else
+    return {};
+#endif
+}
+
+bool sd_vulkan_runtime_available() noexcept {
+    return !sd_vulkan_device_name().empty();
 }
 
 bool sd_hexagon_runtime_available() noexcept {
@@ -439,6 +500,83 @@ bool sd_opencl_supports_esrgan_ops(std::string* missing_op_out) noexcept {
 #else
     if (missing_op_out != nullptr) {
         *missing_op_out = "opencl_not_built";
+    }
+    return false;
+#endif
+}
+
+bool sd_vulkan_supports_esrgan_ops(std::string* missing_op_out) noexcept {
+#if defined(MCA_SD_VULKAN) && MCA_SD_VULKAN
+    if (!sd_vulkan_runtime_available()) {
+        if (missing_op_out != nullptr) {
+            *missing_op_out = "vulkan_unavailable";
+        }
+        return false;
+    }
+    static std::once_flag probe_once;
+    static bool supported = false;
+    static std::string missing_op;
+    std::call_once(probe_once, []() {
+        try {
+            const std::string device_name = sd_vulkan_device_name();
+            ggml_backend_dev_t vk_dev = ggml_backend_dev_by_name(device_name.c_str());
+            if (vk_dev == nullptr) {
+                missing_op = "vulkan_device_missing";
+                return;
+            }
+            struct ggml_init_params init_params{};
+            init_params.mem_size = 128u * ggml_tensor_overhead() + 4096u;
+            init_params.mem_buffer = nullptr;
+            init_params.no_alloc = true;
+            ggml_context* ctx = ggml_init(init_params);
+            if (ctx == nullptr) {
+                missing_op = "ggml_init_failed";
+                return;
+            }
+            ggml_tensor* x = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 16, 16, 4, 1);
+            ggml_tensor* x2 = ggml_new_tensor_4d(ctx, GGML_TYPE_F32, 16, 16, 4, 1);
+            ggml_tensor* w_f16 = ggml_new_tensor_4d(ctx, GGML_TYPE_F16, 3, 3, 4, 4);
+            ggml_tensor* m_a_f16 = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 36, 16);
+            ggml_tensor* m_b_f16 = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, 36, 4);
+            ggml_tensor* probes[] = {
+                ggml_leaky_relu(ctx, x, 0.2f, true),
+                ggml_concat(ctx, x, x2, 2),
+                ggml_scale(ctx, x, 0.2f),
+                ggml_add(ctx, x, x2),
+                ggml_upscale(ctx, x, 2, GGML_SCALE_MODE_NEAREST),
+                ggml_im2col(ctx, w_f16, x, 1, 1, 1, 1, 1, 1, true, GGML_TYPE_F16),
+                ggml_mul_mat(ctx, m_a_f16, m_b_f16),
+            };
+            supported = true;
+            for (ggml_tensor* probe : probes) {
+                if (probe != nullptr && !ggml_backend_dev_supports_op(vk_dev, probe)) {
+                    supported = false;
+                    const char* op_name = ggml_op_name(probe->op);
+                    missing_op = op_name != nullptr ? op_name : "unknown";
+                    break;
+                }
+            }
+#if defined(__ANDROID__)
+            __android_log_print(
+                    ANDROID_LOG_INFO,
+                    "MCA-SD",
+                    "vulkan esrgan op probe supported=%d missing=[%s]",
+                    supported ? 1 : 0,
+                    missing_op.c_str());
+#endif
+            ggml_free(ctx);
+        } catch (...) {
+            supported = false;
+            missing_op = "probe_exception";
+        }
+    });
+    if (!supported && missing_op_out != nullptr) {
+        *missing_op_out = missing_op;
+    }
+    return supported;
+#else
+    if (missing_op_out != nullptr) {
+        *missing_op_out = "vulkan_not_built";
     }
     return false;
 #endif
@@ -823,7 +961,9 @@ std::string probe_opencl_vs_cpu_parity_json(const std::string& opencl_name) noex
 
 const char* sd_runtime_backend_label() noexcept {
     if (sd_hexagon_runtime_available()) return "hexagon";
-    return sd_opencl_runtime_available() ? "opencl" : "cpu";
+    if (sd_opencl_runtime_available()) return "opencl";
+    if (sd_vulkan_runtime_available()) return "vulkan";
+    return "cpu";
 }
 
 std::string progress_to_json(bool active, bool cancelled) {
@@ -887,6 +1027,12 @@ std::string runtime_config_json() {
     const bool kleidiai = false;
 #endif
     const bool opencl_available = sd_opencl_runtime_available();
+    const bool vulkan_available = sd_vulkan_runtime_available();
+#if defined(MCA_SD_VULKAN) && MCA_SD_VULKAN
+    const bool vulkan_built = true;
+#else
+    const bool vulkan_built = false;
+#endif
     const bool hexagon_available = sd_hexagon_runtime_available();
 #if defined(MCA_SD_HEXAGON) && MCA_SD_HEXAGON
     const bool hexagon_built = true;
@@ -894,6 +1040,13 @@ std::string runtime_config_json() {
     const bool hexagon_built = false;
 #endif
     const int cores = std::max(1, sd_get_num_physical_cores());
+    const char* gpu_backend = hexagon_available
+            ? "Hexagon-HTP"
+            : (opencl_available ? "OpenCL" : (vulkan_available ? "Vulkan" : "CPU-only"));
+    const char* gpu_note = hexagon_available
+            ? "Qualcomm Hexagon HTP active"
+            : (opencl_available ? "Adreno/OpenCL runtime active"
+                                : (vulkan_available ? "Vulkan GPU runtime active" : ""));
     std::ostringstream out;
     out << "{\"ok\":true,"
         << "\"arch\":\"" << arch << "\","
@@ -902,14 +1055,16 @@ std::string runtime_config_json() {
         << "\"neon\":" << json_bool(neon) << ","
         << "\"openMp\":" << json_bool(openmp) << ","
         << "\"kleidiAi\":" << json_bool(kleidiai) << ","
-        << "\"gpu\":" << json_bool(opencl_available) << ","
+        << "\"gpu\":" << json_bool(opencl_available || vulkan_available) << ","
+        << "\"vulkanBuilt\":" << json_bool(vulkan_built) << ","
+        << "\"vulkanAvailable\":" << json_bool(vulkan_available) << ","
         << "\"hexagonBuilt\":" << json_bool(hexagon_built) << ","
         << "\"hexagonAvailable\":" << json_bool(hexagon_available) << ","
         << "\"hexagonProbeNote\":\"" << escape_json(g_hexagon_probe_note) << "\","
-        << "\"gpuBackend\":\"" << (hexagon_available ? "Hexagon-HTP" : (opencl_available ? "OpenCL" : "CPU-only")) << "\","
-        << "\"gpuRuntimeEnabled\":" << json_bool(opencl_available || hexagon_available) << ","
+        << "\"gpuBackend\":\"" << gpu_backend << "\","
+        << "\"gpuRuntimeEnabled\":" << json_bool(opencl_available || vulkan_available || hexagon_available) << ","
         << "\"runtimeBackend\":\"" << sd_runtime_backend_label() << "\","
-        << "\"gpuRuntimeNote\":\"" << (hexagon_available ? "Qualcomm Hexagon HTP active" : (opencl_available ? "Adreno/OpenCL runtime active" : "")) << "\","
+        << "\"gpuRuntimeNote\":\"" << gpu_note << "\","
 #if defined(MCA_SD_OPENCL) && MCA_SD_OPENCL
         << "\"openclParity\":" << (std::getenv("MCA_PROBE_OPENCL_PARITY") != nullptr ? probe_opencl_vs_cpu_parity_json(sd_opencl_device_name()) : "null") << ","
 #endif

@@ -96,17 +96,24 @@ void log_line(const std::string &message) {
 // start on cpu; failures after this point are ordinary run failures and are never retried.
 namespace {
 
+struct CanaryGgmlInitParams {
+    size_t mem_size;
+    void *mem_buffer;
+    bool no_alloc;
+};
+
 struct HtpCanaryApi {
     size_t (*dev_count)();
     void *(*dev_get)(size_t);
     const char *(*dev_name)(void *);
     void *(*dev_init)(void *, const char *);
     void (*backend_free)(void *);
-    int (*alloc_ctx)(void *, void *);
+    void *(*alloc_ctx)(void *, void *);
+    void (*buffer_free)(void *);
     void (*tensor_set)(void *, const void *, size_t, size_t);
     void (*tensor_get)(const void *, void *, size_t, size_t);
     int (*graph_compute)(void *, void *);
-    void *(*ctx_init)(size_t, void *, bool);
+    void *(*ctx_init)(CanaryGgmlInitParams);
     void (*ctx_free)(void *);
     void *(*new_tensor_1d)(void *, int, int64_t);
     void *(*add)(void *, void *, void *);
@@ -117,31 +124,52 @@ struct HtpCanaryApi {
 // The DSP loader resolves the HTP skeleton through its own search path (/vendor/dsp, then the
 // process working directory). An app process runs with cwd "/", so a skeleton that ships inside the
 // APK is unreachable and the open fails with 0x80000406 even though the HTP device itself is
-// visible. The loader also tries "./", so the working directory is moved to the deployment path.
-void configure_htp_skeleton_environment() {
+// visible. Prefer the worker-provided APK nativeLibraryDir (when it actually contains a
+// libggml-htp-mca-*.so skeleton) and fall back to the legacy dev deployment path.
+bool directory_has_htp_skeleton(const std::string &dir_path) {
+    DIR *dir = opendir(dir_path.c_str());
+    if (dir == nullptr) return false;
+    bool found = false;
+    while (dirent *entry = readdir(dir)) {
+        const char *name = entry->d_name;
+        if (std::strncmp(name, "libggml-htp-mca-", 16) == 0) {
+            const size_t len = std::strlen(name);
+            if (len > 3 && std::strcmp(name + len - 3, ".so") == 0) {
+                found = true;
+                break;
+            }
+        }
+    }
+    closedir(dir);
+    return found;
+}
+
+void configure_htp_skeleton_environment(const std::string &requested_skel_dir = std::string()) {
     static bool configured = false;
     if (configured) return;
+    const char *const kLegacySkeletonDir = "/data/local/tmp/hy98";
+    std::string chosen;
+    if (!requested_skel_dir.empty() && directory_has_htp_skeleton(requested_skel_dir)) {
+        chosen = requested_skel_dir;
+    } else if (directory_has_htp_skeleton(kLegacySkeletonDir)) {
+        chosen = kLegacySkeletonDir;
+    }
+    if (chosen.empty()) return;
     configured = true;
-    // The DSP loader's search list ends with "./", and it resolves that against the calling
-    // process's working directory. An app process runs with cwd "/", so a skeleton that is not in
-    // /vendor/dsp can only be found by moving the working directory to where it was deployed. The
-    // deployment path is the same one the on-device probe validates; when it is absent nothing is
-    // changed and the engine keeps its original lookup.
-    const char *const kSkeletonDir = "/data/local/tmp/hy98";
-    struct stat st {};
-    if (stat(kSkeletonDir, &st) == 0 && S_ISDIR(st.st_mode)) {
-        if (chdir(kSkeletonDir) == 0) {
-            log_line("htp skeleton cwd=" + std::string(kSkeletonDir));
-        }
-        if (getenv("ADSP_LIBRARY_PATH") == nullptr) {
-            setenv("ADSP_LIBRARY_PATH", kSkeletonDir, 1);
-        }
+    if (chdir(chosen.c_str()) == 0) {
+        log_line("htp skeleton cwd=" + chosen);
+    }
+    if (getenv("MCA_HTP_SKEL_DIR") == nullptr) {
+        setenv("MCA_HTP_SKEL_DIR", chosen.c_str(), 1);
+    }
+    if (getenv("ADSP_LIBRARY_PATH") == nullptr) {
+        setenv("ADSP_LIBRARY_PATH", chosen.c_str(), 1);
     }
 }
 
 // resolve once; the engine is the same DSO the external adapter links against
-const HtpCanaryApi *htp_canary_api() {
-    configure_htp_skeleton_environment();
+const HtpCanaryApi *htp_canary_api(const std::string &requested_skel_dir = std::string()) {
+    configure_htp_skeleton_environment(requested_skel_dir);
     static HtpCanaryApi api;
     static bool attempted = false;
     static bool ok = false;
@@ -158,6 +186,7 @@ const HtpCanaryApi *htp_canary_api() {
     MCA_DLSYM(dev_init, "ggml_backend_dev_init");
     MCA_DLSYM(backend_free, "ggml_backend_free");
     MCA_DLSYM(alloc_ctx, "ggml_backend_alloc_ctx_tensors");
+    MCA_DLSYM(buffer_free, "ggml_backend_buffer_free");
     MCA_DLSYM(tensor_set, "ggml_backend_tensor_set");
     MCA_DLSYM(tensor_get, "ggml_backend_tensor_get");
     MCA_DLSYM(graph_compute, "ggml_backend_graph_compute");
@@ -174,8 +203,8 @@ const HtpCanaryApi *htp_canary_api() {
 
 }  // namespace
 
-std::string htp_preflight_unavailable_reason() {
-    const HtpCanaryApi *api = htp_canary_api();
+std::string htp_preflight_unavailable_reason(const std::string &requested_skel_dir = std::string()) {
+    const HtpCanaryApi *api = htp_canary_api(requested_skel_dir);
     if (api == nullptr) {
         return "htp_unavailable: engine_load_failed";
     }
@@ -210,7 +239,7 @@ std::string htp_preflight_unavailable_reason() {
         api->backend_free(backend);
         return std::string();
     }
-    void *ctx = api->ctx_init(16u * 1024u * 1024u, nullptr, /*no_alloc=*/true);
+    void *ctx = api->ctx_init(CanaryGgmlInitParams{16u * 1024u * 1024u, nullptr, /*no_alloc=*/true});
     void *graph = nullptr;
     if (ctx == nullptr) {
         reason = "htp_unavailable: canary_graph_failed";
@@ -221,7 +250,8 @@ std::string htp_preflight_unavailable_reason() {
         void *c = api->add(ctx, a, b);
         graph = api->new_graph(ctx);
         api->build_forward(graph, c);
-        if (!api->alloc_ctx(ctx, backend)) {
+        void *buf = api->alloc_ctx(ctx, backend);
+        if (buf == nullptr) {
             reason = "htp_unavailable: canary_graph_failed";
         } else {
             float ha[64];
@@ -247,11 +277,97 @@ std::string htp_preflight_unavailable_reason() {
             } else {
                 log_line("htp canary PASS on " + std::string(api->dev_name(target)));
             }
+            api->buffer_free(buf);
         }
         api->ctx_free(ctx);
     }
     api->backend_free(backend);
     return reason;
+}
+
+// Returns empty when OpenCL is present, initializes, and passes a 64-element F32 a+b graph smoke
+// test. Strictly runtime-capability-based (zero chipset/model checks); any failure returns a
+// concrete reason so te_backend="auto" can fall back cleanly to CPU.
+std::string opencl_preflight_unavailable_reason(const std::string &requested_skel_dir = std::string()) {
+    const HtpCanaryApi *api = htp_canary_api(requested_skel_dir);
+    if (api == nullptr) {
+        return "opencl_unavailable: engine_load_failed";
+    }
+    void *target = nullptr;
+    const size_t devices = api->dev_count();
+    for (size_t i = 0; i < devices; ++i) {
+        void *dev = api->dev_get(i);
+        if (dev == nullptr) continue;
+        const char *name = api->dev_name(dev);
+        if (name != nullptr && std::strstr(name, "OpenCL") != nullptr) {
+            target = dev;
+            break;
+        }
+    }
+    if (target == nullptr) {
+        return "opencl_unavailable: device_missing";
+    }
+    void *backend = api->dev_init(target, nullptr);
+    if (backend == nullptr) {
+        return "opencl_unavailable: init_failed";
+    }
+    std::string reason;
+    void *ctx = api->ctx_init(CanaryGgmlInitParams{4u * 1024u * 1024u, nullptr, /*no_alloc=*/true});
+    if (ctx == nullptr) {
+        reason = "opencl_unavailable: canary_ctx_failed";
+    } else {
+        void *a = api->new_tensor_1d(ctx, 0, 64);
+        void *b = api->new_tensor_1d(ctx, 0, 64);
+        void *c = api->add(ctx, a, b);
+        void *graph = api->new_graph(ctx);
+        api->build_forward(graph, c);
+        void *buf = api->alloc_ctx(ctx, backend);
+        if (buf == nullptr) {
+            reason = "opencl_unavailable: canary_alloc_failed";
+        } else {
+            float ha[64];
+            float hb[64];
+            for (int i = 0; i < 64; ++i) {
+                ha[i] = 1.5f + static_cast<float>(i);
+                hb[i] = 0.25f * static_cast<float>(i);
+            }
+            api->tensor_set(a, ha, 0, sizeof(ha));
+            api->tensor_set(b, hb, 0, sizeof(hb));
+            const int status = api->graph_compute(backend, graph);
+            float out[64] = {0.0f};
+            api->tensor_get(c, out, 0, sizeof(out));
+            int mismatches = 0;
+            for (int i = 0; i < 64; ++i) {
+                const float d = out[i] - (ha[i] + hb[i]);
+                if (d > 1e-4f || d < -1e-4f) ++mismatches;
+            }
+            if (status != 0) {
+                reason = "opencl_unavailable: canary_compute_failed";
+            } else if (mismatches != 0) {
+                reason = "opencl_unavailable: canary_mismatch";
+            } else {
+                log_line("opencl TE canary PASS on " + std::string(api->dev_name(target)));
+            }
+            api->buffer_free(buf);
+        }
+        api->ctx_free(ctx);
+    }
+    api->backend_free(backend);
+    return reason;
+}
+
+bool te_error_allows_cpu_fallback(const std::string &err) {
+    std::string low = err;
+    std::transform(low.begin(), low.end(), low.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (low.find("cancel") != std::string::npos) return false;
+    return low.find("opencl") != std::string::npos ||
+           low.find("gpu") != std::string::npos ||
+           low.find("t5") != std::string::npos ||
+           low.find("text") != std::string::npos ||
+           low.find("condition") != std::string::npos ||
+           low.find("cl_") != std::string::npos ||
+           low.find("load") != std::string::npos;
 }
 
 // ---------------------------------------------------------------------------
@@ -629,6 +745,47 @@ std::string json_string(const json &body, const char *name) {
     return it->get<std::string>();
 }
 
+// Canonical sampler names matching mca_wan_sampler_t for the external engine.
+bool sampler_from_name(const std::string &name, int32_t &out) {
+    static const struct {
+        const char *name;
+        int32_t id;
+    } kSamplers[] = {
+        {"euler", MCA_WAN_SAMPLER_EULER},
+        {"euler_a", MCA_WAN_SAMPLER_EULER_A},
+        {"heun", MCA_WAN_SAMPLER_HEUN},
+        {"dpm2", MCA_WAN_SAMPLER_DPM2},
+        {"dpm++2s_a", MCA_WAN_SAMPLER_DPMPP2S_A},
+        {"dpm++2m", MCA_WAN_SAMPLER_DPMPP2M},
+        {"dpm++2mv2", MCA_WAN_SAMPLER_DPMPP2MV2},
+        {"ipndm", MCA_WAN_SAMPLER_IPNDM},
+        {"ipndm_v", MCA_WAN_SAMPLER_IPNDM_V},
+        {"lcm", MCA_WAN_SAMPLER_LCM},
+        {"ddim_trailing", MCA_WAN_SAMPLER_DDIM_TRAILING},
+        {"tcd", MCA_WAN_SAMPLER_TCD},
+        {"res_multistep", MCA_WAN_SAMPLER_RES_MULTISTEP},
+        {"res_2s", MCA_WAN_SAMPLER_RES_2S},
+        {"er_sde", MCA_WAN_SAMPLER_ER_SDE},
+        {"euler_cfg_pp", MCA_WAN_SAMPLER_EULER_CFG_PP},
+        {"euler_a_cfg_pp", MCA_WAN_SAMPLER_EULER_A_CFG_PP},
+        {"euler_ge", MCA_WAN_SAMPLER_EULER_GE},
+        {"dpm++2m_sde", MCA_WAN_SAMPLER_DPMPP2M_SDE},
+        {"dpm++2m_sde_bt", MCA_WAN_SAMPLER_DPMPP2M_SDE_BT},
+        {"lms", MCA_WAN_SAMPLER_LMS},
+    };
+    if (name.empty() || name == "default" || name == "engine_default") {
+        out = MCA_WAN_SAMPLER_ENGINE_DEFAULT;
+        return true;
+    }
+    for (const auto &entry : kSamplers) {
+        if (name == entry.name) {
+            out = entry.id;
+            return true;
+        }
+    }
+    return false;
+}
+
 // Canonical scheduler names (the same table the external engine exposes through
 // sd_scheduler_name). "default"/"" leaves the choice to the engine.
 bool scheduler_from_name(const std::string &name, int32_t &out) {
@@ -760,6 +917,7 @@ json execute(const std::string &request_json, bool push_frames = false) {
 
     const std::string run_dir = json_string(body, "runDir");
     const std::string staging_root = json_string(body, "stagingRoot");
+    const std::string model_root = json_string(body, "modelRoot");
     const std::string dit_path = json_string(body, "ditPath");
     const std::string encoder_path = json_string(body, "encoderPath");
     const std::string vae_path = json_string(body, "vaePath");
@@ -776,6 +934,7 @@ json execute(const std::string &request_json, bool push_frames = false) {
     const std::string scheduler_name = json_string(body, "scheduler");
     const std::string tae_path = json_string(body, "taePath");
     const std::string vae_profile_name = json_string(body, "vaeProfile");
+    const std::string htp_skel_dir = json_string(body, "htpSkelDir");
 
     int64_t width = 0, height = 0, frames = 0, fps = 0, steps = 0, seed = 0, threads = 4;
     double guidance = 0.0, flow_shift = 0.0;
@@ -832,14 +991,56 @@ json execute(const std::string &request_json, bool push_frames = false) {
     // Compute modules accept a device assignment; paramsBackend names where the parameter blocks
     // live, which includes the disk spill the video pipeline relies on. Validating both with the
     // same device-only whitelist rejected every request that kept the "disk" default.
-    for (const std::string* value : {&te_backend, &vae_backend}) {
-        if (!value->empty() && *value != "cpu" && *value != "htp") {
-            return failure("INPUT_INVALID", "teBackend/vaeBackend must be \"cpu\", \"htp\" or empty");
+    for (std::string* value : {&te_backend, &vae_backend}) {
+        if (*value == "opencl") *value = "gpu";
+        const bool is_te = (value == &te_backend);
+        const bool allow_auto = is_te && (*value == "auto");
+        if (!allow_auto && !value->empty() && *value != "cpu" && *value != "htp" && *value != "gpu") {
+            return failure("INPUT_INVALID", "teBackend/vaeBackend must be \"cpu\", \"htp\", \"gpu\", \"opencl\", \"auto\" (te only) or empty");
         }
     }
-    if (!params_backend.empty() && params_backend != "cpu" && params_backend != "htp" &&
-        params_backend != "disk" && params_backend != "ram") {
-        return failure("INPUT_INVALID", "paramsBackend must be \"disk\", \"ram\", \"cpu\", \"htp\" or empty");
+    auto is_valid_params_token = [](const std::string &token) {
+        return token == "cpu" || token == "htp" || token == "disk" || token == "ram";
+    };
+    auto is_valid_params_module = [](const std::string &mod) {
+        return mod == "diffusion" || mod == "model" || mod == "unet" || mod == "dit" ||
+               mod == "te" || mod == "clip" || mod == "text" || mod == "textencoder" ||
+               mod == "textencoders" || mod == "conditioner" || mod == "cond" ||
+               mod == "llm" || mod == "t5" || mod == "t5xxl" ||
+               mod == "vae" || mod == "firststage" || mod == "autoencoder" || mod == "tae" ||
+               mod == "clipvision" || mod == "vision" ||
+               mod == "controlnet" || mod == "control" ||
+               mod == "upscaler" || mod == "esrgan" || mod == "hires" ||
+               mod == "all" || mod == "default" || mod == "*";
+    };
+    auto is_valid_params_backend_spec = [&](const std::string &spec) -> bool {
+        if (spec.empty()) return true;
+        if (spec.find(',') == std::string::npos && spec.find('=') == std::string::npos) {
+            return is_valid_params_token(spec);
+        }
+        size_t pos = 0;
+        bool saw_entry = false;
+        while (pos <= spec.size()) {
+            const size_t comma = spec.find(',', pos);
+            std::string part = comma == std::string::npos ? spec.substr(pos) : spec.substr(pos, comma - pos);
+            if (!part.empty()) {
+                const size_t eq = part.find('=');
+                if (eq == std::string::npos) {
+                    if (!is_valid_params_token(part)) return false;
+                } else {
+                    const std::string mod = part.substr(0, eq);
+                    const std::string val = part.substr(eq + 1);
+                    if (!is_valid_params_module(mod) || !is_valid_params_token(val)) return false;
+                }
+                saw_entry = true;
+            }
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+        return saw_entry;
+    };
+    if (!is_valid_params_backend_spec(params_backend)) {
+        return failure("INPUT_INVALID", "paramsBackend must be \"disk\", \"ram\", \"cpu\", \"htp\", empty, or module=value list");
     }
 
     if (prompt.empty()) return failure("INPUT_INVALID", "prompt is empty");
@@ -856,7 +1057,14 @@ json execute(const std::string &request_json, bool push_frames = false) {
     }
     if (fps <= 0 || fps > 120) return failure("INPUT_INVALID", "fps is out of range");
     if (steps <= 0 || steps > 200) return failure("INPUT_INVALID", "steps are out of range");
-    if (sampler != "euler") return failure("INPUT_INVALID", "only the pinned euler sampler is supported");
+    int32_t external_sampler_id = MCA_WAN_SAMPLER_EULER;
+    if (engine == "sdcpp_external") {
+        if (!sampler_from_name(sampler, external_sampler_id)) {
+            return failure("INPUT_INVALID", "unsupported sampler for engine=sdcpp_external");
+        }
+    } else if (sampler != "euler") {
+        return failure("INPUT_INVALID", "only the pinned euler sampler is supported");
+    }
     if (!std::isfinite(guidance) || guidance <= 0.0 || guidance > 100.0) {
         return failure("INPUT_INVALID", "guidance is out of range");
     }
@@ -989,6 +1197,16 @@ json execute(const std::string &request_json, bool push_frames = false) {
         !safe_child_path(canonical_root, canonical_run)) {
         return failure("INPUT_INVALID", "run directory must resolve inside the staging root");
     }
+    char canonical_model_root[PATH_MAX] = {};
+    const bool has_model_root = !model_root.empty() && is_directory(model_root) &&
+                                realpath(model_root.c_str(), canonical_model_root) != nullptr;
+    auto is_allowed_aux_file = [&](const std::string &candidate, char *resolved_out) -> bool {
+        if (!is_regular_file(candidate) || realpath(candidate.c_str(), resolved_out) == nullptr) {
+            return false;
+        }
+        return safe_child_path(canonical_root, resolved_out) ||
+               (has_model_root && safe_child_path(canonical_model_root, resolved_out));
+    };
     if (!is_regular_file(dit_path) || !is_regular_file(encoder_path) || !is_regular_file(vae_path)) {
         return failure("MODEL_MISSING", "one or more pinned model components are missing");
     }
@@ -1003,18 +1221,18 @@ json execute(const std::string &request_json, bool push_frames = false) {
         }
     }
     if (!tae_path.empty()) {
-        if (!is_regular_file(tae_path) || !safe_child_path(canonical_root, tae_path)) {
-            return failure("INPUT_INVALID", "TAE decoder must be a staged regular file");
+        char canonical_tae[PATH_MAX] = {};
+        if (!is_allowed_aux_file(tae_path, canonical_tae)) {
+            return failure("INPUT_INVALID", "TAE decoder must be a staged or model-root regular file");
         }
     }
     for (const auto &lora_file : external_lora_paths) {
         // Both sides are resolved: /data/data and /data/user/0 name the same directory, and a caller
-        // cannot know which form the app's staging root resolved to. Resolving also rejects a symlink
-        // that escapes the staging root (the app process cannot read outside it anyway).
+        // cannot know which form the app's staging/model root resolved to. Resolving also rejects a
+        // symlink that escapes both roots (the app process cannot read outside them anyway).
         char canonical_lora[PATH_MAX] = {};
-        if (!is_regular_file(lora_file) || realpath(lora_file.c_str(), canonical_lora) == nullptr ||
-            !safe_child_path(canonical_root, canonical_lora)) {
-            return failure("INPUT_INVALID", std::string("LoRA weights must be a staged regular file under ") + canonical_root + ": " + lora_file);
+        if (!is_allowed_aux_file(lora_file, canonical_lora)) {
+            return failure("INPUT_INVALID", std::string("LoRA weights must be a regular file under staging or model root: ") + lora_file);
         }
     }
 
@@ -1091,7 +1309,9 @@ json execute(const std::string &request_json, bool push_frames = false) {
              " seed=" + std::to_string(seed) +
              " guidance=" + std::to_string(guidance) +
              " flow_shift=" + std::to_string(flow_shift) +
-             " flash_attn=" + (flash_attn ? "true" : "false") + " vae_tiling=" + (vae_tiling ? std::to_string(tile_x) + "x" + std::to_string(tile_y) + "@" + std::to_string(tile_overlap) : std::string("off")) +
+             " flash_attn=" + (flash_attn ? "true" : "false") +
+             " params_backend=" + params_backend +
+             " vae_tiling=" + (vae_tiling ? std::to_string(tile_x) + "x" + std::to_string(tile_y) + "@" + std::to_string(tile_overlap) : std::string("off")) +
              " lora=" + (!lora_active ? std::string("off") : lora_path + "@" + std::to_string(lora_weight)) + " prompt_fp=" + prompt_fingerprint(prompt) +
              " negative_fp=" + (negative_prompt.empty() ? std::string("none") : prompt_fingerprint(negative_prompt)));
 
@@ -1148,6 +1368,8 @@ json execute(const std::string &request_json, bool push_frames = false) {
     // Non-empty only when the pre-flight HTP availability check switched this run to cpu.
     std::string external_backend_fallback;
     std::string external_backend_reason;
+    std::string effective_te_backend = te_backend;
+    std::string te_backend_fallback;
     if (engine == "sdcpp_external") {
         std::string engine_error;
         // Decision point: BEFORE any context/weight creation. Only an unavailable HTP (FastRPC
@@ -1155,7 +1377,7 @@ json execute(const std::string &request_json, bool push_frames = false) {
         // another backend.
         std::string actual_backend = backend;
         if (actual_backend == "htp") {
-            const std::string htp_reason = htp_preflight_unavailable_reason();
+            const std::string htp_reason = htp_preflight_unavailable_reason(htp_skel_dir);
             if (!htp_reason.empty()) {
                 actual_backend = "cpu";
                 external_backend_fallback = "htp->cpu";
@@ -1164,6 +1386,20 @@ json execute(const std::string &request_json, bool push_frames = false) {
             }
         }
         effective_external_backend = actual_backend;
+        const bool te_auto_requested = (te_backend == "auto");
+        bool te_auto_selected_gpu = false;
+        if (te_auto_requested) {
+            const std::string ocl_reason = opencl_preflight_unavailable_reason(htp_skel_dir);
+            if (ocl_reason.empty()) {
+                effective_te_backend = "gpu";
+                te_auto_selected_gpu = true;
+                log_line("te_backend=auto -> gpu (opencl_ready)");
+            } else {
+                effective_te_backend = "cpu";
+                te_backend_fallback = "auto->cpu";
+                log_line("te_backend=auto -> cpu reason=" + ocl_reason);
+            }
+        }
         // Sampling start/finish boundaries as before; the v2 adapter additionally reports real
         // per-step progress through the same channel, so waiters see actual sampler progress.
         progress_callback(0, static_cast<int>(steps), 0.0f, nullptr);
@@ -1182,7 +1418,7 @@ json execute(const std::string &request_json, bool push_frames = false) {
         external.end_image_path = end_image_path;
         external.tae_path = tae_path;
         external.diffusion_backend = actual_backend;
-        external.te_backend = te_backend;
+        external.te_backend = effective_te_backend;
         external.vae_backend = vae_backend;
         external.params_backend = params_backend;
         external.lora_paths = external_lora_paths;
@@ -1198,20 +1434,82 @@ json execute(const std::string &request_json, bool push_frames = false) {
         external.guidance = static_cast<float>(guidance);
         external.flow_shift = static_cast<float>(flow_shift);
         external.max_vram_gib = static_cast<float>(max_vram_gib);
-        external.sampler = MCA_WAN_SAMPLER_EULER;
+        external.sampler = external_sampler_id;
         external.scheduler = scheduler_id;
         external.vae_profile = vae_profile;
-        external.offload_to_cpu = offload_to_cpu;
+        const bool non_cpu_aux = (!effective_te_backend.empty() && effective_te_backend != "cpu") ||
+                                 (!vae_backend.empty() && vae_backend != "cpu");
+        external.offload_to_cpu = non_cpu_aux ? 0 : offload_to_cpu;
         external.spatial_tiling = spatial_tiling;
         external.temporal_tiling = temporal_tiling;
         external.tile_size = tile_size;
         external.tile_frames = tile_frames;
+        // Optional built-in diffusion cache override (patch 0021-sd-cache-env-override).
+        const std::string cache_mode = body.value("cacheMode", std::string());
+        if (!cache_mode.empty() && cache_mode != "disabled") {
+            setenv("MCA_SD_CACHE_MODE", cache_mode.c_str(), 1);
+            if (body.contains("cacheThreshold") && body["cacheThreshold"].is_number()) {
+                setenv("MCA_SD_CACHE_THRESHOLD", std::to_string(body["cacheThreshold"].get<double>()).c_str(), 1);
+            } else {
+                unsetenv("MCA_SD_CACHE_THRESHOLD");
+            }
+            if (body.contains("cacheStart") && body["cacheStart"].is_number()) {
+                setenv("MCA_SD_CACHE_START", std::to_string(body["cacheStart"].get<double>()).c_str(), 1);
+            } else {
+                unsetenv("MCA_SD_CACHE_START");
+            }
+            if (body.contains("cacheEnd") && body["cacheEnd"].is_number()) {
+                setenv("MCA_SD_CACHE_END", std::to_string(body["cacheEnd"].get<double>()).c_str(), 1);
+            } else {
+                unsetenv("MCA_SD_CACHE_END");
+            }
+            if (body.contains("cacheWarmup") && body["cacheWarmup"].is_number_integer()) {
+                setenv("MCA_SD_CACHE_WARMUP", std::to_string(body["cacheWarmup"].get<int>()).c_str(), 1);
+            } else {
+                unsetenv("MCA_SD_CACHE_WARMUP");
+            }
+            log_line("sd cache mode=" + cache_mode);
+        } else {
+            unsetenv("MCA_SD_CACHE_MODE");
+            unsetenv("MCA_SD_CACHE_THRESHOLD");
+            unsetenv("MCA_SD_CACHE_START");
+            unsetenv("MCA_SD_CACHE_END");
+            unsetenv("MCA_SD_CACHE_WARMUP");
+        }
+        // Optional scoped UMT5 pure-text embedding cache dir (patch 0018-umt5-embedding-cache).
+        // Set per-run so switching encoder quantizations never reuses stale embeddings.
+        if (body.contains("umt5CacheDir") && body["umt5CacheDir"].is_string()) {
+            const std::string umt5_cache_dir = body["umt5CacheDir"].get<std::string>();
+            if (!umt5_cache_dir.empty()) {
+                setenv("MCA_UMT5_CACHE_DIR", umt5_cache_dir.c_str(), 1);
+            } else {
+                unsetenv("MCA_UMT5_CACHE_DIR");
+            }
+        } else {
+            unsetenv("MCA_UMT5_CACHE_DIR");
+        }
         // flashAttn is a diagnostic seam for the built-in engine (default true). The external
         // engine historically ran without flash attention, so only an explicit key changes it.
         external.flash_attn = body.contains("flashAttn") && flash_attn ? 1 : 0;
-        const ExternalVideoOutcome outcome =
+        ExternalVideoOutcome outcome =
             run_external_video_into_frames(external, &raw_frames, &raw_count, &engine_error,
                                            &effective_external_backend, &raw_frames_spooled);
+        if (outcome == ExternalVideoOutcome::kFailed && te_auto_selected_gpu &&
+            raw_count == 0 && !g_video_cancel.load(std::memory_order_relaxed) &&
+            te_error_allows_cpu_fallback(engine_error)) {
+            log_line("te_backend fallback=gpu->cpu reason=" + engine_error);
+            effective_te_backend = "cpu";
+            te_backend_fallback = "gpu->cpu";
+            external.te_backend = "cpu";
+            const bool aux_non_cpu = !vae_backend.empty() && vae_backend != "cpu";
+            external.offload_to_cpu = aux_non_cpu ? 0 : offload_to_cpu;
+            engine_error.clear();
+            raw_frames = nullptr;
+            raw_count = 0;
+            raw_frames_spooled = false;
+            outcome = run_external_video_into_frames(external, &raw_frames, &raw_count, &engine_error,
+                                                     &effective_external_backend, &raw_frames_spooled);
+        }
         if (outcome == ExternalVideoOutcome::kCancelled) {
             set_progress("cancelled");
             return json{
@@ -1345,6 +1643,8 @@ json execute(const std::string &request_json, bool push_frames = false) {
              {"externalBackend", effective_external_backend},
              {"externalBackendFallback", external_backend_fallback},
              {"externalBackendReason", external_backend_reason},
+             {"teBackend", effective_te_backend},
+             {"teBackendFallback", te_backend_fallback},
          }},
     };
 }

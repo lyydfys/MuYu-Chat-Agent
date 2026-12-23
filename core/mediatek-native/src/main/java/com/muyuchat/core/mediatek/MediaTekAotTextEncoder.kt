@@ -62,8 +62,8 @@ class MediaTekAotTextEncoder(
         lk: Int = DEFAULT_LK,
         isCancelled: () -> Boolean = { false },
     ): Encoding {
-        val tokens = tokenizer.encodePrompt(prompt, lk)
-        return encodeTokens(tokens.qwen, tokens.t5, lk, isCancelled)
+        val tokens = tokenizer.encodeWeightedPrompt(prompt, lk)
+        return encodeTokens(tokens.qwen, tokens.t5, lk, isCancelled, tokens.t5Weights)
     }
 
     fun encodeTokens(
@@ -71,16 +71,23 @@ class MediaTekAotTextEncoder(
         t5Tokens: IntArray,
         lk: Int = DEFAULT_LK,
         isCancelled: () -> Boolean = { false },
+        t5Weights: FloatArray? = null,
     ): Encoding {
         require(lk in 2..1024) { "lk must be within 2..1024" }
         require(qwenTokens.isNotEmpty()) { "the Qwen stream must not be empty" }
         require(t5Tokens.isNotEmpty()) { "the T5 stream must not be empty" }
         require(qwenTokens.size <= lk) { "Qwen tokens ${qwenTokens.size} exceed lk $lk" }
         require(t5Tokens.size <= lk) { "T5 tokens ${t5Tokens.size} exceed lk $lk" }
+        if (t5Weights != null) {
+            require(t5Weights.size == t5Tokens.size) {
+                "T5 weights ${t5Weights.size} must match T5 tokens ${t5Tokens.size}"
+            }
+            require(t5Weights.all(Float::isFinite)) { "T5 weights contain a non-finite value" }
+        }
         requireSupportedModel()
         val started = System.nanoTime()
         val qwen = runQwen(qwenTokens, isCancelled)
-        val context = runAdapter(t5Tokens, qwen, lk, isCancelled)
+        val context = runAdapter(t5Tokens, qwen, lk, isCancelled, t5Weights)
         val elapsed = (System.nanoTime() - started) / 1_000_000L
         return statistics(context, lk, qwenTokens, t5Tokens, elapsed)
     }
@@ -150,6 +157,7 @@ class MediaTekAotTextEncoder(
         qwen: Array<FloatArray>,
         lk: Int,
         isCancelled: () -> Boolean,
+        t5Weights: FloatArray? = null,
     ): FloatArray {
         val positions = t5Tokens.size
         val qwenPositions = qwen.size
@@ -237,6 +245,10 @@ class MediaTekAotTextEncoder(
         for (position in 0 until min(positions, lk)) {
             val projected = weights.linear(stream[position], "a.out", outputBias)
             val normalized = rmsNorm(projected, outputNorm)
+            val weight = t5Weights?.get(position) ?: 1.0f
+            if (weight != 1.0f) {
+                for (index in normalized.indices) normalized[index] *= weight
+            }
             System.arraycopy(normalized, 0, context, position * HIDDEN, HIDDEN)
         }
         return context

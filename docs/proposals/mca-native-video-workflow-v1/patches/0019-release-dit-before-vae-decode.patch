@@ -1,0 +1,140 @@
+# Source: src/model_manager.{h,cpp}, src/pipeline/video.cpp (happyyzy/stable-diffusion.cpp @ 417f7cc2)
+# Change: Release Diffusion/HighNoiseDiffusion parameter and compute staging blocks immediately
+#         after sampling completes (before VAE/TAEHV decode) so DiT (~3.2 GiB) never overlaps
+#         with the long-clip TAEHV compute buffer (~3.3 GiB on 17 frames).
+diff --git a/src/model_manager.h b/src/model_manager.h
+--- a/src/model_manager.h
++++ b/src/model_manager.h
+@@ -268,6 +268,7 @@
+     bool segmented_compute_enabled() const override { return !segmented_compute_disabled_; }
+     bool prefetch_enabled() const override { return !prefetch_disabled_; }
+     void release_compute_backend_params(const std::vector<ggml_tensor*>& tensors) override;
++    void release_component_storage(ModelComponent component);
+     void evict_compute_backend_params(const std::vector<ggml_tensor*>& tensors) override;
+     WeightResidencyInfo inspect_compute_backend_params(
+         const std::vector<ggml_tensor*>& tensors) const override;
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -1175,6 +1175,109 @@
+     }
+ }
+ 
++void ModelManager::release_component_storage(ModelComponent component) {
++    std::unordered_set<TensorState*> targets;
++    for (auto& state : tensor_states_) {
++        if (state == nullptr) {
++            continue;
++        }
++        // Applied LoRA tensors share ParamsStorageBlocks with Diffusion weights (1099 + 825 = 1924
++        // on Wan2.2 TI2V-5B Turbo). Include them when releasing Diffusion before VAE decode; sd->lora_stat()
++        // reads only runtime_lora_models metadata, never tensor buffers.
++        const bool include_lora = (component == ModelComponent::Diffusion ||
++                                   component == ModelComponent::HighNoiseDiffusion) &&
++                                  state->component == ModelComponent::LoRA;
++        if (state->component == component || include_lora) {
++            state->pin_count          = 0;
++            state->applied_lora_epoch = UINT64_MAX;
++            targets.insert(state.get());
++        }
++    }
++    if (targets.empty()) {
++        LOG_INFO("model manager release_component_storage(%s): no registered tensors",
++                 model_component_name(component));
++        return;
++    }
++    clear_all_prefetched_params();
++    struct ReleaseStats {
++        size_t bytes   = 0;
++        size_t tensors = 0;
++        size_t blocks  = 0;
++    };
++    ReleaseStats compute_stats;
++    for (auto it = compute_staging_blocks_.begin(); it != compute_staging_blocks_.end();) {
++        ComputeStagingBlock* block = it->get();
++        const bool match           = std::all_of(
++            block->staged_tensors.begin(),
++            block->staged_tensors.end(),
++            [&targets](const std::pair<TensorState*, ggml_tensor*>& pair) {
++                return pair.first == nullptr || targets.find(pair.first) != targets.end();
++            });
++        if (match) {
++            if (block->buffer != nullptr) {
++                compute_stats.bytes += ggml_backend_buffer_get_size(block->buffer);
++                compute_stats.tensors += block->staged_tensors.size();
++                ++compute_stats.blocks;
++            }
++            free_compute_staging_block(*block);
++            it = compute_staging_blocks_.erase(it);
++        } else {
++            ++it;
++        }
++    }
++    size_t skipped_staged = 0;
++    size_t skipped_comp   = 0;
++    ReleaseStats params_stats;
++    for (auto it = params_storage_blocks_.begin(); it != params_storage_blocks_.end();) {
++        ParamsStorageBlock* block = it->get();
++        bool has_staged           = false;
++        bool has_other_comp       = false;
++        for (TensorState* state : block->states) {
++            if (state == nullptr) {
++                continue;
++            }
++            if (targets.find(state) == targets.end()) {
++                has_other_comp = true;
++            } else if (state->staged_to_compute_backend) {
++                has_staged = true;
++            }
++        }
++        const bool match = !block->states.empty() && !has_other_comp && !has_staged;
++        if (match) {
++            if (block->buffer != nullptr) {
++                params_stats.bytes += ggml_backend_buffer_get_size(block->buffer);
++                params_stats.tensors += block->states.size();
++                ++params_stats.blocks;
++            }
++            free_params_storage_block(*block);
++            it = params_storage_blocks_.erase(it);
++        } else {
++            if (has_staged) ++skipped_staged;
++            if (has_other_comp) ++skipped_comp;
++            ++it;
++        }
++    }
++    if (params_stats.blocks > 0 || compute_stats.blocks > 0) {
++        LOG_INFO("model manager released %s storage before decode (params=%.2f MB/%zu tensors/%zu blocks, compute=%.2f MB/%zu blocks)",
++                 model_component_name(component),
++                 params_stats.bytes / (1024.f * 1024.f),
++                 params_stats.tensors,
++                 params_stats.blocks,
++                 compute_stats.bytes / (1024.f * 1024.f),
++                 compute_stats.blocks);
++    } else {
++        LOG_INFO("model manager release_component_storage(%s): no blocks matched (targets=%zu, params_blocks=%zu, compute_blocks=%zu, skipped_staged=%zu, skipped_comp=%zu)",
++                 model_component_name(component),
++                 targets.size(),
++                 params_storage_blocks_.size(),
++                 compute_staging_blocks_.size(),
++                 skipped_staged,
++                 skipped_comp);
++    }
++}
++
+ void ModelManager::release_all() {
+     clear_all_prefetched_params();
+     runtime_residencies_.clear();
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -2212,6 +2212,10 @@
+             final_latent = sd::ops::slice(final_latent, 2, latents.ref_image_num, final_latent.shape()[2]);
+         }
+ 
++        if (sd->model_manager != nullptr) {
++            sd->model_manager->release_component_storage(ModelComponent::Diffusion);
++            sd->model_manager->release_component_storage(ModelComponent::HighNoiseDiffusion);
++        }
+         if (sd->get_cancel_flag() == SD_CANCEL_ALL) {
+             LOG_ERROR("cancelling generation before video decode");
+             free_sd_audio(generated_audio);

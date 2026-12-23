@@ -47,7 +47,10 @@ sd_ctx_t *ensure_context(const mca::sd::ComponentPaths &paths,
                          bool unload_after_stages = false,
                          sd_qwen_image_21_phase_t qwen_phase = SD_QWEN_IMAGE_21_PHASE_FULL,
                          const std::string &requested_backend_mode = "auto",
-                         std::string *effective_backend_mode = nullptr);
+                         std::string *effective_backend_mode = nullptr,
+                         bool chroma_use_dit_mask = true,
+                         bool qwen_image_zero_cond_t = false,
+                         bool flash_attn = true);
 
 nlohmann::json measure_clip_prompt_tokens(const std::string &prompt, int max_tokens);
 

@@ -84,4 +84,28 @@
     <string name="video_import_dialog_summary_info_one">%1$d note</string>
     <string name="video_import_dialog_summary_info_many">%1$d notes</string>
 
+    <!-- ComfyUI missing LoRA pairing and explicit skip. -->
+    <string name="video_import_dialog_lora_section_title">LoRA asset pairing (never silently dropped)</string>
+    <string name="video_import_dialog_lora_required">Requires LoRA: %1$s (weight %2$.2f)</string>
+    <string name="video_import_dialog_lora_bound">Bound: %1$s → %2$s (weight %3$.2f)</string>
+    <string name="video_import_dialog_lora_skipped">Explicitly skipped: %1$s (recorded on save)</string>
+    <string name="video_import_dialog_lora_bind_exact">Bind "%1$s"</string>
+    <string name="video_import_dialog_lora_bind_exact_a11y">Bind local LoRA %1$s</string>
+    <string name="video_import_dialog_lora_pick_local">Pick local LoRA</string>
+    <string name="video_import_dialog_lora_pick_local_a11y">Pick any local LoRA for %1$s</string>
+    <string name="video_import_dialog_lora_rebind">Change binding</string>
+    <string name="video_import_dialog_lora_import_file">Import file</string>
+    <string name="video_import_dialog_lora_import_file_a11y">Import a LoRA file to replace %1$s</string>
+    <string name="video_import_dialog_lora_skip">Skip</string>
+    <string name="video_import_dialog_lora_skip_a11y">Explicitly skip LoRA %1$s</string>
+
+    <!-- Remote ComfyUI passthrough guidance when local lowering is not runnable. -->
+    <string name="video_import_dialog_remote_guide_title">Remote ComfyUI passthrough</string>
+    <string name="video_import_dialog_remote_guide_body">Contains nodes not supported on-device. The backend will never switch silently; save this revision and go to Advanced → Workflow → Remote ComfyUI to configure an endpoint and run it remotely.</string>
+    <string name="video_import_dialog_remote_guide_unwired">Remote ComfyUI probe port is not wired; you can still save this revision as a record.</string>
+    <string name="video_import_dialog_remote_guide_save_and_open">Save &amp; go to Remote ComfyUI</string>
+    <string name="video_import_dialog_remote_guide_save_and_open_a11y">Save revision and open Remote ComfyUI section</string>
+    <string name="video_import_dialog_remote_guide_open">Go to Remote ComfyUI</string>
+    <string name="video_import_dialog_remote_guide_open_a11y">Close dialog and jump to Remote ComfyUI section</string>
+
 </resources>

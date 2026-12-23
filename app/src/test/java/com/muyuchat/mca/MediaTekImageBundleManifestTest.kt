@@ -23,8 +23,10 @@ import com.muyuchat.core.mediatek.MediaTekNpugRounding
 import com.muyuchat.core.mediatek.MediaTekNpugSigmaSchedule
 import com.muyuchat.core.mediatek.MediaTekNpugTensorEncoding
 import com.muyuchat.core.mediatek.MediaTekNpugTopologyContract
+import com.muyuchat.feature.settings.OfflineTranslationStatusKind
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -284,6 +286,49 @@ class MediaTekImageBundleManifestTest {
                 )
             }.exceptionOrNull() as? LocalImageProductContractException
             assertEquals("unsupported_mediatek_anima_prompt_language", han?.code)
+
+            val fakePort = object : ImagePromptTranslationPort {
+                override suspend fun verifiedBundle(): VerifiedOfflinePromptTranslationBundle? = null
+
+                override suspend fun translate(
+                    bundle: VerifiedOfflinePromptTranslationBundle?,
+                    request: OfflinePromptTranslationRequest
+                ): OfflinePromptTranslationResolution = OfflinePromptTranslationResolution.Translated(
+                    originalPrompt = request.sourceText,
+                    translatedPrompt = "a red bird",
+                    originalNegativePrompt = "",
+                    effectiveNegativePrompt = "",
+                    result = OfflinePromptTranslationResult(
+                        requestFingerprint = request.fingerprint,
+                        bundleFingerprint = "c".repeat(64),
+                        sourceLanguage = OfflinePromptTranslationLanguage.ZH_HANS,
+                        targetLanguage = OfflinePromptTranslationLanguage.ENGLISH,
+                        translatedText = "a red bird",
+                        translatedNegativePrompt = null,
+                        maxOutputChars = LocalImagePromptExecution.MAX_EFFECTIVE_PROMPT_CHARS
+                    ),
+                    protectedTokens = emptyList()
+                )
+
+                override fun publishTranslationStatus(
+                    status: String,
+                    taskMessage: String,
+                    statusKind: OfflineTranslationStatusKind
+                ) = Unit
+            }
+            val translated = runBlocking {
+                prepareMediaTekImagePromptExecution(
+                    port = fakePort,
+                    model = record,
+                    prompt = "一只红色的鸟",
+                    options = LocalImageGenerationOptions(),
+                    captured = null
+                )
+            }
+            assertEquals(LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN, translated.method)
+            assertEquals("一只红色的鸟", translated.originalPrompt)
+            assertEquals("a red bird", translated.effectivePrompt)
+            assertEquals("", translated.effectiveNegativePrompt)
         } finally {
             fixture.root.deleteRecursively()
         }

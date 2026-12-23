@@ -48,4 +48,11 @@
     <string name="remote_workflow_section_submit">Submit to remote</string>
     <string name="remote_workflow_section_submit_a11y">Submit the task to the remote workflow service</string>
 
+    <!-- Two-stage remote HD refine presets. -->
+    <string name="remote_workflow_section_refine_presets_label">Two-stage remote HD refine presets (keeps prompt &amp; first frame)</string>
+    <string name="remote_workflow_section_refine_720p">720p refine (20 steps)</string>
+    <string name="remote_workflow_section_refine_1080p">1080p cinema (24 steps)</string>
+    <string name="remote_workflow_section_refine_720p_applied">Applied 720p remote refine preset (49 frames · 20 steps), ready to submit</string>
+    <string name="remote_workflow_section_refine_1080p_applied">Applied 1080p cinema preset (33 frames · 24 steps), ready to submit</string>
+
 </resources>

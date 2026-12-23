@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="video_simple_model_ready_title">模型已就绪</string>
+    <string name="video_simple_model_ready_detail">Wan2.2 TI2V-5B · 点击查看或管理组件</string>
+    <string name="video_simple_model_checking_title">正在校验本地模型</string>
+    <string name="video_simple_model_verifying_title">正在复核 SHA-256</string>
+    <string name="video_simple_model_checking_detail">Wan2.2 TI2V-5B · 点击查看组件详情</string>
+    <string name="video_simple_model_hide_detail">收起组件详情</string>
+
+    <string name="video_simple_prompt_label">画面描述</string>
+    <string name="video_simple_prompt_placeholder">一句话描述你想生成的画面和动作，例如：一只橘猫在窗边伸懒腰，阳光缓缓移动，镜头微推…</string>
+    <string name="video_simple_prompt_no_text_node">当前导入的工作流缺少文字输入节点，请切换到高级模式编辑。</string>
+    <string name="video_simple_prompt_counter">%1$d 字</string>
+    <string name="video_simple_examples_label">灵感试一试</string>
+    <string name="video_simple_i2v_tip">小技巧：切到「图生视频」上传首帧图片，主体更稳定、构图更可控</string>
+
+    <string name="video_simple_image_upload_title">上传首帧图片</string>
+    <string name="video_simple_image_upload_hint">支持相册常见图片，将按所选画幅与描述生成动态视频</string>
+    <string name="video_simple_image_selected_title">已选首帧图片</string>
+    <string name="video_simple_image_change">更换</string>
+    <string name="video_simple_image_remove">移除</string>
+    <string name="video_simple_image_missing_notice">请先上传一张首帧图片后再生成图生视频。</string>
+
+    <string name="video_simple_tier_label">清晰度</string>
+    <string name="video_simple_tier_draft">草稿 320p</string>
+    <string name="video_simple_tier_standard">标准 480p</string>
+
+    <string name="video_simple_aspect_label">画幅</string>
+    <string name="video_simple_aspect_portrait">竖屏 9:16</string>
+    <string name="video_simple_aspect_landscape">横屏 16:9</string>
+    <string name="video_simple_aspect_square">方形 1:1</string>
+
+    <string name="video_simple_duration_label">时长</string>
+    <string name="video_simple_duration_chip">%1$s秒</string>
+    <string name="video_simple_duration_chip_a11y">%1$d 帧，约 %2$s 秒（%3$d fps）</string>
+
+    <string name="video_simple_quality_label">速度与画质</string>
+    <string name="video_simple_quality_fast">极速</string>
+    <string name="video_simple_quality_fast_desc">4 步 · TAEHV（约 3 分钟）</string>
+    <string name="video_simple_quality_balanced">均衡 · 推荐</string>
+    <string name="video_simple_quality_balanced_desc">6 步 · 更少条纹（约 4 分钟）</string>
+    <string name="video_simple_quality_hq">高清 · 较慢</string>
+    <string name="video_simple_quality_hq_desc">完整 VAE（约 30–40 分钟）</string>
+
+    <string name="video_simple_sampler_label">采样风格</string>
+    <string name="video_simple_sampler_lcm">写实 · LCM</string>
+    <string name="video_simple_sampler_dpm2m">动感 · DPM++</string>
+    <string name="video_simple_sampler_euler">标准 · Euler</string>
+
+    <string name="video_simple_interp_label">流畅补帧（RIFE）</string>
+    <string name="video_simple_interp_off">关闭</string>
+    <string name="video_simple_interp_x2">2×</string>
+    <string name="video_simple_interp_x3">3×</string>
+    <string name="video_simple_interp_note"> · 补帧至 %1$d 帧（约 %2$s 秒）</string>
+    <string name="video_simple_interp_missing">未安装补帧权重（约 9.8 MB），本次将跳过补帧</string>
+    <string name="video_simple_interp_download_cta">下载补帧权重（9.8 MB）</string>
+    <string name="video_simple_interp_downloading">正在下载补帧权重… %1$s / %2$s</string>
+    <string name="video_simple_interp_verifying">正在校验补帧权重 SHA-256…</string>
+    <string name="video_simple_interp_download_failed">补帧权重下载失败：%1$s</string>
+
+    <string name="video_simple_summary_turbo_on">%1$d×%2$d · %3$d 帧（约 %4$s 秒）· %5$d 步 · Turbo 已就绪（CFG 1.0）</string>
+    <string name="video_simple_summary_turbo_off">%1$d×%2$d · %3$d 帧（约 %4$s 秒）· %5$d 步 · 未找到 Turbo 权重</string>
+    <string name="video_simple_eta_line">预计耗时：约 %1$s</string>
+    <string name="video_simple_cache_hit_hint">命中文本缓存 · 省约 1 分钟</string>
+    <string name="video_simple_high_ram_note">提示：长视频内存占用较高</string>
+    <string name="video_simple_output_ready">视频已生成，点击下方「立即播放」即可观看。</string>
+
+    <string name="video_simple_generate_cta">立即生成</string>
+    <string name="video_simple_open_advanced_hint">需要调整节点连线、导入工作流或连接远端？切换到高级模式</string>
+    <string name="video_simple_chip_selected">%1$s（已选）</string>
+
+    <!-- Prompt expansion (one-tap LLM rewrite). -->
+    <string name="video_simple_expand_prompt">一键扩写</string>
+    <string name="video_simple_expand_prompt_loading">扩写中…</string>
+    <string name="video_simple_expand_prompt_a11y">使用对话模型一键扩写视频提示词</string>
+    <string name="video_simple_expand_prompt_success">已扩写提示词（来源：%1$s）</string>
+    <string name="video_simple_expand_prompt_unavailable">暂不可扩写：%1$s</string>
+    <string name="video_simple_expand_prompt_failed">扩写失败：%1$s</string>
+
+    <!-- Scene templates & negative prompt drawer. -->
+    <string name="video_simple_scene_templates_label">场景模板（一键填入运镜与构图）</string>
+    <string name="video_simple_scene_portrait_dance">人像起舞</string>
+    <string name="video_simple_scene_landscape_cam">风景运镜</string>
+    <string name="video_simple_scene_product_showcase">产品展示</string>
+    <string name="video_simple_scene_cinema_closeup">电影特写</string>
+    <string name="video_simple_scene_anime_remake">动漫二创</string>
+    <string name="video_simple_scene_neon_night">夜景霓虹</string>
+    <string name="video_simple_negative_prompt_empty">反向提示词（可选，避免模糊/畸变）</string>
+    <string name="video_simple_negative_prompt_filled">反向提示词（已填写）</string>
+    <string name="video_simple_negative_prompt_placeholder">blurry, deformed hands, flicker, watermark</string>
+
+    <!-- Simplified H3 quality card, LoRA & post-processing card. -->
+    <string name="video_simple_quality_h3_title">电影音画 · H3（Flash 14B Q6_K）</string>
+    <string name="video_simple_quality_h3_desc">原生音频 + I2VA/FL2VA 高清写实 · 约 1–2.5 小时 · 建议插电</string>
+    <string name="video_simple_end_frame_label">尾帧插值 (FL2VA)</string>
+    <string name="video_simple_end_frame_add">+ 尾帧（可选）</string>
+    <string name="video_simple_end_frame_selected">已选尾帧 · 更换</string>
+    <string name="video_simple_end_frame_clear">清除</string>
+    <string name="video_simple_lora_quick_label">风格 LoRA 快捷叠加</string>
+    <string name="video_simple_lora_import_btn">+ 导入 LoRA</string>
+    <string name="video_simple_lora_flash_hint">当前「电影音画 · H3」使用 Flash 14B，已内置流映射蒸馏，外部 LoRA 不会挂载（切至高级版 Q4_K 可叠加）。</string>
+    <string name="video_simple_post_process_label">一键后处理增强</string>
+    <string name="video_simple_post_rife2">RIFE 2×</string>
+    <string name="video_simple_post_rife3">RIFE 3×</string>
+    <string name="video_simple_post_x2plus">NPU 2× 超分</string>
+    <string name="video_simple_post_codeformer">CodeFormer</string>
+    <string name="video_simple_post_enhance">去闪烁锐化</string>
+    <string name="video_simple_post_q4km">Q4_K_M 高精度</string>
+    <string name="video_simple_post_hevc">HEVC 高效编码</string>
+    <string name="video_simple_post_audio">原生音频</string>
+    <string name="video_simple_h3_eta_prefix">H3 预估 %1$s · </string>
+    <string name="video_simple_avail_ram_disk">可用内存 %1$.1f GB · 存储 %2$.1f GB</string>
+    <string name="video_simple_eta_seconds">%1$d 秒</string>
+    <string name="video_simple_eta_minutes">%1$d 分钟</string>
+    <string name="video_simple_eta_minutes_seconds">%1$d 分 %2$d 秒</string>
+
+    <!-- Recent generated images quick-pick strip (I2V first-frame selection). -->
+    <string name="video_recent_images_title">最近生图</string>
+    <string name="video_recent_images_empty_hint">暂无本地生图记录，可先在生图区生成或从相册选择</string>
+    <string name="video_recent_images_thumb_pick_a11y">选择该最近生图作为图生视频首帧</string>
+    <string name="video_recent_images_thumb_selected_a11y">已选该最近生图作为首帧</string>
+    <string name="video_recent_images_selected_with_prompt">已设为首帧并带入原提示词</string>
+    <string name="video_recent_images_selected_keep_prompt">已设为首帧，保留你当前手写的提示词</string>
+    <string name="video_recent_images_selected_only">已设为首帧</string>
+    <string name="video_recent_images_use_prompt_cta">带入原提示词</string>
+</resources>

@@ -156,7 +156,7 @@ class LocalImagePromptLanguageTest {
     fun `all recommended profiles require canonical English tags until native topology is verified`() {
         val targets = ImageExecutionProfileResolver.builtInTargets
 
-        assertEquals(26, targets.size)
+        assertEquals(54, targets.size)
         targets.forEach { target ->
             val profile = requireNotNull(
                 ImageExecutionProfileResolver.legacyBuiltInProfileForCompatibility(
@@ -2031,11 +2031,11 @@ class LocalImagePromptLanguageTest {
             originalNegativePrompt = originalNegativePrompt,
             effectiveNegativePrompt = effectiveNegativePrompt,
             negativePromptSource = negativePromptSource,
-            method = LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+            method = LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN,
             imageProfileBindingFingerprint = profile.bindingFingerprint,
             promptLanguageBindingFingerprint = profile.promptLanguageBindingFingerprint,
             translatorModelId = HyMt2PromptTranslationContract.SOURCE_ID,
-            translatorModelName = "Hy-MT2 1.8B Q4_K_M",
+            translatorModelName = HyMt2PromptTranslationContract.MODEL_DISPLAY_NAME,
             translatorRuntime = runtime,
             translatorModelSha256 = modelSha,
             translationPlanSha256 = requestFingerprint,

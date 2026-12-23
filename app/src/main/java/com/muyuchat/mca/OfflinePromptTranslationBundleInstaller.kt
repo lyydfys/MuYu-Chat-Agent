@@ -45,7 +45,7 @@ internal class OfflinePromptTranslationBundleInstaller(context: Context) {
                 HyMt2PromptTranslationContract.RUNTIME_NOTICE
             )
             require(documents.keys == expected && documents.values.none { it.isDirectory }) {
-                "The selected directory does not contain exactly the pinned Hy-MT2 model, manifest and notices."
+                "The selected directory does not contain exactly the pinned Hy-MT3 model, manifest and notices."
             }
 
             val stage = File(appContext.filesDir, "offline-prompt-translation.install-${UUID.randomUUID()}")
@@ -66,7 +66,7 @@ internal class OfflinePromptTranslationBundleInstaller(context: Context) {
                 copyPinned(
                     documents.getValue(HyMt2PromptTranslationContract.MODEL_NOTICE).uri,
                     File(stagedTranslation, HyMt2PromptTranslationContract.MODEL_NOTICE),
-                    11_639L,
+                    HyMt2PromptTranslationContract.MODEL_NOTICE_BYTES,
                     HyMt2PromptTranslationContract.MODEL_NOTICE_SHA256
                 )
                 copyPinned(
@@ -101,14 +101,14 @@ internal class OfflinePromptTranslationBundleInstaller(context: Context) {
         require(
             root.optString("kind") == OfflinePromptTranslationContract.MANIFEST_KIND &&
                 root.optInt("contractVersion") == 2 &&
-                root.optString("translatorFamily") == OfflineTranslatorFamily.HY_MT2.name &&
+                root.optString("translatorFamily") == OfflineTranslatorFamily.HY_MT3.name &&
                 root.optString("runtimeKind") == OfflineTranslationRuntimeKind.LLAMA_CPP.name &&
                 model.optString("sourceId") == HyMt2PromptTranslationContract.SOURCE_ID &&
                 model.optString("sourceRevision") == HyMt2PromptTranslationContract.SOURCE_REVISION &&
                 model.optString("sha256") == HyMt2PromptTranslationContract.MODEL_SHA256 &&
                 model.optLong("sizeBytes") == HyMt2PromptTranslationContract.MODEL_BYTES &&
                 runtime.optString("sourceRevision") == HyMt2PromptTranslationContract.RUNTIME_REVISION
-        ) { "The selected manifest is not the pinned Hy-MT2 translation package." }
+        ) { "The selected manifest is not the pinned Hy-MT3 translation package." }
     }
 
     private suspend fun copyPinned(source: Uri, destination: File, expectedBytes: Long, expectedSha256: String) {

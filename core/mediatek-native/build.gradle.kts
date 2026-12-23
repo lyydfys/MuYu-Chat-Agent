@@ -35,9 +35,11 @@ dependencies {
     // LiteRT's MediaTek provider is the public runtime bridge. The matching Neuron
     // implementation is supplied by the device OS; no proprietary SDK binary is
     // bundled by MCA.
-    implementation("com.google.ai.edge.litert:litert:2.3.0")
-    implementation("com.google.ai.edge.litert:litert-api:2.3.0")
-    implementation("com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.3.0")
+    // Share the LiteRT-LM runtime. Both CPU artifacts export libLiteRt.so
+    // and the Interpreter classes, so only the YNNPACK build can be packaged.
+    implementation("com.google.ai.edge.litert:litert-ynnpack:2.5.0")
+    implementation("com.google.ai.edge.litert:litert-api:2.5.0")
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-mediatek:2.5.0")
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)

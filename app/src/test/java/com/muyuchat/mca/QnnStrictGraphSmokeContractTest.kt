@@ -57,10 +57,10 @@ class QnnStrictGraphSmokeContractTest {
         val parser = source("app/src/main/java/com/muyuchat/mca/LocalQnnSmokeSpec.kt")
 
         listOf(
-            "f2a5d073d0c4492361eb49005f03acd6ecdceba652c6fc7ba68eddd2b4d98da7",
-            "629797a9eb5204a2465fa993e9efa2546c60dce93d9bcd009ba7b06fc62ecf3b",
-            "6baf4c28749e310404c1b079230cd47296d389fb4037f05267e589a50294bc66",
-            "b32367e717c331cbacce7dc3482c7e5668dea90c8cc77396dee3761845d2bdd6"
+            "18e3c15d0a5ee3a66a5831ee7201e3bbb90ce5aedc71a396db3042ff0871de97",
+            "daea7ad9561c6eee914d832a3a5317f6298a19944450bd99fc2a6da9a77c1469",
+            "2d42203ed412be2669d3665e873450591de540170a32c0672329044b9e97985f",
+            "f4835b45e2e937569b63b191e48b3a31f38ed0810b1e0c9ee7d4ff8442db02df"
         ).forEach { assertTrue(catalog.contains(it)) }
         assertTrue(catalog.contains("contextBinary = \"vae_encoder.bin\""))
         assertTrue(catalog.contains("ImageEngineQnnSmokeTensorSpec(\"input\", \"uint16\", listOf(1, 3, 512, 512))"))

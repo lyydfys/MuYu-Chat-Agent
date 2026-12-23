@@ -1,15 +1,25 @@
 package com.muyuchat.mca.composition
 
 import android.app.Application
+import com.muyuchat.core.video.contract.MiniMaxH3AssetPort
+import com.muyuchat.core.video.contract.VideoI2vHandoffPort
 import com.muyuchat.core.video.contract.VideoModelAssetPort
+import com.muyuchat.core.video.contract.VideoPromptExpanderPort
+import com.muyuchat.core.video.contract.VideoRecentImagesPort
+import com.muyuchat.core.video.contract.VideoRifeAssetPort
 import com.muyuchat.core.video.contract.VideoWorkflowPort
+import com.muyuchat.mca.video.image.RoomVideoRecentImagesAdapter
+import com.muyuchat.mca.video.image.VideoI2vHandoffStore
 import com.muyuchat.mca.McaRoomDatabase
 import com.muyuchat.mca.video.data.RoomVideoRunStore
 import com.muyuchat.mca.video.data.VideoMediaRecord
 import com.muyuchat.mca.video.execution.VideoGenerationOwner
 import com.muyuchat.mca.video.media.VideoMediaPublisher
+import com.muyuchat.mca.video.model.MiniMaxH3AssetOwner
+import com.muyuchat.mca.video.model.MiniMaxH3Profiles
 import com.muyuchat.mca.video.model.VideoModelAssetOwner
 import com.muyuchat.mca.video.model.VideoModelComponentRole
+import com.muyuchat.mca.video.model.VideoRifeAssetOwner
 import com.muyuchat.mca.video.model.Wan22Ti2v5bProfiles
 import com.muyuchat.mca.video.remote.RemoteWorkflowExecutionAdapter
 import com.muyuchat.mca.video.worker.LocalVideoWorkerAdapter
@@ -31,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 internal class VideoHostAssembly(
     application: Application,
     scope: CoroutineScope,
+    val promptExpander: VideoPromptExpanderPort? = null,
 ) {
     private val created = AtomicBoolean(false)
 
@@ -72,7 +83,8 @@ internal class VideoHostAssembly(
     internal fun installRuntimeLeaseProvider(
         provider: suspend () -> com.muyuchat.core.engine.EngineLifecycleLeaseHandle,
     ) {
-        check(!created.get()) { "runtime lease must be installed before the video owner is created" }
+        // Re-installing is expected when MainActivity/MainViewModel is recreated inside the same
+        // process after the process-scoped video owner has already been created.
         runtimeLeaseProvider = provider
     }
 
@@ -144,6 +156,34 @@ internal class VideoHostAssembly(
     }
 
     val modelAssetPort: VideoModelAssetPort get() = modelAssetOwner
+
+    private val rifeAssetOwner by lazy {
+        VideoRifeAssetOwner(
+            modelRoot = File(application.filesDir, "video_models/${Wan22Ti2v5bProfiles.MODEL_ID}"),
+            scope = scope,
+        )
+    }
+
+    val rifeAssetPort: VideoRifeAssetPort get() = rifeAssetOwner
+
+    private val miniMaxH3AssetOwner by lazy {
+        MiniMaxH3AssetOwner(
+            root = File(application.filesDir, "video_models/${MiniMaxH3Profiles.MODEL_ID}"),
+            scope = scope,
+        )
+    }
+
+    val miniMaxH3AssetPort: MiniMaxH3AssetPort get() = miniMaxH3AssetOwner
+
+    /** Process-scoped one-shot T2I → I2V handoff channel (kept outside MainViewModel). */
+    internal val i2vHandoffStore: VideoI2vHandoffStore = VideoI2vHandoffStore()
+
+    val i2vHandoffPort: VideoI2vHandoffPort get() = i2vHandoffStore
+
+    private val recentImagesAdapter by lazy { RoomVideoRecentImagesAdapter(appContext) }
+
+    /** Read-only port exposing recent local generated images for I2V quick-pick. */
+    val recentImagesPort: VideoRecentImagesPort get() = recentImagesAdapter
 }
 
 /**

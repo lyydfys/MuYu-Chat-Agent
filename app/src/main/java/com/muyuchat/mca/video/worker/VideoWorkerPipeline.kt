@@ -4,6 +4,9 @@ import android.content.Context
 import com.muyuchat.core.sdnative.NativeStableDiffusionBridge
 import com.muyuchat.core.video.contract.VideoErrorCode
 import com.muyuchat.core.video.contract.VideoRunStage
+import com.muyuchat.mca.video.codec.RifeOrtFrameSynthesizer
+import com.muyuchat.mca.video.codec.StreamingFrameInterpolator
+import com.muyuchat.mca.video.codec.VideoFrameInterpolationMath
 import com.muyuchat.mca.video.codec.VideoMp4Encoder
 import com.muyuchat.mca.video.model.ComponentVerification
 import com.muyuchat.mca.video.model.VideoModelAssetVerifier
@@ -40,12 +43,22 @@ class VideoWorkerPipeline(private val context: Context) {
     private val bridge = NativeStableDiffusionBridge()
 
     suspend fun execute(execution: VideoWorkerCore.Execution) {
+        val engineId = runCatching {
+            JSONObject(execution.payloadJson).optString("engine")
+        }.getOrDefault("")
+        if (engineId == com.muyuchat.core.video.contract.VideoLocalEngine.MINIMAX_H3) {
+            MiniMaxH3WorkerSupport.execute(execution, context)
+            return
+        }
         val payload = runCatching { ExecutionPayload.parse(execution.payloadJson) }.getOrElse {
             execution.complete(VideoWorkerCore.WorkerOutcome.Failed(VideoErrorCode.INPUT_INVALID, "执行参数无法解析"))
             return
         }
         execution.reportStage(VideoRunStage.PREPARE_INPUTS)
-        val manifest = Wan22Ti2v5bProfiles.Q4_0_Q4_K_M
+        val enginePrefs = runCatching {
+            com.muyuchat.mca.video.settings.VideoEnginePreferenceStore(context)
+        }.getOrNull()
+        val manifest = Wan22Ti2v5bProfiles.resolveManifest(enginePrefs?.wan22DitQuant(), payload.modelRoot)
         val verification = withContext(Dispatchers.IO) {
             VideoModelAssetVerifier.verify(
                 manifest = manifest,
@@ -58,7 +71,9 @@ class VideoWorkerPipeline(private val context: Context) {
             execution.complete(VideoWorkerCore.WorkerOutcome.Failed(modelProblem.first, modelProblem.second))
             return
         }
-        if (VideoWorkflowCompiler.modelFingerprintOf(manifest) != payload.modelFingerprint) {
+        val resolvedFp = VideoWorkflowCompiler.modelFingerprintOf(manifest)
+        val baselineFp = VideoWorkflowCompiler.modelFingerprintOf(Wan22Ti2v5bProfiles.Q4_0_Q4_K_M)
+        if (resolvedFp != payload.modelFingerprint && baselineFp != payload.modelFingerprint) {
             execution.complete(
                 VideoWorkerCore.WorkerOutcome.Failed(VideoErrorCode.MODEL_ROLE_MISMATCH, "模型清单指纹与冻结快照不一致"),
             )
@@ -71,27 +86,76 @@ class VideoWorkerPipeline(private val context: Context) {
 
         execution.reportStage(VideoRunStage.LOAD_MODEL)
         execution.reportStage(VideoRunStage.TEXT_ENCODE)
-        // External runs push every decoded frame straight into the encoder: the native call
-        // blocks until the codec takes the frame, so generation cannot outrun encoding and no
-        // frame is ever spooled to disk.
         val externalRequest = runCatching {
             JSONObject(execution.payloadJson).optString("engine").isNotEmpty()
         }.getOrDefault(false)
+        val nativePayloadJson = if (externalRequest) {
+            val withSkel = enrichExternalPayloadWithHtpSkelDir(
+                execution.payloadJson,
+                context.applicationInfo.nativeLibraryDir,
+            )
+            val withFlash = enrichExternalPayloadWithFlashAttn(withSkel)
+            val encoderSha = manifest.componentFor(com.muyuchat.mca.video.model.VideoModelComponentRole.TEXT_ENCODER_UMT5_XXL).sha256.orEmpty()
+            val cacheDir = UmT5EmbeddingCache.prepareAndPrune(
+                cacheRoot = File(context.filesDir, "video/cache/umt5"),
+                encoderFingerprint = encoderSha,
+            )
+            enrichExternalPayloadWithUmT5CacheDir(withFlash, cacheDir?.absolutePath)
+        } else {
+            execution.payloadJson
+        }
+        val requestedInterpFactor = if (externalRequest) {
+            enginePrefs?.frameInterpolationFactor() ?: 1
+        } else {
+            1
+        }
+        val activeInterpFactor = if (requestedInterpFactor > 1) {
+            val rifeFile = VideoFrameInterpolationMath.modelFileUnder(payload.modelRoot)
+            if (VideoFrameInterpolationMath.isModelAvailable(payload.modelRoot)) {
+                requestedInterpFactor
+            } else {
+                android.util.Log.w("McaVideoWorker", "RIFE model missing at ${rifeFile.absolutePath}; skipping interpolation")
+                1
+            }
+        } else {
+            1
+        }
+        val fullVaeDecode = enginePrefs?.isFullVaeEnabled() ?: false
+        val preferHevc = enginePrefs?.preferHevcEncoding() ?: false
+        val postEnhanceActive = externalRequest && !fullVaeDecode && (enginePrefs?.videoPostEnhanceEnabled() ?: true)
+        val wantWanUpscale2x = externalRequest && (enginePrefs?.miniMaxH3UpscaleMode() == "esrgan_2x")
+        val wanUpscalerFile = if (wantWanUpscale2x) {
+            com.muyuchat.mca.video.codec.VideoFrameUpscaler.resolveX2PlusFile(payload.modelRoot)
+        } else {
+            null
+        }
+        val wantWanFaceRestore = externalRequest && (enginePrefs?.miniMaxH3FaceRestoreEnabled() == true)
+        val wanFaceModels = if (wantWanFaceRestore) {
+            com.muyuchat.mca.video.codec.VideoFrameUpscaler.resolveFaceRestoreFiles(payload.modelRoot)
+        } else {
+            null
+        }
+        val needsSpoolPostPass = wanUpscalerFile != null || wanFaceModels != null
+        val streamingEnhancer = if (postEnhanceActive) {
+            com.muyuchat.mca.video.codec.VideoFramePostEnhancer(payload.width, payload.height)
+        } else {
+            null
+        }
         var pushMp4: VideoMp4Encoder? = null
         var pushConsumer: NativeStableDiffusionBridge.VideoFrameConsumer? = null
-        // The full Wan VAE is only survivable at 480p when spatially tiled, and the engine refuses
-        // the push sink while spatial tiling is on ("cannot stream temporal tiles"). That mode
-        // therefore writes frames and encodes afterwards; TAE keeps the streaming path.
-        val fullVaeDecode = runCatching {
-            com.muyuchat.mca.video.settings.VideoEnginePreferenceStore(context).isFullVaeEnabled()
-        }.getOrDefault(false)
-        if (externalRequest && !fullVaeDecode) {
+        var pushInterpolator: StreamingFrameInterpolator? = null
+        var pushInterpInitFailed = false
+        var pushInterpInitMs = 0L
+        var pushInterpPushMs = 0L
+        // Spool when full-VAE tiling OR post-decode ESRGAN/CodeFormer passes are active.
+        if (externalRequest && !fullVaeDecode && !needsSpoolPostPass) {
             val candidate = VideoMp4Encoder(isCancelled = execution::cancelRequested)
             val opened = candidate.open(
                 width = payload.width,
                 height = payload.height,
                 fps = payload.fps,
                 output = File(payload.runDirectory, "output.mp4"),
+                preferHevc = preferHevc,
             )
             if (opened != null) {
                 val startupFailure = opened as? VideoMp4Encoder.Result.Failed
@@ -105,7 +169,39 @@ class VideoWorkerPipeline(private val context: Context) {
                 return
             }
             pushMp4 = candidate
-            pushConsumer = NativeStableDiffusionBridge.VideoFrameConsumer { _, rgb -> candidate.submit(rgb) }
+            if (activeInterpFactor > 1) {
+                val rifeFile = VideoFrameInterpolationMath.modelFileUnder(payload.modelRoot)
+                val rifeThreads = payload.threads.coerceIn(1, 6)
+                pushConsumer = NativeStableDiffusionBridge.VideoFrameConsumer { _, rgb ->
+                    streamingEnhancer?.processInPlace(rgb)
+                    val current = pushInterpolator ?: run {
+                        val initStart = android.os.SystemClock.elapsedRealtime()
+                        val synth = RifeOrtFrameSynthesizer.open(rifeFile, threads = rifeThreads)
+                        pushInterpInitMs = android.os.SystemClock.elapsedRealtime() - initStart
+                        if (synth == null) {
+                            pushInterpInitFailed = true
+                            return@VideoFrameConsumer false
+                        }
+                        StreamingFrameInterpolator(
+                            width = payload.width,
+                            height = payload.height,
+                            factor = activeInterpFactor,
+                            synthesizer = synth,
+                            isCancelled = execution::cancelRequested,
+                            emitFrame = candidate::submit,
+                        ).also { pushInterpolator = it }
+                    }
+                    val pushStart = android.os.SystemClock.elapsedRealtime()
+                    val ok = current.push(rgb)
+                    pushInterpPushMs += android.os.SystemClock.elapsedRealtime() - pushStart
+                    ok
+                }
+            } else {
+                pushConsumer = NativeStableDiffusionBridge.VideoFrameConsumer { _, rgb ->
+                    streamingEnhancer?.processInPlace(rgb)
+                    candidate.submit(rgb)
+                }
+            }
         }
         val nativeJson = coroutineScope {
             val poll = launch(Dispatchers.IO) {
@@ -156,9 +252,9 @@ class VideoWorkerPipeline(private val context: Context) {
                 runCatching {
                     val consumer = pushConsumer
                     if (consumer != null) {
-                        bridge.generateVideoStreaming(execution.payloadJson, consumer)
+                        bridge.generateVideoStreaming(nativePayloadJson, consumer)
                     } else {
-                        bridge.generateVideo(execution.payloadJson)
+                        bridge.generateVideo(nativePayloadJson)
                     }
                 }.getOrElse { "{\"status\":\"failed\",\"code\":\"NATIVE_EXECUTION_FAILED\",\"detail\":\"${it.javaClass.simpleName}\"}" }
             }
@@ -172,22 +268,50 @@ class VideoWorkerPipeline(private val context: Context) {
         }
         when (native.optString("status")) {
             "cancelled" -> {
+                val synthFailed = pushInterpolator?.synthesisFailed == true
+                val initFailed = pushInterpInitFailed
+                pushInterpolator?.close()
                 pushMp4?.abort()
                 deleteRecursively(payload.runDirectory)
-                execution.complete(VideoWorkerCore.WorkerOutcome.Stopped)
+                when {
+                    initFailed -> execution.complete(
+                        VideoWorkerCore.WorkerOutcome.Failed(
+                            VideoErrorCode.NATIVE_EXECUTION_FAILED,
+                            "RIFE 补帧引擎未能初始化（请检查模型与 libonnxruntime.so）",
+                        ),
+                    )
+                    synthFailed -> execution.complete(
+                        VideoWorkerCore.WorkerOutcome.Failed(
+                            VideoErrorCode.NATIVE_EXECUTION_FAILED,
+                            "RIFE 补帧推理失败",
+                        ),
+                    )
+                    else -> execution.complete(VideoWorkerCore.WorkerOutcome.Stopped)
+                }
                 return
             }
 
             "failed" -> {
                 val code = runCatching { VideoErrorCode.valueOf(native.optString("code")) }
                     .getOrDefault(VideoErrorCode.NATIVE_EXECUTION_FAILED)
+                pushInterpolator?.close()
                 pushMp4?.abort()
                 execution.complete(VideoWorkerCore.WorkerOutcome.Failed(code, native.optString("detail").takeIf { it.isNotEmpty() }))
                 return
             }
 
-            "succeeded" -> Unit
+            "succeeded" -> {
+                pushInterpolator?.let { interp ->
+                    android.util.Log.i(
+                        "McaVideoWorker",
+                        "rife summary factor=$activeInterpFactor threads=${payload.threads.coerceIn(1, 6)} " +
+                            "emitted=${interp.emittedFrames} initMs=$pushInterpInitMs pushAndEncodeMs=$pushInterpPushMs",
+                    )
+                }
+                pushInterpolator?.close()
+            }
             else -> {
+                pushInterpolator?.close()
                 execution.complete(VideoWorkerCore.WorkerOutcome.Failed(VideoErrorCode.NATIVE_EXECUTION_FAILED, "native 状态未知"))
                 return
             }
@@ -237,19 +361,93 @@ class VideoWorkerPipeline(private val context: Context) {
         // The native call has fully returned: latent→RGB decoding is complete. This is a
         // completion marker for the real phase, not a fabricated progress percentage.
         execution.reportStage(VideoRunStage.DECODE, frameCount.toLong(), frameCount.toLong())
-        execution.reportStage(VideoRunStage.ENCODE)
         val frameDir = File(payload.runDirectory, "frames")
         val output = File(payload.runDirectory, "output.mp4")
+        var encodeWidth = payload.width
+        var encodeHeight = payload.height
+        if (pushMp4 == null && !execution.cancelRequested()) {
+            if (wanUpscalerFile != null) {
+                val upResult = withContext(Dispatchers.IO) {
+                    com.muyuchat.mca.video.codec.VideoFrameUpscaler.upscalePpmSequence2x(
+                        bridge = bridge,
+                        frameDir = frameDir,
+                        runDir = payload.runDirectory,
+                        frameNames = frameNames,
+                        upscalerFile = wanUpscalerFile,
+                        sourceWidth = encodeWidth,
+                        sourceHeight = encodeHeight,
+                        threads = payload.threads.coerceIn(1, 8),
+                        isCancelled = execution::cancelRequested,
+                        onProgress = { done, total ->
+                            execution.reportStage(VideoRunStage.DECODE, done.toLong(), total.toLong())
+                        },
+                    )
+                }
+                if (upResult != null) {
+                    encodeWidth = upResult.outputWidth
+                    encodeHeight = upResult.outputHeight
+                } else {
+                    android.util.Log.w("McaVideoWorker", "Wan2.2 ESRGAN 2x pass skipped/failed; encoding at native ${encodeWidth}x$encodeHeight")
+                }
+            }
+            if (wanFaceModels != null && !execution.cancelRequested()) {
+                val (detFile, cfFile) = wanFaceModels
+                val restored = withContext(Dispatchers.IO) {
+                    com.muyuchat.mca.video.codec.VideoFaceRestorer.restorePpmSequence(
+                        frameDir = frameDir,
+                        frameNames = frameNames,
+                        detectorFile = detFile,
+                        codeFormerFile = cfFile,
+                        threads = payload.threads.coerceIn(1, 8),
+                        isCancelled = execution::cancelRequested,
+                        onProgress = { done, total ->
+                            execution.reportStage(VideoRunStage.DECODE, done.toLong(), total.toLong())
+                        },
+                    )
+                }
+                android.util.Log.i("McaVideoWorker", "Wan2.2 CodeFormer restored=$restored/$frameCount")
+            }
+        }
+        execution.reportStage(VideoRunStage.ENCODE)
+        val spoolEnhancer = if (pushMp4 == null && postEnhanceActive) {
+            com.muyuchat.mca.video.codec.VideoFramePostEnhancer(encodeWidth, encodeHeight)
+        } else {
+            null
+        }
         when (
             val encoded = pushMp4?.close() ?: withContext(Dispatchers.IO) {
-                VideoMp4Encoder(isCancelled = execution::cancelRequested).encode(
-                    frameDir = frameDir,
-                    frameNames = frameNames,
-                    width = payload.width,
-                    height = payload.height,
-                    fps = payload.fps,
-                    output = output,
-                )
+                if (activeInterpFactor > 1) {
+                    val rifeFile = VideoFrameInterpolationMath.modelFileUnder(payload.modelRoot)
+                    val synth = RifeOrtFrameSynthesizer.open(rifeFile, threads = payload.threads.coerceIn(1, 6))
+                        ?: return@withContext VideoMp4Encoder.Result.Failed(
+                            VideoErrorCode.NATIVE_EXECUTION_FAILED,
+                            "RIFE 补帧引擎未能初始化",
+                        )
+                    encodeInterpolatedSpool(
+                        frameDir = frameDir,
+                        frameNames = frameNames,
+                        width = encodeWidth,
+                        height = encodeHeight,
+                        fps = payload.fps,
+                        factor = activeInterpFactor,
+                        synthesizer = synth,
+                        output = output,
+                        isCancelled = execution::cancelRequested,
+                        preferHevc = preferHevc,
+                        frameTransform = spoolEnhancer?.let { enh -> { rgb -> enh.processInPlace(rgb) } },
+                    )
+                } else {
+                    VideoMp4Encoder(isCancelled = execution::cancelRequested).encode(
+                        frameDir = frameDir,
+                        frameNames = frameNames,
+                        width = encodeWidth,
+                        height = encodeHeight,
+                        fps = payload.fps,
+                        output = output,
+                        preferHevc = preferHevc,
+                        frameTransform = spoolEnhancer?.let { enh -> { rgb -> enh.processInPlace(rgb) } },
+                    )
+                }
             }
         ) {
             is VideoMp4Encoder.Result.Encoded -> {
@@ -259,6 +457,18 @@ class VideoWorkerPipeline(private val context: Context) {
                     execution.complete(VideoWorkerCore.WorkerOutcome.Stopped)
                 } else {
                     deleteRecursively(frameDir)
+                    val totalOutputFrames = VideoFrameInterpolationMath.outputFrameCount(
+                        sourceFrames = frameCount,
+                        factor = activeInterpFactor,
+                    )
+                    if (totalOutputFrames != frameCount) {
+                        val meta = JSONObject()
+                            .put("sourceFrames", frameCount)
+                            .put("outputFrames", totalOutputFrames)
+                            .put("interpolationFactor", activeInterpFactor)
+                            .put("interpolator", "rife-v4.22-lite-fp16")
+                        File(payload.runDirectory, "interpolation-meta.json").writeText(meta.toString(), Charsets.UTF_8)
+                    }
                     execution.complete(VideoWorkerCore.WorkerOutcome.Succeeded)
                 }
             }
@@ -377,4 +587,100 @@ class VideoWorkerPipeline(private val context: Context) {
             }
         }
     }
+}
+
+internal fun enrichExternalPayloadWithHtpSkelDir(payloadJson: String, nativeLibraryDir: String?): String {
+    val dir = nativeLibraryDir?.takeIf { it.isNotBlank() }?.let(::File) ?: return payloadJson
+    if (!dir.isDirectory) return payloadJson
+    val hasHtpSkeleton = dir.listFiles().orEmpty().any { file ->
+        file.isFile && file.name.startsWith("libggml-htp-mca-") && file.name.endsWith(".so")
+    }
+    if (!hasHtpSkeleton) return payloadJson
+    return runCatching {
+        val json = JSONObject(payloadJson)
+        if (!json.has("htpSkelDir")) {
+            json.put("htpSkelDir", dir.absolutePath)
+        }
+        json.toString()
+    }.getOrDefault(payloadJson)
+}
+
+internal fun enrichExternalPayloadWithFlashAttn(payloadJson: String): String = runCatching {
+    val json = JSONObject(payloadJson)
+    if (!json.has("flashAttn")) {
+        json.put("flashAttn", true)
+    }
+    json.toString()
+}.getOrDefault(payloadJson)
+
+internal fun enrichExternalPayloadWithUmT5CacheDir(payloadJson: String, cacheDir: String?): String {
+    val dir = cacheDir?.takeIf { it.isNotBlank() } ?: return payloadJson
+    return runCatching {
+        val json = JSONObject(payloadJson)
+        if (!json.has("umt5CacheDir")) {
+            json.put("umt5CacheDir", dir)
+        }
+        json.toString()
+    }.getOrDefault(payloadJson)
+}
+
+private fun encodeInterpolatedSpool(
+    frameDir: File,
+    frameNames: List<String>,
+    width: Int,
+    height: Int,
+    fps: Int,
+    factor: Int,
+    synthesizer: RifeOrtFrameSynthesizer,
+    output: File,
+    isCancelled: () -> Boolean,
+    preferHevc: Boolean = false,
+    frameTransform: ((ByteArray) -> Unit)? = null,
+): VideoMp4Encoder.Result {
+    val encoder = VideoMp4Encoder(isCancelled = isCancelled)
+    encoder.open(width, height, fps, output, preferHevc = preferHevc)?.let {
+        synthesizer.close()
+        return it
+    }
+    val rgb = ByteArray(width * height * 3)
+    val interp = StreamingFrameInterpolator(
+        width = width,
+        height = height,
+        factor = factor,
+        synthesizer = synthesizer,
+        isCancelled = isCancelled,
+        emitFrame = encoder::submit,
+    )
+    try {
+        interp.use {
+            for (name in frameNames) {
+                if (isCancelled()) {
+                    encoder.abort()
+                    return VideoMp4Encoder.Result.Cancelled
+                }
+                val read = encoder.readPpm(frameDir, name, rgb, width, height)
+                    ?: run {
+                        encoder.abort()
+                        return VideoMp4Encoder.Result.Failed(VideoErrorCode.MEDIA_VERIFY_FAILED, "帧文件损坏或尺寸不符：$name")
+                    }
+                frameTransform?.invoke(read)
+                if (!it.push(read)) {
+                    encoder.abort()
+                    return if (it.synthesisFailed) {
+                        VideoMp4Encoder.Result.Failed(VideoErrorCode.NATIVE_EXECUTION_FAILED, "RIFE 补帧推理失败")
+                    } else {
+                        VideoMp4Encoder.Result.Cancelled
+                    }
+                }
+                frameDir.resolve(name).delete()
+            }
+        }
+    } catch (error: Throwable) {
+        encoder.abort()
+        return VideoMp4Encoder.Result.Failed(
+            VideoErrorCode.ENCODER_UNAVAILABLE,
+            "补帧编码异常：${error.javaClass.simpleName}",
+        )
+    }
+    return encoder.close()
 }

@@ -20,7 +20,10 @@ data class VideoWorkflowIssue(
  * Structural validation of a workflow document. The Wan frame/geometry baseline rules live in
  * [VideoWanBaselineRules]; parameter/port value checks live in [VideoWorkflowParamValidation].
  */
-fun validateVideoWorkflow(document: VideoWorkflowDocument): List<VideoWorkflowIssue> {
+fun validateVideoWorkflow(
+    document: VideoWorkflowDocument,
+    miniMaxH3FrameAlignment: Boolean = false,
+): List<VideoWorkflowIssue> {
     val issues = mutableListOf<VideoWorkflowIssue>()
 
     // 1. Duplicate node ids.
@@ -214,7 +217,7 @@ fun validateVideoWorkflow(document: VideoWorkflowDocument): List<VideoWorkflowIs
                     detail = "unknown parameter '$name' on node '${node.nodeId}'",
                 )
             } else {
-                validateParamValue(node, decl, value, issues)
+                validateParamValue(node, decl, value, issues, miniMaxH3FrameAlignment)
             }
         }
         for (decl in paramDecls) {

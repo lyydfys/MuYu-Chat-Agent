@@ -21,6 +21,9 @@ internal data class StableDiffusionComponentSelection(
     val vaePath: String? = null,
     val textEncoderPath: String? = null,
     val textEncoderSlot: String? = null,
+    val clipLPath: String? = null,
+    val clipGPath: String? = null,
+    val t5xxlPath: String? = null,
     val controlNetPath: String? = null,
     val tokenizerPath: String? = null,
     val llmVisionPath: String? = null,
@@ -61,6 +64,9 @@ internal data class StableDiffusionComponentSelection(
         .put("componentVaePath", vaePath.orEmpty())
         .put("componentTextEncoderPath", textEncoderPath.orEmpty())
         .put("componentTextEncoderSlot", textEncoderSlot.orEmpty())
+        .put("componentClipLPath", clipLPath.orEmpty())
+        .put("componentClipGPath", clipGPath.orEmpty())
+        .put("componentT5XxlPath", t5xxlPath.orEmpty())
         .put("componentControlNetPath", controlNetPath.orEmpty())
         .put("componentTokenizerPath", tokenizerPath.orEmpty())
         .put("componentLlmVisionPath", llmVisionPath.orEmpty())
@@ -79,6 +85,9 @@ internal data class StableDiffusionComponentSelection(
         .put("vaePath", vaePath.orEmpty())
         .put("textEncoderPath", textEncoderPath.orEmpty())
         .put("textEncoderSlot", textEncoderSlot.orEmpty())
+        .put("clipLPath", clipLPath.orEmpty())
+        .put("clipGPath", clipGPath.orEmpty())
+        .put("t5xxlPath", t5xxlPath.orEmpty())
         .put("controlNetPath", controlNetPath.orEmpty())
         .put("tokenizerPath", tokenizerPath.orEmpty())
         .put("llmVisionPath", llmVisionPath.orEmpty())
@@ -103,7 +112,16 @@ internal data class StableDiffusionComponentSelection(
         }
         requireSamePath("primaryPath", primaryPath, actual.optString("primaryPath"))
         if (fallback) {
-            listOf("vaePath", "textEncoderPath", "controlNetPath", "tokenizerPath", "llmVisionPath").forEach { name ->
+            listOf(
+                "vaePath",
+                "textEncoderPath",
+                "clipLPath",
+                "clipGPath",
+                "t5xxlPath",
+                "controlNetPath",
+                "tokenizerPath",
+                "llmVisionPath"
+            ).forEach { name ->
                 actual.optString(name).takeIf { it.isNotBlank() }?.let { selectedPath ->
                     requirePathInsideBundle(name, selectedPath)
                 }
@@ -116,6 +134,15 @@ internal data class StableDiffusionComponentSelection(
             textEncoderPath,
             actual.optString("textEncoderPath")
         )
+        if (clipLPath != null || actual.has("clipLPath")) {
+            requireOptionalSamePath("clipLPath", clipLPath, actual.optString("clipLPath"))
+        }
+        if (clipGPath != null || actual.has("clipGPath")) {
+            requireOptionalSamePath("clipGPath", clipGPath, actual.optString("clipGPath"))
+        }
+        if (t5xxlPath != null || actual.has("t5xxlPath")) {
+            requireOptionalSamePath("t5xxlPath", t5xxlPath, actual.optString("t5xxlPath"))
+        }
         requireOptionalSamePath("controlNetPath", controlNetPath, actual.optString("controlNetPath"))
         requireOptionalSamePath("tokenizerPath", tokenizerPath, actual.optString("tokenizerPath"))
         if (llmVisionPath != null || actual.has("llmVisionPath")) {
@@ -237,6 +264,7 @@ internal fun resolveStableDiffusionComponentSelection(
         ?.takeUnless { it == LocalImageModelFamily.CUSTOM && model.family != LocalImageModelFamily.CUSTOM }
         ?: model.family
     val byRole = linkedMapOf<String, ManifestComponentPath>()
+    val textEncoderFiles = mutableListOf<ManifestComponentPath>()
     var declaredLlmVision: ManifestComponentPath? = null
     for (index in 0 until declaredComponents.length()) {
         val component = declaredComponents.optJSONObject(index)
@@ -269,7 +297,9 @@ internal fun resolveStableDiffusionComponentSelection(
                 declaredLlmVision = ManifestComponentPath(file, required)
             }
         }
-        if (role != "OPTIONAL" && role != "CONFIG" && role != "CONDITIONING" && role != "LLM_VISION") {
+        if (role == "TEXT_ENCODER") {
+            textEncoderFiles += ManifestComponentPath(file, required)
+        } else if (role != "OPTIONAL" && role != "CONFIG" && role != "CONDITIONING" && role != "LLM_VISION") {
             require(byRole.put(role, ManifestComponentPath(file, required)) == null) {
                 "Image bundle manifest declares more than one $role component."
             }
@@ -287,17 +317,63 @@ internal fun resolveStableDiffusionComponentSelection(
     }
     val splitFamily = effectiveFamily.requiresExplicitStableDiffusionCompanions()
     val vae = byRole["VAE"]
-    val textEncoder = byRole["TEXT_ENCODER"]
+    val isPixelSpaceChroma = effectiveFamily == LocalImageModelFamily.CHROMA &&
+        ("radiance" in primaryComponent.file.name.lowercase() || vae == null)
+    val requireVaeComponent = splitFamily && !isPixelSpaceChroma
+
+    var clipLComponent: ManifestComponentPath? = null
+    var clipGComponent: ManifestComponentPath? = null
+    var t5XxlComponent: ManifestComponentPath? = null
+    var legacySingleTextEncoder: ManifestComponentPath? = null
+    if (textEncoderFiles.size == 1 &&
+        effectiveFamily !in setOf(LocalImageModelFamily.FLUX, LocalImageModelFamily.SD3)
+    ) {
+        legacySingleTextEncoder = textEncoderFiles.single()
+    } else if (textEncoderFiles.isNotEmpty()) {
+        for (entry in textEncoderFiles) {
+            val lowerName = entry.file.name.lowercase()
+            when {
+                "clip_l" in lowerName || "clip-l" in lowerName -> {
+                    require(clipLComponent == null) {
+                        "Image bundle manifest declares more than one CLIP-L text encoder component."
+                    }
+                    clipLComponent = entry
+                }
+                "clip_g" in lowerName || "clip-g" in lowerName -> {
+                    require(clipGComponent == null) {
+                        "Image bundle manifest declares more than one CLIP-G text encoder component."
+                    }
+                    clipGComponent = entry
+                }
+                "t5xxl" in lowerName || "t5-v1_1" in lowerName || "t5-xxl" in lowerName || "umt5" in lowerName -> {
+                    require(t5XxlComponent == null) {
+                        "Image bundle manifest declares more than one T5-XXL text encoder component."
+                    }
+                    t5XxlComponent = entry
+                }
+                else -> {
+                    require(legacySingleTextEncoder == null) {
+                        "Image bundle manifest declares more than one TEXT_ENCODER component."
+                    }
+                    legacySingleTextEncoder = entry
+                }
+            }
+        }
+    }
+    val hasAnyTextEncoder = legacySingleTextEncoder != null ||
+        clipLComponent != null ||
+        clipGComponent != null ||
+        t5XxlComponent != null
     val tokenizer = byRole["TOKENIZER"]
     val controlNetCandidates = listOfNotNull(byRole["CONTROL_NET"], byRole["CONTROLNET"])
     require(controlNetCandidates.size <= 1) {
         "Image bundle manifest declares more than one ControlNet component."
     }
     val controlNet = controlNetCandidates.singleOrNull()
-    require(!splitFamily || vae != null) {
+    require(!requireVaeComponent || vae != null) {
         "${effectiveFamily.label} image bundle manifest is missing required VAE role."
     }
-    require(!splitFamily || textEncoder != null) {
+    require(!splitFamily || hasAnyTextEncoder) {
         "${effectiveFamily.label} image bundle manifest is missing required TEXT_ENCODER role."
     }
 
@@ -308,13 +384,16 @@ internal fun resolveStableDiffusionComponentSelection(
         primaryPath = primaryComponent.file.path,
         primarySlot = if (splitFamily) "diffusion" else "model",
         vaePath = vae?.file?.path,
-        textEncoderPath = textEncoder?.file?.path,
-        textEncoderSlot = textEncoder?.let { effectiveFamily.stableDiffusionTextEncoderSlot() },
+        textEncoderPath = legacySingleTextEncoder?.file?.path,
+        textEncoderSlot = legacySingleTextEncoder?.let { effectiveFamily.stableDiffusionTextEncoderSlot() },
+        clipLPath = clipLComponent?.file?.path,
+        clipGPath = clipGComponent?.file?.path,
+        t5xxlPath = t5XxlComponent?.file?.path,
         controlNetPath = controlNet?.file?.path,
         tokenizerPath = tokenizer?.file?.path,
         llmVisionPath = declaredLlmVision?.file?.path,
         manifestPath = manifestFile.canonicalPath,
-        requireVae = splitFamily,
+        requireVae = requireVaeComponent,
         requireTextEncoder = splitFamily,
         requireTokenizer = tokenizer?.required == true
     )
@@ -380,11 +459,16 @@ private fun LocalImageModelFamily.requiresExplicitStableDiffusionCompanions(): B
     LocalImageModelFamily.QWEN_IMAGE,
     LocalImageModelFamily.GLM_IMAGE,
     LocalImageModelFamily.LONGCAT_IMAGE,
+    LocalImageModelFamily.ERNIE_IMAGE,
+    LocalImageModelFamily.OVIS_IMAGE,
     LocalImageModelFamily.DREAMLITE,
     LocalImageModelFamily.FLUX,
+    LocalImageModelFamily.CHROMA,
+    LocalImageModelFamily.SD3,
     LocalImageModelFamily.WAN,
     LocalImageModelFamily.ANIMA -> true
 
+    LocalImageModelFamily.HIDREAM_O1,
     LocalImageModelFamily.SANA,
     LocalImageModelFamily.SD_TURBO,
     LocalImageModelFamily.SDXL,
@@ -394,6 +478,7 @@ private fun LocalImageModelFamily.requiresExplicitStableDiffusionCompanions(): B
 }
 
 private fun LocalImageModelFamily.stableDiffusionTextEncoderSlot(): String = when (this) {
-    LocalImageModelFamily.WAN -> "t5xxl"
+    LocalImageModelFamily.WAN,
+    LocalImageModelFamily.CHROMA -> "t5xxl"
     else -> "llm"
 }

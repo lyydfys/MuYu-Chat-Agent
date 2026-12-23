@@ -61,5 +61,6 @@
     <!-- Full screen preview overlay -->
     <string name="chat_generated_image_views_close">Close</string>
     <string name="chat_generated_image_views_preview_unreadable">The image file cannot be read right now.</string>
+    <string name="chat_generated_image_views_image_to_video">Image to video</string>
 
 </resources>

@@ -57,4 +57,11 @@
     <string name="remote_workflow_section_submit">提交到远端</string>
     <string name="remote_workflow_section_submit_a11y">提交任务到远端工作流服务</string>
 
+    <!-- Two-stage remote HD refine presets. -->
+    <string name="remote_workflow_section_refine_presets_label">两段式远端高清精修预设（保留当前提示词与首帧）</string>
+    <string name="remote_workflow_section_refine_720p">720p 精修（20 步）</string>
+    <string name="remote_workflow_section_refine_1080p">1080p 影视（24 步）</string>
+    <string name="remote_workflow_section_refine_720p_applied">已应用 720p 远端精修参数（49 帧 · 20 步），可直接提交到远端</string>
+    <string name="remote_workflow_section_refine_1080p_applied">已应用 1080p 影视精修参数（33 帧 · 24 步），可直接提交到远端</string>
+
 </resources>

@@ -32,6 +32,22 @@ internal fun formatVideoDuration(durationUs: Long): String {
     }
 }
 
+/**
+ * Short-clip friendly duration text: `<1s` and `<10s` clips show tenths of a second (`0.4s`,
+ * `1.4s`) instead of rounding down to `00:00`; longer clips keep the standard `mm:ss` clock.
+ */
+internal fun formatVideoClipDuration(durationUs: Long): String {
+    if (durationUs <= 0L) return "00:00"
+    if (durationUs < 10_000_000L) {
+        return String.format(Locale.US, "%.1fs", durationUs.toDouble() / 1_000_000.0)
+    }
+    return formatVideoDuration(durationUs)
+}
+
+/** Real elapsed wall clock (`mm:ss` or `h:mm:ss`) for an active run. */
+internal fun formatElapsedMs(elapsedMs: Long): String =
+    formatVideoDuration(elapsedMs.coerceAtLeast(0L) * 1_000L)
+
 /** Binary units (`1 KiB = 1024 B`); used for the media row and the save-as receipt. */
 internal fun formatVideoBytes(sizeBytes: Long): String {
     val bytes = sizeBytes.coerceAtLeast(0L)
@@ -109,9 +125,18 @@ internal fun videoRunProgress(step: Long?, stepTotal: Long?): String? {
     return "步骤 $step / $stepTotal（$percent%）"
 }
 
-/** Also used by the player's position text; milliseconds are converted at the call site. */
-internal fun formatVideoClock(positionMs: Long, durationMs: Long): String =
-    "${formatVideoDuration(positionMs * 1_000L)} / ${formatVideoDuration(durationMs * 1_000L)}"
+/**
+ * Player progress clock text. Short clips (`< 10s`) show tenths of a second (`0.2s / 0.4s`)
+ * instead of rounding to `00:00 / 00:00`; longer clips keep the standard `mm:ss / mm:ss` clock.
+ */
+internal fun formatVideoClock(positionMs: Long, durationMs: Long): String {
+    if (durationMs in 1L..9_999L) {
+        val pos = String.format(Locale.US, "%.1fs", positionMs.coerceIn(0L, durationMs).toDouble() / 1_000.0)
+        val total = String.format(Locale.US, "%.1fs", durationMs.toDouble() / 1_000.0)
+        return "$pos / $total"
+    }
+    return "${formatVideoDuration(positionMs * 1_000L)} / ${formatVideoDuration(durationMs * 1_000L)}"
+}
 
 internal fun importSeverityLabel(severity: VideoImportSeverity): String = when (severity) {
     VideoImportSeverity.INFO -> "提示"

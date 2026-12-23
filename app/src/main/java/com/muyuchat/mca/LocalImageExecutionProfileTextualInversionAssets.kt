@@ -162,6 +162,9 @@ internal fun resolveTextualInversionConsumerAssetFiles(
                         resolveBundleRelativeFile(bundleRoot, path)
                     }
                 selectedTextEncoder?.canonicalFile?.also(::add)
+                stableComponentSelection?.clipLPath?.let(::File)?.canonicalFile?.also(::add)
+                stableComponentSelection?.clipGPath?.let(::File)?.canonicalFile?.also(::add)
+                stableComponentSelection?.t5xxlPath?.let(::File)?.canonicalFile?.also(::add)
                 val compatibilityFallback = stableComponentSelection?.fallback ?: (
                     profile.provenance.primarySource in setOf(
                         ImageProfileSource.CAPABILITY_DISCOVERY,

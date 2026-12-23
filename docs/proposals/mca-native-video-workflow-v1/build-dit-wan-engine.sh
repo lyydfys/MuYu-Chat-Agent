@@ -78,7 +78,11 @@ for p in \
   0009-dump-final-latent.patch \
   0010-tensor-stage-probe.patch \
   0014-sampling-progress-every-step.patch \
-  0016-wan-vae-cache-carry.patch; do
+  0016-wan-vae-cache-carry.patch \
+  0018-umt5-embedding-cache.patch \
+  0019-release-dit-before-vae-decode.patch \
+  0020-htp-drv-quiet-rpcmem2-log.patch \
+  0021-sd-cache-env-override.patch; do
   if patch -p1 --dry-run -s < "$PATCH_DIR/$p" >/dev/null 2>&1; then
     patch -p1 -s < "$PATCH_DIR/$p"
     echo "  applied $p"

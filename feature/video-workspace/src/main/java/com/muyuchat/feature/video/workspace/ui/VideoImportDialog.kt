@@ -1,6 +1,10 @@
 package com.muyuchat.feature.video.workspace.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +16,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,8 +42,11 @@ import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.video.contract.VideoImportDiagnostic
 import com.muyuchat.core.video.contract.VideoImportSeverity
+import com.muyuchat.core.video.contract.VideoLoraEntry
+import com.muyuchat.feature.video.workspace.ImportLoraDecision
 import com.muyuchat.feature.video.workspace.ImportUiState
 import com.muyuchat.feature.video.workspace.R
 
@@ -59,6 +73,13 @@ import com.muyuchat.feature.video.workspace.R
 @Composable
 internal fun VideoImportDialog(
     state: ImportUiState,
+    loraCatalog: List<VideoLoraEntry> = emptyList(),
+    onBindLocalLora: (loraName: String, entry: VideoLoraEntry, weight: Double) -> Unit = { _, _, _ -> },
+    onSkipLora: (loraName: String) -> Unit = {},
+    onImportLoraFile: () -> Unit = {},
+    remoteWired: Boolean = false,
+    onOpenRemoteFromPreview: (() -> Unit)? = null,
+    onOpenRemoteFromSaved: (() -> Unit)? = null,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -138,10 +159,39 @@ internal fun VideoImportDialog(
                 when (state) {
                     is ImportUiState.Idle -> Unit
                     is ImportUiState.Previewing -> PreviewingBody()
-                    is ImportUiState.Preview -> PreviewBody(
-                        runnable = state.runnable,
-                        diagnostics = state.diagnostics,
-                    )
+                    is ImportUiState.Preview -> {
+                        PreviewBody(
+                            runnable = state.runnable,
+                            diagnostics = state.diagnostics,
+                        )
+                        if (!state.runnable) {
+                            Spacer(Modifier.height(10.dp))
+                            RemoteComfyGuidanceCard(
+                                remoteWired = remoteWired,
+                                actionLabel = stringResource(R.string.video_import_dialog_remote_guide_save_and_open),
+                                actionDescription = stringResource(R.string.video_import_dialog_remote_guide_save_and_open_a11y),
+                                actionTestTag = "video.import_remote_guide_save",
+                                onAction = onOpenRemoteFromPreview,
+                            )
+                        }
+                        val missingLoraTokens = state.document.metadata["comfy.loras"]
+                            ?.split("|")
+                            ?.filter { it.isNotBlank() }
+                            .orEmpty()
+                        if (missingLoraTokens.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Spacer(Modifier.height(8.dp))
+                            MissingLoraPairingSection(
+                                tokens = missingLoraTokens,
+                                loraCatalog = loraCatalog,
+                                decisions = state.loraDecisions,
+                                onBind = onBindLocalLora,
+                                onSkip = onSkipLora,
+                                onImportFile = onImportLoraFile,
+                            )
+                        }
+                    }
 
                     is ImportUiState.Saving -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -168,11 +218,23 @@ internal fun VideoImportDialog(
                     }
 
                     is ImportUiState.Rejected -> RejectedBody(state)
-                    is ImportUiState.Saved -> SavedBody(
-                        revisionId = state.revisionId.value,
-                        runnable = state.runnable,
-                        diagnostics = state.diagnostics,
-                    )
+                    is ImportUiState.Saved -> {
+                        SavedBody(
+                            revisionId = state.revisionId.value,
+                            runnable = state.runnable,
+                            diagnostics = state.diagnostics,
+                        )
+                        if (!state.runnable) {
+                            Spacer(Modifier.height(10.dp))
+                            RemoteComfyGuidanceCard(
+                                remoteWired = remoteWired,
+                                actionLabel = stringResource(R.string.video_import_dialog_remote_guide_open),
+                                actionDescription = stringResource(R.string.video_import_dialog_remote_guide_open_a11y),
+                                actionTestTag = "video.import_remote_guide_open",
+                                onAction = onOpenRemoteFromSaved,
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -239,6 +301,203 @@ internal fun VideoImportDialog(
         },
         dismissButton = dismissAction,
     )
+}
+
+@Composable
+private fun RemoteComfyGuidanceCard(
+    remoteWired: Boolean,
+    actionLabel: String,
+    actionDescription: String,
+    actionTestTag: String,
+    onAction: (() -> Unit)?,
+) {
+    val title = stringResource(R.string.video_import_dialog_remote_guide_title)
+    val body = stringResource(R.string.video_import_dialog_remote_guide_body)
+    val unwired = stringResource(R.string.video_import_dialog_remote_guide_unwired)
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        shape = McaShape.CardAction,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("video.import_remote_guide"),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            if (!remoteWired) {
+                Text(
+                    unwired,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (onAction != null) {
+                A11yLabeledControl(
+                    contentDescription = actionDescription,
+                    onClick = onAction,
+                ) {
+                    McaButton(
+                        onClick = onAction,
+                        style = McaButtonStyle.Outlined,
+                        modifier = Modifier.testTag(actionTestTag),
+                    ) {
+                        Text(actionLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MissingLoraPairingSection(
+    tokens: List<String>,
+    loraCatalog: List<VideoLoraEntry>,
+    decisions: Map<String, ImportLoraDecision>,
+    onBind: (loraName: String, entry: VideoLoraEntry, weight: Double) -> Unit,
+    onSkip: (loraName: String) -> Unit,
+    onImportFile: () -> Unit,
+) {
+    val sectionTitle = stringResource(R.string.video_import_dialog_lora_section_title)
+    val importFileLabel = stringResource(R.string.video_import_dialog_lora_import_file)
+    val skipLabel = stringResource(R.string.video_import_dialog_lora_skip)
+    val pickLocalLabel = stringResource(R.string.video_import_dialog_lora_pick_local)
+    val rebindLabel = stringResource(R.string.video_import_dialog_lora_rebind)
+
+    Column(Modifier.fillMaxWidth().testTag("video.import_lora_pairing")) {
+        Text(
+            sectionTitle,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(6.dp))
+        tokens.forEach { raw ->
+            val parts = raw.split(":")
+            val loraName = parts.firstOrNull().orEmpty()
+            val weight = parts.getOrNull(1)?.toDoubleOrNull()?.coerceIn(0.05, 1.5) ?: 0.75
+            val decision = decisions[loraName]
+            val bound = decision as? ImportLoraDecision.Bound
+            val skipped = decision is ImportLoraDecision.Skipped
+            val exactMatch = loraCatalog.firstOrNull {
+                it.displayName.equals(loraName.removeSuffix(".safetensors"), ignoreCase = true) ||
+                    it.filePath.endsWith(loraName, ignoreCase = true)
+            }
+            var pickerExpanded by remember(loraName) { mutableStateOf(false) }
+            val statusLine = when {
+                bound != null -> stringResource(
+                    R.string.video_import_dialog_lora_bound,
+                    loraName,
+                    bound.displayName,
+                    bound.weight,
+                )
+                skipped -> stringResource(R.string.video_import_dialog_lora_skipped, loraName)
+                else -> stringResource(R.string.video_import_dialog_lora_required, loraName, weight)
+            }
+            val importFileA11y = stringResource(R.string.video_import_dialog_lora_import_file_a11y, loraName)
+            val skipA11y = stringResource(R.string.video_import_dialog_lora_skip_a11y, loraName)
+            val pickLocalA11y = stringResource(R.string.video_import_dialog_lora_pick_local_a11y, loraName)
+            val bindExactLabel = exactMatch?.let {
+                stringResource(R.string.video_import_dialog_lora_bind_exact, it.displayName)
+            }
+            val bindExactA11y = exactMatch?.let {
+                stringResource(R.string.video_import_dialog_lora_bind_exact_a11y, it.displayName)
+            }
+
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(
+                    statusLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        bound != null -> MaterialTheme.colorScheme.primary
+                        skipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (exactMatch != null && bound == null && !skipped && bindExactLabel != null && bindExactA11y != null) {
+                        A11yLabeledControl(
+                            contentDescription = bindExactA11y,
+                            onClick = { onBind(loraName, exactMatch, weight) },
+                        ) {
+                            McaButton(
+                                onClick = { onBind(loraName, exactMatch, weight) },
+                                style = McaButtonStyle.Primary,
+                            ) { Text(bindExactLabel) }
+                        }
+                    }
+                    if (loraCatalog.isNotEmpty()) {
+                        Box {
+                            A11yLabeledControl(
+                                contentDescription = pickLocalA11y,
+                                onClick = { pickerExpanded = true },
+                            ) {
+                                McaButton(
+                                    onClick = { pickerExpanded = true },
+                                    style = if (exactMatch == null && bound == null && !skipped) {
+                                        McaButtonStyle.Primary
+                                    } else {
+                                        McaButtonStyle.Outlined
+                                    },
+                                    modifier = Modifier.testTag("video.import_lora_pick_$loraName"),
+                                ) { Text(if (bound != null) rebindLabel else pickLocalLabel) }
+                            }
+                            DropdownMenu(
+                                expanded = pickerExpanded,
+                                onDismissRequest = { pickerExpanded = false },
+                            ) {
+                                loraCatalog.forEach { candidate ->
+                                    DropdownMenuItem(
+                                        text = { Text(candidate.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        onClick = {
+                                            pickerExpanded = false
+                                            onBind(loraName, candidate, weight)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    A11yLabeledControl(
+                        contentDescription = importFileA11y,
+                        onClick = onImportFile,
+                    ) {
+                        McaButton(
+                            onClick = onImportFile,
+                            style = McaButtonStyle.Outlined,
+                        ) { Text(importFileLabel) }
+                    }
+                    if (!skipped) {
+                        A11yLabeledControl(
+                            contentDescription = skipA11y,
+                            onClick = { onSkip(loraName) },
+                        ) {
+                            McaButton(
+                                onClick = { onSkip(loraName) },
+                                style = McaButtonStyle.Text,
+                                modifier = Modifier.testTag("video.import_lora_skip_$loraName"),
+                            ) { Text(skipLabel) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

@@ -45,6 +45,7 @@ internal fun LocalImageModelRecord.taskModesFromResolvedProfileForUi(
                     LocalImageModelFamily.Z_IMAGE,
                     LocalImageModelFamily.QWEN_IMAGE,
                     LocalImageModelFamily.LONGCAT_IMAGE,
+                    LocalImageModelFamily.HIDREAM_O1,
                     LocalImageModelFamily.GLM_IMAGE,
                     LocalImageModelFamily.DREAMLITE
                 )

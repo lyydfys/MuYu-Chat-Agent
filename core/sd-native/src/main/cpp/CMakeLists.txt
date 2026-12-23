@@ -21,6 +21,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${MCA_IMAGE_EXECUTION_MATH_DIR}/cmake")
 
 set(MCA_SD_ENABLE_OPENCL OFF)
+set(MCA_SD_ENABLE_VULKAN OFF)
 set(MCA_SD_ENABLE_HEXAGON OFF)
 if(DEFINED ANDROID_ABI)
     message(STATUS "MCA stable-diffusion Android ABI: ${ANDROID_ABI}")
@@ -28,16 +29,167 @@ if(DEFINED ANDROID_ABI)
         set(GGML_SYSTEM_ARCH "ARM" CACHE STRING "" FORCE)
         set(GGML_CPU_KLEIDIAI ON CACHE BOOL "" FORCE)
         set(GGML_OPENMP ON CACHE BOOL "" FORCE)
-        set(SD_VULKAN OFF CACHE BOOL "" FORCE)
-        set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
         set(MCA_SD_ENABLE_OPENCL ON)
+
+        set(MCA_VULKAN_HPP_INC "${CMAKE_CURRENT_LIST_DIR}/../../../third_party/vulkan-hpp/include")
+        set(MCA_NDK_ROOT "${ANDROID_NDK}")
+        if(NOT MCA_NDK_ROOT AND CMAKE_ANDROID_NDK)
+            set(MCA_NDK_ROOT "${CMAKE_ANDROID_NDK}")
+        endif()
+        if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+            set(MCA_HOST_TAG "windows-x86_64")
+            set(MCA_GLSLC_NAME "glslc.exe")
+        elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+            set(MCA_HOST_TAG "linux-x86_64")
+            set(MCA_GLSLC_NAME "glslc")
+        elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+            set(MCA_HOST_TAG "darwin-x86_64")
+            set(MCA_GLSLC_NAME "glslc")
+        else()
+            set(MCA_HOST_TAG "")
+            set(MCA_GLSLC_NAME "glslc")
+        endif()
+        set(MCA_VULKAN_GLSLC "${MCA_NDK_ROOT}/shader-tools/${MCA_HOST_TAG}/${MCA_GLSLC_NAME}")
+        set(MCA_SPIRV_HEADERS_DIR "${MCA_NDK_ROOT}/sources/third_party/shaderc/third_party/spirv-tools/external/spirv-headers/include")
+        set(MCA_VULKAN_LIB "${CMAKE_SYSROOT}/usr/lib/aarch64-linux-android/${ANDROID_PLATFORM_LEVEL}/libvulkan.so")
+        if(NOT EXISTS "${MCA_VULKAN_LIB}")
+            set(MCA_VULKAN_LIB "${CMAKE_SYSROOT}/usr/lib/aarch64-linux-android/26/libvulkan.so")
+        endif()
+        if(EXISTS "${MCA_VULKAN_HPP_INC}/vulkan/vulkan.hpp"
+                AND EXISTS "${MCA_VULKAN_GLSLC}"
+                AND EXISTS "${MCA_SPIRV_HEADERS_DIR}/spirv/unified1/spirv.hpp"
+                AND EXISTS "${MCA_VULKAN_LIB}")
+            set(_mca_vk_host_toolchain "")
+            if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+                set(_mca_cl_exe "")
+                set(_mca_include_env "$ENV{INCLUDE}")
+                set(_mca_lib_env "$ENV{LIB}")
+                set(_mca_mt_exe "")
+                set(_mca_rc_exe "")
+                if(DEFINED ENV{VSINSTALLDIR} AND _mca_include_env AND _mca_lib_env)
+                    find_program(_mca_cl_exe NAMES cl NO_CMAKE_FIND_ROOT_PATH)
+                    find_program(_mca_mt_exe NAMES mt NO_CMAKE_FIND_ROOT_PATH)
+                    find_program(_mca_rc_exe NAMES rc NO_CMAKE_FIND_ROOT_PATH)
+                endif()
+                if(NOT _mca_cl_exe)
+                    foreach(_vs_root IN ITEMS
+                            "C:/Program Files (x86)/Microsoft Visual Studio/2022"
+                            "C:/Program Files/Microsoft Visual Studio/2022"
+                            "D:/Program Files/Microsoft Visual Studio/2022")
+                        foreach(_vs_edition IN ITEMS BuildTools Community Professional Enterprise)
+                            set(_vcvars_candidate "${_vs_root}/${_vs_edition}/VC/Auxiliary/Build/vcvars64.bat")
+                            if(EXISTS "${_vcvars_candidate}")
+                                set(_probe_cmd "${CMAKE_CURRENT_BINARY_DIR}/_mca_probe_vcvars.cmd")
+                                file(TO_NATIVE_PATH "${_vcvars_candidate}" _vcvars_win)
+                                file(WRITE "${_probe_cmd}"
+                                        "@echo off\r\ncall \"${_vcvars_win}\" >nul 2>&1\r\necho __INC__=%INCLUDE%\r\necho __LIB__=%LIB%\r\nfor /f \"delims=\" %%i in ('where cl 2^>nul') do if not defined _MCA_CL set \"_MCA_CL=%%i\"\r\nfor /f \"delims=\" %%i in ('where mt 2^>nul') do if not defined _MCA_MT set \"_MCA_MT=%%i\"\r\nfor /f \"delims=\" %%i in ('where rc 2^>nul') do if not defined _MCA_RC set \"_MCA_RC=%%i\"\r\necho __CL__=%_MCA_CL%\r\necho __MT__=%_MCA_MT%\r\necho __RC__=%_MCA_RC%\r\n")
+                                execute_process(
+                                        COMMAND cmd /d /c "${_probe_cmd}"
+                                        OUTPUT_VARIABLE _vcvars_out
+                                        RESULT_VARIABLE _vcvars_rc)
+                                file(REMOVE "${_probe_cmd}")
+                                if(_vcvars_rc EQUAL 0 AND _vcvars_out)
+                                    if(_vcvars_out MATCHES "__INC__=([^\r\n]+)")
+                                        set(_mca_include_env "${CMAKE_MATCH_1}")
+                                    endif()
+                                    if(_vcvars_out MATCHES "__LIB__=([^\r\n]+)")
+                                        set(_mca_lib_env "${CMAKE_MATCH_1}")
+                                    endif()
+                                    if(_vcvars_out MATCHES "__CL__=([^\r\n]*cl\\.exe)")
+                                        file(TO_CMAKE_PATH "${CMAKE_MATCH_1}" _mca_cl_exe)
+                                    endif()
+                                    if(_vcvars_out MATCHES "__MT__=([^\r\n]*mt\\.exe)")
+                                        file(TO_CMAKE_PATH "${CMAKE_MATCH_1}" _mca_mt_exe)
+                                    endif()
+                                    if(_vcvars_out MATCHES "__RC__=([^\r\n]*rc\\.exe)")
+                                        file(TO_CMAKE_PATH "${CMAKE_MATCH_1}" _mca_rc_exe)
+                                    endif()
+                                endif()
+                            endif()
+                            if(_mca_cl_exe AND _mca_include_env AND _mca_lib_env)
+                                break()
+                            endif()
+                        endforeach()
+                        if(_mca_cl_exe AND _mca_include_env AND _mca_lib_env)
+                            break()
+                        endif()
+                    endforeach()
+                endif()
+                if(_mca_cl_exe AND EXISTS "${_mca_cl_exe}" AND _mca_include_env AND _mca_lib_env)
+                    get_filename_component(_mca_msvc_bin "${_mca_cl_exe}" DIRECTORY)
+                    set(_mca_link_exe "${_mca_msvc_bin}/link.exe")
+                    file(TO_CMAKE_PATH "${_mca_include_env}" _mca_inc_list)
+                    file(TO_CMAKE_PATH "${_mca_lib_env}" _mca_lib_list)
+                    set(_mca_inc_flags "")
+                    foreach(_dir IN LISTS _mca_inc_list)
+                        if(_dir)
+                            string(APPEND _mca_inc_flags " /I\"${_dir}\"")
+                        endif()
+                    endforeach()
+                    set(_mca_lib_flags "")
+                    foreach(_dir IN LISTS _mca_lib_list)
+                        if(_dir)
+                            string(APPEND _mca_lib_flags " /LIBPATH:\"${_dir}\"")
+                        endif()
+                    endforeach()
+                    string(STRIP "${_mca_inc_flags}" _mca_inc_flags)
+                    string(STRIP "${_mca_lib_flags}" _mca_lib_flags)
+                    set(_mca_mt_line "")
+                    if(_mca_mt_exe AND EXISTS "${_mca_mt_exe}")
+                        set(_mca_mt_line "set(CMAKE_MT \"${_mca_mt_exe}\")\n")
+                    endif()
+                    set(_mca_rc_line "")
+                    if(_mca_rc_exe AND EXISTS "${_mca_rc_exe}")
+                        set(_mca_rc_line "set(CMAKE_RC_COMPILER \"${_mca_rc_exe}\")\n")
+                    endif()
+                    set(_mca_vk_host_toolchain "${CMAKE_CURRENT_BINARY_DIR}/mca-vulkan-host-toolchain.cmake")
+                    file(WRITE "${_mca_vk_host_toolchain}"
+                            "set(CMAKE_SYSTEM_NAME Windows)\n"
+                            "set(CMAKE_BUILD_TYPE Release)\n"
+                            "set(CMAKE_C_COMPILER \"${_mca_cl_exe}\")\n"
+                            "set(CMAKE_CXX_COMPILER \"${_mca_cl_exe}\")\n"
+                            "set(CMAKE_LINKER \"${_mca_link_exe}\")\n"
+                            "${_mca_mt_line}"
+                            "${_mca_rc_line}"
+                            "set(CMAKE_C_FLAGS_INIT [=[/O2 ${_mca_inc_flags}]=])\n"
+                            "set(CMAKE_CXX_FLAGS_INIT [=[/O2 /EHsc ${_mca_inc_flags}]=])\n"
+                            "set(CMAKE_EXE_LINKER_FLAGS_INIT [=[${_mca_lib_flags}]=])\n"
+                            "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)\n"
+                            "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY NEVER)\n"
+                            "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE NEVER)\n"
+                            "set(CMAKE_RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_BINARY_DIR}\")\n"
+                            "foreach(CONFIG IN ITEMS DEBUG RELEASE MINSIZEREL RELWITHDEBINFO)\n"
+                            "    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_\${CONFIG} \"${CMAKE_CURRENT_BINARY_DIR}\")\n"
+                            "endforeach()\n")
+                    set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN "${_mca_vk_host_toolchain}" CACHE FILEPATH "" FORCE)
+                    set(_mca_host_cxx "${_mca_cl_exe}")
+                endif()
+            else()
+                find_program(_mca_host_cxx NAMES g++ clang++ NO_CMAKE_FIND_ROOT_PATH)
+            endif()
+            if(_mca_host_cxx)
+                set(Vulkan_INCLUDE_DIR "${CMAKE_SYSROOT}/usr/include" CACHE PATH "" FORCE)
+                set(Vulkan_LIBRARY "${MCA_VULKAN_LIB}" CACHE FILEPATH "" FORCE)
+                set(Vulkan_GLSLC_EXECUTABLE "${MCA_VULKAN_GLSLC}" CACHE FILEPATH "" FORCE)
+                set(MCA_SD_ENABLE_VULKAN ON)
+                message(STATUS "MCA stable-diffusion: Vulkan GPU backend enabled (glslc=${MCA_VULKAN_GLSLC}, host_cxx=${_mca_host_cxx}).")
+            else()
+                set(SD_VULKAN OFF CACHE BOOL "" FORCE)
+                set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+                message(STATUS "MCA stable-diffusion: Vulkan headers/glslc found, but no host C++ compiler is available for vulkan-shaders-gen; disabling GGML_VULKAN.")
+            endif()
+        else()
+            set(SD_VULKAN OFF CACHE BOOL "" FORCE)
+            set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+            message(STATUS "MCA stable-diffusion: Vulkan prerequisites incomplete; disabling GGML_VULKAN.")
+        endif()
         if(MCA_HEXAGON_SDK_ROOT
                 AND EXISTS "${MCA_HEXAGON_SDK_ROOT}/incs/remote.h"
                 AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/mca/sd/hexagon_idl/htp_iface_stub.c")
             set(MCA_SD_ENABLE_HEXAGON ON)
             message(STATUS "MCA stable-diffusion: Hexagon SDK (${MCA_HEXAGON_SDK_ROOT}) + pre-generated FastRPC IDL detected; enabling GGML_HEXAGON (MCA_SD_HEXAGON=1).")
         else()
-            message(STATUS "MCA stable-diffusion: Hexagon SDK/IDL not present; building arm64-v8a with OpenCL GPU + KleidiAI CPU (MCA_SD_HEXAGON=0).")
+            message(STATUS "MCA stable-diffusion: Hexagon SDK/IDL not present; building arm64-v8a without Hexagon (MCA_SD_HEXAGON=0).")
         endif()
     elseif(ANDROID_ABI STREQUAL "x86_64")
         set(GGML_SYSTEM_ARCH "x86" CACHE STRING "" FORCE)
@@ -77,6 +229,13 @@ else()
     set(SD_OPENCL OFF CACHE BOOL "" FORCE)
     set(GGML_OPENCL OFF CACHE BOOL "" FORCE)
 endif()
+if(MCA_SD_ENABLE_VULKAN)
+    set(SD_VULKAN ON CACHE BOOL "" FORCE)
+    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+else()
+    set(SD_VULKAN OFF CACHE BOOL "" FORCE)
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+endif()
 # Keep upstream submodule GGML_HEXAGON OFF during add_subdirectory so Windows CMake never invokes
 # Linux-only qaic/ExternalProject inside third_party/stable-diffusion.cpp; instead we compile the
 # exact upstream ggml-hexagon host driver below against our WSL-generated FastRPC IDL stub.
@@ -85,6 +244,13 @@ set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 
 add_subdirectory(${SDCPP_SRC} build-stable-diffusion)
+
+if(MCA_SD_ENABLE_VULKAN AND TARGET ggml-vulkan)
+    target_compile_definitions(ggml-vulkan PRIVATE VK_NO_PROTOTYPES)
+    target_include_directories(ggml-vulkan BEFORE PRIVATE
+            "${MCA_VULKAN_HPP_INC}"
+            "${MCA_SPIRV_HEADERS_DIR}")
+endif()
 
 if(MCA_SD_ENABLE_HEXAGON)
     add_library(mca_ggml_hexagon STATIC
@@ -213,9 +379,10 @@ if(DEFINED ANDROID_ABI AND ANDROID_ABI STREQUAL "arm64-v8a")
             MCA_SD_CPU_KLEIDIAI=1
             MCA_SD_OPENMP=1
             MCA_SD_OPENCL=1
+            MCA_SD_VULKAN=$<IF:$<BOOL:${MCA_SD_ENABLE_VULKAN}>,1,0>
             MCA_SD_HEXAGON=$<IF:$<BOOL:${MCA_SD_ENABLE_HEXAGON}>,1,0>)
 elseif(DEFINED ANDROID_ABI AND ANDROID_ABI STREQUAL "x86_64")
-    target_compile_definitions(mca_sd_native PRIVATE MCA_SD_X86_64=1 MCA_SD_HEXAGON=0)
+    target_compile_definitions(mca_sd_native PRIVATE MCA_SD_X86_64=1 MCA_SD_VULKAN=0 MCA_SD_HEXAGON=0)
 endif()
 if(MCA_SD_ENABLE_OPENCL)
     target_link_libraries(mca_sd_native PRIVATE mca_sd_runtime_backend_local stable-diffusion android log dl)
@@ -230,3 +397,32 @@ endif()
 # pulled in from a static archive; JNI entry points compiled directly into this target
 # stay exported. Gate: tools/verify-engine-abi.sh (check 1 must report no duplicates).
 target_link_options(mca_sd_native PRIVATE "-Wl,--exclude-libs,ALL")
+
+# Lightweight RIFE frame interpolation bridge: dlopens the already-packaged libonnxruntime.so
+# (zero link-time coupling to sherpa-onnx or sd.cpp). Uses MIT ORT v1.28.2 C API headers.
+add_library(mca_rife_ort SHARED
+        rife_ort_bridge.cpp)
+target_include_directories(mca_rife_ort PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR})
+target_link_libraries(mca_rife_ort PRIVATE log dl)
+target_link_options(mca_rife_ort PRIVATE "-Wl,--exclude-libs,ALL")
+
+# Lightweight YuNet + CodeFormer face restoration bridge: dlopens libonnxruntime.so lazily
+# (zero link-time coupling, zero OpenCV dependency).
+add_library(mca_codeformer_ort SHARED
+        codeformer_ort_bridge.cpp)
+target_include_directories(mca_codeformer_ort PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR})
+target_link_libraries(mca_codeformer_ort PRIVATE log dl)
+target_link_options(mca_codeformer_ort PRIVATE "-Wl,--exclude-libs,ALL")
+
+# Isolated MiniMax-H3 audiovisual bridge: dlopens the shipped external libstable-diffusion.so
+# (commit abd08f81) using its own self-contained C ABI header so it never collides with
+# libmca_sd_native.so's statically linked stable-diffusion.cpp symbols or struct layouts.
+add_library(mca_minimax_h3 SHARED
+        mca_minimax_h3_bridge.cpp)
+target_include_directories(mca_minimax_h3 PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}
+        ${SDCPP_SRC}/thirdparty)
+target_link_libraries(mca_minimax_h3 PRIVATE log dl)
+target_link_options(mca_minimax_h3 PRIVATE "-Wl,--exclude-libs,ALL")

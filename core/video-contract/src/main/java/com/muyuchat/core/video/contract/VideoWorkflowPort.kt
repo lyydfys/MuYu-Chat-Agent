@@ -45,7 +45,30 @@ interface VideoWorkflowPort : VideoMediaLibraryPort {
      * new snapshot when [VideoRetryCommand.newSeed] is set. Never mutates a terminal run.
      */
     suspend fun retry(runId: VideoRunId, command: VideoRetryCommand = VideoRetryCommand()): VideoSubmitResult
+
+    /**
+     * Optional read-only run reproduction metadata for Library "同款复现" / "以尾帧续拍".
+     * Returns null when unwired or when the run snapshot/revision is no longer available.
+     */
+    fun runDetailsFor(runId: VideoRunId): VideoMediaRunDetails? = null
 }
+
+/** Non-secret execution details restored into the draft when duplicating a completed clip. */
+data class VideoMediaRunDetails(
+    val prompt: String = "",
+    val negativePrompt: String = "",
+    val width: Long = 480L,
+    val height: Long = 832L,
+    val frames: Long = 5L,
+    val fps: Long = 24L,
+    val steps: Long = 4L,
+    val sampler: String = "euler",
+    val seed: Long = 0L,
+    val engine: String = VideoLocalEngine.DEFAULT,
+    val ditMode: String? = null,
+    val loraSpecs: List<VideoLoraBinding> = emptyList(),
+    val imageReference: String? = null,
+)
 
 /** Submit intent: which frozen revision to run and which inputs to bind. */
 data class VideoSubmitCommand(

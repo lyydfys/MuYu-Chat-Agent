@@ -108,7 +108,8 @@ internal fun buildImageGenerationUiJobs(state: MainUiState): List<ImageGeneratio
                 ?.takeIf { execution ->
                     execution.method in setOf(
                         LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN,
-                        LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+                        LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+                        LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
                     )
                 }
                 ?.let { execution ->

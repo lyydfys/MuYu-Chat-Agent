@@ -120,11 +120,11 @@ internal const val LOCAL_IMAGE_PROMPT_PREPARATION_FALLBACK_MESSAGE =
 internal const val LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_CODE =
     "image_prompt_translation_cleanup_unconfirmed"
 internal const val LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_MESSAGE =
-    "Hy-MT2 worker 尚未确认退出，翻译未完成；图片生成尚未启动。请等待 worker 完全退出后重试。"
+    "Hy-MT3 worker 尚未确认退出，翻译未完成；图片生成尚未启动。请等待 worker 完全退出后重试。"
 internal const val LOCAL_IMAGE_PROMPT_TRANSLATION_RELEASE_UNCONFIRMED_STATUS =
-    "Hy-MT2 worker 正在安全回收；图片生成尚未启动"
+    "Hy-MT3 worker 正在安全回收；图片生成尚未启动"
 internal const val LOCAL_IMAGE_PROMPT_TRANSLATION_CANCELLED_STATUS =
-    "Hy-MT2 翻译已取消；worker 已释放，图片生成尚未启动"
+    "Hy-MT3 翻译已取消；worker 已释放，图片生成尚未启动"
 
 internal fun localImagePromptPreparationFailureMessage(error: Exception): String =
     when ((error as? LocalImageProductContractException)?.code) {

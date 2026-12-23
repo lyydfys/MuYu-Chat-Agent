@@ -1,5 +1,6 @@
 package com.muyuchat.mca
 
+import android.graphics.BitmapFactory
 import org.json.JSONObject
 
 /**
@@ -24,9 +25,14 @@ private fun String.toImageDimensions(family: LocalImageModelFamily): Pair<Int, I
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.DREAMLITE,
         LocalImageModelFamily.SANA,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3,
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.SDXL -> 1024 to 1024
         LocalImageModelFamily.WAN -> 832 to 480
@@ -43,9 +49,14 @@ internal fun Pair<Int, Int>.fastLocalDimensions(family: LocalImageModelFamily): 
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.DREAMLITE,
         LocalImageModelFamily.SANA,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3,
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.SD21,
         LocalImageModelFamily.SD15,
@@ -140,9 +151,10 @@ internal fun resolveStableDiffusionBackendMode(requestedBackendMode: String?): S
         "auto" -> "auto"
         "hexagon", "htp", "npu" -> "hexagon"
         "opencl", "gpu" -> "opencl"
+        "vulkan" -> "vulkan"
         "cpu" -> "cpu"
         else -> throw IllegalArgumentException(
-            "Unsupported stable-diffusion.cpp backend '$requestedBackendMode'. Supported values are auto, hexagon, opencl (gpu), and cpu."
+            "Unsupported stable-diffusion.cpp backend '$requestedBackendMode'. Supported values are auto, hexagon, opencl (gpu), vulkan, and cpu."
         )
     }
 }
@@ -154,7 +166,7 @@ internal fun stableDiffusionBackendModeMatches(
     val requested = requestedBackendMode.trim().lowercase()
     val actual = actualBackendMode.trim().lowercase()
     return when (requested) {
-        "auto", "hexagon" -> actual in setOf("hexagon", "opencl", "cpu")
+        "auto", "hexagon" -> actual in setOf("hexagon", "opencl", "vulkan", "cpu")
         else -> actual == requested
     }
 }
@@ -421,6 +433,77 @@ internal fun evaluateLocalImageSmokePixels(
     )
 }
 
+internal data class LocalImageSolidColorCollapse(
+    val collapsed: Boolean,
+    val rgbHex: String,
+    val channelSpanR: Int,
+    val channelSpanG: Int,
+    val channelSpanB: Int
+)
+
+/**
+ * Strict production guard for numeric-overflow / saturation collapse where
+ * an image decodes to a completely flat uniform color block (e.g. #FFFF00).
+ * Uses a tight per-channel span threshold (<= 2) so legitimate images never
+ * false-positive.
+ */
+internal fun detectLocalImageSolidColorCollapse(bytes: ByteArray): LocalImageSolidColorCollapse? {
+    if (bytes.isEmpty()) return null
+    val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+        ?: return null
+    return try {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 1 || height <= 1) return null
+        val total = width * height
+        val pixels = IntArray(total)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val stride = (total / 65_536).coerceAtLeast(1)
+        var minR = 255
+        var maxR = 0
+        var minG = 255
+        var maxG = 0
+        var minB = 255
+        var maxB = 0
+        var sampleR = 0
+        var sampleG = 0
+        var sampleB = 0
+        var index = 0
+        while (index < total) {
+            val pixel = pixels[index]
+            val r = (pixel ushr 16) and 0xff
+            val g = (pixel ushr 8) and 0xff
+            val b = pixel and 0xff
+            if (index == 0) {
+                sampleR = r
+                sampleG = g
+                sampleB = b
+            }
+            if (r < minR) minR = r
+            if (r > maxR) maxR = r
+            if (g < minG) minG = g
+            if (g > maxG) maxG = g
+            if (b < minB) minB = b
+            if (b > maxB) maxB = b
+            index += stride
+        }
+        val spanR = maxR - minR
+        val spanG = maxG - minG
+        val spanB = maxB - minB
+        val collapsed = spanR <= 2 && spanG <= 2 && spanB <= 2
+        val hex = String.format("#%02X%02X%02X", sampleR, sampleG, sampleB)
+        LocalImageSolidColorCollapse(
+            collapsed = collapsed,
+            rgbHex = hex,
+            channelSpanR = spanR,
+            channelSpanG = spanG,
+            channelSpanB = spanB
+        )
+    } finally {
+        bitmap.recycle()
+    }
+}
+
 internal fun resolveMnnDiffusionBackendMode(requestedBackendMode: String?): String {
     // Default to CPU: MNN 3.6.0 OpenCL can hang inside a blocking native UNet
     // call on some Adreno devices (clFinish never returns), which would stall
@@ -475,11 +558,16 @@ internal fun defaultStepsFor(family: LocalImageModelFamily): Int =
         LocalImageModelFamily.Z_IMAGE -> 4
         LocalImageModelFamily.FLUX -> 4
         LocalImageModelFamily.SD_TURBO -> 1
+        LocalImageModelFamily.ERNIE_IMAGE -> 8
         LocalImageModelFamily.QWEN_IMAGE -> 6
         LocalImageModelFamily.GLM_IMAGE -> 6
         LocalImageModelFamily.LONGCAT_IMAGE -> 6
         LocalImageModelFamily.DREAMLITE -> 6
         LocalImageModelFamily.SANA -> 5
+        LocalImageModelFamily.OVIS_IMAGE -> 8
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3,
+        LocalImageModelFamily.HIDREAM_O1 -> 8
         LocalImageModelFamily.SDXL -> 8
         LocalImageModelFamily.SD21 -> 8
         LocalImageModelFamily.SD15 -> 8
@@ -494,8 +582,13 @@ internal fun defaultCfgFor(family: LocalImageModelFamily): Double =
         LocalImageModelFamily.FLUX,
         LocalImageModelFamily.SD_TURBO -> 1.0
         LocalImageModelFamily.QWEN_IMAGE -> 2.5
-        LocalImageModelFamily.SANA -> 4.5
-        LocalImageModelFamily.LONGCAT_IMAGE -> 5.0
+        LocalImageModelFamily.CHROMA -> 4.0
+        LocalImageModelFamily.SANA,
+        LocalImageModelFamily.SD3 -> 4.5
+        LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE -> 5.0
         LocalImageModelFamily.ANIMA -> 6.0
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.DREAMLITE,
@@ -539,9 +632,9 @@ internal fun requireAnimaSdcppExecutionEvidence(result: JSONObject) {
         "Anima requires the detected 16-channel / 8x latent topology."
     }
     val runtimeBackend = result.optString("runtimeBackend").trim().lowercase()
-    require(runtimeBackend == "cpu" || runtimeBackend == "opencl" || runtimeBackend == "hexagon") {
+    require(runtimeBackend in setOf("cpu", "opencl", "vulkan", "hexagon")) {
         "stable-diffusion.cpp Anima reported runtimeBackend=" +
-            "${result.optString("runtimeBackend")}, expected cpu or opencl."
+            "${result.optString("runtimeBackend")}, expected cpu, opencl, vulkan, or hexagon."
     }
 }
 
@@ -549,7 +642,12 @@ internal fun defaultStableDiffusionFlowShiftFor(profile: ImageExecutionProfile):
     if (profile.scheduler.predictionType != ImagePredictionType.FLOW) return -1.0
     if (profile.variant == ImageModelVariant.QWEN_IMAGE_21) return -1.0
     return when (profile.family) {
-        LocalImageModelFamily.FLUX -> -1.0
+        LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.OVIS_IMAGE,
+        LocalImageModelFamily.CHROMA -> -1.0
+        LocalImageModelFamily.ERNIE_IMAGE -> 4.0
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.SD3,
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
@@ -571,6 +669,11 @@ internal fun defaultImageSizeFor(fileName: String): String =
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE -> "768x768"
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3 -> "1024x1024"
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.DREAMLITE,
         LocalImageModelFamily.SANA,

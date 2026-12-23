@@ -45,6 +45,7 @@ internal fun validateParamValue(
     decl: VideoParamDecl,
     value: VideoNodeValue,
     issues: MutableList<VideoWorkflowIssue>,
+    miniMaxH3FrameAlignment: Boolean = false,
 ) {
     fun reject(detail: String) {
         issues += VideoWorkflowIssue(
@@ -79,7 +80,15 @@ internal fun validateParamValue(
                 }
             }
             if (node.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId && decl.name == "frames") {
-                if (!isWanAlignedFrameCount(value.value)) {
+                if (miniMaxH3FrameAlignment) {
+                    if (!isMiniMaxH3AlignedFrameCount(value.value)) {
+                        val resolved = resolveMiniMaxH3AlignedFrameCount(value.value)
+                        reject(
+                            "frame count ${value.value} is not MiniMax-H3-aligned (17k+5); native would round it " +
+                                "down to $resolved — set the resolved value explicitly",
+                        )
+                    }
+                } else if (!isWanAlignedFrameCount(value.value)) {
                     val resolved = resolveWanAlignedFrameCount(value.value)
                     reject(
                         "frame count ${value.value} is not Wan-aligned (4k+1); native would round it " +

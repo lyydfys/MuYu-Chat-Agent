@@ -116,8 +116,10 @@ fun LocalImageModelRecord.localImageStructuralReadinessMessage(): String? {
             runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) == primaryCanonicalPath
         }
         .toList()
+    val isPixelSpaceChroma = family == LocalImageModelFamily.CHROMA &&
+        "radiance" in File(path).name.lowercase()
     val missing = buildList {
-        if (files.none { it.isVaeComponentFile() }) add("VAE")
+        if (!isPixelSpaceChroma && files.none { it.isVaeComponentFile() }) add("VAE")
         if (files.none { it.isTextEncoderComponentFile() }) add("文本编码器/LLM")
     }
     return if (missing.isEmpty()) {
@@ -285,7 +287,10 @@ internal fun inferLocalImageRuntimeForBundle(root: File, primary: File, discover
                         it.name.equals("unet_part1.bin", ignoreCase = true)) &&
                         (if (discovery) imageDiscoveryWalk(root) else root.walkTopDown()).any { sibling ->
                             sibling.name.contains("clip", true) ||
-                                sibling.name.equals("unet_part2.bin", ignoreCase = true)
+                                sibling.name.equals("unet_part2.bin", ignoreCase = true) ||
+                                sibling.name.equals("text_encoder.bin", ignoreCase = true) ||
+                                sibling.name.equals("vae_decoder.bin", ignoreCase = true) ||
+                                sibling.name.equals("vae.bin", ignoreCase = true)
                         }
             )
         } -> LocalImageRuntime.QNN_HTP
@@ -379,10 +384,15 @@ private fun LocalImageModelFamily.requiresCompanionComponents(): Boolean =
         LocalImageModelFamily.QWEN_IMAGE,
         LocalImageModelFamily.GLM_IMAGE,
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.DREAMLITE,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
+        LocalImageModelFamily.SD3,
         LocalImageModelFamily.WAN,
         LocalImageModelFamily.ANIMA -> true
+        LocalImageModelFamily.HIDREAM_O1,
         LocalImageModelFamily.SANA,
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.SDXL,
@@ -393,7 +403,12 @@ private fun LocalImageModelFamily.requiresCompanionComponents(): Boolean =
 
 private fun LocalImageModelFamily.requiredCompanionComponentHint(): String =
     when (this) {
-        LocalImageModelFamily.FLUX -> "VAE/AE（如 flux2_ae、ae.sft 或 ae.safetensors）和 Qwen3 4B 文本编码器/LLM"
+        LocalImageModelFamily.FLUX -> "VAE/AE（如 flux2_ae、ae.sft 或 ae.safetensors）和文本编码器（CLIP-L/T5-XXL 或 Qwen3）"
+        LocalImageModelFamily.CHROMA -> "T5-XXL 文本编码器与 FLUX VAE/AE（Radiance 无 VAE 版无需 VAE）"
+        LocalImageModelFamily.SD3 -> "SD3.5 VAE 与 CLIP-L / CLIP-G / T5-XXL 三编码器"
+        LocalImageModelFamily.ERNIE_IMAGE -> "FLUX.2 VAE（flux2-vae.safetensors）与 Ministral-3-3B 文本编码器"
+        LocalImageModelFamily.HIDREAM_O1 -> "HiDream-O1-Image 单文件 GGUF"
+        LocalImageModelFamily.OVIS_IMAGE -> "FLUX VAE/AE 与 Ovis 2.5 文本编码器"
         LocalImageModelFamily.QWEN_IMAGE -> "Qwen-Image VAE/AE 和 Qwen2.5-VL 文本编码器/LLM"
         LocalImageModelFamily.Z_IMAGE -> "VAE/AE 和 Qwen3 文本编码器/LLM"
         LocalImageModelFamily.LONGCAT_IMAGE -> "FLUX VAE/AE 和 Qwen2.5-VL 文本编码器/LLM"
@@ -426,13 +441,20 @@ private fun File.isTextEncoderComponentFile(): Boolean {
         "text-encoder" in lower ||
         "text_encoders" in lower ||
         "t5xxl" in lower ||
+        "t5-v1_1" in lower ||
         "t5-xxl" in lower ||
         "umt5" in lower ||
+        "clip_l" in lower ||
+        "clip-l" in lower ||
+        "clip_g" in lower ||
+        "clip-g" in lower ||
         "qwen2.5" in lower ||
         "qwen3" in lower ||
         "qwen_3" in lower ||
         "qwen-3" in lower ||
+        "ministral" in lower ||
         "mistral" in lower ||
+        "ovis_2" in lower ||
         "gemma" in lower ||
         "llm" in lower
 }
@@ -471,6 +493,15 @@ internal fun String.isPrimaryImageModelName(): Boolean {
                 "glm_image" in lower ||
                 "longcat-image" in lower ||
                 "longcat_image" in lower ||
+                "ernie-image" in lower ||
+                "ernie_image" in lower ||
+                "hidream-o1" in lower ||
+                "hidream_o1" in lower ||
+                "ovis-image" in lower ||
+                "ovis_image" in lower ||
+                "chroma" in lower ||
+                "sd3.5" in lower ||
+                "sd35" in lower ||
                 "dreamlite" in lower ||
                 "flux" in lower ||
                 "krea" in lower ||

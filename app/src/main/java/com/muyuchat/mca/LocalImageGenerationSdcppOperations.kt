@@ -214,6 +214,14 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         if (!params.has("isConvRot")) {
             params.put("isConvRot", effectiveConvRot)
         }
+        if (effectiveFamily == LocalImageModelFamily.CHROMA && !params.has("chromaUseDitMask")) {
+            // upstream stable-diffusion.cpp docs warn Chroma with flash_attn enabled requires
+            // disabling the DiT attention mask.
+            params.put("chromaUseDitMask", false)
+        }
+        if (profile.variant == ImageModelVariant.QWEN_IMAGE_EDIT && !params.has("qwenImageZeroCondT")) {
+            params.put("qwenImageZeroCondT", true)
+        }
         if (!params.has("paramsBackend") && effectiveParamsBackend != null) {
             params.put("paramsBackend", effectiveParamsBackend)
         }
@@ -233,6 +241,16 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
         }
         nativeComponentSelection.putIntoNativeParams(params)
 
+        var attemptBackendMode = backendMode
+        var attemptFlashAttn = true
+        var retriedOnCpuForSolidColor = false
+        var completedResult: LocalImageResult? = null
+        while (true) {
+        params.put("backendMode", attemptBackendMode)
+        params.put("flashAttn", attemptFlashAttn)
+        if (retriedOnCpuForSolidColor) {
+            cleanupStableDiffusionRequestOutputs(outputFile)
+        }
         val progressPoller = launch {
             while (isActive) {
                 bridge.currentProgressOrNull()?.let(onProgress)
@@ -307,9 +325,9 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             "stable-diffusion.cpp did not execute the resolved negative prompt."
         }
         val actualBackendMode = json.optString("backendMode").trim().lowercase()
-        val backendModeValid = stableDiffusionBackendModeMatches(backendMode, actualBackendMode)
+        val backendModeValid = stableDiffusionBackendModeMatches(attemptBackendMode, actualBackendMode)
         require(backendModeValid) {
-            "stable-diffusion.cpp did not execute on backendMode=$backendMode (actual=$actualBackendMode)."
+            "stable-diffusion.cpp did not execute on backendMode=$attemptBackendMode (actual=$actualBackendMode)."
         }
         require(json.optBoolean("contextReleased", false)) {
             "stable-diffusion.cpp did not confirm native context release."
@@ -334,6 +352,49 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
             requestedUseCfg = resolved.useCfg,
             outputs = outputs
         )
+        val first = outputs.first()
+        val solidCollapse = detectLocalImageSolidColorCollapse(first.bytes)
+        if (solidCollapse?.collapsed == true) {
+            val canRetrySafeCpuFallback =
+                !retriedOnCpuForSolidColor && (
+                    (backendMode == "auto" && actualBackendMode != "cpu") ||
+                        (actualBackendMode == "cpu" && attemptFlashAttn)
+                    )
+            if (canRetrySafeCpuFallback) {
+                retriedOnCpuForSolidColor = true
+                attemptBackendMode = "cpu"
+                attemptFlashAttn = false
+                val fallbackMessage = if (actualBackendMode != "cpu") {
+                    "检测到硬件后端（$actualBackendMode）输出纯色异常（${solidCollapse.rgbHex}），自动切换 CPU（关闭 FlashAttention）重试…"
+                } else {
+                    "检测到 CPU 输出纯色异常（${solidCollapse.rgbHex}），自动关闭 FlashAttention 重试…"
+                }
+                onProgress(
+                    LocalImageProgress(
+                        phase = "sampling",
+                        message = fallbackMessage,
+                        step = 0,
+                        steps = steps,
+                        elapsedMs = 0L,
+                        secondsPerStep = 0.0,
+                        threads = threads,
+                        width = width,
+                        height = height,
+                        cancelRequested = false
+                    )
+                )
+                continue
+            }
+            error(
+                "本地生图输出异常（纯色 ${solidCollapse.rgbHex}，backend=$actualBackendMode，" +
+                    "sampler=$sampleMethod，steps=$steps，cfg=$cfgScale）。" +
+                    "请尝试切换 CPU 后端或调整采样器与 CFG 参数后重试。"
+            )
+        }
+        if (retriedOnCpuForSolidColor) {
+            json.put("solidColorCpuFallback", true)
+            json.put("solidColorFlashAttnDisabled", true)
+        }
         val executionMetadataJson = sanitizeNativeExecutionJson(
             json
                 .put("componentSelection", componentSelectionAudit)
@@ -346,7 +407,6 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
                 .toString()
         ).takeIf(String::isNotBlank)
             ?: error("stable-diffusion.cpp execution evidence could not be sanitized.")
-        val first = outputs.first()
         val result = LocalImageResult(
             bytes = first.bytes,
             mimeType = first.mimeType,
@@ -366,7 +426,10 @@ internal suspend fun CoroutineScope.runStableDiffusionCppGeneration(
                 nativeBindingStage = textualInversionEvidence.bindingStage
             )
         }
-        result
+        completedResult = result
+        break
+        }
+        requireNotNull(completedResult)
         } finally {
             cleanupStableDiffusionRequestOutputs(outputFile)
         }

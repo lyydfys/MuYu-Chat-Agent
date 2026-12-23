@@ -76,7 +76,8 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
     onSetImageAssetFavorite: (String, Boolean) -> Unit,
     onRecreateImageAsset: (String) -> Unit,
     onOpenGenerationCanvas: () -> Unit,
-    onSetPendingConversationPrompt: (String) -> Unit
+    onSetPendingConversationPrompt: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null
 ) {
     if (previewImageId == null) return
     val image = images.firstOrNull { it.id == previewImageId } ?: return
@@ -287,6 +288,12 @@ internal fun BoxScope.ImageWorkspacePreviewSection(
             onRecreateImageAsset(image.id)
         },
         recreateEnabled = image.canRecreate && jobs.none { it.isWorking },
+        onImageToVideo = onImageToVideo?.let { callback ->
+            {
+                onDismissPreview()
+                callback(image.uriString, image.generationPrompt.ifBlank { image.prompt })
+            }
+        },
         modifier = Modifier.align(Alignment.Center)
     )
 }

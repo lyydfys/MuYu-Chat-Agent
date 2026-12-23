@@ -38,18 +38,25 @@ import com.muyuchat.feature.video.workspace.RemoteUiState
 internal fun RemoteWorkflowSection(
     wired: Boolean,
     state: RemoteUiState,
+    onApplyRefinePreset: ((com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset) -> Boolean)? = null,
     onProbe: (baseUrl: String, apiKey: String?, allowTargetedCancel: Boolean) -> Unit,
     onSubmit: (baseUrl: String, apiKey: String?, allowTargetedCancel: Boolean) -> Unit,
 ) {
     var baseUrl by rememberSaveable { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var targetedCancel by rememberSaveable { mutableStateOf(false) }
+    var refineFeedback by remember { mutableStateOf<String?>(null) }
 
     // Copy is resolved here, in the composable's own scope: the field labels, the state machine and
     // the click/semantics callbacks below only read these values, so no stringResource call sits in
     // a plain (non-composable) lambda.
     val title = stringResource(R.string.remote_workflow_section_title)
     val description = stringResource(R.string.remote_workflow_section_description)
+    val refinePresetsLabel = stringResource(R.string.remote_workflow_section_refine_presets_label)
+    val refine720pLabel = stringResource(R.string.remote_workflow_section_refine_720p)
+    val refine1080pLabel = stringResource(R.string.remote_workflow_section_refine_1080p)
+    val refine720pApplied = stringResource(R.string.remote_workflow_section_refine_720p_applied)
+    val refine1080pApplied = stringResource(R.string.remote_workflow_section_refine_1080p_applied)
     val endpointLabel = stringResource(R.string.remote_workflow_section_endpoint_label)
     val apiKeyLabel = stringResource(R.string.remote_workflow_section_api_key_label)
     val statusIdle = stringResource(R.string.remote_workflow_section_status_idle)
@@ -92,6 +99,49 @@ internal fun RemoteWorkflowSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
         )
+        if (onApplyRefinePreset != null) {
+            Text(
+                refinePresetsLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                McaButton(
+                    onClick = {
+                        if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_720P_REFINE)) {
+                            refineFeedback = refine720pApplied
+                        }
+                    },
+                    style = McaButtonStyle.Tonal,
+                    modifier = Modifier.weight(1f).testTag("video.remote_refine_720p"),
+                ) {
+                    Text(refine720pLabel)
+                }
+                McaButton(
+                    onClick = {
+                        if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_1080P_CINEMA)) {
+                            refineFeedback = refine1080pApplied
+                        }
+                    },
+                    style = McaButtonStyle.Outlined,
+                    modifier = Modifier.weight(1f).testTag("video.remote_refine_1080p"),
+                ) {
+                    Text(refine1080pLabel)
+                }
+            }
+            refineFeedback?.let { feedback ->
+                Text(
+                    feedback,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 6.dp).testTag("video.remote_refine_feedback"),
+                )
+            }
+        }
         McaTextField(
             value = baseUrl,
             onValueChange = { baseUrl = it },

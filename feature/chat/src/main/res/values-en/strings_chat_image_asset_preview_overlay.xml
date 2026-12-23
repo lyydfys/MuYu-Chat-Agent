@@ -80,5 +80,6 @@
     <string name="image_asset_preview_overlay_reuse_hint">The parameters will be filled into the generation panel of the current model; generation will not start immediately.</string>
     <string name="image_asset_preview_overlay_reuse_hint_with_hidden">The parameters will be filled into the generation panel of the current model; generation will not start immediately. %1$d parameters incompatible with the current model are hidden.</string>
     <string name="image_asset_preview_overlay_apply">Apply</string>
+    <string name="image_asset_preview_overlay_image_to_video">Image to video</string>
 
 </resources>

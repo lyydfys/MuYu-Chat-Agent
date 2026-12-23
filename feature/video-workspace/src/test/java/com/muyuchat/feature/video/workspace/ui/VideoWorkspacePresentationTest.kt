@@ -1,13 +1,19 @@
 package com.muyuchat.feature.video.workspace.ui
 
+import com.muyuchat.core.video.contract.VideoAttemptId
 import com.muyuchat.core.video.contract.VideoImportDiagnostic
 import com.muyuchat.core.video.contract.VideoImportSeverity
+import com.muyuchat.core.video.contract.VideoMediaAssetId
 import com.muyuchat.core.video.contract.VideoNode
 import com.muyuchat.core.video.contract.VideoNodeTypeId
 import com.muyuchat.core.video.contract.VideoNodeValue
 import com.muyuchat.core.video.contract.VideoResourceState
+import com.muyuchat.core.video.contract.VideoRevisionId
+import com.muyuchat.core.video.contract.VideoRunId
+import com.muyuchat.core.video.contract.VideoRunProjection
 import com.muyuchat.core.video.contract.VideoRunStage
 import com.muyuchat.core.video.contract.VideoRunState
+import com.muyuchat.core.video.contract.VideoWorkflowId
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +33,24 @@ class VideoWorkspacePresentationTest {
         assertEquals("1:02:03", formatVideoDuration(3_723_000_000L))
         // Negative/unknown durations never render a negative clock.
         assertEquals("00:00", formatVideoDuration(-1L))
+    }
+
+    @Test
+    fun `clip duration shows tenths for short clips and elapsed clock never goes negative`() {
+        assertEquals("00:00", formatVideoClipDuration(0L))
+        assertEquals("00:00", formatVideoClipDuration(-500L))
+        assertEquals("0.4s", formatVideoClipDuration(375_000L))
+        assertEquals("0.2s", formatVideoClipDuration(208_000L))
+        assertEquals("1.4s", formatVideoClipDuration(1_375_000L))
+        assertEquals("00:12", formatVideoClipDuration(12_000_000L))
+        assertEquals("00:00", formatElapsedMs(-10_000L))
+        assertEquals("01:23", formatElapsedMs(83_400L))
+        assertEquals("1:02:03", formatElapsedMs(3_723_000L))
+        assertEquals("0.0s / 0.4s", formatVideoClock(0L, 375L))
+        assertEquals("0.2s / 0.4s", formatVideoClock(200L, 375L))
+        assertEquals("0.4s / 0.4s", formatVideoClock(900L, 375L))
+        assertEquals("00:05 / 00:12", formatVideoClock(5_000L, 12_000L))
+        assertEquals("00:00 / 00:00", formatVideoClock(0L, 0L))
     }
 
     @Test
@@ -101,5 +125,48 @@ class VideoWorkspacePresentationTest {
             ),
         )
         assertEquals("480 × 832", formatVideoResolution(480L, 832L))
+    }
+
+    @Test
+    fun `recent run summary hides hex ids and duplicate stage labels in simple mode`() {
+        val preparing = VideoRunProjection(
+            runId = VideoRunId("v-abcdef1234567890"),
+            attemptId = VideoAttemptId("att-1"),
+            workflowId = VideoWorkflowId("wf-1"),
+            revisionId = VideoRevisionId("rev-1"),
+            state = VideoRunState.PREPARING,
+            stage = VideoRunStage.PREPARE_INPUTS,
+            resourceState = VideoResourceState.HELD,
+            step = null,
+            stepTotal = null,
+            errorCode = null,
+            errorDetail = null,
+            outputMediaId = null,
+            createdAtMs = 1_792_303_500_000L,
+            updatedAtMs = 1_792_303_500_000L,
+        )
+        val simplePreparing = recentRunSummary(preparing, showTechnicalIds = false)
+        assertTrue(simplePreparing.contains("准备输入"))
+        assertTrue(!simplePreparing.contains("34567890"))
+        assertTrue(!simplePreparing.contains("PREPARE_INPUTS"))
+        assertEquals(1, simplePreparing.split("准备输入").size - 1)
+
+        val completed = preparing.copy(
+            state = VideoRunState.COMPLETED,
+            stage = VideoRunStage.FINALIZE,
+            step = 6L,
+            stepTotal = 6L,
+            resourceState = VideoResourceState.RELEASED,
+            outputMediaId = VideoMediaAssetId("media-1"),
+        )
+        val simpleDone = recentRunSummary(completed, showTechnicalIds = false)
+        assertTrue(simpleDone.contains("收尾"))
+        assertTrue(simpleDone.contains("6/6"))
+        assertTrue(simpleDone.contains("已出片"))
+        assertTrue(!simpleDone.contains("34567890"))
+
+        val techDone = recentRunSummary(completed, showTechnicalIds = true)
+        assertTrue(techDone.contains("FINALIZE"))
+        assertTrue(techDone.contains("34567890"))
     }
 }

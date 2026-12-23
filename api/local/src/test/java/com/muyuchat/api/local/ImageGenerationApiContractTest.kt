@@ -1235,7 +1235,7 @@ class ImageGenerationApiContractTest {
             .put("prompt_processing", processing)
 
         assertEquals(
-            "OFFLINE_HY_MT2_ZH_TO_EN",
+            "OFFLINE_HY_MT3_ZH_TO_EN",
             ImageGenerationApiContract.parseResponse(
                 "img-hymt2-translation",
                 request,
@@ -2310,7 +2310,7 @@ class ImageGenerationApiContractTest {
         val translationPhaseSystemPromptSha256 = "f".repeat(64)
         val verificationPhaseSystemPromptSha256 = "1".repeat(64)
         val translatorRuntime = "llama.cpp/offline_translation"
-        val translatorModelSha256 = "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+        val translatorModelSha256 = "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
         val promptLanguageBindingFingerprint = "c".repeat(64)
         val translationProofFingerprint = imagePromptTranslationProofFingerprint(
             contractVersion = 5,
@@ -2334,12 +2334,12 @@ class ImageGenerationApiContractTest {
             .put("originalNegativePrompt", request.negativePrompt ?: JSONObject.NULL)
             .put("effectiveNegativePrompt", resolvedEffectiveNegativePrompt)
             .put("negativePromptSource", negativePromptSource)
-            .put("method", "OFFLINE_HY_MT2_ZH_TO_EN")
+            .put("method", "OFFLINE_HY_MT3_ZH_TO_EN")
             .put("translationContractVersion", 5)
             .put("imageProfileBindingFingerprint", "a".repeat(64))
             .put("promptLanguageBindingFingerprint", promptLanguageBindingFingerprint)
-            .put("translatorModelId", "tencent/Hy-MT2-1.8B-GGUF")
-            .put("translatorModelName", "Hy-MT2 1.8B Q4_K_M")
+            .put("translatorModelId", "tencent/Hy-MT3-1.8B-GGUF")
+            .put("translatorModelName", "Hy-MT3 1.8B Q4_K_M")
             .put("translatorRuntime", translatorRuntime)
             .put("translatorModelSha256", translatorModelSha256)
             .put("translationPlanSha256", translationPlanSha256)

@@ -180,7 +180,7 @@ internal class OfflinePromptTranslationService(
         }
 
         val outcome = try {
-            val deadline = timeoutMs ?: if (bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT2) {
+            val deadline = timeoutMs ?: if (bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT3) {
                 HyMt2PromptTranslationContract.TIMEOUT_MS
             } else DEFAULT_OFFLINE_PROMPT_TRANSLATION_TIMEOUT_MS
             withTimeout(deadline) { runtime.translate(bundle, request) }

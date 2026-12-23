@@ -39,14 +39,14 @@ internal class OfflinePromptTranslationBundleDownloader(
                 val activeRoot = File(appContext.filesDir, ACTIVE_DIRECTORY)
                 val active = OfflinePromptTranslationBundleVerifier.verify(activeRoot)
                 if (active is OfflinePromptTranslationBundleVerification.Verified &&
-                    active.bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT2
+                    active.bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT3
                 ) return@withContext active
                 val stageRoot = File(appContext.filesDir, STAGING_DIRECTORY)
                 val manifest = File(stageRoot, OfflinePromptTranslationContract.MANIFEST_RELATIVE_PATH)
                 if (!manifest.isFile) return@withContext active
                 val staged = OfflinePromptTranslationBundleVerifier.verify(stageRoot)
                 if (staged !is OfflinePromptTranslationBundleVerification.Verified ||
-                    staged.bundle.identity.translatorFamily != OfflineTranslatorFamily.HY_MT2
+                    staged.bundle.identity.translatorFamily != OfflineTranslatorFamily.HY_MT3
                 ) return@withContext active
                 currentCoroutineContext().ensureActive()
                 OfflinePromptTranslationBundleVerification.Verified(
@@ -63,16 +63,16 @@ internal class OfflinePromptTranslationBundleDownloader(
             val filesDir = appContext.filesDir
             val activeRoot = File(filesDir, ACTIVE_DIRECTORY)
             (OfflinePromptTranslationBundleVerifier.verify(activeRoot) as?
-                OfflinePromptTranslationBundleVerification.Verified)?.takeIf { it.bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT2 }
+                OfflinePromptTranslationBundleVerification.Verified)?.takeIf { it.bundle.identity.translatorFamily == OfflineTranslatorFamily.HY_MT3 }
                 ?.let { return@withContext it.bundle }
 
             val stageRoot = File(filesDir, STAGING_DIRECTORY)
             val translation = File(stageRoot, OfflinePromptTranslationContract.TRANSLATION_DIRECTORY)
             check(translation.isDirectory || translation.mkdirs()) {
-                "无法创建 Hy-MT2 下载暂存目录。"
+                "无法创建 Hy-MT3 下载暂存目录。"
             }
             val partials = File(filesDir, PARTIALS_DIRECTORY)
-            check(partials.isDirectory || partials.mkdirs()) { "无法创建 Hy-MT2 续传目录。" }
+            check(partials.isDirectory || partials.mkdirs()) { "无法创建 Hy-MT3 续传目录。" }
 
             val artifacts = listOf(
                 pinnedFile(
@@ -99,7 +99,7 @@ internal class OfflinePromptTranslationBundleDownloader(
                 val temporary = File(partials, "${destination.name}.part")
                 if (!matchesPinnedFile(destination, expected, requireNotNull(remote.sha256))) {
                     if (destination.exists()) check(destination.delete()) {
-                        "无法移除损坏的 Hy-MT2 暂存文件。"
+                        "无法移除损坏的 Hy-MT3 暂存文件。"
                     }
                     downloader.download(remote, temporary, destination) { snapshot ->
                         onProgress(OfflineTranslationDownloadProgress(
@@ -127,7 +127,7 @@ internal class OfflinePromptTranslationBundleDownloader(
             val manifest = File(translation, OfflinePromptTranslationContract.MANIFEST_FILE_NAME)
             writeSynced(manifest, hyMt2PinnedManifest().toString().toByteArray(Charsets.UTF_8))
 
-            onProgress(OfflineTranslationDownloadProgress(total, total, "正在校验 Hy-MT2 完整包"))
+            onProgress(OfflineTranslationDownloadProgress(total, total, "正在校验 Hy-MT3 完整包"))
             OfflinePromptTranslationBundleVerifier.requireVerified(stageRoot)
             currentCoroutineContext().ensureActive()
 
@@ -163,12 +163,12 @@ internal class OfflinePromptTranslationBundleDownloader(
         private const val ACTIVE_DIRECTORY = "offline-prompt-translation"
         private const val STAGING_DIRECTORY = "offline-prompt-translation.download"
         private const val PARTIALS_DIRECTORY = "offline-prompt-translation.partials"
-        private const val MIRROR_REPO_ID = "Tencent-Hunyuan/Hy-MT2-1.8B-GGUF"
-        private const val MIRROR_REVISION = "e97e6af0ec0950385644d7c0a8e5c899071f722b"
+        private const val MIRROR_REPO_ID = "Tencent-Hunyuan/Hy-MT3-1.8B-GGUF"
+        private const val MIRROR_REVISION = "ba88b1a5e7d2a60343dae8fd5842819ed039278a"
         private const val MIRROR_RESOLVE_URL =
             "https://modelscope.cn/models/$MIRROR_REPO_ID/resolve/$MIRROR_REVISION"
         private const val RUNTIME_LICENSE_ASSET_PATH = "offline_translation/llama.cpp-LICENSE.txt"
-        private const val MODEL_LICENSE_BYTES = 11_639L
+        private const val MODEL_LICENSE_BYTES = HyMt2PromptTranslationContract.MODEL_NOTICE_BYTES
         private const val RUNTIME_NOTICE_BYTES = 1_099L
 
         private fun pinnedFile(
@@ -202,7 +202,7 @@ internal fun runtimeNoticeFromOfficialLicense(source: ByteArray): ByteArray {
 internal fun hyMt2PinnedManifest(): JSONObject = JSONObject()
     .put("kind", OfflinePromptTranslationContract.MANIFEST_KIND)
     .put("contractVersion", 2)
-    .put("translatorFamily", OfflineTranslatorFamily.HY_MT2.name)
+    .put("translatorFamily", OfflineTranslatorFamily.HY_MT3.name)
     .put("runtimeKind", OfflineTranslationRuntimeKind.LLAMA_CPP.name)
     .put("model", JSONObject()
         .put("sourceId", HyMt2PromptTranslationContract.SOURCE_ID)

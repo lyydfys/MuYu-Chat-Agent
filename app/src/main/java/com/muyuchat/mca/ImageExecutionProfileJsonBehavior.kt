@@ -101,10 +101,16 @@ internal fun parseBehaviorFields(
         variant = ImageModelVariant.DMD2_ALT
     } else if (turbo || "turbo" in marker) {
         variant = when {
+            "ernie" in marker -> ImageModelVariant.ERNIE_IMAGE_TURBO
+            "sd35" in marker || "sd3_5" in marker -> ImageModelVariant.SD35_LARGE_TURBO
+            "krea" in marker -> ImageModelVariant.KREA_2
             "z_image" in marker || "zimage" in marker -> ImageModelVariant.Z_IMAGE_TURBO
             else -> ImageModelVariant.SD_TURBO
         }
         family = when {
+            "ernie" in marker -> LocalImageModelFamily.ERNIE_IMAGE
+            "sd35" in marker || "sd3_5" in marker -> LocalImageModelFamily.SD3
+            "krea" in marker -> LocalImageModelFamily.FLUX
             "z_image" in marker || "zimage" in marker -> LocalImageModelFamily.Z_IMAGE
             "sd_turbo" in marker || "sdturbo" in marker -> LocalImageModelFamily.SD_TURBO
             else -> family ?: LocalImageModelFamily.SD_TURBO
@@ -169,8 +175,13 @@ private fun packageBehaviorFamily(value: String): LocalImageModelFamily {
         "sd2_1", "stable_diffusion_2_1", "stable_diffusion_v2_1" -> LocalImageModelFamily.SD21
         "stable_diffusion_xl" -> LocalImageModelFamily.SDXL
         "sd_turbo", "stable_diffusion_turbo" -> LocalImageModelFamily.SD_TURBO
-        "flux2", "flux_2", "flux2_klein" -> LocalImageModelFamily.FLUX
-        "qwen_image_2512" -> LocalImageModelFamily.QWEN_IMAGE
+        "flux1", "flux_1", "flux2", "flux_2", "flux2_klein" -> LocalImageModelFamily.FLUX
+        "chroma", "chroma1", "chroma1_hd", "chroma1_radiance" -> LocalImageModelFamily.CHROMA
+        "sd3", "sd35", "sd3_5", "stable_diffusion_3", "stable_diffusion_3_5" -> LocalImageModelFamily.SD3
+        "ernie", "ernie_image", "ernie_image_turbo" -> LocalImageModelFamily.ERNIE_IMAGE
+        "hidream", "hidream_o1", "hidream_o1_image" -> LocalImageModelFamily.HIDREAM_O1
+        "ovis", "ovis_image", "ovis_image_7b" -> LocalImageModelFamily.OVIS_IMAGE
+        "qwen_image_2512", "qwen_image_edit", "qwen_image_edit_2511" -> LocalImageModelFamily.QWEN_IMAGE
         "longcat", "longcat_image" -> LocalImageModelFamily.LONGCAT_IMAGE
         "sana_edit", "sana_edit_v2" -> LocalImageModelFamily.SANA
         else -> LocalImageModelFamily.CUSTOM
@@ -185,10 +196,24 @@ private fun packageBehaviorVariant(value: String): ImageModelVariant? {
         "dmd2", "dmd2_alt", "sdxl_dmd2" -> ImageModelVariant.DMD2_ALT
         "turbo", "sd_turbo" -> ImageModelVariant.SD_TURBO
         "z_image_turbo", "zimage_turbo" -> ImageModelVariant.Z_IMAGE_TURBO
+        "z_image", "z_image_base" -> ImageModelVariant.Z_IMAGE_BASE
+        "flux1_schnell" -> ImageModelVariant.FLUX1_SCHNELL
+        "flux1_dev" -> ImageModelVariant.FLUX1_DEV
+        "flux1_krea", "flux1_krea_dev" -> ImageModelVariant.FLUX1_KREA
+        "flux1_kontext", "flux1_kontext_dev" -> ImageModelVariant.FLUX1_KONTEXT
         "flux2", "flux_2", "flux2_klein" -> ImageModelVariant.FLUX2_KLEIN
         "flux3", "flux_3", "flux3_klein", "flux3_image_klein" -> ImageModelVariant.FLUX3_KLEIN
         "krea_2", "krea2", "krea2_turbo" -> ImageModelVariant.KREA_2
+        "chroma1", "chroma1_hd" -> ImageModelVariant.CHROMA1_HD
+        "chroma1_radiance" -> ImageModelVariant.CHROMA1_RADIANCE
+        "sd35_medium", "sd3_5_medium" -> ImageModelVariant.SD35_MEDIUM
+        "sd35_large_turbo", "sd3_5_large_turbo" -> ImageModelVariant.SD35_LARGE_TURBO
+        "ernie_image_turbo" -> ImageModelVariant.ERNIE_IMAGE_TURBO
+        "ernie_image" -> ImageModelVariant.ERNIE_IMAGE
+        "hidream_o1", "hidream_o1_image" -> ImageModelVariant.HIDREAM_O1
+        "ovis_image", "ovis_image_7b" -> ImageModelVariant.OVIS_IMAGE
         "qwen_image_2512" -> ImageModelVariant.QWEN_IMAGE
+        "qwen_image_edit", "qwen_image_edit_2511" -> ImageModelVariant.QWEN_IMAGE_EDIT
         "longcat" -> ImageModelVariant.LONGCAT_IMAGE
         "sana_edit_v2" -> ImageModelVariant.SANA_EDIT
         else -> null

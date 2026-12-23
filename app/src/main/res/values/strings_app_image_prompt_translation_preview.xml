@@ -18,16 +18,16 @@
     <string name="image_prompt_translation_preview_field_negative">负面提示词</string>
 
     <!-- 翻译进行中；%1$s 是字段名。 -->
-    <string name="image_prompt_translation_preview_translating">Hy-MT2 正在翻译%1$s</string>
+    <string name="image_prompt_translation_preview_translating">Hy-MT3 正在翻译%1$s</string>
 
     <!-- 译文草稿；%1$s 是字段名，%2$s 是截断后的译文，%3$s 是超长时追加的省略号（否则为空串）。 -->
     <string name="image_prompt_translation_preview_translated">%1$s 英文译文：%2$s%3$s</string>
 
     <!-- 翻译完成；%1$s 是字段名。 -->
-    <string name="image_prompt_translation_preview_completed">Hy-MT2 已完成%1$s 离线翻译；英文草稿已生成，可编辑并确认使用。</string>
+    <string name="image_prompt_translation_preview_completed">Hy-MT3 已完成%1$s 离线翻译；英文草稿已生成，可编辑并确认使用。</string>
 
     <!-- 翻译失败；%1$s 是 worker 给出的失败原因。 -->
-    <string name="image_prompt_translation_preview_failed">Hy-MT2 翻译失败：%1$s；原始提示词已保留。</string>
+    <string name="image_prompt_translation_preview_failed">Hy-MT3 翻译失败：%1$s；原始提示词已保留。</string>
 
     <!-- 输入校验（require 的拒绝原因，会作为异常文案抛给调用方） -->
     <string name="image_prompt_translation_preview_require_blank_prompt">请先输入图片提示词。</string>

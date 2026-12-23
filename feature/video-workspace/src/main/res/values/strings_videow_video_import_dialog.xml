@@ -94,4 +94,28 @@
     <string name="video_import_dialog_summary_info_one">%1$d 个提示</string>
     <string name="video_import_dialog_summary_info_many">%1$d 个提示</string>
 
+    <!-- ComfyUI missing LoRA pairing and explicit skip. -->
+    <string name="video_import_dialog_lora_section_title">LoRA 资产配对（不会静默丢弃）</string>
+    <string name="video_import_dialog_lora_required">需要 LoRA：%1$s（权重 %2$.2f）</string>
+    <string name="video_import_dialog_lora_bound">已绑定：%1$s → %2$s（权重 %3$.2f）</string>
+    <string name="video_import_dialog_lora_skipped">已显式跳过：%1$s（保存时写入跳过记录）</string>
+    <string name="video_import_dialog_lora_bind_exact">绑定「%1$s」</string>
+    <string name="video_import_dialog_lora_bind_exact_a11y">绑定本地 LoRA %1$s</string>
+    <string name="video_import_dialog_lora_pick_local">选择本地 LoRA</string>
+    <string name="video_import_dialog_lora_pick_local_a11y">为 %1$s 选择任一本地 LoRA</string>
+    <string name="video_import_dialog_lora_rebind">更换绑定</string>
+    <string name="video_import_dialog_lora_import_file">导入文件</string>
+    <string name="video_import_dialog_lora_import_file_a11y">导入 LoRA 文件替代 %1$s</string>
+    <string name="video_import_dialog_lora_skip">跳过</string>
+    <string name="video_import_dialog_lora_skip_a11y">显式跳过 LoRA %1$s</string>
+
+    <!-- Remote ComfyUI passthrough guidance when local lowering is not runnable. -->
+    <string name="video_import_dialog_remote_guide_title">远端 ComfyUI 透传执行</string>
+    <string name="video_import_dialog_remote_guide_body">包含本机暂不支持的节点，不会静默切换后端。你可以保存修订后前往「高级模式 → 工作流 → 远端 ComfyUI」手动配置地址并透传执行。</string>
+    <string name="video_import_dialog_remote_guide_unwired">当前未装配远端 ComfyUI 探测端口，仍可先保存修订记录。</string>
+    <string name="video_import_dialog_remote_guide_save_and_open">保存并前往远端 ComfyUI</string>
+    <string name="video_import_dialog_remote_guide_save_and_open_a11y">保存修订并跳转到远端 ComfyUI 配置区域</string>
+    <string name="video_import_dialog_remote_guide_open">前往远端 ComfyUI 执行</string>
+    <string name="video_import_dialog_remote_guide_open_a11y">关闭弹窗并跳转到远端 ComfyUI 配置区域</string>
+
 </resources>

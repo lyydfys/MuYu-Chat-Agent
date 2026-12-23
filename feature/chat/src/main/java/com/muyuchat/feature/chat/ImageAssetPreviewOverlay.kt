@@ -107,6 +107,7 @@ internal fun ImageAssetPreviewOverlay(
     onUseParameters: (ImageGenerationUiPreset, Set<ImageGenerationPresetField>) -> Unit,
     onRecreate: () -> Unit,
     recreateEnabled: Boolean,
+    onImageToVideo: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -300,6 +301,16 @@ internal fun ImageAssetPreviewOverlay(
                             runPreviewAction(ImagePreviewAction.USE_AS_IMAGE_INPUT) { onUseAsImg2Img() }
                         }
                     )
+                    if (onImageToVideo != null && image.uriString.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.image_asset_preview_overlay_image_to_video)) },
+                            leadingIcon = { Icon(McaIcons.AutoAwesome, contentDescription = null) },
+                            enabled = actionGate.allows(ImagePreviewAction.IMAGE_TO_VIDEO),
+                            onClick = {
+                                runPreviewAction(ImagePreviewAction.IMAGE_TO_VIDEO) { onImageToVideo() }
+                            }
+                        )
+                    }
                     if (canUseUltraFix) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.image_asset_preview_overlay_use_ultrafix)) },
@@ -493,23 +504,42 @@ internal fun ImageAssetPreviewOverlay(
                             fontSize = 12.sp
                         )
                     }
-                    if (image.canRecreate) {
-                        val recreateAllowed = recreateEnabled &&
-                            actionGate.allows(ImagePreviewAction.RECREATE)
-                        McaButton(style = McaButtonStyle.Text,
-                            onClick = {
-                                runPreviewAction(ImagePreviewAction.RECREATE) { onRecreate() }
-                            },
-                            enabled = recreateAllowed,
-                            interactionSource = recreateInteraction
-                        ) {
-                            // The explicit white label used to stay bright on a disabled button, so a
-                            // refused action still read as executable. Keep the colour role and dim
-                            // only its alpha with the disabled state.
-                            Text(
-                                stringResource(R.string.image_asset_preview_overlay_recreate_with_original_parameters),
-                                color = if (recreateAllowed) Color.White else Color.White.copy(alpha = 0.55f)
-                            )
+                    if (image.canRecreate || (onImageToVideo != null && image.uriString.isNotBlank())) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (image.canRecreate) {
+                                val recreateAllowed = recreateEnabled &&
+                                    actionGate.allows(ImagePreviewAction.RECREATE)
+                                McaButton(style = McaButtonStyle.Text,
+                                    onClick = {
+                                        runPreviewAction(ImagePreviewAction.RECREATE) { onRecreate() }
+                                    },
+                                    enabled = recreateAllowed,
+                                    interactionSource = recreateInteraction
+                                ) {
+                                    // The explicit white label used to stay bright on a disabled button, so a
+                                    // refused action still read as executable. Keep the colour role and dim
+                                    // only its alpha with the disabled state.
+                                    Text(
+                                        stringResource(R.string.image_asset_preview_overlay_recreate_with_original_parameters),
+                                        color = if (recreateAllowed) Color.White else Color.White.copy(alpha = 0.55f)
+                                    )
+                                }
+                            }
+                            if (onImageToVideo != null && image.uriString.isNotBlank()) {
+                                val i2vAllowed = actionGate.allows(ImagePreviewAction.IMAGE_TO_VIDEO)
+                                McaButton(
+                                    style = McaButtonStyle.Text,
+                                    onClick = {
+                                        runPreviewAction(ImagePreviewAction.IMAGE_TO_VIDEO) { onImageToVideo() }
+                                    },
+                                    enabled = i2vAllowed
+                                ) {
+                                    Text(
+                                        stringResource(R.string.image_asset_preview_overlay_image_to_video),
+                                        color = if (i2vAllowed) Color.White else Color.White.copy(alpha = 0.55f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -125,11 +125,16 @@ internal fun chatImageFallbackNegativePromptForModel(
         LocalImageModelFamily.SD21,
         LocalImageModelFamily.CUSTOM -> RecommendedImageDefaults.SD15_NEGATIVE_PROMPT
         LocalImageModelFamily.SDXL -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
+        LocalImageModelFamily.SD3 -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
         LocalImageModelFamily.SANA,
         LocalImageModelFamily.DREAMLITE,
         LocalImageModelFamily.GLM_IMAGE -> RecommendedImageDefaults.LANGUAGE_CONDITIONED_NEGATIVE_PROMPT
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.QWEN_IMAGE,
@@ -157,6 +162,7 @@ internal fun chatImageDefaultNegativePromptForTopology(
         LocalImageModelFamily.SD15,
         LocalImageModelFamily.SD21 -> RecommendedImageDefaults.SD15_NEGATIVE_PROMPT
         LocalImageModelFamily.SDXL -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
+        LocalImageModelFamily.SD3 -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
         LocalImageModelFamily.QWEN_IMAGE -> RecommendedImageDefaults.QWEN_IMAGE_2512_NEGATIVE_PROMPT
         LocalImageModelFamily.SANA,
         LocalImageModelFamily.DREAMLITE,
@@ -166,7 +172,11 @@ internal fun chatImageDefaultNegativePromptForTopology(
         // English-dominant tokenizer while remaining bounded for CLIP-style token budgets.
         LocalImageModelFamily.CUSTOM -> RecommendedImageDefaults.SD15_NEGATIVE_PROMPT
         LocalImageModelFamily.LONGCAT_IMAGE,
+        LocalImageModelFamily.ERNIE_IMAGE,
+        LocalImageModelFamily.HIDREAM_O1,
+        LocalImageModelFamily.OVIS_IMAGE,
         LocalImageModelFamily.FLUX,
+        LocalImageModelFamily.CHROMA,
         LocalImageModelFamily.Z_IMAGE,
         LocalImageModelFamily.SD_TURBO,
         LocalImageModelFamily.WAN,

@@ -28,6 +28,7 @@ enum class LocalImagePromptTransformationMethod {
     NATIVE_MULTILINGUAL,
     LOCAL_LLM_ZH_TO_EN,
     OFFLINE_HY_MT2_ZH_TO_EN,
+    OFFLINE_HY_MT3_ZH_TO_EN,
     /** Original UTF-8 text reached the exact native tokenizer without an LLM translation. */
     DIRECT_UTF8_PASSTHROUGH
 }
@@ -185,9 +186,12 @@ data class LocalImagePromptExecution(
     val method: LocalImagePromptTransformationMethod,
     val translationContractVersion: Int? = if (
         method == LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN ||
-            method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+            method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+            method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
     ) {
-        if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN) {
+        if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+            method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
+        ) {
             CURRENT_OFFLINE_IMAGE_PROMPT_TRANSLATION_CONTRACT_VERSION
         } else CURRENT_LOCAL_IMAGE_PROMPT_TRANSLATION_CONTRACT_VERSION
     } else {
@@ -261,16 +265,26 @@ data class LocalImagePromptExecution(
                     promptLanguageBindingFingerprint = promptLanguageBindingFingerprint
                 )
         ) { "Translated prompt proof fingerprint does not match its bound evidence." }
-        } else if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN) {
+        } else if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN ||
+            method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+        ) {
+            val isHyMt3 = method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
+            val expectedModelId = if (isHyMt3) HyMt2PromptTranslationContract.SOURCE_ID else "tencent/Hy-MT2-1.8B-GGUF"
+            val expectedModelName = if (isHyMt3) HyMt2PromptTranslationContract.MODEL_DISPLAY_NAME else "Hy-MT2 1.8B Q4_K_M"
+            val expectedModelSha = if (isHyMt3) {
+                HyMt2PromptTranslationContract.MODEL_SHA256
+            } else {
+                "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+            }
             require(originalPrompt.containsHanScript() ||
                 originalNegativePrompt?.containsHanScript() == true ||
                 negativePromptSource == LocalImageNegativePromptSource.MODEL_DEFAULT
             )
             require(translationContractVersion == CURRENT_OFFLINE_IMAGE_PROMPT_TRANSLATION_CONTRACT_VERSION)
-            require(translatorModelId == HyMt2PromptTranslationContract.SOURCE_ID)
-            require(translatorModelName == "Hy-MT2 1.8B Q4_K_M")
+            require(translatorModelId == expectedModelId)
+            require(translatorModelName == expectedModelName)
             require(translatorRuntime == "llama.cpp/offline_translation")
-            require(translatorModelSha256 == HyMt2PromptTranslationContract.MODEL_SHA256)
+            require(translatorModelSha256 == expectedModelSha)
             require(translationPlanSha256?.let(SHA256_PATTERN::matches) == true)
             require(verificationReceiptSha256?.let(SHA256_PATTERN::matches) == true)
             require(translationPhaseSystemPromptSha256?.let(SHA256_PATTERN::matches) == true)
@@ -321,7 +335,8 @@ data class LocalImagePromptExecution(
             require(translationProofFingerprint == null)
         }
         when (method) {
-            LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN -> Unit
+            LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN,
+            LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN -> Unit
             LocalImagePromptTransformationMethod.NATIVE_MULTILINGUAL -> require(
                 effectivePrompt.isSupportedNativeChineseHanDiffusionPrompt() &&
                     effectiveNegativePrompt.isSupportedNativeChineseHanDiffusionPrompt() &&
@@ -380,6 +395,7 @@ data class LocalImagePromptExecution(
             val method = LocalImagePromptTransformationMethod.valueOf(json.getString("method"))
             if (method == LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN ||
                 method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+                method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN ||
                 method == LocalImagePromptTransformationMethod.DIRECT_UTF8_PASSTHROUGH
             ) {
                 require(version == VERSION) {
@@ -448,7 +464,9 @@ internal fun LocalImagePromptExecution.rebindToCurrentImageProfile(
             value = effectiveNegativePrompt,
             source = LocalImageNegativePromptSource.USER
         )
-    } else if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN) {
+    } else if (method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+        method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
+    ) {
         LocalImageFinalNegativePrompt(
             value = effectiveNegativePrompt,
             source = finalNegativePrompt.source
@@ -460,7 +478,8 @@ internal fun LocalImagePromptExecution.rebindToCurrentImageProfile(
         finalNegativePrompt
     }
     val reboundProof = if (method == LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN ||
-        method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+        method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN ||
+        method == LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
     ) {
         imagePromptTranslationProofFingerprint(
             contractVersion = requireNotNull(translationContractVersion),
@@ -575,7 +594,10 @@ internal fun validateLocalImagePromptExecutionBinding(
         LocalImagePromptTransformationMethod.LOCAL_LLM_ZH_TO_EN -> error(
             "Legacy chat-model translation evidence cannot validate a current image execution."
         )
-        LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN -> require(
+        LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN -> error(
+            "Superseded Hy-MT2 translation evidence cannot validate a current Hy-MT3 image execution."
+        )
+        LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN -> require(
             expectedCapability == LocalImageTextEncoderLanguageCapability.ENGLISH_DOMINANT &&
                 (promptExecution.originalPrompt.containsHanScript() ||
                     promptExecution.originalNegativePrompt?.containsHanScript() == true ||

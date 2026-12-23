@@ -37,6 +37,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,11 +76,10 @@ import com.muyuchat.core.designsystem.mcaPressScale
 import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
-import com.muyuchat.core.video.contract.VideoNode
 import com.muyuchat.core.video.contract.VideoNodeTypeId
 import com.muyuchat.core.video.contract.VideoNodeValue
+import com.muyuchat.core.video.contract.VideoPromptExpandResult
 import com.muyuchat.core.video.contract.VideoSubmitResult
-import com.muyuchat.core.video.contract.VideoWorkflowIssue
 import com.muyuchat.feature.video.workspace.ImportUiState
 import com.muyuchat.feature.video.workspace.R
 import com.muyuchat.feature.video.workspace.VideoWorkspaceViewModel
@@ -125,12 +125,51 @@ internal fun VideoWorkspaceScreen(
     val remoteState by viewModel.remoteState.collectAsStateWithLifecycle()
     val externalEngineEnabled by viewModel.externalEngineEnabled.collectAsStateWithLifecycle()
     val fullVaeDecode by viewModel.fullVaeDecode.collectAsStateWithLifecycle()
+    val interpolationFactor by viewModel.interpolationFactor.collectAsStateWithLifecycle()
+    val teBackend by viewModel.teBackend.collectAsStateWithLifecycle()
+    val videoModelFamily by viewModel.videoModelFamily.collectAsStateWithLifecycle()
+    val miniMaxH3Recipe by viewModel.miniMaxH3Recipe.collectAsStateWithLifecycle()
+    val miniMaxH3VaeMode by viewModel.miniMaxH3VaeMode.collectAsStateWithLifecycle()
+    val miniMaxH3VaeBackend by viewModel.miniMaxH3VaeBackend.collectAsStateWithLifecycle()
+    val miniMaxH3AudioEnabled by viewModel.miniMaxH3AudioEnabled.collectAsStateWithLifecycle()
+    val miniMaxH3Width by viewModel.miniMaxH3Width.collectAsStateWithLifecycle()
+    val miniMaxH3Height by viewModel.miniMaxH3Height.collectAsStateWithLifecycle()
+    val miniMaxH3Frames by viewModel.miniMaxH3Frames.collectAsStateWithLifecycle()
+    val miniMaxH3DitMode by viewModel.miniMaxH3DitMode.collectAsStateWithLifecycle()
+    val miniMaxH3UpscaleMode by viewModel.miniMaxH3UpscaleMode.collectAsStateWithLifecycle()
+    val miniMaxH3StyleLoras by viewModel.miniMaxH3StyleLoras.collectAsStateWithLifecycle()
+    val miniMaxH3FaceRestore by viewModel.miniMaxH3FaceRestoreEnabled.collectAsStateWithLifecycle()
+    val miniMaxH3EndImageUri by viewModel.miniMaxH3EndImageUri.collectAsStateWithLifecycle()
+    val miniMaxH3LongRunDismissed by viewModel.miniMaxH3LongRunConfirmDismissed.collectAsStateWithLifecycle()
+    val advancedSubTab by viewModel.advancedSubTab.collectAsStateWithLifecycle()
+    val loraCatalog by viewModel.loraCatalog.collectAsStateWithLifecycle()
+    val loraSelections by viewModel.customLoraSelections.collectAsStateWithLifecycle()
+    val miniMaxH3Assets by viewModel.miniMaxH3Assets.collectAsStateWithLifecycle()
+    val promptExpanding by viewModel.promptExpanding.collectAsStateWithLifecycle()
     var submitNotice by remember { mutableStateOf<String?>(null) }
     var promptNotice by remember { mutableStateOf<String?>(null) }
+    var loraStatusNotice by remember { mutableStateOf<String?>(null) }
     var showLibrary by rememberSaveable { mutableStateOf(false) }
+    var pendingLongRunEtaSec by remember { mutableStateOf<Int?>(null) }
+    var pendingExportContent by remember { mutableStateOf<String?>(null) }
     val document = viewModel.document()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val loraStore = remember(context) {
+        com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore(
+            java.io.File(context.filesDir, "video_models"),
+        )
+    }
+    val reloadLoraCatalog: () -> Unit = {
+        scope.launch {
+            val entries = withContext(Dispatchers.IO) { loraStore.listAll() }
+            viewModel.updateLoraCatalog(entries)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(loraStore) {
+        val entries = withContext(Dispatchers.IO) { loraStore.listAll() }
+        viewModel.updateLoraCatalog(entries)
+    }
 
     // Text that the non-composable scopes below cannot read themselves (launcher callbacks, the
     // submit callbacks and the semantics blocks); composable scopes read their resources in place.
@@ -138,10 +177,25 @@ internal fun VideoWorkspaceScreen(
     val promptNoTextNodeNotice = stringResource(R.string.video_workspace_screen_prompt_no_text_node)
     val promptFilledEditableNotice =
         stringResource(R.string.video_workspace_screen_prompt_filled_editable)
+    val simpleImageMissingNotice =
+        stringResource(R.string.video_simple_image_missing_notice)
     val importCannotOpenError = stringResource(R.string.video_workspace_screen_import_cannot_open)
     val submitAdmittedNotice = stringResource(R.string.video_workspace_screen_submit_admitted)
     val remoteSubmitAdmittedNotice =
         stringResource(R.string.video_workspace_screen_remote_submit_admitted)
+    val exportSuccessNotice = stringResource(R.string.video_workspace_screen_export_success)
+    val exportFailedNotice = stringResource(R.string.video_workspace_screen_export_failed)
+    val optionalDeletedNotice = stringResource(R.string.video_workspace_screen_optional_deleted)
+    val optionalDeleteMissingNotice = stringResource(R.string.video_workspace_screen_optional_delete_missing)
+    val loraImportingNotice = stringResource(R.string.video_workspace_screen_lora_importing)
+    val loraUnreadableError = stringResource(R.string.video_workspace_screen_lora_unreadable)
+    val loraScanningNotice = stringResource(R.string.video_workspace_screen_lora_scanning)
+    val loraDownloadingNotice = stringResource(R.string.video_workspace_screen_lora_downloading)
+    val loraDeletedNotice = stringResource(R.string.video_workspace_screen_lora_deleted)
+    val exportRecipeLabel = stringResource(R.string.video_workspace_screen_export_recipe)
+    val exportRecipeA11y = stringResource(R.string.video_workspace_screen_export_recipe_a11y)
+    val exportComfyApiLabel = stringResource(R.string.video_workspace_screen_export_comfy_api)
+    val exportComfyApiA11y = stringResource(R.string.video_workspace_screen_export_comfy_api_a11y)
 
     /**
      * Example prompts target the draft's text node instead of a fixed node id, so an imported or
@@ -183,7 +237,16 @@ internal fun VideoWorkspaceScreen(
                 }
             }
             read.onSuccess { json ->
-                viewModel.previewWorkflowApi(json, fileName)
+                val recipe = com.muyuchat.core.video.contract.VideoRecipeCodec.decodeRecipeJson(json)
+                if (recipe != null) {
+                    viewModel.importRecipe(recipe)
+                    submitNotice = context.getString(
+                        R.string.video_workspace_screen_recipe_imported,
+                        fileName ?: "recipe",
+                    )
+                } else {
+                    viewModel.previewWorkflowApi(json, fileName)
+                }
             }.onFailure { failure ->
                 if (failure is CancellationException) throw failure
                 viewModel.failImportedFile(
@@ -203,8 +266,156 @@ internal fun VideoWorkspaceScreen(
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         viewModel.setInputImage(uri.toString())
+        if (submitNotice == simpleImageMissingNotice) {
+            submitNotice = null
+        }
     }
     val inputImageUri by viewModel.inputImageUri.collectAsStateWithLifecycle()
+    val recentImages by viewModel.recentImages.collectAsStateWithLifecycle()
+    var recentImageFeedback by remember { mutableStateOf<String?>(null) }
+    var recentPromptCandidate by remember { mutableStateOf<com.muyuchat.core.video.contract.VideoRecentImage?>(null) }
+    val recentSelectedWithPromptNotice = stringResource(R.string.video_recent_images_selected_with_prompt)
+    val recentSelectedKeepPromptNotice = stringResource(R.string.video_recent_images_selected_keep_prompt)
+    val recentSelectedOnlyNotice = stringResource(R.string.video_recent_images_selected_only)
+    val pendingI2vHandoff = viewModel.pendingI2vHandoff?.collectAsStateWithLifecycle()?.value
+    LaunchedEffect(pendingI2vHandoff) {
+        if (pendingI2vHandoff != null) {
+            viewModel.consumePendingI2vHandoff()
+        }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.consumePendingI2vHandoff()
+        viewModel.refreshRecentImages()
+    }
+    val onSelectRecentImage: (com.muyuchat.core.video.contract.VideoRecentImage) -> Unit = { item ->
+        if (submitNotice == simpleImageMissingNotice) { submitNotice = null }
+        when (viewModel.selectRecentImage(item, overwritePrompt = false)) {
+            VideoWorkspaceViewModel.RecentImageSelectionOutcome.IMAGE_AND_PROMPT -> {
+                recentImageFeedback = recentSelectedWithPromptNotice
+                recentPromptCandidate = null
+            }
+            VideoWorkspaceViewModel.RecentImageSelectionOutcome.IMAGE_PRESERVED_EXISTING_PROMPT -> {
+                recentImageFeedback = recentSelectedKeepPromptNotice
+                recentPromptCandidate = item
+            }
+            VideoWorkspaceViewModel.RecentImageSelectionOutcome.IMAGE_ONLY -> {
+                recentImageFeedback = recentSelectedOnlyNotice
+                recentPromptCandidate = null
+            }
+        }
+    }
+    val onApplyRecentImagePrompt: (com.muyuchat.core.video.contract.VideoRecentImage) -> Unit = { item ->
+        viewModel.selectRecentImage(item, overwritePrompt = true)
+        recentImageFeedback = recentSelectedWithPromptNotice
+        recentPromptCandidate = null
+    }
+    val endImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        viewModel.setMiniMaxH3EndImageUri(uri.toString())
+    }
+    val loraFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            loraStatusNotice = loraImportingNotice
+            val result = withContext(Dispatchers.IO) {
+                val name = queryDocumentDisplayName(context.contentResolver, uri) ?: "custom.safetensors"
+                loraStore.importFromStream(
+                    displayName = name,
+                    inputProvider = {
+                        context.contentResolver.openInputStream(uri)
+                            ?: error(loraUnreadableError)
+                    },
+                )
+            }
+            when (result) {
+                is com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore.ImportResult.Imported -> {
+                    reloadLoraCatalog()
+                    loraStatusNotice = if (result.deduplicated) {
+                        context.getString(R.string.video_workspace_screen_lora_dedup, result.entry.displayName)
+                    } else {
+                        context.getString(
+                            R.string.video_workspace_screen_lora_imported,
+                            result.entry.displayName,
+                            result.entry.tensorCount,
+                        )
+                    }
+                }
+                is com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore.ImportResult.Rejected -> {
+                    loraStatusNotice = result.reason
+                }
+            }
+        }
+    }
+    val loraDirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            loraStatusNotice = loraScanningNotice
+            val summary = withContext(Dispatchers.IO) {
+                val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri,
+                    android.provider.DocumentsContract.getTreeDocumentId(treeUri),
+                )
+                var imported = 0
+                var failed = 0
+                context.contentResolver.query(
+                    childrenUri,
+                    arrayOf(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val docId = cursor.getString(0) ?: continue
+                        val name = cursor.getString(1) ?: continue
+                        if (!name.endsWith(".safetensors", ignoreCase = true)) continue
+                        val docUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        val res = loraStore.importFromStream(
+                            displayName = name,
+                            inputProvider = {
+                                context.contentResolver.openInputStream(docUri)
+                                    ?: error(loraUnreadableError)
+                            },
+                        )
+                        if (res is com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore.ImportResult.Imported) {
+                            imported += 1
+                        } else {
+                            failed += 1
+                        }
+                    }
+                }
+                imported to failed
+            }
+            reloadLoraCatalog()
+            loraStatusNotice = context.getString(
+                R.string.video_workspace_screen_lora_scan_done,
+                summary.first,
+                summary.second,
+            )
+        }
+    }
+    val exportRecipeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { target ->
+        val content = pendingExportContent
+        pendingExportContent = null
+        if (target == null || content == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(target)?.use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                    } != null
+                }.getOrDefault(false)
+            }
+            submitNotice = if (ok) exportSuccessNotice else exportFailedNotice
+        }
+    }
 
     val softGlass = LocalMcaSoftGlassTheme.current
     val scrollState = rememberScrollState()
@@ -310,6 +521,25 @@ internal fun VideoWorkspaceScreen(
                                 alpha = if (softGlass) 0.28f else 0.48f,
                             ),
                         )
+                        if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                            val activeNotice = submitNotice ?: promptNotice
+                            val activeTag = if (submitNotice != null) "video.submit_notice" else "video.prompt_fill_notice"
+                            activeNotice?.let { notice ->
+                                Text(
+                                    notice,
+                                    style = if (submitNotice != null) {
+                                        MaterialTheme.typography.bodySmall
+                                    } else {
+                                        MaterialTheme.typography.labelSmall
+                                    },
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, top = 6.dp)
+                                        .testTag(activeTag),
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -332,12 +562,20 @@ internal fun VideoWorkspaceScreen(
                                 ) {
                                     Icon(McaIcons.Redo, contentDescription = null)
                                 }
+                                Spacer(Modifier.weight(1f))
                             }
-                            Spacer(Modifier.weight(1f))
-                            val generate: () -> Unit = {
+                            val runSubmitNow: () -> Unit = {
+                                promptNotice = null
                                 viewModel.submit { result ->
                                     submitNotice = when (result) {
-                                        is VideoSubmitResult.Admitted -> submitAdmittedNotice
+                                        is VideoSubmitResult.Admitted -> {
+                                            if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                                                scope.launch {
+                                                    scrollState.animateScrollTo(scrollState.maxValue)
+                                                }
+                                            }
+                                            submitAdmittedNotice
+                                        }
                                         is VideoSubmitResult.Rejected -> context.getString(
                                             R.string.video_workspace_screen_submit_rejected,
                                             result.code.name,
@@ -346,9 +584,31 @@ internal fun VideoWorkspaceScreen(
                                     }
                                 }
                             }
+                            val generate: () -> Unit = {
+                                if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO &&
+                                    inputImageUri.isNullOrBlank()
+                                ) {
+                                    promptNotice = null
+                                    submitNotice = simpleImageMissingNotice
+                                } else {
+                                    val etaSec = viewModel.estimateCurrentEtaSeconds()
+                                    if (videoModelFamily == "minimax_h3" &&
+                                        !miniMaxH3LongRunDismissed &&
+                                        etaSec > com.muyuchat.feature.video.workspace.MiniMaxH3EtaEstimator.LONG_RUN_ADVISORY_SECONDS
+                                    ) {
+                                        pendingLongRunEtaSec = etaSec
+                                    } else {
+                                        runSubmitNow()
+                                    }
+                                }
+                            }
                             val generateLabel = stringResource(
-                                if (viewModel.executionWired) R.string.video_workspace_screen_generate
-                                else R.string.video_workspace_screen_generate_unwired,
+                                when {
+                                    !viewModel.executionWired -> R.string.video_workspace_screen_generate_unwired
+                                    viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED ->
+                                        R.string.video_simple_generate_cta
+                                    else -> R.string.video_workspace_screen_generate
+                                },
                             )
                             A11yLabeledControl(
                                 contentDescription = stringResource(
@@ -361,11 +621,25 @@ internal fun VideoWorkspaceScreen(
                                     stringResource(R.string.video_workspace_screen_execution_unwired_state)
                                 },
                                 onClick = generate,
+                                modifier = if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier
+                                },
                             ) {
                                 McaButton(
                                     onClick = generate,
                                     style = McaButtonStyle.Primary,
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                    modifier = Modifier
+                                        .then(
+                                            if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                                                Modifier.fillMaxWidth()
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .heightIn(min = 48.dp)
+                                        .testTag("video.generate_primary"),
                                 ) {
                                     Text(generateLabel)
                                 }
@@ -384,90 +658,356 @@ internal fun VideoWorkspaceScreen(
                         .padding(horizontal = 16.dp),
                 ) {
                     TemplateModeRow(mode, viewModel)
-                    EngineDecodeSettingsCard(
-                        externalEngineEnabled = externalEngineEnabled,
-                        onExternalEngineChange = viewModel::setExternalEngineEnabled,
-                        fullVaeEnabled = fullVaeDecode,
-                        onFullVaeChange = viewModel::setFullVaeDecode,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    VideoModelAssetsSection(viewModel)
-                    VideoUsageGuideCard(modifier = Modifier.padding(top = 10.dp))
-                    VideoPromptExamplesCard(
-                        onUsePrompt = fillPrompt,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    promptNotice?.let { notice ->
-                        Text(
-                            notice,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(top = 4.dp)
-                                .testTag("video.prompt_fill_notice"),
-                        )
-                    }
-                    VideoRecentRunsSection(viewModel)
-                    if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) {
-                        InputImageRow(
-                            uri = inputImageUri,
-                            onPick = { inputImagePicker.launch(arrayOf("image/*")) },
-                            onClear = { viewModel.setInputImage(null) },
-                        )
-                    }
-                    WorkflowImportRow(
-                        importWired = viewModel.importWired,
-                        onImport = { importPicker.launch(arrayOf("application/json", "text/json")) },
-                    )
-                    submitNotice?.let { notice ->
-                        Text(
-                            notice,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    connectRejection?.let { rejection ->
-                        Text(
-                            stringResource(R.string.video_workspace_screen_connect_rejected, rejection),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-
                     if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
-                        Text(
-                            stringResource(R.string.video_workspace_screen_chain_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .testTag("video.chain_title"),
+                        val handleSubmitResult: (VideoSubmitResult) -> Unit = { result ->
+                            submitNotice = when (result) {
+                                is VideoSubmitResult.Admitted -> {
+                                    if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                                        scope.launch {
+                                            scrollState.animateScrollTo(scrollState.maxValue)
+                                        }
+                                    }
+                                    submitAdmittedNotice
+                                }
+                                is VideoSubmitResult.Rejected -> context.getString(
+                                    R.string.video_workspace_screen_submit_rejected,
+                                    result.code.name,
+                                    result.detail,
+                                )
+                            }
+                        }
+                        SimpleVideoCreationSection(
+                            viewModel = viewModel,
+                            mode = mode,
+                            inputImageUri = inputImageUri,
+                            externalEngineEnabled = externalEngineEnabled,
+                            fullVaeDecode = fullVaeDecode,
+                            interpolationFactor = interpolationFactor,
+                            teBackend = teBackend,
+                            onPickImage = { inputImagePicker.launch(arrayOf("image/*")) },
+                            onClearImage = { viewModel.setInputImage(null) },
+                            onUseExamplePrompt = { prompt ->
+                                submitNotice = null
+                                if (viewModel.updatePrompt(prompt)) {
+                                    promptNotice = promptFilledNotice
+                                } else {
+                                    promptNotice = promptNoTextNodeNotice
+                                }
+                            },
+                            onSwitchToAdvanced = {
+                                viewModel.setViewMode(VideoWorkspaceViewModel.ViewMode.ADVANCED)
+                            },
+                            onPickEndFrame = { endImagePicker.launch(arrayOf("image/*")) },
+                            onImportLora = { loraFilePicker.launch(arrayOf("*/*")) },
+                            onExpandPrompt = {
+                                submitNotice = null
+                                viewModel.expandCurrentPrompt { result ->
+                                    promptNotice = when (result) {
+                                        is VideoPromptExpandResult.Expanded -> context.getString(
+                                            R.string.video_simple_expand_prompt_success,
+                                            result.providerLabel.ifBlank { "LLM" },
+                                        )
+                                        is VideoPromptExpandResult.Unavailable -> context.getString(
+                                            R.string.video_simple_expand_prompt_unavailable,
+                                            result.reason,
+                                        )
+                                        is VideoPromptExpandResult.Failed -> context.getString(
+                                            R.string.video_simple_expand_prompt_failed,
+                                            result.reason,
+                                        )
+                                    }
+                                }
+                            },
+                            promptExpanding = promptExpanding,
+                            recentImages = recentImages,
+                            recentImagesWired = viewModel.recentImagesWired,
+                            onSelectRecentImage = onSelectRecentImage,
+                            onApplyRecentImagePrompt = onApplyRecentImagePrompt,
+                            recentImageFeedback = recentImageFeedback,
+                            recentPromptCandidate = recentPromptCandidate,
                         )
-                        SimplifiedChainSection(viewModel)
+                        VideoRunStatusSection(
+                            viewModel = viewModel,
+                            showTechnicalIds = false,
+                            onRerollSeed = {
+                                promptNotice = null
+                                viewModel.rerollSeedAndSubmit(handleSubmitResult)
+                            },
+                        )
+                        VideoRecentRunsSection(viewModel, showTechnicalIds = false)
                     } else {
-                        AdvancedSection(viewModel)
-                    }
-
-                    VideoRunStatusSection(viewModel)
-                    RemoteWorkflowSection(
-                        wired = viewModel.remoteWired,
-                        state = remoteState,
-                        onProbe = viewModel::probeRemote,
-                        onSubmit = { baseUrl, apiKey, targetedCancel ->
-                            viewModel.submitRemote(baseUrl, apiKey, targetedCancel) { result ->
-                                submitNotice = when (result) {
-                                    is VideoSubmitResult.Admitted -> remoteSubmitAdmittedNotice
-                                    is VideoSubmitResult.Rejected -> context.getString(
-                                        R.string.video_workspace_screen_remote_submit_rejected,
-                                        result.code.name,
-                                        result.detail,
+                        AdvancedSubTabRow(
+                            selected = advancedSubTab,
+                            onSelect = viewModel::setAdvancedSubTab,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        if (advancedSubTab == VideoWorkspaceViewModel.AdvancedSubTab.PARAMS) {
+                            EngineDecodeSettingsCard(
+                                externalEngineEnabled = externalEngineEnabled,
+                                onExternalEngineChange = viewModel::setExternalEngineEnabled,
+                                fullVaeEnabled = fullVaeDecode,
+                                onFullVaeChange = viewModel::setFullVaeDecode,
+                                openClTeAuto = teBackend != "cpu",
+                                onOpenClTeAutoChange = { enabled ->
+                                    viewModel.setTeBackend(if (enabled) "auto" else "cpu")
+                                },
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            MiniMaxH3AdvancedCard(
+                                modelFamily = videoModelFamily,
+                                recipe = miniMaxH3Recipe,
+                                vaeMode = miniMaxH3VaeMode,
+                                vaeBackend = miniMaxH3VaeBackend,
+                                audioEnabled = miniMaxH3AudioEnabled,
+                                width = miniMaxH3Width,
+                                height = miniMaxH3Height,
+                                frames = miniMaxH3Frames,
+                                ditMode = miniMaxH3DitMode,
+                                upscaleMode = miniMaxH3UpscaleMode,
+                                faceRestoreEnabled = miniMaxH3FaceRestore,
+                                rifeFactor = interpolationFactor,
+                                isImageToVideo = mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO,
+                                inputImageUri = inputImageUri,
+                                endImageUri = miniMaxH3EndImageUri,
+                                etaSeconds = if (videoModelFamily == "minimax_h3") viewModel.estimateCurrentEtaSeconds() else 0,
+                                selectedStyleLoras = miniMaxH3StyleLoras,
+                                assetState = miniMaxH3Assets,
+                                assetsWired = viewModel.miniMaxH3AssetsWired,
+                                onSelectFamily = viewModel::setVideoModelFamily,
+                                onSelectRecipe = viewModel::setMiniMaxH3Recipe,
+                                onSelectVaeMode = viewModel::setMiniMaxH3VaeMode,
+                                onVaeNpuChange = { enabled ->
+                                    viewModel.setMiniMaxH3VaeBackend(if (enabled) "htp" else "cpu")
+                                },
+                                onAudioEnabledChange = viewModel::setMiniMaxH3AudioEnabled,
+                                onSelectResolution = viewModel::setMiniMaxH3Resolution,
+                                onSelectFrames = viewModel::setMiniMaxH3Frames,
+                                onSelectDitMode = viewModel::setMiniMaxH3DitMode,
+                                onSelectUpscaleMode = viewModel::setMiniMaxH3UpscaleMode,
+                                onFaceRestoreChange = viewModel::setMiniMaxH3FaceRestoreEnabled,
+                                onSelectRifeFactor = viewModel::setInterpolationFactor,
+                                onPickStartImage = {
+                                    viewModel.switchTemplate(VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO)
+                                    inputImagePicker.launch(arrayOf("image/*"))
+                                },
+                                onClearStartImage = { viewModel.setInputImage(null) },
+                                onPickEndImage = { endImagePicker.launch(arrayOf("image/*")) },
+                                onClearEndImage = { viewModel.setMiniMaxH3EndImageUri(null) },
+                                onDeleteOptionalComponent = { id ->
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) { viewModel.deleteOptionalMiniMaxH3Component(id) }
+                                        submitNotice = if (ok) optionalDeletedNotice else optionalDeleteMissingNotice
+                                    }
+                                },
+                                onToggleStyleLora = viewModel::toggleMiniMaxH3StyleLora,
+                                onRefreshAssets = viewModel::refreshMiniMaxH3Assets,
+                                onDownloadAssets = viewModel::downloadMiniMaxH3Assets,
+                                onCancelAssets = viewModel::cancelMiniMaxH3Assets,
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                            if (videoModelFamily == "minimax_h3" && (viewModel.recentImagesWired || recentImages.isNotEmpty())) {
+                                VideoRecentImagesStrip(
+                                    recentImages = recentImages,
+                                    selectedUriString = inputImageUri,
+                                    onSelectImage = onSelectRecentImage,
+                                    onApplyImagePrompt = onApplyRecentImagePrompt,
+                                    feedbackText = recentImageFeedback,
+                                    promptApplyCandidate = recentPromptCandidate,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
+                            }
+                            VideoLoraManagerCard(
+                                entries = loraCatalog,
+                                selections = loraSelections,
+                                activeFamily = videoModelFamily,
+                                isFlash14b = miniMaxH3DitMode == "flash_14b" || miniMaxH3DitMode == "flash_14b_q6k",
+                                statusMessage = loraStatusNotice,
+                                onImportFile = { loraFilePicker.launch(arrayOf("*/*")) },
+                                onScanDirectory = { loraDirPicker.launch(null) },
+                                onDownloadUrl = { url ->
+                                    scope.launch {
+                                        loraStatusNotice = loraDownloadingNotice
+                                        val res = withContext(Dispatchers.IO) { loraStore.importFromUrl(url) }
+                                        when (res) {
+                                            is com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore.ImportResult.Imported -> {
+                                                reloadLoraCatalog()
+                                                loraStatusNotice = context.getString(
+                                                    R.string.video_workspace_screen_lora_downloaded,
+                                                    res.entry.displayName,
+                                                )
+                                            }
+                                            is com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore.ImportResult.Rejected -> {
+                                                loraStatusNotice = res.reason
+                                            }
+                                        }
+                                    }
+                                },
+                                onToggleEntry = { entry -> viewModel.toggleCustomLora(entry.id, entry.defaultWeight) },
+                                onWeightChange = { id, w -> viewModel.setCustomLoraWeight(id, w) },
+                                onInsertTriggerWords = { words ->
+                                    val inputNode = viewModel.document().nodes.firstOrNull {
+                                        it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId
+                                    }
+                                    if (inputNode != null) {
+                                        val cur = (inputNode.params["prompt"] as? VideoNodeValue.TextValue)?.text.orEmpty()
+                                        if (!cur.contains(words, ignoreCase = true)) {
+                                            fillPrompt(listOf(cur.trim(), words).filter { it.isNotEmpty() }.joinToString(", "))
+                                        }
+                                    }
+                                },
+                                onUpdateTriggerWords = { id, words ->
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { loraStore.updateCustomMetadata(id, triggerWords = words) }
+                                        reloadLoraCatalog()
+                                    }
+                                },
+                                onDeleteCustom = { id ->
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { loraStore.deleteCustomLora(id) }
+                                        viewModel.removeCustomLoraSelection(id)
+                                        reloadLoraCatalog()
+                                        loraStatusNotice = loraDeletedNotice
+                                    }
+                                },
+                                onSwitchToQ4k31b = { viewModel.setMiniMaxH3DitMode("q4_k") },
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                            VideoModelAssetsSection(viewModel)
+                            VideoRunStatusSection(
+                                viewModel = viewModel,
+                                onRerollSeed = {
+                                    promptNotice = null
+                                    viewModel.rerollSeedAndSubmit { result ->
+                                        submitNotice = when (result) {
+                                            is VideoSubmitResult.Admitted -> submitAdmittedNotice
+                                            is VideoSubmitResult.Rejected -> context.getString(
+                                                R.string.video_workspace_screen_submit_rejected,
+                                                result.code.name,
+                                                result.detail,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            VideoRecentRunsSection(viewModel)
+                        } else {
+                            VideoUsageGuideCard(modifier = Modifier.padding(top = 10.dp))
+                            VideoPromptExamplesCard(
+                                onUsePrompt = fillPrompt,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            promptNotice?.let { notice ->
+                                Text(
+                                    notice,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .testTag("video.prompt_fill_notice"),
+                                )
+                            }
+                            if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) {
+                                InputImageRow(
+                                    uri = inputImageUri,
+                                    onPick = { inputImagePicker.launch(arrayOf("image/*")) },
+                                    onClear = { viewModel.setInputImage(null) },
+                                )
+                                if (viewModel.recentImagesWired || recentImages.isNotEmpty()) {
+                                    VideoRecentImagesStrip(
+                                        recentImages = recentImages,
+                                        selectedUriString = inputImageUri,
+                                        onSelectImage = onSelectRecentImage,
+                                        onApplyImagePrompt = onApplyRecentImagePrompt,
+                                        feedbackText = recentImageFeedback,
+                                        promptApplyCandidate = recentPromptCandidate,
+                                        modifier = Modifier.padding(bottom = 6.dp),
                                     )
                                 }
                             }
-                        },
-                    )
+                            WorkflowImportRow(
+                                importWired = viewModel.importWired,
+                                onImport = { importPicker.launch(arrayOf("application/json", "text/json")) },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                A11yLabeledControl(
+                                    contentDescription = exportRecipeA11y,
+                                    onClick = {
+                                        pendingExportContent = com.muyuchat.core.video.contract.VideoRecipeCodec
+                                            .encodeRecipeJson(viewModel.exportCurrentRecipe())
+                                        exportRecipeLauncher.launch("workflow.mca-recipe.json")
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    McaButton(
+                                        onClick = {
+                                            pendingExportContent = com.muyuchat.core.video.contract.VideoRecipeCodec
+                                                .encodeRecipeJson(viewModel.exportCurrentRecipe())
+                                            exportRecipeLauncher.launch("workflow.mca-recipe.json")
+                                        },
+                                        style = McaButtonStyle.Outlined,
+                                        modifier = Modifier.fillMaxWidth().testTag("video.export_recipe"),
+                                    ) { Text(exportRecipeLabel) }
+                                }
+                                A11yLabeledControl(
+                                    contentDescription = exportComfyApiA11y,
+                                    onClick = {
+                                        pendingExportContent = com.muyuchat.core.video.contract.VideoRecipeCodec
+                                            .exportComfyApiJson(viewModel.exportCurrentRecipe())
+                                        exportRecipeLauncher.launch("workflow_comfy_api.json")
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    McaButton(
+                                        onClick = {
+                                            pendingExportContent = com.muyuchat.core.video.contract.VideoRecipeCodec
+                                                .exportComfyApiJson(viewModel.exportCurrentRecipe())
+                                            exportRecipeLauncher.launch("workflow_comfy_api.json")
+                                        },
+                                        style = McaButtonStyle.Outlined,
+                                        modifier = Modifier.fillMaxWidth().testTag("video.export_comfy_api"),
+                                    ) { Text(exportComfyApiLabel) }
+                                }
+                            }
+                            submitNotice?.let { notice ->
+                                Text(
+                                    notice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                            connectRejection?.let { rejection ->
+                                Text(
+                                    stringResource(R.string.video_workspace_screen_connect_rejected, rejection),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            AdvancedSection(viewModel)
+                            RemoteWorkflowSection(
+                                wired = viewModel.remoteWired,
+                                state = remoteState,
+                                onApplyRefinePreset = viewModel::applyRemoteRefinePreset,
+                                onProbe = viewModel::probeRemote,
+                                onSubmit = { baseUrl, apiKey, targetedCancel ->
+                                    viewModel.submitRemote(baseUrl, apiKey, targetedCancel) { result ->
+                                        submitNotice = when (result) {
+                                            is VideoSubmitResult.Admitted -> remoteSubmitAdmittedNotice
+                                            is VideoSubmitResult.Rejected -> context.getString(
+                                                R.string.video_workspace_screen_remote_submit_rejected,
+                                                result.code.name,
+                                                result.detail,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -491,11 +1031,108 @@ internal fun VideoWorkspaceScreen(
     )
 
     if (importState !is ImportUiState.Idle) {
+        val jumpToRemoteSection: () -> Unit = {
+            viewModel.dismissImport()
+            viewModel.setViewMode(VideoWorkspaceViewModel.ViewMode.ADVANCED)
+            viewModel.setAdvancedSubTab(VideoWorkspaceViewModel.AdvancedSubTab.WORKFLOW)
+            scope.launch {
+                scrollState.animateScrollTo(scrollState.maxValue)
+            }
+        }
         VideoImportDialog(
             state = importState,
-            onSave = viewModel::saveImportedRevision,
+            loraCatalog = loraCatalog,
+            onBindLocalLora = { loraName, entry, weight ->
+                viewModel.bindImportedLora(loraName, entry, weight)
+                loraStatusNotice = context.getString(
+                    R.string.video_workspace_screen_lora_paired,
+                    loraName,
+                    entry.displayName,
+                    weight,
+                )
+            },
+            onSkipLora = { loraName ->
+                viewModel.skipImportedLora(loraName)
+                loraStatusNotice = context.getString(
+                    R.string.video_workspace_screen_lora_skipped,
+                    loraName,
+                )
+            },
+            onImportLoraFile = { loraFilePicker.launch(arrayOf("*/*")) },
+            remoteWired = viewModel.remoteWired,
+            onOpenRemoteFromPreview = {
+                viewModel.saveImportedRevision { jumpToRemoteSection() }
+            },
+            onOpenRemoteFromSaved = jumpToRemoteSection,
+            onSave = { viewModel.saveImportedRevision() },
             onDismiss = viewModel::dismissImport,
         )
+    }
+
+    pendingLongRunEtaSec?.let { etaSec ->
+        MiniMaxH3LongRunConfirmDialog(
+            etaSeconds = etaSec,
+            onConfirm = { dontAskAgain ->
+                if (dontAskAgain) viewModel.setMiniMaxH3LongRunConfirmDismissed(true)
+                pendingLongRunEtaSec = null
+                promptNotice = null
+                viewModel.submit { result ->
+                    submitNotice = when (result) {
+                        is VideoSubmitResult.Admitted -> {
+                            if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+                                scope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
+                            }
+                            submitAdmittedNotice
+                        }
+                        is VideoSubmitResult.Rejected -> context.getString(
+                            R.string.video_workspace_screen_submit_rejected,
+                            result.code.name,
+                            result.detail,
+                        )
+                    }
+                }
+            },
+            onDismiss = { pendingLongRunEtaSec = null },
+        )
+    }
+}
+
+@Composable
+private fun AdvancedSubTabRow(
+    selected: VideoWorkspaceViewModel.AdvancedSubTab,
+    onSelect: (VideoWorkspaceViewModel.AdvancedSubTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val paramsLabel = stringResource(R.string.video_workspace_screen_advanced_tab_params)
+    val paramsA11y = stringResource(R.string.video_workspace_screen_advanced_tab_params_a11y)
+    val workflowLabel = stringResource(R.string.video_workspace_screen_advanced_tab_workflow)
+    val workflowA11y = stringResource(R.string.video_workspace_screen_advanced_tab_workflow_a11y)
+    Row(
+        modifier = modifier.fillMaxWidth().testTag("video.advanced_subtabs"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        A11yLabeledControl(
+            contentDescription = paramsA11y,
+            onClick = { onSelect(VideoWorkspaceViewModel.AdvancedSubTab.PARAMS) },
+            modifier = Modifier.weight(1f),
+        ) {
+            McaButton(
+                onClick = { onSelect(VideoWorkspaceViewModel.AdvancedSubTab.PARAMS) },
+                style = if (selected == VideoWorkspaceViewModel.AdvancedSubTab.PARAMS) McaButtonStyle.Primary else McaButtonStyle.Tonal,
+                modifier = Modifier.fillMaxWidth().testTag("video.advanced_tab_params"),
+            ) { Text(paramsLabel) }
+        }
+        A11yLabeledControl(
+            contentDescription = workflowA11y,
+            onClick = { onSelect(VideoWorkspaceViewModel.AdvancedSubTab.WORKFLOW) },
+            modifier = Modifier.weight(1f),
+        ) {
+            McaButton(
+                onClick = { onSelect(VideoWorkspaceViewModel.AdvancedSubTab.WORKFLOW) },
+                style = if (selected == VideoWorkspaceViewModel.AdvancedSubTab.WORKFLOW) McaButtonStyle.Primary else McaButtonStyle.Tonal,
+                modifier = Modifier.fillMaxWidth().testTag("video.advanced_tab_workflow"),
+            ) { Text(workflowLabel) }
+        }
     }
 }
 
@@ -737,6 +1374,8 @@ private fun EngineDecodeSettingsCard(
     onExternalEngineChange: (Boolean) -> Unit,
     fullVaeEnabled: Boolean,
     onFullVaeChange: (Boolean) -> Unit,
+    openClTeAuto: Boolean,
+    onOpenClTeAutoChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val sectionTitle = stringResource(R.string.video_workspace_screen_engine_section_title)
@@ -783,6 +1422,15 @@ private fun EngineDecodeSettingsCard(
                 enabled = fullVaeEnabled,
                 onCheckedChange = onFullVaeChange,
             )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                thickness = McaHairline.Width,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            OpenClTeRow(
+                enabled = openClTeAuto,
+                onCheckedChange = onOpenClTeAutoChange,
+            )
             Text(
                 defaultNotice,
                 style = MaterialTheme.typography.labelSmall,
@@ -796,9 +1444,52 @@ private fun EngineDecodeSettingsCard(
 }
 
 /**
- * Decode-quality switch. Default ON: toggling only changes the decoder frozen into FUTURE submits;
- * existing runs and retries keep the decoder recorded in their snapshot.
+ * Decode-quality switch. Default OFF (TAEHV fast decode): toggling only changes the decoder frozen
+ * into FUTURE submits; existing runs and retries keep the decoder recorded in their snapshot.
  */
+@Composable
+private fun OpenClTeRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val titleLabel = stringResource(R.string.video_workspace_screen_opencl_te_title)
+    val descriptionLabel = stringResource(R.string.video_workspace_screen_opencl_te_description)
+    val onHint = stringResource(R.string.video_workspace_screen_opencl_te_on_hint)
+    val offHint = stringResource(R.string.video_workspace_screen_opencl_te_off_hint)
+    val onState = stringResource(R.string.video_workspace_screen_switch_on_default)
+    val offState = stringResource(R.string.video_workspace_screen_switch_off)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("video.opencl_te_toggle")
+            .semantics {
+                contentDescription = descriptionLabel
+                stateDescription = if (enabled) onState else offState
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                titleLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                if (enabled) onHint else offHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        McaSwitch(
+            checked = enabled,
+            onCheckedChange = null,
+            modifier = Modifier.testTag("video.opencl_te_switch"),
+        )
+    }
+}
+
 @Composable
 private fun FullVaeRow(enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
     val titleLabel = stringResource(R.string.video_workspace_screen_full_vae_title)
@@ -883,84 +1574,6 @@ private fun ExternalEngineRow(enabled: Boolean, onCheckedChange: (Boolean) -> Un
             modifier = Modifier.testTag("video.external_engine_switch"),
         )
     }
-}
-
-@Composable
-private fun SimplifiedChainSection(viewModel: VideoWorkspaceViewModel) {
-    val document = viewModel.document()
-    val issues = viewModel.issues()
-    Column(Modifier.padding(top = 2.dp)) {
-        VideoNodePresentations.simplifiedChainOrder.forEach { type ->
-            document.nodes.filter { it.typeId == type.typeId }.forEach { node ->
-                NodeChainRow(
-                    node = node,
-                    issues = issues.filter { it.nodeId == node.nodeId },
-                    onClick = { viewModel.selectNode(node.nodeId) },
-                )
-                Spacer(Modifier.height(2.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun NodeChainRow(
-    node: VideoNode,
-    issues: List<VideoWorkflowIssue>,
-    onClick: () -> Unit,
-) {
-    val hasIssues = issues.isNotEmpty()
-    val nodeLabel = VideoNodePresentations.labelOf(node.typeId)
-    val nodeSummary = VideoNodePresentations.summaryOf(node)
-    // Both parts are composed here: `Modifier.semantics` is not a composable scope.
-    val rowDescription = stringResource(
-        R.string.video_workspace_screen_chain_row_description,
-        nodeLabel,
-        nodeSummary,
-    )
-    val rowIssues = stringResource(R.string.video_workspace_screen_chain_row_issues, issues.size)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp)
-            .testTag("video.chain_row")
-            .semantics {
-                contentDescription = if (hasIssues) rowDescription + rowIssues else rowDescription
-            },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nodeLabel,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (hasIssues) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "!",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-            Text(
-                nodeSummary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(
-            McaIcons.Forward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 }
 
 @Composable

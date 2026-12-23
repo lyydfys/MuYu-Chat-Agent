@@ -48,6 +48,23 @@ internal data class CommunityQnnPatchInventory(
     }
 }
 
+private val RESOLUTION_PATCH_VALIDATION_PENDING_RECOMMENDATIONS = setOf(
+    "dreamshaper_sd15_qnn228",
+    "meinamix_sd15_qnn228"
+)
+
+/**
+ * The public DreamShaperV8 and MeinaMixV12 mirror archives include optional
+ * 768/1024 resolution patches. Their native graph compatibility has not been
+ * device-verified yet, so keep the default graph path free of unverified
+ * `unetPatchBinary` inputs until that proof exists. Other cards and SDXL token
+ * chunks keep their existing behavior.
+ */
+internal fun shouldAttachCommunityQnnResolutionPatch(
+    profile: ImageExecutionProfile
+): Boolean = profile.provenance.recommendationId !in
+    RESOLUTION_PATCH_VALIDATION_PENDING_RECOMMENDATIONS
+
 private val RESOLUTION_WH_PATCH_REGEX = Regex("^(\\d{3,4})x(\\d{3,4})\\.patch$", RegexOption.IGNORE_CASE)
 private val NUMERIC_PATCH_REGEX = Regex("^(\\d{2,4})\\.patch$", RegexOption.IGNORE_CASE)
 
@@ -55,50 +72,125 @@ internal fun readCommunityBundleConfigDefaults(
     bundleRoot: File,
     artifactDirectory: File
 ): CommunityBundleConfigDefaults? {
-    val candidates = listOfNotNull(
-        File(artifactDirectory, "config.json").takeIf(File::isFile),
-        File(bundleRoot, "config.json")
-            .takeIf { it.isFile && it.canonicalPath != File(artifactDirectory, "config.json").canonicalPath }
-    )
+    val configFileNames = listOf("config.json", "model_info.json", "model_config.json")
+    val candidates = buildList {
+        for (name in configFileNames) {
+            File(artifactDirectory, name).takeIf(File::isFile)?.let(::add)
+        }
+        if (bundleRoot.canonicalPath != artifactDirectory.canonicalPath) {
+            for (name in configFileNames) {
+                File(bundleRoot, name).takeIf(File::isFile)?.let(::add)
+            }
+        }
+    }
+    var primary: CommunityBundleConfigDefaults? = null
     for (file in candidates) {
         val parsed = runCatching {
             val raw = file.readText(Charsets.UTF_8)
             parseCommunityBundleConfigJson(raw)
         }.getOrNull()
-        if (parsed != null) return parsed
+        if (parsed != null) {
+            primary = parsed
+            break
+        }
+    }
+    if (primary != null && primary.defaultScheduler != null) return primary
+
+    val schedulerCandidates = buildList {
+        File(artifactDirectory, "scheduler/scheduler_config.json").takeIf(File::isFile)?.let(::add)
+        File(artifactDirectory, "scheduler_config.json").takeIf(File::isFile)?.let(::add)
+        if (bundleRoot.canonicalPath != artifactDirectory.canonicalPath) {
+            File(bundleRoot, "scheduler/scheduler_config.json").takeIf(File::isFile)?.let(::add)
+            File(bundleRoot, "scheduler_config.json").takeIf(File::isFile)?.let(::add)
+        }
+    }
+    var schedulerFallback: CommunityBundleConfigDefaults? = null
+    for (file in schedulerCandidates) {
+        val parsed = runCatching {
+            parseCommunityBundleConfigJson(file.readText(Charsets.UTF_8))
+        }.getOrNull()
+        if (parsed?.defaultScheduler != null) {
+            schedulerFallback = parsed
+            break
+        }
+    }
+    return when {
+        primary == null -> schedulerFallback
+        schedulerFallback == null -> primary
+        else -> primary.copy(
+            defaultScheduler = primary.defaultScheduler ?: schedulerFallback.defaultScheduler,
+            useKarrasSigmas = primary.useKarrasSigmas || schedulerFallback.useKarrasSigmas
+        )
+    }
+}
+
+private fun JSONObject.firstNonBlankString(vararg keys: String): String? {
+    for (key in keys) {
+        if (has(key) && !isNull(key)) {
+            val value = optString(key).trim()
+            if (value.isNotEmpty()) return value
+        }
+    }
+    return null
+}
+
+private fun JSONObject.firstPresentString(vararg keys: String): String? {
+    for (key in keys) {
+        if (has(key) && !isNull(key)) {
+            return optString(key).trim()
+        }
+    }
+    return null
+}
+
+private fun JSONObject.firstIntInRange(range: IntRange, vararg keys: String): Int? {
+    for (key in keys) {
+        if (has(key) && !isNull(key)) {
+            val value = optInt(key, -1)
+            if (value in range) return value
+        }
+    }
+    return null
+}
+
+private fun JSONObject.firstDoubleInRange(min: Double, max: Double, vararg keys: String): Double? {
+    for (key in keys) {
+        if (has(key) && !isNull(key)) {
+            val value = optDouble(key, Double.NaN)
+            if (value.isFinite() && value in min..max) return value
+        }
     }
     return null
 }
 
 internal fun parseCommunityBundleConfigJson(rawJson: String): CommunityBundleConfigDefaults? {
     val json = runCatching { JSONObject(rawJson) }.getOrNull() ?: return null
-    val hasAnyRecognizedField = json.has("default_prompt") ||
-        json.has("default_negative_prompt") ||
-        json.has("default_steps") ||
-        json.has("default_cfg") ||
-        json.has("default_scheduler") ||
-        json.has("use_karras_sigmas")
-    if (!hasAnyRecognizedField) return null
+    val recognizedKeys = listOf(
+        "default_prompt", "prompt",
+        "default_negative_prompt", "negative_prompt",
+        "default_steps", "steps", "num_inference_steps",
+        "default_cfg", "cfg", "cfg_scale", "guidance_scale",
+        "default_scheduler", "scheduler", "sampler", "_class_name",
+        "use_karras_sigmas", "karras"
+    )
+    if (recognizedKeys.none(json::has)) return null
 
-    val defaultPrompt = json.optString("default_prompt").trim().takeIf(String::isNotEmpty)
-    val defaultNegativePrompt = if (json.has("default_negative_prompt") && !json.isNull("default_negative_prompt")) {
-        json.optString("default_negative_prompt").trim()
-    } else {
-        null
-    }
-    val defaultSteps = if (json.has("default_steps") && !json.isNull("default_steps")) {
-        json.optInt("default_steps", -1).takeIf { it in 1..150 }
-    } else {
-        null
-    }
-    val defaultCfg = if (json.has("default_cfg") && !json.isNull("default_cfg")) {
-        json.optDouble("default_cfg", Double.NaN).takeIf { it.isFinite() && it in 0.0..30.0 }
-    } else {
-        null
-    }
-    val rawScheduler = json.optString("default_scheduler").trim()
+    val defaultPrompt = json.firstNonBlankString("default_prompt", "prompt")
+    val defaultNegativePrompt = json.firstPresentString("default_negative_prompt", "negative_prompt")
+    val defaultSteps = json.firstIntInRange(1..150, "default_steps", "steps", "num_inference_steps")
+    val defaultCfg = json.firstDoubleInRange(0.0, 30.0, "default_cfg", "cfg", "cfg_scale", "guidance_scale")
+    val rawScheduler = json.firstNonBlankString("default_scheduler", "scheduler", "sampler", "_class_name").orEmpty()
     val (scheduler, karrasFromName) = parseCommunitySchedulerName(rawScheduler)
-    val explicitKarras = json.optBoolean("use_karras_sigmas", false)
+    val explicitKarras = json.optBoolean("use_karras_sigmas", false) || json.optBoolean("karras", false)
+    if (defaultPrompt == null &&
+        defaultNegativePrompt == null &&
+        defaultSteps == null &&
+        defaultCfg == null &&
+        scheduler == null &&
+        !explicitKarras
+    ) {
+        return null
+    }
     return CommunityBundleConfigDefaults(
         defaultPrompt = defaultPrompt,
         defaultNegativePrompt = defaultNegativePrompt,
@@ -115,17 +207,23 @@ internal fun parseCommunitySchedulerName(raw: String): Pair<ImageSchedulerAlgori
     val isKarras = normalized.endsWith("_karras")
     val base = if (isKarras) normalized.removeSuffix("_karras") else normalized
     val algorithm = when (base) {
-        "dpm_sde", "dpmpp_2m_sde", "dpm++2m_sde", "dpm++_2m_sde" ->
+        "dpm_sde", "dpmpp_2m_sde", "dpm++2m_sde", "dpm++_2m_sde",
+        "dpmsolversde", "dpmsolversdescheduler" ->
             ImageSchedulerAlgorithm.DPMPP_2M_SDE
-        "dpm", "dpmpp", "dpmpp_2m", "dpm++2m", "dpm++_2m", "dpm_plus_plus_2m" ->
+        "dpm", "dpmpp", "dpmpp_2m", "dpm++2m", "dpm++_2m", "dpm_plus_plus_2m",
+        "dpmsolvermultistep", "dpmsolvermultistepscheduler",
+        "dpmsolversinglestep", "dpmsolversinglestepscheduler" ->
             ImageSchedulerAlgorithm.DPMPP_2M
-        "euler", "euler_discrete" -> ImageSchedulerAlgorithm.EULER
-        "euler_a", "euler_ancestral", "euler_ancestral_discrete" ->
+        "euler", "euler_discrete", "eulerdiscrete", "eulerdiscretescheduler" ->
+            ImageSchedulerAlgorithm.EULER
+        "euler_a", "euler_ancestral", "euler_ancestral_discrete",
+        "eulerancestraldiscrete", "eulerancestraldiscretescheduler" ->
             ImageSchedulerAlgorithm.EULER_A
-        "ddim", "ddim_trailing" -> ImageSchedulerAlgorithm.DDIM
-        "pndm", "pndm_plms", "plms" -> ImageSchedulerAlgorithm.PNDM_PLMS
-        "lcm" -> ImageSchedulerAlgorithm.LCM
-        "flow", "flow_match", "flowmatch" -> ImageSchedulerAlgorithm.FLOW_MATCH
+        "ddim", "ddim_trailing", "ddimscheduler" -> ImageSchedulerAlgorithm.DDIM
+        "pndm", "pndm_plms", "plms", "pndmscheduler" -> ImageSchedulerAlgorithm.PNDM_PLMS
+        "lcm", "lcmscheduler", "lcm_scheduler" -> ImageSchedulerAlgorithm.LCM
+        "flow", "flow_match", "flowmatch", "flowmatcheulerdiscretescheduler" ->
+            ImageSchedulerAlgorithm.FLOW_MATCH
         else -> null
     }
     return algorithm to isKarras

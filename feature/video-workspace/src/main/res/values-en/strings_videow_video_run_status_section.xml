@@ -52,6 +52,19 @@
     <string name="video_run_status_section_restart_task_a11y">Run the task again</string>
     <string name="video_run_status_section_retry_task_a11y">Retry the task</string>
 
+    <!-- Live elapsed wall clock for active runs. -->
+    <string name="video_run_status_section_elapsed">Elapsed %1$s</string>
+
+    <!-- Inline playback and seed-reroll actions shown on completed runs. -->
+    <string name="video_run_status_section_play_now">Play now</string>
+    <string name="video_run_status_section_play_now_a11y">Play the generated video</string>
+    <string name="video_run_status_section_reroll_seed">Reroll seed</string>
+    <string name="video_run_status_section_reroll_seed_a11y">Keep the prompt and regenerate with a new random seed</string>
+
+    <!-- Recent runs list labels. -->
+    <string name="video_recent_runs_title">Recent runs</string>
+    <string name="video_recent_runs_play_hint">Play</string>
+
     <!-- Update stamp of the last owner-reported change. -->
     <string name="video_run_status_section_updated_at">Updated %1$s</string>
 

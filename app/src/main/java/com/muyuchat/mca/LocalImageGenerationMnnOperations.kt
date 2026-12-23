@@ -42,7 +42,8 @@ internal suspend fun CoroutineScope.runMnnDiffusionGeneration(
                 ?.takeIf(File::isDirectory)
                 ?: File(model.path).parentFile?.takeIf(File::isDirectory)
                 ?: error("MNN-Diffusion requires a complete model bundle directory.")
-            prepareMnnDiffusionTokenizerIfPossible(bundleRoot)
+            val executionRoot = resolveMnnDiffusionExecutionRoot(model, bundleRoot)
+            prepareMnnDiffusionTokenizerIfPossible(executionRoot)
             model.localImageStructuralReadinessMessage()?.let { message -> error(message) }
             val outputDir = canonicalLocalImageOutputDirectory(
                 appContext.cacheDir,
@@ -204,7 +205,7 @@ internal suspend fun CoroutineScope.runMnnDiffusionGeneration(
             fun mnnGenerate(backend: String): JSONObject {
                 val result = JSONObject(
                     mnnDiffusionBridge.generate(
-                        bundleRoot.absolutePath,
+                        executionRoot.absolutePath,
                         mnnNativeParams(backend).toString(),
                         outputFile.canonicalPath
                     )
@@ -257,6 +258,26 @@ internal suspend fun CoroutineScope.runMnnDiffusionGeneration(
                     }
                     backendMode = "cpu"
                     json = mnnGenerate(backendMode)
+                }
+                if (json.optBoolean("ok", false) &&
+                    !json.optBoolean("cancelled", false) &&
+                    !cancellationRequested.get() &&
+                    requestedBackendMode == "auto" &&
+                    backendMode == "opencl" &&
+                    backendAttempts.none { it.backend == "cpu" } &&
+                    outputFile.isFile
+                ) {
+                    val collapse = runCatching {
+                        detectLocalImageSolidColorCollapse(outputFile.readBytes())
+                    }.getOrNull()
+                    if (collapse?.collapsed == true) {
+                        backendFallbackApplied = true
+                        backendFallbackReason =
+                            "OpenCL produced a flat solid-color image (${collapse.rgbHex}); retrying on CPU."
+                        runCatching { outputFile.delete() }
+                        backendMode = "cpu"
+                        json = mnnGenerate(backendMode)
+                    }
                 }
             } finally {
                 progressPoller.cancelAndJoin()
@@ -322,6 +343,13 @@ internal suspend fun CoroutineScope.runMnnDiffusionGeneration(
                 expectedOutputFile = outputFile,
                 verifiedOutput = verifiedOutput
             )
+            detectLocalImageSolidColorCollapse(verifiedOutput.bytes)?.takeIf { it.collapsed }?.let { collapse ->
+                error(
+                    "MNN 本地生图输出异常（纯色 ${collapse.rgbHex}，backend=$backendMode，" +
+                        "sampler=$sampleMethod，steps=$steps，cfg=$cfgScale）。" +
+                        "请尝试切换 CPU 后端或调整采样器与 CFG 参数后重试。"
+                )
+            }
             val textualInversionEvidence = textualInversionLease?.let { lease ->
                 verifyStableDiffusionTextualInversionEvidence(
                     result = json,
@@ -365,4 +393,19 @@ internal suspend fun CoroutineScope.runMnnDiffusionGeneration(
             }
     }
     return mnnBody()
+}
+
+private fun resolveMnnDiffusionExecutionRoot(
+    model: LocalImageModelRecord,
+    bundleRoot: File
+): File {
+    val directPrimaryMarkers = listOf("unet.mnn", "transformer.mnn", "dit.mnn")
+    if (directPrimaryMarkers.any { marker -> File(bundleRoot, marker).isFile }) {
+        return bundleRoot
+    }
+    val modelParent = File(model.path).parentFile?.takeIf(File::isDirectory)
+    if (modelParent != null && directPrimaryMarkers.any { marker -> File(modelParent, marker).isFile }) {
+        return modelParent
+    }
+    return bundleRoot
 }
