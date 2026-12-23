@@ -371,7 +371,12 @@ internal fun selectRecommendedModelFile(
     }?.let { return it }
     // CPU/GPU/NPU .litertlm files have different runtime graphs. Falling back to
     // the first container silently installs the wrong variant under a chosen card.
-    if (model.chatRuntime == RecommendedChatRuntime.LITERT_LM && selectedName.isNotBlank()) {
+    // A blank name is also refused: the former size/quant fallback could select an
+    // unrelated text or web container for a pending NPU placeholder.
+    if (model.chatRuntime == RecommendedChatRuntime.LITERT_LM) {
+        if (selectedName.isBlank()) {
+            error("仓库 ${model.repoId} 未发布所选 LiteRT-LM 特化文件，未回退到其他容器；请选择 CPU/GPU 等明确标注的版本。")
+        }
         error("仓库 ${model.repoId} 缺少所选 LiteRT-LM 文件：$selectedName。未替换为其他后缀文件，请刷新仓库文件列表后选择实际文件。")
     }
     return files.firstOrNull {

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecommendedModelCard / RecommendedModelCompactCard 的「模型介绍」入口与
+  ModelIntroDialog.kt 的界面文案（简体中文，默认资源集）。
+
+  模型自身的简介、能力清单、发布日期与榜单条目是编辑整理的数据，随模型目录一起放在
+  Kotlin（ModelIntroCatalog*.kt），与既有 model.description / model.title 的处理方式一致；
+  这里只放详情面板的界面框架文案（标签、小节标题、能力矩阵、榜单解读、按钮、空态与说明）。
+  英文集在 values-en/strings_modelh_model_intro_dialog.xml，名字与占位符一一对应，两边必须同时增删。
+-->
+<resources>
+
+    <!-- 推荐卡片上的入口按钮 -->
+    <string name="model_intro_open">模型介绍</string>
+
+    <!-- 弹窗 / 底部详情页标题（%1$s 是卡片上的模型标题） -->
+    <string name="model_intro_dialog_title">模型介绍 · %1$s</string>
+    <string name="model_intro_hero_kind_chat">端侧对话 / 多模态</string>
+    <string name="model_intro_hero_kind_image">端侧视觉创作</string>
+
+    <!-- 基本信息 Bento 格栅字段 -->
+    <string name="model_intro_dialog_release_date">发布时间</string>
+    <string name="model_intro_dialog_publisher">发布方</string>
+    <string name="model_intro_dialog_license">许可</string>
+    <string name="model_intro_dialog_parameters">参数规模</string>
+    <string name="model_intro_dialog_context_length">上下文</string>
+    <string name="model_intro_dialog_image_context">输入与画幅</string>
+
+    <!-- 同系列端侧变体切换 -->
+    <string name="model_intro_variant_switcher_title">同系列端侧分包（点击对比差异）</string>
+
+    <!-- 小节标题 -->
+    <string name="model_intro_dialog_section_overview">模型简介</string>
+    <string name="model_intro_dialog_section_capabilities">模型原生能力</string>
+    <string name="model_intro_dialog_section_card_capability">本包端侧配置与默认配方</string>
+    <string name="model_intro_dialog_section_benchmarks">第三方评测表现</string>
+    <string name="model_intro_section_distribution_note">目录分发与完整说明</string>
+    <string name="model_intro_section_variant_diff">当前包与原版差异</string>
+
+    <!-- 端侧配置三联指标卡 -->
+    <string name="model_intro_local_metric_size">包体积</string>
+    <string name="model_intro_local_metric_ram">内存适配</string>
+    <string name="model_intro_local_metric_runtime">运行路线</string>
+    <string name="model_intro_local_metric_ram_value">%1$d GB 起 · %2$s</string>
+    <string name="model_intro_local_metric_size_unknown">见文件页</string>
+
+    <!-- 生图默认推理配方 -->
+    <string name="model_intro_image_recipe_label">默认推荐配方</string>
+    <string name="model_intro_image_recipe_summary">%1$d×%2$d · %3$d 步 · CFG %4$s · %5$s</string>
+    <string name="model_intro_image_recipe_no_cfg">%1$d×%2$d · %3$d 步 · 蒸馏无负向词 · %4$s</string>
+
+    <!-- 可视化能力徽章 -->
+    <string name="model_intro_badge_vision">图片视觉理解</string>
+    <string name="model_intro_badge_reasoning">深度思考</string>
+    <string name="model_intro_badge_tools">工具 / Agent</string>
+    <string name="model_intro_badge_text_only">纯文本输入</string>
+    <string name="model_intro_badge_t2i">文生图</string>
+    <string name="model_intro_badge_edit">多图/指令修图</string>
+    <string name="model_intro_badge_control">ControlNet 控图</string>
+    <string name="model_intro_badge_lora">动态 LoRA</string>
+    <string name="model_intro_badge_ti">Textual Inversion</string>
+    <string name="model_intro_badge_neg_prompt">负向提示词</string>
+    <string name="model_intro_badge_ultrafix">UltraFix 高清扩图</string>
+    <string name="model_intro_badge_live_preview">实时渐进预览</string>
+
+    <!-- 评测榜白话能力解释与可视化参考 -->
+    <string name="model_intro_metric_meaning_intelligence_index">Artificial Analysis 综合智力指数</string>
+    <string name="model_intro_metric_meaning_gpqa">研究生级物理/生物/化学复杂推理</string>
+    <string name="model_intro_metric_meaning_mmmu">多学科图文混合理解与推理</string>
+    <string name="model_intro_metric_meaning_ifbench">严格格式与多约束指令遵循</string>
+    <string name="model_intro_metric_meaning_agent_tool">多轮工具调用与智能体执行可靠性</string>
+    <string name="model_intro_metric_meaning_long_context">超长上下文信息检索与综合记忆</string>
+    <string name="model_intro_metric_meaning_coding">编程算法与代码生成正确率</string>
+    <string name="model_intro_metric_meaning_math">高难度数学竞赛推理</string>
+    <string name="model_intro_metric_meaning_hallucination">知识问答拒答与防幻觉准确率</string>
+    <string name="model_intro_metric_meaning_hle">人类终极考试 · 前沿学术硬难题</string>
+    <string name="model_intro_metric_meaning_briefcase">真实职场办公交付综合得分</string>
+    <string name="model_intro_metric_meaning_arena_text_overall">人类盲测盲选 · 综合文字偏好</string>
+    <string name="model_intro_metric_meaning_arena_text_zh">人类盲测盲选 · 中文对话偏好</string>
+    <string name="model_intro_metric_meaning_arena_vision_overall">人类盲测盲选 · 图文综合偏好</string>
+    <string name="model_intro_metric_meaning_arena_vision_zh">人类盲测盲选 · 中文看图偏好</string>
+    <string name="model_intro_metric_meaning_arena_vision_caption">人类盲测盲选 · 图片细粒度描述</string>
+    <string name="model_intro_metric_meaning_livebench_reason">LiveBench · 抗污染逻辑推理</string>
+    <string name="model_intro_metric_meaning_livebench_code">LiveBench · 抗污染编程能力</string>
+    <string name="model_intro_metric_meaning_livebench_agent">LiveBench · 长程智能体执行</string>
+    <string name="model_intro_metric_meaning_image_t2i">Artificial Analysis · 文生图人类盲测 Elo</string>
+    <string name="model_intro_metric_meaning_image_edit">Artificial Analysis · 指令修图人类盲测 Elo</string>
+    <string name="model_intro_metric_meaning_geneval">多物体数量、方位与属性精准遵循</string>
+    <string name="model_intro_metric_meaning_dpg">长段落复杂描述词全要素还原度</string>
+    <string name="model_intro_metric_meaning_longtext">中英双语海报长文字排版准确率</string>
+    <string name="model_intro_metric_meaning_hps">画面质感、光影与人类美学偏好分</string>
+    <string name="model_intro_metric_scale_percent">量程 0–100%</string>
+    <string name="model_intro_metric_scale_unit">量程 0–1.00</string>
+    <string name="model_intro_metric_scale_elo">盲测竞技场 Elo 分</string>
+    <string name="model_intro_metric_scale_rank">第 %1$d / %2$d 名</string>
+    <string name="model_intro_metric_scale_hps">开源美学基准分</string>
+    <string name="model_intro_metric_scale_index">综合指数分</string>
+
+    <!-- 没有人工整理资料时的兜底说明 -->
+    <string name="model_intro_dialog_missing">该模型暂无人工整理的发布时间与第三方评测收录；以下为目录中的模型说明与能力标注，详细信息可在应用内打开模型主页查看。</string>
+
+    <!-- 公开榜单中查不到该模型时的空态 -->
+    <string name="model_intro_dialog_benchmarks_empty">暂无第三方评测收录：Artificial Analysis（语言/图像）、LMArena、LiveBench 与开源图像基准的公开快照中尚未找到该模型的独立条目，可在应用内查看模型主页说明。</string>
+
+    <!-- 每条榜单的来源按钮（点击后用项目内浏览器打开） -->
+    <string name="model_intro_dialog_benchmark_source">查看来源</string>
+    <string name="model_intro_sources_toggle_show">数据来源与严谨性说明</string>
+    <string name="model_intro_sources_toggle_hide">收起数据说明</string>
+
+    <!-- 榜单快照说明 -->
+    <string name="model_intro_dialog_snapshot_footnote">数据说明：评测成绩来自第三方公开榜单或官方开源基准快照（Artificial Analysis 2026-12-19、Artificial Analysis Image / 图像基准 2026-12-20、LMArena Text 2026-12-18、LMArena Vision 2026-11-25、LiveBench 2.0 2026-12-16 抓取），模型版本与推理档位可能不同；这些成绩不是 MCA 真机实测，也不代表当前量化包在端侧的速度或效果。</string>
+
+    <!-- 弹窗按钮 -->
+    <string name="model_intro_dialog_open_model_page">应用内看主页</string>
+    <string name="model_intro_dialog_close">关闭</string>
+
+</resources>

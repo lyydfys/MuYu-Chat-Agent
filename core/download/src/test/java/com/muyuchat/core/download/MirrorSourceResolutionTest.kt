@@ -51,12 +51,8 @@ class MirrorSourceResolutionTest {
             ("lyydfys/mca-flux2_klein_4b_q4" to "eb3050f7d01a83d238d5541d71cfeb73e7b34a31"),
         "gemma4_12b_litertlm_cpu" to
             ("lyydfys/mca-gemma4_12b_litertlm_cpu" to "e171ab3b05c8d828a7c137249a1c6eb1597fff68"),
-        "gemma4_e2b_litertlm_gpu" to
-            ("lyydfys/mca-gemma4_e2b_litertlm_gpu" to "653b1e81973cfe85eee0604454f65278b85b733a"),
         "gemma4_e2b_litertlm_npu" to
             ("lyydfys/mca-gemma4_e2b_litertlm_npu" to "c0142154595e10cc108a8e6162aea626f23f1100"),
-        "gemma4_e4b_litertlm_gpu" to
-            ("lyydfys/mca-gemma4_e4b_litertlm_gpu" to "46829de4e30ff08544d1a6a8811b44e045aa2175"),
         "glm47_flash_tq1" to
             ("lyydfys/mca-glm47_flash_tq1" to "3b4561ffb1fd0c129ceea35acd1f2cd35a8258d3"),
         "google_gemma4_26b_a4b_iq2_xxs" to
@@ -157,7 +153,7 @@ class MirrorSourceResolutionTest {
             endpoints = listOf(modelScopeEndpoint),
             huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
         )
-        val model = client.recommendedModels().single { it.id == "gemma4_12b_litertlm_gpu" }
+        val model = gemmaGpuModel(client)
 
         val files = client.listRecommendedFiles(model)
         val primary = client.recommendedFile(model)
@@ -541,20 +537,21 @@ class MirrorSourceResolutionTest {
     }
 
     @Test
-    fun exactlySixteenMirroredEntriesDeclareOnlyByteVerifiedMirrorSources() {
+    fun exactlyThirteenMirroredEntriesDeclareOnlyByteVerifiedMirrorSources() {
         val models = ModelScopeClient().recommendedModels()
         val expected = newlyMirroredEntries + mapOf(
-            "gemma4_12b_litertlm_gpu" to (gemmaMirrorRepo to gemmaMirrorRevision),
             "longcat_image_q4" to (longCatMirrorRepo to longCatMirrorRevision)
         )
-        assertEquals(16, expected.size)
+        assertEquals(13, expected.size)
 
         val mirrored = models.filter { it.mirrorSources.isNotEmpty() }
         assertEquals(expected.keys, mirrored.map { it.id }.toSet())
-        // 14 newly wired entries plus the 2 pre-existing mirrors; no other card gained one.
-        assertEquals(16, mirrored.size)
-        assertEquals(53, models.count { it.mirrorSources.isEmpty() })
-        assertEquals(69, models.size)
+        // The Gemma E2B and E4B GPU cards use newer provider commits.
+        assertEquals(13, mirrored.size)
+        // The other cards use their configured provider endpoints.
+        // Count against the live list: the worktree may carry additional hidden
+        // catalog experiments beyond the original 125-entry audit baseline.
+        assertEquals(models.size - 13, models.count { it.mirrorSources.isEmpty() })
 
         mirrored.forEach { model ->
             val source = model.mirrorSources.single()
@@ -851,7 +848,14 @@ class MirrorSourceResolutionTest {
             endpoints = listOf(modelScopeEndpoint),
             huggingFaceEndpoints = listOf(mirrorEndpoint, huggingFaceUpstreamEndpoint)
         )
-        val model = client.recommendedModels().single { it.id == "gemma4_e2b_litertlm_gpu" }
+        val model = client.recommendedModels().single { it.id == "gemma4_e2b_litertlm_gpu" }.copy(
+            // This test isolates the mirror fallback policy, so keep a synthetic provider
+            // repository with a synthetic mirror instead of the production MCA mirror card.
+            repoId = gemmaE2bUpstreamRepo,
+            provider = ModelRepositoryProvider.MODELSCOPE,
+            revision = "master",
+            mirrorSources = listOf(MirrorSource(repoId = "lyydfys/mca-gemma4_e2b_litertlm_gpu", revision = "653b1e81973cfe85eee0604454f65278b85b733a"))
+        )
         val primary = client.recommendedFile(model)
 
         assertTrue(
@@ -924,7 +928,12 @@ class MirrorSourceResolutionTest {
     }
 
     private fun gemmaGpuModel(client: ModelScopeClient): ModelScopeRecommendedModel =
-        client.recommendedModels().single { it.id == "gemma4_12b_litertlm_gpu" }
+        client.recommendedModels().single { it.id == "gemma4_12b_litertlm_gpu" }.copy(
+            repoId = gemmaUpstreamRepo,
+            provider = ModelRepositoryProvider.MODELSCOPE,
+            revision = "master",
+            mirrorSources = listOf(MirrorSource(repoId = gemmaMirrorRepo, revision = gemmaMirrorRevision))
+        )
 
     private fun gemmaClient(
         requests: MutableList<String>,

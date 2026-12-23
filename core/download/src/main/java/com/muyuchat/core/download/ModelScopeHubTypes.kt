@@ -107,6 +107,21 @@ data class GgufShardSpec(
     val sha256: String? = null
 )
 
+/**
+ * Visual projector attached to a split GGUF model. Unlike a generic vision
+ * bundle component this sits next to the shard set and can be pinned by exact
+ * size/SHA-256 for download-size accounting and integrity checks.
+ */
+data class GgufVisionProjectorSpec(
+    val repoId: String,
+    val fileName: String,
+    val revision: String = "master",
+    val provider: ModelRepositoryProvider = ModelRepositoryProvider.MODELSCOPE,
+    val expectedSizeBytes: Long? = null,
+    val sha256: String? = null,
+    val relativePath: String? = null
+)
+
 /** Required companion of a paired download. It is never a numbered target shard. */
 data class DFlash2DraftSpec(val expectedSizeBytes: Long, val sha256: String) {
     init {

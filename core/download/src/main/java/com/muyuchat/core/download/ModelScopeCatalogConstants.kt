@@ -9,7 +9,7 @@ package com.muyuchat.core.download
  */
 
 internal const val QNN_SD15_EXECUTION_PROFILE_REVISION = 5
-internal const val QNN_DREAMSHAPER_SD15_EXECUTION_PROFILE_REVISION = 6
+internal const val QNN_DREAMSHAPER_SD15_EXECUTION_PROFILE_REVISION = 7
 internal const val QNN_REALISTICVISIONHYPER_SD15_EXECUTION_PROFILE_REVISION = 6
 internal const val QNN_SDXL_EXECUTION_PROFILE_REVISION = 7
 internal const val QNN_GEN5_EXECUTION_PROFILE_REVISION = 3
@@ -95,10 +95,17 @@ internal const val QWEN35_08B_MNN36_REVISION = "47f681e8e87d8b2f57ea697a9fe78136
 internal const val QWEN35_4B_UNCENSORED_MNN_REVISION = "cfa553d6b42bd9ed86f17e02da3b78e7093736ed"
 internal const val QWEN35_9B_UNCENSORED_MNN_REVISION = "9eadc756519bf42e6b8aed8a6ade5b124c79e564"
 internal const val QWEN35_2B_ABLITERATED_GGUF_REVISION = "f36848fead3fdda244cf60195c46993d23183d4c"
+internal const val QWEN35_08B_ABLITERATED_GGUF_REVISION = "a8afb4737641a05ee0d02b0cef43ac3b6404db28"
+internal const val QWEN35_4B_ABLITERATED_GGUF_REVISION = "9d3aebb998fcf084086a3d1c60c31035fcfbf8e1"
+internal const val QWEN35_9B_ABLITERATED_GGUF_REVISION = "419ca34f424adbd9276c09e0271cb6b718e8da1d"
 internal const val GEMMA4_26B_A4B_ABLITERATED_GGUF_REVISION = "5e35628c3cd1f39fdde4d7a16ee6653d42df0e95"
-internal const val GEMMA4_E2B_UNCENSORED_GGUF_REVISION = "4345c0c77cde7da43084c94b1deac23c09bccfc1"
+// Low-refusal Gemma 4 GGUF cards use Huihui-AI's abliterated QAT packages:
+// each repository carries a matching mmproj next to the QAT-derived main
+// GGUF, so the same card can now install the visual tower as well.
+internal const val GEMMA4_E2B_UNCENSORED_GGUF_REVISION = "e38a3cdcf55879424c971d0961ea70b82870b989"
 internal const val NANBEIGE_43_3B_GGUF_REVISION = "58c4ceb2193578bd85c3952634db135a7c9dad71"
-internal const val GEMMA4_E4B_UNCENSORED_GGUF_REVISION = "771f130d4c49735ace331f68a80f7ae31387e51c"
+internal const val GEMMA4_E4B_UNCENSORED_GGUF_REVISION = "bc37dec4db35ea0fcad97be7a8c6b3f6a499616b"
+internal const val QWEN4_UNSLOTH_MMPROJ_REVISION = "3260a77d6f04ad2a5b227b1915b6a1d148140fad"
 internal const val QWEN35_35B_A3B_MNN_REVISION = "5e21a599fd2e01d2f1f6ccedac48912439ba22f5"
 internal const val GEMMA4_E2B_MNN_REVISION = "ad38122704d7a0cfd207abb75a815a2436ab92e6"
 internal const val GEMMA4_E4B_MNN_REVISION = "69a938a0f52bedcffc7e42215932f03de15bfe86"

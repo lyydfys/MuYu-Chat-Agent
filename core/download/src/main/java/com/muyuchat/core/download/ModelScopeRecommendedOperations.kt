@@ -48,6 +48,15 @@ internal fun listRecommendedFilesVia(
     preferredQairtChipsets: List<String>
 ): List<RemoteModelFile> {
     requireDownloadableRecommendation(model)
+    if (model.id == MINICPM5_LCO_HYBRID.id) {
+        val file = port.listGgufFiles(model.repoId, model.revision, model.provider)
+            .single { it.path == model.recommendedFileName && it.name == model.recommendedFileName }
+        require(file.sizeBytes == null || file.sizeBytes == MINICPM5_LCO_BYTES) { "均衡版主模型大小不匹配" }
+        require(file.sha256.isNullOrBlank() || file.sha256.equals(MINICPM5_LCO_SHA256, true)) {
+            "均衡版主模型 SHA-256 不匹配"
+        }
+        return listOf(file.copy(sizeBytes = MINICPM5_LCO_BYTES, sha256 = MINICPM5_LCO_SHA256))
+    }
     if (model.ggufShards.isNotEmpty()) return recommendedGgufShardFilesVia(port, model)
     model.mnnModelBundle?.let { return recommendedMnnBundleFilesVia(port, model) }
     model.visionModelBundle?.let { return recommendedVisionBundleFilesVia(port, model) }
@@ -155,6 +164,27 @@ internal fun recommendedGgufShardFilesVia(
         shards.forEach { add(resolve(it.fileName, it.expectedSizeBytes, it.sha256, "分片")) }
         model.dflash2Draft?.let {
             add(resolve(DFlash2DraftSpec.FILE_NAME, it.expectedSizeBytes, it.sha256, " DFlash2 草稿"))
+        }
+        model.ggufShardProjector?.let { projector ->
+            val projectorFiles = port.listGgufFiles(projector.repoId, projector.revision, projector.provider)
+            val expectedName = projector.fileName.substringAfterLast('/')
+            val match = projectorFiles.firstOrNull { it.path.equals(projector.fileName, ignoreCase = true) }
+                ?: projectorFiles.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
+                ?: error("推荐视觉投影器缺失：${projector.repoId} / ${projector.fileName}")
+            projector.expectedSizeBytes?.let { expected ->
+                require(match.sizeBytes == expected) {
+                    "视觉投影器大小与目录不一致：${projector.fileName} 期望 $expected，实际 ${match.sizeBytes}"
+                }
+            }
+            projector.sha256?.let { expected ->
+                require(match.sha256.equals(expected, ignoreCase = true)) {
+                    "视觉投影器 SHA-256 与目录不一致：${projector.fileName}"
+                }
+            }
+            add(match.copy(
+                visionBundleRole = VisionModelBundleComponentRole.PROJECTOR,
+                relativePath = projector.relativePath ?: expectedName
+            ))
         }
     }
 }
@@ -344,6 +374,44 @@ internal fun recommendedQairtChatFileVia(
         "${model.title} 不是 GenieX QAIRT 聊天引擎推荐。"
     }
     val safeRevision = model.revision.ifBlank { "main" }
+    if (model.provider == ModelRepositoryProvider.MODELSCOPE) {
+        // Qualcomm's official ModelScope publisher repositories carry the same
+        // release_assets.json contract, pinned to an immutable repository
+        // revision. Resolve the metadata through ModelScope's own file listing
+        // so no Hugging Face endpoint or token is involved on this path.
+        val releaseFile = port.listModelFiles(
+            input = model.repoId,
+            revision = safeRevision,
+            provider = model.provider,
+            extensions = setOf("json")
+        ).firstOrNull {
+            it.path.equals("release_assets.json", ignoreCase = true) ||
+                it.name.equals("release_assets.json", ignoreCase = true)
+        } ?: error("ModelScope 发布页 ${model.repoId}@$safeRevision 缺少 release_assets.json。")
+        return runCatching {
+            client.newCall(modelScopeRequest(releaseFile.downloadUrl)).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                val root = JSONObject(response.body?.string().orEmpty())
+                val asset = root.selectGenieXQairtAsset(preferredChipsets)
+                val downloadUrl = asset.downloadUrl
+                val name = downloadUrl.substringBefore('?').substringAfterLast('/').ifBlank {
+                    model.recommendedFileName.ifBlank { "${model.id}.zip" }
+                }
+                RemoteModelFile(
+                    repoId = model.repoId,
+                    revision = safeRevision,
+                    path = name,
+                    name = name,
+                    sizeBytes = null,
+                    sha256 = null,
+                    downloadUrl = downloadUrl,
+                    provider = ModelRepositoryProvider.MODELSCOPE
+                )
+            }
+        }.getOrElse { error ->
+            error("Qualcomm QAIRT release assets 读取失败：${model.repoId}。详情：${error.message}")
+        }
+    }
     val errors = mutableListOf<String>()
     for (endpoint in huggingFaceEndpoints) {
         val url = "$endpoint/${model.repoId.urlEncodePath()}/resolve/${safeRevision.urlEncode()}/release_assets.json"

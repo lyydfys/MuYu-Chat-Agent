@@ -64,25 +64,36 @@ class Qwen4ShardSetRecommendationContractTest {
 
     @Test
     fun resolutionKeepsCatalogOrderAndThePublisherSizeContract() {
+        val projector = requireNotNull(card.ggufShardProjector)
         val publisherFiles = card.ggufShards.reversed().map { shard ->
             remoteFile(
                 path = shard.fileName,
                 sizeBytes = shard.expectedSizeBytes,
                 sha256 = shard.sha256
             )
-        }
+        } + remoteFile(
+            path = projector.fileName,
+            sizeBytes = projector.expectedSizeBytes,
+            sha256 = projector.sha256,
+            repoId = projector.repoId,
+            revision = projector.revision
+        )
 
         val resolved = recommendedGgufShardFilesVia(
             port = fakePort(publisherFiles),
             model = card
         )
 
-        assertEquals(card.ggufShards.map { it.fileName.substringAfterLast('/') }, resolved.map { it.name })
         assertEquals(
-            card.ggufShards.map { it.fileName.substringAfterLast('/') },
+            card.ggufShards.map { it.fileName.substringAfterLast('/') } + projector.fileName,
+            resolved.map { it.name }
+        )
+        assertEquals(
+            card.ggufShards.map { it.fileName.substringAfterLast('/') } + projector.fileName,
             resolved.map { it.relativePath }
         )
-        assertEquals(listOf(9_752_076_384L, 11_520_258_240L), resolved.map { it.sizeBytes })
+        assertEquals(listOf(9_752_076_384L, 11_520_258_240L, 899_283_200L), resolved.map { it.sizeBytes })
+        assertEquals(VisionModelBundleComponentRole.PROJECTOR, resolved.last().visionBundleRole)
     }
 
     @Test
@@ -108,15 +119,21 @@ class Qwen4ShardSetRecommendationContractTest {
         assertTrue(resized!!.message.orEmpty().contains("推荐分片大小不匹配"))
     }
 
-    private fun remoteFile(path: String, sizeBytes: Long?, sha256: String? = null): RemoteModelFile =
+    private fun remoteFile(
+        path: String,
+        sizeBytes: Long?,
+        sha256: String? = null,
+        repoId: String = card.repoId,
+        revision: String = card.revision
+    ): RemoteModelFile =
         RemoteModelFile(
-            repoId = card.repoId,
-            revision = card.revision,
+            repoId = repoId,
+            revision = revision,
             path = path,
             name = path.substringAfterLast('/'),
             sizeBytes = sizeBytes,
             sha256 = sha256,
-            downloadUrl = "https://huggingface.co/${card.repoId}/resolve/${card.revision}/$path?download=true",
+            downloadUrl = "https://huggingface.co/$repoId/resolve/$revision/$path?download=true",
             provider = ModelRepositoryProvider.HUGGING_FACE
         )
 

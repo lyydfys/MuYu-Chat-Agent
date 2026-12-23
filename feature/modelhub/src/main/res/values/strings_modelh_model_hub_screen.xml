@@ -38,4 +38,7 @@
     <!-- 已完成下载摘要 -->
     <string name="model_hub_screen_collapse_download_summary">收起已完成摘要</string>
 
+    <!-- 忙碌状态强制取消 -->
+    <string name="model_hub_screen_cancel_busy_operation">取消并重置</string>
+
 </resources>

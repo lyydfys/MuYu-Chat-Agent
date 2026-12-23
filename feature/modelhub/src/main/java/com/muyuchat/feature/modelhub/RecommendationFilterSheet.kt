@@ -211,6 +211,8 @@ internal fun RecommendationFilterSheet(
     val taskFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_task)
     val backendFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_backend)
     val ramFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_ram)
+    val imageCapabilityFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_image_capability)
+    val imageSeriesFacetTitle = stringResource(R.string.recommendation_filter_sheet_facet_image_series)
     val ramHint = stringResource(R.string.recommendation_filter_sheet_ram_hint)
     val resetLabel = stringResource(R.string.recommendation_filter_sheet_reset)
 
@@ -322,9 +324,17 @@ internal fun RecommendationFilterSheet(
                                             optionLabel = { it.label },
                                             selected = draft.tasks,
                                             onToggle = { task ->
+                                                val nextTasks = if (task in draft.tasks) {
+                                                    draft.tasks - task
+                                                } else {
+                                                    draft.tasks + task
+                                                }
+                                                val clearImageOnly = nextTasks == setOf(RecommendationTask.CHAT)
                                                 onDraftChange(
                                                     draft.copy(
-                                                        tasks = if (task in draft.tasks) draft.tasks - task else draft.tasks + task
+                                                        tasks = nextTasks,
+                                                        imageCapabilities = if (clearImageOnly) emptySet() else draft.imageCapabilities,
+                                                        imageSeries = if (clearImageOnly) emptySet() else draft.imageSeries
                                                     )
                                                 )
                                             },
@@ -365,6 +375,50 @@ internal fun RecommendationFilterSheet(
                                             onClear = { onDraftChange(draft.copy(ramTiers = emptySet())) },
                                             hint = ramHint
                                         )
+                                        val showImageFacets = draft.tasks.isEmpty() ||
+                                            RecommendationTask.IMAGE in draft.tasks ||
+                                            draft.imageCapabilities.isNotEmpty() ||
+                                            draft.imageSeries.isNotEmpty()
+                                        if (showImageFacets) {
+                                            FacetSection(
+                                                title = imageCapabilityFacetTitle,
+                                                anyLabel = facetAnyLabel,
+                                                options = RecommendationImageCapability.entries,
+                                                optionLabel = { it.label },
+                                                selected = draft.imageCapabilities,
+                                                onToggle = { cap ->
+                                                    onDraftChange(
+                                                        draft.copy(
+                                                            imageCapabilities = if (cap in draft.imageCapabilities) {
+                                                                draft.imageCapabilities - cap
+                                                            } else {
+                                                                draft.imageCapabilities + cap
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClear = { onDraftChange(draft.copy(imageCapabilities = emptySet())) }
+                                            )
+                                            FacetSection(
+                                                title = imageSeriesFacetTitle,
+                                                anyLabel = facetAnyLabel,
+                                                options = RecommendationImageSeries.entries,
+                                                optionLabel = { it.label },
+                                                selected = draft.imageSeries,
+                                                onToggle = { series ->
+                                                    onDraftChange(
+                                                        draft.copy(
+                                                            imageSeries = if (series in draft.imageSeries) {
+                                                                draft.imageSeries - series
+                                                            } else {
+                                                                draft.imageSeries + series
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClear = { onDraftChange(draft.copy(imageSeries = emptySet())) }
+                                            )
+                                        }
                                     }
 
                                     RecommendationPanelFocus.SORT -> SortSection(

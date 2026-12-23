@@ -22,6 +22,26 @@ import org.junit.Test
  * instead of only on a device.
  */
 class RecommendationArtifactNameContractTest {
+    @Test
+    fun gemmaGpuMtpRecommendationsKeepAllFivePublishedSizesAndExactFileNames() {
+        for ((id, size) in mapOf(
+            "e2b" to "E2B",
+            "e4b" to "E4B",
+            "12b" to "12B",
+            "26b_a4b" to "26B-A4B",
+            "31b" to "31B"
+        )) {
+            val entry = model("gemma4_${id}_litertlm_gpu")
+            assertEquals("gemma-4-$size-it-gpu.litertlm", entry.recommendedFileName)
+            assertEquals(RecommendedChatRuntime.LITERT_LM, entry.chatRuntime)
+            assertEquals(RecommendedComputeBackend.GPU, entry.computeBackend)
+            assertEquals(RecommendedModelDownloadPolicy.ALL_DEVICES, entry.downloadPolicy)
+            assertTrue(entry.downloadable && entry.visibleInRecommendations)
+            assertTrue(entry.tags.contains("MTP"))
+            assertTrue(entry.revision.matches(Regex("[0-9a-f]{40}")))
+        }
+    }
+
     private fun model(id: String) = DEFAULT_RECOMMENDED_MODELS.single { it.id == id }
 
     @Test
@@ -59,18 +79,21 @@ class RecommendationArtifactNameContractTest {
     fun qairtChatCardsNameAPublishedGenieXW4a16Asset() {
         listOf(
             "qwen3_vl_4b_qairt_w4a16" to
-                "qwen3_vl_4b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
+                "qwen3_vl_4b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite.zip",
             "qwen3_06b_qairt_w4a16" to
-                "qwen3_0_6b-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
+                "qwen3_0_6b-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite.zip",
             "qwen3_4b_2507_qairt_w4a16" to
-                "qwen3_4b_instruct_2507-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip",
-            "qwen3_8b_qairt_w4a16" to "qwen3_8b-geniex_qairt-w4a16-qualcomm_qcs8275.zip",
+                "qwen3_4b_instruct_2507-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite.zip",
+            "qwen3_8b_qairt_w4a16" to "qwen3_8b-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite.zip",
             "qwen25_vl_7b_qairt_w4a16" to
-                "qwen2_5_vl_7b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite_for_galaxy.zip"
+                "qwen2_5_vl_7b_instruct-geniex_qairt-w4a16-qualcomm_snapdragon_8_elite.zip"
         ).forEach { (id, expected) ->
             val chat = model(id)
 
             assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, chat.chatRuntime)
+            assertEquals(ModelRepositoryProvider.MODELSCOPE, chat.provider)
+            assertEquals("Qualcomm-AI-Hub", chat.repoId.substringBefore('/'))
+            assertEquals(40, chat.revision.length)
             assertEquals(expected, chat.recommendedFileName)
             // Every recorded name is a real publisher asset name for this
             // precision/runtime, never a shortened label.
@@ -81,27 +104,57 @@ class RecommendationArtifactNameContractTest {
     }
 
     @Test
-    fun gatedUpstreamCardsCarryTheTokenRequirementTheyCannotSatisfy() {
-        listOf(
-            "cyberrealistic_sd15_qnn228",
-            "realisticvisionhyper_sd15_qnn228",
-            "dreamshaper_sd15_qnn228",
-            "meinamix_sd15_qnn228",
-            "realismsdxl_dmd2_alt_qnn228"
-        ).forEach { id ->
-            val gated = model(id)
+    fun mirroredQnnCardsUsePublicModelScopeArchivesWithoutGatedTokenRequirement() {
+        val expected = mapOf(
+            "cyberrealistic_sd15_qnn228" to Triple(
+                "CyberRealistic_qnn2.28_8gen2.zip",
+                975_158_707L,
+                "4d2348e191797911584f29eb3ac4e0c827e31802061a3be3ffe2650cb94aa1cd"
+            ),
+            "realisticvisionhyper_sd15_qnn228" to Triple(
+                "RealisticVisionHyper_qnn2.28_min.zip",
+                1_005_957_458L,
+                "d297624b0fd25cc922a72fde2e7884e4b17e8ca9c7dd9e8a996a024c71407f23"
+            ),
+            "dreamshaper_sd15_qnn228" to Triple(
+                "DreamShaperV8_qnn2.28_min.zip",
+                1_154_529_244L,
+                "0a2db50baaba8925fc68a7a087e61067b2d2eb1db92d69fa65030f50ff5d2990"
+            ),
+            "meinamix_sd15_qnn228" to Triple(
+                "MeinaMixV12_qnn2.28_8gen2.zip",
+                1_031_765_133L,
+                "90463ac0db6eb7424bb6c7a048c811bde2996b2321eaf58b64d02d626c333098"
+            ),
+            "realismsdxl_dmd2_alt_qnn228" to Triple(
+                "realismSDXLByStable_v80DMD2ALT_qnn2.28_8gen3.zip",
+                3_620_292_439L,
+                "f5cf3cc37639f2d3b194a8edadf7823525623df405d29d4c0f92fb6daf948bf8"
+            )
+        )
+        expected.forEach { (id, archive) ->
+            val mirrored = model(id)
+            val component = requireNotNull(mirrored.imageEngineBundle)
+                .requiredComponents
+                .single { it.role == ImageEngineBundleComponentRole.DIFFUSION }
 
-            assertEquals(ModelRepositoryProvider.HUGGING_FACE, gated.provider)
-            assertTrue("$id must advertise the provider token requirement", gated.tags.contains("需要 HF Token"))
-            assertTrue(gated.description.contains("HTTP 401"))
-            assertTrue(gated.description.contains("Hugging Face"))
-            // The filename stays pinned because the publisher's anonymous
-            // listing is unreadable; the user-visible notice is the honest
-            // alternative to guessing a replacement name.
-            assertTrue(gated.recommendedFileName.isNotBlank())
-            // A token requirement is an upstream-access fact, not a device
-            // admission rule: the download action stays available.
-            assertTrue(gated.downloadEligibilityFor("MT6989").canDownload)
+            assertEquals(ModelRepositoryProvider.MODELSCOPE, mirrored.provider)
+            assertEquals("lyydfys/MCA-QNN2.28-SD-Image-Models", mirrored.repoId)
+            assertEquals(mirrored.revision, component.revision)
+            assertEquals("lyydfys/MCA-QNN2.28-SD-Image-Models", component.repoId)
+            assertEquals(archive.first, mirrored.recommendedFileName)
+            assertEquals(archive.first, component.fileName)
+            assertEquals(archive.second, component.expectedSizeBytes)
+            assertEquals(archive.third, component.sha256)
+            assertFalse("$id still advertises a gated HF token requirement", mirrored.tags.contains("需要 HF Token"))
+            assertTrue("$id must disclose its public mirror", mirrored.tags.contains("魔搭镜像"))
+            assertTrue(mirrored.description.contains("魔搭公开镜像"))
+            assertFalse(mirrored.description.contains("HTTP 401"))
+            // Public mirror downloads do not use device admission gates.
+            assertTrue(mirrored.downloadEligibilityFor("MT6989").canDownload)
+            assertTrue(mirrored.downloadEligibilityFor("", deviceIsSnapdragon = false).canDownload)
+            // Replacement archives are not yet device-accepted.
+            assertEquals(RecommendedModelStatus.EXPERIMENTAL, mirrored.status)
         }
     }
 

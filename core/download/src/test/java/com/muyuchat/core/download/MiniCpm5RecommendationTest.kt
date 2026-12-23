@@ -17,6 +17,38 @@ import org.junit.Test
  * downloadable on every device.
  */
 class MiniCpm5RecommendationTest {
+    @Test
+    fun lcoVariantsUseIndependentFilesAndOnlyNpuFetchesTheDraft() {
+        val cards = ModelScopeClient().userFacingRecommendedModels()
+        val hybrid = cards.single { it.id == "minicpm5_lco_hybrid" }
+        val npu = cards.single { it.id == "minicpm5_lco_npu_dspark" }
+        assertTrue(hybrid.recommendedFileName != npu.recommendedFileName)
+        assertTrue(hybrid.ggufShards.isEmpty())
+        assertNull(hybrid.dflash2Draft)
+        for (card in listOf(hybrid, npu)) {
+            assertTrue(card.downloadEligibilityFor("unknown").canDownload)
+            assertEquals(RecommendedModelSection.NPU_CHAT, card.section)
+            assertTrue(card.revision.matches(Regex("[a-f0-9]{40}")))
+            assertEquals(ModelRepositoryProvider.MODELSCOPE, card.provider)
+        }
+        val primary = npu.ggufShards.single()
+        assertEquals(MINICPM5_LCO_SHA256, primary.sha256)
+        assertEquals(MINICPM5_LCO_BYTES, primary.expectedSizeBytes)
+        val names = listOf(npu.recommendedFileName, DFlash2DraftSpec.FILE_NAME)
+        val body = JSONObject().put("Data", JSONObject().put("Files",
+            JSONArray(names.reversed().map { JSONObject().put("Path", it) }))).toString()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals(npu.revision, request.url.queryParameter("Revision"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val files = ModelScopeClient(http, listOf("https://www.modelscope.cn")).recommendedGgufShardFiles(npu)
+        assertEquals(names, files.map { it.relativePath })
+        assertEquals(7_280_238_528L, files.sumOf { requireNotNull(it.sizeBytes) })
+        assertEquals(npu.dflash2Draft?.sha256, files.last().sha256)
+    }
+
     private val model = ModelScopeClient().userFacingRecommendedModels()
         .single { it.id == "minicpm5_15b_a2_5b_k4" }
     private val k4 = "MiniCPM5-15B-A2.5B-K4.gguf"

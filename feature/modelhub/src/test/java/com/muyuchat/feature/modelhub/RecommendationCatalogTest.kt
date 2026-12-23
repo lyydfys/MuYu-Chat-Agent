@@ -1,4 +1,4 @@
-﻿package com.muyuchat.feature.modelhub
+package com.muyuchat.feature.modelhub
 
 import com.muyuchat.core.download.ModelScopeClient
 import com.muyuchat.core.download.ModelRepositoryProvider
@@ -81,7 +81,7 @@ class RecommendationCatalogTest {
     }
 
     @Test
-    fun rawRecommendationListDoesNotResurrectModelsHiddenFromTheProductCatalog() {
+    fun formerlyHiddenModelsArePartOfTheVisibleCatalog() {
         val catalog = buildRecommendationCatalog(
             models = ModelScopeClient().recommendedModels(),
             deviceChipsetCode = "SM8550",
@@ -97,12 +97,25 @@ class RecommendationCatalogTest {
             catalog.gpuImage,
             catalog.npuImage
         ).flatten().map { it.id }
-        assertTrue(
-            visibleIds.none {
-                it.startsWith("bitcpm") ||
-                    it == "glm47_flash_tq1"
-            }
+        // The nine cards that were withheld before are ordinary visible recommendations now.
+        val previouslyHidden = setOf(
+            "bitcpm4_cann_1b_tq2",
+            "bitcpm4_cann_3b_tq2",
+            "bitcpm4_cann_8b_tq2",
+            "gemma4_e2b_iq4",
+            "gemma4_e4b_iq4",
+            "glm47_flash_tq1",
+            "google_gemma4_26b_a4b_iq2_xxs",
+            "minicpm_v46_q4",
+            "qwen35_2b_q4"
         )
+        assertTrue(visibleIds.containsAll(previouslyHidden))
+        val hidden = ModelScopeClient().recommendedModels()
+            .filterNot { it.visibleInRecommendations }
+            .map { it.id }
+            .toSet()
+        assertEquals(setOf("gemma4_e4b_litertlm_npu", "gemma4_12b_litertlm_npu"), hidden)
+        assertTrue(visibleIds.none { it in hidden })
         assertTrue("mnn_sana_edit_v2" in visibleIds)
         assertTrue("flux2_klein_4b_q4" in visibleIds)
         assertTrue("meinamix_sd15_qnn228" in visibleIds)
@@ -493,12 +506,17 @@ class RecommendationCatalogTest {
         )
         val universal = listOf(
             "ling30_tiny_qnn",
+            "minicpm5_lco_hybrid",
+            "minicpm5_lco_npu_dspark",
+            "nanbeige43_3b_iq4_nl_dflash2",
             "qwen35_2b_q4_0_geniex",
+            "qwen35_4b_q4_0_geniex",
             "gemma4_e2b_qat_q4_0_geniex",
+            "qwen35_9b_q4_0_geniex",
             "qwen3_06b_qairt_w4a16",
             "ministral_3_3b_q4_0_geniex",
             "nanbeige43_3b_geniex",
-            "nanbeige43_3b_q4_k_m",
+            "gemma4_26b_a4b_qat_q4_0_geniex",
             "gemma4_e4b_qat_q4_0_geniex"
         )
         return when (chipsetCode) {
@@ -508,24 +526,33 @@ class RecommendationCatalogTest {
     }
 
     private fun assertCpuCatalog(catalog: RecommendationCatalog) {
-        assertEquals(6, catalog.lightChat.size)
-        assertEquals(4, catalog.mainChat.size)
-        assertEquals(8, catalog.qualityChat.size)
-        assertEquals(18, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
-        assertEquals(12, catalog.npuChat.size)
+        assertEquals(15, catalog.lightChat.size)
+        assertEquals(16, catalog.mainChat.size)
+        assertEquals(28, catalog.qualityChat.size)
+        assertEquals(59, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
+        // The pending E4B/12B NPU placeholders are no longer advertised; only
+        // the published E2B Qualcomm container remains in litertNpu.
+        assertEquals(17, catalog.npuChat.size)
         assertEquals(
             listOf(
-                "gemma4_e2b_litertlm_npu",
-                "gemma4_e4b_litertlm_npu",
-                "gemma4_12b_litertlm_npu"
+                "gemma4_e2b_litertlm_npu"
             ),
             catalog.litertNpu.map { it.id }
         )
         assertEquals(
             listOf(
                 "qwen35_08b_mnn36",
+                "minicpm5_1b_gguf",
                 "qwen35_2b_abliterated_gguf",
+                "qwen35_2b_q4",
+                "bitcpm4_cann_3b_tq2",
+                "gemma4_e2b_iq4",
                 "gemma4_e2b_uncensored_gguf",
+                "lfm3_17b_q4_k_m_gguf",
+                "minicpm5_1b_mnn",
+                "nemotron_35_bolt_e2b_q4_k_m_gguf",
+                "qwen35_08b_abliterated_gguf",
+                "bitcpm4_cann_1b_tq2",
                 "gemma4_e2b_litertlm_cpu",
                 "gemma4_e2b_litertlm_gpu",
                 "qwen35_08b_uncensored_mnn"
@@ -535,7 +562,19 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "qwen35_4b_uncensored_mnn",
+                "bitcpm4_cann_8b_tq2",
+                "minicpm5_2b_gguf",
+                "minicpm5_2b_mnn",
+                "minicpm_v46_q4",
+                "minicpm_v47_1b_gguf",
+                "qwen35_4b_abliterated_gguf",
+                "qwen35_4b_mnn",
+                "gemma4_e4b_iq4",
+                "minicpm_v47_1b_mnn",
+                "nemotron_35_bolt_e4b_q4_k_m_gguf",
                 "gemma4_e4b_uncensored_gguf",
+                "gemma4_e2b_qat_q4_0_gguf",
+                "gemma4_e4b_qat_q4_0_gguf",
                 "gemma4_e4b_litertlm_cpu",
                 "gemma4_e4b_litertlm_gpu"
             ),
@@ -544,13 +583,33 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "qwen35_9b_uncensored_mnn",
+                "gemma4_12b_qat_q4_0_gguf",
                 "minicpm5_15b_a2_5b_k4",
+                "qwen35_9b_abliterated_gguf",
+                "qwen35_9b_mnn",
                 "qwen4_35b_a3b_hexq2k_dflash2",
                 "qwen4_35b_a3b_ud_iq1_s",
+                "gemma4_26b_a4b_mnn",
+                "gemma4_26b_a4b_qat_q4_0_gguf",
+                "glm47_flash_tq1",
+                "google_gemma4_26b_a4b_iq2_xxs",
+                "inkling_2_mini_iq2_xxs",
+                "ling30_tiny_q4_k_m_gguf",
+                "minicpm5_15b_q3_gud_lco",
+                "muse_glimmer_15_30b_iq2_xxs",
                 "qwen35_35b_a3b_iq2_xxs",
+                "qwen38_27b_ud_iq2_xxs",
+                "bonsai_25_27b_q2_0",
+                "gemma4_31b_qat_q4_0_gguf",
+                "lfm25_24b_a2b_q4_k_m_gguf",
+                "minicpm_v47_35b_a3b_iq3_m",
+                "nanbeige43_33b_q3_k_m_gguf",
                 "gemma4_26b_a4b_abliterated_gguf",
+                "loyal_6gb",
                 "gemma4_12b_litertlm_cpu",
-                "gemma4_12b_litertlm_gpu"
+                "gemma4_12b_litertlm_gpu",
+                "gemma4_26b_a4b_litertlm_gpu",
+                "gemma4_31b_litertlm_gpu"
             ),
             catalog.qualityChat.map { it.id }
         )
@@ -560,19 +619,39 @@ class RecommendationCatalogTest {
         // id order is therefore asserted per device via expectedNpuChatIds(...) at each call
         // site instead of once here.
 
-        assertEquals(14, catalog.cpuImage.size)
+        assertEquals(34, catalog.cpuImage.size)
         assertEquals(
             listOf(
                 "sd_turbo_512_experimental",
+                "anythingv5_mnn",
+                "ernie_image_turbo_q3",
                 "flux2_klein_4b_q4",
+                "hidream_o1_image_q4",
                 "sd15_mnn_512_quality",
+                "absolutereality_mnn",
+                "chroma1_hd_q4",
+                "ernie_image_q3",
+                "flux1_kontext_dev_q4",
+                "flux1_krea_dev_q4",
+                "flux1_schnell_q4",
                 "flux2_klein_9b_q4",
                 "flux3_klein",
                 "krea2_turbo",
                 "mnn_sana_edit_v2",
+                "ovis_image_7b_q4",
+                "qteamix_mnn",
                 "qwen_image_21_fp8",
                 "qwen_image_21_turbo",
+                "qwen_image_edit_2511_q2",
+                "sd35_large_turbo_q4",
+                "sd35_medium_q4",
+                "z_image_base_q4",
+                "z_image_turbo_fp8",
                 "z_image_turbo_q4",
+                "chilloutmix_mnn",
+                "chroma1_radiance_q4",
+                "cuteyukimix_mnn",
+                "flux1_dev_q4",
                 "longcat_image_q4",
                 "qwen_image_21_q4_k_m",
                 "anima_preview_q4",
@@ -586,8 +665,13 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "cyberrealistic_sd15_qnn228",
+                "anythingv5_qnn228",
                 "realisticvisionhyper_sd15_qnn228",
+                "absolutereality_qnn228",
                 "dreamshaper_sd15_qnn228",
+                "qteamix_qnn228",
+                "chilloutmix_qnn228",
+                "cuteyukimix_qnn228",
                 "meinamix_sd15_qnn228"
             ),
             catalog.npuImageSd15.map { it.id }
@@ -595,8 +679,11 @@ class RecommendationCatalogTest {
         assertEquals(
             listOf(
                 "sdxl_base_qnn228",
+                "cyberrealisticxl_dmd2_qnn228",
+                "illustrious_v16_dmd2_qnn228",
                 "realismsdxl_dmd2_alt_qnn228",
                 "animagine_xl_v4_qnn228",
+                "illustrious_v16_qnn228",
                 "cyberrealisticxl_qnn228"
             ),
             catalog.npuImageSdxl.map { it.id }
@@ -610,7 +697,7 @@ class RecommendationCatalogTest {
             catalog.npuImageGen5.map { it.id }
         )
         assertEquals(listOf("mediatek_anima_npu_np9"), catalog.npuImageMediaTek.map { it.id })
-        assertEquals(12, catalog.npuImage.size)
+        assertEquals(20, catalog.npuImage.size)
     }
 
     private fun assertQwenImage21GpuCatalog(catalog: RecommendationCatalog) {

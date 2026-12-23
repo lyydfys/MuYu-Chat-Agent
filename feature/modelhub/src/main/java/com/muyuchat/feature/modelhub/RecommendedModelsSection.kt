@@ -57,6 +57,7 @@ internal fun RecommendedModelsSection(
     onDownload: (ModelScopeRecommendedModel) -> Unit,
     onDownloadVariant: (ModelScopeRecommendedModel, String) -> Unit = { model, _ -> onDownload(model) },
     onOpenPage: (String) -> Unit,
+    onOpenInAppPage: (String) -> Unit = onOpenPage,
     onOpenLocalModel: (String) -> Unit,
     onVerifyLocalModel: (String) -> Unit,
     onImportLocalImageModel: () -> Unit = {},
@@ -100,6 +101,9 @@ internal fun RecommendedModelsSection(
     val cpuChatLightTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_light)
     val cpuChatMainTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_main)
     val cpuChatQualityTitle = stringResource(R.string.recommended_models_section_cpu_chat_group_quality)
+    val cpuImageTurboTitle = stringResource(R.string.recommended_models_section_cpu_image_group_turbo)
+    val cpuImageEditTitle = stringResource(R.string.recommended_models_section_cpu_image_group_edit)
+    val cpuImageQualityTitle = stringResource(R.string.recommended_models_section_cpu_image_group_quality)
     val npuImageGen5Title = stringResource(R.string.recommended_models_section_npu_image_group_gen5)
     val npuImageMediaTekTitle = stringResource(R.string.recommended_models_section_npu_image_group_mediatek)
 
@@ -131,6 +135,7 @@ internal fun RecommendedModelsSection(
         onShowFiles = onShowFiles,
         onDownload = requestDownload,
         onOpenPage = onOpenPage,
+        onOpenInAppPage = onOpenInAppPage,
         onOpenLocalModel = onOpenLocalModel,
         onVerifyLocalModel = onVerifyLocalModel,
         onLoadLocalChatModel = onLoadLocalChatModel,
@@ -163,6 +168,19 @@ internal fun RecommendedModelsSection(
             Triple("cpu-chat-light", cpuChatLightTitle, visibleCatalog.lightChat),
             Triple("cpu-chat-main", cpuChatMainTitle, visibleCatalog.mainChat),
             Triple("cpu-chat-quality", cpuChatQualityTitle, visibleCatalog.qualityChat)
+        )
+    }
+    val cpuImageGroups = remember(
+        visibleCatalog,
+        cpuImageTurboTitle,
+        cpuImageEditTitle,
+        cpuImageQualityTitle
+    ) {
+        val grouped = partitionCpuImageModels(visibleCatalog.cpuImage)
+        listOf(
+            Triple("cpu-image-turbo", cpuImageTurboTitle, grouped[RecommendationCpuImageGroup.TURBO].orEmpty()),
+            Triple("cpu-image-edit", cpuImageEditTitle, grouped[RecommendationCpuImageGroup.EDIT].orEmpty()),
+            Triple("cpu-image-quality", cpuImageQualityTitle, grouped[RecommendationCpuImageGroup.QUALITY].orEmpty())
         )
     }
     val npuImageGroups = remember(visibleCatalog, npuImageGen5Title, npuImageMediaTekTitle) {
@@ -420,26 +438,17 @@ internal fun RecommendedModelsSection(
                             )
                         }
                     } else {
-                        val key = "cpu-image"
-                        val expanded = appliedQuery.hasFilters || key in expandedGroups
-                        recommendationModels(
-                            groupKey = key,
-                            models = if (expanded) visibleCatalog.cpuImage else collapsedRecommendationModels(visibleCatalog.cpuImage),
-                            mode = viewMode,
-                            host = cardHost
-                        )
-                        if (visibleCatalog.cpuImage.size > 1 && !appliedQuery.hasFilters) {
-                            item(key = "$key-more") {
-                                RecommendationExpandButton(
-                                    expanded = expanded,
-                                    collapsedLabel = stringResource(
-                                        R.string.recommended_models_section_expand_more_models,
-                                        visibleCatalog.cpuImage.size - 1
-                                    ),
-                                    expandedLabel = stringResource(
-                                        R.string.recommended_models_section_collapse_models
-                                    ),
-                                    onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
+                        // Do not hide any CPU/GPU image model by default: show every sub-group and card directly.
+                        cpuImageGroups.forEach { (key, title, models) ->
+                            if (models.isNotEmpty()) {
+                                item(key = "$key-header") {
+                                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                }
+                                recommendationModels(
+                                    groupKey = key,
+                                    models = models,
+                                    mode = viewMode,
+                                    host = cardHost
                                 )
                             }
                         }
@@ -454,28 +463,12 @@ internal fun RecommendedModelsSection(
                         )
                     }
                     val key = "gpu-image"
-                    val expanded = appliedQuery.hasFilters || key in expandedGroups
                     recommendationModels(
                         groupKey = key,
-                        models = if (expanded) visibleCatalog.gpuImage else collapsedRecommendationModels(visibleCatalog.gpuImage),
+                        models = visibleCatalog.gpuImage,
                         mode = viewMode,
                         host = cardHost
                     )
-                    if (visibleCatalog.gpuImage.size > 1 && !appliedQuery.hasFilters) {
-                        item(key = "$key-more") {
-                            RecommendationExpandButton(
-                                expanded = expanded,
-                                collapsedLabel = stringResource(
-                                    R.string.recommended_models_section_expand_more_models,
-                                    visibleCatalog.gpuImage.size - 1
-                                ),
-                                expandedLabel = stringResource(
-                                    R.string.recommended_models_section_collapse_models
-                                ),
-                                onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
-                            )
-                        }
-                    }
                 }
 
                 if (visibleCatalog.npuImage.isNotEmpty()) {
@@ -490,28 +483,12 @@ internal fun RecommendedModelsSection(
                             item(key = "$key-header") {
                                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             }
-                            val expanded = appliedQuery.hasFilters || key in expandedGroups
                             recommendationModels(
                                 groupKey = key,
-                                models = if (expanded) models else collapsedRecommendationModels(models),
+                                models = models,
                                 mode = viewMode,
                                 host = cardHost
                             )
-                            if (models.size > 1 && !appliedQuery.hasFilters) {
-                                item(key = "$key-more") {
-                                    RecommendationExpandButton(
-                                        expanded = expanded,
-                                        collapsedLabel = stringResource(
-                                            R.string.recommended_models_section_expand_more,
-                                            models.size - 1
-                                        ),
-                                        expandedLabel = stringResource(
-                                            R.string.recommended_models_section_collapse
-                                        ),
-                                        onClick = { expandedGroups = expandedGroups.toggle(key, expanded) }
-                                    )
-                                }
-                            }
                         }
                     }
                     item(key = "npu-image-community-qnn-banner") {

@@ -98,7 +98,10 @@ private val SDXL_QNN_MODEL_IDS = setOf(
     "sdxl_base_qnn228",
     "realismsdxl_dmd2_alt_qnn228",
     "animagine_xl_v4_qnn228",
-    "cyberrealisticxl_qnn228"
+    "cyberrealisticxl_qnn228",
+    "cyberrealisticxl_dmd2_qnn228",
+    "illustrious_v16_qnn228",
+    "illustrious_v16_dmd2_qnn228"
 )
 
 private val GEN5_QNN_MODEL_IDS = setOf(

@@ -111,6 +111,13 @@ data class ModelScopeRecommendedModel(
      * one shard of a split model would leave a file llama.cpp cannot open.
      */
     val ggufShards: List<GgufShardSpec> = emptyList(),
+    /**
+     * Optional projector for a split-GGUF (or single GGUF) shard model. It is
+     * downloaded alongside the shard set and attached after the main model is
+     * registered, so sharded multimodal models keep the same pin/integrity
+     * contract as ordinary GGUF vision bundles.
+     */
+    val ggufShardProjector: GgufVisionProjectorSpec? = null,
     val dflash2Draft: DFlash2DraftSpec? = null
 ) {
     init {
@@ -197,8 +204,13 @@ data class ModelScopeRecommendedModel(
             require(primaryName.isNotBlank() && shardNames.first().equals(primaryName, ignoreCase = true)) {
                 "GGUF shard sets must list the primary shard first and bind it to recommendedFileName."
             }
-            require(shardNames.size >= 2 && shardNames.distinct().size == shardNames.size) {
-                "GGUF shard sets must contain at least two distinct shards."
+            val minShards = if (dflash2Draft != null) 1 else 2
+            require(shardNames.size >= minShards && shardNames.distinct().size == shardNames.size) {
+                if (dflash2Draft != null) {
+                    "GGUF paired sets with DFlash2 must contain at least one distinct target file."
+                } else {
+                    "GGUF shard sets must contain at least two distinct shards."
+                }
             }
         }
     }

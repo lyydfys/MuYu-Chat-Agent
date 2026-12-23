@@ -8,12 +8,12 @@ val QWEN4_HEXQ2K_DFLASH2: ModelScopeRecommendedModel = run {
         title = "Qwen4-35B-A3B HEXQ2K + Code v3",
         repoId = "lyydfys/MCA-Qwen4-35B-A3B-HEXQ2K",
         revision = "84e11b77d56fdf61c1f08edecdd00d2f75d3278d",
-        description = "完整 256 专家 MoE，适合离线聊天与代码生成。含双分片主模型和 Code v3 草稿（RadixArk DFlash2 Q8_0），共 24.87 GB。建议至少 12 GB 内存并预留额外空间。支持 Hexagon 加速和 CPU 运行。",
+        description = "完整 256 专家 MoE，适合离线聊天与代码生成。含双分片主模型和 Code v3 草稿（RadixArk DFlash2 Q8_0），共 24.87 GB；视觉投影器使用 unsloth 官方 Qwen4 mmproj-F16（与 HEXQ2K 跨仓库组合，尚未真机验收），随分片下载并绑定后尝试图片理解，若视觉加载失败，需移除/解绑投影器后再按文本使用。建议至少 12 GB 内存并预留额外空间，支持 Hexagon 加速和 CPU 运行。",
         recommendedFileName = primary,
         parameterScale = "35B-A3B",
         quant = "HEXQ2K",
         minRamGb = 12,
-        tags = listOf("35B-A3B", "MoE", "GGUF", "双分片", "Code v3", "DFlash2", "Hexagon", "魔搭"),
+        tags = listOf("35B-A3B", "MoE", "GGUF", "双分片", "Code v3", "DFlash2", "Hexagon", "魔搭", "图文聊天", "mmproj"),
         priority = 1,
         status = RecommendedModelStatus.EXPERIMENTAL,
         group = ModelScopeRecommendedGroup.QUALITY_CHAT,
@@ -36,6 +36,14 @@ val QWEN4_HEXQ2K_DFLASH2: ModelScopeRecommendedModel = run {
         dflash2Draft = DFlash2DraftSpec(
             expectedSizeBytes = 431_123_776L,
             sha256 = "e738c27675318a72ce83ff8d38b0bd73cc4c59fd3c7d331533b09c4a84827384"
+        ),
+        ggufShardProjector = GgufVisionProjectorSpec(
+            repoId = "unsloth/Qwen4-35B-A3B-GGUF",
+            revision = QWEN4_UNSLOTH_MMPROJ_REVISION,
+            provider = ModelRepositoryProvider.HUGGING_FACE,
+            fileName = "mmproj-F16.gguf",
+            expectedSizeBytes = 899_283_200L,
+            sha256 = "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
         )
     )
 }

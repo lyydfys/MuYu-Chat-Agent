@@ -72,9 +72,17 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedQairtChatB
 internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardSet(model: ModelScopeRecommendedModel): ModelManifest {
         return run {
                 val components = modelScopeClient.recommendedGgufShardFiles(model)
+                val projector = components.firstOrNull {
+                    it.visionBundleRole == VisionModelBundleComponentRole.PROJECTOR
+                }
+                val coreComponents = components.filterNot {
+                    it.visionBundleRole == VisionModelBundleComponentRole.PROJECTOR
+                }
                 val shardCount = model.ggufShards.size
                 val hasDraft = model.dflash2Draft != null
-                require(shardCount >= 2 && components.size == shardCount + (if (hasDraft) 1 else 0)) {
+                val draftLabel = if (model.id == MINICPM5_LCO_DSPARK.id) "DSpark" else "DFlash2"
+                val minShards = if (hasDraft) 1 else 2
+                require(shardCount >= minShards && coreComponents.size == shardCount + (if (hasDraft) 1 else 0)) {
                     "GGUF 模型包组件不完整。"
                 }
                 val primary = components.first()
@@ -105,10 +113,15 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardS
                                 knownTotalBytes, downloadedBytesByPath.values.sum(), snapshot.speedBytesPerSecond
                             ),
                             downloadStatus = if (snapshot.status == DownloadStatus.DONE) DownloadStatus.RUNNING else snapshot.status,
-                            statusMessage = if (hasDraft && progressPath == DFlash2DraftSpec.FILE_NAME) {
-                                "正在下载 DFlash2 草稿模型：$progressPath"
-                            } else {
-                                "正在下载分片 ${(targetIndex + 1).coerceAtLeast(1)}/$shardCount：$progressPath"
+                            statusMessage = when {
+                                projector != null && progressPath == projector.relativePath ->
+                                    "正在下载视觉投影器：$progressPath"
+                                hasDraft && progressPath == DFlash2DraftSpec.FILE_NAME ->
+                                    "正在下载 $draftLabel 草稿模型：$progressPath"
+                                shardCount == 1 ->
+                                    "正在下载主模型：$progressPath"
+                                else ->
+                                    "正在下载分片 ${(targetIndex + 1).coerceAtLeast(1)}/$shardCount：$progressPath"
                             }
                         )
                     }
@@ -121,10 +134,17 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardS
                 require(ModelShardSet.isCompleteSet(primaryFile)) {
                     "GGUF 分片组不完整，缺少必需分片：${primary.relativePath}"
                 }
-                val verified = if (hasDraft) "全部分片及 DFlash2 草稿" else "全部分片"
+                val verified = when {
+                    projector != null && hasDraft && shardCount == 1 -> "主模型、$draftLabel 草稿及视觉投影器"
+                    projector != null && hasDraft -> "全部分片、DFlash2 草稿及视觉投影器"
+                    projector != null -> "全部分片及视觉投影器"
+                    hasDraft && shardCount == 1 -> "主模型及 $draftLabel 草稿"
+                    hasDraft -> "全部分片及 DFlash2 草稿"
+                    else -> "全部分片"
+                }
                 integrityPassed("${verified}已完成大小、SHA-256 和安装审计校验。")
                 modelStore.withCatalogTransaction {
-                    modelStore.registerDownloadedModel(
+                    val registered = modelStore.registerDownloadedModel(
                         file = primaryFile,
                         repoId = model.repoId,
                         revision = model.revision,
@@ -132,6 +152,15 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardS
                         source = primary.provider.toModelSource(),
                         displayName = model.title
                     )
+                    if (projector != null) {
+                        val projectorFile = File(installed.bundleRoot, projector.relativePath)
+                        require(projectorFile.isFile && projectorFile.length() > 0L) {
+                            "GGUF 分片组安装后缺少视觉投影器：${projector.relativePath}"
+                        }
+                        modelStore.attachVisionProjectorFile(registered.id, projectorFile, projector.name)
+                    } else {
+                        registered
+                    }
                 }
         }
 }

@@ -99,7 +99,13 @@ internal class ManagedModelDownloadInstaller(internal val context: Context, priv
             modelScopeClient.recommendedModels().firstOrNull { it.id == id }
                 ?: error("推荐模型已更新，请刷新推荐页后重新下载。")
         }
-        if (recommendation != null) {
+        // A file-list request for a deferred-projector bundle is already a
+        // single-file action (main model or explicit projector). Let it go
+        // through the normal single-file path, where a projector is attached
+        // to `projectorTargetId` instead of re-running the card's default plan.
+        val deferredVisionFileRequest = recommendation?.visionModelBundle?.downloadProjectorByDefault == false &&
+            request.remote != null
+        if (recommendation != null && !deferredVisionFileRequest) {
             check(request.catalogFingerprint == managedCatalogFingerprint(recommendation)) {
                 "推荐模型的组件配置已更新，已保留旧进度。请刷新推荐页后重新下载。"
             }
@@ -123,6 +129,41 @@ internal class ManagedModelDownloadInstaller(internal val context: Context, priv
                         executionStatus = checks.executionStatus, executionMessage = checks.executionMessage)
                 }
                 recommendation.visionModelBundle != null -> {
+                    val bundle = requireNotNull(recommendation.visionModelBundle)
+                    if (!bundle.downloadProjectorByDefault) {
+                        // Option B: the primary download only fetches the main
+                        // model. The projector stays in the repository file
+                        // list and is downloaded later with projectorTargetId.
+                        val allComponents = modelScopeClient.recommendedVisionBundleFiles(recommendation)
+                        val defaultComponents = visionBundleDefaultDownloadComponents(bundle, allComponents)
+                        check(defaultComponents.none {
+                            it.visionBundleRole == VisionModelBundleComponentRole.PROJECTOR
+                        }) { "此卡默认下载不应包含视觉投影器。" }
+                        val primary = defaultComponents.firstOrNull {
+                            it.visionBundleRole == VisionModelBundleComponentRole.MAIN_MODEL
+                        } ?: error("多模态模型包缺少主模型。")
+                        val additionalDefaultComponents = defaultComponents.filterNot {
+                            it.visionBundleRole == VisionModelBundleComponentRole.MAIN_MODEL
+                        }
+                        check(additionalDefaultComponents.isEmpty()) {
+                            "此卡默认下载计划包含主模型以外的视觉组件，不能按仅主模型路径安装；请使用文件列表逐项下载。"
+                        }
+                        val registered = download(primary, recommendation.chatRuntime)
+                        val model = (registered as? DownloadedModelRegistration.Chat)?.model
+                            ?: error("多模态主模型注册结果异常。")
+                        executionResult(
+                            "PREFLIGHT_PASSED",
+                            "主模型已导入；请先加载主模型，再到文件列表下载并绑定视觉投影器以启用图片理解。"
+                        )
+                        return InstalledManagedDownload(
+                            modelId = model.id,
+                            message = "已下载多模态主模型：${model.displayName}。图片理解需先加载主模型，再到文件列表另下视觉投影器并绑定。",
+                            integrityStatus = _uiState.value.integrityStatus,
+                            integrityMessage = _uiState.value.integrityMessage,
+                            executionStatus = _uiState.value.executionStatus,
+                            executionMessage = _uiState.value.executionMessage
+                        )
+                    }
                     return when (val result = downloadRecommendedVisionBundle(recommendation)) {
                         is VisionBundleDownloadResult.ChatModel -> InstalledManagedDownload(modelId = result.model.id,
                             message = "已导入多模态模型并绑定视觉投影器：${result.model.displayName}",

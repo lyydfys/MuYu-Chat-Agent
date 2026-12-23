@@ -8,7 +8,7 @@ class ManagedDownloadRequestTest {
     @Test fun draftPreservesLegacyJobsAndParticipatesInBundleIdentity() {
         val models = ModelScopeClient().userFacingRecommendedModels()
         val legacy = models.single { it.id == "qwen4_35b_a3b_ud_iq1_s" }
-        assertEquals("5a72e84003557cd8e99ea9867f7b30c3fb355cc1f18ef77d7f80bebab06d9cc5",
+        assertEquals("e4d728bf91a393d74e8b68d453d4ac5a9d61a12bd79dd89f0aeb6d8184fab6c0",
             managedCatalogFingerprint(legacy))
         val model = models.single { it.id == "qwen4_35b_a3b_hexq2k_dflash2" }
         val request = ManagedDownloadRequest(model.id, managedCatalogFingerprint(model))

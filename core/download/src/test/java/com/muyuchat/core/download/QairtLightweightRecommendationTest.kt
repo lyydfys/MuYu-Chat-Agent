@@ -11,14 +11,14 @@ class QairtLightweightRecommendationTest {
     fun lightweightOfficialSourceIsIndependentAndAvailableWithoutCertification() {
         val light = DEFAULT_RECOMMENDED_MODELS.single { it.id == "qwen3_06b_qairt_w4a16" }
         val original = DEFAULT_RECOMMENDED_MODELS.single { it.id == "qwen3_4b_2507_qairt_w4a16" }
-        assertEquals("qualcomm/Qwen3-0.6B", light.repoId)
-        assertEquals("f0864d635cfbd6f5e43f29d19ce0a01a5fa3f1e4", light.revision)
+        assertEquals("Qualcomm-AI-Hub/Qwen3-0.6B", light.repoId)
+        assertEquals("8d882209706fc4da72c08097611377ad1752a70c", light.revision)
         assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, light.chatRuntime)
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, light.provider)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, light.provider)
         assertEquals(RecommendedModelDownloadPolicy.ALL_DEVICES, light.downloadPolicy)
         assertTrue(light.downloadable && light.visibleInRecommendations)
         assertNull(light.downloadBlockReason)
-        assertEquals("qualcomm/Qwen3-4B-Instruct-2507", original.repoId)
+        assertEquals("Qualcomm-AI-Hub/Qwen3-4B-Instruct-2507", original.repoId)
         assertTrue(original.downloadable && original.visibleInRecommendations)
     }
 

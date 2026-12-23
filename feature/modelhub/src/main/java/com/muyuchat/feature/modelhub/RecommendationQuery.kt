@@ -1,6 +1,10 @@
 package com.muyuchat.feature.modelhub
 
 import com.muyuchat.core.download.ImageEngineAccelerator
+import com.muyuchat.core.download.ImageEngineBundleRuntime
+import com.muyuchat.core.download.ImageEngineModelFamily
+import com.muyuchat.core.download.ImageEngineModelVariant
+import com.muyuchat.core.download.ImageEngineTask
 import com.muyuchat.core.download.ModelScopeRecommendedKind
 import com.muyuchat.core.download.ModelScopeRecommendedModel
 import com.muyuchat.core.download.RecommendedChatRuntime
@@ -28,6 +32,35 @@ internal enum class RecommendationBackend(val label: String) {
     CPU("CPU"),
     GPU("GPU"),
     NPU("NPU")
+}
+
+/**
+ * 生图能力维度，仅依据类型化执行档案与任务字段推导。
+ */
+internal enum class RecommendationImageCapability(val label: String) {
+    FAST_TURBO("极速 4–8 步"),
+    IMAGE_EDIT("修图编辑"),
+    FULL_QUALITY("精绘 20+ 步"),
+    CONTROL_IMAGE("控制图")
+}
+
+/**
+ * 生图模型系列维度，仅依据类型化架构族（[ImageEngineModelFamily]）或已声明加速路线推导。
+ */
+internal enum class RecommendationImageSeries(val label: String) {
+    FLUX("FLUX / Krea"),
+    QWEN("Qwen-Image"),
+    Z_IMAGE("Z-Image"),
+    ERNIE("ERNIE-Image"),
+    SD_FAMILY("SD 系列"),
+    OPEN_FRONTIER("HiDream / Chroma 等")
+}
+
+/** CPU/通用生图区的三大定位子分组（全部直展，不折叠隐藏）。 */
+internal enum class RecommendationCpuImageGroup {
+    TURBO,
+    EDIT,
+    QUALITY
 }
 
 /**
@@ -61,11 +94,13 @@ internal data class RecommendationQuery(
     val tasks: Set<RecommendationTask> = emptySet(),
     val backends: Set<RecommendationBackend> = emptySet(),
     val ramTiers: Set<Int> = emptySet(),
+    val imageCapabilities: Set<RecommendationImageCapability> = emptySet(),
+    val imageSeries: Set<RecommendationImageSeries> = emptySet(),
     val sort: RecommendationSort = RecommendationSort.CATALOG
 ) {
     /** 已应用的筛选条件数（排序不计入）。用于工具行的“筛选 · N”。 */
     val filterCount: Int
-        get() = tasks.size + backends.size + ramTiers.size
+        get() = tasks.size + backends.size + ramTiers.size + imageCapabilities.size + imageSeries.size
 
     val hasFilters: Boolean
         get() = filterCount > 0
@@ -75,12 +110,27 @@ internal data class RecommendationQuery(
         get() = !hasFilters && sort == RecommendationSort.CATALOG
 
     /** 保留排序、清空筛选（面板“重置”与“清除筛选”动作）。 */
-    fun withoutFilters(): RecommendationQuery = copy(tasks = emptySet(), backends = emptySet(), ramTiers = emptySet())
+    fun withoutFilters(): RecommendationQuery = copy(
+        tasks = emptySet(),
+        backends = emptySet(),
+        ramTiers = emptySet(),
+        imageCapabilities = emptySet(),
+        imageSeries = emptySet()
+    )
 
     fun matches(model: ModelScopeRecommendedModel): Boolean {
         if (tasks.isNotEmpty() && model.recommendationTask() !in tasks) return false
         if (backends.isNotEmpty() && model.recommendationBackend() !in backends) return false
         if (ramTiers.isNotEmpty() && model.recommendationRamTier() !in ramTiers) return false
+        if (imageCapabilities.isNotEmpty()) {
+            if (model.kind != ModelScopeRecommendedKind.IMAGE) return false
+            val capabilities = model.recommendationImageCapabilities()
+            if (imageCapabilities.none { it in capabilities }) return false
+        }
+        if (imageSeries.isNotEmpty()) {
+            if (model.kind != ModelScopeRecommendedKind.IMAGE) return false
+            if (model.recommendationImageSeries() !in imageSeries) return false
+        }
         return true
     }
 }
@@ -110,6 +160,96 @@ internal fun ModelScopeRecommendedModel.recommendationBackend(): RecommendationB
 
 internal fun ModelScopeRecommendedModel.recommendationRamTier(): Int =
     if (minRamGb > 0) minRamGb else RECOMMENDATION_RAM_TIER_UNKNOWN
+
+internal fun ModelScopeRecommendedModel.isDedicatedImageEditModel(): Boolean {
+    val bundle = imageEngineBundle ?: return false
+    if (bundle.task == ImageEngineTask.IMAGE_EDIT) return true
+    return bundle.executionProfile?.variant in setOf(
+        ImageEngineModelVariant.SANA_EDIT,
+        ImageEngineModelVariant.QWEN_IMAGE_EDIT,
+        ImageEngineModelVariant.FLUX1_KONTEXT
+    )
+}
+
+internal fun ModelScopeRecommendedModel.recommendationImageCapabilities(): Set<RecommendationImageCapability> {
+    if (kind != ModelScopeRecommendedKind.IMAGE) return emptySet()
+    val bundle = imageEngineBundle
+    val profile = bundle?.executionProfile
+    val defaultSteps = profile?.scheduler?.defaultSteps
+    return buildSet {
+        if (defaultSteps != null && defaultSteps <= 8) {
+            add(RecommendationImageCapability.FAST_TURBO)
+        }
+        val supportsUnifiedEdit = bundle?.runtime == ImageEngineBundleRuntime.STABLE_DIFFUSION_CPP &&
+            profile?.family in setOf(
+                ImageEngineModelFamily.FLUX,
+                ImageEngineModelFamily.Z_IMAGE,
+                ImageEngineModelFamily.QWEN_IMAGE,
+                ImageEngineModelFamily.LONGCAT_IMAGE,
+                ImageEngineModelFamily.HIDREAM_O1
+            ) &&
+            profile?.variant != ImageEngineModelVariant.QWEN_IMAGE_21
+        if (isDedicatedImageEditModel() || supportsUnifiedEdit) {
+            add(RecommendationImageCapability.IMAGE_EDIT)
+        }
+        if (bundle?.task == ImageEngineTask.CONTROL_IMAGE ||
+            profile?.capabilities?.requiresControlImage == true
+        ) {
+            add(RecommendationImageCapability.CONTROL_IMAGE)
+        }
+        if (defaultSteps != null && defaultSteps >= 20 &&
+            bundle?.task != ImageEngineTask.CONTROL_IMAGE
+        ) {
+            add(RecommendationImageCapability.FULL_QUALITY)
+        }
+        if (isEmpty() && plannedImageAccelerator != null) {
+            add(RecommendationImageCapability.FULL_QUALITY)
+        }
+    }
+}
+
+internal fun ModelScopeRecommendedModel.recommendationImageSeries(): RecommendationImageSeries? {
+    if (kind != ModelScopeRecommendedKind.IMAGE) return null
+    return when (imageEngineBundle?.executionProfile?.family) {
+        ImageEngineModelFamily.FLUX -> RecommendationImageSeries.FLUX
+        ImageEngineModelFamily.QWEN_IMAGE -> RecommendationImageSeries.QWEN
+        ImageEngineModelFamily.Z_IMAGE -> RecommendationImageSeries.Z_IMAGE
+        ImageEngineModelFamily.ERNIE_IMAGE -> RecommendationImageSeries.ERNIE
+        ImageEngineModelFamily.SD15,
+        ImageEngineModelFamily.SD21,
+        ImageEngineModelFamily.SDXL,
+        ImageEngineModelFamily.SD_TURBO,
+        ImageEngineModelFamily.SD3 -> RecommendationImageSeries.SD_FAMILY
+        ImageEngineModelFamily.HIDREAM_O1,
+        ImageEngineModelFamily.OVIS_IMAGE,
+        ImageEngineModelFamily.CHROMA,
+        ImageEngineModelFamily.LONGCAT_IMAGE,
+        ImageEngineModelFamily.SANA,
+        ImageEngineModelFamily.ANIMA -> RecommendationImageSeries.OPEN_FRONTIER
+        null -> RecommendationImageSeries.OPEN_FRONTIER.takeIf { plannedImageAccelerator != null }
+    }
+}
+
+internal fun partitionCpuImageModels(
+    models: List<ModelScopeRecommendedModel>
+): Map<RecommendationCpuImageGroup, List<ModelScopeRecommendedModel>> {
+    val editModels = mutableListOf<ModelScopeRecommendedModel>()
+    val turboModels = mutableListOf<ModelScopeRecommendedModel>()
+    val qualityModels = mutableListOf<ModelScopeRecommendedModel>()
+    models.forEach { model ->
+        val defaultSteps = model.imageEngineBundle?.executionProfile?.scheduler?.defaultSteps
+        when {
+            model.isDedicatedImageEditModel() -> editModels += model
+            defaultSteps != null && defaultSteps <= 8 -> turboModels += model
+            else -> qualityModels += model
+        }
+    }
+    return mapOf(
+        RecommendationCpuImageGroup.TURBO to turboModels,
+        RecommendationCpuImageGroup.EDIT to editModels,
+        RecommendationCpuImageGroup.QUALITY to qualityModels
+    )
+}
 
 internal fun recommendationRamTierLabel(tier: Int): String =
     if (tier == RECOMMENDATION_RAM_TIER_UNKNOWN) "未标注" else "$tier GB"
@@ -247,6 +387,8 @@ internal fun RecommendationQuery.toStorageToken(): String = listOf(
     tasks.sortedBy { it.ordinal }.joinToString(",") { it.name },
     backends.sortedBy { it.ordinal }.joinToString(",") { it.name },
     ramTiers.sorted().joinToString(","),
+    imageCapabilities.sortedBy { it.ordinal }.joinToString(",") { it.name },
+    imageSeries.sortedBy { it.ordinal }.joinToString(",") { it.name },
     sort.name
 ).joinToString("|")
 
@@ -264,6 +406,29 @@ internal fun recommendationQueryFromToken(token: String?): RecommendationQuery {
         .mapNotNull { it.trim().toIntOrNull() }
         .filter { it >= 0 }
         .toSet()
-    val sort = RecommendationSort.entries.firstOrNull { it.name == part(3) } ?: RecommendationSort.CATALOG
-    return RecommendationQuery(tasks = tasks, backends = backends, ramTiers = ramTiers, sort = sort)
+    val hasSixParts = parts.size >= 6
+    val imageCapabilities = if (hasSixParts) {
+        part(3).split(",")
+            .mapNotNull { name -> RecommendationImageCapability.entries.firstOrNull { it.name == name.trim() } }
+            .toSet()
+    } else {
+        emptySet()
+    }
+    val imageSeries = if (hasSixParts) {
+        part(4).split(",")
+            .mapNotNull { name -> RecommendationImageSeries.entries.firstOrNull { it.name == name.trim() } }
+            .toSet()
+    } else {
+        emptySet()
+    }
+    val sortPart = if (hasSixParts) part(5) else part(3)
+    val sort = RecommendationSort.entries.firstOrNull { it.name == sortPart } ?: RecommendationSort.CATALOG
+    return RecommendationQuery(
+        tasks = tasks,
+        backends = backends,
+        ramTiers = ramTiers,
+        imageCapabilities = imageCapabilities,
+        imageSeries = imageSeries,
+        sort = sort
+    )
 }

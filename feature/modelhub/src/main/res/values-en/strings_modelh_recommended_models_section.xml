@@ -45,7 +45,10 @@
 
     <!-- CPU image generation group -->
     <string name="recommended_models_section_cpu_image_title">CPU image generation</string>
-    <string name="recommended_models_section_cpu_image_body">Generate or edit images on the phone. The top pick is shown by default; expand to see more models.</string>
+    <string name="recommended_models_section_cpu_image_body">Categorized into fast generation, instruction editing, and full-step quality; all portable models are shown directly.</string>
+    <string name="recommended_models_section_cpu_image_group_turbo">Fast generation · 4–8 steps</string>
+    <string name="recommended_models_section_cpu_image_group_edit">Instruction edit · Image editing</string>
+    <string name="recommended_models_section_cpu_image_group_quality">Full-step quality · 20–50 steps</string>
     <string name="recommended_models_section_cpu_image_empty">No CPU image generation model to show yet.</string>
 
     <!-- GPU image generation group -->

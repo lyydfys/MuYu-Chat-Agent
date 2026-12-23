@@ -85,6 +85,8 @@ class RecommendationQueryTest {
                 tasks = setOf(RecommendationTask.IMAGE),
                 backends = setOf(RecommendationBackend.NPU, RecommendationBackend.CPU),
                 ramTiers = setOf(8, 12),
+                imageCapabilities = setOf(RecommendationImageCapability.FAST_TURBO, RecommendationImageCapability.IMAGE_EDIT),
+                imageSeries = setOf(RecommendationImageSeries.FLUX, RecommendationImageSeries.Z_IMAGE),
                 sort = RecommendationSort.MINIMUM_RAM_ASC
             )
         )
@@ -92,6 +94,16 @@ class RecommendationQueryTest {
         queries.forEach { query ->
             assertEquals(query, recommendationQueryFromToken(query.toStorageToken()))
         }
+        // 旧版 4 段 token 仍可无损还原。
+        assertEquals(
+            RecommendationQuery(
+                tasks = setOf(RecommendationTask.IMAGE),
+                backends = setOf(RecommendationBackend.NPU),
+                ramTiers = setOf(8),
+                sort = RecommendationSort.MINIMUM_RAM_ASC
+            ),
+            recommendationQueryFromToken("IMAGE|NPU|8|MINIMUM_RAM_ASC")
+        )
         // 未知/损坏内容退回默认状态，而不是崩溃或伪造条件。
         assertEquals(RecommendationQuery(), recommendationQueryFromToken("nonsense|values|here|oops"))
         assertEquals(RecommendationQuery(), recommendationQueryFromToken(null))
@@ -417,5 +429,80 @@ class RecommendationQueryTest {
             val filtered = catalog.flatEntries(query)
             assertTrue("筛选结果必须来自完整目录", filtered.all { it.model.id in allIds })
         }
+    }
+
+    // ── 生图子分组、能力筛选与系列筛选 ────────────────────────────────────
+
+    @Test
+    fun cpuImagePartitionCoversAllCpuImageModelsWithoutOverlap() {
+        val catalog = catalogFor()
+        val partitioned = partitionCpuImageModels(catalog.cpuImage)
+        val combinedIds = listOf(
+            partitioned[RecommendationCpuImageGroup.TURBO].orEmpty(),
+            partitioned[RecommendationCpuImageGroup.EDIT].orEmpty(),
+            partitioned[RecommendationCpuImageGroup.QUALITY].orEmpty()
+        ).flatten().map { it.id }
+
+        assertEquals(catalog.cpuImage.size, combinedIds.size)
+        assertEquals(catalog.cpuImage.map { it.id }.toSet(), combinedIds.toSet())
+        assertTrue(partitioned.getValue(RecommendationCpuImageGroup.TURBO).any { it.id == "sd_turbo_512_experimental" })
+        assertTrue(partitioned.getValue(RecommendationCpuImageGroup.TURBO).any { it.id == "ernie_image_turbo_q3" })
+        assertEquals(
+            setOf("mnn_sana_edit_v2", "qwen_image_edit_2511_q2", "flux1_kontext_dev_q4"),
+            partitioned.getValue(RecommendationCpuImageGroup.EDIT).map { it.id }.toSet()
+        )
+        assertTrue(partitioned.getValue(RecommendationCpuImageGroup.QUALITY).any { it.id == "hidream_o1_image_q4" })
+        assertTrue(partitioned.getValue(RecommendationCpuImageGroup.QUALITY).any { it.id == "qwen_image_2512_q2" })
+    }
+
+    @Test
+    fun everyImageModelHasSeriesAndCapabilitiesAndExcludesChatModelsFromImageFilters() {
+        val catalog = catalogFor()
+        val imageEntries = catalog.visibleModelsInCatalogOrder()
+            .filter { it.kind == ModelScopeRecommendedKind.IMAGE }
+
+        imageEntries.forEach { model ->
+            assertTrue("每个生图模型都应有生图系列（${model.id}）", model.recommendationImageSeries() != null)
+            assertTrue(
+                "每个生图模型都应有至少一种生图能力（${model.id}）",
+                model.recommendationImageCapabilities().isNotEmpty()
+            )
+        }
+
+        val fluxEdit = catalog.flatEntries(
+            RecommendationQuery(
+                imageCapabilities = setOf(RecommendationImageCapability.IMAGE_EDIT),
+                imageSeries = setOf(RecommendationImageSeries.FLUX)
+            )
+        )
+        assertTrue(fluxEdit.isNotEmpty())
+        assertTrue(fluxEdit.all { it.task == RecommendationTask.IMAGE })
+        assertTrue(fluxEdit.all { it.model.recommendationImageSeries() == RecommendationImageSeries.FLUX })
+        assertTrue(fluxEdit.any { it.model.id == "flux1_kontext_dev_q4" })
+        assertTrue(fluxEdit.none { it.model.id == "qwen_image_edit_2511_q2" })
+
+        val qwen21EditCheck = recommendations.first { it.id == "qwen_image_21_q4_k_m" }
+        assertTrue(
+            "Qwen 2.1 文生图分支不得误标为修图能力",
+            RecommendationImageCapability.IMAGE_EDIT !in qwen21EditCheck.recommendationImageCapabilities()
+        )
+    }
+
+    @Test
+    fun imageFacetFiltersParticipateInCountAndResetWhileKeepingSort() {
+        val query = RecommendationQuery(
+            tasks = setOf(RecommendationTask.IMAGE),
+            imageCapabilities = setOf(RecommendationImageCapability.FAST_TURBO),
+            imageSeries = setOf(RecommendationImageSeries.FLUX, RecommendationImageSeries.Z_IMAGE),
+            sort = RecommendationSort.DOWNLOAD_SIZE_ASC
+        )
+        assertEquals(4, query.filterCount)
+        val cleared = query.withoutFilters()
+        assertEquals(0, cleared.filterCount)
+        assertEquals(RecommendationSort.DOWNLOAD_SIZE_ASC, cleared.sort)
+        assertEquals(
+            query.toStorageToken().substringAfterLast('|'),
+            cleared.toStorageToken().substringAfterLast('|')
+        )
     }
 }

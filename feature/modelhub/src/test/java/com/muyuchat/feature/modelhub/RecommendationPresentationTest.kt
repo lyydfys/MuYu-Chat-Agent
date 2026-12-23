@@ -18,10 +18,10 @@ class RecommendationPresentationTest {
     fun splitTargetCountsOnlyItsOwnFilesAndIncludesThePairedDraftExactlyOnce() {
         val paired = catalog.getValue("qwen4_35b_a3b_hexq2k_dflash2")
         val plain = catalog.getValue("qwen4_35b_a3b_ud_iq1_s")
-        assertEquals(24_874_352_224L, recommendationDownloadSizeBytes(paired))
-        assertEquals("下载大小：约 24.87 GB", recommendationDownloadSizeLine(paired, recommendationDownloadSizeBytes(paired)))
+        assertEquals(25_773_635_424L, recommendationDownloadSizeBytes(paired))
+        assertEquals("下载大小：约 25.77 GB", recommendationDownloadSizeLine(paired, recommendationDownloadSizeBytes(paired)))
         assertEquals("llama.cpp · Hexagon / CPU", recommendedRouteLabel(paired))
-        assertEquals(21_272_334_624L, recommendationDownloadSizeBytes(plain))
+        assertEquals(22_171_617_824L, recommendationDownloadSizeBytes(plain))
         assertEquals("llama.cpp · CPU", recommendedRouteLabel(plain))
         assertNull(recommendationDownloadSizeBytes(plain.copy(
             ggufShards = plain.ggufShards.map { it.copy(expectedSizeBytes = null) }
@@ -33,7 +33,11 @@ class RecommendationPresentationTest {
 
     @Test
     fun optionalVisionFileDoesNotAdvertiseInstalledVisionAndTextOnlyProfileWins() {
-        val vision = catalog.getValue("qwen35_08b_uncensored_mnn")
+        val legacy = catalog.getValue("qwen35_08b_uncensored_mnn")
+        assertEquals("文本聊天", recommendationCapabilityLine(legacy))
+        assertFalse(recommendationHasVisionCapability(legacy))
+
+        val vision = catalog.getValue("qwen35_2b_q4")
         val bundle = requireNotNull(vision.mnnModelBundle)
         assertEquals("文本聊天 · 图片理解", recommendationCapabilityLine(vision))
         val optionalVision = bundle.copy(components = bundle.components.map {
@@ -49,6 +53,26 @@ class RecommendationPresentationTest {
     fun separateVisionDownloadRemainsVisibleAsAUserRequirement() {
         val model = catalog.getValue("google_gemma4_26b_a4b_iq2_xxs")
         assertEquals("文本聊天 · 图片理解需另下视觉组件", recommendationCapabilityLine(model))
+    }
+
+    @Test
+    fun newlyWiredGgufAndSplitModelsAdvertiseVisionOnlyWhenAProjectorIsWired() {
+        listOf(
+            "qwen35_2b_q4_0_geniex",
+            "gemma4_e2b_qat_q4_0_gguf",
+            "gemma4_e4b_qat_q4_0_gguf",
+            "qwen35_08b_abliterated_gguf",
+            "gemma4_e2b_uncensored_gguf",
+            "nemotron_35_bolt_e4b_q4_k_m_gguf",
+            "qwen4_35b_a3b_ud_iq1_s",
+            "qwen4_35b_a3b_hexq2k_dflash2"
+        ).forEach { id ->
+            val model = catalog.getValue(id)
+            assertTrue("$id should expose a wired projector", recommendationHasVisionCapability(model))
+            assertEquals("文本聊天 · 图片理解", recommendationCapabilityLine(model))
+        }
+        val sharded = catalog.getValue("qwen4_35b_a3b_ud_iq1_s")
+        assertFalse(recommendationHasVisionCapability(sharded.copy(ggufShardProjector = null)))
     }
 
     @Test

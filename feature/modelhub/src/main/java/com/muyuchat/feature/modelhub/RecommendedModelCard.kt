@@ -247,6 +247,11 @@ internal fun RecommendedModelCard(
     onShowFiles: () -> Unit,
     onDownload: () -> Unit,
     onOpenPage: () -> Unit,
+    onOpenExternalPage: (String) -> Unit = {},
+    onOpenInAppUrl: (String) -> Unit = onOpenExternalPage,
+    siblingModels: List<ModelScopeRecommendedModel> = emptyList(),
+    onShowFilesForModel: (ModelScopeRecommendedModel) -> Unit = { onShowFiles() },
+    onDownloadModel: (ModelScopeRecommendedModel) -> Unit = { onDownload() },
     onOpenLocalModel: (String) -> Unit = {},
     onVerifyLocalModel: (String) -> Unit = {},
     onImportLocalImageModel: () -> Unit = {},
@@ -266,6 +271,7 @@ internal fun RecommendedModelCard(
         deviceIsSnapdragon = deviceIsSnapdragon
     )
     var detailsExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
+    var introVisible by rememberSaveable(model.id) { mutableStateOf(false) }
     val detailsToggleLabel = stringResource(
         if (detailsExpanded) R.string.recommended_model_card_collapse_details
         else R.string.recommended_model_card_expand_details
@@ -355,8 +361,11 @@ internal fun RecommendedModelCard(
         )
         RecommendedCardInstallStatus(state)
         RecommendedCardBlockLine(state)
-        McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
-            Text(detailsToggleLabel)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
+                Text(detailsToggleLabel)
+            }
+            RecommendedModelIntroButton(onClick = { introVisible = true })
         }
         AnimatedVisibility(
             visible = detailsExpanded,
@@ -380,6 +389,43 @@ internal fun RecommendedModelCard(
             onImportLocalImageModel = onImportLocalImageModel,
             manualImportRequired = model.manualImportRequired
         )
+    }
+    if (introVisible) {
+        RecommendedModelIntroSheetHost(
+            model = model,
+            siblingModels = siblingModels,
+            localModels = localModels,
+            localImageModels = localImageModels,
+            qairtVerifiedLocalModelIds = qairtVerifiedLocalModelIds,
+            deviceTotalRamBytes = deviceTotalRamBytes,
+            deviceAvailableRamBytes = deviceAvailableRamBytes,
+            deviceChipsetCode = deviceChipsetCode,
+            deviceSupportedAbis = deviceSupportedAbis,
+            deviceIsSnapdragon = deviceIsSnapdragon,
+            enabled = enabled,
+            onOpenInAppUrl = onOpenInAppUrl,
+            onShowFiles = onShowFilesForModel,
+            onDownload = onDownloadModel,
+            onOpenLocalModel = onOpenLocalModel,
+            onLoadLocalChatModel = onLoadLocalChatModel,
+            onImportLocalImageModel = onImportLocalImageModel,
+            onDismiss = { introVisible = false }
+        )
+    }
+}
+
+/** 打开只读的模型介绍；它只切换本地弹窗状态，不触发下载、加载或准入判断。 */
+@Composable
+internal fun RecommendedModelIntroButton(onClick: () -> Unit) {
+    val introLabel = stringResource(R.string.model_intro_open)
+    McaButton(style = McaButtonStyle.Text, onClick = onClick) {
+        Icon(
+            McaIcons.Info,
+            contentDescription = null,
+            modifier = Modifier.size(McaIconSize.S)
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(introLabel)
     }
 }
 
@@ -590,7 +636,11 @@ private fun defaultLocaleRouteLabel(
     RecommendedRouteKind.VISION_BUNDLE -> model.visionModelBundle?.runtimeSummary.orEmpty()
     RecommendedRouteKind.LITERT_LM -> "LiteRT-LM · ${model.computeBackend.label}"
     RecommendedRouteKind.GENIEX_LLAMA_CPP -> "GenieX QNN · HTP0 / HYBRID"
-    RecommendedRouteKind.GGUF -> if (model.dflash2Draft != null) "llama.cpp · Hexagon / CPU" else "llama.cpp · CPU"
+    RecommendedRouteKind.GGUF -> when (model.id) {
+        "minicpm5_lco_hybrid" -> "llama.cpp · OpenCL + Hexagon / CPU"
+        "minicpm5_lco_npu_dspark" -> "llama.cpp · Hexagon + DSpark / CPU"
+        else -> if (model.dflash2Draft != null) "llama.cpp · Hexagon / CPU" else "llama.cpp · CPU"
+    }
     RecommendedRouteKind.CHAT_RUNTIME -> model.chatRuntime.label
 }
 

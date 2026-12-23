@@ -46,7 +46,10 @@
 
     <!-- CPU 生图分组 -->
     <string name="recommended_models_section_cpu_image_title">CPU 生图</string>
-    <string name="recommended_models_section_cpu_image_body">在手机上生成或编辑图片，默认展示首选，可展开更多模型。</string>
+    <string name="recommended_models_section_cpu_image_body">按极速出图、指令修图与精绘基础分类，全部通用兼容模型直接展示。</string>
+    <string name="recommended_models_section_cpu_image_group_turbo">极速出图 · 4–8 步</string>
+    <string name="recommended_models_section_cpu_image_group_edit">指令修图 · 图像编辑</string>
+    <string name="recommended_models_section_cpu_image_group_quality">高画质精绘 · 20–50 步</string>
     <string name="recommended_models_section_cpu_image_empty">暂无可展示的 CPU 生图模型。</string>
 
     <!-- GPU 生图分组 -->

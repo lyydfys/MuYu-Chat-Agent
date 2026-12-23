@@ -25,20 +25,40 @@ internal data class QnnContextIdentity(
 
 internal val QNN_SD15_VAE_ENCODER_IDENTITIES = mapOf(
     "cyberrealistic_sd15_qnn228" to QnnContextIdentity(
-        sizeBytes = 58_870_768L,
-        sha256 = "f2a5d073d0c4492361eb49005f03acd6ecdceba652c6fc7ba68eddd2b4d98da7"
+        sizeBytes = 41_438_176L,
+        sha256 = "18e3c15d0a5ee3a66a5831ee7201e3bbb90ce5aedc71a396db3042ff0871de97"
     ),
     "realisticvisionhyper_sd15_qnn228" to QnnContextIdentity(
-        sizeBytes = 58_862_576L,
-        sha256 = "629797a9eb5204a2465fa993e9efa2546c60dce93d9bcd009ba7b06fc62ecf3b"
+        sizeBytes = 58_866_672L,
+        sha256 = "daea7ad9561c6eee914d832a3a5317f6298a19944450bd99fc2a6da9a77c1469"
     ),
     "dreamshaper_sd15_qnn228" to QnnContextIdentity(
-        sizeBytes = 58_862_576L,
-        sha256 = "6baf4c28749e310404c1b079230cd47296d389fb4037f05267e589a50294bc66"
+        sizeBytes = 58_809_328L,
+        sha256 = "2d42203ed412be2669d3665e873450591de540170a32c0672329044b9e97985f"
     ),
     "meinamix_sd15_qnn228" to QnnContextIdentity(
         sizeBytes = 41_438_176L,
-        sha256 = "b32367e717c331cbacce7dc3482c7e5668dea90c8cc77396dee3761845d2bdd6"
+        sha256 = "f4835b45e2e937569b63b191e48b3a31f38ed0810b1e0c9ee7d4ff8442db02df"
+    ),
+    "anythingv5_qnn228" to QnnContextIdentity(
+        sizeBytes = 58_862_576L,
+        sha256 = "423592eec6591f5a5b36942bad2ddadff4913090b1d5fc01e4fa0eb7da355001"
+    ),
+    "qteamix_qnn228" to QnnContextIdentity(
+        sizeBytes = 58_870_768L,
+        sha256 = "02068217ebd78a4b5180ad289a374e6c1a66d996f36fef85c31c8a936786bcfe"
+    ),
+    "absolutereality_qnn228" to QnnContextIdentity(
+        sizeBytes = 58_866_672L,
+        sha256 = "de8bb60225d97c1a81b4194590a625874f89a94066cd49c9d4abcaf0482e0713"
+    ),
+    "cuteyukimix_qnn228" to QnnContextIdentity(
+        sizeBytes = 58_862_576L,
+        sha256 = "85f69617a14796f6de42dbf424e6bc2376c3de36564fe8e6e59ea8b6b98a9987"
+    ),
+    "chilloutmix_qnn228" to QnnContextIdentity(
+        sizeBytes = 58_866_672L,
+        sha256 = "2fa2cf3367262b93011b8c38599a5df8be1559a6d579f537029cc505f469ec99"
     )
 )
 
@@ -167,7 +187,8 @@ internal fun sd15QnnBundle(
     expectedSizeBytes: Long? = null,
     sha256: String? = null,
     completeBundleRuntime: Boolean = true,
-    minDeviceTier: ImageEngineMinDeviceTier = ImageEngineMinDeviceTier.SNAPDRAGON_8_GEN1
+    minDeviceTier: ImageEngineMinDeviceTier = ImageEngineMinDeviceTier.SNAPDRAGON_8_GEN1,
+    htpArch: Int = 68
 ): ImageEngineBundleSpec {
     val profile = recommendedImageExecutionProfile(id)
     return ImageEngineBundleSpec(
@@ -194,7 +215,7 @@ internal fun sd15QnnBundle(
             // physical-device transports; installation resolves the exact
             // local HTP profile instead of treating this fallback as a
             // device-admission rule.
-            htpArch = 68,
+            htpArch = htpArch,
             completeBundleRuntime = completeBundleRuntime
         ),
         executionProfile = profile
@@ -208,7 +229,8 @@ internal fun sdxlQnnBundle(
     fileName: String,
     revision: String = "main",
     expectedSizeBytes: Long? = null,
-    sha256: String? = null
+    sha256: String? = null,
+    completeBundleRuntime: Boolean = false
 ): ImageEngineBundleSpec {
     val recommendationId = id.removeSuffix("_bundle")
     val profile = recommendedImageExecutionProfile(recommendationId)
@@ -236,7 +258,7 @@ internal fun sdxlQnnBundle(
         requiredRuntimeProfile = ImageEngineQnnRuntimeProfileSpec(
             qnnSdk = "2.28",
             htpArch = 75,
-            completeBundleRuntime = false
+            completeBundleRuntime = completeBundleRuntime
         ),
         executionProfile = profile
     )

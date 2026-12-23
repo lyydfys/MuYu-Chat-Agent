@@ -31,6 +31,58 @@ internal fun qwen35CommunityMnnComponents(
 }
 
 /**
+ * MiniCPM5 MNN exports keep their token embedding table in an int4 sidecar
+ * (`embeddings_int4.bin`) instead of the bf16 table Qwen3.5 ships. The sidecar
+ * is required: without it `llm.mnn` cannot build the embedding lookup.
+ */
+internal fun minicpm5MnnComponents(requiresVision: Boolean = false): List<MnnModelBundleComponentSpec> = buildList {
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.CONFIG, "config.json"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.LLM_CONFIG, "llm_config.json"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "llm.mnn"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "llm.mnn.weight"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.TOKENIZER, "tokenizer.mtok"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.OPTIONAL, "llm.mnn.json"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "embeddings_int4.bin"))
+    if (requiresVision) {
+        add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "visual.mnn"))
+        add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "visual.mnn.weight"))
+    }
+}
+
+/**
+ * Gemma 4 26B-A4B MNN export: `tokenizer.mtok` plus the multimodal tower. It has
+ * no PLE embedding sidecar, so it must not reuse [gemmaTextOnlyMnnComponents].
+ */
+internal fun gemma4MnnComponents(requiresVision: Boolean = true): List<MnnModelBundleComponentSpec> = buildList {
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.CONFIG, "config.json"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.LLM_CONFIG, "llm_config.json"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "llm.mnn"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "llm.mnn.weight"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.TOKENIZER, "tokenizer.mtok"))
+    add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.OPTIONAL, "llm.mnn.json"))
+    if (requiresVision) {
+        add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "visual.mnn"))
+        add(MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "visual.mnn.weight"))
+    }
+}
+
+/**
+ * MiniCPM-V 4.7 MNN export: bf16 embedding sidecar, `tokenizer.mtok` and the
+ * visual tower are all required for the multimodal graph.
+ */
+internal fun minicpmVisionMnnComponents(): List<MnnModelBundleComponentSpec> = listOf(
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.CONFIG, "config.json"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.LLM_CONFIG, "llm_config.json"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "llm.mnn"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "llm.mnn.weight"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.TOKENIZER, "tokenizer.mtok"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.OPTIONAL, "llm.mnn.json", required = false),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "embeddings_bf16.bin"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.MODEL, "visual.mnn"),
+    MnnModelBundleComponentSpec(MnnModelBundleComponentRole.WEIGHT, "visual.mnn.weight")
+)
+
+/**
  * Community GGUF releases keep the multimodal projector separate from
  * the quantized language model. The installer must therefore always
  * materialize both files as one managed bundle rather than register a
@@ -54,6 +106,56 @@ internal fun communityLowRefusalGgufVisionBundle(
     requiresQnnRuntime = false,
     requiresSmokeTest = true,
     downloadProjectorByDefault = true,
+    smokeSpec = VisionModelSmokeSpec(
+        imageWidth = smokeImageSize,
+        imageHeight = smokeImageSize,
+        prompt = "请用中文描述这张图片",
+        timeoutSeconds = smokeTimeoutSeconds
+    ),
+    components = listOf(
+        VisionModelBundleComponentSpec(
+            role = VisionModelBundleComponentRole.MAIN_MODEL,
+            repoId = repoId,
+            revision = revision,
+            provider = ModelRepositoryProvider.HUGGING_FACE,
+            fileName = mainFileName
+        ),
+        VisionModelBundleComponentSpec(
+            role = VisionModelBundleComponentRole.PROJECTOR,
+            repoId = repoId,
+            revision = revision,
+            provider = ModelRepositoryProvider.HUGGING_FACE,
+            fileName = projectorFileName
+        )
+    )
+)
+
+/**
+ * Official Hugging Face GGUF multimodal releases ship the language model and
+ * its `mmproj` projector as two files of one immutable revision. The installer
+ * installs them as one managed bundle so the card's vision claim never dangles
+ * on a missing projector. Large models keep the projector optional by default
+ * (`downloadProjectorByDefault = false`) and still expose it in the file list.
+ */
+internal fun hfGgufVisionBundle(
+    id: String,
+    title: String,
+    repoId: String,
+    revision: String,
+    mainFileName: String,
+    projectorFileName: String,
+    downloadProjectorByDefault: Boolean = true,
+    smokeImageSize: Int = 448,
+    smokeTimeoutSeconds: Int = 180
+): VisionModelBundleSpec = VisionModelBundleSpec(
+    id = id,
+    title = title,
+    runtime = VisionModelBundleRuntime.GGUF_MMPROJ,
+    accelerator = VisionModelAccelerator.CPU,
+    minDeviceTier = ImageEngineMinDeviceTier.ANY,
+    requiresQnnRuntime = false,
+    requiresSmokeTest = true,
+    downloadProjectorByDefault = downloadProjectorByDefault,
     smokeSpec = VisionModelSmokeSpec(
         imageWidth = smokeImageSize,
         imageHeight = smokeImageSize,

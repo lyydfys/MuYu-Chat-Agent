@@ -217,6 +217,7 @@ fun ModelHubScreen(
         onDownloadRecommended(model)
     },
     onOpenModelPage: (String) -> Unit,
+    onOpenInAppPage: (String) -> Unit = onOpenModelPage,
     onOpenLocalModel: (String) -> Unit = {},
     onVerifyLocalModel: (String) -> Unit = {},
     onDownload: (RemoteModelFile) -> Unit,
@@ -266,6 +267,7 @@ fun ModelHubScreen(
     onResumeDownloads: () -> Unit = {},
     onPauseImport: (String) -> Unit = {},
     onResumeImport: (String) -> Unit = {},
+    onCancelBusyOperation: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val haptics = rememberMcaHaptics()
@@ -296,7 +298,8 @@ fun ModelHubScreen(
                     onBack = onBack,
                     onRefreshLocal = onRefreshLocal,
                     onPauseDownloads = onPauseDownloads,
-                    onResumeDownloads = onResumeDownloads
+                    onResumeDownloads = onResumeDownloads,
+                    onCancelBusyOperation = onCancelBusyOperation
                 )
 
                 if (startInRecommended && section == ModelHubSection.RECOMMENDED) {
@@ -356,6 +359,7 @@ fun ModelHubScreen(
                             onDownload = onDownloadRecommended,
                             onDownloadVariant = onDownloadRecommendedVariant,
                             onOpenPage = onOpenModelPage,
+                            onOpenInAppPage = onOpenInAppPage,
                             onOpenLocalModel = { modelId ->
                                 section = ModelHubSection.LOCAL
                                 onOpenLocalModel(modelId)
@@ -450,7 +454,8 @@ private fun ModelHubHeader(
     onBack: () -> Unit,
     onRefreshLocal: () -> Unit,
     onPauseDownloads: () -> Unit,
-    onResumeDownloads: () -> Unit
+    onResumeDownloads: () -> Unit,
+    onCancelBusyOperation: (() -> Unit)? = null
 ) {
     Column(
         modifier = Modifier.animateContentSize(McaMotion.sizeChangePx),
@@ -579,6 +584,23 @@ private fun ModelHubHeader(
         }
         if (presentation.downloadSummary == null && state.isBusy) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (onCancelBusyOperation != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    McaButton(
+                        style = McaButtonStyle.Text,
+                        onClick = onCancelBusyOperation,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.model_hub_screen_cancel_busy_operation),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+            }
         }
 
         ModelHubSegmentedTabs(selected = selected, onSection = onSection)

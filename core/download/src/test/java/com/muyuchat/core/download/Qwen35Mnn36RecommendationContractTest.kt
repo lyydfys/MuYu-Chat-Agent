@@ -56,7 +56,7 @@ class Qwen35Mnn36RecommendationContractTest {
             modelBundleSourceIdentity(oldFiles, "mnn:${oldBundle.installProfile.name}"),
             modelBundleSourceIdentity(currentFiles, "mnn:${currentBundle.installProfile.name}")
         )
-        currentFiles.forEach { current ->
+        currentFiles.filter { current -> oldFiles.any { it.path == current.path } }.forEach { current ->
             assertNotEquals(oldFiles.single { it.path == current.path }.sourceIdentity(), current.sourceIdentity())
         }
     }
@@ -76,6 +76,10 @@ class Qwen35Mnn36RecommendationContractTest {
         assertTrue(legacy.priority > standard.priority)
         assertEquals(RecommendedModelStatus.EXPERIMENTAL, legacy.status)
         assertTrue(legacy.description.contains("3.5.0"))
+        assertEquals(MnnModelBundleInstallProfile.TEXT_ONLY, bundle.installProfile)
+        assertFalse(bundle.components.any { it.fileName.startsWith("visual.") })
+        assertFalse(legacy.tags.contains("图文聊天"))
+        assertTrue(legacy.description.contains("仅提供文本聊天"))
         listOf(standard, legacy).forEach {
             assertEquals(RecommendedModelDownloadPolicy.ALL_DEVICES, it.downloadPolicy)
             assertTrue(it.downloadable && it.visibleInRecommendations)

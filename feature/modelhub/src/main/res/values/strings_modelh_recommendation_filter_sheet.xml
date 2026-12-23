@@ -43,6 +43,8 @@
     <string name="recommendation_filter_sheet_facet_task">任务</string>
     <string name="recommendation_filter_sheet_facet_backend">运行路线</string>
     <string name="recommendation_filter_sheet_facet_ram">资源档</string>
+    <string name="recommendation_filter_sheet_facet_image_capability">生图定位</string>
+    <string name="recommendation_filter_sheet_facet_image_series">生图系列</string>
     <string name="recommendation_filter_sheet_facet_any">不限</string>
     <string name="recommendation_filter_sheet_ram_hint">“未标注”表示目录未提供建议内存。</string>
 

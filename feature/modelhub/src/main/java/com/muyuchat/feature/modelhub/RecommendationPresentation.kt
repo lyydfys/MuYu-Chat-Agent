@@ -47,20 +47,36 @@ internal fun recommendationCapabilityLine(model: ModelScopeRecommendedModel): St
             "LoRA".takeIf { profile?.capabilities?.supportsLora == true }
         ).joinToString(" · ")
     }
-    val textOnly = model.mnnModelBundle?.installProfile == MnnModelBundleInstallProfile.TEXT_ONLY
-    val hasVision = !textOnly && (
-        model.kind == ModelScopeRecommendedKind.VISION || model.visionModelBundle != null ||
-            model.mnnModelBundle?.components?.any {
-                it.required && it.fileName.substringAfterLast('/') == "visual.mnn"
-            } == true ||
-            "图文聊天" in model.tags
-        )
+    val hasVision = recommendationHasVisionCapability(model)
     return when {
         hasVision && model.visionModelBundle?.downloadProjectorByDefault == false ->
             "文本聊天 · 图片理解需另下视觉组件"
         hasVision -> "文本聊天 · 图片理解"
         else -> "文本聊天"
     }
+}
+
+internal fun recommendationHasVisionCapability(model: ModelScopeRecommendedModel): Boolean {
+    val mnnBundle = model.mnnModelBundle
+    val textOnly = mnnBundle?.installProfile == MnnModelBundleInstallProfile.TEXT_ONLY
+    return !textOnly && (
+        model.kind == ModelScopeRecommendedKind.VISION ||
+            model.visionModelBundle != null ||
+            if (model.ggufShards.isNotEmpty()) {
+                // Split GGUF cards have no vision until the projector is part of
+                // the shard download plan; a stale tag must not claim it.
+                model.ggufShardProjector != null
+            } else if (mnnBundle != null) {
+                // An MNN bundle carries its own vision contract. A merely
+                // present-but-optional visual.mnn (or a stale 图文聊天 tag)
+                // must not claim an installed vision capability.
+                mnnBundle.components.any {
+                    it.required && it.fileName.substringAfterLast('/') == "visual.mnn"
+                }
+            } else {
+                "图文聊天" in model.tags
+            }
+        )
 }
 
 /**
@@ -128,8 +144,13 @@ internal fun recommendationNpuImageSectionDescription(): String =
 
 /** Only files in the default download plan count; optional add-ons must not inflate the card. */
 internal fun recommendationDownloadSizeBytes(model: ModelScopeRecommendedModel): Long? {
+    if (model.id == com.muyuchat.core.download.MINICPM5_LCO_HYBRID.id) {
+        return com.muyuchat.core.download.MINICPM5_LCO_BYTES
+    }
     if (model.ggufShards.isNotEmpty()) {
-        return model.ggufShards.fold(model.dflash2Draft?.expectedSizeBytes ?: 0L) { total, shard ->
+        val initial = (model.dflash2Draft?.expectedSizeBytes ?: 0L) +
+            (model.ggufShardProjector?.expectedSizeBytes ?: 0L)
+        return model.ggufShards.fold(initial) { total, shard ->
             val size = shard.expectedSizeBytes?.takeIf { it > 0L } ?: return null
             if (Long.MAX_VALUE - total < size) return null
             total + size

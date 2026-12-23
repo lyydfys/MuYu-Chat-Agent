@@ -40,4 +40,7 @@
     <!-- Completed download summary -->
     <string name="model_hub_screen_collapse_download_summary">Hide completed summary</string>
 
+    <!-- Busy operation force cancel -->
+    <string name="model_hub_screen_cancel_busy_operation">Cancel &amp; reset</string>
+
 </resources>

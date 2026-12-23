@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI copy for the model-introduction entry on the recommendation cards and for
+  ModelIntroDialog.kt, English.
+
+  Same names and placeholders as values/strings_modelh_model_intro_dialog.xml; both files must
+  change together. Editorial model facts (release date, summary, capabilities, benchmark
+  entries) live with the model catalog in Kotlin, exactly like model.title and
+  model.description; only dialog chrome is localized here.
+-->
+<resources>
+
+    <!-- Entry button on the recommendation card -->
+    <string name="model_intro_open">Model introduction</string>
+
+    <!-- Sheet / dialog title (%1$s is the card model title) -->
+    <string name="model_intro_dialog_title">Model introduction · %1$s</string>
+    <string name="model_intro_hero_kind_chat">On-device chat &amp; multimodal</string>
+    <string name="model_intro_hero_kind_image">On-device image studio</string>
+
+    <!-- Fact fields -->
+    <string name="model_intro_dialog_release_date">Released</string>
+    <string name="model_intro_dialog_publisher">Publisher</string>
+    <string name="model_intro_dialog_license">License</string>
+    <string name="model_intro_dialog_parameters">Parameters</string>
+    <string name="model_intro_dialog_context_length">Context window</string>
+    <string name="model_intro_dialog_image_context">Prompt &amp; canvas</string>
+
+    <!-- Sibling variant switcher -->
+    <string name="model_intro_variant_switcher_title">On-device variants in this series</string>
+
+    <!-- Section headings -->
+    <string name="model_intro_dialog_section_overview">Overview</string>
+    <string name="model_intro_dialog_section_capabilities">Native capabilities</string>
+    <string name="model_intro_dialog_section_card_capability">Package runtime &amp; default recipe</string>
+    <string name="model_intro_dialog_section_benchmarks">Third-party evaluation results</string>
+    <string name="model_intro_section_distribution_note">Catalog packaging &amp; full notes</string>
+    <string name="model_intro_section_variant_diff">Quantization &amp; package notes</string>
+
+    <!-- Local device bundle metrics -->
+    <string name="model_intro_local_metric_size">Size</string>
+    <string name="model_intro_local_metric_ram">RAM fit</string>
+    <string name="model_intro_local_metric_runtime">Backend</string>
+    <string name="model_intro_local_metric_ram_value">%1$d GB+ · %2$s</string>
+    <string name="model_intro_local_metric_size_unknown">See files</string>
+
+    <!-- Image default recipe -->
+    <string name="model_intro_image_recipe_label">Default preset</string>
+    <string name="model_intro_image_recipe_summary">%1$d×%2$d · %3$d steps · CFG %4$s · %5$s</string>
+    <string name="model_intro_image_recipe_no_cfg">%1$d×%2$d · %3$d steps · distilled no-CFG · %4$s</string>
+
+    <!-- Structured capability chips -->
+    <string name="model_intro_badge_vision">Vision input</string>
+    <string name="model_intro_badge_reasoning">Thinking mode</string>
+    <string name="model_intro_badge_tools">Tools / Agent</string>
+    <string name="model_intro_badge_text_only">Text only</string>
+    <string name="model_intro_badge_t2i">Text to image</string>
+    <string name="model_intro_badge_edit">Multi-image edit</string>
+    <string name="model_intro_badge_control">ControlNet</string>
+    <string name="model_intro_badge_lora">Dynamic LoRA</string>
+    <string name="model_intro_badge_ti">Textual Inversion</string>
+    <string name="model_intro_badge_neg_prompt">Negative prompt</string>
+    <string name="model_intro_badge_ultrafix">UltraFix upscale</string>
+    <string name="model_intro_badge_live_preview">Live preview</string>
+
+    <!-- Plain-language benchmark explanations -->
+    <string name="model_intro_metric_meaning_intelligence_index">Artificial Analysis overall intelligence index</string>
+    <string name="model_intro_metric_meaning_gpqa">Graduate-level physics, biology &amp; chemistry reasoning</string>
+    <string name="model_intro_metric_meaning_mmmu">Multimodal college-level science &amp; visual reasoning</string>
+    <string name="model_intro_metric_meaning_ifbench">Strict instruction &amp; formatting compliance</string>
+    <string name="model_intro_metric_meaning_agent_tool">Multi-turn tool use &amp; agent execution reliability</string>
+    <string name="model_intro_metric_meaning_long_context">Long-context retrieval &amp; multi-document reasoning</string>
+    <string name="model_intro_metric_meaning_coding">Programming algorithms &amp; code synthesis accuracy</string>
+    <string name="model_intro_metric_meaning_math">Competition-grade mathematical problem solving</string>
+    <string name="model_intro_metric_meaning_hallucination">Factual grounding &amp; abstention accuracy</string>
+    <string name="model_intro_metric_meaning_hle">Humanity\'s Last Exam · frontier academic problems</string>
+    <string name="model_intro_metric_meaning_briefcase">Real-world knowledge-work &amp; office task index</string>
+    <string name="model_intro_metric_meaning_arena_text_overall">Blind human preference · overall text ranking</string>
+    <string name="model_intro_metric_meaning_arena_text_zh">Blind human preference · Chinese text ranking</string>
+    <string name="model_intro_metric_meaning_arena_vision_overall">Blind human preference · multimodal vision ranking</string>
+    <string name="model_intro_metric_meaning_arena_vision_zh">Blind human preference · Chinese vision ranking</string>
+    <string name="model_intro_metric_meaning_arena_vision_caption">Blind human preference · detailed image captioning</string>
+    <string name="model_intro_metric_meaning_livebench_reason">LiveBench · contamination-free reasoning</string>
+    <string name="model_intro_metric_meaning_livebench_code">LiveBench · contamination-free coding</string>
+    <string name="model_intro_metric_meaning_livebench_agent">LiveBench · long-horizon agent execution</string>
+    <string name="model_intro_metric_meaning_image_t2i">Artificial Analysis · blind text-to-image Arena Elo</string>
+    <string name="model_intro_metric_meaning_image_edit">Artificial Analysis · blind image-editing Arena Elo</string>
+    <string name="model_intro_metric_meaning_geneval">Object counting, spatial layout &amp; attribute binding</string>
+    <string name="model_intro_metric_meaning_dpg">Dense multi-clause prompt adherence</string>
+    <string name="model_intro_metric_meaning_longtext">Bilingual EN/ZH typography &amp; poster text accuracy</string>
+    <string name="model_intro_metric_meaning_hps">Human aesthetic &amp; visual quality preference score</string>
+    <string name="model_intro_metric_scale_percent">Scale 0–100%</string>
+    <string name="model_intro_metric_scale_unit">Scale 0–1.00</string>
+    <string name="model_intro_metric_scale_elo">Blind Arena Elo</string>
+    <string name="model_intro_metric_scale_rank">Rank #%1$d of %2$d</string>
+    <string name="model_intro_metric_scale_hps">Open aesthetic scale</string>
+    <string name="model_intro_metric_scale_index">Composite index</string>
+
+    <!-- Fallback when no curated introduction exists -->
+    <string name="model_intro_dialog_missing">No curated release date or third-party evaluation data has been collected for this model yet. The catalog description and capability line are shown below; open the model page in the in-app browser for full details.</string>
+
+    <!-- Empty benchmark state -->
+    <string name="model_intro_dialog_benchmarks_empty">No third-party evaluation entry yet: the public Artificial Analysis, LMArena, LiveBench and open image benchmark snapshots do not list this model. Open the model page in-app for upstream details.</string>
+
+    <!-- Per-benchmark source button (opens in in-app browser) -->
+    <string name="model_intro_dialog_benchmark_source">View source</string>
+    <string name="model_intro_sources_toggle_show">Data sources &amp; methodology</string>
+    <string name="model_intro_sources_toggle_hide">Hide data notes</string>
+
+    <!-- Snapshot footnote -->
+    <string name="model_intro_dialog_snapshot_footnote">About the data: results come from public third-party leaderboard or published benchmark snapshots (Artificial Analysis 2026-12-19, Artificial Analysis Image / image benchmarks 2026-12-20, LMArena Text 2026-12-18, LMArena Vision 2026-11-25, LiveBench 2.0 2026-12-16), with model versions and reasoning settings that may differ. These results are not MCA on-device measurements and do not describe the speed or quality of this particular quantized package.</string>
+
+    <!-- Dialog buttons -->
+    <string name="model_intro_dialog_open_model_page">Model page</string>
+    <string name="model_intro_dialog_close">Close</string>
+
+</resources>

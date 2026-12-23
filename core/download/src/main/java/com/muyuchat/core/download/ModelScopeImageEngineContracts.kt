@@ -568,20 +568,23 @@ data class ImageEngineBundleSpec(
                     ImageEngineModelFamily.FLUX,
                     ImageEngineModelFamily.QWEN_IMAGE,
                     ImageEngineModelFamily.LONGCAT_IMAGE,
-                    ImageEngineModelFamily.ANIMA
+                    ImageEngineModelFamily.ANIMA,
+                    ImageEngineModelFamily.ERNIE_IMAGE,
+                    ImageEngineModelFamily.OVIS_IMAGE,
+                    ImageEngineModelFamily.SD3,
+                    ImageEngineModelFamily.CHROMA
                 )
             ) {
                 val roles = required.mapTo(linkedSetOf(), ImageEngineBundleComponentSpec::role)
-                require(
-                    roles.containsAll(
-                        setOf(
-                            ImageEngineBundleComponentRole.DIFFUSION,
-                            ImageEngineBundleComponentRole.VAE,
-                            ImageEngineBundleComponentRole.TEXT_ENCODER
-                        )
-                    )
-                ) {
-                    "Split runtime image bundles require diffusion, VAE and text-encoder components."
+                val requiredRoles = buildSet {
+                    add(ImageEngineBundleComponentRole.DIFFUSION)
+                    add(ImageEngineBundleComponentRole.TEXT_ENCODER)
+                    if (profile.variant != ImageEngineModelVariant.CHROMA1_RADIANCE) {
+                        add(ImageEngineBundleComponentRole.VAE)
+                    }
+                }
+                require(roles.containsAll(requiredRoles)) {
+                    "Split runtime image bundles require diffusion, VAE (except pixel-space models) and text-encoder components."
                 }
             }
             if (profile.task == ImageEngineTask.CONTROL_IMAGE) {

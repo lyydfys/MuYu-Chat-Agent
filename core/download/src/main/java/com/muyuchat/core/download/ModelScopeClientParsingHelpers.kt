@@ -102,6 +102,15 @@ internal fun JSONObject.selectQnnContextAsset(
 }
 
 internal fun JSONObject.selectGenieXQairtAsset(preferredChipsets: List<String>): QairtReleaseAsset {
+    // Newer Qualcomm AI Hub releases publish a flat `assets` array. Keep
+    // reading it before the legacy `precisions.w4a16.chipset_assets` layout;
+    // some repositories pin an older revision and still use the legacy shape.
+    optJSONArray("assets")?.let { assets ->
+        selectGenieXQairtAssetV2(assets, preferredChipsets)?.let { return it }
+        if (optJSONObject("precisions") == null) {
+            error("release_assets.json 的 assets 没有可下载的 GenieX QAIRT w4a16 芯片包。")
+        }
+    }
     val chipsetAssets = optJSONObject("precisions")
         ?.optJSONObject("w4a16")
         ?.optJSONObject("chipset_assets")
@@ -140,6 +149,41 @@ internal fun JSONObject.selectGenieXQairtAsset(preferredChipsets: List<String>):
                 ?.let { QairtReleaseAsset(chipset, it) }
         }
         ?: error("release_assets.json 没有可下载的 geniex_qairt w4a16 芯片包。")
+}
+
+private fun selectGenieXQairtAssetV2(
+    assets: JSONArray,
+    preferredChipsets: List<String>
+): QairtReleaseAsset? {
+    val byChipset = buildMap {
+        for (index in 0 until assets.length()) {
+            val asset = assets.optJSONObject(index) ?: continue
+            if (!asset.optString("precision").trim().equals("PRECISION_W4A16", ignoreCase = true) &&
+                !asset.optString("precision").trim().equals("W4A16", ignoreCase = true)
+            ) continue
+            if (!asset.optString("runtime").trim().equals("RUNTIME_GENIEX_QAIRT", ignoreCase = true) &&
+                !asset.optString("runtime").trim().equals("GENIEX_QAIRT", ignoreCase = true)
+            ) continue
+            val chipset = asset.optString("chipset").trim()
+            val downloadUrl = asset.optString("download_url").trim()
+            if (chipset.isBlank() || !downloadUrl.startsWith("http")) continue
+            put(chipset, downloadUrl)
+        }
+    }
+    if (byChipset.isEmpty()) return null
+    val chipsetOrder = preferredChipsets
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .flatMap { chipset ->
+            if (chipset.endsWith("-for-galaxy")) listOf(chipset)
+            else listOf(chipset, "$chipset-for-galaxy")
+        }
+        .distinct()
+    for (chipset in chipsetOrder) {
+        byChipset[chipset]?.let { return QairtReleaseAsset(chipset, it) }
+    }
+    val fallback = byChipset.keys.sortedWith(qairtFallbackChipsetComparator()).first()
+    return QairtReleaseAsset(fallback, byChipset.getValue(fallback))
 }
 
 private fun qairtFallbackChipsetComparator(): Comparator<String> =

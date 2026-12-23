@@ -25,6 +25,9 @@ import org.json.JSONObject
 internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedVisionBundle(model: ModelScopeRecommendedModel): VisionBundleDownloadResult {
         return run {
                 val bundle = requireNotNull(model.visionModelBundle)
+                require(bundle.downloadProjectorByDefault) {
+                    "${model.title} 的视觉投影器默认需另下；完整视觉包下载不适用于此卡。"
+                }
                 val components = modelScopeClient.recommendedVisionBundleFiles(model)
                 val primary = components.firstOrNull {
                     it.visionBundleRole == VisionModelBundleComponentRole.MAIN_MODEL
@@ -101,7 +104,11 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedVisionBund
                                 repoId = primary.repoId,
                                 revision = primary.revision,
                                 license = primary.license,
-                                source = primary.provider.toModelSource()
+                                source = primary.provider.toModelSource(),
+                                // GenieX llama.cpp vision keeps its HTP runtime;
+                                // plain GGUF bundles stay on the default llama.cpp
+                                // runtime. QAIRT/MNN do not use this GGUF branch.
+                                runtime = visionBundleRegistrationRuntime(model)
                             )
                             VisionBundleDownloadResult.ChatModel(
                                 modelStore.attachVisionProjectorFile(registered.id, projectorFile, projectorRemote.name)
@@ -117,4 +124,29 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedVisionBund
                     }
                 }
         }
+    }
+
+/**
+ * A bundle with `downloadProjectorByDefault=false` keeps its projector in the
+ * repository file list for an explicit download-and-bind action, but the
+ * card's primary download must not fetch it automatically. Other required
+ * components (tokenizer/preprocessor, if any) still belong to the main plan.
+ */
+internal fun visionBundleDefaultDownloadComponents(
+    bundle: VisionModelBundleSpec,
+    components: List<RemoteModelFile>
+): List<RemoteModelFile> =
+    if (bundle.downloadProjectorByDefault) components
+    else components.filterNot { it.visionBundleRole == VisionModelBundleComponentRole.PROJECTOR }
+
+/**
+ * GGUF_MMPROJ bundles are ordinary managed chat registrations except on the
+ * GenieX llama.cpp transport, which must stay on its HTP runtime so the
+ * attached mmproj is consumed by GenieX's VLM path.
+ */
+internal fun visionBundleRegistrationRuntime(model: ModelScopeRecommendedModel): com.muyuchat.core.modelstore.ChatModelRuntime =
+    if (model.chatRuntime == RecommendedChatRuntime.GENIEX_LLAMA_CPP) {
+        com.muyuchat.core.modelstore.ChatModelRuntime.GENIEX_LLAMA_CPP
+    } else {
+        com.muyuchat.core.modelstore.ChatModelRuntime.LLAMA_CPP
     }

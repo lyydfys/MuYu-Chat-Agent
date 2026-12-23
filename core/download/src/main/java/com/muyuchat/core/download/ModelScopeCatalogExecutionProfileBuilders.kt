@@ -288,9 +288,15 @@ internal fun qnnSdxlExecutionProfile(
     steps: Int = 30,
     cfgScale: Double = 7.0,
     useCfg: Boolean = true,
+    algorithm: ImageEngineSchedulerAlgorithm = ImageEngineSchedulerAlgorithm.DPMPP_2M,
     timestepSpacing: ImageEngineTimestepSpacing = ImageEngineTimestepSpacing.TRAILING,
     defaultNegativePrompt: String? = RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT,
-    supportsNegativePrompt: Boolean = true
+    supportsNegativePrompt: Boolean = true,
+    supportedSchedulers: Set<ImageEngineSchedulerAlgorithm> = setOf(
+        ImageEngineSchedulerAlgorithm.DPMPP_2M,
+        ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
+        ImageEngineSchedulerAlgorithm.EULER
+    )
 ): ImageEngineExecutionProfileSpec = ImageEngineExecutionProfileSpec(
     profileId = profileId,
     profileRevision = QNN_SDXL_EXECUTION_PROFILE_REVISION,
@@ -310,13 +316,13 @@ internal fun qnnSdxlExecutionProfile(
         pooledOutput = true
     ),
     scheduler = imageScheduler(
-        algorithm = ImageEngineSchedulerAlgorithm.DPMPP_2M,
+        algorithm = algorithm,
         predictionType = ImageEnginePredictionType.EPSILON,
         defaultSteps = steps,
         minSteps = 1,
         maxSteps = 50,
         timestepSpacing = timestepSpacing,
-        order = 2
+        order = if (algorithm == ImageEngineSchedulerAlgorithm.LCM) 1 else 2
     ),
     vae = imageVae(ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.13025, 1024),
     graph = qnnGraph(
@@ -345,26 +351,28 @@ internal fun qnnSdxlExecutionProfile(
     ),
     capabilities = fixedImageCapabilities(
         1024,
-        setOf(
-            ImageEngineSchedulerAlgorithm.DPMPP_2M,
-            ImageEngineSchedulerAlgorithm.DPMPP_2M_SDE,
-            ImageEngineSchedulerAlgorithm.EULER
-        ),
+        supportedSchedulers,
         supportsTextualInversion = true,
         supportsNegativePrompt = supportsNegativePrompt,
         // Split SDXL must tear down its UNet process before the VAE
         // phase; it cannot publish an in-process live preview.
         supportsLivePreview = false
-    ).copy(
-        supportsUltraFix = true,
-        ultraFixMinWidth = 1_024,
-        ultraFixMaxWidth = 2_048,
-        ultraFixMinHeight = 1_024,
-        ultraFixMaxHeight = 2_048,
-        ultraFixWidthMultiple = 64,
-        ultraFixHeightMultiple = 64,
-        ultraFixRequiredTileSize = 1_024
-    )
+    ).let { base ->
+        if (algorithm == ImageEngineSchedulerAlgorithm.LCM) {
+            base
+        } else {
+            base.copy(
+                supportsUltraFix = true,
+                ultraFixMinWidth = 1_024,
+                ultraFixMaxWidth = 2_048,
+                ultraFixMinHeight = 1_024,
+                ultraFixMaxHeight = 2_048,
+                ultraFixWidthMultiple = 64,
+                ultraFixHeightMultiple = 64,
+                ultraFixRequiredTileSize = 1_024
+            )
+        }
+    }
 )
 
 internal fun qnnGen5ExecutionProfile(

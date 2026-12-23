@@ -24,12 +24,17 @@ class Qwen4Hexq2kRecommendationTest {
         "Qwen4-35B-A3B-HEXQ2K-00002-of-00002.gguf",
         "dflash2.gguf"
     )
+    private val projectorName = "mmproj-F16.gguf"
+    private val allNames = names + projectorName
     private val sizes = listOf(12_922_970_208L, 11_520_258_240L, 431_123_776L)
+    private val allSizes = sizes + 899_283_200L
     private val hashes = listOf(
         "e9e21a445df8efd4824ec5dc7c5a907cc9c84d17e48ed7760d698efbcf225089",
         "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
         "e738c27675318a72ce83ff8d38b0bd73cc4c59fd3c7d331533b09c4a84827384"
     )
+    private val projectorSha = "3805de49141d2695d7d399ec67766b9f9d9b5f7b00050c1f3e78b3793be77ac6"
+    private val allHashes = hashes + projectorSha
 
     @Test
     fun cardBindsTwoShardsAndSeparateDraftToThePublicModelScopeRelease() {
@@ -48,17 +53,19 @@ class Qwen4Hexq2kRecommendationTest {
         assertEquals(names.first(), model.recommendedFileName)
         val client = client(names.reversed().map { entry(it) } + entry("other.gguf"))
         val files = client.recommendedGgufShardFiles(model)
-        assertEquals(names, files.map { it.relativePath })
-        assertEquals(sizes, files.map { it.sizeBytes })
-        assertEquals(24_874_352_224L, files.sumOf { requireNotNull(it.sizeBytes) })
-        assertEquals(hashes, files.map { it.sha256 })
-        assertEquals(RemoteModelFileKind.SPECULATIVE, files.last().fileKind())
+        assertEquals(allNames, files.map { it.relativePath })
+        assertEquals(allSizes, files.map { it.sizeBytes })
+        assertEquals(25_773_635_424L, files.sumOf { requireNotNull(it.sizeBytes) })
+        assertEquals(allHashes, files.map { it.sha256 })
+        assertEquals(RemoteModelFileKind.PROJECTOR, files.last().fileKind())
         assertFalse(files.last().isChatModelCandidate())
         assertEquals(files, client.listRecommendedFiles(model))
         assertEquals(files.first(), client.recommendedFile(model))
-        files.forEach {
+        files.dropLast(1).forEach {
             assertEquals("https://www.modelscope.cn/models/${model.repoId}/resolve/${model.revision}/${it.name}", it.downloadUrl)
         }
+        assertTrue(files.last().downloadUrl.contains("unsloth/Qwen4-35B-A3B-GGUF"))
+        assertTrue(files.last().downloadUrl.contains(projectorName))
     }
 
     @Test
@@ -74,7 +81,7 @@ class Qwen4Hexq2kRecommendationTest {
     @Test
     fun wrongOrMissingCompanionsCannotBeSubstitutedFromAnotherDirectory() {
         val complete = names.indices.map { i -> entry(names[i]).put("Size", sizes[i]).put("Sha256", hashes[i]) }
-        assertEquals(names, client(complete).recommendedGgufShardFiles(model).map { it.name })
+        assertEquals(allNames, client(complete).recommendedGgufShardFiles(model).map { it.name })
         names.indices.forEach { index ->
             val rest = complete.filterIndexed { i, _ -> index != i }
             listOf(
@@ -118,9 +125,9 @@ class Qwen4Hexq2kRecommendationTest {
             assertFalse(root.exists())
             cancelDraft = false
             val result = installer.install(root, files)
-            assertEquals(names + "dflash2.gguf", requests)
-            assertEquals(names, result.files.map { it.relativePath })
-            assertTrue(names.all { File(root, it).readText() == it })
+            assertEquals(names + "dflash2.gguf" + projectorName, requests)
+            assertEquals(allNames, result.files.map { it.relativePath })
+            assertTrue(allNames.all { File(root, it).readText() == it })
             assertTrue(installer.verifyInstalledBundle(root).isVerified)
             File(root, "dflash2.gguf").writeText("x".repeat(names.last().length))
             assertFalse(installer.verifyInstalledBundle(root).isVerified)
@@ -136,12 +143,23 @@ class Qwen4Hexq2kRecommendationTest {
 
     private fun client(entries: List<JSONObject>): ModelScopeClient {
         val body = JSONObject().put("Data", JSONObject().put("Files", JSONArray(entries))).toString()
+        val hfTree = JSONArray().put(
+            JSONObject().put("type", "file").put("path", projectorName).put("size", 899_283_200L)
+                .put("lfs", JSONObject().put("size", 899_283_200L).put("oid", projectorSha))
+        ).toString()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            assertEquals("/api/v1/models/${model.repoId}/repo/files", request.url.encodedPath)
-            assertEquals(model.revision, request.url.queryParameter("Revision"))
+            val responseBody = if (request.url.encodedPath.startsWith("/api/models/")) {
+                assertEquals("/api/models/unsloth/Qwen4-35B-A3B-GGUF/tree/3260a77d6f04ad2a5b227b1915b6a1d148140fad",
+                    request.url.encodedPath)
+                hfTree
+            } else {
+                assertEquals("/api/v1/models/${model.repoId}/repo/files", request.url.encodedPath)
+                assertEquals(model.revision, request.url.queryParameter("Revision"))
+                body
+            }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
-                .code(200).message("OK").body(body.toResponseBody()).build()
+                .code(200).message("OK").body(responseBody.toResponseBody()).build()
         }.build()
         return ModelScopeClient(http, listOf("https://www.modelscope.cn"))
     }

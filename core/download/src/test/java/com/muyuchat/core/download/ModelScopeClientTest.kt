@@ -1,4 +1,4 @@
-﻿package com.muyuchat.core.download
+package com.muyuchat.core.download
 
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
@@ -79,14 +79,23 @@ class ModelScopeClientTest {
 
     private val conditionalOnlyImageIds = setOf(
         "realismsdxl_dmd2_alt_qnn228",
+        "cyberrealisticxl_dmd2_qnn228",
+        "illustrious_v16_dmd2_qnn228",
         "sd_turbo_512_experimental",
         "z_image_turbo_q4",
+        "z_image_turbo_fp8",
         "flux2_klein_4b_q4",
         "flux2_klein_9b_q4",
         "flux3_klein",
         "krea2_turbo",
         "qwen_image_21_turbo",
-        "qwen_image_21_mnn_opencl"
+        "qwen_image_21_mnn_opencl",
+        "ernie_image_turbo_q3",
+        "flux1_schnell_q4",
+        "flux1_dev_q4",
+        "flux1_krea_dev_q4",
+        "flux1_kontext_dev_q4",
+        "sd35_large_turbo_q4"
     )
 
     @Test
@@ -173,7 +182,7 @@ class ModelScopeClientTest {
     fun includesDefaultRecommendedModels() {
         val recommendations = client.recommendedModels()
 
-        assertEquals(69, recommendations.size)
+        assertEquals(135, recommendations.size)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, recommendations[0].group)
         val qwen35ExperimentalMnn = recommendations.first { it.id == "qwen35_08b_uncensored_mnn" }
         assertEquals(RecommendedChatRuntime.MNN, qwen35ExperimentalMnn.chatRuntime)
@@ -184,21 +193,25 @@ class ModelScopeClientTest {
         val gemmaE2bGpu = recommendations.first { it.id == "gemma4_e2b_litertlm_gpu" }
         assertEquals(RecommendedChatRuntime.LITERT_LM, gemmaE2bGpu.chatRuntime)
         assertEquals(RecommendedComputeBackend.GPU, gemmaE2bGpu.computeBackend)
-        assertEquals("litert-community/gemma-4-E2B-it-litert-lm", gemmaE2bGpu.repoId)
+        assertEquals("lyydfys/MCA-Gemma-4-E2B-GPU-MTP", gemmaE2bGpu.repoId)
         assertEquals(ModelRepositoryProvider.MODELSCOPE, gemmaE2bGpu.provider)
+        assertEquals("5b68b79ac9744c1eed5a60270b3b443f484eaf39", gemmaE2bGpu.revision)
+        assertTrue(gemmaE2bGpu.tags.contains("MTP"))
         assertEquals(RecommendedModelStatus.EXPERIMENTAL, gemmaE2bGpu.status)
         assertEquals("gemma-4-E2B-it-gpu.litertlm", gemmaE2bGpu.recommendedFileName)
         val gemmaE2bCpu = recommendations.first { it.id == "gemma4_e2b_litertlm_cpu" }
         assertTrue(gemmaE2bCpu.description.contains("不能识别图片"))
         assertTrue(gemmaE2bCpu.tags.contains("纯文本"))
         assertEquals(
-            "https://www.modelscope.cn/models/litert-community/gemma-4-E2B-it-litert-lm/summary",
+            "https://www.modelscope.cn/models/lyydfys/MCA-Gemma-4-E2B-GPU-MTP/summary",
             gemmaE2bGpu.modelPageUrl
         )
         val gemmaE4bGpu = recommendations.first { it.id == "gemma4_e4b_litertlm_gpu" }
         assertEquals(RecommendedComputeBackend.GPU, gemmaE4bGpu.computeBackend)
-        assertEquals("litert-community/gemma-4-E4B-it-litert-lm", gemmaE4bGpu.repoId)
+        assertEquals("lyydfys/MCA-Gemma-4-E4B-GPU-MTP", gemmaE4bGpu.repoId)
         assertEquals(ModelRepositoryProvider.MODELSCOPE, gemmaE4bGpu.provider)
+        assertEquals("525e50e0995a168c49178f965964945fba7db61d", gemmaE4bGpu.revision)
+        assertTrue(gemmaE4bGpu.tags.contains("MTP"))
         assertEquals("gemma-4-E4B-it-gpu.litertlm", gemmaE4bGpu.recommendedFileName)
         assertFalse(gemmaE4bGpu.tags.contains("Abliterated"))
         val gemmaE2bNpu = recommendations.first { it.id == "gemma4_e2b_litertlm_npu" }
@@ -214,10 +227,14 @@ class ModelScopeClientTest {
         assertEquals("", gemma12bNpu.recommendedFileName)
         assertFalse(gemma12bNpu.downloadable)
         assertTrue(gemma12bNpu.downloadBlockReason.orEmpty().contains("没有可确认"))
-        listOf("gemma4_12b_litertlm_cpu", "gemma4_12b_litertlm_gpu", "gemma4_12b_litertlm_npu")
+        listOf("gemma4_12b_litertlm_cpu", "gemma4_12b_litertlm_npu")
             .forEach { id -> assertEquals("master", recommendations.first { it.id == id }.revision) }
         val gemma12bGpu = recommendations.first { it.id == "gemma4_12b_litertlm_gpu" }
         assertEquals(RecommendedComputeBackend.GPU, gemma12bGpu.computeBackend)
+        assertEquals("lyydfys/MCA-Gemma-4-12B-GPU-MTP", gemma12bGpu.repoId)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, gemma12bGpu.provider)
+        assertEquals("7944e438807818be572fdff497fb23f29469d305", gemma12bGpu.revision)
+        assertTrue(gemma12bGpu.tags.contains("MTP"))
         assertEquals("gemma-4-12B-it-gpu.litertlm", gemma12bGpu.recommendedFileName)
         val gemmaE4bNpu = recommendations.first { it.id == "gemma4_e4b_litertlm_npu" }
         assertEquals(RecommendedComputeBackend.NPU, gemmaE4bNpu.computeBackend)
@@ -228,30 +245,37 @@ class ModelScopeClientTest {
         assertTrue(gemmaE4bNpu.downloadBlockReason.orEmpty().contains("没有可确认"))
         val qairtVisionChat = recommendations.first { it.id == "qwen3_vl_4b_qairt_w4a16" }
         assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, qairtVisionChat.chatRuntime)
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, qairtVisionChat.provider)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, qairtVisionChat.provider)
         assertEquals(ModelScopeRecommendedGroup.MAIN_CHAT, qairtVisionChat.group)
-        assertEquals("qualcomm/Qwen3-VL-4B-Instruct", qairtVisionChat.repoId)
+        assertEquals("Qualcomm-AI-Hub/Qwen3-VL-4B-Instruct", qairtVisionChat.repoId)
+        assertEquals("f4bbf7528aaeb6bb021fb919ca4eee9c31fc0aa6", qairtVisionChat.revision)
         assertEquals(0, qairtVisionChat.priority)
-        assertEquals(RecommendedModelStatus.RECOMMENDED, qairtVisionChat.status)
+        // The official ModelScope publisher repository pins the QAIRT 2.45
+        // release, but the card still needs real-device acceptance after the
+        // source/version change.
+        assertEquals(RecommendedModelStatus.EXPERIMENTAL, qairtVisionChat.status)
         assertEquals(setOf("SM8750", "SM8750P", "SM8850", "SM8850P"), qairtVisionChat.supportedChipsetCodes)
         assertTrue(qairtVisionChat.tags.contains("QAIRT"))
         val qairtChat = recommendations.first { it.id == "qwen3_4b_2507_qairt_w4a16" }
         assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, qairtChat.chatRuntime)
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, qairtChat.provider)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, qairtChat.provider)
         assertEquals(ModelScopeRecommendedGroup.MAIN_CHAT, qairtChat.group)
-        assertEquals("qualcomm/Qwen3-4B-Instruct-2507", qairtChat.repoId)
+        assertEquals("Qualcomm-AI-Hub/Qwen3-4B-Instruct-2507", qairtChat.repoId)
+        assertEquals("4a7c5020fc3e279f4bf3bb79bded90c53ba22ad2", qairtChat.revision)
         assertTrue(qairtChat.tags.contains("QAIRT"))
         val qairtQualityChat = recommendations.first { it.id == "qwen3_8b_qairt_w4a16" }
         assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, qairtQualityChat.chatRuntime)
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, qairtQualityChat.provider)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, qairtQualityChat.provider)
         assertEquals(ModelScopeRecommendedGroup.QUALITY_CHAT, qairtQualityChat.group)
-        assertEquals("qualcomm/Qwen3-8B", qairtQualityChat.repoId)
+        assertEquals("Qualcomm-AI-Hub/Qwen3-8B", qairtQualityChat.repoId)
+        assertEquals("3c989c61694bd9e4bd7db917eed52155da715000", qairtQualityChat.revision)
         assertEquals(2, qairtQualityChat.priority)
         assertTrue(qairtQualityChat.tags.contains("QAIRT"))
         val qairtHighMemoryVisionChat = recommendations.first { it.id == "qwen25_vl_7b_qairt_w4a16" }
         assertEquals(RecommendedChatRuntime.GENIEX_QAIRT, qairtHighMemoryVisionChat.chatRuntime)
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, qairtHighMemoryVisionChat.provider)
-        assertEquals("qualcomm/Qwen2.5-VL-7B-Instruct", qairtHighMemoryVisionChat.repoId)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, qairtHighMemoryVisionChat.provider)
+        assertEquals("Qualcomm-AI-Hub/Qwen2.5-VL-7B-Instruct", qairtHighMemoryVisionChat.repoId)
+        assertEquals("d8d3fad5d55e3b660e39b489512c8beb5cd348ec", qairtHighMemoryVisionChat.revision)
         assertEquals(3, qairtHighMemoryVisionChat.priority)
         assertEquals(RecommendedModelStatus.EXPERIMENTAL, qairtHighMemoryVisionChat.status)
 
@@ -266,7 +290,8 @@ class ModelScopeClientTest {
             ),
             qairtRecommendations.sortedBy { it.priority }.map { it.id }
         )
-        assertTrue(qairtRecommendations.all { it.provider == ModelRepositoryProvider.HUGGING_FACE })
+        assertTrue(qairtRecommendations.all { it.provider == ModelRepositoryProvider.MODELSCOPE })
+        assertTrue(qairtRecommendations.all { it.repoId.startsWith("Qualcomm-AI-Hub/") })
         assertTrue(qairtRecommendations.all {
             it.supportedChipsetCodes == setOf("SM8750", "SM8750P", "SM8850", "SM8850P")
         })
@@ -285,7 +310,7 @@ class ModelScopeClientTest {
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, qwen35TwoB.group)
         assertEquals(1, qwen35TwoB.priority)
         assertEquals(6, qwen35TwoB.minRamGb)
-        assertEquals(RecommendedModelStatus.RECOMMENDED, qwen35TwoB.status)
+        assertEquals(RecommendedModelStatus.EXPERIMENTAL, qwen35TwoB.status)
         assertNotNull(qwen35TwoB.mnnModelBundle)
         assertTrue(qwen35TwoB.mnnModelBundle!!.components.any { it.fileName == "visual.mnn" })
         assertTrue(qwen35TwoB.mnnModelBundle!!.components.any { it.fileName == "visual.mnn.weight" })
@@ -354,7 +379,7 @@ class ModelScopeClientTest {
         )
         assertTrue(recommendations.any { it.provider == ModelRepositoryProvider.HUGGING_FACE && it.imageEngineBundle?.accelerator == ImageEngineAccelerator.QNN_HTP })
         assertEquals(ModelScopeRecommendedKind.IMAGE, recommendations.last().kind)
-        assertTrue(recommendations.any { it.repoId == "qualcomm/Qwen2.5-VL-7B-Instruct" })
+        assertTrue(recommendations.any { it.repoId == "Qualcomm-AI-Hub/Qwen2.5-VL-7B-Instruct" })
         val visionRecommendation = recommendations.first { it.id == "qwen35_2b_abliterated_gguf" }
         assertEquals(ModelScopeRecommendedKind.CHAT, visionRecommendation.kind)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, visionRecommendation.group)
@@ -409,14 +434,14 @@ class ModelScopeClientTest {
         assertEquals(setOf("fixed", "dynamic"), remoteBundle.variants.map { it.id }.toSet())
         assertEquals("dynamic", remoteBundle.defaultVariantId)
         val cyberRealisticQnn = recommendations.first { it.id == "cyberrealistic_sd15_qnn228" }
-        assertEquals(ModelRepositoryProvider.HUGGING_FACE, cyberRealisticQnn.provider)
-        assertEquals("cyberrealistic_final_qnn2.28_min.zip", cyberRealisticQnn.recommendedFileName)
+        assertEquals(ModelRepositoryProvider.MODELSCOPE, cyberRealisticQnn.provider)
+        assertEquals("CyberRealistic_qnn2.28_8gen2.zip", cyberRealisticQnn.recommendedFileName)
         assertEquals(LocalImageEngineTier.QUICK, cyberRealisticQnn.localImageEngineTier)
         assertEquals(ImageEngineBundleRuntime.QNN_HTP, cyberRealisticQnn.imageEngineBundle!!.runtime)
         assertEquals(ImageEngineAccelerator.QNN_HTP, cyberRealisticQnn.imageEngineBundle!!.accelerator)
         assertEquals("骁龙 NPU", ImageEngineBundleRuntime.QNN_HTP.label)
         assertEquals("骁龙 NPU", ImageEngineAccelerator.QNN_HTP.label)
-        assertEquals(ImageEngineMinDeviceTier.SNAPDRAGON_8_GEN1, cyberRealisticQnn.imageEngineBundle!!.minDeviceTier)
+        assertEquals(ImageEngineMinDeviceTier.SNAPDRAGON_8_GEN2, cyberRealisticQnn.imageEngineBundle!!.minDeviceTier)
         assertTrue(cyberRealisticQnn.imageEngineBundle!!.requiresQnnRuntime)
         val qnn228Sd15Profiles = listOf(
             "cyberrealistic_sd15_qnn228",
@@ -429,7 +454,7 @@ class ModelScopeClientTest {
         val expectedQnn228Sd15ProfileRevisions = mapOf(
             "cyberrealistic_sd15_qnn228" to 5,
             "realisticvisionhyper_sd15_qnn228" to 6,
-            "dreamshaper_sd15_qnn228" to 6,
+            "dreamshaper_sd15_qnn228" to 7,
             "meinamix_sd15_qnn228" to 5
         )
         qnn228Sd15Profiles.forEach { (id, profile) ->
@@ -490,19 +515,23 @@ class ModelScopeClientTest {
         }
         listOf(
             "cyberrealistic_sd15_qnn228",
-            "realisticvisionhyper_sd15_qnn228",
-            "dreamshaper_sd15_qnn228"
+            "realisticvisionhyper_sd15_qnn228"
         ).forEach { id ->
             val conditioning = qnn228Sd15Profiles.getValue(id).conditioning
             assertEquals(ImageEngineEmbeddingDataType.FP16, conditioning.diskDataType)
             assertEquals(ImageEngineEmbeddingConversionStrategy.NONE, conditioning.conversionStrategy)
         }
-        val meinaConditioning = qnn228Sd15Profiles.getValue("meinamix_sd15_qnn228").conditioning
-        assertEquals(ImageEngineEmbeddingDataType.FP32, meinaConditioning.diskDataType)
-        assertEquals(
-            ImageEngineEmbeddingConversionStrategy.FP32_TO_FP16_STREAMING,
-            meinaConditioning.conversionStrategy
-        )
+        listOf(
+            "dreamshaper_sd15_qnn228",
+            "meinamix_sd15_qnn228"
+        ).forEach { id ->
+            val conditioning = qnn228Sd15Profiles.getValue(id).conditioning
+            assertEquals(ImageEngineEmbeddingDataType.FP32, conditioning.diskDataType)
+            assertEquals(
+                ImageEngineEmbeddingConversionStrategy.FP32_TO_FP16_STREAMING,
+                conditioning.conversionStrategy
+            )
+        }
         listOf(
             "realisticvisionhyper_sd15_qnn228",
             "dreamshaper_sd15_qnn228"
@@ -511,26 +540,28 @@ class ModelScopeClientTest {
             assertNotNull(profile)
             assertEquals("2.28", profile!!.qnnSdk)
             assertEquals(68, profile.htpArch)
-            assertTrue(profile.completeBundleRuntime)
+            assertFalse(profile.completeBundleRuntime)
         }
         val cyberProfile = cyberRealisticQnn.imageEngineBundle!!.requiredRuntimeProfile
         assertNotNull(cyberProfile)
         assertEquals("2.28", cyberProfile!!.qnnSdk)
-        assertEquals(68, cyberProfile.htpArch)
+        assertEquals(73, cyberProfile.htpArch)
         assertFalse(cyberProfile.completeBundleRuntime)
-        assertNull(
-            recommendations.first { it.id == "meinamix_sd15_qnn228" }
-                .imageEngineBundle!!
-                .requiredRuntimeProfile
-        )
+        val meinaProfile = recommendations.first { it.id == "meinamix_sd15_qnn228" }
+            .imageEngineBundle!!
+            .requiredRuntimeProfile
+        assertNotNull(meinaProfile)
+        assertEquals("2.28", meinaProfile!!.qnnSdk)
+        assertEquals(73, meinaProfile.htpArch)
+        assertFalse(meinaProfile.completeBundleRuntime)
         assertEquals(3, cyberRealisticQnn.imageEngineBundle!!.qnnSmokeSpecs.size)
         assertEquals("unet.bin", cyberRealisticQnn.imageEngineBundle!!.qnnSmokeSpecs.first().contextBinary)
         val cyberEncoder = cyberRealisticQnn.imageEngineBundle!!.qnnSmokeSpecs.single {
             it.contextBinary == "vae_encoder.bin"
         }
-        assertEquals(58_870_768L, cyberEncoder.expectedContextSizeBytes)
+        assertEquals(41_438_176L, cyberEncoder.expectedContextSizeBytes)
         assertEquals(
-            "f2a5d073d0c4492361eb49005f03acd6ecdceba652c6fc7ba68eddd2b4d98da7",
+            "18e3c15d0a5ee3a66a5831ee7201e3bbb90ce5aedc71a396db3042ff0871de97",
             cyberEncoder.expectedContextSha256
         )
         assertEquals(listOf(1, 3, 512, 512), cyberEncoder.inputs.single().shape)
@@ -757,11 +788,11 @@ class ModelScopeClientTest {
         val meinaArchive = requireNotNull(meinaMix.imageEngineBundle)
             .requiredComponents
             .single { it.role == ImageEngineBundleComponentRole.DIFFUSION }
-        assertEquals("17d26a779cf2a53acc6caf0345c663767c293c5a", meinaMix.revision)
+        assertEquals("9e9b40eda42a74f9d99735c149ad4a74cdf5fe32", meinaMix.revision)
         assertEquals(meinaMix.revision, meinaArchive.revision)
-        assertEquals(1_228_483_146L, meinaArchive.expectedSizeBytes)
+        assertEquals(1_031_765_133L, meinaArchive.expectedSizeBytes)
         assertEquals(
-            "120aa73eb843bf24a96fe067baa2c4f97fb3a95620c36caffe080ed7f4503d09",
+            "90463ac0db6eb7424bb6c7a048c811bde2996b2321eaf58b64d02d626c333098",
             meinaArchive.sha256
         )
 
@@ -794,7 +825,7 @@ class ModelScopeClientTest {
         val userFacingChat = client.userFacingRecommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.CHAT }
 
-        assertEquals(33, userFacingChat.size)
+        assertEquals(78, userFacingChat.size)
         val cpuChat = userFacingChat.filter {
             it.computeBackend != RecommendedComputeBackend.NPU &&
                 it.chatRuntime != RecommendedChatRuntime.GENIEX_QAIRT
@@ -803,35 +834,17 @@ class ModelScopeClientTest {
             it.computeBackend == RecommendedComputeBackend.NPU ||
                 it.chatRuntime == RecommendedChatRuntime.GENIEX_QAIRT
         }
-        assertEquals(18, cpuChat.size)
-        assertEquals(15, npuChat.size)
+        assertEquals(59, cpuChat.size)
+        assertEquals(19, npuChat.size)
         assertTrue(cpuChat.all { it.status == RecommendedModelStatus.EXPERIMENTAL })
-        assertEquals(
-            setOf(
-                RecommendedModelStatus.RECOMMENDED,
-                RecommendedModelStatus.EXPERIMENTAL,
-                RecommendedModelStatus.PENDING_INTEGRATION,
-                RecommendedModelStatus.NOT_RECOMMENDED
-            ),
-            npuChat.map { it.status }.toSet()
-        )
-        assertTrue(
-            userFacingChat.all { model ->
-                model.downloadable || model.id in setOf("gemma4_e4b_litertlm_npu", "gemma4_12b_litertlm_npu")
-            }
-        )
-        assertEquals(
-            setOf("gemma4_e4b_litertlm_npu", "gemma4_12b_litertlm_npu"),
-            userFacingChat.filterNot { it.downloadable }.map { it.id }.toSet()
-        )
+        assertEquals(setOf(RecommendedModelStatus.EXPERIMENTAL), npuChat.map { it.status }.toSet())
+        assertTrue(userFacingChat.all { it.downloadable })
+        assertTrue(userFacingChat.none { it.status == RecommendedModelStatus.NOT_RECOMMENDED })
+        assertTrue(userFacingChat.none { it.status == RecommendedModelStatus.PENDING_INTEGRATION })
         assertTrue(
             userFacingChat.all { model ->
                 val matchingChipset = model.supportedChipsetCodes.firstOrNull().orEmpty()
-                model.downloadable && model.downloadEligibilityFor(matchingChipset).canDownload ||
-                    !model.downloadable && model.id in setOf(
-                        "gemma4_e4b_litertlm_npu",
-                        "gemma4_12b_litertlm_npu"
-                    )
+                model.downloadable && model.downloadEligibilityFor(matchingChipset).canDownload
             }
         )
     }
@@ -954,7 +967,12 @@ class ModelScopeClientTest {
             assertNull(bundle.executionProfile!!.graph.htpArch)
             assertEquals("2.28", bundle.requiredRuntimeProfile?.qnnSdk)
             assertEquals(75, bundle.requiredRuntimeProfile?.htpArch)
-            assertFalse(requireNotNull(bundle.requiredRuntimeProfile).completeBundleRuntime)
+            // Only the mirrored 8gen3 archive bundles a full multi-arch runtime;
+            // the other SDXL archives remain on the APK/OEM runtime path.
+            assertEquals(
+                id == "realismsdxl_dmd2_alt_qnn228",
+                requireNotNull(bundle.requiredRuntimeProfile).completeBundleRuntime
+            )
         }
 
         conditionalOnlyImageIds.forEach { id ->
@@ -1246,10 +1264,15 @@ class ModelScopeClientTest {
     @Test
     fun sd15QnnRecommendationsPinDistinctVaeEncoderIdentities() {
         val expected = mapOf(
-            "cyberrealistic_sd15_qnn228" to (58_870_768L to "f2a5d073d0c4492361eb49005f03acd6ecdceba652c6fc7ba68eddd2b4d98da7"),
-            "realisticvisionhyper_sd15_qnn228" to (58_862_576L to "629797a9eb5204a2465fa993e9efa2546c60dce93d9bcd009ba7b06fc62ecf3b"),
-            "dreamshaper_sd15_qnn228" to (58_862_576L to "6baf4c28749e310404c1b079230cd47296d389fb4037f05267e589a50294bc66"),
-            "meinamix_sd15_qnn228" to (41_438_176L to "b32367e717c331cbacce7dc3482c7e5668dea90c8cc77396dee3761845d2bdd6")
+            "cyberrealistic_sd15_qnn228" to (41_438_176L to "18e3c15d0a5ee3a66a5831ee7201e3bbb90ce5aedc71a396db3042ff0871de97"),
+            "realisticvisionhyper_sd15_qnn228" to (58_866_672L to "daea7ad9561c6eee914d832a3a5317f6298a19944450bd99fc2a6da9a77c1469"),
+            "dreamshaper_sd15_qnn228" to (58_809_328L to "2d42203ed412be2669d3665e873450591de540170a32c0672329044b9e97985f"),
+            "meinamix_sd15_qnn228" to (41_438_176L to "f4835b45e2e937569b63b191e48b3a31f38ed0810b1e0c9ee7d4ff8442db02df"),
+            "anythingv5_qnn228" to (58_862_576L to "423592eec6591f5a5b36942bad2ddadff4913090b1d5fc01e4fa0eb7da355001"),
+            "qteamix_qnn228" to (58_870_768L to "02068217ebd78a4b5180ad289a374e6c1a66d996f36fef85c31c8a936786bcfe"),
+            "absolutereality_qnn228" to (58_866_672L to "de8bb60225d97c1a81b4194590a625874f89a94066cd49c9d4abcaf0482e0713"),
+            "cuteyukimix_qnn228" to (58_862_576L to "85f69617a14796f6de42dbf424e6bc2376c3de36564fe8e6e59ea8b6b98a9987"),
+            "chilloutmix_qnn228" to (58_866_672L to "2fa2cf3367262b93011b8c38599a5df8be1559a6d579f537029cc505f469ec99")
         )
 
         expected.forEach { (id, identity) ->
@@ -1273,7 +1296,7 @@ class ModelScopeClientTest {
         val allRecommendations = client.recommendedModels()
         val recommendations = client.userFacingRecommendedModels()
 
-        assertEquals(60, recommendations.size)
+        assertEquals(133, recommendations.size)
         assertTrue(recommendations.all { it.visibleInRecommendations })
 
         val cpuChat = recommendations.filter {
@@ -1292,11 +1315,11 @@ class ModelScopeClientTest {
         val gpuImage = recommendations.filter { it.section == RecommendedModelSection.GPU_IMAGE }
         val npuImage = recommendations.filter { it.section == RecommendedModelSection.NPU_IMAGE }
 
-        assertEquals(18, cpuChat.size)
-        assertEquals(15, npuChat.size)
-        assertEquals(14, cpuImage.size)
+        assertEquals(59, cpuChat.size)
+        assertEquals(19, npuChat.size)
+        assertEquals(34, cpuImage.size)
         assertEquals(1, gpuImage.size)
-        assertEquals(12, npuImage.size)
+        assertEquals(20, npuImage.size)
 
         fun cpuChatIds(group: ModelScopeRecommendedGroup): List<String> = cpuChat
             .filter { it.group == group }
@@ -1306,8 +1329,17 @@ class ModelScopeClientTest {
         assertEquals(
             listOf(
                 "qwen35_08b_mnn36",
+                "qwen35_2b_q4",
                 "qwen35_2b_abliterated_gguf",
+                "minicpm5_1b_gguf",
+                "qwen35_08b_abliterated_gguf",
+                "gemma4_e2b_iq4",
                 "gemma4_e2b_uncensored_gguf",
+                "bitcpm4_cann_3b_tq2",
+                "minicpm5_1b_mnn",
+                "lfm3_17b_q4_k_m_gguf",
+                "nemotron_35_bolt_e2b_q4_k_m_gguf",
+                "bitcpm4_cann_1b_tq2",
                 "gemma4_e2b_litertlm_cpu",
                 "gemma4_e2b_litertlm_gpu",
                 "qwen35_08b_uncensored_mnn"
@@ -1317,7 +1349,19 @@ class ModelScopeClientTest {
         assertEquals(
             listOf(
                 "qwen35_4b_uncensored_mnn",
+                "qwen35_4b_abliterated_gguf",
+                "bitcpm4_cann_8b_tq2",
+                "minicpm_v46_q4",
+                "qwen35_4b_mnn",
+                "minicpm5_2b_mnn",
+                "minicpm5_2b_gguf",
+                "minicpm_v47_1b_gguf",
+                "gemma4_e4b_iq4",
+                "minicpm_v47_1b_mnn",
+                "nemotron_35_bolt_e4b_q4_k_m_gguf",
                 "gemma4_e4b_uncensored_gguf",
+                "gemma4_e2b_qat_q4_0_gguf",
+                "gemma4_e4b_qat_q4_0_gguf",
                 "gemma4_e4b_litertlm_cpu",
                 "gemma4_e4b_litertlm_gpu"
             ),
@@ -1326,33 +1370,57 @@ class ModelScopeClientTest {
         assertEquals(
             listOf(
                 "qwen35_9b_uncensored_mnn",
+                "qwen35_9b_abliterated_gguf",
                 "qwen4_35b_a3b_hexq2k_dflash2",
                 "minicpm5_15b_a2_5b_k4",
                 "qwen4_35b_a3b_ud_iq1_s",
+                "qwen35_9b_mnn",
+                "gemma4_12b_qat_q4_0_gguf",
+                "glm47_flash_tq1",
                 "qwen35_35b_a3b_iq2_xxs",
+                "google_gemma4_26b_a4b_iq2_xxs",
+                "gemma4_26b_a4b_mnn",
+                "ling30_tiny_q4_k_m_gguf",
+                "minicpm5_15b_q3_gud_lco",
+                "gemma4_26b_a4b_qat_q4_0_gguf",
+                "qwen38_27b_ud_iq2_xxs",
+                "inkling_2_mini_iq2_xxs",
+                "muse_glimmer_15_30b_iq2_xxs",
+                "nanbeige43_33b_q3_k_m_gguf",
+                "lfm25_24b_a2b_q4_k_m_gguf",
+                "bonsai_25_27b_q2_0",
+                "gemma4_31b_qat_q4_0_gguf",
+                "minicpm_v47_35b_a3b_iq3_m",
                 "gemma4_26b_a4b_abliterated_gguf",
+                "loyal_6gb",
                 "gemma4_12b_litertlm_cpu",
-                "gemma4_12b_litertlm_gpu"
+                "gemma4_12b_litertlm_gpu",
+                "gemma4_26b_a4b_litertlm_gpu",
+                "gemma4_31b_litertlm_gpu"
             ),
             cpuChatIds(ModelScopeRecommendedGroup.QUALITY_CHAT)
         )
         assertEquals(
             listOf(
                 "qwen3_vl_4b_qairt_w4a16",
+                "nanbeige43_3b_iq4_nl_dflash2",
                 "qwen3_4b_2507_qairt_w4a16",
                 "ling30_tiny_qnn",
                 "qwen35_2b_q4_0_geniex",
+                "minicpm5_lco_hybrid",
+                "minicpm5_lco_npu_dspark",
+                "qwen35_4b_q4_0_geniex",
+                "nanbeige43_3b_litertlm_htp",
                 "qwen3_06b_qairt_w4a16",
                 "gemma4_e2b_qat_q4_0_geniex",
                 "qwen3_8b_qairt_w4a16",
-                "nanbeige43_3b_q4_k_m",
+                "qwen35_9b_q4_0_geniex",
                 "nanbeige43_3b_geniex",
                 "ministral_3_3b_q4_0_geniex",
                 "qwen25_vl_7b_qairt_w4a16",
                 "gemma4_e4b_qat_q4_0_geniex",
-                "gemma4_e2b_litertlm_npu",
-                "gemma4_e4b_litertlm_npu",
-                "gemma4_12b_litertlm_npu"
+                "gemma4_26b_a4b_qat_q4_0_geniex",
+                "gemma4_e2b_litertlm_npu"
             ),
             npuChat.sortedBy { it.priority }.map { it.id }
         )
@@ -1360,6 +1428,11 @@ class ModelScopeClientTest {
         assertEquals(
             setOf(
                 "sd15_mnn_512_quality",
+                "anythingv5_mnn",
+                "qteamix_mnn",
+                "absolutereality_mnn",
+                "cuteyukimix_mnn",
+                "chilloutmix_mnn",
                 "sd_turbo_512_experimental",
                 "mnn_sana_edit_v2",
                 "flux2_klein_4b_q4",
@@ -1369,9 +1442,24 @@ class ModelScopeClientTest {
                 "qwen_image_21_turbo",
                 "qwen_image_21_fp8",
                 "z_image_turbo_q4",
+                "z_image_turbo_fp8",
                 "qwen_image_21_q4_k_m",
                 "qwen_image_2512_q2",
                 "longcat_image_q4",
+                "ernie_image_turbo_q3",
+                "ernie_image_q3",
+                "hidream_o1_image_q4",
+                "ovis_image_7b_q4",
+                "chroma1_hd_q4",
+                "chroma1_radiance_q4",
+                "z_image_base_q4",
+                "qwen_image_edit_2511_q2",
+                "flux1_schnell_q4",
+                "flux1_dev_q4",
+                "flux1_krea_dev_q4",
+                "flux1_kontext_dev_q4",
+                "sd35_medium_q4",
+                "sd35_large_turbo_q4",
                 "anima_preview_q4"
             ),
             cpuImage.map { it.id }.toSet()
@@ -1386,10 +1474,18 @@ class ModelScopeClientTest {
                 "realisticvisionhyper_sd15_qnn228",
                 "dreamshaper_sd15_qnn228",
                 "meinamix_sd15_qnn228",
+                "anythingv5_qnn228",
+                "qteamix_qnn228",
+                "absolutereality_qnn228",
+                "cuteyukimix_qnn228",
+                "chilloutmix_qnn228",
                 "sdxl_base_qnn228",
                 "realismsdxl_dmd2_alt_qnn228",
                 "animagine_xl_v4_qnn228",
                 "cyberrealisticxl_qnn228",
+                "cyberrealisticxl_dmd2_qnn228",
+                "illustrious_v16_qnn228",
+                "illustrious_v16_dmd2_qnn228",
                 "qualcomm_sd15_gen5_qnn",
                 "qualcomm_sd21_gen5_qnn",
                 "qualcomm_controlnet_canny_gen5_qnn",
@@ -1399,6 +1495,8 @@ class ModelScopeClientTest {
         )
 
         val hiddenIds = allRecommendations.filterNot { it.visibleInRecommendations }.map { it.id }.toSet()
+        assertEquals(setOf("gemma4_e4b_litertlm_npu", "gemma4_12b_litertlm_npu"), hiddenIds)
+        // The nine cards that used to be withheld are part of the visible catalog now.
         assertEquals(
             setOf(
                 "bitcpm4_cann_1b_tq2",
@@ -1411,7 +1509,17 @@ class ModelScopeClientTest {
                 "minicpm_v46_q4",
                 "qwen35_2b_q4"
             ),
-            hiddenIds
+            recommendations.map { it.id }.filter { it in setOf(
+                "bitcpm4_cann_1b_tq2",
+                "bitcpm4_cann_3b_tq2",
+                "bitcpm4_cann_8b_tq2",
+                "gemma4_e2b_iq4",
+                "gemma4_e4b_iq4",
+                "glm47_flash_tq1",
+                "google_gemma4_26b_a4b_iq2_xxs",
+                "minicpm_v46_q4",
+                "qwen35_2b_q4"
+            ) }.toSet()
         )
         assertTrue(
             allRecommendations.none { it.id in setOf(
@@ -1428,11 +1536,7 @@ class ModelScopeClientTest {
 
         assertTrue(
             recommendations.all {
-                it.downloadable || it.id in setOf(
-                    "gemma4_e4b_litertlm_npu",
-                    "gemma4_12b_litertlm_npu",
-                    "mediatek_anima_npu_np9"
-                )
+                it.downloadable || it.id == "mediatek_anima_npu_np9"
             }
         )
         val meinaMix = recommendations.single { it.id == "meinamix_sd15_qnn228" }
@@ -1520,14 +1624,33 @@ class ModelScopeClientTest {
         }
         assertEquals(
             listOf(
-                "cyberrealistic_sd15_qnn228",
                 "realisticvisionhyper_sd15_qnn228",
-                "dreamshaper_sd15_qnn228"
+                "anythingv5_qnn228",
+                "dreamshaper_sd15_qnn228",
+                "qteamix_qnn228",
+                "absolutereality_qnn228",
+                "cuteyukimix_qnn228",
+                "chilloutmix_qnn228"
             ),
             genericSd15NpuImages.sortedBy { it.priority }.map { it.id }
         )
         assertTrue(genericSd15NpuImages.all { it.recommendedFileName.contains("min", ignoreCase = true) })
         assertTrue(genericSd15NpuImages.all { it.downloadPolicy == RecommendedModelDownloadPolicy.ANY_SNAPDRAGON })
+        // The two public 8gen2 archives carry 8gen2/HTPv73 contracts, not the
+        // generic min HTPv68 baseline.
+        val gen2Sd15NpuImages = npuImage.filter {
+            it.imageEngineBundle?.requiredRuntimeProfile?.htpArch == 73 &&
+                it.kind == ModelScopeRecommendedKind.IMAGE
+        }
+        assertEquals(
+            setOf("cyberrealistic_sd15_qnn228", "meinamix_sd15_qnn228"),
+            gen2Sd15NpuImages.map { it.id }.toSet()
+        )
+        assertTrue(
+            gen2Sd15NpuImages.all {
+                it.imageEngineBundle?.minDeviceTier == ImageEngineMinDeviceTier.SNAPDRAGON_8_GEN2
+            }
+        )
     }
 
     @Test
@@ -2540,12 +2663,37 @@ class ModelScopeClientTest {
             ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
         ),
         "dreamshaper_sd15_qnn228" to ExpectedImageProfile(
-            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            "community.sd15.legacy-fp32.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.LEGACY_FP32,
             20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
             ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
         ),
         "meinamix_sd15_qnn228" to ExpectedImageProfile(
             "community.sd15.legacy-fp32.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.LEGACY_FP32,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "anythingv5_qnn228" to ExpectedImageProfile(
+            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "qteamix_qnn228" to ExpectedImageProfile(
+            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "absolutereality_qnn228" to ExpectedImageProfile(
+            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "cuteyukimix_qnn228" to ExpectedImageProfile(
+            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "chilloutmix_qnn228" to ExpectedImageProfile(
+            "community.sd15.qnn228", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
             20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
             ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
         ),
@@ -2575,6 +2723,24 @@ class ModelScopeClientTest {
             ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.13025,
             clip2PadRule = ImageEngineClipPadRule.ZERO
         ),
+        "cyberrealisticxl_dmd2_qnn228" to ExpectedImageProfile(
+            "community.sdxl.dmd2-lcm.qnn228", ImageEngineModelFamily.SDXL, ImageEngineModelVariant.DMD2_ALT,
+            8, 1.0, false, ImageEngineSchedulerAlgorithm.LCM, 1024, 1024,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.13025,
+            clip2PadRule = ImageEngineClipPadRule.ZERO
+        ),
+        "illustrious_v16_qnn228" to ExpectedImageProfile(
+            "community.sdxl.base.qnn228", ImageEngineModelFamily.SDXL, ImageEngineModelVariant.SDXL_BASE,
+            30, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 1024, 1024,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.13025,
+            clip2PadRule = ImageEngineClipPadRule.ZERO
+        ),
+        "illustrious_v16_dmd2_qnn228" to ExpectedImageProfile(
+            "community.sdxl.dmd2-lcm.qnn228", ImageEngineModelFamily.SDXL, ImageEngineModelVariant.DMD2_ALT,
+            8, 1.0, false, ImageEngineSchedulerAlgorithm.LCM, 1024, 1024,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.13025,
+            clip2PadRule = ImageEngineClipPadRule.ZERO
+        ),
         "qualcomm_sd15_gen5_qnn" to ExpectedImageProfile(
             "qualcomm.sd15.gen5.qnn245", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
             20, 7.5, true, ImageEngineSchedulerAlgorithm.EULER, 512, 512,
@@ -2599,6 +2765,31 @@ class ModelScopeClientTest {
             ImageEngineTokenizerBackend.MNN_MTOK, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215,
             clip1PadRule = ImageEngineClipPadRule.EOS
         ),
+        "anythingv5_mnn" to ExpectedImageProfile(
+            "mnn.sd15.community.512", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "qteamix_mnn" to ExpectedImageProfile(
+            "mnn.sd15.community.512", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "absolutereality_mnn" to ExpectedImageProfile(
+            "mnn.sd15.community.512", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "cuteyukimix_mnn" to ExpectedImageProfile(
+            "mnn.sd15.community.512", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
+        "chilloutmix_mnn" to ExpectedImageProfile(
+            "mnn.sd15.community.512", ImageEngineModelFamily.SD15, ImageEngineModelVariant.STANDARD,
+            20, 7.0, true, ImageEngineSchedulerAlgorithm.DPMPP_2M, 512, 512,
+            ImageEngineTokenizerBackend.TOKENIZERS_CPP, ImageEngineVaeScalingLocation.HOST_BEFORE_GRAPH, 0.18215
+        ),
         "mnn_sana_edit_v2" to ExpectedImageProfile(
             "mnn.sana-edit.v2", ImageEngineModelFamily.SANA, ImageEngineModelVariant.SANA_EDIT,
             10, 4.5, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 512, 512,
@@ -2615,6 +2806,12 @@ class ModelScopeClientTest {
         "z_image_turbo_q4" to ExpectedImageProfile(
             "sdcpp.z-image-turbo", ImageEngineModelFamily.Z_IMAGE, ImageEngineModelVariant.Z_IMAGE_TURBO,
             8, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 512, 512,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "z_image_turbo_fp8" to ExpectedImageProfile(
+            "sdcpp.z-image-turbo-fp8", ImageEngineModelFamily.Z_IMAGE, ImageEngineModelVariant.Z_IMAGE_TURBO,
+            8, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
             ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
             tokenizerMaxLength = 512
         ),
@@ -2682,6 +2879,90 @@ class ModelScopeClientTest {
             ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
             tokenizerMaxLength = 512
         ),
+        "ernie_image_turbo_q3" to ExpectedImageProfile(
+            "sdcpp.ernie-image-turbo", ImageEngineModelFamily.ERNIE_IMAGE, ImageEngineModelVariant.ERNIE_IMAGE_TURBO,
+            8, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "ernie_image_q3" to ExpectedImageProfile(
+            "sdcpp.ernie-image", ImageEngineModelFamily.ERNIE_IMAGE, ImageEngineModelVariant.ERNIE_IMAGE,
+            28, 5.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "hidream_o1_image_q4" to ExpectedImageProfile(
+            "sdcpp.hidream-o1-image", ImageEngineModelFamily.HIDREAM_O1, ImageEngineModelVariant.HIDREAM_O1,
+            50, 5.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "ovis_image_7b_q4" to ExpectedImageProfile(
+            "sdcpp.ovis-image-7b", ImageEngineModelFamily.OVIS_IMAGE, ImageEngineModelVariant.OVIS_IMAGE,
+            20, 5.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "chroma1_hd_q4" to ExpectedImageProfile(
+            "sdcpp.chroma1-hd", ImageEngineModelFamily.CHROMA, ImageEngineModelVariant.CHROMA1_HD,
+            28, 4.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "chroma1_radiance_q4" to ExpectedImageProfile(
+            "sdcpp.chroma1-radiance", ImageEngineModelFamily.CHROMA, ImageEngineModelVariant.CHROMA1_RADIANCE,
+            28, 4.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "z_image_base_q4" to ExpectedImageProfile(
+            "sdcpp.z-image-base", ImageEngineModelFamily.Z_IMAGE, ImageEngineModelVariant.Z_IMAGE_BASE,
+            30, 4.0, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "qwen_image_edit_2511_q2" to ExpectedImageProfile(
+            "sdcpp.qwen-image-edit-2511", ImageEngineModelFamily.QWEN_IMAGE, ImageEngineModelVariant.QWEN_IMAGE_EDIT,
+            20, 2.5, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "flux1_schnell_q4" to ExpectedImageProfile(
+            "sdcpp.flux1-schnell", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX1_SCHNELL,
+            4, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "flux1_dev_q4" to ExpectedImageProfile(
+            "sdcpp.flux1-dev", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX1_DEV,
+            20, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "flux1_krea_dev_q4" to ExpectedImageProfile(
+            "sdcpp.flux1-krea-dev", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX1_KREA,
+            28, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "flux1_kontext_dev_q4" to ExpectedImageProfile(
+            "sdcpp.flux1-kontext-dev", ImageEngineModelFamily.FLUX, ImageEngineModelVariant.FLUX1_KONTEXT,
+            20, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "sd35_medium_q4" to ExpectedImageProfile(
+            "sdcpp.sd35-medium", ImageEngineModelFamily.SD3, ImageEngineModelVariant.SD35_MEDIUM,
+            28, 4.5, true, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
+        "sd35_large_turbo_q4" to ExpectedImageProfile(
+            "sdcpp.sd35-large-turbo", ImageEngineModelFamily.SD3, ImageEngineModelVariant.SD35_LARGE_TURBO,
+            4, 1.0, false, ImageEngineSchedulerAlgorithm.FLOW_MATCH, 1024, 1024,
+            ImageEngineTokenizerBackend.SDCPP_NATIVE, ImageEngineVaeScalingLocation.RUNTIME_NATIVE, 1.0,
+            tokenizerMaxLength = 512
+        ),
         "anima_preview_q4" to ExpectedImageProfile(
             "sdcpp.anima-preview", ImageEngineModelFamily.ANIMA, ImageEngineModelVariant.ANIMA_PREVIEW,
             8, 6.0, true, ImageEngineSchedulerAlgorithm.EULER, 512, 512,
@@ -2693,22 +2974,41 @@ class ModelScopeClientTest {
 
     private fun expectedNegativePrompt(id: String): String? = when (id) {
         "cyberrealistic_sd15_qnn228",
-        "realisticvisionhyper_sd15_qnn228" -> RecommendedImageDefaults.PHOTO_NEGATIVE_PROMPT
+        "realisticvisionhyper_sd15_qnn228",
+        "absolutereality_qnn228",
+        "chilloutmix_qnn228",
+        "absolutereality_mnn",
+        "chilloutmix_mnn" -> RecommendedImageDefaults.PHOTO_NEGATIVE_PROMPT
         "dreamshaper_sd15_qnn228",
         "qualcomm_sd15_gen5_qnn",
         "qualcomm_sd21_gen5_qnn",
         "qualcomm_controlnet_canny_gen5_qnn",
         "sd15_mnn_512_quality" -> RecommendedImageDefaults.SD15_NEGATIVE_PROMPT
-        "meinamix_sd15_qnn228" -> RecommendedImageDefaults.ANIME_NEGATIVE_PROMPT
-        "animagine_xl_v4_qnn228" -> RecommendedImageDefaults.ANIMAGINE_XL_NEGATIVE_PROMPT
+        "meinamix_sd15_qnn228",
+        "anythingv5_qnn228",
+        "qteamix_qnn228",
+        "cuteyukimix_qnn228",
+        "anythingv5_mnn",
+        "qteamix_mnn",
+        "cuteyukimix_mnn" -> RecommendedImageDefaults.ANIME_NEGATIVE_PROMPT
+        "animagine_xl_v4_qnn228",
+        "illustrious_v16_qnn228" -> RecommendedImageDefaults.ANIMAGINE_XL_NEGATIVE_PROMPT
         "sdxl_base_qnn228" -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
         "cyberrealisticxl_qnn228" -> RecommendedImageDefaults.CYBERREALISTIC_XL_NEGATIVE_PROMPT
         "mnn_sana_edit_v2" -> RecommendedImageDefaults.EDIT_NEGATIVE_PROMPT
         "qwen_image_21_q4_k_m",
         "qwen_image_21_fp8" -> ""
-        "qwen_image_2512_q2" -> RecommendedImageDefaults.QWEN_IMAGE_2512_NEGATIVE_PROMPT
+        "qwen_image_2512_q2",
+        "qwen_image_edit_2511_q2" -> RecommendedImageDefaults.QWEN_IMAGE_2512_NEGATIVE_PROMPT
         "longcat_image_q4" -> RecommendedImageDefaults.LONGCAT_IMAGE_NEGATIVE_PROMPT
+        "ernie_image_q3",
+        "hidream_o1_image_q4",
+        "ovis_image_7b_q4",
+        "chroma1_hd_q4",
+        "chroma1_radiance_q4",
+        "z_image_base_q4",
         "anima_preview_q4" -> ""
+        "sd35_medium_q4" -> RecommendedImageDefaults.SDXL_NEGATIVE_PROMPT
         in conditionalOnlyImageIds -> null
         else -> error("Missing expected image negative-prompt contract for $id")
     }

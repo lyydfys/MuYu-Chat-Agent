@@ -42,6 +42,7 @@ internal data class RecommendationCardHost(
     val onShowFiles: (ModelScopeRecommendedModel) -> Unit,
     val onDownload: (ModelScopeRecommendedModel) -> Unit,
     val onOpenPage: (String) -> Unit,
+    val onOpenInAppPage: (String) -> Unit = onOpenPage,
     val onOpenLocalModel: (String) -> Unit,
     val onVerifyLocalModel: (String) -> Unit,
     val onLoadLocalChatModel: (ModelManifest) -> Unit,
@@ -77,7 +78,12 @@ internal fun RecommendedModelItem(
             enabled = !host.state.isBusy,
             onShowFiles = { host.onShowFiles(model) },
             onDownload = { host.onDownload(model) },
-            onOpenPage = { host.onOpenPage(model.modelPageUrl) }
+            onOpenPage = { host.onOpenPage(model.modelPageUrl) },
+            onOpenExternalPage = host.onOpenPage,
+            onOpenInAppUrl = host.onOpenInAppPage,
+            siblingModels = host.state.recommendedRemoteModels,
+            onShowFilesForModel = host.onShowFiles,
+            onDownloadModel = host.onDownload
         )
 
         RecommendationViewMode.COMPACT -> RecommendedModelCompactCard(
@@ -113,6 +119,7 @@ internal fun RecommendedModelCompactCard(
         deviceIsSnapdragon = host.state.deviceIsSnapdragon
     )
     var detailsExpanded by rememberSaveable(model.id) { mutableStateOf(false) }
+    var introVisible by rememberSaveable(model.id) { mutableStateOf(false) }
     // 配色只看稳定的档位枚举：fitLabel 是本地化展示文案，按中文比较在英文界面下恒不成立。
     val fitColor = if (state.fitLevel == DeviceFitLevel.BELOW_RECOMMENDATION) {
         MaterialTheme.colorScheme.error
@@ -197,8 +204,11 @@ internal fun RecommendedModelCompactCard(
         )
         RecommendedCardInstallStatus(state)
         RecommendedCardBlockLine(state)
-        McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
-            Text(detailsToggleLabel)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            McaButton(style = McaButtonStyle.Text, onClick = { detailsExpanded = !detailsExpanded }) {
+                Text(detailsToggleLabel)
+            }
+            RecommendedModelIntroButton(onClick = { introVisible = true })
         }
         AnimatedVisibility(
             visible = detailsExpanded,
@@ -237,6 +247,28 @@ internal fun RecommendedModelCompactCard(
             onVerifyLocalChatModel = host.onVerifyLocalChatModel,
             onImportLocalImageModel = host.onImportLocalImageModel,
             manualImportRequired = model.manualImportRequired
+        )
+    }
+    if (introVisible) {
+        RecommendedModelIntroSheetHost(
+            model = model,
+            siblingModels = host.state.recommendedRemoteModels,
+            localModels = host.state.localModels,
+            localImageModels = host.state.localImageModels,
+            qairtVerifiedLocalModelIds = host.state.qairtVerifiedLocalModelIds,
+            deviceTotalRamBytes = host.state.deviceTotalRamBytes,
+            deviceAvailableRamBytes = host.state.deviceAvailableRamBytes,
+            deviceChipsetCode = host.state.deviceChipsetCode,
+            deviceSupportedAbis = host.state.deviceSupportedAbis,
+            deviceIsSnapdragon = host.state.deviceIsSnapdragon,
+            enabled = !host.state.isBusy,
+            onOpenInAppUrl = host.onOpenInAppPage,
+            onShowFiles = host.onShowFiles,
+            onDownload = host.onDownload,
+            onOpenLocalModel = host.onOpenLocalModel,
+            onLoadLocalChatModel = host.onLoadLocalChatModel,
+            onImportLocalImageModel = host.onImportLocalImageModel,
+            onDismiss = { introVisible = false }
         )
     }
 }

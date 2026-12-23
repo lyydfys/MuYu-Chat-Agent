@@ -46,6 +46,8 @@
     <string name="recommendation_filter_sheet_facet_task">Task</string>
     <string name="recommendation_filter_sheet_facet_backend">Runtime route</string>
     <string name="recommendation_filter_sheet_facet_ram">Memory tier</string>
+    <string name="recommendation_filter_sheet_facet_image_capability">Image capability</string>
+    <string name="recommendation_filter_sheet_facet_image_series">Image family</string>
     <string name="recommendation_filter_sheet_facet_any">Any</string>
     <string name="recommendation_filter_sheet_ram_hint">Not annotated means the catalog gives no recommended memory.</string>
 
