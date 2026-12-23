@@ -71,6 +71,85 @@ class McaInferenceServiceLoadRecoveryTest {
     }
 
     @Test
+    fun unconfirmedNativeReleaseBlocksReplacementLoadAndPreservesThePreviousRuntime() = runBlocking {
+        val mnn = FakeLocalChatRunner()
+        val llama = FakeLocalChatRunner(runnerRuntime = LocalChatRuntime.LLAMA_CPP)
+        val service = McaInferenceService(
+            context = FakeContext(),
+            runners = mapOf(
+                LocalChatRuntime.MNN_CPU to mnn,
+                LocalChatRuntime.LLAMA_CPP to llama
+            )
+        )
+        service.loadModel(
+            "/models/first/config.json",
+            LocalChatRuntime.MNN_CPU,
+            LoadParams(nCtx = 2048, nThreads = 2)
+        ).getOrThrow()
+
+        mnn.nativeReleaseConfirmed = false
+        mnn.nativeReleaseMessageValue = "native owner still alive"
+
+        val failed = service.loadModel(
+            "/models/second/model.gguf",
+            LocalChatRuntime.LLAMA_CPP,
+            LoadParams(nCtx = 2048, nThreads = 2)
+        )
+
+        assertTrue(failed.isFailure)
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("native owner still alive"))
+        assertEquals("no replacement native load may run over an unreleased owner", 1, mnn.loadCalls)
+        assertEquals("the new runtime must not be loaded", 0, llama.loadCalls)
+        assertEquals("the previous runtime remains the active retry target", "mnn_cpu", service.stats.value.backend)
+        assertFalse(service.stats.value.loaded)
+        assertTrue(service.stats.value.lastError.orEmpty().contains("native owner still alive"))
+
+        // Once the previous owner proves release, the same replacement request can proceed.
+        mnn.nativeReleaseConfirmed = true
+        val retry = service.loadModel(
+            "/models/second/model.gguf",
+            LocalChatRuntime.LLAMA_CPP,
+            LoadParams(nCtx = 2048, nThreads = 2)
+        ).getOrThrow()
+
+        assertTrue(retry.loaded)
+        assertEquals(1, llama.loadCalls)
+        assertEquals("llama_cpp", service.stats.value.backend)
+    }
+
+    @Test
+    fun throwingUnloadAlsoBlocksReplacementLoad() = runBlocking {
+        val runner = FakeLocalChatRunner()
+        val service = McaInferenceService(
+            context = FakeContext(),
+            runners = mapOf(LocalChatRuntime.MNN_CPU to runner)
+        )
+        service.loadModel("/models/first/config.json", LocalChatRuntime.MNN_CPU).getOrThrow()
+        runner.nativeReleaseConfirmed = false
+        runner.unloadFailure = IllegalStateException("injected unload failure")
+
+        // Same model path but a different load signature bypasses the idempotent MNN fast path and
+        // reaches the unload boundary that must refuse the replacement.
+        val failed = service.loadModel(
+            "/models/first/config.json",
+            LocalChatRuntime.MNN_CPU,
+            LoadParams(nCtx = 4096, nThreads = 2)
+        )
+
+        assertTrue(failed.isFailure)
+        val failure = failed.exceptionOrNull()?.message.orEmpty()
+        assertTrue(
+            "the refused replacement must carry a release-failure diagnostic: $failure",
+            failure.contains("injected unload failure") ||
+                failure.contains("release") ||
+                failure.contains("释放") ||
+                failure.contains("IllegalStateException")
+        )
+        assertEquals("the replacement load must not start", 1, runner.loadCalls)
+        assertFalse(service.stats.value.loaded)
+    }
+
+    @Test
     fun truncatedLiteRtLmContainerIsRejectedBeforeNativeLoad() = runBlocking {
         val model = Files.createTempFile("truncated", ".litertlm").toFile()
         val bytes = ByteArray(64)
@@ -1761,6 +1840,9 @@ class McaInferenceServiceLoadRecoveryTest {
         var requestStopCalls = 0
         var beginCalls = 0
         var shutdownCalls = 0
+        var unloadFailure: Throwable? = null
+        var nativeReleaseConfirmed: Boolean = true
+        var nativeReleaseMessageValue: String? = null
         var beginReturnCode = 0
         var beginFailure: Throwable? = null
         var loadFailure: Throwable? = null
@@ -1789,7 +1871,12 @@ class McaInferenceServiceLoadRecoveryTest {
 
         override fun unloadModel() {
             unloadCalls += 1
+            unloadFailure?.let { throw it }
         }
+
+        override fun isNativeReleaseConfirmed(): Boolean = nativeReleaseConfirmed
+
+        override fun nativeReleaseMessage(): String? = nativeReleaseMessageValue
 
         override fun beginCompletion(messagesJson: String, paramsJson: String): Int {
             beginCalls += 1

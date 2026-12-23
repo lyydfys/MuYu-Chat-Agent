@@ -30,6 +30,7 @@ internal suspend fun McaInferenceService.beginNativeWithPrefillProgressLoop(
                 var downstreamPrefillEmissionFailed = false
                 val result = try {
                     val runtimeParamsJson = JSONObject(paramsJson).apply {
+                        attachAgentFunctions(activeRequest, runner.runtime, executionContext.requestId)
                         val sessionId = activeRequest.persistentSessionId?.trim()
                             ?.takeIf(String::isNotBlank)
                         val roleId = activeRequest.persistentRoleId?.trim()

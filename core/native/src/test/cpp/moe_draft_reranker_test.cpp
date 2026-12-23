@@ -31,5 +31,15 @@ int main() {
     if (scorer.load(value.data(), value.size() - 1) || scorer.ready()) return 8;
     value.back() = 'x';
     if (scorer.load(value.data(), value.size()) || scorer.ready()) return 9;
+    value.back() = '0';
+    ids[0] = 0;
+    value.replace(0, 4, "R02/");
+    if (!scorer.load(value.data(), value.size()) || scorer.positions() != 5) return 10;
+    if (!scorer.apply(history, 2, {3, 4, 7, 3}, ids.data(), scores.data(), 16, out)) return 11;
+    if (scorer.apply(history, 2, {3, 4, 7, 3, 4}, ids.data(), scores.data(), 16, out)) return 12;
+    value.replace(0, 4, "R03/");
+    if (scorer.load(value.data(), value.size()) || scorer.positions()) return 13;
+    value.replace(0, 4, "R01/");
+    if (!scorer.load(value.data(), value.size()) || scorer.positions() != 3) return 14;
     return 0;
 }

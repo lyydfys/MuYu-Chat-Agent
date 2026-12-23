@@ -93,7 +93,10 @@ data class RuntimeStats(
     val lastError: String? = null,
     /** True when no tokenizer/provider usage was available for this count. */
     val promptTokensEstimated: Boolean = false,
-    val completionTokensEstimated: Boolean = false
+    val completionTokensEstimated: Boolean = false,
+    /** Request-local hardware counters. Missing samples are distinct from idle. */
+    val htpCompletedBatches: Long? = null,
+    val gpuCompletedKernels: Long? = null
 ) {
     /** A single predicate shared by UI and API projections of runtime stats. */
     val hasVerifiedGpuExecution: Boolean

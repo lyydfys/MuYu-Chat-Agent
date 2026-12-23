@@ -65,7 +65,7 @@ struct Script {
     std::deque<std::vector<llama_token>> verified{};
     // Drafts written by common_speculative_draft() for the next verification step.
     std::deque<std::vector<llama_token>> drafts{};
-    enum class Distribution { normal, missing, nonfinite, duplicate, wrong_token, wrong_mass, fail };
+    enum class Distribution { normal, missing, partial, extra, nonfinite, duplicate, wrong_token, wrong_mass, fail };
     Distribution distribution{Distribution::normal};
     int rejection_calls{0};
     std::vector<int> verification_rows;

@@ -9,6 +9,7 @@
 
 #include "mca/llm/llm_prompt_formatter.hpp"
 #include "mca/llm/llama_speculative_engine.hpp"
+#include "mca/llm/mca_v3_draft.hpp"
 
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
@@ -67,6 +68,7 @@ void invalidate_speculative_contexts_locked(const std::string &reason) {
     g_spec_done = true;
     g_spec_prompt_tokens.clear();
     g_spec_draft_tokens.clear();
+    invalidate_prefix_cache_checkpoint_locked();
     clear_target_context_locked(reason);
     if (g_mtp_context != nullptr) {
         llama_memory_clear(llama_get_memory(g_mtp_context), false);
@@ -101,9 +103,11 @@ int thermal_status() {
     return -1;
 }
 
-mca::llm::MoeDraftPolicy::Counters read_draft_counters(llama_context *context) {
+mca::llm::MoeDraftPolicy::Counters read_draft_counters(llama_context *context, bool poll_thermal) {
     const auto stats = llama_get_moe_cache_stats(context);
-    return {stats.upload_bytes, stats.plan_us, thermal_status()};
+    return {stats.upload_bytes, stats.plan_us, poll_thermal ? thermal_status() : -1,
+            stats.misses, stats.upload_us, stats.hits, stats.victim_hits, stats.transfer_wait_us,
+            stats.page_shrinks};
 }
 
 bool trim_speculative_contexts_locked(llama_pos position, const char *label) {
@@ -119,6 +123,19 @@ bool trim_speculative_contexts_locked(llama_pos position, const char *label) {
 }
 } // namespace
 
+// Collection, width control and the stats snapshot must use the same
+// eligibility. A resident LES model has no paged expert cache.
+mca::llm::MoeDecodeTiming *decode_timing_locked() {
+    if (g_effective_config.moe_cache_mib > 0) return &g_moe_decode_timing;
+#if defined(MCA_LCO_CL_LAB)
+    if (g_effective_config.spec_type == "draft-dspark" && g_draft_model &&
+        llama_model_get_device(g_draft_model.get(), 0) != nullptr) {
+        return &g_moe_decode_timing;
+    }
+#endif
+    return nullptr;
+}
+
 mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     mca::llm::SpeculativeEnvironment env;
     env.model = g_model; env.context = g_context; env.mtp_context = g_mtp_context;
@@ -132,8 +149,10 @@ mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     env.spec_type = g_effective_config.spec_type;
     env.temperature = g_sampling_temp;
     env.code_draft = &g_code_draft;
+    env.draft_v3 = g_v3_draft.get();
     env.draft_policy = &g_draft_policy;
     env.read_counters = read_draft_counters;
+    env.set_pressure = llama_set_moe_pressure;
     env.spec_requested = g_spec_requested; env.spec_request_active = &g_spec_request_active;
     env.spec_request_reason = &g_spec_request_reason; env.spec_done = &g_spec_done;
     env.spec_pending_token = &g_spec_pending_token; env.spec_pending_valid = &g_spec_pending_valid;
@@ -149,7 +168,9 @@ mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     env.trim_speculative_contexts = [](llama_pos pos, const char *l) { return trim_speculative_contexts_locked(pos, l); };
     env.invalidate_speculative_contexts = [](const std::string &r) { invalidate_speculative_contexts_locked(r); };
     env.record_gpu_execution = []() { record_gpu_decode_execution_locked(); };
-    env.timing = g_effective_config.moe_cache_mib > 0 ? &g_moe_decode_timing : nullptr;
+    env.timing = decode_timing_locked();
+    env.dense_guard = g_effective_config.moe_cache_mib <= 0 ? &g_dense_draft_guard : nullptr;
+    env.draft_history = &g_draft_history;
     return env;
 }
 
@@ -158,13 +179,40 @@ bool prepare_speculative_request_locked() {
     // env.speculative_owner, so the session owner is never moved through this temporary
     // environment and no return path can drop it.
     auto env = make_speculative_environment_locked();
-    if (env.spec_type == "draft-dflash2" && g_draft_model && env.timing) {
+    if ((env.spec_type == "draft-dflash2" || env.spec_type == "draft-dspark") && g_draft_model) {
         char policy[32]{};
         const int bytes = llama_model_meta_val_str(g_draft_model.get(), "mca.draft.policy",
                                                     policy, sizeof(policy));
-        env.adaptive_draft = bytes == 9 && std::string(policy, 9) == "window-v1";
+        if (env.timing) {
+            env.draft_mode = env.spec_type == "draft-dspark"
+                    ? mca::llm::MoeDraftPolicy::dspark_mode(policy, bytes)
+                    : mca::llm::MoeDraftPolicy::runtime_mode(policy, bytes,
+                    g_effective_config.moe_cache_mib > 0, env.spec_draft_n_max);
+        } else if (env.spec_type == "draft-dflash2") {
+            env.dense_guard_opt_out = mca::llm::DenseDraftGuard::is_fixed_metadata(policy, bytes);
+        }
     }
     return mca::llm::LlamaSpeculativeEngine::prepare_speculative_request(env);
+}
+
+bool capture_v3_prefill_anchor_locked(int last_batch_rows) {
+    if (!g_v3_draft || !g_context || last_batch_rows <= 0) return false;
+    static constexpr int layers[mca::llm::McaV3Draft::kLayers] = {20, 24, 28, 32, 36};
+    mca::llm::McaV3Draft::Taps taps{};
+    for (int i = 0; i < mca::llm::McaV3Draft::kLayers; ++i) {
+        taps[(size_t) i] = llama_get_embeddings_layer_inp(g_context, (uint32_t) layers[i]);
+        if (!taps[(size_t) i]) {
+            g_last_error = "V3 target layer features were not extracted for layer " + std::to_string(layers[i]);
+            return false;
+        }
+    }
+    std::string error;
+    g_v3_draft->capture_prefill(taps, last_batch_rows - 1, &error);
+    if (!error.empty()) {
+        g_last_error = "V3 prefill anchor capture failed: " + error;
+        return false;
+    }
+    return true;
 }
 #else
 void invalidate_speculative_contexts_locked(const std::string &reason) {

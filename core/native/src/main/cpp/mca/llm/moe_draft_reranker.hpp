@@ -25,7 +25,10 @@ public:
 
     bool load(const char *encoded, int bytes) {
         ready_ = false;
-        if (!encoded || bytes != encoded_bytes || std::memcmp(encoded, "R01/", 4)) return false;
+        if (!encoded || bytes != encoded_bytes) return false;
+        if (!std::memcmp(encoded, "R01/", 4)) positions_ = 3;
+        else if (!std::memcmp(encoded, "R02/", 4)) positions_ = 5;
+        else return false;
         for (int j = 0; j < parameters; ++j) {
             int value = 0;
             for (int i = 0; i < 4; ++i) {
@@ -41,6 +44,7 @@ public:
     }
 
     bool ready() const { return ready_; }
+    unsigned positions() const { return ready_ ? positions_ : 0; }
 
     static Inputs inputs(const int32_t *prefix, int length, const float *ids,
                          const float *scores, int step) {
@@ -82,7 +86,7 @@ public:
 
     bool apply(const std::vector<int32_t> &history, int32_t last, const std::vector<int32_t> &draft,
                const float *ids, const float *scores, int k, Scores &out) const {
-        if (!ready_ || k != candidates || draft.size() >= 3) return false;
+        if (!ready_ || k != candidates || draft.size() >= positions_) return false;
         for (int i = 0; i < k; ++i) {
             if (!std::isfinite(ids[i]) || ids[i] < 0 || ids[i] >= 248320 ||
                 ids[i] != std::floor(ids[i]) || !std::isfinite(scores[i])) return false;
@@ -108,6 +112,7 @@ public:
 
 private:
     bool ready_ = false;
+    unsigned positions_ = 0;
     std::array<float, parameters> weights_{};
 };
 

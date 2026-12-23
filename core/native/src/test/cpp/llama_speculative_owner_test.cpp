@@ -716,7 +716,9 @@ void source_contract(int argc, char **argv) {
           "the environment only borrows the engine it just published");
 }
 
-void scenario_adaptive_zero_width() {
+using DraftMode = mca::llm::MoeDraftPolicy::MetadataMode;
+
+void scenario_adaptive_zero_width(DraftMode mode) {
     section("warm draft after an ordinary token");
     script().reset();
     Session session;
@@ -724,9 +726,11 @@ void scenario_adaptive_zero_width() {
     mca::llm::MoeDecodeTiming stats;
     mca::llm::MoeDraftPolicy policy;
     env.draft_policy = &policy;
-    env.read_counters = [](llama_context *) { return mca::llm::MoeDraftPolicy::Counters{0, 0, 4}; };
+    env.read_counters = [](llama_context *, bool poll) {
+        return mca::llm::MoeDraftPolicy::Counters{0, 0, poll ? 4 : -1};
+    };
     env.timing = &stats;
-    env.adaptive_draft = true;
+    env.draft_mode = mode;
     env.spec_type = "draft-dflash2";
     env.spec_draft_n_max = 3;
     env.temperature = .6f;
@@ -734,8 +738,10 @@ void scenario_adaptive_zero_width() {
     env.n_predict = 400;
     session.g_spec_steps = 17;
     using Engine = mca::llm::LlamaSpeculativeEngine;
-    check(Engine::prepare_speculative_request(env) && session.g_spec_steps == 0,
-          "reset request-local counters");
+    check(Engine::prepare_speculative_request(env) && session.g_spec_steps == 0 &&
+          policy.enabled() && policy.joint() == (mode == DraftMode::joint_v1) &&
+          stats.io_adaptive == (mode == DraftMode::joint_v2),
+          "reset request-local counters and select requested policy");
     session.g_spec_pending_token = 44;
     session.g_spec_pending_valid = true;
     script().sampled.push_back(30);
@@ -744,8 +750,191 @@ void scenario_adaptive_zero_width() {
           session.g_speculative->draft_calls == 0 && session.g_speculative->process_calls == 1 &&
           stats.width_steps[0] == 1 && session.g_spec_prompt_tokens.back() == 44 &&
           session.g_spec_drafted_tokens == 0, "skip prediction but inject committed token");
-    env.adaptive_draft = false;
-    check(Engine::prepare_speculative_request(env) && !policy.enabled(), "fixed width on next request");
+    env.draft_mode = DraftMode::disabled;
+    check(Engine::prepare_speculative_request(env) && !policy.enabled() && !stats.io_adaptive,
+          "fixed width on next request");
+}
+
+void scenario_io_width() {
+    section("I/O-aware DFlash2 verification and cumulative prefill counters");
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    using Policy = mca::llm::MoeDraftPolicy;
+    script().reset();
+    Session session;
+    auto env = session.make_speculative_environment_locked();
+    mca::llm::MoeDecodeTiming stats;
+    Policy policy;
+    static Policy::Counters counters;
+    static int polls;
+    polls = 0;
+    counters = {};
+    counters.misses = 99;
+    env.draft_policy = &policy;
+    env.read_counters = [](llama_context *, bool poll) {
+        if (poll) ++polls;
+        return counters;
+    };
+    env.timing = &stats;
+    env.draft_mode = DraftMode::joint_v2;
+    env.spec_type = "draft-dflash2";
+    env.spec_draft_n_max = 7;
+    env.temperature = .6f;
+    check(Engine::prepare_speculative_request(env) && policy.io() && !polls,
+          "capture cumulative counters before prefill without polling thermal service");
+    counters.misses += 1234;
+    counters.transfer_wait_us = 5000000;
+    script().sampled.push_back(44);
+    auto result = Engine::speculative_step(env);
+    check(result.ok && result.output == llama_tokens{44} && polls == 1 &&
+          stats.before_decode.since(stats.before_prefill).misses == 1234 &&
+          stats.after_decode.since(stats.before_decode).misses == 0,
+          "first token anchors decode after prefill, excluding earlier requests");
+    // Prime the controller without relying on the speed of test doubles.
+    for (int i = 0; i < 10; ++i) {
+        policy.io()->observe(5, 5, 5, 180000, 175000, {});
+        counters.misses += 240;
+        counters.transfer_wait_us += 60000;
+        policy.update(counters);
+    }
+    check(policy.width() == 7, "prime a complete seven-row proposal");
+    counters.misses += 200;
+    counters.transfer_wait_us += 20000;
+    script().drafts.push_back({20, 21, 22, 23, 24, 25, 26});
+    script().verified.push_back({20, 21, 22, 99});
+    env.completion_tokens = 1;
+    result = Engine::speculative_step(env);
+    const auto traffic = stats.after_decode.since(stats.before_decode);
+    check(result.ok && result.output == llama_tokens({20, 21, 22, 99}) && script().rejection_calls == 1 &&
+          script().verification_rows == std::vector<int>({0, 1, 2, 3}) &&
+          session.g_spec_draft_tokens == llama_tokens({20, 21, 22}),
+          "only the admitted prefix and its target bonus row reach rejection sampling");
+    check(session.g_current_position == 4 && session.g_context_tokens == llama_tokens({44, 20, 21, 22}) &&
+          session.g_spec_pending_token == 99 && session.g_spec_accepted_tokens == 3 &&
+          session.g_spec_drafted_tokens == 3 && stats.width_steps[3] == 1 &&
+          stats.proposal_tokens == 7 && stats.trimmed_tokens == 4 && stats.trimmed_steps == 1,
+          "rollback, proposed, verified, accepted and pending tokens remain distinct");
+    check(stats.sampler_seed == 42, "record the actual target sampler seed");
+    check(traffic.valid && traffic.misses == 2600 && traffic.wait_us == 620000 && polls == 1 &&
+          !stats.before_decode.since(stats.after_decode).valid,
+          "decode counters include the final block, exclude prefill and reject counter resets");
+    const mca::llm::MoeProcessUsage start{10, 5, 2, 35, 22, true};
+    const mca::llm::MoeProcessUsage end{19, 6, 12, 45, 33, true};
+    const auto delta = end.since(start);
+    check(delta.valid && delta.minor_faults == 9 && delta.major_faults == 1 &&
+          delta.input_blocks == 10 && delta.user_us == 10 && delta.kernel_us == 11 &&
+          !start.since(end).valid && !end.since({}).valid,
+          "process usage excludes past work and rejects missing or reset counters");
+    env.draft_mode = DraftMode::disabled;
+    check(Engine::prepare_speculative_request(env) && !policy.enabled() &&
+          stats.sampler_seed == -1 && !stats.before_decode.valid && !stats.after_decode.valid,
+          "clear previous request evidence for a fixed-width trial");
+    counters.misses += 87;
+    script().sampled.push_back(37);
+    const auto fixed = Engine::speculative_step(env);
+    check(fixed.ok && fixed.output == llama_tokens{37} &&
+          stats.before_decode.since(stats.before_prefill).misses == 87 && polls == 1,
+          "fixed-width baseline observes identical prefill boundaries without adaptation");
+}
+
+void scenario_dense_draft_guard() {
+    section("dense DFlash2 adaptive pause/resume guard");
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    using Guard = mca::llm::DenseDraftGuard;
+    script().reset();
+    Session session;
+    auto env = session.make_speculative_environment_locked();
+    Guard guard;
+    env.dense_guard = &guard;
+    env.timing = nullptr;
+    env.spec_type = "draft-dflash2";
+    env.spec_draft_n_max = 7;
+    env.completion_tokens = 1;
+    env.n_predict = 400;
+    check(Engine::prepare_speculative_request(env) && guard.enabled() &&
+          guard.state() == Guard::State::drafting,
+          "dense draft-dflash2 enables DenseDraftGuard");
+
+    // Prime low acceptance to enter probing_plain (width 0, warm draft KV).
+    for (unsigned i = 0; i < Guard::kWarmupDraft + Guard::kWindowDraft; ++i) {
+        guard.observe(7, 1, 310000);
+    }
+    check(guard.state() == Guard::State::probing_plain && guard.choose(7) == 0,
+          "dense guard transitions to probing_plain");
+    session.g_spec_pending_token = 44;
+    session.g_spec_pending_valid = true;
+    script().sampled.push_back(30);
+    const auto paused = Engine::speculative_step(env);
+    check(paused.ok && paused.output == llama_tokens{30} && session.g_spec_pending_token == 30 &&
+          session.g_speculative->draft_calls == 0 && session.g_speculative->process_calls == 1 &&
+          session.g_spec_drafted_tokens == 0 && guard.paused_steps() == 1,
+          "paused dense step skips draft() while keeping draft KV warm via process()");
+
+    // Opt-out via fixed metadata disables the guard.
+    env.dense_guard_opt_out = true;
+    check(Engine::prepare_speculative_request(env) && !guard.enabled(),
+          "dense_guard_opt_out disables DenseDraftGuard");
+
+    // When MoE draft_policy is active, DenseDraftGuard defers to it.
+    env.dense_guard_opt_out = false;
+    mca::llm::MoeDecodeTiming stats;
+    mca::llm::MoeDraftPolicy policy;
+    env.timing = &stats;
+    env.draft_policy = &policy;
+    env.draft_mode = DraftMode::joint_v2;
+    env.read_counters = [](llama_context *, bool poll) {
+        return mca::llm::MoeDraftPolicy::Counters{0, 0, poll ? 4 : -1};
+    };
+    check(Engine::prepare_speculative_request(env) && policy.enabled() && !guard.enabled(),
+          "active MoE draft_policy takes precedence over DenseDraftGuard");
+}
+
+void scenario_greedy_draft_history() {
+    section("lossless DraftHistory exact output copy");
+    using Engine = mca::llm::LlamaSpeculativeEngine;
+    script().reset();
+    Session session;
+    auto env = session.make_speculative_environment_locked();
+    mca::llm::DraftHistory history;
+    env.draft_history = &history;
+    env.timing = nullptr;
+    env.spec_type = "draft-dflash2";
+    env.spec_draft_n_max = 3;
+    env.temperature = 0.0f;
+    env.completion_tokens = 12;
+    env.n_predict = 64;
+    check(Engine::prepare_speculative_request(env), "prepare greedy DraftHistory");
+    // Prompt is [1,2,3]; two committed occurrences of [10..16, 31,32,33] give votes == 2.
+    history.begin(3);
+    session.g_spec_prompt_tokens = {
+            1,2,3,
+            10,11,12,13,14,15,16, 31,32,33,
+            10,11,12,13,14,15,16, 31,32,33,
+            10,11,12,13,14,15};
+    session.g_spec_pending_token = 16;
+    session.g_spec_pending_valid = true;
+    script().verified.push_back({31,32,33,99});
+    const auto copied = Engine::speculative_step(env);
+    check(copied.ok && copied.output == llama_tokens({31,32,33,99}) &&
+          session.g_speculative->draft_calls == 0 && history.copies() == 1 &&
+          history.copied() == 3 && history.accepted() == 3,
+          "greedy DraftHistory skips draft() on exact committed output match");
+
+    // Verify probabilistic DraftHistory also skips draft() safely with point-mass q=1.0 when MCA_Q4_LAB is off.
+    env.temperature = 0.6f;
+    history.begin(3);
+    session.g_spec_prompt_tokens = {
+            1,2,3,
+            10,11,12,13,14,15,16, 31,32,33,
+            10,11,12,13,14,15,16, 31,32,33,
+            10,11,12,13,14,15};
+    session.g_spec_pending_token = 16;
+    session.g_spec_pending_valid = true;
+    script().verified.push_back({31,32,33,99});
+    const auto prob_copied = Engine::speculative_step(env);
+    check(prob_copied.ok && prob_copied.output == llama_tokens({31,32,33,99}) &&
+          session.g_speculative->draft_calls == 0 && script().rejection_calls == 1 &&
+          history.copies() == 1 && history.accepted() == 3,
+          "non-Q4Lab probabilistic DraftHistory uses exact point-mass rejection sampling");
 }
 
 void scenario_code_and_block_prediction() {
@@ -806,7 +995,7 @@ void scenario_probabilistic_block_prediction() {
     section("DFlash2 target-distribution verification");
     using Engine = mca::llm::LlamaSpeculativeEngine;
     using Mode = llama_test_doubles::Script::Distribution;
-    for (auto mode : {Mode::normal, Mode::missing, Mode::nonfinite, Mode::duplicate, Mode::wrong_token,
+    for (auto mode : {Mode::normal, Mode::missing, Mode::partial, Mode::extra, Mode::nonfinite, Mode::duplicate, Mode::wrong_token,
                       Mode::wrong_mass, Mode::fail}) {
         script().reset();
         Session session;
@@ -845,6 +1034,30 @@ void scenario_probabilistic_block_prediction() {
               session.g_spec_accepted_tokens == 1 && session.g_spec_drafted_tokens == 2,
               "stop at the target EOG without committing the rejected suffix");
     }
+    for (auto mode : {Mode::missing, Mode::partial, Mode::normal}) {
+        script().reset();
+        Session session;
+        auto env = session.make_speculative_environment_locked();
+        env.spec_type = "draft-dspark";
+        env.temperature = 0.6f;
+        env.n_predict = 4;
+        env.completion_tokens = 1;
+        check(Engine::prepare_speculative_request(env), "prepare DSpark");
+        session.g_spec_pending_token = 11;
+        session.g_spec_pending_valid = true;
+        script().distribution = mode;
+        script().drafts.push_back({20,21,22});
+        script().verified.push_back({20,2});
+        const auto step = Engine::speculative_step(env);
+        if (mode == Mode::partial) {
+            check(!step.ok && !session.g_speculative && script().decode_calls == 0,
+                  "DSpark cannot verify with a partial Markov distribution");
+        } else {
+            check(step.ok && step.done && step.output == llama_tokens{20} &&
+                  script().rejection_calls == (mode == Mode::normal ? 1 : 0),
+                  "DSpark verifies by match only when the Markov distribution is absent");
+        }
+    }
 }
 
 } // namespace
@@ -870,7 +1083,12 @@ int main(int argc, char **argv) {
     scenario_unload_reload();
     scenario_code_and_block_prediction();
     scenario_probabilistic_block_prediction();
-    scenario_adaptive_zero_width();
+    scenario_adaptive_zero_width(DraftMode::window_v1);
+    scenario_adaptive_zero_width(DraftMode::joint_v1);
+    scenario_adaptive_zero_width(DraftMode::joint_v2);
+    scenario_io_width();
+    scenario_dense_draft_guard();
+    scenario_greedy_draft_history();
 
     // The session engine must never be touched after the session released it: every double call on
     // a released engine is counted by the link seam.

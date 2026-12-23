@@ -7,6 +7,16 @@
 int main() {
     using mca::llama::expert_budget_mib;
     using mca::llama::smaller_expert_budget;
+    using mca::llama::plan_expert_budget;
+    const auto full = plan_expert_budget(7168, true, true, 8500, 3200, 16384, true);
+    const auto legacy = plan_expert_budget(7168, true, false, 8500, 3200, 16384, true);
+    const auto fixed = plan_expert_budget(4096, false, true, 128, 3200, 16384, true);
+    const auto low = plan_expert_budget(8192, true, true, 256, 3200, 16384, true);
+    if (full.base_mib != 1734 || full.ceiling_mib != 7168 || !full.paging) return 30;
+    if ((full.base_mib << 20) / (3 * 344064) - 1 != 1760) return 31;
+    if (legacy.base_mib != 2432 || legacy.ceiling_mib != 4096 || legacy.paging) return 32;
+    if (fixed.base_mib != 4096 || fixed.ceiling_mib != 4096 || fixed.paging) return 33;
+    if (low.base_mib != 320 || low.ceiling_mib != 8192 || !low.paging) return 34;
     if (expert_budget_mib(0, 7000, 3200, 16384, false) != 0) return 20;
     if (expert_budget_mib(256, 512, 3200, 16384, true) != 256) return 21;
     if (expert_budget_mib(4096, 8000, 3200, 16384, false) != 2432) return 22;

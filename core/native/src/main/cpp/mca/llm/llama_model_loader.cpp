@@ -26,6 +26,11 @@
 #include "mca/llm/llama_dflash.hpp"
 #include "mca/llm/moe_expert_mapping.hpp"
 #include "mca/llm/moe_cache_budget.hpp"
+#ifdef MCA_HTP_SLIDE_LAB
+#include "mca/llm/moe_lco_window.hpp"
+#include "mca/llm/minicpm_lco.hpp"
+#include <sys/system_properties.h>
+#endif
 #include "mca/llm/llama_resident_pin.hpp"
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -170,7 +175,7 @@ bool LlamaModelLoader::resolve_backend_config(
         effective.main_gpu = 0;
         effective.split_mode = "none";
     }
-    if (requested.spec_type != "none" && requested.cache_reuse > 0) {
+    if (requested.spec_type != "none" && !paired_prefix_enabled(effective)) {
         effective.cache_reuse = 0;
     }
     if (effective.moe_cache_mib > 0 &&
@@ -392,6 +397,7 @@ int LlamaModelLoader::load_model(
     mca::llama::ExpertLayoutCheck cache_layout = nullptr;
     mca::llama::ExpertMappingScope::SetLimit mapping_limit = nullptr;
     size_t mapping_window_mib = 0;
+    bool page_backend = false;
     if (effective.moe_cache_mib > 0) {
         auto *reg = ggml_backend_reg_by_name("HTP");
         if (reg && ggml_backend_reg_dev_count(reg) > 0) {
@@ -399,6 +405,7 @@ int LlamaModelLoader::load_model(
             auto window = reinterpret_cast<size_t (*)()>(
                     ggml_backend_reg_get_proc_address(reg, "mca_htp_mapping_window_v1"));
             if (window) mapping_window_mib = window() >> 20;
+            page_backend = ggml_backend_reg_get_proc_address(reg, "mca_htp_pages_v1") != nullptr;
             cache_layout = reinterpret_cast<mca::llama::ExpertLayoutCheck>(
                     ggml_backend_reg_get_proc_address(reg, "mca_htp_expert_layout_v1"));
             mapping_limit = reinterpret_cast<mca::llama::ExpertMappingScope::SetLimit>(
@@ -431,6 +438,13 @@ int LlamaModelLoader::load_model(
         result.model_recurrent = false;
     };
 
+#ifdef MCA_MINICPM_LCO
+    const auto placement = [&] {
+        return mca::llama::lco_placement(request.model_path, result.model_file_size_bytes,
+                effective.n_gpu_layers, effective.n_cpu_moe, effective.n_ubatch, effective.moe_cache_mib,
+                effective.moe_cache_elastic, effective.spec_type);
+    };
+#endif
     auto load_model_for_effective_config = [&]() -> bool {
         mca::llama::ExpertMappingScope mapping(mapping_limit, effective.moe_cache_mib);
         llama_model_params model_params = llama_model_default_params();
@@ -481,7 +495,11 @@ int LlamaModelLoader::load_model(
         result.mmap_prefetch_enabled = requested.moe_cache_mib == 0 && load_mode_uses_mmap(model_params.load_mode) &&
                 mca::llama::shouldPrefetchModelMmap(result.model_file_size_bytes);
         mca_llama_set_model_mmap_prefetch_enabled(result.mmap_prefetch_enabled);
+#ifdef MCA_MINICPM_LCO
+        result.model = mca_load_lco(request.model_path.c_str(), model_params, placement());
+#else
         result.model = llama_model_load_from_file(request.model_path.c_str(), model_params);
+#endif
         if (result.model == nullptr && result.mmap_fallback_allowed) {
             result.error_message += "\nRetrying model load with mmap=false.";
             model_params.load_mode = load_mode_from_flags(false, effective.mlock);
@@ -584,23 +602,60 @@ int LlamaModelLoader::load_model(
 #endif
             }
         }
-        int budget = effective.moe_cache_mib;
-        const bool elastic = effective.moe_cache_elastic && budget > 0;
-        if (elastic) {
-            budget = mca::llama::expert_budget_mib(budget, mca::llama::available_memory_mib(),
-                    mapping_window_mib, result.n_ctx,
-                    effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark");
+        const bool elastic = effective.moe_cache_elastic && effective.moe_cache_mib > 0;
+        const auto cache_plan = mca::llama::plan_expert_budget(effective.moe_cache_mib, elastic,
+                page_backend && result.model_architecture == "qwen4exp",
+                elastic ? mca::llama::available_memory_mib() : 0, mapping_window_mib, result.n_ctx,
+                effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark");
+        int budget = cache_plan.base_mib;
+#ifdef MCA_HTP_SLIDE_LAB
+        bool resident = false;
+        bool slide_requested = placement() == mca::llama::LcoPlacement::resident;
+#ifdef MCA_LCO_DIAGNOSTICS
+        char slide[PROP_VALUE_MAX]{};
+        slide_requested |= __system_property_get("debug.mca.htp_slide", slide) == 1 && slide[0] == '1';
+#endif
+        if (elastic && result.model_architecture == "minicpm5_moe" &&
+                effective.n_ubatch > 0 && effective.n_ubatch <= 32 &&
+                model_meta_string(result.model, "les.moe.version") == "1" &&
+                slide_requested) {
+            const auto limit = mca::llama::lco_window::budget(effective.moe_cache_mib,
+                    mca::llama::available_memory_mib(), result.n_ctx, result.spec_requested);
+            if (limit > 0) {
+                resident = true;
+                budget = limit;
+            }
+            __android_log_print(ANDROID_LOG_INFO, "MCA-llama", "MCA LES: limit=%d base=%d", limit, cache_plan.base_mib);
         }
+#endif
         for (;;) {
             ctx_params.moe_cache_size = static_cast<size_t>(budget) << 20;
-            result.context = llama_init_from_model(result.model, ctx_params);
+#ifdef MCA_HTP_SLIDE_LAB
+            const auto init = resident ? llama_init_lco_window : llama_init_from_model;
+#else
+            const auto init = llama_init_from_model;
+#endif
+            result.context = init(result.model, ctx_params);
             if (result.context || !elastic) break;
+#ifdef MCA_HTP_SLIDE_LAB
+            if (resident) {
+                resident = false;
+                if (request.abort_callback && request.abort_callback(ctx_params.abort_callback_data)) {
+                    result.error_message = "MiniCPM5 resident expert loading cancelled.";
+                    return 2;
+                }
+                result.warning_message += "Resident expert allocation failed. Retrying the normal cache. ";
+                budget = cache_plan.base_mib;
+                continue;
+            }
+#endif
             const int smaller = mca::llama::smaller_expert_budget(budget);
             if (!smaller) break;
             budget = smaller;
         }
         if (elastic && budget != effective.moe_cache_mib) {
-            result.warning_message += "Elastic expert cache budget: " + std::to_string(budget) + " MiB.\n";
+            result.warning_message += "Elastic expert base: " + std::to_string(budget) +
+                    " MiB, ceiling: " + std::to_string(std::max(budget, cache_plan.ceiling_mib)) + " MiB.\n";
         }
         if (result.context != nullptr && pending_prefetch != nullptr) {
             mca::llama::install_expert_prefetch(result.context, std::move(pending_prefetch));
@@ -616,8 +671,8 @@ int LlamaModelLoader::load_model(
         if (effective.moe_cache_mib > 0) {
             // Only the unused part of an explicitly elastic ceiling can go
             // into reclaimable host chunks. The graph retains its own banks.
-            const auto spare = elastic ? std::max(0, effective.moe_cache_mib - budget) : 0;
-            llama_configure_moe_staging(result.context, request.model_path, size_t(spare) << 20);
+            const auto spare = elastic ? std::max(0, cache_plan.ceiling_mib - budget) : 0;
+            llama_configure_moe_staging(result.context, request.model_path, size_t(spare) << 20, cache_plan.paging);
         }
         mca::llama::pin_dense_weights(result.model, request.model_path);
 
@@ -637,13 +692,15 @@ int LlamaModelLoader::load_model(
             return 15;
         }
         if (effective.spec_type == "draft-code" || effective.spec_type == "draft-dflash2" ||
-            effective.spec_type == "draft-dspark") {
+            effective.spec_type == "draft-dspark" || effective.spec_type == "draft-mca-v3") {
             if (result.n_ubatch <= effective.spec_draft_n_max) {
                 result.error_message = "Speculative verification does not fit the effective microbatch.";
                 return 15;
             }
             if ((effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark") &&
                 !load_dflash2(request.model_path, ctx_params, cache_devices, result)) return 20;
+            if (effective.spec_type == "draft-mca-v3" &&
+                !load_v3_draft(request.model_path, result)) return 20;
             result.spec_context_ready = true;
             return 0;
         }
@@ -672,11 +729,13 @@ int LlamaModelLoader::load_model(
                              result.batch, result.batch_ready, result.chat_templates,
                              result.sampler, result.mtmd_context);
         result.draft_model.reset();
+        result.v3_draft.reset();
         effective.n_gpu_layers = 0;
         effective.main_gpu = 0;
         effective.split_mode = "none";
         effective.n_cpu_moe = 0;
         effective.moe_cache_mib = 0;
+        if (effective.spec_type != "none") effective.cache_reuse = 0;
         result.effective_config = effective;
         result.gpu_auto_fallback_applied = true;
         result.gpu_auto_fallback_reason = stage;

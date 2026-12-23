@@ -66,7 +66,8 @@ data class LoadBoundExecutionParams(
 ) {
     init {
         require(nCtx > 0) { "nCtx must be positive" }
-        require(moeCacheMib == null || moeCacheMib in 0..4096) { "moeCacheMib is out of range" }
+        val cacheCeiling = if (moeCacheElastic == true) 8192 else 4096
+        require(moeCacheMib == null || moeCacheMib in 0..cacheCeiling) { "moeCacheMib is out of range" }
         require(nParallel > 0) { "nParallel must be positive" }
         require(nBatch == null || nBatch > 0) { "nBatch must be positive" }
         require(nUbatch == null || nUbatch > 0) { "nUbatch must be positive" }

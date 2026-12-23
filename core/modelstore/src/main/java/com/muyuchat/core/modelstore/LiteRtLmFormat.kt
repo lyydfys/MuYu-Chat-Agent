@@ -21,6 +21,8 @@ private const val LITERT_LM_SUPPORTED_MAJOR_VERSION: Long = 1L
 private const val LITERT_LM_HEADER_MAX_SIZE: Long = 16L * 1024L
 private const val FLATBUFFER_MAX_VECTOR_ELEMENTS: Long = 1L shl 20
 private const val LITERT_LM_TFLITE_MODEL_SECTION_TYPE: Int = 3
+private const val LITERT_LM_BOOL_VALUE_UNION_TYPE: Int = 8
+private const val LITERT_LM_SPECULATIVE_KEY = "supports_speculative_decoding"
 private const val LITERT_LM_STRING_VALUE_UNION_TYPE: Int = 9
 private const val LITERT_LM_MODEL_TYPE_KEY: String = "model_type"
 private const val LITERT_LM_TEXT_MODEL_TYPE: String = "TF_LITE_PREFILL_DECODE"
@@ -144,20 +146,27 @@ fun isLiteRtLmVisionModel(file: File): Boolean {
     }
 }
 
+/** Checks the capability marker on the GPU text decoder section, independent of its filename. */
+fun liteRtLmSupportsGpuSpeculativeDecoding(file: File): Boolean =
+    runCatching { readAndVerifyHeader(file, file.length()).gpuSpeculativeDecoding }.getOrDefault(false)
+
 private data class HeaderVerification(
     val headerEnd: Long,
     val sectionCount: Int,
-    val modelTypes: Set<String>
+    val modelTypes: Set<String>,
+    val gpuSpeculativeDecoding: Boolean
 )
 
 private data class MetadataVerification(
     val sectionCount: Int,
-    val modelTypes: Set<String>
+    val modelTypes: Set<String>,
+    val gpuSpeculativeDecoding: Boolean
 )
 
 private data class VerifiedKeyValue(
     val key: String,
-    val stringValue: String?
+    val stringValue: String?,
+    val booleanValue: Boolean
 )
 
 private fun rejected(title: String, details: String): ModelCompatibilityResult =
@@ -210,7 +219,8 @@ private fun readAndVerifyHeader(
     return HeaderVerification(
         headerEnd = headerEnd,
         sectionCount = verified.sectionCount,
-        modelTypes = verified.modelTypes
+        modelTypes = verified.modelTypes,
+        gpuSpeculativeDecoding = verified.gpuSpeculativeDecoding
     )
 }
 
@@ -255,6 +265,7 @@ private class LiteRtLmFlatBufferVerifier(
 
         val ranges = ArrayList<SectionRange>(objects.size)
         val modelTypes = LinkedHashSet<String>()
+        var gpuSpeculativeDecoding = false
         objects.forEachIndexed { index, section ->
             val items = fieldSlot(section, 0, width = 4, required = false)?.let { itemsSlot ->
                 tableVector(itemsSlot, required = true).map(::verifyKeyValuePair)
@@ -274,6 +285,11 @@ private class LiteRtLmFlatBufferVerifier(
                     "section[$index] TFLiteModel 缺少字符串元数据 $LITERT_LM_MODEL_TYPE_KEY"
                 }
                 modelTypes += modelType
+                if (modelType.equals(LITERT_LM_ARTISAN_TEXT_MODEL_TYPE, ignoreCase = true)) {
+                    gpuSpeculativeDecoding = gpuSpeculativeDecoding || items.any {
+                        it.key == LITERT_LM_SPECULATIVE_KEY && it.booleanValue
+                    }
+                }
             }
             require(begin >= LITERT_LM_FIXED_HEADER_SIZE) {
                 "section[$index] begin_offset=$begin 小于文件头"
@@ -291,7 +307,8 @@ private class LiteRtLmFlatBufferVerifier(
         }
         return MetadataVerification(
             sectionCount = objects.size,
-            modelTypes = modelTypes
+            modelTypes = modelTypes,
+            gpuSpeculativeDecoding = gpuSpeculativeDecoding
         )
     }
 
@@ -311,7 +328,9 @@ private class LiteRtLmFlatBufferVerifier(
         } else {
             null
         }
-        return VerifiedKeyValue(key = key, stringValue = stringValue)
+        val booleanValue = type == LITERT_LM_BOOL_VALUE_UNION_TYPE &&
+            fieldSlot(value, 0, width = 1, required = false)?.let { readUInt8(it) == 1 } == true
+        return VerifiedKeyValue(key, stringValue, booleanValue)
     }
 
     private fun readString(slot: Int): String {

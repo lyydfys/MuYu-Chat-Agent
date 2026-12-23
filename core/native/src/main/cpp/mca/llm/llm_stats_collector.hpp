@@ -1,6 +1,7 @@
 #ifndef MCA_LLM_LLM_STATS_COLLECTOR_HPP
 #define MCA_LLM_LLM_STATS_COLLECTOR_HPP
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -186,6 +187,48 @@ struct MoeCacheSnapshot {
     uint64_t victim_hits = 0;
     uint64_t victim_writes = 0;
     uint64_t victim_resizes = 0;
+    uint64_t transfer_wait_us = 0;
+    uint64_t hot_first = 0;
+    uint64_t assist_us = 0;
+    uint64_t staging_samples = 0;
+    uint64_t staging_peak = 0;
+    uint64_t staging_low_mib = 0;
+    uint64_t staging_high_mib = 0;
+    std::array<uint64_t, 7> ready{};
+    std::array<uint64_t, 4> verify{};
+    uint64_t page_bytes = 0;
+    uint64_t page_slots = 0;
+    uint64_t page_limit = 0;
+    uint64_t page_count = 0;
+    uint64_t page_peak_bytes = 0;
+    uint64_t page_grows = 0;
+    uint64_t page_shrinks = 0;
+    uint64_t page_failures = 0;
+    uint64_t page_hits = 0;
+    uint64_t page_fills = 0;
+    uint64_t page_submissions = 0;
+    uint64_t lookahead_issued = 0;
+    uint64_t lookahead_used = 0;
+    uint64_t lookahead_backoffs = 0;
+    uint64_t tile_primed = 0;
+    uint64_t tile_hints = 0;
+    uint64_t tile_hint_failures = 0;
+    uint64_t tile_continuations = 0;
+    uint64_t tile_grouped = 0;
+    uint64_t tile_reads = 0;
+    uint64_t active_workers = 0;
+    uint64_t worker_signals = 0;
+    uint64_t passive_graphs = 0;
+    uint64_t page_rebalances = 0;
+    uint64_t prefetch_queued = 0;
+    uint64_t prefetch_completed = 0;
+    uint64_t prefetch_hits = 0;
+    uint64_t prefetch_stale = 0;
+    uint64_t prefetch_failed = 0;
+    uint64_t prefetch_dropped = 0;
+    std::array<uint64_t, 12> verify_reasons{};
+    std::array<uint8_t, 40> layer_pages{};
+    std::array<uint64_t, 6> alignment{};
 };
 
 /** Complete snapshot of LLM native engine state and execution metrics. */

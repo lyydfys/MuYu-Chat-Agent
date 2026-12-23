@@ -36,7 +36,8 @@ object GgufMetadataReader {
                 contextLength = null,
                 nextnPredictLayers = null,
                 expertCount = null,
-                expertUsedCount = null
+                expertUsedCount = null,
+                dflashBlockSize = null
             )
         }
         return GgufMetadata(
@@ -50,7 +51,8 @@ object GgufMetadataReader {
             contextLength = parsed.contextLength,
             nextnPredictLayers = parsed.nextnPredictLayers,
             expertCount = parsed.expertCount,
-            expertUsedCount = parsed.expertUsedCount
+            expertUsedCount = parsed.expertUsedCount,
+            dflashBlockSize = parsed.dflashBlockSize
         )
     }
 
@@ -65,6 +67,7 @@ object GgufMetadataReader {
         val nextnPredictLayersByArchitecture = mutableMapOf<String, Int>()
         val expertCountByArchitecture = mutableMapOf<String, Int>()
         val expertUsedCountByArchitecture = mutableMapOf<String, Int>()
+        var dflashBlockSize: Int? = null
 
         for (index in 0 until metadataCount.toInt()) {
             val key = input.readGgufString()
@@ -117,6 +120,11 @@ object GgufMetadataReader {
                         ?.toInt()
                         ?.let { expertUsedCountByArchitecture[owner] = it }
                 }
+                key == DFLASH_BLOCK_SIZE_KEY && type.isIntegerType() -> {
+                    dflashBlockSize = input.readIntegerValue(type)
+                        .takeIf { it in 2L..MAX_DFLASH_BLOCK_SIZE.toLong() }
+                        ?.toInt()
+                }
                 else -> input.skipGgufValue(type)
             }
         }
@@ -143,7 +151,8 @@ object GgufMetadataReader {
             contextLength = contextLength,
             nextnPredictLayers = nextnPredictLayers,
             expertCount = expertCount,
-            expertUsedCount = expertUsedCount
+            expertUsedCount = expertUsedCount,
+            dflashBlockSize = dflashBlockSize
         )
     }
 
@@ -327,7 +336,8 @@ object GgufMetadataReader {
         val contextLength: Int?,
         val nextnPredictLayers: Int?,
         val expertCount: Int?,
-        val expertUsedCount: Int?
+        val expertUsedCount: Int?,
+        val dflashBlockSize: Int?
     )
 
     private const val MAX_METADATA_KEYS = 4_096L
@@ -342,7 +352,9 @@ object GgufMetadataReader {
     private const val MIN_CONTEXT_LENGTH = 128
     private const val MAX_CONTEXT_LENGTH = 1_048_576
     private const val MAX_NEXTN_PREDICT_LAYERS = 128
+    private const val DFLASH_BLOCK_SIZE_KEY = "dflash.block_size"
     private const val MAX_EXPERT_COUNT = 4096
+    private const val MAX_DFLASH_BLOCK_SIZE = 9
 
     private const val GGUF_TYPE_UINT8 = 0
     private const val GGUF_TYPE_INT8 = 1

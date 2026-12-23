@@ -93,8 +93,8 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
     if (config.n_cpu_moe < 0 || config.n_cpu_moe > 10000) {
         return fail("n_cpu_moe must be in [0, 10000].");
     }
-    if (config.moe_cache_mib < 0 || config.moe_cache_mib > 4096) {
-        return fail("moe_cache_mib must be in [0, 4096].");
+    if (config.moe_cache_mib < 0 || config.moe_cache_mib > (config.moe_cache_elastic ? 8192 : 4096)) {
+        return fail("moe_cache_mib must be in [0, 4096], or [0, 8192] with elastic paging.");
     }
     if (config.moe_cache_mib > 0 && (!config.mmap || config.mlock || config.n_gpu_layers == 0 ||
             config.main_gpu != 0 || (config.split_mode != "none" && config.split_mode != "layer"))) {
@@ -119,8 +119,8 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
     }
     if (config.spec_type != "none" && config.spec_type != "draft-mtp" &&
         config.spec_type != "draft-code" && config.spec_type != "draft-dflash2" &&
-        config.spec_type != "draft-dspark") {
-        return fail("spec_type must be one of: none, draft-mtp, draft-code, draft-dflash2, draft-dspark.");
+        config.spec_type != "draft-dspark" && config.spec_type != "draft-mca-v3") {
+        return fail("spec_type must be one of: none, draft-mtp, draft-code, draft-dflash2, draft-dspark, draft-mca-v3.");
     }
     if (config.spec_type == "none" && config.spec_draft_n_max != 0) {
         return fail("spec_draft_n_max must be 0 when spec_type is none.");
@@ -129,11 +129,14 @@ bool validate_runtime_config(const RuntimeConfig &config, std::string &error) {
         (config.spec_draft_n_max < 1 || config.spec_draft_n_max > 8)) {
         return fail("spec_draft_n_max must be in [1, 8] for speculative decoding.");
     }
+    if (config.spec_type == "draft-mca-v3" && config.spec_draft_n_max > 5) {
+        return fail("spec_draft_n_max must be in [1, 5] for draft-mca-v3.");
+    }
     if (config.spec_type != "none" && config.n_batch < config.spec_draft_n_max + 1) {
         return fail("n_batch must be at least spec_draft_n_max + 1 for speculative verification.");
     }
     if ((config.spec_type == "draft-code" || config.spec_type == "draft-dflash2" ||
-         config.spec_type == "draft-dspark") &&
+         config.spec_type == "draft-dspark" || config.spec_type == "draft-mca-v3") &&
         config.n_ubatch < config.spec_draft_n_max + 1) {
         return fail("n_ubatch must fit the speculative verification batch.");
     }

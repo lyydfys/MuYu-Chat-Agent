@@ -226,6 +226,8 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                         backendExecutionObserved = backendEvidence.executionObserved,
                         backendExecutionEvidence = backendEvidence.evidenceSource,
                         npuExecutionObserved = backendEvidence.npuExecutionObserved,
+                        htpCompletedBatches = backendEvidence.htpCompleted,
+                        gpuCompletedKernels = backendEvidence.gpuCompleted,
                         npuSupported = backendEvidence.npuSupported,
                         gpuOffloadActive = gpuEvidence.active,
                         gpuOffloadAllocationObserved = gpuEvidence.allocationObserved,

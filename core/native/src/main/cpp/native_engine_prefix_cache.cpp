@@ -2,6 +2,7 @@
 // split): strategy bookkeeping, llama state checkpoints, the persistent-prefix
 // adapter pair and the completed-turn checkpoint writer.
 
+#include <algorithm>
 #include <android/log.h>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,8 @@
 #include "llama.h"
 #include "common.h"
 #include "mca/llm/llama_context_manager.hpp"
+#include "mca/llm/llm_runtime_config.hpp"
+#include "mca/llm/dflash_prefix.hpp"
 #endif
 
 namespace mca::native_engine {
@@ -37,7 +40,75 @@ void refresh_prefix_cache_strategy_locked() {
 }
 
 #if MCA_WITH_LLAMA_CPP
+namespace {
+mca::llm::DFlashPrefix paired;
+bool completed_pair = false;
+
+bool pair_aligned(size_t n) {
+    if (!n || !g_context || !g_mtp_context) return false;
+    for (auto *ctx : {g_context, g_mtp_context}) {
+        auto *mem = llama_get_memory(ctx);
+        if (!mem || llama_memory_seq_pos_max(mem, 0) != llama_pos(n - 1)) return false;
+    }
+    return true;
+}
+
+void clear_pair(const char *why) {
+    clear_target_context_locked(why);
+    if (g_mtp_context) llama_memory_clear(llama_get_memory(g_mtp_context), false);
+}
+
+bool save_pair(const llama_tokens &tokens, size_t n) {
+    invalidate_prefix_cache_checkpoint_locked();
+    if (g_stop_requested.load(std::memory_order_acquire) ||
+        g_current_position != llama_pos(n) || !pair_aligned(n)) return false;
+    const bool ok = paired.capture(tokens, n, llama_state_seq_get_size(g_context, 0),
+            llama_state_seq_get_size(g_mtp_context, 0), [](bool draft, uint8_t *dst, size_t len) {
+                if (g_stop_requested.load(std::memory_order_acquire)) return size_t(0);
+                return llama_state_seq_get_data(draft ? g_mtp_context : g_context, dst, len, 0);
+            });
+    g_cache_checkpoint_valid = ok;
+    g_cache_checkpoint_tokens = paired.size();
+    g_cache_checkpoint_bytes = paired.bytes();
+    return ok;
+}
+} // namespace
+
+size_t prepare_paired_prefix_locked(const llama_tokens &tokens) {
+    const size_t threshold = g_effective_config.cache_reuse;
+    const bool live = completed_pair && g_cache_state_valid &&
+            g_current_position == llama_pos(g_context_tokens.size()) &&
+            paired.extends(tokens, g_context_tokens, threshold) && pair_aligned(g_context_tokens.size());
+    completed_pair = false;
+    g_cache_reuse_strategy = "dflash2_paired";
+    if (live) {
+        g_cache_reuse_reason = "dflash2_live_hit";
+    } else {
+        clear_pair("dflash2_prefix_miss");
+        if (!paired.matches(tokens, threshold) || g_stop_requested.load(std::memory_order_acquire)) {
+            ++g_cache_reuse_misses;
+            return 0;
+        }
+        if (!paired.restore([](bool draft, const uint8_t *data, size_t len) {
+                    if (g_stop_requested.load(std::memory_order_acquire)) return size_t(0);
+                    return llama_state_seq_set_data(draft ? g_mtp_context : g_context, data, len, 0);
+                }, pair_aligned, [] { clear_pair("dflash2_restore_failed"); })) {
+            invalidate_prefix_cache_checkpoint_locked();
+            ++g_cache_reuse_misses;
+            return 0;
+        }
+        g_current_position = llama_pos(paired.size());
+        g_cache_reuse_reason = "dflash2_checkpoint_hit";
+    }
+    g_cache_reuse_hit = true;
+    g_cache_reused_tokens = g_current_position;
+    ++g_cache_reuse_hits;
+    return size_t(g_current_position);
+}
+
 void invalidate_prefix_cache_checkpoint_locked() {
+    paired.clear();
+    completed_pair = false;
     mca::llm::PartialPrefixCheckpointRef{
             g_cache_checkpoint_prefix, g_cache_checkpoint_data, g_cache_checkpoint_threshold,
             g_cache_checkpoint_valid, g_cache_checkpoint_tokens, g_cache_checkpoint_bytes}.invalidate();
@@ -204,6 +275,13 @@ bool restore_turn_cache_checkpoint_locked(
 } // namespace
 
 void save_completed_turn_checkpoint_locked(GenerationStopReason reason) {
+    if (g_spec_request_active && mca::llm::paired_prefix_enabled(g_effective_config)) {
+        completed_pair = !g_stop_requested.load(std::memory_order_acquire) &&
+                g_cached_token_chars.empty() && g_context_shifts == 0 &&
+                (reason == GenerationStopReason::NORMAL_FINISHED ||
+                 reason == GenerationStopReason::STOP_TOKEN || reason == GenerationStopReason::MAX_NEW_TOKENS);
+        return;
+    }
     if (g_spec_request_active || !g_cached_token_chars.empty() ||
         g_stop_requested.load(std::memory_order_acquire)) {
         return;
@@ -258,16 +336,23 @@ size_t prepare_text_prefix_locked(const llama_tokens &tokens) {
 }
 
 int decode_text_prompt_locked(const llama_tokens &tokens, size_t reused) {
-    const auto strategy = active_prefix_cache_strategy_locked();
+    const bool joint = g_spec_request_active && mca::llm::paired_prefix_enabled(g_effective_config);
+    const auto strategy = joint ? mca::llama::PrefixCacheStrategy::PartialStateCheckpoint
+                                : active_prefix_cache_strategy_locked();
     const size_t threshold = g_effective_config.cache_reuse > 0
                              ? (size_t) g_effective_config.cache_reuse : 0;
+    const size_t joint_ubatch = g_effective_config.moe_cache_mib > 0
+            ? (size_t) std::max(1, g_n_ubatch)
+            : std::min<size_t>((size_t) std::max(1, g_n_ubatch), 32u);
     return mca::llm::LlamaContextManager::decode_text_prompt(
             tokens,
             reused,
             strategy,
-            threshold,
+            joint ? paired.boundary(tokens.size(), threshold, joint_ubatch) : threshold,
             [](const llama_tokens &b, bool logits_last) { return decode_tokens(b, logits_last); },
-            [](const llama_tokens &t, size_t th) { return save_partial_prefix_checkpoint_locked(t, th); },
+            [joint](const llama_tokens &t, size_t th) {
+                return joint ? save_pair(t, th) : save_partial_prefix_checkpoint_locked(t, th);
+            },
             []() {
                 invalidate_prefix_cache_checkpoint_locked();
                 invalidate_turn_cache_checkpoints_locked();

@@ -7,8 +7,10 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "mca/llm/dense_draft_guard.hpp"
 #include "mca/llm/moe_code_draft.hpp"
 #include "mca/llm/moe_decode_timing.hpp"
+#include "mca/llm/moe_draft_history.hpp"
 #include "mca/llm/moe_draft_policy.hpp"
 
 #if MCA_WITH_LLAMA_CPP
@@ -30,6 +32,8 @@ using llama_pos = int32_t;
 
 namespace mca {
 namespace llm {
+
+class McaV3Draft;
 
 struct SpecStepResult {
     llama_tokens output;
@@ -60,9 +64,14 @@ struct SpeculativeEnvironment {
     bool spec_requested{false};
     std::string spec_type{"draft-mtp"};
     CodeDraft *code_draft{nullptr};
+    McaV3Draft *draft_v3{nullptr};
     MoeDraftPolicy *draft_policy{nullptr};
-    MoeDraftPolicy::Counters (*read_counters)(llama_context *){nullptr};
-    bool adaptive_draft{false};
+    MoeDraftPolicy::Counters (*read_counters)(llama_context *, bool poll_thermal){nullptr};
+    void (*set_pressure)(llama_context *, int, unsigned, bool){nullptr};
+    MoeDraftPolicy::MetadataMode draft_mode{MoeDraftPolicy::MetadataMode::disabled};
+    DenseDraftGuard *dense_guard{nullptr};
+    bool dense_guard_opt_out{false};
+    DraftHistory *draft_history{nullptr};
     MoeDecodeTiming *timing{nullptr};
     bool *spec_request_active{nullptr};
     std::string *spec_request_reason{nullptr};

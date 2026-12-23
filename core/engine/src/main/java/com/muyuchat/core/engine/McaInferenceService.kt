@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class McaInferenceService(
     context: Context,
@@ -42,6 +43,16 @@ class McaInferenceService(
     internal val runners: Map<LocalChatRuntime, LocalChatRunner> =
         runners ?: defaultLocalChatRunners(context.applicationContext)
     internal val mutex = Mutex()
+    /**
+     * Number of exclusive [EngineLifecycleLease] owners currently holding [mutex].
+     * Unlike a raw mutex lock, this identifies a long-lived media reservation
+     * (local video / image generation) that must not be confused with a chat
+     * operation that the model manager can stop.
+     */
+    internal val activeExclusiveLifecycleLeases = AtomicInteger(0)
+
+    /** True while a video/image/tuning lease owns the runtime and its model is unloaded. */
+    fun hasActiveLifecycleLease(): Boolean = activeExclusiveLifecycleLeases.get() > 0
     internal val retainedVisionInputs = mutableListOf<Triple<LocalChatRunner, ChatRequest, ChatRequest>>()
     internal val generationStopGate = Any()
     internal var generationStopEpoch = 0L

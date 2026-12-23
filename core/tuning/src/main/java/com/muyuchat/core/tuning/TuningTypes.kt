@@ -212,6 +212,10 @@ class TuningEngine {
             modelSizeBytes > device.availableRamBytes
         val adaptivePlan = when {
             runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
+                runtimeIdentity.capabilities.any { it == "minicpm5_lco_hybrid" || it == "minicpm5_lco_dspark" } &&
+                preference.mode != PerformanceMode.PowerSave && capabilities.supportsGpuOffload ->
+                stablePlan.withMiniCpmLco(stableDevice, "minicpm5_lco_dspark" in runtimeIdentity.capabilities)
+            runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
                 "hexq2k_dflash2" in runtimeIdentity.capabilities &&
                 preference.mode != PerformanceMode.PowerSave ->
                 stablePlan.withHexq2kDraft(
@@ -363,6 +367,21 @@ class TuningEngine {
 
     private companion object {
         const val GB = 1024L * 1024L * 1024L
+
+        fun TuningPlan.withMiniCpmLco(device: DeviceProfile, draft: Boolean): TuningPlan {
+            val workers = device.cpuCores.coerceIn(1, 6)
+            return copy(
+                nCtx = 16_384, nPredict = 8_192, nThreads = workers,
+                mmap = true, mlock = false,
+                advancedJson = LlamaAdvancedParams(
+                    nThreadsBatch = workers, nBatch = 512, nUbatch = 32,
+                    nGpuLayers = -1, splitMode = "none", nCpuMoe = 0,
+                    moeCacheMib = if (draft) 6144 else 0, moeCacheElastic = draft,
+                    specType = if (draft) "draft-dspark" else "none",
+                    specDraftNMax = if (draft) 7 else 0
+                ).toJsonString()
+            )
+        }
 
         fun TuningPlan.withHexq2kDraft(
             device: DeviceProfile,

@@ -16,6 +16,36 @@ import org.junit.Test
 
 class AdaptiveTuningContractsTest {
     @Test
+    fun miniCpmProfilesSeparateTheDraftFromHybridAndHonorUserFallback() {
+        fun plan(draft: Boolean, gpu: Boolean = true, mode: PerformanceMode = PerformanceMode.Balanced) =
+            TuningEngine().recommendAdaptive(
+                device = device(), modelParametersB = 15.0,
+                runtimeIdentity = identity("minicpm5_moe", buildSet {
+                    add("sparse_moe")
+                    add(if (draft) "minicpm5_lco_dspark" else "minicpm5_lco_hybrid")
+                    if (gpu) add("gpu_offload")
+                }),
+                capabilities = ModelTuningCapabilities(
+                    runtime = TuningRuntime.LLAMA_CPP, supportsBatchTuning = true, supportsGpuOffload = gpu
+                ),
+                preference = UserPreference(mode), modelSizeBytes = 6_819_610_624L
+            ).executionProfile.loadBound
+        val fast = plan(true)
+        assertEquals(16_384, fast.nCtx)
+        assertEquals(32, fast.nUbatch)
+        assertEquals(6144, fast.moeCacheMib)
+        assertEquals(true, fast.moeCacheElastic)
+        assertEquals("draft-dspark", fast.speculativeType)
+        assertEquals(7, fast.speculativeDraftMax)
+        val hybrid = plan(false)
+        assertEquals(-1, hybrid.gpuLayers)
+        assertEquals(0, hybrid.moeCacheMib)
+        assertNotEquals("draft-dspark", hybrid.speculativeType)
+        assertNotEquals("draft-dspark", plan(true, gpu = false).speculativeType)
+        assertNotEquals("draft-dspark", plan(true, mode = PerformanceMode.PowerSave).speculativeType)
+    }
+
+    @Test
     fun codeV3SpeedUsesFullVerificationBlockAndRespectsContextLimit() {
         fun plan(offload: Boolean, cap: Int? = null, mode: PerformanceMode = PerformanceMode.Speed): AdaptiveTuningRecommendation {
             val flags = buildSet {
@@ -74,16 +104,28 @@ class AdaptiveTuningContractsTest {
         val profile = paired.executionProfile
         assertEquals("draft-dflash2", profile.loadBound.speculativeType)
         assertEquals(3, profile.loadBound.speculativeDraftMax)
+        val fast = recommend(paired = true, offload = true, mode = PerformanceMode.Speed).executionProfile
+        assertEquals(7, fast.loadBound.speculativeDraftMax)
+        assertEquals(true, fast.loadBound.moeCacheElastic)
+        assertEquals(true, fast.engineProfile.resolvedLoadBoundValues.value("moe_cache_elastic"))
+        assertEquals(16, fast.engineProfile.hotExecutionValues.value("cache_reuse"))
+        assertEquals(3072, fast.loadBound.moeCacheMib)
+        assertEquals(7, fast.engineProfile.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals("draft-dflash2", fast.loadBound.speculativeType)
+        assertEquals(3, recommend(true, false, PerformanceMode.Speed).executionProfile.loadBound.speculativeDraftMax)
+        assertEquals(3, recommend(true, true, PerformanceMode.Quality).executionProfile.loadBound.speculativeDraftMax)
+        assertNotEquals(7, recommend(false, true, PerformanceMode.Speed).executionProfile.loadBound.speculativeDraftMax)
         assertEquals(-1, profile.loadBound.gpuLayers)
         assertEquals(3072, profile.loadBound.moeCacheMib)
         assertEquals(true, profile.loadBound.moeCacheElastic)
         assertEquals(32, profile.loadBound.nUbatch)
         assertEquals(6, profile.hotExecution.nThreads)
         assertEquals("none", profile.engineProfile.resolvedLoadBoundValues.value("split_mode"))
-        assertEquals(0, profile.engineProfile.hotExecutionValues.value("cache_reuse"))
+        assertEquals(16, profile.engineProfile.hotExecutionValues.value("cache_reuse"))
         val cpu = recommend(paired = true, offload = false).executionProfile.loadBound
         assertEquals(0, cpu.gpuLayers)
         assertEquals(0, cpu.moeCacheMib)
+        assertEquals(false, cpu.moeCacheElastic)
         val plain = recommend(paired = false, offload = true)
         assertEquals("none", plain.executionProfile.loadBound.speculativeType)
         assertEquals(plain.generationRecommendation, paired.generationRecommendation)
@@ -94,9 +136,9 @@ class AdaptiveTuningContractsTest {
 
     @Test
     fun explicitPredictionAndElasticCeilingSurviveTuningWithoutMtp() {
-        for (type in listOf("draft-code", "draft-dflash2")) {
+        for (type in listOf("draft-code", "draft-dflash2")) for (budget in listOf(3072, 7168, 8192)) {
             val params = LlamaAdvancedParams(
-                nGpuLayers = -1, nBatch = 512, nUbatch = 32, moeCacheMib = 3072, moeCacheElastic = true,
+                nGpuLayers = -1, nBatch = 512, nUbatch = 32, moeCacheMib = budget, moeCacheElastic = true,
                 specType = type, specDraftNMax = 3
             )
             val adaptive = TuningPlan(
@@ -113,10 +155,24 @@ class AdaptiveTuningContractsTest {
             )
             val legacy = LlamaAdvancedParams.parse(adaptive.toLegacyPlan().advancedJson).params
             assertEquals(true, legacy?.moeCacheElastic)
-            assertEquals(3072, legacy?.moeCacheMib)
+            assertEquals(budget, adaptive.executionProfile.loadBound.moeCacheMib)
+            assertEquals(budget, legacy?.moeCacheMib)
             assertEquals(type, legacy?.specType)
             assertEquals(3, legacy?.specDraftNMax)
         }
+    }
+
+    @Test
+    fun onlyExplicitElasticBudgetsAllowPhysicalPages() {
+        fun rejected(mib: Int, elastic: Boolean?) = runCatching {
+            LoadBoundExecutionParams(nCtx = 16384, moeCacheMib = mib, moeCacheElastic = elastic)
+        }.exceptionOrNull() is IllegalArgumentException
+        assertTrue(rejected(4097, null))
+        assertTrue(rejected(4097, false))
+        assertTrue(rejected(8193, true))
+        assertTrue(rejected(-1, true))
+        assertFalse(rejected(4096, null))
+        assertFalse(rejected(8192, true))
     }
 
     @Test

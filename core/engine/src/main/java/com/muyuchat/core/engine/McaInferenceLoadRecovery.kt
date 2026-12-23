@@ -105,7 +105,38 @@ internal suspend fun McaInferenceService.loadModelImpl(
                     if (executionProfile != null) adoptEquivalentLoadedProfileLocked(resolvedExecutionProfile)
                     return@withLock reusable
                 }
-                runCatching { runnerFor(activeRuntime).unloadModel() }
+                // A focused test (or a runtime not registered in this process) may start with the
+                // default activeRuntime but no runner for it. There is no previous native owner to
+                // release in that case; a loaded projection with no runner is different and must
+                // fail closed rather than silently loading a second owner.
+                val previousRunner = runCatching { runnerFor(activeRuntime) }.getOrNull()
+                if (previousRunner == null) {
+                    if (activeLoadSession != null || _stats.value.loaded) {
+                        error(
+                            "Previous runtime ${activeRuntime.backendId} has no registered runner; " +
+                                "refusing to load a replacement without proving native release."
+                        )
+                    }
+                } else {
+                    unloadRunnerForReplacementOrFail(
+                        previousRunner,
+                        "Previous native model release was not confirmed; refusing to load a replacement: "
+                    )?.let { message ->
+                        // The old runner may still own a native handle or generation thread. Keep it as
+                        // the active runtime so the next load retries that exact unload before creating
+                        // any replacement owner; never switch runtimes or call the new runner's load.
+                        parameterCoordinator.markUnloaded()
+                        activeLoadSession = null
+                        mnnSessionNeedsReloadBeforeNextRequest = false
+                        isolatedWorkerSessionNeedsReload = false
+                        _stats.value = RuntimeStats(
+                            loaded = false,
+                            backend = activeRuntime.backendId,
+                            lastError = message
+                        )
+                        error(message)
+                    }
+                }
                 parameterCoordinator.markUnloaded()
                 _stats.value = RuntimeStats(loaded = false, backend = runtime.backendId)
                 activeRuntime = runtime
@@ -322,6 +353,14 @@ internal suspend fun McaInferenceService.unloadModelImpl(lease: EngineLifecycleL
      * request can never continue from the removed history.
      */
 internal suspend fun McaInferenceService.invalidateConversationContextImpl() = withContext(io) {
+        // Conversation saves must not queue behind an exclusive lifecycle lease
+        // (a local video/image run that already unloaded the chat model). When
+        // no chat model is loaded there is no native context to invalidate, and
+        // waiting for that lease would keep the persistent-save barrier active
+        // indefinitely: every later edit/delete would be rejected as "still
+        // saving the previous edit". Recheck under the mutex for the normal
+        // loaded case.
+        if (!_stats.value.loaded) return@withContext
         mutex.withLock {
             if (!_stats.value.loaded) return@withLock
             runnerFor(activeRuntime).invalidateConversationContext()
@@ -397,14 +436,35 @@ internal suspend fun McaInferenceService.reloadActiveSessionForNextRequestLocked
         if (!runner.isAvailable) {
             return unavailableStats(session.runtime, runner.loadError).optString("lastError")
         }
-        withContext(io) {
+        val unloadFailure = withContext(io) {
             runCatching { runner.requestStop() }
             // A LiteRT stop is asynchronous. Loading while its ticket is still pending is refused
             // by the worker gate; wait for it (or recycle the disposable worker) before unloading
             // and replacing the native owner.
             runner.awaitIdleOrRecycleForReload()
-            runCatching { runner.unloadModel() }
+            unloadRunnerForReplacementOrFail(
+                runner,
+                "${reason.loadFailurePrefix}旧 native owner 未能确认释放："
+            )?.let { message ->
+                parameterCoordinator.markUnloaded()
+                if (reason != SessionReloadReason.WORKER_SESSION_LOST) {
+                    activeLoadSession = null
+                }
+                isolatedWorkerSessionNeedsReload = reason == SessionReloadReason.WORKER_SESSION_LOST
+                mnnSessionNeedsReloadBeforeNextRequest = false
+                _stats.value = RuntimeStats(
+                    loaded = false,
+                    modelPath = session.modelPath,
+                    backend = session.runtime.backendId,
+                    nThreads = session.params.nThreads,
+                    nCtx = session.params.nCtx,
+                    maxAllTokens = session.params.nCtx,
+                    lastError = message
+                )
+                message
+            }
         }
+        if (unloadFailure != null) return unloadFailure
         parameterCoordinator.markUnloaded()
         _stats.value = RuntimeStats(
             loaded = false,
@@ -536,7 +596,15 @@ internal suspend fun McaInferenceService.reloadCoordinatedProfileLocked(
             fallbackPolicy = session.params.fallbackPolicy
         )
         runCatching { runner.requestStop() }
-        runCatching { runner.unloadModel() }
+        unloadRunnerForReplacementOrFail(
+            runner,
+            "受控模型重载前旧 native owner 未能确认释放："
+        )?.let { message ->
+            parameterCoordinator.markUnloaded()
+            activeLoadSession = null
+            _stats.value = _stats.value.copy(loaded = false, lastError = message)
+            return message
+        }
         parameterCoordinator.markUnloaded()
         _stats.value = RuntimeStats(
             loaded = false,
@@ -615,6 +683,36 @@ internal suspend fun McaInferenceService.reloadCoordinatedProfileLocked(
 
 private const val REPLACEMENT_LOAD_QUIESCENCE_TIMEOUT_MS = 2_500L
 private const val QUIESCENCE_POLL_INTERVAL_MS = 50L
+
+/**
+ * Unloads the previous native owner and returns a diagnostic when physical release is not proven.
+ *
+ * A normal return from [LocalChatRunner.unloadModel] is not enough: a generation thread or native
+ * handle may still be alive, in which case starting a second runner's load would create two native
+ * owners. Callers must stop before setting the new active runtime or invoking `loadModel` when this
+ * returns a message.
+ */
+private fun unloadRunnerForReplacementOrFail(
+    runner: LocalChatRunner,
+    failurePrefix: String
+): String? {
+    val failure = try {
+        runner.unloadModel()
+        null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        error
+    }
+    if (failure == null && runner.isNativeReleaseConfirmed()) return null
+    val detail = runner.nativeReleaseMessage()
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
+        ?: failure?.message?.trim()?.takeIf(String::isNotEmpty)
+        ?: failure?.let { it::class.java.simpleName }
+        ?: "the runner did not confirm that the previous native owner was released"
+    return failurePrefix + detail
+}
 
 internal data class LoadedModelSession(
         val modelPath: String,

@@ -526,6 +526,20 @@ internal class MnnCpuChatRunner(
         submittedGenerationJson = null
         generationActive = false
         if (!isAvailable) return UNAVAILABLE_RC
+        // A worker process may call load directly after an unload that returned before the
+        // native owner confirmed release. Give that exact owner one retry before refusing the
+        // replacement; without it the fence would stay closed for the rest of the worker lifetime
+        // even after the native producer has finished draining.
+        pendingReleaseEngine?.let { pending ->
+            if (pending.retryRelease()) pendingReleaseEngine = null
+        }
+        if (!isNativeReleaseConfirmed()) {
+            LocalChatRunnerDebug.emit(
+                "mnn_load_refused_native_release_pending",
+                JSONObject().put("error", nativeReleaseMessage().orEmpty())
+            )
+            return UNAVAILABLE_RC
+        }
         // A previous engine object is retired and released as bookkeeping only: the native loadModel
         // below stays the only native call of a load, exactly as it was before this port existed,
         // and superseded bookkeeping does not accumulate for the process lifetime.
@@ -547,13 +561,26 @@ internal class MnnCpuChatRunner(
         submittedGenerationJson = null
         generationActive = false
         if (!isAvailable) return
+        // A previous unload may have returned before the native owner confirmed release. Retry
+        // that exact release before accepting another unload/load; dropping it would leave the
+        // fence permanently closed because the native owner has no other owner left to ask.
+        var retriedPendingRelease = false
+        pendingReleaseEngine?.let { pending ->
+            if (pending.retryRelease()) {
+                pendingReleaseEngine = null
+                retriedPendingRelease = true
+            }
+        }
+        if (!isNativeReleaseConfirmed()) return
         val engine = portEngine
         if (engine != null) {
             engine.unload()
             // Verified physical-release state stays queryable through isNativeReleaseConfirmed();
             // an unconfirmed release is reported honestly instead of being treated as free.
             pendingReleaseEngine = if (engine.isNativeReleaseConfirmed) null else engine
-        } else {
+        } else if (!retriedPendingRelease) {
+            // The pending port engine already issued the native unload; only a runner without a
+            // port owner (pre-port state or a direct bridge load) still needs the bridge unload.
             bridge.unloadModel()
         }
         portSession = null
@@ -650,6 +677,12 @@ internal class MnnCpuChatRunner(
 
     override fun getRuntimeStatsJson(): String =
         if (isAvailable) {
+            // A previous unload may have returned before the native owner confirmed release.
+            // Re-check that ack here so an owner that has since drained reopens the fence on a
+            // plain stats read (the isolated worker polls stats even when no unload is retried).
+            pendingReleaseEngine?.let { engine ->
+                if (engine.retryRelease()) pendingReleaseEngine = null
+            }
             JSONObject(bridge.getRuntimeStatsJson()).apply {
                 submittedGenerationJson?.let { request ->
                     put("parameterApplication", nativeGenerationParameterApplication(runtime, request, this))

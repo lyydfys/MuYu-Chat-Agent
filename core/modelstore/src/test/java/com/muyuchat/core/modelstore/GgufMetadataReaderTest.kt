@@ -109,6 +109,32 @@ class GgufMetadataReaderTest {
         assertEquals(8, metadata.expertUsedCount)
     }
 
+    @Test
+    fun readsDFlashBlockSizeFromDraftMetadata() {
+        val metadata = GgufMetadataReader.read(
+            ByteArrayInputStream(ggufWithDFlashBlockSize(8)),
+            "dflash2.gguf"
+        )
+
+        assertTrue(metadata.isGguf)
+        assertEquals("dflash", metadata.architecture)
+        assertEquals(8, metadata.dflashBlockSize)
+    }
+
+    private fun ggufWithDFlashBlockSize(blockSize: Int): ByteArray =
+        ByteArrayOutputStream().apply {
+            write("GGUF".toByteArray())
+            write(uint32Le(3L))
+            write(uint64Le(0L))
+            write(uint64Le(2L))
+            writeGgufString("general.architecture")
+            write(uint32Le(8))
+            writeGgufString("dflash")
+            writeGgufString("dflash.block_size")
+            write(uint32Le(4))
+            write(uint32Le(blockSize.toLong()))
+        }.toByteArray()
+
     private fun ggufWithExperts(architecture: String, expertCount: Int, expertUsedCount: Int): ByteArray =
         ByteArrayOutputStream().apply {
             write("GGUF".toByteArray())

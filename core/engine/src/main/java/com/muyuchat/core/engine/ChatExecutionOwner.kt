@@ -9,8 +9,8 @@ import com.muyuchat.core.engine.runtime.NativeErrorTranslator
 import com.muyuchat.core.engine.runtime.RuntimeSupervisor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.flow.flow
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The real execution body behind [ChatExecutionOwner]: the engine call that actually produces the
@@ -29,10 +29,14 @@ interface ChatExecutionBody {
 /**
  * The single chat execution owner.
  *
- * Every UI / Local API / worker chat turn goes through [stream]: the supervisor admits the request
- * exactly once (attempt identity, live registry entry, cancellation handle, attempt route for the
- * bounded terminal record), the engine body produces the event flow unchanged, and the attempt is
- * settled exactly once when that flow ends - success, failure or cancellation.
+ * Every UI / Local API / worker chat turn goes through [stream]. A stream is cold: the single-flight
+ * slot and supervisor admission are both taken when collection starts, so constructing and
+ * discarding a flow can never leave a live registry entry, cancellation handle, callback route or
+ * busy slot behind. Once collected, the supervisor admits the request exactly once (attempt
+ * identity, live registry entry, cancellation handle, attempt route for the bounded terminal
+ * record), the engine body produces the event flow unchanged, and the attempt is settled exactly
+ * once when that flow ends - success, failure or cancellation. A concurrent collector is rejected
+ * at collection instead of parking behind the engine mutex.
  *
  * ## Identity and terminal mapping
  *
@@ -48,6 +52,10 @@ interface ChatExecutionBody {
  *
  * A duplicate live request id is an explicit conflict (the supervisor rejects it) instead of two
  * attempts silently sharing one id; no production channel reuses ids while a turn is live.
+ * A concurrent turn with a different request id is also rejected before admission: the engine has
+ * one native generation boundary, and admitting a second request that could only wait behind the
+ * engine mutex would make its cancel target ambiguous. The rejection is a concrete runtime conflict
+ * (`generation_in_progress`), not a device/profile decision.
  *
  * The route consumer admitted here deliberately does not re-deliver the stream (the caller keeps
  * its `Flow<GenerateEvent>`); it exists so the bounded terminal outcome stays archivable and
@@ -59,36 +67,59 @@ class ChatExecutionOwner(
     private val body: ChatExecutionBody
 ) {
     private val registry = supervisor.requestRegistry
+    private val activeTurn = AtomicBoolean(false)
 
     /**
-     * Starts one real chat turn under supervisor admission and returns the engine's event flow.
+     * Returns a cold stream that starts one real chat turn when collected.
      *
-     * Throws [IllegalStateException] when the runtime is shut down or the request id is already
-     * live: both are concrete runtime conflicts, not device or profile decisions.
+     * Throws [IllegalStateException] immediately when another chat turn is already active, so a
+     * second caller cannot queue behind the first before its flow is even collected. Collection
+     * throws the same exception when the runtime is shut down or the request id is already live:
+     * all are concrete runtime conflicts, not device or profile decisions. Nothing is admitted and
+     * no busy slot is taken when the returned flow is never collected.
      */
     fun stream(request: ChatRequest, context: LocalChatExecutionContext): Flow<GenerateEvent> {
-        val entry = supervisor.admitRequest(context.requestId, TERMINAL_ROUTE_CONSUMER)
-            ?: throw IllegalStateException(
-                "Runtime supervisor is shut down; chat request ${context.requestId} was rejected."
-            )
-        val identity = entry.identity
-        // Admission may carry an explicit trace; legacy contexts only supply requestId, which is
-        // still a stable correlation key for the terminal error.
-        val correlationTraceId = identity.traceId.trim().ifBlank { context.requestId }
-        var lastEvent: GenerateEvent? = null
-        var advancedToRunning = false
-        return body.stream(request, context)
-            .transform { event ->
-                if (!advancedToRunning) {
-                    advancedToRunning = true
-                    advanceToRunning(identity)
+        // Fast pre-check preserves the original call-time conflict for callers that wrap the flow
+        // with UI lifecycle callbacks. The CAS inside the cold flow closes the race between two
+        // callers that both passed this check.
+        if (activeTurn.get()) {
+            throw IllegalStateException(GENERATION_IN_PROGRESS_MESSAGE)
+        }
+        return flow {
+            if (!activeTurn.compareAndSet(false, true)) {
+                throw IllegalStateException(GENERATION_IN_PROGRESS_MESSAGE)
+            }
+            try {
+                val entry = supervisor.admitRequest(context.requestId, TERMINAL_ROUTE_CONSUMER)
+                    ?: throw IllegalStateException(
+                        "Runtime supervisor is shut down; chat request ${context.requestId} was rejected."
+                    )
+                val identity = entry.identity
+                // Admission may carry an explicit trace; legacy contexts only supply requestId, which
+                // is still a stable correlation key for the terminal error.
+                val correlationTraceId = identity.traceId.trim().ifBlank { context.requestId }
+                var lastEvent: GenerateEvent? = null
+                var advancedToRunning = false
+                var failure: Throwable? = null
+                try {
+                    body.stream(request, context).collect { event ->
+                        if (!advancedToRunning) {
+                            advancedToRunning = true
+                            advanceToRunning(identity)
+                        }
+                        lastEvent = event
+                        emit(event)
+                    }
+                } catch (cause: Throwable) {
+                    failure = cause
+                    throw cause
+                } finally {
+                    settleAttempt(identity, failure, lastEvent, correlationTraceId)
                 }
-                lastEvent = event
-                emit(event)
+            } finally {
+                activeTurn.set(false)
             }
-            .onCompletion { cause ->
-                settleAttempt(identity, cause, lastEvent, correlationTraceId)
-            }
+        }
     }
 
     /**
@@ -212,6 +243,10 @@ class ChatExecutionOwner(
     }
 
     private companion object {
+        /** Stable token for callers that map a busy chat boundary to a protocol-level conflict. */
+        const val GENERATION_IN_PROGRESS_MESSAGE =
+            "generation_in_progress: Another chat generation is already active."
+
         /** Stable cancellation code the engine emits for a client-requested stop. */
         const val CANCELLATION_CODE = "REQUEST_CANCELLED"
 

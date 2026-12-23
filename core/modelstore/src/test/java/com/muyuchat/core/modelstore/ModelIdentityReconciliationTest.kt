@@ -11,6 +11,17 @@ import java.nio.file.Files
 
 class ModelIdentityReconciliationTest {
     @Test
+    fun lcoPackagesStaySelectableAndCopiesOfSameVariantStillMerge() {
+        val hash = "eaf2ebe86871055a18785b2dc2ab57879db6da36bf6d01bf0a5742aef5870e17"
+        val hybrid = manifest("a", "MiniCPM5-15B-A2.5B-Q3_gud-LCO-Hybrid.gguf", hash)
+        val npu = manifest("b", "MiniCPM5-15B-A2.5B-Q3_gud-LCO-NPU.gguf", hash)
+        val duplicate = manifest("c", hybrid.fileName, hash)
+        val result = reconcileStableModelIdentities(listOf(hybrid, npu, duplicate))
+        assertEquals(setOf(hybrid.fileName, npu.fileName), result.models.map { it.fileName }.toSet())
+        assertEquals(2, result.models.size)
+    }
+
+    @Test
     fun identicalComponentsKeepBothPhysicalCopiesAndLegacyIds() {
         val first = manifest("older", "copy-a.gguf", "a".repeat(64))
         val second = manifest("newer", "copy-b.gguf", "a".repeat(64)).copy(createdAt = 20L)

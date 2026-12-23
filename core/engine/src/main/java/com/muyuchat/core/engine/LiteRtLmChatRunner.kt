@@ -10,6 +10,7 @@ import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.MessageCallback as LiteRtMessageCallback
 import com.muyuchat.core.modelstore.isLiteRtLmVisionModel
 import com.muyuchat.core.modelstore.liteRtLmModelTypes
+import com.muyuchat.core.modelstore.liteRtLmSupportsGpuSpeculativeDecoding
 import com.muyuchat.core.modelstore.validateLiteRtLmLoadPreflight
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -33,6 +34,7 @@ internal class LiteRtLmChatRunner(
     private val clock: RuntimeMonotonicClock = SystemRuntimeMonotonicClock,
     internal val wallClockMs: () -> Long = System::currentTimeMillis
 ) : LocalChatRunner, NativeQuiescenceProbe {
+    @Volatile internal var agentToolStatus = "unprobed"
     override val runtime: LocalChatRuntime = LocalChatRuntime.LITERT_LM
 
     override val isAvailable: Boolean
@@ -148,6 +150,12 @@ internal class LiteRtLmChatRunner(
             return@synchronized -3
         }
         unloadModel()
+        if (!isNativeReleaseConfirmed()) {
+            lastError = nativeReleaseMessage()
+                ?: "LiteRT-LM previous native owner was not released; refusing to load a replacement."
+            loadFailure = IllegalStateException(lastError)
+            return@synchronized -5
+        }
         if (isGenerationRunning()) {
             // Never replace Engine while a cancelled callback thread still
             // owns the old Conversation. The isolated worker's cancellation
@@ -187,7 +195,9 @@ internal class LiteRtLmChatRunner(
                 backend = backendFor(config),
                 maxNumTokens = config.maxNumTokens,
                 cacheDir = config.cacheDir,
-                hasVisionComponents = visionModelVisualComponentsPresent
+                hasVisionComponents = visionModelVisualComponentsPresent,
+                supportsGpuSpeculativeDecoding = config.backend.equals("gpu", ignoreCase = true) &&
+                    liteRtLmSupportsGpuSpeculativeDecoding(file)
             )
             // BenchmarkInfo is used for real prefill/decode diagnostics. The
             // flag is read only when Engine is constructed.
@@ -195,7 +205,7 @@ internal class LiteRtLmChatRunner(
             fun createInitializedEngine() = initializeOwnedNativeResource(
                 create = { Engine(engineConfig).also { submittedEngineConfig = it.engineConfig } },
                 initialize = { it.initialize() },
-                // LiteRT 0.16.1 close() rejects an engine without a published native handle.
+                // LiteRT 0.21.0 close() rejects an engine without a published native handle.
                 // A failed nativeCreateEngine has no Java-owned handle to release.
                 close = { if (it.isInitialized()) it.close() }
             )
@@ -392,13 +402,16 @@ internal class LiteRtLmChatRunner(
             lastError = "LiteRT-LM generation parameters are invalid: ${error.message}"
             return@synchronized -6
         }
+        val agentTools = LiteRtAgentTools(JSONObject(paramsJson))
+        var nativeTools = agentTools.providers.isNotEmpty() && agentToolStatus != "prompt_only"
+        if (nativeTools) agentToolStatus = "probing"
         val requestedOwnerId = JSONObject(paramsJson).optString("conversationOwnerId")
             .takeIf(String::isNotBlank)
         val requestedContextRevision = JSONObject(paramsJson).optString("conversationContextRevision")
             .takeIf(String::isNotBlank)
         val requestedSamplerValues = generationConfig.sampler
         val currentConversation = if (
-            conversationHistory == prefix &&
+            !nativeTools && conversationHistory == prefix &&
             liteRtConversationScopeMatches(
                 conversationOwnerId, conversationContextRevision,
                 requestedOwnerId, requestedContextRevision
@@ -418,12 +431,25 @@ internal class LiteRtLmChatRunner(
             conversationSamplerValues = null
             conversationReusable = false
             runCatching {
-                val created = engine?.createConversation(
-                    ConversationConfig(
-                        initialMessages = prefix.map(::toLiteRtMessage),
-                        samplerConfig = requestedSamplerValues?.toSdkConfig()
-                    )
-                ) ?: error("LiteRT-LM engine is not initialized.")
+                val config = ConversationConfig(
+                    initialMessages = prefix.map(::toLiteRtMessage),
+                    samplerConfig = requestedSamplerValues?.toSdkConfig()
+                )
+                val loadedEngine = checkNotNull(engine)
+                val created = if (nativeTools) {
+                    try {
+                        loadedEngine.createConversation(config.copy(
+                            tools = agentTools.providers, automaticToolCalling = false
+                        ))
+                    } catch (failure: Exception) {
+                        if (failure is java.util.concurrent.CancellationException || stopRequested.get()) throw failure
+                        nativeTools = false
+                        agentToolStatus = "prompt_only"
+                        LocalChatRunnerDebug.emit("litert_agent_tools_fallback",
+                            JSONObject().put("cause", failure.javaClass.simpleName))
+                        loadedEngine.createConversation(config)
+                    }
+                } else loadedEngine.createConversation(config)
                 conversation = created
                 conversationHistory = prefix
                 conversationOwnerId = requestedOwnerId
@@ -464,12 +490,13 @@ internal class LiteRtLmChatRunner(
                 val completed = CountDownLatch(1)
                 val callback = object : LiteRtMessageCallback {
                     override fun onMessage(message: LiteRtMessage) {
+                        if (nativeTools) agentTools.accept(message.toolCalls)
                         val chunk = message.toString()
                         if (chunk.isNotEmpty()) {
                             generationTiming.markFirstToken()
                             completionTokens += estimateTokens(chunk).coerceAtLeast(1)
                             output.append(chunk)
-                            outputQueue.put(chunk)
+                            if (!nativeTools) outputQueue.put(chunk)
                         }
                     }
 
@@ -497,7 +524,21 @@ internal class LiteRtLmChatRunner(
                         requestStop()
                     }
                 }
-                callbackError?.let { throw it }
+                callbackError?.let {
+                    if (nativeTools && !stopRequested.get()) agentToolStatus = "prompt_only"
+                    throw it
+                }
+                if (nativeTools && !stopRequested.get()) {
+                    val resolved = agentTools.finish(output.toString())
+                    agentToolStatus = agentTools.status
+                    LocalChatRunnerDebug.emit("litert_agent_tools", JSONObject().put("status", agentToolStatus))
+                    output.clear().append(resolved)
+                    completionTokens = estimateTokens(resolved)
+                    if (resolved.isNotEmpty()) {
+                        generationTiming.markFirstToken()
+                        outputQueue.put(resolved)
+                    }
+                }
             }.onFailure { error ->
                 if (!stopRequested.get()) {
                     val compiledCacheDir = activeConfig.cacheDir
@@ -564,7 +605,7 @@ internal class LiteRtLmChatRunner(
                         role = "model",
                         parts = listOf(LiteRtPromptPart.Text(output.toString()))
                     )
-                    conversationReusable = true
+                    conversationReusable = !nativeTools
                 }
             }
             if (!completedNormally || stopRequested.get()) {
@@ -624,6 +665,23 @@ internal class LiteRtLmChatRunner(
         } else {
             NativeGenerationActivity.IDLE
         }
+
+    /**
+     * LiteRT's unload can return after refusing to close an Engine/Conversation that is still
+     * owned by an unjoined generation thread. In that state the runner keeps
+     * [cancellationRecoveryRequired] set and the worker must be recycled; the replacement-load
+     * fence must not treat the early return as proof that the native owner was released.
+     */
+    override fun isNativeReleaseConfirmed(): Boolean =
+        !cancellationRecoveryRequired &&
+            generationThread?.isAlive != true &&
+            !cancellationGate.isPending()
+
+    override fun nativeReleaseMessage(): String? =
+        lastError.takeIf { !isNativeReleaseConfirmed() && it.isNotBlank() }
+            ?: "LiteRT-LM still has a live or unconfirmed native generation owner.".takeIf {
+                !isNativeReleaseConfirmed()
+            }
 
     override fun canReleasePreparedInputs(): Boolean =
         generationThread?.isAlive != true && !generationRunning &&

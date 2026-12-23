@@ -16,4 +16,8 @@ inline bool dflash_mixed_features(const std::string &source, const std::string &
 bool load_dflash2(const std::string &target_path, const llama_context_params &target,
                   ggml_backend_dev_t *devices, ModelLoadResult &result);
 
+// Independent self-trained MCA V3 proposal draft. The sibling file is read-only
+// and never replaces the target shards or the legacy dflash2.gguf asset.
+bool load_v3_draft(const std::string &target_path, ModelLoadResult &result);
+
 } // namespace mca::llm

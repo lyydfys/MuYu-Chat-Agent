@@ -112,15 +112,38 @@ mca::llm::LlmStatsSnapshot capture_stats_snapshot(const char *backend) {
         snap.gpu.htp_submitted = htp.submitted;
         snap.gpu.htp_completed = htp.completed;
         snap.gpu.htp_available = htp.available;
+        if (const auto *timing = decode_timing_locked()) snap.decode_timing = *timing;
     }
     if (g_loaded && g_effective_config.moe_cache_mib > 0) {
-        snap.decode_timing = g_moe_decode_timing;
         const auto cache = llama_get_moe_cache_stats(g_context);
+        if (snap.decode_timing.before_decode.valid) {
+            snap.decode_timing.after_decode = mca::llm::MoeTraffic::capture(cache);
+            snap.decode_timing.usage_snapshot = mca::llm::MoeProcessUsage::capture();
+        }
         snap.moe_cache = {cache.allocated_bytes, cache.slots, cache.layers, cache.hits,
                           cache.misses, cache.upload_bytes, cache.upload_us, cache.router_us, cache.bulk_copies,
                           cache.plan_hits, cache.plan_builds, cache.plan_us,
                           cache.tiled_layers, cache.tiled_bytes, cache.tiled_faults,
-                          cache.victim_bytes, cache.victim_hits, cache.victim_writes, cache.victim_resizes};
+                          cache.victim_bytes, cache.victim_hits, cache.victim_writes, cache.victim_resizes,
+                          cache.transfer_wait_us, cache.hot_first, cache.assist_us, cache.staging_samples,
+                          cache.staging_peak, cache.staging_low_mib, cache.staging_high_mib,
+                          cache.ready, cache.verify,
+                          cache.page_bytes, cache.page_slots, cache.page_limit,
+                          cache.page_count, cache.page_peak_bytes, cache.page_grows,
+                          cache.page_shrinks, cache.page_failures, cache.page_hits,
+                          cache.page_fills, cache.page_submissions, cache.lookahead_issued,
+                          cache.lookahead_used, cache.lookahead_backoffs, cache.tile_primed,
+                          cache.tile_hints, cache.tile_hint_failures, cache.tile_continuations,
+                          cache.tile_grouped, cache.tile_reads, cache.active_workers,
+                          cache.worker_signals, cache.passive_graphs,
+                          cache.page_rebalances, cache.prefetch_queued, cache.prefetch_completed,
+                          cache.prefetch_hits, cache.prefetch_stale, cache.prefetch_failed, cache.prefetch_dropped,
+                          cache.verify_reasons, cache.layer_pages, cache.alignment};
+        if (g_mtp_context && g_mtp_context != g_context && g_effective_config.spec_type == "draft-dflash2") {
+            const auto draft = llama_get_moe_cache_stats(g_mtp_context);
+            snap.moe_cache.alignment[3] = draft.alignment[3];
+            snap.moe_cache.alignment[4] = draft.alignment[4];
+        }
     }
 #endif
     snap.sampling = mca::llm::make_sampling_stats_snapshot(

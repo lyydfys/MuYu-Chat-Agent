@@ -30,11 +30,38 @@ class RuntimeParametersTest {
                 },
                 elastic.resolvedLoadBoundValues.value("spec_draft_n_max")
             )
-            assertEquals(0, elastic.hotExecutionValues.value("cache_reuse"))
+            assertEquals(if (spec == "draft-dflash2") 16 else 0, elastic.hotExecutionValues.value("cache_reuse"))
+            val disabled = adapter.resolveLoadProfile(id, JSONObject(raw).put("cache_reuse", 0).toString()).profile
+            assertEquals(0, disabled.hotExecutionValues.value("cache_reuse"))
+            val unmapped = adapter.resolveLoadProfile(id, JSONObject(raw).put("moe_cache_mib", 0).toString()).profile
+            assertEquals(if (spec == "draft-dflash2") 16 else 0, unmapped.hotExecutionValues.value("cache_reuse"))
         }
         assertFalse(LlamaAdvancedParams().toJsonObject().has("moe_cache_elastic"))
         assertEquals(true, LlamaAdvancedParams.parse("""{"moe_cache_elastic":1}""").params?.moeCacheElastic)
         assertTrue(LlamaAdvancedParams.parse("""{"moe_cache_elastic":2}""").issues.any { it.field == "moe_cache_elastic" })
+    }
+
+    @Test
+    fun denseDflash2Block8DefaultsToSevenWithoutChangingSparseMoeOrExplicitOverrides() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val dense = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload", "dflash2_block_8"))
+        val sparse = identity(
+            LocalChatRuntime.LLAMA_CPP,
+            capabilities = setOf("gpu_offload", "sparse_moe", "dflash2_block_8")
+        )
+        val paired = identity(
+            LocalChatRuntime.LLAMA_CPP,
+            capabilities = setOf("gpu_offload", "hexq2k_dflash2", "dflash2_block_8")
+        )
+        val req = """{"spec_type":"draft-dflash2"}"""
+        assertEquals(7, adapter.resolveLoadProfile(dense, req).profile.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals(
+            5,
+            adapter.resolveLoadProfile(dense, """{"spec_type":"draft-dflash2","spec_draft_n_max":5}""")
+                .profile.resolvedLoadBoundValues.value("spec_draft_n_max")
+        )
+        assertEquals(3, adapter.resolveLoadProfile(sparse, req).profile.resolvedLoadBoundValues.value("spec_draft_n_max"))
+        assertEquals(3, adapter.resolveLoadProfile(paired, req).profile.resolvedLoadBoundValues.value("spec_draft_n_max"))
     }
 
     @Test
@@ -221,12 +248,12 @@ class RuntimeParametersTest {
         val registry = ParameterFieldPolicyRegistry()
         assertEquals(
             ParameterExecutionSupport.UNSUPPORTED,
-            registry.forRuntime(LocalChatRuntime.LITERT_LM, "0.16.1", "native")
+            registry.forRuntime(LocalChatRuntime.LITERT_LM, "0.21.0", "native")
                 .policy("min_p").executionSupport
         )
         assertEquals(
             ParameterExecutionSupport.UNKNOWN,
-            registry.forRuntime(LocalChatRuntime.LITERT_LM, "0.16.1", "native")
+            registry.forRuntime(LocalChatRuntime.LITERT_LM, "0.21.0", "native")
                 .policy("temperature").executionSupport
         )
         assertEquals(

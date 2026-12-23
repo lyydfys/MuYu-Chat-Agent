@@ -231,7 +231,7 @@ class ChatExecutionOwnerTest {
             withTimeout(5_000) { firstEvent.await() }
 
             assertThrows(IllegalStateException::class.java) {
-                owner.stream(request(), context("t-dup"))
+                runBlocking { owner.stream(request(), context("t-dup")).collect { } }
             }
             job.cancel()
             job.join()
@@ -247,8 +247,109 @@ class ChatExecutionOwnerTest {
         supervisor.shutdownProcess()
 
         assertThrows(IllegalStateException::class.java) {
-            owner.stream(request(), context("t-shutdown"))
+            runBlocking { owner.stream(request(), context("t-shutdown")).collect { } }
         }
+    }
+
+    @Test
+    fun constructingAStreamWithoutCollectingItAdmitsNothingAndLeaksNothing() = runBlocking {
+        val supervisor = RuntimeSupervisor()
+        val owner = ChatExecutionOwner(supervisor, FakeChatBody())
+
+        val stream = owner.stream(request(), context("t-uncollected"))
+
+        assertFalse(supervisor.requestRegistry.isActive("t-uncollected"))
+        assertEquals(0, supervisor.requestRegistry.count())
+        assertEquals(0, supervisor.cancellationController.activeCount())
+        assertNull(supervisor.callbackRouter.terminalRecord("t-uncollected"))
+
+        // The same stream object is still a valid single-turn flow when a collector arrives.
+        stream.collect { }
+        assertNull(supervisor.requestRegistry.snapshot("t-uncollected"))
+        assertEquals(0, supervisor.requestRegistry.count())
+        assertEquals(0, supervisor.cancellationController.activeCount())
+        assertNotNull(supervisor.callbackRouter.terminalRecord("t-uncollected"))
+    }
+
+    @Test
+    fun synchronousBodyConstructionFailureSettlesAndReleasesTheAttempt() = runBlocking {
+        val supervisor = RuntimeSupervisor()
+        val body = object : ChatExecutionBody {
+            override fun stream(request: ChatRequest, context: LocalChatExecutionContext): Flow<GenerateEvent> =
+                throw IllegalStateException("body construction failed")
+
+            override suspend fun stopGeneration() = Unit
+
+            override suspend fun stopGenerationIfActive(requestId: String): Boolean = false
+        }
+        val owner = ChatExecutionOwner(supervisor, body)
+
+        val failure = runCatching {
+            owner.stream(request(), context("t-construction-failure")).collect { }
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals("body construction failed", failure?.message)
+        assertNull(supervisor.requestRegistry.snapshot("t-construction-failure"))
+        assertEquals(0, supervisor.requestRegistry.count())
+        assertEquals(0, supervisor.cancellationController.activeCount())
+        assertEquals(
+            RequestState.Failed,
+            supervisor.callbackRouter.terminalRecord("t-construction-failure")?.finalState
+        )
+    }
+
+    @Test
+    fun aSecondConcurrentChatTurnIsRejectedBeforeAdmissionAndTheOwnerRecoversAfterItEnds() = runBlocking {
+        val supervisor = RuntimeSupervisor()
+        val firstStarted = CompletableDeferred<Unit>()
+        val releaseFirst = CompletableDeferred<Unit>()
+        val body = FakeChatBody {
+            flow {
+                firstStarted.complete(Unit)
+                releaseFirst.await()
+            }
+        }
+        val owner = ChatExecutionOwner(supervisor, body)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val first = scope.launch {
+                owner.stream(request(), context("t-concurrent-first")).collect { }
+            }
+            withTimeout(5_000) { firstStarted.await() }
+
+            // The second collector runs on the same dispatcher as the first; it must fail promptly
+            // at collection instead of parking behind the engine mutex waiting for the first turn.
+            val secondResult = CompletableDeferred<Throwable?>()
+            val second = scope.launch {
+                secondResult.complete(
+                    runCatching {
+                        owner.stream(request(), context("t-concurrent-second")).collect { }
+                    }.exceptionOrNull()
+                )
+            }
+            val secondFailure = withTimeout(5_000) { secondResult.await() }
+            second.join()
+
+            assertTrue(secondFailure is IllegalStateException)
+            assertTrue(secondFailure?.message.orEmpty().contains("generation_in_progress"))
+            assertFalse(supervisor.requestRegistry.isActive("t-concurrent-second"))
+            assertEquals(1, supervisor.requestRegistry.count())
+            assertEquals(1, supervisor.cancellationController.activeCount())
+
+            releaseFirst.complete(Unit)
+            first.join()
+        } finally {
+            scope.cancel()
+        }
+
+        // The single-flight slot is released only after the first attempt has settled and cleaned up.
+        assertEquals(0, supervisor.requestRegistry.count())
+        owner.stream(request(), context("t-concurrent-third")).collect { }
+        assertEquals(
+            RequestState.Succeeded,
+            supervisor.callbackRouter.terminalRecord("t-concurrent-third")?.finalState
+        )
     }
 
     @Test

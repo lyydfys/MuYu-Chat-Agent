@@ -130,14 +130,22 @@ class LlamaCppRuntimeParameterAdapter(
         }
         val specType = requestedLoad["spec_type"]?.toString() ?: "none"
         if (specType == "none") requestedLoad["spec_draft_n_max"] = 0
-        if (specType != "none") requestedHot["cache_reuse"] = 0
+        val pairedPrefix = specType == "draft-dflash2" &&
+            (requestedLoad["n_parallel"] as? Number)?.toInt() == 1
+        if (specType != "none" && !pairedPrefix) requestedHot["cache_reuse"] = 0
         if (identity.runtime == LocalChatRuntime.LLAMA_CPP &&
-            (specType == "draft-code" || specType == "draft-dflash2" || specType == "draft-dspark") &&
+            (specType == "draft-code" || specType == "draft-dflash2" || specType == "draft-dspark" ||
+                specType == "draft-mca-v3") &&
             sourceByField["spec_draft_n_max"] == "runtime-default"
         ) {
             requestedLoad["spec_draft_n_max"] = when (specType) {
                 "draft-code" -> 2
-                "draft-dflash2" -> 3
+                "draft-dflash2" -> if (
+                    "dflash2_block_8" in identity.capabilities &&
+                    "sparse_moe" !in identity.capabilities &&
+                    "hexq2k_dflash2" !in identity.capabilities
+                ) 7 else 3
+                "draft-mca-v3" -> 5
                 else -> 6
             }
         }

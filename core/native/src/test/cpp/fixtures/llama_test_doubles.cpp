@@ -101,6 +101,12 @@ const struct llama_vocab * llama_model_get_vocab(const llama_model *) {
     return reinterpret_cast<const llama_vocab *>(llama_test_doubles::kVocabSentinel);
 }
 
+void llama_set_embeddings_layer_inp(struct llama_context *, uint32_t, bool) {}
+
+void llama_set_embeddings_layer_inp_dev(struct llama_context *, bool) {}
+
+float * llama_get_embeddings_layer_inp(struct llama_context *, uint32_t) { return nullptr; }
+
 int32_t llama_vocab_n_tokens(const struct llama_vocab *) { return 248320; }
 
 bool llama_vocab_is_eog(const struct llama_vocab *, llama_token token) {
@@ -288,6 +294,8 @@ void common_speculative_draft(common_speculative * spec) {
                 if (s.distribution == Mode::wrong_token) row[0].id = id + 2;
                 if (s.distribution == Mode::wrong_mass) row[0].p = 0.5f;
             }
+            if (s.distribution == Mode::partial && !q->empty()) q->pop_back();
+            if (s.distribution == Mode::extra) q->push_back({{1, 0.f, 1.f}});
         }
     }
 }

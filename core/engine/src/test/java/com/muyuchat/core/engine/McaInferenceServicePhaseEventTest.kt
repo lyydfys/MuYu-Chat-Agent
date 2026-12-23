@@ -330,6 +330,40 @@ class McaInferenceServicePhaseEventTest {
     }
 
     @Test
+    fun conversationInvalidationWhenUnloadedDoesNotWaitForAnExclusiveLease() = runBlocking {
+        val runner = PhaseRunner()
+        val service = loadedService(runner, io = Dispatchers.Unconfined)
+        service.unloadModel()
+        val lease = service.acquireExclusiveLifecycleLease(stopActiveGeneration = false)
+        try {
+            assertTrue(service.hasActiveLifecycleLease())
+            withTimeout(2_000L) { service.invalidateConversationContext() }
+            assertEquals(0, runner.contextInvalidationCalls)
+        } finally {
+            lease.release()
+        }
+        assertFalse(service.hasActiveLifecycleLease())
+    }
+
+    @Test
+    fun exclusiveLifecycleLeaseIsObservableAndBoundedWaitDoesNotQueueBehindIt() = runBlocking {
+        val runner = PhaseRunner()
+        val service = loadedService(runner, io = Dispatchers.Unconfined)
+        service.unloadModel()
+        assertFalse(service.hasActiveLifecycleLease())
+
+        val lease = service.acquireExclusiveLifecycleLease(stopActiveGeneration = false)
+        try {
+            assertTrue(service.hasActiveLifecycleLease())
+            assertFalse(withTimeout(2_000L) { service.awaitLifecycleIdle(40L) })
+        } finally {
+            lease.release()
+        }
+        assertFalse(service.hasActiveLifecycleLease())
+        assertTrue(withTimeout(2_000L) { service.awaitLifecycleIdle(1_000L) })
+    }
+
+    @Test
     fun foregroundHealthSnapshotSkipsAnOwnedLifecycleAndReadsAfterRelease() = runBlocking {
         val runner = PhaseRunner()
         val service = loadedService(runner)

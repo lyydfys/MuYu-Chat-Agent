@@ -45,7 +45,7 @@ fun TuningPlan.toAdaptive(
             modelSizeBytes > device.availableRamBytes
         val speculativeType = when {
             runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
-                requestedSpeculativeType in setOf("draft-code", "draft-dflash2") -> requestedSpeculativeType
+                requestedSpeculativeType in setOf("draft-code", "draft-dflash2", "draft-dspark", "draft-mca-v3") -> requestedSpeculativeType
             !capabilities.supportsSpeculativeMtp -> null
             requestedSpeculativeType != null -> requestedSpeculativeType
             cannotBeResident -> null
@@ -53,7 +53,8 @@ fun TuningPlan.toAdaptive(
         }
         val speculativeDraftMax = when {
             speculativeType == "draft-code" -> advanced?.specDraftNMax ?: 2
-            speculativeType == "draft-dflash2" -> advanced?.specDraftNMax ?: 3
+            speculativeType == "draft-dflash2" || speculativeType == "draft-dspark" -> advanced?.specDraftNMax ?: 3
+            speculativeType == "draft-mca-v3" -> advanced?.specDraftNMax ?: 5
             !capabilities.supportsSpeculativeMtp -> null
             speculativeType == "draft-mtp" -> advanced?.specDraftNMax ?: 2
             else -> 0

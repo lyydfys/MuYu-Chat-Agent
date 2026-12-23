@@ -26,6 +26,7 @@
 
 #include "mca/llm/llama_context_manager.hpp"
 #include "mca/llm/llama_model_loader.hpp"
+#include "mca/llm/mca_v3_draft.hpp"
 #endif
 
 namespace mca::native_engine {
@@ -214,8 +215,11 @@ long long now_ms() {
 #if MCA_WITH_LLAMA_CPP
 llama_context *g_mtp_context = nullptr;
 llama_model_ptr g_draft_model;
+std::shared_ptr<mca::llm::McaV3Draft> g_v3_draft;
 mca::llm::CodeDraft g_code_draft;
 mca::llm::MoeDraftPolicy g_draft_policy;
+mca::llm::DenseDraftGuard g_dense_draft_guard;
+mca::llm::DraftHistory g_draft_history;
 llama_batch g_batch{};
 bool g_batch_ready = false;
 common_chat_templates_ptr g_chat_templates;
@@ -270,6 +274,7 @@ void reset_engine_runtime_state_locked() {
 } // namespace
 void free_llama_locked() {
     g_speculative.reset();
+    g_v3_draft.reset();
     g_spec_request_active = false;
     clear_gpu_offload_evidence_locked();
     invalidate_prefix_cache_checkpoint_locked();
@@ -282,6 +287,8 @@ void free_llama_locked() {
     g_draft_model.reset();
     g_code_draft = {};
     g_draft_policy = {};
+    g_dense_draft_guard = {};
+    g_draft_history = {};
 #endif
     reset_engine_runtime_state_locked();
 }

@@ -12,6 +12,87 @@
 namespace mca {
 namespace llm {
 
+static void write_phase_traffic(std::ostream &out, const MoeTraffic &traffic, const MoeProcessUsage &usage) {
+    if (!traffic.valid) {
+        out << "null";
+        return;
+    }
+    out << "{\"hits\":" << traffic.hits
+        << ",\"misses\":" << traffic.misses
+        << ",\"uploadBytes\":" << traffic.bytes
+        << ",\"transferWaitUs\":" << traffic.wait_us
+        << ",\"planUs\":" << traffic.plan_us;
+    if (usage.valid) {
+        out << ",\"process\":{\"minorFaults\":" << usage.minor_faults
+            << ",\"majorFaults\":" << usage.major_faults
+            << ",\"inputBlocks\":" << usage.input_blocks
+            << ",\"userUs\":" << usage.user_us
+            << ",\"kernelUs\":" << usage.kernel_us << "}";
+    }
+    out << "}";
+}
+
+// Keep fixed bank totals distinct from live, reclaimable page storage.
+static void write_moe_extensions(std::ostream &out, const MoeCacheSnapshot &cache) {
+    out << ",\"totalExpertSlots\":" << (cache.slots + cache.page_slots)
+        << ",\"totalExpertBytes\":" << (cache.allocated_bytes + cache.page_bytes + cache.victim_bytes)
+        << ",\"pageBytes\":" << cache.page_bytes
+        << ",\"pageSlots\":" << cache.page_slots
+        << ",\"pageLimit\":" << cache.page_limit
+        << ",\"pageCount\":" << cache.page_count
+        << ",\"pagePeakBytes\":" << cache.page_peak_bytes
+        << ",\"pageGrows\":" << cache.page_grows
+        << ",\"pageShrinks\":" << cache.page_shrinks
+        << ",\"pageFailures\":" << cache.page_failures
+        << ",\"pageHits\":" << cache.page_hits
+        << ",\"pageFills\":" << cache.page_fills
+        << ",\"pageSubmissions\":" << cache.page_submissions
+        << ",\"lookaheadIssued\":" << cache.lookahead_issued
+        << ",\"lookaheadUsed\":" << cache.lookahead_used
+        << ",\"lookaheadBackoffs\":" << cache.lookahead_backoffs
+        << ",\"tilePrimed\":" << cache.tile_primed
+        << ",\"tileHints\":" << cache.tile_hints
+        << ",\"tileHintFailures\":" << cache.tile_hint_failures
+        << ",\"tileContinuations\":" << cache.tile_continuations
+        << ",\"tileGrouped\":" << cache.tile_grouped
+        << ",\"tileReads\":" << cache.tile_reads
+        << ",\"activeWorkers\":" << cache.active_workers
+        << ",\"workerSignals\":" << cache.worker_signals
+        << ",\"passiveGraphs\":" << cache.passive_graphs
+        << ",\"pageRebalances\":" << cache.page_rebalances
+        << ",\"prefetchQueued\":" << cache.prefetch_queued
+        << ",\"prefetchCompleted\":" << cache.prefetch_completed
+        << ",\"prefetchHits\":" << cache.prefetch_hits
+        << ",\"prefetchStale\":" << cache.prefetch_stale
+        << ",\"prefetchFailed\":" << cache.prefetch_failed
+        << ",\"prefetchDropped\":" << cache.prefetch_dropped
+        << ",\"singlePageSubmissions\":" << cache.alignment[0]
+        << ",\"verifyPageSubmissions\":" << cache.alignment[1]
+        << ",\"prefillPageSubmissions\":" << cache.alignment[2]
+        << ",\"draftConvs\":" << cache.alignment[3]
+        << ",\"draftConvResiduals\":" << cache.alignment[4]
+        << ",\"verifyGdnHmx\":" << cache.alignment[5]
+        << ",\"layerPages\":[";
+    for (size_t i = 0; i < cache.layer_pages.size(); ++i) {
+        if (i) out << ',';
+        out << unsigned(cache.layer_pages[i]);
+    }
+    out << "],\"verifyReasons\":{"
+        << "\"downCandidates\":" << cache.verify_reasons[0]
+        << ",\"downPattern\":" << cache.verify_reasons[1]
+        << ",\"downKernel\":" << cache.verify_reasons[2]
+        << ",\"downLayout\":" << cache.verify_reasons[3]
+        << ",\"downType\":" << cache.verify_reasons[4]
+        << ",\"downUses\":" << cache.verify_reasons[5]
+        << ",\"downAccepted\":" << cache.verify_reasons[6]
+        << ",\"groupCandidates\":" << cache.verify_reasons[7]
+        << ",\"groupPattern\":" << cache.verify_reasons[8]
+        << ",\"groupLayout\":" << cache.verify_reasons[9]
+        << ",\"groupAlias\":" << cache.verify_reasons[10]
+        << ",\"groupAccepted\":" << cache.verify_reasons[11]
+        << "}";
+}
+
 std::string format_runtime_config_json(const RuntimeConfig &config) {
     std::ostringstream out;
     out << "{"
@@ -163,7 +244,25 @@ std::string format_llm_stats_json(const LlmStatsSnapshot &snapshot) {
         << ",\"rollbackUs\":" << snapshot.decode_timing.rollback_us
         << ",\"widthSwitches\":" << snapshot.decode_timing.width_switches
         << ",\"switchExcessUs\":" << snapshot.decode_timing.switch_excess_us
-        << ",\"thermalStatus\":" << snapshot.decode_timing.thermal
+        << ",\"ioAdaptive\":" << (snapshot.decode_timing.io_adaptive ? "true" : "false")
+        << ",\"sustain\":" << (snapshot.decode_timing.sustain ? "true" : "false")
+        << ",\"thermalGuard\":" << snapshot.decode_timing.thermal_guard
+        << ",\"thermalRises\":" << snapshot.decode_timing.thermal_rises
+        << ",\"sustainBrakes\":" << snapshot.decode_timing.sustain_brakes
+        << ",\"proposedTokens\":" << snapshot.decode_timing.proposal_tokens
+        << ",\"trimmedSteps\":" << snapshot.decode_timing.trimmed_steps
+        << ",\"trimmedTokens\":" << snapshot.decode_timing.trimmed_tokens
+        << ",\"ioObservations\":" << snapshot.decode_timing.io_observations
+        << ",\"ioFallbacks\":" << snapshot.decode_timing.io_fallbacks
+        << ",\"samplerSeed\":" << snapshot.decode_timing.sampler_seed
+        << ",\"prefillTraffic\":";
+    const auto &timing = snapshot.decode_timing;
+    write_phase_traffic(out, timing.before_decode.since(timing.before_prefill),
+                        timing.usage_decode_start.since(timing.usage_prefill_start));
+    out << ",\"decodeTraffic\":";
+    write_phase_traffic(out, timing.after_decode.since(timing.before_decode),
+                        timing.usage_snapshot.since(timing.usage_decode_start));
+    out << ",\"thermalStatus\":" << snapshot.decode_timing.thermal
         << ",\"widthSteps\":[";
     for (size_t i = 0; i < 8; ++i) {
         if (i) out << ",";
@@ -188,7 +287,27 @@ std::string format_llm_stats_json(const LlmStatsSnapshot &snapshot) {
         << ",\"victimBytes\":" << snapshot.moe_cache.victim_bytes
         << ",\"victimHits\":" << snapshot.moe_cache.victim_hits
         << ",\"victimWrites\":" << snapshot.moe_cache.victim_writes
-        << ",\"victimResizes\":" << snapshot.moe_cache.victim_resizes << "},"
+        << ",\"victimResizes\":" << snapshot.moe_cache.victim_resizes
+        << ",\"transferWaitUs\":" << snapshot.moe_cache.transfer_wait_us
+        << ",\"hotFirst\":" << snapshot.moe_cache.hot_first
+        << ",\"assistUs\":" << snapshot.moe_cache.assist_us
+        << ",\"stagingSamples\":" << snapshot.moe_cache.staging_samples
+        << ",\"stagingPeakBytes\":" << snapshot.moe_cache.staging_peak
+        << ",\"stagingLowMiB\":" << snapshot.moe_cache.staging_low_mib
+        << ",\"stagingHighMiB\":" << snapshot.moe_cache.staging_high_mib
+        << ",\"ready\":{\"eligible\":" << snapshot.moe_cache.ready[0]
+        << ",\"promoted\":" << snapshot.moe_cache.ready[1]
+        << ",\"collapsed\":" << snapshot.moe_cache.ready[2]
+        << ",\"split\":" << snapshot.moe_cache.ready[3]
+        << ",\"grouped\":" << snapshot.moe_cache.ready[4]
+        << ",\"extra\":" << snapshot.moe_cache.ready[5]
+        << ",\"extraSlots\":" << snapshot.moe_cache.ready[6] << "}"
+        << ",\"verify\":{\"protocol\":" << snapshot.moe_cache.verify[0]
+        << ",\"grouped\":" << snapshot.moe_cache.verify[1]
+        << ",\"fusedDown\":" << snapshot.moe_cache.verify[2]
+        << ",\"gdn\":" << snapshot.moe_cache.verify[3] << "}";
+    write_moe_extensions(out, snapshot.moe_cache);
+    out << "},"
         << "\"cacheTypeK\":\"" << mca::request::json_escape(snapshot.effective_config.cache_type_k) << "\","
         << "\"cacheTypeV\":\"" << mca::request::json_escape(snapshot.effective_config.cache_type_v) << "\","
         << "\"flashAttn\":\"" << mca::request::json_escape(snapshot.effective_config.flash_attn) << "\","

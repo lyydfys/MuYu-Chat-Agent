@@ -8,6 +8,25 @@ import org.junit.Test
 
 class LlamaAdvancedParamsTest {
     @Test
+    fun onlyAnExplicitlyElasticBudgetCanExceedTheFixedBankLimit() {
+        for (mib in listOf(4097, 7168, 8192)) {
+            val raw = """{"moe_cache_mib":$mib,"moe_cache_elastic":true}"""
+            val parsed = LlamaAdvancedParams.parse(raw)
+            assertTrue(parsed.issues.isEmpty())
+            val json = JSONObject(GenerationParams(advancedJson = raw).toJson())
+            assertEquals(mib, json.getInt("moe_cache_mib"))
+            assertTrue(json.getBoolean("moe_cache_elastic"))
+        }
+        for (raw in listOf(
+            """{"moe_cache_mib":4097,"moe_cache_elastic":false}""",
+            """{"moe_cache_mib":8193,"moe_cache_elastic":true}""",
+            """{"moe_cache_mib":8192,"moe_cache_elastic":"invalid"}"""
+        )) {
+            assertTrue(LlamaAdvancedParams.parse(raw).issues.any { it.field == "moe_cache_mib" })
+        }
+    }
+
+    @Test
     fun mappedExpertBudgetIsOptionalBoundedAndRoundTrips() {
         assertFalse(LlamaAdvancedParams().toJsonObject().has("moe_cache_mib"))
         for (mib in listOf(0, 768, 4096)) {

@@ -43,7 +43,7 @@ internal fun McaInferenceService.defaultRuntimeIdentity(
                 LocalChatRuntime.LLAMA_CPP -> "llama.cpp-embedded"
                 LocalChatRuntime.GENIEX_LLAMA_CPP,
                 LocalChatRuntime.GENIEX_QAIRT -> "geniex-embedded"
-                LocalChatRuntime.LITERT_LM -> "litert-lm@0.16.1"
+                LocalChatRuntime.LITERT_LM -> "litert-lm@0.21.0"
             },
             nativeLibrarySha256 = "embedded-unreported",
             backendFingerprint = listOfNotNull(

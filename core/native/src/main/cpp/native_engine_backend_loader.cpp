@@ -9,6 +9,7 @@
 #include "native_engine_internal.hpp"
 
 #include "mca/llm/llm_stats_collector.hpp"
+#include "mca/llm/mca_v3_draft.hpp"
 
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
@@ -55,7 +56,7 @@ void apply_load_result_locked(mca::llm::ModelLoadResult &res) {
     g_cache_reuse_hits = 0; g_cache_reuse_misses = 0;
     g_turn_cache_checkpoint_hits = 0; g_turn_cache_checkpoint_misses = 0;
     g_cache_reuse_hit = false; g_cache_reused_tokens = 0;
-    g_cache_reuse_reason = g_spec_requested && g_requested_config.cache_reuse > 0
+    g_cache_reuse_reason = g_spec_requested && g_requested_config.cache_reuse > 0 && !g_effective_config.cache_reuse
                            ? (g_requested_config.spec_type == "draft-mtp" ? "disabled_by_draft_mtp" : "disabled_by_speculation")
                            : (g_effective_config.cache_reuse > 0 ? "no_cached_prefix" : "disabled");
     g_mmap_fallback_allowed = res.mmap_fallback_allowed; g_mmap_prefetch_enabled = res.mmap_prefetch_enabled;
@@ -66,6 +67,7 @@ void apply_load_result_locked(mca::llm::ModelLoadResult &res) {
 
     g_model = res.model; g_context = res.context; g_mtp_context = res.mtp_context;
     g_draft_model = std::move(res.draft_model);
+    g_v3_draft = std::move(res.v3_draft);
     g_batch = res.batch; g_batch_ready = res.batch_ready;
     g_chat_templates = std::move(res.chat_templates); g_sampler = res.sampler;
     g_mtmd_context = res.mtmd_context; g_vision_ready = res.vision_ready;

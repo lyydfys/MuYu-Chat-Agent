@@ -197,7 +197,14 @@ val mcaMnnRuntimeLibs = mcaMnnRuntimeSelection
 val mcaMnnSharedLib = mcaMnnRuntimeLibs.firstOrNull()
 val mcaMnnRuntimeStamp = mcaMnnRuntimeRoot?.resolve("mca-mnn-runtime.properties")
 val mcaMnnGeneratedJniLibs = layout.buildDirectory.dir("generated/mcaMnnJniLibs/main")
-val mcaQnnGeneratedJniLibs = layout.buildDirectory.dir("generated/mcaQnnJniLibs/main")
+// A build without an explicit QNN runtime synchronizes an empty directory.
+// Keep it separate from the selected SDK between preBuild and the JNI merge.
+// Only the selected directory is ever registered as a source set.
+val mcaQnnOutputSlot = mcaQnnRuntimeRoot.orNull?.takeIf { it.isNotBlank() }?.let { root ->
+    val selection = file(root).absoluteFile.normalize().path + "|" + mcaQnnRuntimeOverrideGenieX
+    "runtime-" + sha256Hex(selection.toByteArray(StandardCharsets.UTF_8)).take(24)
+} ?: "main"
+val mcaQnnGeneratedJniLibs = layout.buildDirectory.dir("generated/mcaQnnJniLibs/$mcaQnnOutputSlot")
 // A complete HTP profile has more than System/Htp plus a Skel/Stub pair on
 // newer QAIRT releases: the versioned HTP transport (`libQnnHtpVxx.so`) and
 // its calculator stub are also loaded on the DSP path.  Keep every versioned
@@ -512,11 +519,19 @@ val mcaLlamaPatches = listOf(
 )
 val mcaLlamaManifest = rootProject.file("vendor/llama/llama-vendor.properties")
 val mcaHtpBundle = file("prebuilt/hexagon")
+val mcaQ4VerifySkels = providers.gradleProperty("mcaQ4VerifySkels").orNull == "true"
+if (mcaQ4VerifySkels) {
+    check(providers.gradleProperty("mcaQ4Lab").orNull == "true" &&
+        mcaHexagonSdkRoot.isPresent && mcaWithLlamaCpp) {
+        "Qwen4 grouped verification requires a diagnostic Hexagon lab build"
+    }
+}
 val verifyMcaHtpBundle = tasks.register("verifyMcaHtpBundle") {
     group = "verification"
     description = "Checks the MCA Hexagon skeletons against the pinned llama.cpp host."
     inputs.dir(mcaHtpBundle)
     inputs.file(mcaLlamaManifest)
+    inputs.property("verifyGroup", mcaQ4VerifySkels)
     doLast {
         val htp = Properties().apply { mcaHtpBundle.resolve("hexagon-prebuilt.properties").inputStream().use(::load) }
         val llama = Properties().apply { mcaLlamaManifest.inputStream().use(::load) }
@@ -525,6 +540,13 @@ val verifyMcaHtpBundle = tasks.register("verifyMcaHtpBundle") {
         }
         val names = listOf(73, 75, 79, 81, 85).map { "libggml-htp-llm-v$it.so" }
         val abi = mcaHtpBundle.resolve("arm64-v8a")
+        val verifyGroup = "0x48563504u"
+        if (mcaQ4VerifySkels) {
+            check(htp.getProperty("verifyGroupVersion") == verifyGroup &&
+                htp.getProperty("verifyGroupPatchSha256") == llama.getProperty("mobileMoePatchSha256")) {
+                "Rebuild the HTP group bundle from the pinned mobile MoE patch"
+            }
+        }
         check(abi.listFiles().orEmpty().filter { it.extension == "so" }.map { it.name }.sorted() == names) {
             "MCA HTP bundle has missing or unexpected libraries in $abi"
         }
@@ -535,6 +557,11 @@ val verifyMcaHtpBundle = tasks.register("verifyMcaHtpBundle") {
                 bytes[16].toInt() == 3 && bytes[17].toInt() == 0 &&
                 bytes[18] == 164.toByte() && bytes[19].toInt() == 0) { "Unexpected HTP ELF format for $name" }
             check(sha256Hex(bytes) == htp.getProperty(name)) { "MCA HTP checksum mismatch for $name" }
+            if (mcaQ4VerifySkels) {
+                check(String(bytes, Charsets.ISO_8859_1).contains("MCA_HTP_VERIFY_GROUP=$verifyGroup\u0000")) {
+                    "Missing Qwen4 group protocol in $name"
+                }
+            }
         }
     }
 }
@@ -718,9 +745,30 @@ android {
                         )
                     }
                     cmakeArgs += "-DMCA_WITH_LLAMA_HEXAGON=ON"
+                    val q4Lab = providers.gradleProperty("mcaQ4Lab").orNull == "true"
+                    if (q4Lab) {
+                        val tasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+                        check(providers.gradleProperty("mcaTestBuildType").orNull == "diagnostic" &&
+                            tasks.any { "Diagnostic" in it } &&
+                            tasks.all { "Diagnostic" in it || it == "verifyMcaHtpBundle" }) {
+                            "Q4 lab requires a diagnostic-only instrumentation build"
+                        }
+                        cmakeArgs += "-DMCA_Q4_LAB=ON"
+                        cmakeArgs += "-DMCA_Q4_VERIFY_SKELS=${if (mcaQ4VerifySkels) "ON" else "OFF"}"
+                        val pipeline = providers.gradleProperty("mcaQ4ProjectionPipeline").orNull == "true"
+                        cmakeArgs += "-DMCA_Q4_PROJECTION_PIPELINE=${if (pipeline) "ON" else "OFF"}"
+                    } else {
+                        cmakeArgs += "-DMCA_Q4_LAB=OFF"
+                    }
                     cmakeArgs += "-DMCA_HEXAGON_SDK_ROOT=${hexagonRoot.absolutePath}"
                 } else {
                     cmakeArgs += "-DMCA_WITH_LLAMA_HEXAGON=OFF"
+                }
+                if (mcaWithLlamaCpp) {
+                    // Compile the optional W01 DFlash2 reader in every MCA
+                    // llama build. A draft GGUF must opt in with its own
+                    // validated metadata before the path can execute.
+                    cmakeArgs += "-DMCA_DRAFT_WIDE=ON"
                 }
                 arguments += cmakeArgs
             }
@@ -766,6 +814,7 @@ tasks.configureEach {
     val isReleaseProductBuild = "release" in lowerName && !mcaDebugOnlyInvocation
     if (isProductNativeBuildTask) {
         dependsOn(applyMcaLlamaPatches)
+        if (mcaQ4VerifySkels) dependsOn(verifyMcaHtpBundle)
         dependsOn(applyMcaTokenizersPatch)
         if (isReleaseProductBuild && !mcaMnnDebugRuntimeExperiment) {
             dependsOn(verifyMcaQnnSdkHeaders)

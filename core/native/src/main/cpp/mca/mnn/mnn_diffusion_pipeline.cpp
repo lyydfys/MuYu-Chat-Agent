@@ -246,7 +246,13 @@ bool run_unet_direct(
     MNN::ScheduleConfig config;
     MNN::BackendConfig backendConfig;
     std::string config_error;
-    if (!configure_mnn_session(config, backendConfig, backendMode, threads, config_error)) {
+    if (!configure_mnn_session(
+            config,
+            backendConfig,
+            backendMode,
+            threads,
+            config_error,
+            /*requireHighPrecision=*/true)) {
         error = "UNet session configuration failed: " + config_error;
         return false;
     }

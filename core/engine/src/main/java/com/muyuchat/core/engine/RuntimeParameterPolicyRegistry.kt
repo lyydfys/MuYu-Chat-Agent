@@ -198,9 +198,9 @@ class ParameterFieldPolicyRegistry(
                     else -> ParameterExecutionSupport.NATIVE
                 }
                 val evidence = when {
-                    runtime == LocalChatRuntime.LITERT_LM && field == "min_p" -> "litertlm-0.16.1:no-min-p-api"
+                    runtime == LocalChatRuntime.LITERT_LM && field == "min_p" -> "litertlm-0.21.0:no-min-p-api"
                     runtime == LocalChatRuntime.LITERT_LM && support == ParameterExecutionSupport.UNKNOWN ->
-                        "litertlm-0.16.1:conversation-sampler-cpu-gpu-only; inspect request trace for delegate"
+                        "litertlm-0.21.0:conversation-sampler-cpu-gpu-only; inspect request trace for delegate"
                     runtime in setOf(LocalChatRuntime.GENIEX_QAIRT, LocalChatRuntime.GENIEX_LLAMA_CPP) && field == "thinking_budget" ->
                         "geniex-0.10.0:template-enable-thinking-only"
                     support == ParameterExecutionSupport.HOST_ENFORCED -> "mca-request-context-and-stream-policy"

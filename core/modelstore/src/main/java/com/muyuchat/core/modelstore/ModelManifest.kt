@@ -232,7 +232,16 @@ internal fun stableComponentIdentity(model: ModelManifest): String? {
             "${model.visionProjectorSha256!!.lowercase()}:${model.visionProjectorSizeBytes}"
         else -> return null
     }
-    return "v2|${model.runtime.storageValue}|$digest:${model.sizeBytes}|$projector"
+    // These two releases have identical target bytes but different execution
+    // components. Merging them would lose one route and its draft association.
+    val variant = if (model.runtime == ChatModelRuntime.LLAMA_CPP &&
+        digest == "eaf2ebe86871055a18785b2dc2ab57879db6da36bf6d01bf0a5742aef5870e17"
+    ) when (model.fileName) {
+        "MiniCPM5-15B-A2.5B-Q3_gud-LCO-Hybrid.gguf" -> "|lco-hybrid"
+        "MiniCPM5-15B-A2.5B-Q3_gud-LCO-NPU.gguf" -> "|lco-dspark"
+        else -> ""
+    } else ""
+    return "v2|${model.runtime.storageValue}|$digest:${model.sizeBytes}|$projector$variant"
 }
 
 private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
@@ -287,5 +296,7 @@ data class GgufMetadata(
     /** Sparse-MoE expert population from `<arch>.expert_count`. */
     val expertCount: Int? = null,
     /** Experts activated per token from `<arch>.expert_used_count`. */
-    val expertUsedCount: Int? = null
+    val expertUsedCount: Int? = null,
+    /** DFlash2 draft block size from `dflash.block_size`. */
+    val dflashBlockSize: Int? = null
 )

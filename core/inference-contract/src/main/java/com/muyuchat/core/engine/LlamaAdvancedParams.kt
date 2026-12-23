@@ -191,6 +191,7 @@ data class LlamaAdvancedParams(
             "draft-mtp",
             "draft-code",
             "draft-dflash2",
+            "draft-mca-v3",
             "draft-dspark",
             "ngram-simple",
             "ngram-map-k",
@@ -227,8 +228,10 @@ data class LlamaAdvancedParams(
             val mainGpu = root.readInt(KEY_MAIN_GPU, 0, 127, issues)
             val splitMode = root.readEnum(KEY_SPLIT_MODE, SPLIT_MODES, issues)
             val nCpuMoe = root.readInt(KEY_N_CPU_MOE, 0, 4096, issues)
-            val moeCacheMib = root.readInt(KEY_MOE_CACHE_MIB, 0, 4096, issues)
             val moeCacheElastic = root.readBoolean(KEY_MOE_CACHE_ELASTIC, issues)
+            // The extended range is a reclaimable ceiling only. Fixed banks
+            // retain the original limit even if another field is malformed.
+            val moeCacheMib = root.readInt(KEY_MOE_CACHE_MIB, 0, if (moeCacheElastic == true) 8192 else 4096, issues)
             var cacheTypeK = root.readEnum(KEY_CACHE_TYPE_K, CACHE_TYPES, issues)
             var cacheTypeV = root.readEnum(KEY_CACHE_TYPE_V, CACHE_TYPES, issues)
             val flashAttn = root.readFlashAttn(issues)

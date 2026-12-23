@@ -35,6 +35,20 @@ class LiteRtLmFormatTest {
     }
 
     @Test
+    fun speculationRequiresAnEnabledBooleanOnTheGpuTextDecoder() {
+        val file = liteRtLmFile("renamed.litertlm")
+        for ((type, flag, expected) in listOf(
+            Triple("tf_lite_artisan_text_decoder", true, true),
+            Triple("tf_lite_artisan_text_decoder", false, false),
+            Triple("tf_lite_artisan_text_decoder", null, false),
+            Triple("tf_lite_vision_encoder", true, false)
+        )) {
+            file.writeBytes(validLiteRtLmBytes(type, flag))
+            assertEquals(expected, liteRtLmSupportsGpuSpeculativeDecoding(file))
+        }
+    }
+
+    @Test
     fun visualSectionIsDetectedFromBoundedMetadata() {
         val file = Files.createTempDirectory("litertlm-vision-format").toFile()
             .resolve("vision.litertlm")
@@ -286,14 +300,18 @@ class LiteRtLmFormatTest {
 
     /** Tiny real FlatBuffers metadata graph with one chat-model payload section. */
     private fun validLiteRtLmBytes(
-        modelType: String = "tf_lite_prefill_decode"
+        modelType: String = "tf_lite_prefill_decode",
+        speculativeDecoding: Boolean? = null
     ): ByteArray {
         val metadataBase = 32
         val valueString = 176
         val valueBytes = modelType.toByteArray(Charsets.UTF_8)
         val keyBytes = "model_type".toByteArray(Charsets.UTF_8)
         val keyString = align4(valueString + 4 + valueBytes.size + 1)
-        val metadataEnd = align4(keyString + 4 + keyBytes.size + 1)
+        val endOfModelType = align4(keyString + 4 + keyBytes.size + 1)
+        val speculativeKey = "supports_speculative_decoding".toByteArray(Charsets.UTF_8)
+        val metadataEnd = if (speculativeDecoding == null) endOfModelType else
+            align4(endOfModelType + 44 + 4 + speculativeKey.size + 1)
         val headerEnd = metadataBase + metadataEnd
         val payloadBegin = align16(headerEnd)
         val payloadEnd = payloadBegin + 32
@@ -360,6 +378,31 @@ class LiteRtLmFormatTest {
         writeLittleEndianUInt32(file, metadataBase + 164, valueString - 164)
         writeFlatBufferString(file, metadataBase + valueString, valueBytes)
         writeFlatBufferString(file, metadataBase + keyString, keyBytes)
+        if (speculativeDecoding != null) {
+            val pair = endOfModelType + 12
+            val boolTable = pair + 24
+            val name = endOfModelType + 44
+            writeLittleEndianUInt32(file, metadataBase + 112, 2)
+            writeLittleEndianUInt32(file, metadataBase + 120, pair - 120)
+            // Move the first pair's vtable into the free area in front of its object.
+            writeLittleEndianUInt16(file, metadataBase + 124, 10)
+            writeLittleEndianUInt16(file, metadataBase + 126, 16)
+            writeLittleEndianUInt16(file, metadataBase + 128, 12)
+            writeLittleEndianUInt16(file, metadataBase + 130, 11)
+            writeLittleEndianUInt16(file, metadataBase + 132, 4)
+            writeLittleEndianUInt32(file, metadataBase + 136, 12)
+            file.copyInto(file, metadataBase + pair - 12, metadataBase + 124, metadataBase + 134)
+            writeLittleEndianUInt32(file, metadataBase + pair, 12)
+            writeLittleEndianUInt32(file, metadataBase + pair + 4, boolTable - pair - 4)
+            file[metadataBase + pair + 11] = 8
+            writeLittleEndianUInt32(file, metadataBase + pair + 12, name - pair - 12)
+            writeLittleEndianUInt16(file, metadataBase + boolTable - 8, 6)
+            writeLittleEndianUInt16(file, metadataBase + boolTable - 6, 5)
+            writeLittleEndianUInt16(file, metadataBase + boolTable - 4, 4)
+            writeLittleEndianUInt32(file, metadataBase + boolTable, 8)
+            file[metadataBase + boolTable + 4] = if (speculativeDecoding) 1 else 0
+            writeFlatBufferString(file, metadataBase + name, speculativeKey)
+        }
         return file
     }
 

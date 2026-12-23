@@ -41,4 +41,24 @@ inline int smaller_expert_budget(int current) {
     return std::max(320, current / 256 * 128);
 }
 
+// 40 layers, 256 Q2_K experts per layer. A verification page has three
+// planes of 44 expert projections. Keep a shared base for prefill and
+// uncommon routes. All 120 extension pages together give 4 x 44 per layer
+// on average, without allocating a multi-gigabyte tensor for any projection.
+struct ExpertBudget {
+    int base_mib;
+    int ceiling_mib;
+    bool paging;
+};
+
+inline ExpertBudget plan_expert_budget(int ceiling, bool elastic, bool pages_supported,
+                                      int64_t available, int64_t window, int context, bool sidecar) {
+    if (!elastic || ceiling <= 0) return {ceiling, ceiling, false};
+    const bool paged = ceiling > 4096 && pages_supported;
+    const int cap = paged ? ceiling : std::min(ceiling, 4096);
+    // 1760 slots plus one padding expert in the three permanent banks.
+    const int base = expert_budget_mib(paged ? 1734 : cap, available, window, context, sidecar);
+    return {base, cap, paged};
+}
+
 } // namespace mca::llama

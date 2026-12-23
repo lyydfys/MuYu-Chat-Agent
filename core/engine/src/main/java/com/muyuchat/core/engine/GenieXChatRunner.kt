@@ -176,6 +176,11 @@ internal class GenieXChatRunner(
             return -2
         }
         unloadModel()
+        if (!isNativeReleaseConfirmed()) {
+            lastError = nativeReleaseFailure
+                ?: "GenieX previous native owner was not released; refusing to load a replacement."
+            return UNAVAILABLE_RC
+        }
         // A failed root-resolution path must not inherit a successful
         // readiness result from the previously loaded QAIRT bundle.
         if (isQairtRuntime) {

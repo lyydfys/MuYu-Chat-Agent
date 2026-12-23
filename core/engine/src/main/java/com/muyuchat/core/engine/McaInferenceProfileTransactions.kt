@@ -1,6 +1,7 @@
 package com.muyuchat.core.engine
 
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -67,13 +68,30 @@ internal fun McaInferenceService.authorizeHotExecutionOverrideImpl(
      * preempt an active stream; deterministic background transforms use the non-preemptive mode so
      * timing out while waiting can never stop another caller's generation.
      */
-internal suspend fun McaInferenceService.acquireExclusiveLifecycleLeaseImpl(
+    internal suspend fun McaInferenceService.acquireExclusiveLifecycleLeaseImpl(
         stopActiveGeneration: Boolean = true
     ): EngineLifecycleLease {
         if (stopActiveGeneration) stopGeneration()
         val owner = Any()
         mutex.lock(owner)
-        return EngineLifecycleLease(this, owner)
+        return EngineLifecycleLease(this, owner).also {
+            activeExclusiveLifecycleLeases.incrementAndGet()
+        }
+    }
+
+    /**
+     * Bounded, cancellable probe used before a chat model replacement.
+     * Never locks the engine: the caller must own the replacement decision, and
+     * an exclusive lease owner (video/image) can outlive any reasonable wait.
+     */
+    suspend fun McaInferenceService.awaitLifecycleIdle(timeoutMs: Long): Boolean {
+        if (timeoutMs <= 0L) return !mutex.isLocked
+        val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+        while (mutex.isLocked) {
+            if (System.nanoTime() >= deadlineNanos) return false
+            delay(25L)
+        }
+        return true
     }
 
 internal suspend fun McaInferenceService.releaseExclusiveLifecycleLease(lease: EngineLifecycleLease) {
@@ -107,6 +125,7 @@ internal suspend fun McaInferenceService.releaseExclusiveLifecycleLease(lease: E
                 lease.releasing = false
             }
             mutex.unlock(lease.ownerToken)
+            activeExclusiveLifecycleLeases.decrementAndGet()
         }
     }
 

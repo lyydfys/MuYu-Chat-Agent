@@ -54,7 +54,9 @@ internal data class NativeBackendExecutionEvidence(
     val executionObserved: Boolean,
     val evidenceSource: String?,
     val npuExecutionObserved: Boolean,
-    val npuSupported: Boolean?
+    val npuSupported: Boolean?,
+    val htpCompleted: Long? = null,
+    val gpuCompleted: Long? = null
 )
 
 internal fun normalizeNativeBackend(raw: String?): String? {
@@ -64,10 +66,10 @@ internal fun normalizeNativeBackend(raw: String?): String? {
     }
     return when {
         value == "cpu" || value.contains("cpu") -> "cpu"
-        value == "gpu" || value.contains("opencl") || value.contains("adreno") ||
+        value == "gpu" || value.contains("opencl") || value.contains("adreno") || value.contains("vulkan") ||
             value.contains("gpu") -> "gpu"
         value == "npu" || value.contains("qnn") || value.contains("qairt") ||
-            value.contains("htp") || value.contains("qualcomm") || value.contains("npu") -> "npu"
+            value.contains("htp") || value.contains("npu") -> "npu"
         else -> value
     }
 }
@@ -101,14 +103,20 @@ internal fun nativeBackendExecutionEvidence(
         nativeStats.optString("actualBackend").takeIf { it.isNotBlank() }
             ?: nativeStats.optString("effectiveBackend").takeIf { it.isNotBlank() }
     )
-    val explicitNpuProof = nativeStats.optBoolean("npuExecutionProven", false) ||
+    val htp = nativeStats.optJSONObject("htpExecutionEvidence")
+        ?.takeIf { it.optBoolean("available") }
+        ?.optLong("batchesCompleted", -1L)?.takeIf { it >= 0 }
+    val gpu = nativeStats.optJSONObject("gpuExecutionEvidence")
+        ?.takeIf { it.optString("status") == "observed_counters" }
+        ?.optLong("kernelCompletions", -1L)?.takeIf { it >= 0 }
+    val explicitNpuProof = (htp ?: 0) > 0 || nativeStats.optBoolean("npuExecutionProven", false) ||
         nativeStats.optBoolean("provesNpuExecution", false) ||
         executionEvidence?.optBoolean("npuExecutionProven", false) == true ||
         executionEvidence?.optBoolean("qnnGraphExecution", false) == true
     val evidenceAvailable = executionEvidence?.optBoolean("available", false) == true
     val decodeObserved = executionEvidence?.optBoolean("decodeObserved", false) == true ||
         nativeStats.optBoolean("nativeExecution", false)
-    val executionObserved = explicitNpuProof ||
+    val executionObserved = explicitNpuProof || (gpu ?: 0) > 0 ||
         (evidenceAvailable && decodeObserved && actual != null)
     val source = listOf(
         executionEvidence?.optString("source"),
@@ -123,10 +131,21 @@ internal fun nativeBackendExecutionEvidence(
     }
     return NativeBackendExecutionEvidence(
         requestedBackend = requested ?: fallback.requestedBackend,
-        actualBackend = actual ?: fallback.actualBackend,
-        executionObserved = executionObserved || fallback.backendExecutionObserved,
-        evidenceSource = source ?: fallback.backendExecutionEvidence,
-        npuExecutionObserved = explicitNpuProof || fallback.npuExecutionObserved,
+        actualBackend = when {
+            explicitNpuProof -> "npu"
+            (gpu ?: 0) > 0 -> "gpu"
+            else -> actual
+        },
+        executionObserved = executionObserved,
+        evidenceSource = when {
+            (htp ?: 0) > 0 && (gpu ?: 0) > 0 -> "HTP + OpenCL"
+            (htp ?: 0) > 0 -> "HTP"
+            (gpu ?: 0) > 0 -> "OpenCL"
+            else -> source
+        },
+        npuExecutionObserved = explicitNpuProof,
+        htpCompleted = htp,
+        gpuCompleted = gpu,
         npuSupported = npuSupported ?: fallback.npuSupported
     )
 }
@@ -184,7 +203,9 @@ internal fun nativeGpuOffloadEvidence(
         )
     }
     val allocationObserved = nativeStats.optBoolean("gpuOffloadAllocationObserved", false)
-    val executionObserved = nativeStats.optBoolean("gpuOffloadExecutionObserved", false)
+    val proof = nativeBackendExecutionEvidence(nativeStats, fallback)
+    val executionObserved = nativeStats.optBoolean("gpuOffloadExecutionObserved", false) &&
+        (!proof.npuExecutionObserved || (proof.gpuCompleted ?: 0) > 0)
     val active = nativeStats.optBoolean("gpuOffloadActive", false) &&
         allocationObserved && executionObserved
     return NativeGpuOffloadEvidence(

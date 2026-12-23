@@ -13,6 +13,11 @@ bool load_mode_uses_mmap(llama_load_mode mode);
 bool load_mode_uses_mlock(llama_load_mode mode);
 llama_load_mode load_mode_from_flags(bool use_mmap, bool use_mlock);
 
+// Only paired DFlash2 can rebuild its proposal state from the injected KV.
+inline bool paired_prefix_enabled(const RuntimeConfig &cfg) {
+    return cfg.spec_type == "draft-dflash2" && cfg.n_parallel == 1 && cfg.cache_reuse > 0;
+}
+
 RuntimeConfig default_runtime_config();
 bool validate_runtime_config(const RuntimeConfig &config, std::string &error);
 bool parse_runtime_config(const std::string &text,

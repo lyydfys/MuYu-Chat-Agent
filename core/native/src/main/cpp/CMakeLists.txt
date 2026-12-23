@@ -180,7 +180,7 @@ if(NOT MCA_WITH_LLAMA_CPP)
     get_target_property(MCA_NATIVE_SOURCES_RAW mca_native SOURCES)
     set(MCA_NATIVE_SOURCES_KEPT ${MCA_NATIVE_SOURCES_RAW})
     list(FILTER MCA_NATIVE_SOURCES_KEPT EXCLUDE REGEX
-            "mca/llm/(llm_runtime_config|llm_backend_loader|llama_gpu_evaluator|llama_speculative_engine|llama_completion_planner|llama_expert_prefetch|llama_resident_pin|llama_model_loader)\\.cpp$")
+            "mca/llm/(llm_runtime_config|llm_backend_loader|llama_gpu_evaluator|llama_speculative_engine|llama_dflash|llama_completion_planner|llama_expert_prefetch|llama_resident_pin|llama_model_loader)\\.cpp$")
     list(LENGTH MCA_NATIVE_SOURCES_RAW MCA_NATIVE_SRC_BEFORE)
     list(LENGTH MCA_NATIVE_SOURCES_KEPT MCA_NATIVE_SRC_AFTER)
     if(MCA_NATIVE_SRC_AFTER EQUAL MCA_NATIVE_SRC_BEFORE)
@@ -655,6 +655,43 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
             APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
     set_property(SOURCE "${LLAMA_SRC}/common/speculative.cpp" TARGET_DIRECTORY llama-common
             APPEND PROPERTY COMPILE_DEFINITIONS MCA_DRAFT_RERANKER=1)
+    option(MCA_DRAFT_WIDE "Compile the metadata-gated DFlash2 W01 candidate path" ON)
+    if(MCA_DRAFT_WIDE)
+        # W01 is opt-in through validated draft GGUF metadata. The standard
+        # Code v2 and R02 models keep the original graph and selector path.
+        set_property(SOURCE "${LLAMA_SRC}/common/speculative.cpp" TARGET_DIRECTORY llama-common
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_DRAFT_WIDE=1)
+        set_property(SOURCE "${LLAMA_SRC}/src/models/dflash2.cpp" TARGET_DIRECTORY llama
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_DRAFT_WIDE=1)
+    endif()
+    option(MCA_LCO_CL_LAB "Profile GPU-resident MiniCPM5 LES expert layers" OFF)
+    if(ANDROID AND TARGET ggml-hexagon)
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/llama_model_mmap_prefetch_override.cpp"
+                TARGET_DIRECTORY llama APPEND PROPERTY COMPILE_DEFINITIONS MCA_MINICPM_LCO=1)
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/mca/llm/llama_model_loader.cpp"
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_MINICPM_LCO=1)
+    endif()
+    if((MCA_LCO_CL_LAB OR TARGET ggml-hexagon) AND ANDROID AND MCA_WITH_LLAMA_OPENCL)
+        include("${CMAKE_CURRENT_LIST_DIR}/../../../../../tools/native/moe/adreno/lco.cmake")
+    endif()
+    option(MCA_HTP_SLIDE_LAB "Keep MiniCPM5 Q3 expert banks resident with HTP sliding mappings" OFF)
+    if(ANDROID AND TARGET ggml-hexagon)
+        if(MCA_HTP_SLIDE_LAB)
+            set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/mca/llm/llama_model_loader.cpp"
+                    APPEND PROPERTY COMPILE_DEFINITIONS MCA_LCO_DIAGNOSTICS=1)
+        endif()
+        set_property(SOURCE "${LLAMA_SRC}/src/llama-moe-cache.cpp" "${LLAMA_SRC}/src/llama-context.cpp" TARGET_DIRECTORY llama
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_HTP_SLIDE_LAB=1)
+        set_property(SOURCE "${LLAMA_SRC}/src/llama-context.cpp" TARGET_DIRECTORY llama
+                APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/mca/llm/llama_model_loader.cpp"
+                APPEND PROPERTY COMPILE_DEFINITIONS MCA_HTP_SLIDE_LAB=1)
+    endif()
+    option(MCA_Q4_LAB "Diagnostic Qwen4 route trace and microbatch experiment" OFF)
+    if(MCA_DRAFT_WIDE OR MCA_Q4_LAB)
+        set_property(SOURCE "${LLAMA_SRC}/src/models/dflash2.cpp" TARGET_DIRECTORY llama
+                APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
+    endif()
     if(TARGET ggml-hexagon)
         target_link_libraries(llama PRIVATE vendor::hash)
         set(MCA_MOBILE_MOE_SOURCES "${LLAMA_SRC}/src/llama-moe-cache.cpp" "${LLAMA_SRC}/src/models/qwen4exp.cpp")
@@ -662,6 +699,24 @@ if(MCA_WITH_LLAMA_CPP AND EXISTS ${LLAMA_SRC}/CMakeLists.txt)
                 APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/mca/llm")
         set_property(SOURCE ${MCA_MOBILE_MOE_SOURCES} TARGET_DIRECTORY llama
                 APPEND PROPERTY COMPILE_DEFINITIONS MCA_MOBILE_MOE=1)
+        if(MCA_Q4_LAB)
+            option(MCA_Q4_PROJECTION_PIPELINE "Overlap gate/up execution with down transfers" OFF)
+            if(MCA_Q4_PROJECTION_PIPELINE)
+                target_compile_definitions(llama PRIVATE MCA_Q4_PROJECTION_PIPELINE=1)
+            endif()
+            # Only dispatch the new private HVX descriptors with a matching
+            # rebuilt DSP bundle. Older skeletons ignore the extra input.
+            option(MCA_Q4_VERIFY_SKELS "Use rebuilt Q4 verification skeletons in lab builds" OFF)
+            if(MCA_Q4_VERIFY_SKELS)
+                target_compile_definitions(llama PRIVATE MCA_Q4_VERIFY_SKELS=1)
+            endif()
+            target_compile_definitions(llama PRIVATE MCA_Q4_LAB=1)
+            target_compile_definitions(mca_native PRIVATE MCA_Q4_LAB=1)
+            set_property(SOURCE "${LLAMA_SRC}/common/speculative.cpp" TARGET_DIRECTORY llama-common
+                    APPEND PROPERTY COMPILE_DEFINITIONS MCA_Q4_LAB=1)
+            set_property(SOURCE "${LLAMA_SRC}/ggml/src/ggml-hexagon/ggml-hexagon.cpp" TARGET_DIRECTORY ggml-hexagon
+                    APPEND PROPERTY COMPILE_DEFINITIONS MCA_Q4_LAB=1)
+        endif()
     endif()
     # The APK intentionally uses the current llama/ggml libraries for both the
     # built-in backend and GenieX. Export the one legacy llama-common entry

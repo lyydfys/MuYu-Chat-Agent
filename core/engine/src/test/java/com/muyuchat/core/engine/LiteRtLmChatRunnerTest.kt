@@ -2,6 +2,7 @@ package com.muyuchat.core.engine
 
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,6 +12,24 @@ import java.io.File
 import java.nio.file.Files
 
 class LiteRtLmChatRunnerTest {
+    @Test
+    fun gpuSpeculationRequiresGpuAndThePackageCapability() {
+        for (backend in listOf(Backend.CPU(), Backend.GPU(), Backend.NPU("/runtime"))) {
+            for (supportsSpeculation in listOf(false, true)) {
+                val config = liteRtEngineConfig(
+                    modelPath = "/models/test.litertlm",
+                    backend = backend,
+                    maxNumTokens = 4096,
+                    cacheDir = null,
+                    hasVisionComponents = false,
+                    supportsGpuSpeculativeDecoding = supportsSpeculation
+                )
+                val expected = if (backend is Backend.GPU && supportsSpeculation) SpeculativeDecodingMode.ON else null
+                assertEquals(expected, config.speculativeDecodingConfig?.mode)
+            }
+        }
+    }
+
     @Test
     fun visionPackageInitializesTheSdkVisionExecutorForItsSelectedBackend() {
         val backends = listOf(Backend.CPU(), Backend.GPU(), Backend.NPU("/runtime"))
@@ -326,6 +345,39 @@ class LiteRtLmChatRunnerTest {
         assertTrue(source.contains("val oldConversation = conversation"))
         assertTrue(source.contains("conversation = null"))
         assertTrue(source.contains("LiteRT-LM generation did not stop within the cancellation grace period."))
+    }
+
+    @Test
+    fun anUnjoinedOrRecoveryRequiredGenerationDoesNotClaimNativeRelease() {
+        val runner = LiteRtLmChatRunner()
+        assertTrue("a fresh runner has no native owner", runner.isNativeReleaseConfirmed())
+        assertNull(runner.nativeReleaseMessage())
+
+        runner.cancellationRecoveryRequired = true
+        assertFalse(
+            "an unresolved LiteRT recovery must block a replacement load",
+            runner.isNativeReleaseConfirmed()
+        )
+
+        val liveThread = Thread { Thread.sleep(30_000) }.apply { isDaemon = true; start() }
+        try {
+            val second = LiteRtLmChatRunner()
+            second.let { target ->
+                val field = LiteRtLmChatRunner::class.java.getDeclaredField("generationThread")
+                field.isAccessible = true
+                field.set(target, liveThread)
+            }
+            assertFalse(
+                "a still-running native generation thread is not a confirmed release",
+                second.isNativeReleaseConfirmed()
+            )
+            assertTrue(
+                "a still-running generation thread is reported as an unconfirmed release",
+                second.nativeReleaseMessage().orEmpty().isNotBlank()
+            )
+        } finally {
+            liveThread.interrupt()
+        }
     }
 
     @Test

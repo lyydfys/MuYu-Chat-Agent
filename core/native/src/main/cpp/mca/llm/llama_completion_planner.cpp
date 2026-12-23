@@ -88,7 +88,11 @@ bool LlamaCompletionPlanner::plan_completion(
     res.new_requested_config.cache_reuse = request_config.cache_reuse;
     res.new_effective_config.n_threads = request_config.n_threads;
     res.new_effective_config.n_threads_batch = request_config.n_threads_batch;
-    res.new_effective_config.cache_reuse = req.spec_requested ? 0 : request_config.cache_reuse;
+    // The requested cache budget can outlive a failed HTP load and CPU retry.
+    res.new_effective_config.cache_reuse = request_config.cache_reuse;
+    if (req.spec_requested && !paired_prefix_enabled(res.new_effective_config)) {
+        res.new_effective_config.cache_reuse = 0;
+    }
 
     res.cache_reuse_changed = (previous_effective_cache_reuse != res.new_effective_config.cache_reuse);
     res.threads_changed = (request_config.n_threads != req.current_threads ||

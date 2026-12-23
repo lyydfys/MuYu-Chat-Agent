@@ -74,6 +74,18 @@ android {
     }
 }
 
+// LiteRT-LM 0.21.0 ships Java 25 bytecode. Run JVM tests on a separate
+// Java runtime when Gradle itself is launched with the project JDK 21.
+val liteRtTestJavaHome = providers.gradleProperty("mca.litertTestJavaHome")
+    .orElse(providers.environmentVariable("JAVA_25_HOME"))
+tasks.withType<Test>().configureEach {
+    liteRtTestJavaHome.orNull?.let { home ->
+        val bin = file(home).resolve("bin")
+        executable = bin.resolve("java.exe").takeIf { it.isFile }?.absolutePath
+            ?: bin.resolve("java").absolutePath
+    }
+}
+
 dependencies {
     api(project(":core:inference-contract"))
     implementation(project(":core:modelstore"))
@@ -83,7 +95,7 @@ dependencies {
     // Official LiteRT-LM Kotlin/Android runtime. Keep the version pinned so
     // native ABI/API changes cannot enter a production build via
     // `latest.release`.
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.16.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     // Qualcomm GenieX 0.3.12 with the one-line JNI message-storage lifetime
     // fix documented in vendor/geniex. Keep the local AAR compile-only here:
     // AGP does not allow a library AAR to depend directly on another local AAR.

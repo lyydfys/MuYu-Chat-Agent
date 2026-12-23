@@ -122,6 +122,7 @@ int decode_tokens(const llama_tokens &tokens, bool logits_last) {
     // capacity, so a long conversation prompt must be decoded in n_batch-sized slices
     // (regression: GGUF long-context send crashed with SIGABRT in the batch append helper).
     const int total = (int) tokens.size();
+    int last_batch_rows = 0;
     for (int offset = 0; offset < total; offset += g_n_batch) {
         if (g_stop_requested.load(std::memory_order_acquire)) return COMPLETION_STOPPED;
 
@@ -157,8 +158,15 @@ int decode_tokens(const llama_tokens &tokens, bool logits_last) {
         g_current_position += batch_size;
         g_prefill_computed_tokens += (long long) batch_size;
         advance_prefill_progress((size_t) batch_size);
+        last_batch_rows = batch_size;
     }
     if (g_stop_requested.load(std::memory_order_acquire)) return COMPLETION_STOPPED;
+    if (g_v3_draft && g_spec_request_active) {
+        if (!capture_v3_prefill_anchor_locked(last_batch_rows)) {
+            if (g_last_error.empty()) g_last_error = "V3 prefill anchor capture failed.";
+            return 5;
+        }
+    }
     return 0;
 }
 } // namespace mca::native_engine
@@ -357,7 +365,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
             invalidate_turn_cache_checkpoints_locked();
             g_cache_reuse_reason = "cache_reuse_threshold_changed";
         }
-        if (g_spec_requested && g_requested_config.cache_reuse > 0) {
+        if (g_spec_requested && g_requested_config.cache_reuse > 0 && !g_effective_config.cache_reuse) {
             g_cache_reuse_reason = g_effective_config.spec_type == "draft-mtp"
                     ? "disabled_by_draft_mtp" : "disabled_by_speculation";
         }
@@ -389,6 +397,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
         int rc = 0;
         g_inference_abort_enabled.store(true, std::memory_order_release);
         if (plan_res.is_multimodal) {
+            if (g_spec_requested) invalidate_prefix_cache_checkpoint_locked();
             g_speculative.reset();
             g_spec_request_active = false;
             g_spec_request_reason = g_spec_requested ? "disabled_for_multimodal" : "disabled";
@@ -408,10 +417,17 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_beginCompletion(
             size_t reused = 0;
             PersistentPrefixPreparation persistent_prefix;
             if (g_spec_requested) {
-                clear_target_context_locked(g_effective_config.spec_type == "draft-mtp"
-                        ? "disabled_by_draft_mtp" : "disabled_by_speculation");
-                if (g_mtp_context) llama_memory_clear(llama_get_memory(g_mtp_context), false);
-                if (!prepare_speculative_request_locked()) return -14;
+                const bool paired = mca::llm::paired_prefix_enabled(g_effective_config);
+                if (!paired) {
+                    clear_target_context_locked(g_effective_config.spec_type == "draft-mtp"
+                            ? "disabled_by_draft_mtp" : "disabled_by_speculation");
+                    if (g_mtp_context) llama_memory_clear(llama_get_memory(g_mtp_context), false);
+                }
+                if (!prepare_speculative_request_locked()) {
+                    invalidate_speculative_contexts_locked("speculative_prepare_failed");
+                    return -14;
+                }
+                if (paired) reused = prepare_paired_prefix_locked(tokens);
             } else {
                 g_speculative.reset();
                 g_spec_request_active = false;
@@ -571,7 +587,7 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
     }
 
     const long long token_started = now_ms();
-    mca::llm::MoeDecodeCall timing(g_effective_config.moe_cache_mib > 0 ? &g_moe_decode_timing : nullptr);
+    mca::llm::MoeDecodeCall timing(decode_timing_locked());
     if (g_completion_tokens == 0) {
         g_decode_started_ms = token_started;
         g_decode_finished_ms = token_started;
@@ -583,12 +599,17 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
         auto spec_env = make_speculative_environment_locked();
         const auto chunk = mca::llm::LlamaSpeculativeEngine::generate_chunk(
                 spec_env, g_cached_token_chars, g_completion_tokens, g_n_predict);
+        mca::llm::DenseDraftGuard::Transition guard_tr{};
+        while (g_dense_draft_guard.take_transition(guard_tr)) {
+            __android_log_print(ANDROID_LOG_INFO, "MCA-llama",
+                    "dense_draft_guard %s->%s accept_len=%.2f draft=%.1fms/tok plain=%.1fms/tok pause=%u",
+                    guard_tr.from, guard_tr.to, guard_tr.accept_len,
+                    guard_tr.draft_ms_per_tok, guard_tr.plain_ms_per_tok, guard_tr.pause_tokens);
+        }
         if (chunk.is_failed) {
             g_stop_requested.store(true, std::memory_order_relaxed);
             finish_generation_if_active(GenerationStopReason::GENERATION_FAILED);
-            g_speculative.reset();
-            g_spec_request_active = false;
-            g_spec_request_reason = "generation_failed";
+            invalidate_speculative_contexts_locked("generation_failed");
             g_decode_finished_ms = now_ms();
             throw_java_illegal_state(env, chunk.error_message);
             return nullptr;
@@ -600,9 +621,19 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
         }
         g_decode_finished_ms = now_ms();
         if (chunk.normal_finished) {
+            if (g_draft_history.copies() > 0) {
+                __android_log_print(ANDROID_LOG_INFO, "MCA-llama",
+                        "draft_history copies=%u copied=%u accepted=%u",
+                        g_draft_history.copies(), g_draft_history.copied(), g_draft_history.accepted());
+            }
             save_completed_turn_checkpoint_locked(GenerationStopReason::NORMAL_FINISHED);
             finish_generation_if_active(GenerationStopReason::NORMAL_FINISHED);
         } else if (chunk.max_tokens_finished) {
+            if (g_draft_history.copies() > 0) {
+                __android_log_print(ANDROID_LOG_INFO, "MCA-llama",
+                        "draft_history copies=%u copied=%u accepted=%u",
+                        g_draft_history.copies(), g_draft_history.copied(), g_draft_history.accepted());
+            }
             save_completed_turn_checkpoint_locked(GenerationStopReason::MAX_NEW_TOKENS);
             finish_generation_if_active(GenerationStopReason::MAX_NEW_TOKENS);
         }

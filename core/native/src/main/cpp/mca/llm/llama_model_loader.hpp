@@ -10,6 +10,7 @@
 
 #include "mca/llm/llm_runtime_config.hpp"
 #include "mca/llm/llm_stats_collector.hpp"
+#include "mca/llm/mca_v3_draft.hpp"
 
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
@@ -62,6 +63,7 @@ struct ModelLoadResult {
     llama_model *model{nullptr};
     llama_context *context{nullptr};
     llama_context *mtp_context{nullptr};
+    std::shared_ptr<mca::llm::McaV3Draft> v3_draft;
 #if MCA_WITH_LLAMA_CPP
     llama_model_ptr draft_model;
 #endif

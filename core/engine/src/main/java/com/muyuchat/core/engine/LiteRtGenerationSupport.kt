@@ -6,6 +6,8 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message as LiteRtMessage
 import com.google.ai.edge.litertlm.RepetitionPenaltyConfig
 import com.google.ai.edge.litertlm.SamplerConfig as LiteRtSamplerConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import org.json.JSONObject
 import com.muyuchat.core.engine.LiteRtLmChatRunner.Companion.CANCEL_JOIN_TIMEOUT_MS
@@ -17,15 +19,21 @@ internal fun liteRtEngineConfig(
     backend: LiteRtBackend,
     maxNumTokens: Int,
     cacheDir: String?,
-    hasVisionComponents: Boolean
+    hasVisionComponents: Boolean,
+    supportsGpuSpeculativeDecoding: Boolean = false
 ): EngineConfig = EngineConfig(
     modelPath = modelPath,
     backend = backend,
-    // LiteRT-LM 0.16.1 creates no vision executor when this is null, even if
+    // LiteRT-LM 0.21.0 creates no vision executor when this is null, even if
     // the package contains vision sections and an ImageFile is sent later.
     visionBackend = backend.takeIf { hasVisionComponents },
     maxNumTokens = maxNumTokens,
-    cacheDir = cacheDir
+    cacheDir = cacheDir,
+    speculativeDecodingConfig = if (backend is LiteRtBackend.GPU && supportsGpuSpeculativeDecoding) {
+        SpeculativeDecodingConfig(mode = SpeculativeDecodingMode.ON)
+    } else {
+        null
+    }
 )
 
 /** Constructor selections are submission evidence; null delegates stay SDK/model defaults. */
@@ -149,7 +157,7 @@ internal fun liteRtGenerationParameterApplication(
     backend: String,
     config: LiteRtGenerationConfiguration
 ): JSONObject {
-    val ignored = mutableMapOf("min_p" to "litertlm-0.16.1_has_no_min_p_configuration")
+    val ignored = mutableMapOf("min_p" to "litertlm-0.21.0_has_no_min_p_configuration")
     val submitted = JSONObject()
         .put("n_predict", config.maxOutputTokens)
         .put("repeat_penalty", config.repetitionPenalty.repetitionPenalty)
@@ -163,7 +171,7 @@ internal fun liteRtGenerationParameterApplication(
             .put("top_p", sampler.topP)
             .put("seed", sampler.seed)
     } ?: listOf("temperature", "top_k", "top_p", "seed").forEach { field ->
-        ignored[field] = "litertlm-0.16.1_${backend}_delegate_uses_engine_sampler_defaults"
+        ignored[field] = "litertlm-0.21.0_${backend}_delegate_uses_engine_sampler_defaults"
     }
     return generationParameterApplication(
         runtime = LocalChatRuntime.LITERT_LM,
@@ -171,7 +179,7 @@ internal fun liteRtGenerationParameterApplication(
         requestedJson = requestedJson,
         submitted = submitted,
         ignored = ignored,
-        source = "litertlm-0.16.1:ConversationConfig+sendMessageAsync",
+        source = "litertlm-0.21.0:ConversationConfig+sendMessageAsync",
         normalizedReasons = mapOf(
             "top_k" to "litertlm_requires_positive_top_k",
             "top_p" to "litertlm_top_p_range_0_to_1",
@@ -183,6 +191,7 @@ internal fun liteRtGenerationParameterApplication(
     )
 }
 internal fun LiteRtLmChatRunner.unloadModelImpl(): Unit = synchronized(lifecycleLock) {
+        agentToolStatus = "unprobed"
         if (!stopAndJoinGenerationLocked()) return@synchronized
         if (!cancellationGate.whenIdle {
             val oldConversation = conversation
@@ -261,6 +270,7 @@ internal fun LiteRtLmChatRunner.liteRtStatsJson(): String {
             .put("backendMode", activeConfig.backend)
             .put("backendDevices", "LiteRT-LM ${activeConfig.backend.uppercase()}")
             .put("loaded", loaded)
+            .put("agentToolStatus", agentToolStatus)
             .put("runnerReady", isAvailable)
             // ImageFile transport only proves that MCA can pass image content.
             // A model is marked vision-ready only after a real image turn succeeds.
@@ -302,6 +312,9 @@ internal fun LiteRtLmChatRunner.liteRtStatsJson(): String {
             .put("runtimeStatsDeferred", generationRunning)
             .put("runtimeStatsSource", if (benchmark == null) "java_estimate" else "completed_native_snapshot")
             .put("statsAt", now)
+            // Native release evidence for the worker/main-process boundary: an early unload return
+            // with an unjoined generation thread is not a confirmed release.
+            .put("nativeReleasePending", !isNativeReleaseConfirmed())
             .put("lastError", lastError)
             .toString()
     }

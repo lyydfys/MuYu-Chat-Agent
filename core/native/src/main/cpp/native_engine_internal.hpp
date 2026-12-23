@@ -20,6 +20,10 @@
 #include "mca/llm/llm_turn_cache.hpp"
 #include "mca/request/llama_request_parser.hpp"
 
+namespace mca::llm {
+class McaV3Draft;
+}
+
 #if MCA_WITH_LLAMA_CPP
 #include "llama.h"
 #include "common.h"
@@ -75,6 +79,9 @@ extern long long g_load_ms, g_prompt_tokens, g_prefill_computed_tokens, g_comple
 extern long long g_context_shifts, g_prefill_started_ms, g_prefill_finished_ms;
 extern long long g_decode_started_ms, g_decode_finished_ms;
 extern mca::llm::MoeDecodeTiming g_moe_decode_timing;
+#if MCA_WITH_LLAMA_CPP
+mca::llm::MoeDecodeTiming *decode_timing_locked();
+#endif
 extern std::uint64_t g_generation_sequence;
 extern std::string g_model_path, g_last_error, g_last_warning, g_load_failure_code, g_native_lib_dir, g_backend_load_diagnostic;
 extern std::uint64_t g_model_file_size_bytes;
@@ -131,8 +138,11 @@ extern llama_model *g_model;
 extern llama_context *g_context;
 extern llama_context *g_mtp_context;
 extern llama_model_ptr g_draft_model;
+extern std::shared_ptr<mca::llm::McaV3Draft> g_v3_draft;
 extern mca::llm::CodeDraft g_code_draft;
 extern mca::llm::MoeDraftPolicy g_draft_policy;
+extern mca::llm::DenseDraftGuard g_dense_draft_guard;
+extern mca::llm::DraftHistory g_draft_history;
 extern llama_batch g_batch;
 extern bool g_batch_ready;
 extern common_chat_templates_ptr g_chat_templates;
@@ -153,6 +163,7 @@ extern int g_n_ctx, g_n_predict, g_n_keep;
 extern std::string g_cached_token_chars;
 #endif
 
+std::size_t prepare_paired_prefix_locked(const llama_tokens &tokens);
 std::size_t prepare_text_prefix_locked(const llama_tokens &tokens);
 int decode_text_prompt_locked(const llama_tokens &tokens, std::size_t reused);
 
@@ -192,6 +203,7 @@ int prefill_multimodal_locked(
         const ChatTemplateOptions &chat_options);
 mca::llm::SpeculativeEnvironment make_speculative_environment_locked();
 bool prepare_speculative_request_locked();
+bool capture_v3_prefill_anchor_locked(int last_batch_rows);
 void invalidate_speculative_contexts_locked(const std::string &reason);
 bool stop_speculative_request_if_requested_locked();
 
