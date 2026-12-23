@@ -71,6 +71,21 @@ internal data class ChatDeviceTemperatureSample(
     val source: String
 )
 
+internal data class ChatDeviceTemperatureSamples(
+    val soc: ChatDeviceTemperatureSample?,
+    val battery: ChatDeviceTemperatureSample?
+)
+
+internal data class ChatDeviceUsageSample(
+    val cpuPercent: Float?,
+    val memoryPercent: Float?,
+    val gpuPercent: Float?,
+    val npuPercent: Float?,
+    val gpuEstimated: Boolean = false,
+    val npuEstimated: Boolean = false,
+    val processCpu: Boolean = false
+)
+
 /**
  * Absolute ball-size presets.
  *

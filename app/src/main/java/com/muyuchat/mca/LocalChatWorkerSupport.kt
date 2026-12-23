@@ -115,6 +115,9 @@ internal fun localChatWorkerOperationPolicy(
         rawStage.contains("prefill", ignoreCase = true) -> "prefill"
         rawStage.contains("decode", ignoreCase = true) -> "decode"
         rawStage.equals("stats", ignoreCase = true) -> "stats"
+        rawStage.equals("unload", ignoreCase = true) ||
+            rawStage.equals("recycle", ignoreCase = true) -> "unload"
+        rawStage.equals("invalidate", ignoreCase = true) -> "invalidate"
         else -> "operation"
     }
     fun accelerated(
@@ -185,5 +188,7 @@ private fun defaultLocalChatWorkerOperationPolicy(stage: String): LocalChatWorke
         // Stats are advisory and can legitimately wait behind a long native
         // prefill/decode. A short timeout here used to kill healthy workers.
         "stats" -> LocalChatWorkerOperationPolicy(30L * 60L * 1_000L, "worker_watchdog_timeout")
+        "unload" -> LocalChatWorkerOperationPolicy(15_000L, "worker_unload_timeout")
+        "invalidate" -> LocalChatWorkerOperationPolicy(5_000L, "worker_invalidate_timeout")
         else -> LocalChatWorkerOperationPolicy(3L * 60L * 1_000L, "worker_watchdog_timeout")
     }

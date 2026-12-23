@@ -14,6 +14,7 @@ package com.muyuchat.api.local
  * - `WINDOW` resets the counter when the previous failure is old enough; a slow attacker therefore
  *   still gets at most [MAX_FAILURES] attempts per window, but a legitimate client recovers quickly.
  * - Keyed by address, not by the presented key: guessing many keys from one address must trip it.
+ * - The server dispatches requests on a thread pool, so every entry point is synchronized.
  */
 internal class LocalApiAuthThrottle(
     private val maxFailures: Int = MAX_FAILURES,
@@ -28,7 +29,40 @@ internal class LocalApiAuthThrottle(
 
     private val entries = HashMap<String, Entry>()
 
+    /** Result of one atomic check → verify → count transition. */
+    internal sealed interface Decision {
+        data object Allowed : Decision
+        data object Unauthorized : Decision
+        data class Blocked(val retryAfterSeconds: Long) : Decision
+    }
+
+    /**
+     * Checks the block, verifies the presented credential and records the outcome under one lock.
+     *
+     * The server handles requests on a thread pool. Separate `isBlocked` / `recordFailure` calls
+     * would let a burst of concurrent wrong keys all observe "not blocked" before any of them
+     * counted a failure, so the failure budget would not hold. Keeping the decision atomic makes
+     * the budget apply to concurrent attempts as well as serial ones.
+     */
+    @Synchronized
+    fun authorize(client: String, nowMillis: Long, verify: () -> Boolean): Decision {
+        val entry = entries[client]
+        if (entry != null && entry.blockedUntil != 0L) {
+            if (nowMillis < entry.blockedUntil) {
+                return Decision.Blocked(((entry.blockedUntil - nowMillis) + 999L) / 1_000L)
+            }
+            entries.remove(client)
+        }
+        if (!verify()) {
+            recordFailureLocked(client, nowMillis)
+            return Decision.Unauthorized
+        }
+        entries.remove(client)
+        return Decision.Allowed
+    }
+
     /** True when [client] must be refused without checking the presented key. */
+    @Synchronized
     fun isBlocked(client: String, nowMillis: Long): Boolean {
         val entry = entries[client] ?: return false
         if (entry.blockedUntil == 0L) return false
@@ -39,6 +73,7 @@ internal class LocalApiAuthThrottle(
     }
 
     /** Remaining cool-down in seconds for the Retry-After header; 0 when not blocked. */
+    @Synchronized
     fun retryAfterSeconds(client: String, nowMillis: Long): Long {
         val entry = entries[client] ?: return 0L
         if (entry.blockedUntil == 0L || nowMillis >= entry.blockedUntil) return 0L
@@ -46,7 +81,12 @@ internal class LocalApiAuthThrottle(
     }
 
     /** Records one failed authentication; returns true when this failure tripped the block. */
+    @Synchronized
     fun recordFailure(client: String, nowMillis: Long): Boolean {
+        return recordFailureLocked(client, nowMillis)
+    }
+
+    private fun recordFailureLocked(client: String, nowMillis: Long): Boolean {
         val entry = entries.getOrPut(client) { Entry(firstFailureAt = nowMillis) }
         if (nowMillis - entry.firstFailureAt > windowMillis) {
             entry.failures = 0
@@ -59,6 +99,7 @@ internal class LocalApiAuthThrottle(
     }
 
     /** A successful authentication clears the client's history. */
+    @Synchronized
     fun recordSuccess(client: String) {
         entries.remove(client)
     }

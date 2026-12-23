@@ -40,6 +40,7 @@ internal fun clearNativeRuntimeSessionStateFor(
             stats = releasedStats,
             busy = busy
         ).copy(
+            modelLoadStage = if (busy) state.modelLoadStage else null,
             nativeStatsJson = nativeStats,
             logs = recentLogs
         )

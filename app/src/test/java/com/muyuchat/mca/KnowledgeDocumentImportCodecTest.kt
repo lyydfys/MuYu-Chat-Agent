@@ -19,11 +19,13 @@ class KnowledgeDocumentImportCodecTest {
     }
 
     @Test
-    fun boundedReaderRejectsOversizedAndMalformedUtf8Sources() {
-        val oversized = ByteArray(KnowledgeDocumentImportCodec.MAX_SOURCE_BYTES + 1) { 'A'.code.toByte() }
-        assertThrows(IllegalArgumentException::class.java) {
-            KnowledgeDocumentImportCodec.readText(ByteArrayInputStream(oversized))
-        }
+    fun largeUtf8SourceOverOneMibIsAcceptedWhileMalformedUtf8IsRejected() {
+        val largeBytes = ByteArray(1_048_576 + 1024) { 'A'.code.toByte() }
+        val decoded = KnowledgeDocumentImportCodec.readText(ByteArrayInputStream(largeBytes))
+        assertEquals(largeBytes.size, decoded.length)
+        val prepared = KnowledgeDocumentImportCodec.prepare("base-a", "large.txt", decoded)
+        assertTrue(prepared.chunks.size > 1)
+
         val malformed = byteArrayOf(0xC3.toByte(), 0x28)
         val error = assertThrows(IllegalArgumentException::class.java) {
             KnowledgeDocumentImportCodec.readText(ByteArrayInputStream(malformed))

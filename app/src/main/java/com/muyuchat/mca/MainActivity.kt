@@ -4,12 +4,8 @@ package com.muyuchat.mca
 
 import com.muyuchat.feature.dsh.workspace.web.DshShareInbox
 
-import android.app.PictureInPictureParams
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -46,7 +42,6 @@ import com.muyuchat.feature.agent.workspace.AgentWorkspaceRoute
 import com.muyuchat.feature.chat.*
 import com.muyuchat.feature.dsh.workspace.DshWorkspaceRoute
 import com.muyuchat.feature.dsh.workspace.ui.DshPipHost
-import com.muyuchat.feature.dsh.workspace.ui.DshPipPort
 import com.muyuchat.feature.video.workspace.VideoWorkspaceRoute
 import com.muyuchat.feature.modelhub.*
 import com.muyuchat.feature.settings.*
@@ -82,32 +77,7 @@ class MainActivity : ComponentActivity() {
      */
     private lateinit var intents: McaActivityIntents
 
-    /**
-     * Shrinks the DSH page into a system picture-in-picture window.
-     *
-     * Published through [DshPipHost] instead of a route parameter: the workspace module has no
-     * Activity, and threading a new argument through the whole route tree would collide with slices
-     * in flight. The console row only renders inside the DSH workspace, so the page that gets
-     * shrunk is always the DSH one.
-     */
-    private val pictureInPicturePort = object : DshPipPort {
-        override fun isAvailable(): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-
-        override fun enterShrunken(): String? {
-            if (!isAvailable()) return getString(R.string.main_activity_pip_unsupported)
-            if (isInPictureInPictureMode) return null
-            return runCatching {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(3, 4))
-                    .build()
-                if (enterPictureInPictureMode(params)) null else getString(R.string.main_activity_pip_refused)
-            }.getOrElse { error ->
-                getString(R.string.main_activity_pip_launch_failed, error.javaClass.simpleName)
-            }
-        }
-    }
+    private val pictureInPicturePort = ActivityDshPipPort(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -574,19 +544,22 @@ private fun McaApp(
                 onDismissStart = { if (appMenuOpen) appMenuOpen = true },
                 onDismiss = { onTab(AppTab.CHAT) }
             ) { pageModifier, closePage ->
+                val videoModelDir = File(appContext.filesDir, "video_models/${Wan22Ti2v5bProfiles.MODEL_ID}")
                 VideoWorkspaceRoute(
                     port = viewModel.videoWorkflowPort,
                     importPort = viewModel.videoImportPort,
                     remoteProbePort = viewModel.videoRemoteProbePort,
                     modelAssetPort = viewModel.videoModelAssetPort,
                     enginePreference = videoEnginePreference,
-                    turboLoraPathProvider = {
-                        File(
-                            appContext.filesDir,
-                            "video_models/${Wan22Ti2v5bProfiles.MODEL_ID}/loras/turbo.safetensors",
-                        ).takeIf { it.isFile }?.absolutePath
-                    },
+                    turboLoraPathProvider = { File(videoModelDir, "loras/turbo.safetensors").takeIf { it.isFile }?.absolutePath },
+                    rifeModelInstalledProvider = { com.muyuchat.mca.video.codec.VideoFrameInterpolationMath.isModelAvailable(videoModelDir) },
+                    rifeAssetPort = viewModel.videoRifeAssetPort,
+                    miniMaxH3AssetPort = viewModel.miniMaxH3AssetPort,
+                    miniMaxH3LoraPathProvider = viewModel.miniMaxH3AssetPort::installedLoraPath,
                     draftStore = videoDraftStore,
+                    promptExpander = viewModel.runtimeAssembly.videoHost.promptExpander,
+                    recentImagesPort = viewModel.runtimeAssembly.videoHost.recentImagesPort,
+                    i2vHandoffPort = viewModel.runtimeAssembly.videoHost.i2vHandoffPort,
                     onExit = closePage,
                     modifier = pageModifier,
                 )
@@ -683,7 +656,7 @@ private fun McaApp(
                             imageBundleVariantId = variantId
                         )
                     },
-                    onOpenModelPage = viewModel::openModelScopePage, onOpenLocalModel = viewModel::selectLocalImageModel,
+                    onOpenModelPage = viewModel::openModelScopePage, onOpenInAppPage = { url -> internalBrowserUrl = url }, onOpenLocalModel = viewModel::selectLocalImageModel,
                     onVerifyLocalModel = viewModel::verifyLocalImageModel, onDownload = viewModel::download,
                     onLoad = viewModel::loadModel, onUnload = viewModel::unloadModel, onVerify = viewModel::verifyModel,
                     onDelete = viewModel::deleteModel, onAttachVisionProjector = { model -> onAttachVisionProjector(model.id) },
@@ -706,7 +679,7 @@ private fun McaApp(
                     onSelectCloudImage = viewModel::selectCloudImageModel, onDeleteCloudModel = viewModel::deleteCloudModel,
                     onRefreshLocal = viewModel::refreshLocalModels, onPauseDownloads = viewModel::pauseManagedDownloads,
                     onResumeDownloads = viewModel::resumeManagedDownloads, onPauseImport = viewModel::pauseManagedImport,
-                    onResumeImport = viewModel::resumeManagedImport, onBack = closePage, modifier = pageModifier
+                    onResumeImport = viewModel::resumeManagedImport, onCancelBusyOperation = viewModel::cancelModelOperation, onBack = closePage, modifier = pageModifier
                 )
             }
 

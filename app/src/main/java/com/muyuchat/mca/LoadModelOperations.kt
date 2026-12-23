@@ -5,15 +5,19 @@ import android.util.Log
 import com.muyuchat.core.advisor.AgentAdvisor
 import com.muyuchat.core.deviceprofile.DeviceProfileReader
 import com.muyuchat.core.engine.McaInferenceService
+import com.muyuchat.core.engine.awaitLifecycleIdle
 import com.muyuchat.core.engine.recycleIsolatedWorkerAfterUnload
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.modelstore.ModelStoreRepository
 import com.muyuchat.feature.agent.AgentEngineLifecycle
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import com.muyuchat.core.modelstore.ChatModelRuntime
 import com.muyuchat.feature.agent.AgentTuningJobState
@@ -44,6 +48,11 @@ import kotlinx.coroutines.CancellationException
      * lambda's receiver was the launch's CoroutineScope, this is an extension function on
      * CoroutineScope, and the two `return@launchModelOperation` early exits became `return`.
      */
+internal const val LOCAL_RUNTIME_LEASE_BUSY_MESSAGE =
+    "本地视频或生图任务正在占用推理资源；请先取消或等待该任务完成，再切换或加载聊天模型。"
+
+internal const val REPLACEMENT_UNLOAD_TIMEOUT_MS = 12_000L
+
 internal suspend fun CoroutineScope.runLoadModelBody(
     requestedModel: ModelManifest,
     store: UiStateWriter<RuntimeProfileFields>,
@@ -81,6 +90,7 @@ internal suspend fun CoroutineScope.runLoadModelBody(
                 statusMessage = message
             ).copy(
                 busy = false,
+                modelLoadStage = null,
                 engineLifecycle = if (stats.loaded) {
                     AgentEngineLifecycle.READY
                 } else {
@@ -96,6 +106,20 @@ internal suspend fun CoroutineScope.runLoadModelBody(
                 logs = recentLogs,
             )
         }
+    }
+    // A local video/image generation owns the exclusive lifecycle lease and has
+    // already unloaded the chat model so the two cannot compete for RAM/VRAM.
+    // Never queue a model replacement behind that lease: it can last for hours
+    // (MiniMax-H3) and previously left the UI on "正在释放当前模型内存" forever.
+    if (engine.hasActiveLifecycleLease()) {
+        store.update {
+            it.copy(
+                busy = false,
+                modelLoadStage = null,
+                statusMessage = LOCAL_RUNTIME_LEASE_BUSY_MESSAGE
+            )
+        }
+        return
     }
     cancelGeneration()
     engine.stopGeneration()
@@ -372,18 +396,64 @@ internal suspend fun CoroutineScope.runLoadModelBody(
     // package), and MNN loads failed after a QAIRT model stayed resident. Re-selecting the
     // already loaded model keeps the original idempotent fast path (MNN/Gemma) untouched.
     if (engine.stats.value.loaded && store.current.loadedModelId != requestedModel.id) {
-        store.update { it.copy(modelLoadStage = "正在释放当前模型内存") }
-        engine.stopGeneration()
-        val unloadError = runCatching { engine.unloadModel() }.exceptionOrNull()
-        if (unloadError != null) {
-            failBeforeNativeReplacement("释放当前模型失败：${unloadError.message ?: "未知错误"}。")
+        if (engine.hasActiveLifecycleLease()) {
+            failBeforeNativeReplacement(LOCAL_RUNTIME_LEASE_BUSY_MESSAGE)
             return
         }
-        nativeReplacementOccurred = true
-        val recycled = runCatching { engine.recycleIsolatedWorkerAfterUnload() }.getOrDefault(false)
-        if (!recycled) {
-            recoverAfterNativeReplacement("释放当前模型内存失败，请重试。")
+        store.update { it.copy(modelLoadStage = "正在停止当前生成，准备释放模型内存") }
+        engine.stopGeneration()
+        // A stop request is cooperative. Bound the wait for the engine lifecycle
+        // so a wedged prior generation/load produces an actionable failure rather
+        // than an infinite "正在释放当前模型内存" with every control disabled.
+        if (!engine.awaitLifecycleIdle(10_000L)) {
+            failBeforeNativeReplacement(
+                if (engine.hasActiveLifecycleLease()) {
+                    LOCAL_RUNTIME_LEASE_BUSY_MESSAGE
+                } else {
+                    "上一个本地生成或模型操作尚未结束，无法释放旧模型；请先点击停止，或稍后重试。"
+                }
+            )
             return
+        }
+        store.update { it.copy(modelLoadStage = "正在释放当前模型内存") }
+        val unloadResult = CompletableDeferred<Result<Unit>>()
+        val unloadJob = launch(Dispatchers.IO) {
+            unloadResult.complete(runCatching { engine.unloadModel() })
+        }
+        val boundedUnload = withTimeoutOrNull(REPLACEMENT_UNLOAD_TIMEOUT_MS) {
+            unloadResult.await()
+        }
+        if (boundedUnload == null) {
+            unloadJob.cancel()
+            val recycled = runCatching { engine.recycleIsolatedWorkerAfterUnload() }.getOrDefault(false)
+            if (recycled) {
+                engine.awaitLifecycleIdle(3_000L)
+                clearNativeRuntimeSessionStateFor(
+                    store, admission, engine,
+                    lifecycle = AgentEngineLifecycle.UNLOADED,
+                    statusMessage = "释放旧模型超时，已强制回收后台推理进程，请重新点击加载。"
+                )
+            } else {
+                failBeforeNativeReplacement("释放当前模型内存超时，请重试或点击取消重置引擎。")
+            }
+            return
+        }
+        val unloadError = boundedUnload.exceptionOrNull()
+        if (unloadError != null) {
+            val recycled = runCatching { engine.recycleIsolatedWorkerAfterUnload() }.getOrDefault(false)
+            if (!recycled) {
+                failBeforeNativeReplacement("释放当前模型失败：${unloadError.message ?: "未知错误"}。")
+                return
+            }
+            engine.awaitLifecycleIdle(3_000L)
+            nativeReplacementOccurred = true
+        } else {
+            nativeReplacementOccurred = true
+            val recycled = runCatching { engine.recycleIsolatedWorkerAfterUnload() }.getOrDefault(false)
+            if (!recycled) {
+                recoverAfterNativeReplacement("释放当前模型内存失败，请重试。")
+                return
+            }
         }
     }
     // LLAMA, MNN, and QAIRT keep the long-lived native handle in a worker process.
@@ -631,4 +701,3 @@ internal suspend fun settleRecoveryPlanAfterFailedLoad(
         }
     }
 }
-

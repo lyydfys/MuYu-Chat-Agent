@@ -74,6 +74,12 @@ internal class MainRuntimeAssembly(
     internal val videoHost: VideoHostAssembly = VideoHostAssembly(
         application = application,
         scope = scope,
+        promptExpander = com.muyuchat.mca.video.prompt.VideoPromptExpanderAdapter(
+            engine = engine,
+            chatExecutionFacade = { container.chatExecutionFacadeFor(engine) },
+            cloudApiStore = container.cloudApiStore,
+            cloudChatProvider = container.cloudChatProvider,
+        ),
     )
 
     /**

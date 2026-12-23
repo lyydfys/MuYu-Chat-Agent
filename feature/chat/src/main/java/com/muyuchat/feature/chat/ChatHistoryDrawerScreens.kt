@@ -608,7 +608,12 @@ internal fun ChatHistoryDrawer(
             title = { Text(stringResource(R.string.chat_history_drawer_screens_delete_conversation_title)) },
             text = {
                 // 会话显示名整段作为变量插入，语序交给英文资源决定。
-                Text(stringResource(R.string.chat_history_drawer_screens_delete_conversation_message, item.displayName))
+                val messageRes = if (item.selected) {
+                    R.string.chat_history_drawer_screens_delete_active_conversation_message
+                } else {
+                    R.string.chat_history_drawer_screens_delete_conversation_message
+                }
+                Text(stringResource(messageRes, item.displayName))
             },
             confirmButton = {
                 McaButton(style = McaButtonStyle.Text,

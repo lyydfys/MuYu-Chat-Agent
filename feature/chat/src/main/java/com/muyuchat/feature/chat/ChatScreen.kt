@@ -541,6 +541,7 @@ fun ChatScreen(
                                 onContinueAssistantImageTurn = onContinueAssistantImageTurn,
                                 onOpenModels = onOpenModels,
                                 onUseImageAsset = onUseImageAsset,
+                                onImageToVideo = actions.image.onImageToVideo,
                                 onDeleteImageAsset = onDeleteImageAsset,
                                 onRegenerate = onRegenerate,
                                 onDeleteMessage = { onDeleteMessage(it) },

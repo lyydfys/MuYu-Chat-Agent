@@ -48,7 +48,7 @@
 
     <!-- 行标题 -->
     <string name="chat_device_status_label_memory">内存</string>
-    <string name="chat_device_status_label_temperature">温度</string>
+    <string name="chat_device_status_label_temperature">SoC 温度</string>
 
     <!-- 内存行证据：%1$s 是可用内存读数，例如「5.0 GB」 -->
     <string name="chat_device_status_memory_available">可用 %1$s</string>
@@ -63,4 +63,11 @@
     <string name="chat_device_status_temperature_band_warm">偏热</string>
     <string name="chat_device_status_temperature_band_hot">偏热，可能接近降频</string>
 
+    <string name="chat_device_status_label_battery">电池温度</string>
+    <string name="chat_device_status_recent">最近执行</string>
+    <string name="chat_device_status_load">设备使用率</string>
+    <string name="chat_device_status_process">应用主进程占整机</string>
+    <string name="chat_device_status_estimate">活跃率估算</string>
+    <string name="chat_device_status_missing">使用率暂不可读</string>
+    <string name="chat_device_status_hint">活跃率按最近最多 10 个采样间隔中有任务完成的比例估算，不能代表硬件占用率。</string>
 </resources>

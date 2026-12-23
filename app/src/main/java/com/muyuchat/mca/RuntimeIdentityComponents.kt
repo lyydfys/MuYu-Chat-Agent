@@ -160,6 +160,9 @@ import java.util.Locale
                 // can make draft-MTP selectable; native load/smoke still owns
                 // final acceptance and commit.
                 if (model.declaresMtpHead()) add("draft_mtp")
+                if (!sparseMoe.isSparseMoe && model.siblingDFlash2BlockSize() == 8) {
+                    add("dflash2_block_8")
+                }
                 if (sparseMoe.isSparseMoe) {
                     add("sparse_moe")
                     val physicalRam = device.totalRamBytes.takeIf { it > 0L }
@@ -216,6 +219,14 @@ import java.util.Locale
             ?.nextnPredictLayers
             ?.let { it > 0 }
             ?: false
+    }
+
+    private fun ModelManifest.siblingDFlash2BlockSize(): Int? {
+        val parent = File(path).parentFile ?: return null
+        val sibling = File(parent, DFlash2DraftSpec.FILE_NAME)
+        if (!sibling.isFile || !sibling.canRead()) return null
+        val metadata = runCatching { GgufMetadataReader.read(sibling) }.getOrNull() ?: return null
+        return metadata.dflashBlockSize.takeIf { metadata.architecture == "dflash" }
     }
 
     /** Reuse the primary digest from this load. The installer already audited every shard. */

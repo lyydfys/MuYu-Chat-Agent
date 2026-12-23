@@ -75,6 +75,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
@@ -129,20 +132,30 @@ internal fun ChatDeviceStatusOverlay(
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var memorySample by remember { mutableStateOf<ChatDeviceMemorySample?>(null) }
-    var temperatureSample by remember { mutableStateOf<ChatDeviceTemperatureSample?>(null) }
+    var temperatureSamples by remember { mutableStateOf(ChatDeviceTemperatureSamples(null, null)) }
+    val latestState by rememberUpdatedState(state)
+    var usageHistory by remember { mutableStateOf<List<ChatDeviceUsageSample>>(emptyList()) }
     var lastSampleAtMs by remember { mutableStateOf(0L) }
     var clockMs by remember { mutableStateOf(0L) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(context, lifecycleOwner) {
+    LaunchedEffect(context, lifecycleOwner, expanded, state.selectedModelId, state.selectedModelIsCloud, state.isGenerating) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val reader = DeviceUsageReader()
+            usageHistory = emptyList()
             while (true) {
                 // Refresh immediately on every foreground entry, then keep the compact ball's
                 // necessary memory indicator current. Page overlays never cancel inference,
                 // downloads, Local API, or background persistence.
-                memorySample = context.readChatDeviceMemorySample()
-                temperatureSample = readChatDeviceTemperatureSample(context)
+                val current = latestState
+                val (memory, temperatures, usage) = withContext(Dispatchers.IO) {
+                    val mem = context.readChatDeviceMemorySample()
+                    Triple(mem, readChatDeviceTemperatureSamples(context), if (expanded) reader.sample(mem, current) else null)
+                }
+                memorySample = memory
+                temperatureSamples = temperatures
+                if (usage != null) usageHistory = (usageHistory + usage).takeLast(30)
                 lastSampleAtMs = System.currentTimeMillis()
-                delay(5_000L)
+                if (expanded) delay(1_000L) else delay(5_000L)
             }
         }
     }
@@ -156,14 +169,19 @@ internal fun ChatDeviceStatusOverlay(
             delay(1_000L)
         }
     }
-    val items = state.deviceStatusItems(memorySample, temperatureSample)
+    val items = state.deviceStatusItems(
+        memorySample = memorySample,
+        temperatureSamples = temperatureSamples
+    )
     // 每一行的文案是「资源 id + 参数」，不是拼好的句子：在本函数顶层一次性解析成字符串。
     // 后面要用它的地方（semantics { } 的 lambda、pointerInput 回调）都不是 composable 作用域，
     // 进不到 stringResource，所以解析只能发生在这里。
     val rowTexts = items.map { item ->
         ChatDeviceStatusRowText(
             label = chatDeviceStatusText(item.label),
-            value = chatDeviceStatusText(item.value),
+            value = if (!state.isGenerating && item.active && item.key in listOf("cpu", "gpu", "npu")) {
+                stringResource(R.string.chat_device_status_recent)
+            } else chatDeviceStatusText(item.value),
             detail = item.detail
                 .map { fragment -> chatDeviceStatusText(fragment) }
                 .joinToString(CHAT_DEVICE_STATUS_DETAIL_SEPARATOR)
@@ -434,6 +452,7 @@ internal fun ChatDeviceStatusOverlay(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        ChatDeviceUsageTrend("memory", usageHistory, memoryAccent)
                     }
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -479,7 +498,13 @@ internal fun ChatDeviceStatusOverlay(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            ChatDeviceUsageTrend(item.key, usageHistory, chatAccent)
                         }
+                    }
+                    if (usageHistory.lastOrNull()?.let { it.gpuEstimated || it.npuEstimated } == true) {
+                        Text(stringResource(R.string.chat_device_status_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(
                         thickness = 0.5.dp,

@@ -97,7 +97,7 @@ internal fun requiredLocalImagePromptTransformationMethod(
     !containsChinese -> LocalImagePromptTransformationMethod.DIRECT
     languageCapability == LocalImageTextEncoderLanguageCapability.NATIVE_MULTILINGUAL ->
         LocalImagePromptTransformationMethod.NATIVE_MULTILINGUAL
-    else -> LocalImagePromptTransformationMethod.OFFLINE_HY_MT2_ZH_TO_EN
+    else -> LocalImagePromptTransformationMethod.OFFLINE_HY_MT3_ZH_TO_EN
 }
 
 internal fun offlineImagePromptTranslationRequest(

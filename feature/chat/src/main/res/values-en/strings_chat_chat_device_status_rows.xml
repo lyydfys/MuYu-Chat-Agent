@@ -62,7 +62,7 @@
 
     <!-- Row headings -->
     <string name="chat_device_status_label_memory">Memory</string>
-    <string name="chat_device_status_label_temperature">Temperature</string>
+    <string name="chat_device_status_label_temperature">SoC temperature</string>
 
     <!-- Memory row evidence: %1$s is the available-memory reading, for example "5.0 GB" -->
     <string name="chat_device_status_memory_available">Available %1$s</string>
@@ -77,4 +77,11 @@
     <string name="chat_device_status_temperature_band_warm">Warm</string>
     <string name="chat_device_status_temperature_band_hot">Warm, possibly approaching throttling</string>
 
+    <string name="chat_device_status_label_battery">Battery temperature</string>
+    <string name="chat_device_status_recent">Last execution</string>
+    <string name="chat_device_status_load">Device usage</string>
+    <string name="chat_device_status_process">App process · all cores</string>
+    <string name="chat_device_status_estimate">Estimated activity</string>
+    <string name="chat_device_status_missing">Usage unavailable</string>
+    <string name="chat_device_status_hint">Activity shows the share of up to 10 recent intervals with completed work. Hardware usage may differ.</string>
 </resources>

@@ -51,6 +51,7 @@
     <string name="chat_history_drawer_screens_delete_conversation_title">删除对话</string>
     <!-- %1$s = 会话显示名（可能被用户重命名过） -->
     <string name="chat_history_drawer_screens_delete_conversation_message">确定删除“%1$s”吗？此操作不会删除模型文件。</string>
+    <string name="chat_history_drawer_screens_delete_active_conversation_message">“%1$s”是当前正在查看的对话，确定删除吗？删除后会自动新建空白对话，此操作不会删除模型文件。</string>
     <string name="chat_history_drawer_screens_delete">删除</string>
 
     <!-- 分支角色对话框 -->

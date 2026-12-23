@@ -31,6 +31,14 @@ class LocalApiForegroundServiceContractTest {
         assertTrue(source.contains("restartAfterDestroy"))
         assertTrue(source.contains("fun isForegroundReady(): Boolean"))
         assertTrue(source.contains("requestedRunning && serviceCreated && serviceForeground"))
+        assertTrue(
+            "service-initiated starts must decrypt the vault-backed key through the shared resolver",
+            method.contains("GenerationPreferences.loadOrCreateApiKey(this@LocalApiForegroundService)")
+        )
+        assertFalse(
+            "the raw mca_api/api_key slot holds a v1: vault blob and must never become the listener key",
+            method.contains("getString(\"api_key\"")
+        )
         assertEquals(1, Regex("return START_NOT_STICKY").findAll(method).count())
         assertFalse(method.contains("return START_STICKY"))
         assertFalse(source.contains("MCA 本地 API 保活通知"))

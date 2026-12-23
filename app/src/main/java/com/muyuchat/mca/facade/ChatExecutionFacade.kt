@@ -87,8 +87,9 @@ class ChatExecutionFacade(
 
     /**
      * Single production chat entry: admits one turn in the shared supervisor and returns the
-     * engine's event flow (see the class KDoc). Throws [IllegalStateException] on a concrete
-     * runtime conflict (runtime shut down, or the id already live).
+     * engine's event flow (see the class KDoc). Admission happens when the returned cold flow is
+     * collected; collection throws [IllegalStateException] on a concrete runtime conflict
+     * (another chat turn active, runtime shut down, or the id already live).
      */
     fun streamChat(request: ChatRequest, context: LocalChatExecutionContext): Flow<GenerateEvent> =
         owner.stream(request, context)

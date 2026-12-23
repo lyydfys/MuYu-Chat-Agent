@@ -47,7 +47,7 @@
 
     <!-- Knowledge base list -->
     <string name="context_library_page_section_knowledge_bases">Knowledge bases</string>
-    <string name="context_library_page_knowledge_base_format_hint">Selected automatically after import. TXT, Markdown, JSON, XML, CSV and code text are supported, up to 1 MiB per file; include keywords from the material in your question to make the relevant passages easier to retrieve.</string>
+    <string name="context_library_page_knowledge_base_format_hint">Selected automatically after import. UTF-8 TXT, Markdown, JSON, XML, CSV and code text files are supported with no 1 MiB size limit; include keywords from the material in your question to make the relevant passages easier to retrieve.</string>
     <string name="context_library_page_knowledge_base_name_label">Knowledge base name</string>
     <string name="context_library_page_create_knowledge_base">Create knowledge base</string>
     <string name="context_library_page_knowledge_base_empty">No knowledge bases created yet</string>
@@ -61,7 +61,7 @@
     <string name="context_library_page_guide_tavern">Tavern compatibility: reads World Info JSON and the character_book of character cards v2/v3; supports always-on, keyword, regex, secondary keyword, priority and case options. Unsupported regexes are kept with a notice, and macros and scripts are never executed.</string>
     <string name="context_library_page_guide_knowledge_base">Knowledge bases: create a knowledge base first, then tap the folder icon to import text files. A new base is selected by default; clearing the checkbox keeps it out of retrieval. It finds relevant passages by keyword, it does not stuff the whole document into the prompt permanently, and it does not train the model.</string>
     <string name="context_library_page_guide_verification">Checking that it works: use proper nouns or keywords from the material in your question; the context details below each answer show which world book and knowledge base entries were matched or skipped.</string>
-    <string name="context_library_page_guide_limits">PDF, Word and archive files cannot be imported directly yet; save them as TXT/Markdown first. The limit is 1 MiB per file.</string>
+    <string name="context_library_page_guide_limits">PDF, Word and archive files cannot be imported directly yet; save them as UTF-8 TXT/Markdown first. The 1 MiB per-file size limit has been removed.</string>
     <string name="context_library_page_guide_confirm">Got it</string>
 
     <plurals name="context_library_page_entry_count_p">

@@ -142,7 +142,8 @@ class McaLoopbackServer(
                                         client,
                                         rejection?.status ?: "500 Internal Server Error",
                                         rejection?.code ?: "request_failed",
-                                        error.message ?: "Local API request failed."
+                                        error.message ?: "Local API request failed.",
+                                        retryAfterMs = rejection?.retryAfterMs ?: 0L
                                     )
                                 }
                             }
@@ -207,7 +208,13 @@ class McaLoopbackServer(
             val request = try {
                 readHttpRequest(client)
             } catch (rejection: HttpRequestRejected) {
-                writeError(client, rejection.status, rejection.code, rejection.message.orEmpty())
+                writeError(
+                    client,
+                    rejection.status,
+                    rejection.code,
+                    rejection.message.orEmpty(),
+                    retryAfterMs = rejection.retryAfterMs
+                )
                 return
             }
             val headers = request.headers
@@ -229,30 +236,6 @@ class McaLoopbackServer(
             if (!a2aEnabled && (path == A2aProtocol.AGENT_CARD_PATH || path == A2aProtocol.RPC_PATH)) {
                 writeError(client, "404 Not Found", "not_found", "接口不存在：$path")
                 return
-            }
-            if (!isPublicRoute(method, path)) {
-                // The API can listen on 0.0.0.0, so a wrong key is a network event: count failures
-                // per client address and refuse the whole address for a cool-down instead of letting
-                // it spray guesses. A success clears the history, so a typo never locks anyone out.
-                val clientAddress = runCatching { client.inetAddress?.hostAddress }
-                    .getOrNull() ?: "unknown"
-                val now = System.currentTimeMillis()
-                if (authThrottle.isBlocked(clientAddress, now)) {
-                    writeError(
-                        client,
-                        "429 Too Many Requests",
-                        "too_many_requests",
-                        "认证失败次数过多，请稍后再试。",
-                        retryAfterMs = authThrottle.retryAfterSeconds(clientAddress, now) * 1_000L
-                    )
-                    return
-                }
-                if (!isAuthorized(headers)) {
-                    authThrottle.recordFailure(clientAddress, now)
-                    writeError(client, "401 Unauthorized", "unauthorized", "API Key 不正确或缺失。")
-                    return
-                }
-                authThrottle.recordSuccess(clientAddress)
             }
             when {
                 method == "HEAD" && path == "/health" -> writeNoContent(client)
@@ -394,6 +377,35 @@ class McaLoopbackServer(
                 )
 
     /**
+     * Single authentication gate for header-authenticated routes and the A2A RPC path.
+     *
+     * The request transport calls this before reading a protected body, so an unauthenticated large
+     * body is still rejected without allocating it. Counting the failure and enforcing the block must
+     * happen at the same place; doing either after the transport has already thrown makes the
+     * throttle unreachable. A2A RPC is routed before the header-time gate so its public discovery
+     * card can be served, and therefore calls this helper explicitly.
+     */
+    internal fun authorizeRequestOrThrow(socket: Socket, headers: Map<String, String>) {
+        val clientAddress = runCatching { socket.inetAddress?.hostAddress }
+            .getOrNull() ?: "unknown"
+        val now = System.currentTimeMillis()
+        when (val decision = authThrottle.authorize(clientAddress, now) { isAuthorized(headers) }) {
+            LocalApiAuthThrottle.Decision.Allowed -> Unit
+            LocalApiAuthThrottle.Decision.Unauthorized -> throw HttpRequestRejected(
+                "401 Unauthorized",
+                "unauthorized",
+                "API Key 不正确或缺失。"
+            )
+            is LocalApiAuthThrottle.Decision.Blocked -> throw HttpRequestRejected(
+                "429 Too Many Requests",
+                "too_many_requests",
+                "认证失败次数过多，请稍后再试。",
+                retryAfterMs = decision.retryAfterSeconds * 1_000L
+            )
+        }
+    }
+
+    /**
      * A2A paths whose answer is decided *before* the auth gate.
      *
      * Both are unconditionally exempt from the header-time 401 in [readHttpRequest] so the routing
@@ -444,10 +456,7 @@ class McaLoopbackServer(
     private fun handleA2aRpc(socket: Socket, body: String, headers: Map<String, String>) {
         // The route is answered before the header-time auth check (so a disabled surface can 404
         // instead of 401), which means auth must be enforced here, explicitly.
-        if (!isAuthorized(headers)) {
-            writeError(socket, "401 Unauthorized", "unauthorized", "API Key 不正确或缺失。")
-            return
-        }
+        authorizeRequestOrThrow(socket, headers)
         if (!A2aProtocol.acceptsVersion(headers[A2aProtocol.VERSION_HEADER])) {
             writeA2aJson(
                 socket,

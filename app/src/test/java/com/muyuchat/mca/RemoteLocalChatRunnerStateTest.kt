@@ -111,6 +111,48 @@ class RemoteLocalChatRunnerStateTest {
     }
 
     @Test
+    fun proxyTreatsMissingOrDeferredWorkerReleaseEvidenceAsUnconfirmed() {
+        assertFalse(workerStatsConfirmNativeRelease(null))
+        assertFalse(workerStatsConfirmNativeRelease(JSONObject()))
+        assertFalse(
+            workerStatsConfirmNativeRelease(
+                JSONObject("""{"loaded":false,"runtimeStatsDeferred":true,"runtimePortReleaseConfirmed":true}""")
+            )
+        )
+        assertTrue(
+            workerStatsConfirmNativeRelease(
+                JSONObject("""{"loaded":false,"runtimePortReleaseConfirmed":true}""")
+            )
+        )
+        assertFalse(
+            workerStatsConfirmNativeRelease(
+                JSONObject("""{"loaded":false,"runtimePortReleaseConfirmed":false}""")
+            )
+        )
+    }
+
+    @Test
+    fun proxyReadsNativeReleasePendingFromGenieXAndLiteRtStats() {
+        assertTrue(workerStatsConfirmNativeRelease(JSONObject("""{"loaded":false,"nativeReleasePending":false}""")))
+        assertFalse(workerStatsConfirmNativeRelease(JSONObject("""{"loaded":false,"nativeReleasePending":true}""")))
+        assertEquals(
+            "MNN native release not confirmed (loaded=true, generationActive=true)",
+            workerStatsNativeReleaseMessage(
+                JSONObject("""{"runtimePortReleaseMessage":"MNN native release not confirmed (loaded=true, generationActive=true)"}""")
+            )
+        )
+        assertEquals(
+            "LiteRT-LM native cleanup failed",
+            workerStatsNativeReleaseMessage(JSONObject("""{"nativeReleaseFailure":"LiteRT-LM native cleanup failed"}"""))
+        )
+        assertEquals(
+            "GenieX generation is still inside a native call",
+            workerStatsNativeReleaseMessage(JSONObject("""{"lastError":"GenieX generation is still inside a native call"}"""))
+        )
+        assertEquals(null, workerStatsNativeReleaseMessage(JSONObject("""{"loaded":true}""")))
+    }
+
+    @Test
     fun acceleratedTimeoutPoliciesRemainBackendSpecificAndCpuStaysGeneric() {
         val litert = localChatWorkerOperationTarget(
             LocalChatRuntime.LITERT_LM,

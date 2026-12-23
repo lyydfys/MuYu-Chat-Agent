@@ -82,9 +82,12 @@ class LocalApiForegroundService : Service() {
                 val bindHost = if (openPort) "0.0.0.0" else "127.0.0.1"
                 listenerScope.launch {
                     runCatching {
-                        val key = preferences.getString("api_key", null)
-                            ?.takeIf(String::isNotBlank)
-                            ?: error("Local API key is missing")
+                        // The persisted slot is a Keystore vault blob (`v1:...`) on production devices.
+                        // This path runs when the foreground service starts or is recreated without
+                        // the ViewModel, so it must resolve the credential through the same cipher
+                        // used by the UI; reading the raw preference would install the ciphertext as
+                        // the effective API key and lock out clients using the displayed key.
+                        val key = GenerationPreferences.loadOrCreateApiKey(this@LocalApiForegroundService)
                         // A2A is a separate, default-off surface: read it here so the listener built
                         // below matches the persisted switch even on a service-initiated start.
                         val a2aEnabled = preferences.getBoolean("a2a_enabled", false)

@@ -473,6 +473,7 @@ class ChatViewModel(
             onTranslateImagePrompt = capabilities.image.onTranslateImagePrompt,
             onTranslateImageNegativePrompt = capabilities.image.onTranslateImageNegativePrompt,
             onMeasureImagePromptTokens = capabilities.image.onMeasureImagePromptTokens,
+            onImageToVideo = capabilities.image.onImageToVideo,
         ),
         shell = ChatShellActions(
             onAppMenuOpenChange = ::changeAppMenuOpen,

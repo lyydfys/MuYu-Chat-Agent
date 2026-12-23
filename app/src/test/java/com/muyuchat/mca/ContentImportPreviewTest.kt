@@ -162,4 +162,21 @@ class ContentImportPreviewTest {
         assertEquals(raw, preview.rawSource)
     }
 
+    @Test
+    fun knowledgePreviewSupportsDocumentsOverOneMib() {
+        val raw = "知识库检索测试段落。".repeat(80_000)
+        assertTrue(raw.toByteArray(Charsets.UTF_8).size > 1_048_576)
+
+        val preview = knowledgeDocumentPreview(
+            rawSource = raw,
+            title = "large_manual.txt",
+            knowledgeBaseId = "base-large",
+            source = "content://document/large",
+            owner = owner
+        )
+
+        assertEquals("knowledge_document", preview.kind)
+        assertEquals(raw, preview.rawSource)
+        assertTrue(preview.fields.single { it.first == "chunks" }.second.toInt() > 1)
+    }
 }

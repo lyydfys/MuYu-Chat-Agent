@@ -328,6 +328,11 @@ internal fun mainChatScreenActions(
             onTranslateImagePrompt = viewModel::translateImagePromptPreview,
             onTranslateImageNegativePrompt = viewModel::translateImageNegativePromptPreview,
             onMeasureImagePromptTokens = viewModel::measureImagePromptTokens,
+            onImageToVideo = { uriString, prompt ->
+                if (viewModel.runtimeAssembly.videoHost.i2vHandoffStore.stage(uriString, prompt)) {
+                    host.onTab(AppTab.VIDEO_WORKSPACE)
+                }
+            },
         ),
         shell = ChatShellActions(
             onAppMenuOpenChange = { open -> host.setAppMenuOpen(open) },

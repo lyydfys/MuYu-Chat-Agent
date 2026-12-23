@@ -67,7 +67,7 @@ internal class MainPostStartupCoordinator(
                 store.update { state ->
                     if (state.offlineTranslationDownloading || state.offlineTranslationInstalling) state
                     else state.copy(
-                        offlineTranslationInstalled = verified.identity.translatorFamily == OfflineTranslatorFamily.HY_MT2,
+                        offlineTranslationInstalled = verified.identity.translatorFamily == OfflineTranslatorFamily.HY_MT3,
                         offlineTranslationStatus = offlinePromptTranslationAndChatImageCoordinator.offlineTranslationBundleReadyStatus(verified),
                         offlineTranslationStatusKind = OfflineTranslationStatusKind.NEUTRAL
                     )

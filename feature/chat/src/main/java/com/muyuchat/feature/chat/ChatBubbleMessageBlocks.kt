@@ -133,6 +133,7 @@ internal fun AssistantMessageBlock(
     onOpenImageModels: () -> Unit,
     onUseImageAsset: (String) -> Unit,
     onDeleteImageAsset: (String) -> Unit,
+    onImageToVideo: ((String, String) -> Unit)? = null,
     showActions: Boolean,
     canRegenerate: Boolean,
     canContinue: Boolean,
@@ -366,7 +367,8 @@ internal fun AssistantMessageBlock(
                     onContinueAssistantImageTurn = onContinueAssistantImageTurn,
                     onOpenImageModels = onOpenImageModels,
                     onUseImageAsset = onUseImageAsset,
-                    onDeleteImageAsset = onDeleteImageAsset
+                    onDeleteImageAsset = onDeleteImageAsset,
+                    onImageToVideo = onImageToVideo
                 )
             }
             // 回答尾部：正文与尾部之间仍由外层 12dp 分界；尾部内部（统计 → 来源 → 操作）用更紧

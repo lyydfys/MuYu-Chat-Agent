@@ -10,6 +10,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * A durable conversation save must release its UI mutation barrier even when
+ * an unrelated long-lived runtime owner (local video/image lease, or a wedged
+ * generation) keeps the chat engine mutex busy. Timeout leaves the persisted
+ * history intact and keeps [ChatSessionPersistencePort.localConversationContextNeedsInvalidation]
+ * set so the next local generation retries before using native context.
+ */
+internal const val CONVERSATION_CONTEXT_INVALIDATION_TIMEOUT_MS = 2_000L
 
 /**
  * The session-persistence owner: the single write path for chat sessions (P4). The body below is
@@ -170,7 +181,9 @@ internal fun runPersistConversationMutation(
             // Purge deleted conversations before the Room commit. If the process exits
             // immediately after commit, no full-session KV file is left behind.
             val sessionCachesCleared = removedChatOwners.isEmpty() ||
-                engine.clearPersistentSessionStates(removedChatOwners)
+                withTimeoutOrNull(1_500L) {
+                    engine.clearPersistentSessionStates(removedChatOwners)
+                } == true
             runCatching {
                 // replaceAllWithKnowledgeBindings is a Room @Transaction.
                 // User/assistant tail removal cannot persist half a turn.
@@ -211,24 +224,38 @@ internal fun runPersistConversationMutation(
                         port.localConversationContextNeedsInvalidation = false
                     }
                 } else {
-                    retryLocalContextInvalidation(
-                        attempts = 3,
-                        invalidate = { runCatching { engine.invalidateConversationContext() } }
-                    )
-                        .onSuccess {
-                            if (port.localConversationContextInvalidationSequence.get() == invalidationSequence) {
-                                port.localConversationContextNeedsInvalidation = false
-                            }
-                        }
-                        .onFailure { error ->
-                            if (port.localConversationContextInvalidationSequence.get() == invalidationSequence) {
-                                port.updateUiState {
-                                    it.copy(
-                                        statusMessage = "聊天已保存；上下文重置失败，下次本地生成前将重试：${error.message ?: "native runtime error"}"
-                                    )
+                    // Run native KV invalidation asynchronously after Room commits so
+                    // conversationMutationBarrier and chatSessionPersistenceMutex are
+                    // released immediately once the durable write finishes. Switching
+                    // chats or deleting another session will no longer be blocked by a
+                    // slow or wedged native runtime; localConversationContextNeedsInvalidation
+                    // remains true until invalidation succeeds or the next local turn retries.
+                    port.scope.launch(Dispatchers.IO) {
+                        retryLocalContextInvalidation(
+                            attempts = 3,
+                            invalidate = {
+                                runCatching {
+                                    withTimeout(CONVERSATION_CONTEXT_INVALIDATION_TIMEOUT_MS) {
+                                        engine.invalidateConversationContext()
+                                    }
                                 }
                             }
-                        }
+                        )
+                            .onSuccess {
+                                if (port.localConversationContextInvalidationSequence.get() == invalidationSequence) {
+                                    port.localConversationContextNeedsInvalidation = false
+                                }
+                            }
+                            .onFailure { error ->
+                                if (port.localConversationContextInvalidationSequence.get() == invalidationSequence) {
+                                    port.updateUiState {
+                                        it.copy(
+                                            statusMessage = "聊天已保存；上下文重置失败，下次本地生成前将重试：${error.message ?: "native runtime error"}"
+                                        )
+                                    }
+                                }
+                            }
+                    }
                 }
                 if (persisted == snapshot) onCommitted?.invoke() else onCommitFailed?.invoke()
             }.onFailure { error ->

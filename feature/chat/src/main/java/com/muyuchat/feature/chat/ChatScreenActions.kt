@@ -172,6 +172,7 @@ data class ChatImageActions(
     val onTranslateImagePrompt: (suspend (String) -> String)? = null,
     val onTranslateImageNegativePrompt: (suspend (String) -> String)? = null,
     val onMeasureImagePromptTokens: (suspend ( modelId: String, prompt: String, ) -> ImagePromptTokenMeasurement?)? = null,
+    val onImageToVideo: ((uriString: String, prompt: String) -> Unit)? = null,
 )
 
 /** 应用外壳与导航：菜单、状态提示、页面跳转、浏览器任务、网页搜索、文件资产、离线翻译。 */

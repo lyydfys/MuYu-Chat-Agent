@@ -140,34 +140,34 @@ internal fun AssistantEditorPage(
             item.generationOverrideFields
         ).copy(systemPrompt = item.systemPrompt)
     } ?: modelGenerationPreset
-    var name by remember(assistant?.id) { mutableStateOf(assistant?.name ?: "") }
-    var avatar by remember(assistant?.id) { mutableStateOf(assistant?.avatar ?: "") }
-    var tag by remember(assistant?.id) { mutableStateOf(assistant?.tag ?: "") }
-    var prompt by remember(assistant?.id) {
-        mutableStateOf((assistant?.systemPrompt ?: "").take(MAX_ASSISTANT_SYSTEM_PROMPT_CHARS))
-    }
-    var roleplayPresetId by remember(assistant?.id) {
+    val editorKey = assistant?.id
+    var name by remember(editorKey) { mutableStateOf(assistant?.name ?: "") }
+    var avatar by remember(editorKey) { mutableStateOf(assistant?.avatar ?: "") }
+    var tag by remember(editorKey) { mutableStateOf(assistant?.tag ?: "") }
+    var prompt by remember(editorKey) {
+        mutableStateOf(assistant?.systemPrompt.orEmpty().take(MAX_ASSISTANT_SYSTEM_PROMPT_CHARS)) }
+    var roleplayPresetId by remember(editorKey) {
         mutableStateOf(assistant?.let { RoleplayStylePresets.selectedPresetId(it.systemPrompt) })
     }
-    var defaultModelMode by remember(assistant?.id) { mutableStateOf(assistant?.defaultModelMode ?: "follow_current") }
-    var defaultModelId by remember(assistant?.id) { mutableStateOf(assistant?.defaultModelId) }
-    var temperatureText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.temperature.cleanParamText()) }
-    var topPText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.topP.cleanParamText()) }
-    var topKText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.topK.toString()) }
-    var minPText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.minP.cleanParamText()) }
-    var repeatPenaltyText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.repeatPenalty.cleanParamText()) }
-    var presencePenaltyText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.presencePenalty.cleanParamText()) }
-    var frequencyPenaltyText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.frequencyPenalty.cleanParamText()) }
-    var nPredictText by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.nPredict.toString()) }
-    var stopWordsText by remember(assistant?.id) { mutableStateOf(JSONArray(effectiveGenerationParams.stopWords).toString()) }
-    var reasoningMode by remember(assistant?.id) { mutableStateOf(effectiveGenerationParams.reasoningMode) }
-    var memoryEnabled by remember(assistant?.id) { mutableStateOf(assistant?.memoryEnabled ?: false) }
-    var memorySummaryIntervalText by remember(assistant?.id) {
+    var defaultModelMode by remember(editorKey) { mutableStateOf(assistant?.defaultModelMode ?: "follow_current") }
+    var defaultModelId by remember(editorKey) { mutableStateOf(assistant?.defaultModelId) }
+    var temperatureText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.temperature.cleanParamText()) }
+    var topPText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.topP.cleanParamText()) }
+    var topKText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.topK.toString()) }
+    var minPText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.minP.cleanParamText()) }
+    var repeatPenaltyText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.repeatPenalty.cleanParamText()) }
+    var presencePenaltyText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.presencePenalty.cleanParamText()) }
+    var frequencyPenaltyText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.frequencyPenalty.cleanParamText()) }
+    var nPredictText by remember(editorKey) { mutableStateOf(effectiveGenerationParams.nPredict.toString()) }
+    var stopWordsText by remember(editorKey) { mutableStateOf(JSONArray(effectiveGenerationParams.stopWords).toString()) }
+    var reasoningMode by remember(editorKey) { mutableStateOf(effectiveGenerationParams.reasoningMode) }
+    var memoryEnabled by remember(editorKey) { mutableStateOf(assistant?.memoryEnabled ?: false) }
+    var memorySummaryIntervalText by remember(editorKey) {
         mutableStateOf((assistant?.memorySummaryInterval ?: 12).coerceIn(2, 100).toString())
     }
-    var showMemoryManager by remember(assistant?.id) { mutableStateOf(false) }
-    var webSearchEnabled by remember(assistant?.id) { mutableStateOf(assistant?.webSearchEnabled ?: false) }
-    var fileContextEnabled by remember(assistant?.id) { mutableStateOf(assistant?.fileContextEnabled ?: true) }
+    var showMemoryManager by remember(editorKey) { mutableStateOf(false) }
+    var webSearchEnabled by remember(editorKey) { mutableStateOf(assistant?.webSearchEnabled ?: false) }
+    var fileContextEnabled by remember(editorKey) { mutableStateOf(assistant?.fileContextEnabled ?: true) }
     var roleplayPresetMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var modelPickerOpen by rememberSaveable(assistant?.id) { mutableStateOf(false) }
     var presetImportNotice by rememberSaveable(assistant?.id, stateSaver = PresetImportNoticeSaver) {

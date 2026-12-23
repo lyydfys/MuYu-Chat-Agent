@@ -114,6 +114,8 @@ class MainViewModel @JvmOverloads internal constructor(
     internal val videoImportPort get() = runtimeAssembly.videoHost.importPort
     internal val videoRemoteProbePort get() = runtimeAssembly.videoHost.remoteProbePort
     internal val videoModelAssetPort get() = runtimeAssembly.videoHost.modelAssetPort
+    internal val videoRifeAssetPort get() = runtimeAssembly.videoHost.rifeAssetPort
+    internal val miniMaxH3AssetPort get() = runtimeAssembly.videoHost.miniMaxH3AssetPort
 
     /**
      * The one guarded call site that reconciles a changed model catalog with a running DSH host.

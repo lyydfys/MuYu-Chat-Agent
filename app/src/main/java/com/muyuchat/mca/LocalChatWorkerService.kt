@@ -21,6 +21,7 @@ import com.muyuchat.core.engine.PersistentPrefixCacheRequest
 import com.muyuchat.core.engine.defaultLocalChatRunner
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -137,13 +138,36 @@ open class LocalChatWorkerService : Service() {
                     synchronized(lock) {
                     retainedLoadFailureStatsJson = null
                     val previous = activeRunner
+                    if (previous != null &&
+                        (previous !== runner || !previous.isNativeReleaseConfirmed())
+                    ) {
+                        runCatching { previous.unloadModel() }
+                        if (!previous.isNativeReleaseConfirmed()) {
+                            val detail = previous.nativeReleaseMessage()
+                                ?: "previous native owner was not released"
+                            val failureStats = JSONObject()
+                                .put("loaded", false)
+                                .put("backend", previous.runtime.backendId)
+                                .put("runnerReady", false)
+                                .put("lastError", "refusing replacement load: $detail")
+                                .toString()
+                            // Keep the previous runner reachable as the active owner: it is the
+                            // only object that can still confirm or retry the native release.
+                            activeRuntime = previous.runtime
+                            activeRunner = previous
+                            retainedLoadFailureStatsJson = failureStats
+                            activeOperationTarget = null
+                            invalidateRuntimeStatsLocked(failureStats)
+                            // This attempt never reached the new runner's load; the finally block
+                            // must not unload/detach the previous owner that is still pending release.
+                            loadEpoch = null
+                            return@guarded NATIVE_RELEASE_PENDING_RC
+                        }
+                    }
                     activeRuntime = null
                     activeRunner = null
                     invalidateRuntimeStatsLocked()
                     loadEpoch = runtimeStateEpoch
-                    if (previous != null && previous !== runner) {
-                        runCatching { previous.unloadModel() }
-                    }
                     if (runtime == LocalChatRuntime.LITERT_LM && liteRtLmNpuRequested(paramsJson)) {
                         // LiteRT-LM's Qualcomm transport must not resolve the
                         // same SONAMEs from GenieX's QAIRT 2.45 APK payload.
@@ -196,11 +220,25 @@ open class LocalChatWorkerService : Service() {
                             modelPath = modelPath
                         )
                         runCatching { runner.unloadModel() }
-                        activeRuntime = null
-                        activeRunner = null
-                        invalidateRuntimeStatsLocked(failureStatsJson)
-                        retainedLoadFailureStatsJson = lastStableRuntimeStatsJson
+                        if (!runner.isNativeReleaseConfirmed()) {
+                            // The failed load left a native owner behind. Keep the runner attached
+                            // so a later unload/load can retry the release or the watchdog can
+                            // recycle this process; detaching would make that proof unreachable.
+                            activeRuntime = runtime
+                            activeRunner = runner
+                            retainedLoadFailureStatsJson = failureStatsJson
+                            invalidateRuntimeStatsLocked(failureStatsJson)
+                        } else {
+                            activeRuntime = null
+                            activeRunner = null
+                            invalidateRuntimeStatsLocked(failureStatsJson)
+                            retainedLoadFailureStatsJson = lastStableRuntimeStatsJson
+                        }
                     } else {
+                        // The new runner owns the active slot from here on, even if its load
+                        // returns a non-zero code that still leaves a native owner behind.
+                        activeRuntime = runtime
+                        activeRunner = runner
                         val readbackStats = runCatching {
                             guardedNativeCall("stats", recordStage = false) {
                                 runner.getRuntimeStatsJson()
@@ -236,17 +274,40 @@ open class LocalChatWorkerService : Service() {
                         guarded("unload", recordStage = false) {
                             synchronized(lock) {
                                 if (loadEpoch == runtimeStateEpoch) {
-                                    activeRuntime = null
-                                    activeRunner = null
-                                    invalidateRuntimeStatsLocked()
                                     runCatching { runner.requestStop() }
-                                    runner.unloadModel()
+                                    runCatching { runner.unloadModel() }
+                                    if (runner.isNativeReleaseConfirmed()) {
+                                        activeRuntime = null
+                                        activeRunner = null
+                                        invalidateRuntimeStatsLocked()
+                                    } else {
+                                        // Keep the unconfirmed native owner reachable for a later
+                                        // retry or process recycle instead of detaching the only
+                                        // object that can still prove the release.
+                                        activeRuntime = runtime
+                                        activeRunner = runner
+                                        val failureStats = JSONObject()
+                                            .put("loaded", false)
+                                            .put("backend", runtime.backendId)
+                                            .put("runnerReady", false)
+                                            .put(
+                                                "lastError",
+                                                "native release not confirmed: " +
+                                                    (runner.nativeReleaseMessage()
+                                                        ?: "previous owner still alive")
+                                            )
+                                            .toString()
+                                        retainedLoadFailureStatsJson = failureStats
+                                        invalidateRuntimeStatsLocked(failureStats)
+                                    }
                                 }
                             }
                         }
                     }
-                    leaveLoadedModelForeground()
-                    stopSelf()
+                    if (synchronized(lock) { activeRunner == null }) {
+                        leaveLoadedModelForeground()
+                        stopSelf()
+                    }
                 }
                 // Keep the selected accelerator after a successful load: decode
                 // calls have no parameter payload, yet must retain the same
@@ -266,20 +327,55 @@ open class LocalChatWorkerService : Service() {
             } else {
                 liteRtCancellationState.clearIfIdle()
             }
-            guarded("unload") {
+            if (!nativeOperationGate.tryLock(UNLOAD_GATE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                recordStageFailure("unload", "unload_gate_busy_reclaim")
+                Log.w(
+                    WORKER_LOG_TAG,
+                    "unloadModel gate busy (activeStage=${activeNativeStage ?: "-"}); reclaiming disposable worker"
+                )
+                leaveLoadedModelForeground()
+                stopSelf()
+                Process.killProcess(Process.myPid())
+                return
+            }
+            try {
+                guardedNativeCall("unload") {
                 synchronized(lock) {
                     val runner = activeRunner
+                    runner?.let {
+                        runCatching { it.requestStop() }
+                        runCatching { it.unloadModel() }
+                    }
+                    if (runner != null && !runner.isNativeReleaseConfirmed()) {
+                        // Keep the runner reachable for a later retry/recycle instead of detaching
+                        // the only object that can prove its native owner released. A worker
+                        // restart/recycle reclaims the process when that proof never arrives.
+                        activeOperationTarget = null
+                        val failureStats = JSONObject()
+                            .put("loaded", false)
+                            .put("backend", runner.runtime.backendId)
+                            .put("runnerReady", false)
+                            .put(
+                                "lastError",
+                                "native release not confirmed: " +
+                                    (runner.nativeReleaseMessage() ?: "previous owner still alive")
+                            )
+                            .toString()
+                        retainedLoadFailureStatsJson = failureStats
+                        invalidateRuntimeStatsLocked(failureStats)
+                        return@synchronized
+                    }
                     activeRuntime = null
                     activeRunner = null
                     activeOperationTarget = null
                     retainedLoadFailureStatsJson = null
                     invalidateRuntimeStatsLocked()
-                    runner?.let {
-                        runCatching { runner.requestStop() }
-                        runner.unloadModel()
-                    }
                 }
+                }
+            } finally {
+                nativeOperationGate.unlock()
             }
+            if (synchronized(lock) { activeRunner != null }) return
             leaveLoadedModelForeground()
             stopSelf()
             clearActiveDiagnostic()
@@ -353,7 +449,18 @@ open class LocalChatWorkerService : Service() {
         }
 
         override fun invalidateConversationContext() {
-            guarded("invalidate", recordStage = false) { activeRunner?.invalidateConversationContext() }
+            if (!nativeOperationGate.tryLock(INVALIDATE_GATE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                throw IllegalStateException(
+                    "Native worker is busy (${activeNativeStage ?: "operation"}); context invalidation deferred."
+                )
+            }
+            try {
+                guardedNativeCall("invalidate", recordStage = false) {
+                    activeRunner?.invalidateConversationContext()
+                }
+            } finally {
+                nativeOperationGate.unlock()
+            }
         }
 
         override fun requestStop() {
@@ -480,20 +587,31 @@ open class LocalChatWorkerService : Service() {
             // Unload the resident model like shutdown(), then end this process so the QNN /
             // DMA-BUF allocator state cannot overlap the next model. The caller treats the
             // following Binder death as the recycle acknowledgement (oneway, no reply).
-            guarded("recycle") {
-                synchronized(lock) {
-                    val runner = activeRunner
-                    activeRuntime = null
-                    activeRunner = null
-                    activeOperationTarget = null
-                    retainedLoadFailureStatsJson = null
-                    invalidateRuntimeStatsLocked()
-                    runner?.let {
-                        runCatching { it.requestStop() }
-                        runCatching { it.unloadModel() }
-                        runCatching { it.shutdown() }
+            if (nativeOperationGate.tryLock(RECYCLE_GATE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                try {
+                    guardedNativeCall("recycle") {
+                        synchronized(lock) {
+                            val runner = activeRunner
+                            activeRuntime = null
+                            activeRunner = null
+                            activeOperationTarget = null
+                            retainedLoadFailureStatsJson = null
+                            invalidateRuntimeStatsLocked()
+                            runner?.let {
+                                runCatching { it.requestStop() }
+                                runCatching { it.unloadModel() }
+                                runCatching { it.shutdown() }
+                            }
+                        }
                     }
+                } finally {
+                    nativeOperationGate.unlock()
                 }
+            } else {
+                Log.w(
+                    WORKER_LOG_TAG,
+                    "recycleForReplacement gate busy (activeStage=${activeNativeStage ?: "-"}); terminating worker directly"
+                )
             }
             leaveLoadedModelForeground()
             stopSelf()
@@ -655,5 +773,9 @@ open class LocalChatWorkerService : Service() {
     private companion object {
         private const val FOREGROUND_CHANNEL_ID = "mca_local_model"
         private const val FOREGROUND_NOTIFICATION_ID = 11436
+        private const val NATIVE_RELEASE_PENDING_RC = -101
+        private const val UNLOAD_GATE_WAIT_MS = 2_000L
+        private const val INVALIDATE_GATE_WAIT_MS = 1_500L
+        private const val RECYCLE_GATE_WAIT_MS = 1_500L
     }
 }

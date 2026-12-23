@@ -3,6 +3,9 @@ package com.muyuchat.mca
 import android.content.Context
 import android.os.Build
 import com.muyuchat.core.deviceprofile.DeviceProfile
+import com.muyuchat.core.download.MINICPM5_LCO_DSPARK
+import com.muyuchat.core.download.MINICPM5_LCO_HYBRID
+import com.muyuchat.core.download.MINICPM5_LCO_SHA256
 import com.muyuchat.core.download.QWEN4_HEXQ2K_DFLASH2
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelRuntimeIdentity
@@ -135,6 +138,13 @@ import java.io.File
         ) {
             // The main shards are unchanged. Separate persisted Code v3 profiles from Code v2.
             baseCapabilities + "hexq2k_dflash2" + "hexq2k_code_v3"
+        } else if (runtime == LocalChatRuntime.LLAMA_CPP && artifactFingerprint == MINICPM5_LCO_SHA256) {
+            when {
+                root.name == MINICPM5_LCO_HYBRID.recommendedFileName -> baseCapabilities + "minicpm5_lco_hybrid"
+                MINICPM5_LCO_DSPARK.matchesDFlash2Pair(root, artifactFingerprint, session) ->
+                    baseCapabilities + "minicpm5_lco_dspark"
+                else -> baseCapabilities
+            }
         } else {
             baseCapabilities
         }
@@ -208,7 +218,7 @@ import java.io.File
             LocalChatRuntime.MNN_CPU -> "mnn@3.6.1-d407447ed56c4121a11ccbd266dc184ca1ead0c2"
             LocalChatRuntime.GENIEX_LLAMA_CPP -> "geniex@0.10.0-mca1+llama.cpp"
             LocalChatRuntime.GENIEX_QAIRT -> "geniex-qairt@0.10.0-mca1"
-            LocalChatRuntime.LITERT_LM -> "litert-lm@0.16.1"
+            LocalChatRuntime.LITERT_LM -> "litert-lm@0.21.0"
         }
         return "$implementation|apk=${platform.packageName}/${platform.versionName}#${platform.versionCode}"
     }

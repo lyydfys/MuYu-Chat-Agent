@@ -94,8 +94,6 @@ internal data class PreparedKnowledgeDocument(
 )
 
 internal object KnowledgeDocumentImportCodec {
-    const val MAX_SOURCE_BYTES = 1_048_576
-
     suspend fun readTextCancellable(input: InputStream): String = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { runCatching { input.close() } }
         try {
@@ -119,7 +117,6 @@ internal object KnowledgeDocumentImportCodec {
             beforeRead()
             val count = input.read(buffer)
             if (count < 0) break
-            require(count <= MAX_SOURCE_BYTES - output.size()) { "知识库文件超过 1 MiB，请拆分后导入。" }
             output.write(buffer, 0, count)
         }
         return try {
@@ -140,7 +137,6 @@ internal object KnowledgeDocumentImportCodec {
         now: Long = System.currentTimeMillis()
     ): PreparedKnowledgeDocument {
         require(knowledgeBaseId.isNotBlank()) { "Knowledge base ID must not be blank." }
-        require(text.toByteArray(Charsets.UTF_8).size <= MAX_SOURCE_BYTES) { "知识库文件超过 1 MiB，请拆分后导入。" }
         require('\u0000' !in text) { "知识库文档包含二进制空字节，请选择文本文件。" }
         val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n").trim()
         require(normalized.isNotBlank()) { "知识库文档为空。" }

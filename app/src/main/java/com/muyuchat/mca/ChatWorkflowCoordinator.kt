@@ -143,100 +143,14 @@ internal class ChatWorkflowCoordinator(
             )
             return false
         }
-        // Agent mode turns this send into an agent task instead of a model call. An image-bearing turn
-        // stays on the model path rather than silently dropping its attachments, because images are not
-        // part of the agent contract.
-        //
-        // 但"留在模型路径"必须**告诉用户**：他明明开着 Agent 模式，这一轮却由普通模型回答。
-        // 没有这条提示时，用户会以为 Agent 在执行（2026-11-13 Round 145）。
-        if (state.agentModeEnabled && preparedInput.imageAttachments.isNotEmpty()) {
-            showStatus(
-                "Agent 模式不支持图片输入，这一轮按普通对话处理；要交给 Agent，请去掉图片后重发。"
-            )
-        }
         if (state.agentModeEnabled && preparedInput.imageAttachments.isEmpty()) {
-            viewModel.viewModelScope.launch {
-                // Everything from the send tap to this line is "resolve the agent model binding".
-                // Measured because the first on-screen feedback took ~19s while the run row already
-                // reported RUNNING with seq=0 — i.e. the delay sits *before* the first event.
-                val sendTappedAt = System.currentTimeMillis()
-                val choices = viewModel.agentWorkspacePorts.modelCatalog.observeModelChoices().first()
-                android.util.Log.w(
-                    "MCA-SEND",
-                    "model choices resolved after " +
-                        (System.currentTimeMillis() - sendTappedAt) + "ms, choices=" + choices.size
-                )
-                val binding = com.muyuchat.mca.agent.inference.ChatAgentModelBinding.resolve(
-                    choices = choices,
-                    selectedCloudChatModelId = state.selectedCloudChatModelId
-                )
-                    // debug + 标记文件时的兜底：没有真实模型也要能在真机上跑完整轮 run。
-                    // 发布构建里 `active` 恒为 false，这一行等价于不写。
-                    ?: com.muyuchat.mca.agent.testing.ScriptedAgentModel.fallbackBinding()
-                // The user's turn must appear in the conversation even though the agent (not the chat
-                // model) answers it: the thread is the record of what was asked, and a reply with no
-                // question above it reads as an unexplained agent monologue.
-                val userMessage = ChatMessage(
-                    role = Role.USER,
-                    content = preparedInput.text
-                )
-                val submission = viewModel.submitAgentTurn(
-                    input = preparedInput.text,
-                    sessionId = state.activeChatSessionId,
-                    displayTitle = preparedInput.text,
-                    binding = binding,
-                    // The conversation so far, minus the turn being submitted: "help me fix that paragraph
-                    // we just wrote" only works if the agent can read what was written.
-                    history = state.messages,
-                    seedFileName = com.muyuchat.mca.agent.projection.chatHistorySeedFileName(
-                        System.currentTimeMillis()
-                    )
-                )
-                // Recorded before the message is persisted so the transcript starts showing the run
-                // on the same frame the user's turn appears. Not keyed by session: the transcript
-                // polls with its own notion of the active conversation, and a key mismatch there is
-                // exactly what kept the card from ever rendering.
-                android.util.Log.w(
-                    "MCA-SEND",
-                    "startRun returned after " + (System.currentTimeMillis() - sendTappedAt) +
-                        "ms, runId=" + (submission.runId ?: "<null>")
-                )
-                viewModel.noteAgentRunStarted(submission.runId)
-                val failure = submission.failure
-                if (failure != null) {
-                    viewModel.showStatus(failure)
-                } else {
-                    // The turn belongs to the agent now. Clearing only after acceptance means a
-                    // rejected task leaves the user's text in place instead of eating it.
-                    //
-                    // The user message must be *persisted*, not only added to the in-memory list: the
-                    // agent's summary is appended by position from the store's own row, so an
-                    // unpersisted user turn makes the summary land at position 0 and the thread reads
-                    // reply-then-question. Writing both through the session path keeps the order.
-                    val occurredAt = System.currentTimeMillis()
-                    val rollback = state.conversationMutationRollbackState()
-                    val sessionIdForTurn = state.activeChatSessionId
-                        ?: java.util.UUID.randomUUID().toString()
-                    val committed = store.updateAndGet {
-                        val sessions = it.chatSessions.upsertSessionFor(
-                            state = it.snapshot,
-                            sessionId = sessionIdForTurn,
-                            messages = it.messages + userMessage,
-                            assistantId = it.selectedAssistantId,
-                            modelMode = it.selectedChatBackend.bindingValue(),
-                            modelId = it.snapshot.currentChatModelId(),
-                            occurredAt = occurredAt
-                        )
-                        it.copy(
-                            input = "",
-                            messages = it.messages + userMessage,
-                            chatSessions = sessions
-                        )
-                    }
-                    persistConversationMutation(committed.chatSessions, rollback, true)
-                }
+            return sendAgentTurn(viewModel, state, preparedInput)
+        }
+        if (state.agentModeEnabled && preparedInput.imageAttachments.isNotEmpty()) {
+            if (state.selectedChatBackend != ChatBackend.CLOUD) {
+                return sendAgentTurn(viewModel, state, preparedInput)
             }
-            return true
+            showStatus("当前云端 Agent 模式不支持图片输入，这一轮按普通对话处理；要交给 Agent，请去掉图片后重发。")
         }
         if (preparedInput.imageAttachments.size > 1) {
             if (!chatImageSubmissionPreflight.compareAndSet(false, true)) return false
@@ -303,6 +217,122 @@ internal class ChatWorkflowCoordinator(
                 statusMessage = "发送失败：$reason。请重试；若持续失败，请检查会话数据是否损坏。"
             )
         }
+    }
+
+    private fun sendAgentTurn(
+        viewModel: MainViewModel,
+        state: MainUiState,
+        preparedInput: PreparedChatInput
+    ): Boolean {
+        if (!chatImageSubmissionPreflight.compareAndSet(false, true)) return false
+        val sessionIdForTurn = state.activeChatSessionId
+            ?: java.util.UUID.randomUUID().toString()
+        val turnNonce = java.util.UUID.randomUUID().toString()
+        viewModel.viewModelScope.launch {
+            try {
+                // Everything from the send tap to this line is "resolve the agent model binding".
+                val sendTappedAt = System.currentTimeMillis()
+                val choices = viewModel.agentWorkspacePorts.modelCatalog.observeModelChoices().first()
+                android.util.Log.w(
+                    "MCA-SEND",
+                    "model choices resolved after " +
+                        (System.currentTimeMillis() - sendTappedAt) + "ms, choices=" + choices.size
+                )
+                val preferCloud = state.selectedChatBackend == ChatBackend.CLOUD
+                val binding = com.muyuchat.mca.agent.inference.ChatAgentModelBinding.resolve(
+                    choices = choices,
+                    selectedCloudChatModelId = state.selectedCloudChatModelId,
+                    preferCloud = preferCloud
+                )
+                    // debug + 标记文件时的兜底：没有真实模型也要能在真机上跑完整轮 run。
+                    // 发布构建里 `active` 恒为 false，这一行等价于不写。
+                    ?: com.muyuchat.mca.agent.testing.ScriptedAgentModel.fallbackBinding()
+                val unresolvedReason = if (binding == null) {
+                    com.muyuchat.mca.agent.inference.ChatAgentModelBinding.diagnoseUnresolved(
+                        choices = choices,
+                        selectedCloudChatModelId = state.selectedCloudChatModelId,
+                        preferCloud = preferCloud
+                    )
+                } else {
+                    null
+                }
+                // The user's turn must appear in the conversation even though the agent (not the chat
+                // model) answers it: the thread is the record of what was asked, and a reply with no
+                // question above it reads as an unexplained agent monologue.
+                val images = preparedInput.imageAttachments
+                if (images.isNotEmpty() && binding != null && !viewModel.agentBindingAcceptsImages(binding)) {
+                    showStatus("当前本地模型的视觉组件未就绪，请加载视觉版本或去掉图片后重发。")
+                    return@launch
+                }
+                val goal = preparedInput.text.ifBlank { "请分析所附图片。" }
+                val userMessage = ChatMessage(
+                    role = Role.USER,
+                    content = goal,
+                    imageAttachments = images
+                )
+                var userTurnPersisted = false
+                val submission = viewModel.submitAgentTurn(
+                    input = goal,
+                    images = images,
+                    sessionId = sessionIdForTurn,
+                    displayTitle = goal,
+                    binding = binding,
+                    // The conversation so far, minus the turn being submitted: "help me fix that paragraph
+                    // we just wrote" only works if the agent can read what was written.
+                    history = state.messages,
+                    seedFileName = com.muyuchat.mca.agent.projection.chatHistorySeedFileName(
+                        System.currentTimeMillis()
+                    ),
+                    turnCommandNonce = turnNonce,
+                    unresolvedModelReason = unresolvedReason,
+                    onTaskCreatedAccepted = {
+                        val occurredAt = System.currentTimeMillis()
+                        val rollback = store.current.conversationMutationRollbackState()
+                        val committed = store.updateAndGet {
+                            val sessions = it.chatSessions.upsertSessionFor(
+                                state = it.snapshot,
+                                sessionId = sessionIdForTurn,
+                                messages = it.messages + userMessage,
+                                assistantId = it.selectedAssistantId,
+                                modelMode = it.selectedChatBackend.bindingValue(),
+                                modelId = it.snapshot.currentChatModelId(),
+                                occurredAt = occurredAt
+                            )
+                            it.copy(
+                                input = "",
+                                activeChatSessionId = sessionIdForTurn,
+                                messages = it.messages + userMessage,
+                                chatSessions = sessions
+                            )
+                        }
+                        persistConversationMutation(committed.chatSessions, rollback, true)?.join()
+                        userTurnPersisted = true
+                    }
+                )
+                android.util.Log.w(
+                    "MCA-SEND",
+                    "startRun returned after " + (System.currentTimeMillis() - sendTappedAt) +
+                        "ms, runId=" + (submission.runId ?: "<null>")
+                )
+                viewModel.noteAgentRunStarted(submission.runId)
+                val failure = submission.failure
+                if (failure != null) {
+                    if (userTurnPersisted) {
+                        viewModel.showStatus("Agent 启动失败：$failure")
+                    } else {
+                        viewModel.showStatus(failure)
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                val reason = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
+                viewModel.showStatus("Agent 发送失败：$reason")
+            } finally {
+                chatImageSubmissionPreflight.set(false)
+            }
+        }
+        return true
     }
 
     internal suspend fun sendPreparedMessageAsync(

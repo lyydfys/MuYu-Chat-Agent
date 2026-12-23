@@ -148,13 +148,9 @@ import java.net.Socket
         val requestMethod = requestParts.getOrNull(0).orEmpty().uppercase()
         val requestPath = requestParts.getOrNull(1).orEmpty().substringBefore("?")
         if (requestMethod.isNotEmpty() && requestPath.isNotEmpty() &&
-            !isPublicRoute(requestMethod, requestPath) && !isAuthorized(headers)
+            !isPublicRoute(requestMethod, requestPath)
         ) {
-            throw HttpRequestRejected(
-                "401 Unauthorized",
-                "unauthorized",
-                "API Key 不正确或缺失。"
-            )
+            authorizeRequestOrThrow(socket, headers)
         }
         val transferEncoding = headers["transfer-encoding"].orEmpty().trim()
         if (transferEncoding.isNotEmpty() && !transferEncoding.equals("identity", ignoreCase = true)) {
@@ -257,7 +253,8 @@ import java.net.Socket
     internal class HttpRequestRejected(
         val status: String,
         val code: String,
-        message: String
+        message: String,
+        val retryAfterMs: Long = 0L
     ) : IllegalArgumentException(message)
 
         private val CRLFCRLF = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())

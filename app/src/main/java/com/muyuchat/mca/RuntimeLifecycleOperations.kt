@@ -93,6 +93,15 @@ internal fun unloadModelFor(
 ) {
     scope.launch(Dispatchers.IO) {
         if (store.current.loadedModelId != model.id) return@launch
+        if (engine.hasActiveLifecycleLease()) {
+            store.update {
+                it.copy(
+                    busy = false,
+                    statusMessage = LOCAL_RUNTIME_LEASE_BUSY_MESSAGE
+                )
+            }
+            return@launch
+        }
         admission.directParameterStageJob?.cancel()
         cancelGeneration()
         val releasedIdentity = admission.activeRuntimeIdentity
@@ -168,6 +177,15 @@ internal fun deleteModelFor(
     scope.launch(Dispatchers.IO) {
         admission.directParameterStageJob?.cancel()
         val wasLoaded = store.current.loadedModelId == model.id
+        if (wasLoaded && engine.hasActiveLifecycleLease()) {
+            store.update {
+                it.copy(
+                    busy = false,
+                    statusMessage = LOCAL_RUNTIME_LEASE_BUSY_MESSAGE
+                )
+            }
+            return@launch
+        }
         var nativeReleased = false
         var lifecycleWarning: String? = null
         val releasedIdentity = admission.activeRuntimeIdentity

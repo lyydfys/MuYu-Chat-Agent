@@ -25,36 +25,40 @@ internal fun Context.readChatDeviceMemorySample(): ChatDeviceMemorySample? = run
     )
 }.getOrNull()
 
-/** Reads whichever real thermal sensor is readable; zone numbers are never assumed. */
+private fun File.sampleLine(): String? = try {
+    bufferedReader().use { it.readLine()?.trim() }
+} catch (_: java.io.IOException) {
+    null
+} catch (_: SecurityException) {
+    null
+}
+
 internal fun readChatDeviceTemperatureSample(
     thermalRoot: File = File("/sys/class/thermal")
-): ChatDeviceTemperatureSample? = runCatching {
-    if (!thermalRoot.isDirectory) return@runCatching null
-    val zones = thermalRoot.listFiles { file ->
-        file.isDirectory && file.name.startsWith("thermal_zone")
-    }.orEmpty()
-    val candidates = zones.mapNotNull { zone ->
-        val raw = zone.resolve("temp").readText().trim().toFloatOrNull() ?: return@mapNotNull null
-        if (!raw.isFinite()) return@mapNotNull null
-        val celsius = if (kotlin.math.abs(raw) > 200f) raw / 1000f else raw
-        if (!celsius.isFinite() || celsius !in -40f..150f) return@mapNotNull null
-        val type = zone.resolve("type").takeIf { it.isFile }?.readText()?.trim().orEmpty()
-        val normalized = type.lowercase()
-        val priority = when {
-            normalized.contains("soc") -> 0
-            normalized.contains("cpu") -> 1
-            normalized.contains("gpu") -> 2
-            normalized.contains("tsens") -> 3
-            normalized.isNotBlank() -> 4
-            else -> 5
+): ChatDeviceTemperatureSample? {
+    val zones = try {
+        thermalRoot.listFiles()
+    } catch (_: SecurityException) {
+        null
+    } ?: return null
+    return zones.asSequence().filter { it.name.startsWith("thermal_zone") }.mapNotNull { zone ->
+        val type = zone.resolve("type").sampleLine() ?: return@mapNotNull null
+        val name = type.lowercase()
+        if (listOf("batt", "pmic", "skin", "charger", "usb", "limit", "trip").any(name::contains))
+            return@mapNotNull null
+        val rank = when {
+            name.startsWith("soc") && !name.startsWith("soc_threshold") -> 0
+            name.startsWith("cpu") || name.startsWith("apc") -> 1
+            else -> return@mapNotNull null
         }
-        Triple(priority, celsius, type.ifBlank { zone.name })
-    }
-    candidates.minWithOrNull(compareBy<Triple<Int, Float, String>> { it.first }.thenBy { it.third })
-        ?.let { ChatDeviceTemperatureSample(it.second, it.third) }
-}.getOrNull()
+        // Linux thermal_zone/temp uses millidegrees Celsius.
+        val degrees = zone.resolve("temp").sampleLine()?.toFloatOrNull()?.div(1000f)
+            ?.takeIf { it in -40f..150f } ?: return@mapNotNull null
+        rank to ChatDeviceTemperatureSample(degrees, type)
+    }.minWithOrNull(compareBy<Pair<Int, ChatDeviceTemperatureSample>> { it.first }
+        .thenByDescending { it.second.celsius })?.second
+}
 
-/** Battery temperature is the fallback exposed by Android when vendor thermal zones are hidden. */
 internal fun batteryTemperatureSample(rawTenthsCelsius: Int): ChatDeviceTemperatureSample? {
     if (rawTenthsCelsius == Int.MIN_VALUE) return null
     val celsius = rawTenthsCelsius / 10f
@@ -62,12 +66,101 @@ internal fun batteryTemperatureSample(rawTenthsCelsius: Int): ChatDeviceTemperat
         ?.let { ChatDeviceTemperatureSample(it, "battery") }
 }
 
-internal fun readChatDeviceTemperatureSample(
-    context: Context,
-    thermalRoot: File = File("/sys/class/thermal")
-): ChatDeviceTemperatureSample? = readChatDeviceTemperatureSample(thermalRoot) ?: runCatching {
-    val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-    batteryTemperatureSample(
-        battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
-    )
-}.getOrNull()
+internal fun readChatDeviceTemperatureSamples(context: Context): ChatDeviceTemperatureSamples {
+    val battery = runCatching {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        batteryTemperatureSample(intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE)
+    }.getOrNull()
+    return ChatDeviceTemperatureSamples(readChatDeviceTemperatureSample(), battery)
+}
+
+internal fun busyPercent(line: String?): Float? {
+    val fields = line?.split(Regex("[\\s,]+")) ?: return null
+    if (fields.size != 2) return null
+    val busy = fields[0].toDoubleOrNull() ?: return null
+    val total = fields[1].toDoubleOrNull() ?: return null
+    if (!total.isFinite() || total <= 0 || busy !in 0.0..total) return null
+    return (busy / total * 100).toFloat()
+}
+
+internal fun deviceLoad(root: File): Float? {
+    for (path in listOf("gpu_busy_percentage", "busy_percentage", "busy_percent", "utilization")) {
+        val value = root.resolve(path).sampleLine()?.removeSuffix("%")?.trim()?.toFloatOrNull()
+        if (value != null && value in 0f..100f) return value
+    }
+    return busyPercent(root.resolve("gpubusy").sampleLine())
+}
+
+internal class CpuLoad {
+    private var previous: List<Long>? = null
+
+    fun read(line: String? = File("/proc/stat").sampleLine()): Float? {
+        val fields = line?.split(Regex(" +")) ?: return null
+        if (fields.first() != "cpu" || fields.size < 5) return null
+        val ticks = fields.drop(1).take(8).map { it.toLongOrNull() ?: return null }
+        val last = previous
+        previous = ticks
+        if (last == null || last.size != ticks.size) return null
+        val delta = ticks.zip(last) { a, b -> a - b }
+        if (delta.any { it < 0 } || delta.sum() <= 0) return null
+        return 100f * (1f - (delta[3] + delta.getOrElse(4) { 0L }).toFloat() / delta.sum())
+    }
+}
+
+/** Fraction of recent sampling intervals with completed work, never a hardware busy counter. */
+internal class ActivityWindow {
+    private var last: Long? = null
+    private val intervals = ArrayDeque<Boolean>()
+
+    fun observe(counter: Long?): Float? {
+        val old = last
+        last = counter
+        if (counter == null || old == null || counter < old) {
+            intervals.clear()
+            return null
+        }
+        intervals.addLast(counter > old)
+        if (intervals.size > 10) intervals.removeFirst()
+        return 100f * intervals.count { it } / intervals.size
+    }
+}
+
+internal class ProcessCpuLoad {
+    private var lastTime = -1L
+    private var lastCpu = 0L
+
+    fun read(now: Long, cpu: Long, cores: Int): Float? {
+        val elapsed = now - lastTime
+        val busy = cpu - lastCpu
+        val valid = lastTime >= 0 && elapsed > 0 && busy >= 0 && cores > 0
+        lastTime = now
+        lastCpu = cpu
+        return if (valid) (100f * busy / elapsed / cores).coerceAtMost(100f) else null
+    }
+}
+
+internal class DeviceUsageReader {
+    private val process = ProcessCpuLoad()
+    private val cpu = CpuLoad()
+    private val gpu = ActivityWindow()
+    private val npu = ActivityWindow()
+
+    fun sample(memory: ChatDeviceMemorySample?, state: ChatUiState): ChatDeviceUsageSample {
+        val stats = state.stats.takeIf { state.isGenerating && state.hasCurrentDeviceStats() }
+        val gpuActivity = gpu.observe(stats?.gpuCompletedKernels)
+        val npuActivity = npu.observe(stats?.htpCompletedBatches)
+        val gpuBusy = deviceLoad(File("/sys/class/kgsl/kgsl-3d0"))
+        val npuBusy = deviceLoad(File("/sys/class/npu/npu0"))
+        val systemCpu = cpu.read()
+        val processCpu = process.read(
+            android.os.SystemClock.elapsedRealtime(), android.os.Process.getElapsedCpuTime(),
+            Runtime.getRuntime().availableProcessors()
+        )
+        return ChatDeviceUsageSample(
+            systemCpu ?: processCpu, memory?.let { memoryUsedFraction(it.totalKb, it.availableKb)?.times(100f) },
+            gpuBusy ?: gpuActivity, npuBusy ?: npuActivity,
+            gpuBusy == null && gpuActivity != null, npuBusy == null && npuActivity != null,
+            processCpu = systemCpu == null && processCpu != null
+        )
+    }
+}

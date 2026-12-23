@@ -10,6 +10,7 @@ import com.muyuchat.core.engine.LoadParams
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.McaInferenceService
 import com.muyuchat.core.engine.ModelRuntimeIdentity
+import com.muyuchat.core.engine.recycleIsolatedWorkerAfterUnload
 import com.muyuchat.core.modelstore.ModelManifest
 import com.muyuchat.core.modelstore.ModelStoreRepository
 import com.muyuchat.feature.agent.AgentEngineLifecycle
@@ -60,6 +61,9 @@ internal class ChatModelCoordinator(
     private val currentQairtVerifiedLocalModelIds: (android.content.Context, List<ModelManifest>) -> Set<String>
 ) {
     private val pendingRuntimeRecoveries = linkedMapOf<String, RuntimeRecoveryPlan>()
+
+    @Volatile
+    private var activeModelOperationJob: Job? = null
 
     fun updateCloudApiEnabled(enabled: Boolean) = applyCloudApiEnabled(cloudModelConfigPort, enabled)
     fun updateCloudApiFormat(value: String) = applyCloudApiFormat(cloudModelConfigPort, value)
@@ -135,19 +139,58 @@ internal class ChatModelCoordinator(
     fun launchModelOperation(
         message: String,
         operation: suspend CoroutineScope.() -> Unit
-    ): Job = scope.launch(Dispatchers.IO) {
-        recoverModelOperation(operation = { operation() }, onFailure = { error ->
-            Log.e("McaModelOperation", message, error)
-            store.update { state ->
-                state.copy(
-                    busy = false,
-                    statusMessage = "$message：${error.message.orEmpty()}。请检查模型文件和存储空间后重试。",
-                    engineLifecycle = if (state.engineLifecycle == AgentEngineLifecycle.LOADING) {
-                        if (state.stats.loaded) AgentEngineLifecycle.READY else AgentEngineLifecycle.ERROR
-                    } else state.engineLifecycle
+    ): Job {
+        val job = scope.launch(Dispatchers.IO) {
+            recoverModelOperation(operation = { operation() }, onFailure = { error ->
+                Log.e("McaModelOperation", message, error)
+                store.update { state ->
+                    state.copy(
+                        busy = false,
+                        modelLoadStage = null,
+                        statusMessage = "$message：${error.message.orEmpty()}。请检查模型文件和存储空间后重试。",
+                        engineLifecycle = if (state.engineLifecycle == AgentEngineLifecycle.LOADING) {
+                            if (state.stats.loaded) AgentEngineLifecycle.READY else AgentEngineLifecycle.ERROR
+                        } else state.engineLifecycle
+                    )
+                }
+            })
+        }
+        activeModelOperationJob = job
+        job.invokeOnCompletion {
+            if (activeModelOperationJob === job) { activeModelOperationJob = null }
+        }
+        return job
+    }
+
+    /**
+     * Cancels a stalled model load/unload operation, forcibly recycles the isolated
+     * worker process if it is wedged in native code, and releases the UI busy lock.
+     */
+    fun cancelModelOperation() {
+        activeModelOperationJob?.cancel()
+        activeModelOperationJob = null
+        cancelGenerationJob()
+        scope.launch(Dispatchers.IO) {
+            runCatching { engine.stopGeneration() }
+            val recycled = runCatching { engine.recycleIsolatedWorkerAfterUnload() }.getOrDefault(false)
+            if (recycled) {
+                clearNativeRuntimeSessionStateFor(
+                    store, admission, engine,
+                    lifecycle = AgentEngineLifecycle.UNLOADED,
+                    statusMessage = "已取消当前模型操作并重置后台推理进程。"
                 )
+            } else {
+                val stats = engine.stats.value
+                store.update { state ->
+                    state.copy(
+                        busy = false,
+                        modelLoadStage = null,
+                        engineLifecycle = if (stats.loaded) AgentEngineLifecycle.READY else AgentEngineLifecycle.UNLOADED,
+                        statusMessage = "已取消当前模型操作。"
+                    )
+                }
             }
-        })
+        }
     }
 
     fun selectChatModel(choiceId: String) =

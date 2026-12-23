@@ -139,6 +139,40 @@ internal class RemoteLocalChatRunner(
     }
 
     /**
+     * The worker's native owner is not this proxy's local Binder state: only the worker's
+     * `runtimePortReleaseConfirmed`/`nativeReleasePending` evidence can prove that an unload did
+     * not leave a native owner alive. Missing evidence is fail-closed, and a broken Binder is
+     * treated as unconfirmed so a replacement load cannot race a dying worker.
+     */
+    override fun isNativeReleaseConfirmed(): Boolean {
+        val endpoint = synchronized(stateLock) {
+            // A lost session has no live worker to ask; never claim its native owner released.
+            if (workerSessionLost) return false
+            remote ?: return !modelLoadedInWorker
+        }
+        val json = try {
+            endpoint.getRuntimeStatsJson()
+        } catch (error: DeadObjectException) {
+            handleRemoteFailure(endpoint, disconnectedFailure("crashed or was reclaimed", error))
+            return false
+        } catch (error: RemoteException) {
+            handleRemoteFailure(endpoint, disconnectedFailure("disconnected", error))
+            return false
+        } catch (_: Throwable) {
+            return false
+        }
+        return workerStatsConfirmNativeRelease(runCatching { JSONObject(json) }.getOrNull())
+    }
+
+    override fun nativeReleaseMessage(): String? {
+        val endpoint = synchronized(stateLock) { remote }
+            ?: return failure?.message?.takeIf { it.isNotBlank() }
+        val stats = runCatching { JSONObject(endpoint.getRuntimeStatsJson()) }.getOrNull()
+        return workerStatsNativeReleaseMessage(stats)
+            ?: failure?.message?.takeIf { it.isNotBlank() }
+    }
+
+    /**
      * B44: replacement loads run in a fresh worker process. The worker unloads the resident
      * model and then ends its process; this proxy waits for the exact Binder death and
      * clears the lost-session bookkeeping so the following load re-binds a new process.

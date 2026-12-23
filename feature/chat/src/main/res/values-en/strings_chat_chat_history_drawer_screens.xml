@@ -56,6 +56,7 @@
     <string name="chat_history_drawer_screens_delete_conversation_title">Delete conversation</string>
     <!-- %1$s = conversation display name, possibly renamed by the user -->
     <string name="chat_history_drawer_screens_delete_conversation_message">Delete “%1$s”? This does not remove model files.</string>
+    <string name="chat_history_drawer_screens_delete_active_conversation_message">“%1$s” is the conversation you are currently viewing. Delete it? A new blank conversation will be created automatically, and model files will not be removed.</string>
     <string name="chat_history_drawer_screens_delete">Delete</string>
 
     <!-- Branch character dialog -->

@@ -10,9 +10,10 @@ internal fun normalizeChatAcceleratorBackend(raw: String?): String? {
     return when {
         value == "cpu" || value.contains("cpu") -> "cpu"
         value == "gpu" || value.contains("gpu") || value.contains("opencl") ||
-            value.contains("adreno") -> "gpu"
+            value.contains("vulkan") || value.contains("adreno") ||
+            value.contains("mali") || value.contains("immortalis") -> "gpu"
         value == "npu" || value.contains("npu") || value.contains("htp") ||
-            value.contains("qnn") || value.contains("qairt") || value.contains("qualcomm") -> "npu"
+            value.contains("qnn") || value.contains("qairt") -> "npu"
         else -> value
     }
 }
@@ -118,9 +119,10 @@ internal fun chatAcceleratorStatusItem(
  */
 internal fun ChatUiState.deviceStatusItems(
     memorySample: ChatDeviceMemorySample? = null,
-    temperatureSample: ChatDeviceTemperatureSample? = null
+    temperatureSample: ChatDeviceTemperatureSample? = null,
+    temperatureSamples: ChatDeviceTemperatureSamples? = null
 ): List<ChatDeviceStatusItem> {
-    val backend = stats.backend.trim().lowercase()
+    val (cpuActive, gpuActualBackend, npuActualBackend, gpuExecutionObserved, npuExecutionObserved) = executionRows()
     val selectedLocalModel = localModels.firstOrNull { it.id == selectedModelId }
     val selectedBackend = if (selectedModelIsCloud) {
         null
@@ -134,25 +136,9 @@ internal fun ChatUiState.deviceStatusItems(
                         .takeIf(String::isNotBlank)
                 }
     }
-    val nativeActualBackend = stats.actualBackend
-    val gpuExecutionObserved = stats.hasVerifiedGpuExecution ||
-        (stats.backendExecutionObserved &&
-            normalizeChatAcceleratorBackend(nativeActualBackend) == "gpu")
-    val npuExecutionObserved = stats.npuExecutionObserved ||
-        (stats.backendExecutionObserved &&
-            normalizeChatAcceleratorBackend(nativeActualBackend) == "npu")
-    val gpuActualBackend = if (gpuExecutionObserved) {
-        nativeActualBackend?.takeIf(String::isNotBlank) ?: "gpu"
-    } else {
-        nativeActualBackend
-    }
-    val npuActualBackend = if (npuExecutionObserved) {
-        nativeActualBackend?.takeIf(String::isNotBlank) ?: "npu"
-    } else {
-        nativeActualBackend
-    }
     val nativeExecutionEvidence = stats.backendExecutionEvidence?.takeIf(String::isNotBlank)
     val gpuExtraDetail: ChatDeviceStatusText? = when {
+        !gpuExecutionObserved -> null
         stats.hasVerifiedGpuExecution && stats.gpuOffloadLayersKnown ->
             ChatDeviceStatusText.Res(
                 R.string.chat_device_status_gpu_layers_verified,
@@ -169,25 +155,25 @@ internal fun ChatUiState.deviceStatusItems(
         label = ChatDeviceStatusText.Data("GPU"),
         accelerator = "gpu",
         cloud = selectedModelIsCloud,
-        supported = stats.gpuOffloadSupported,
+        supported = if (gpuExecutionObserved) true else stats.gpuOffloadSupported,
         selectedBackend = selectedBackend,
         actualBackend = gpuActualBackend,
         executionObserved = gpuExecutionObserved,
-        extraDetail = gpuExtraDetail
+        extraDetail = if (selectedModelIsCloud) null else gpuExtraDetail
     )
     val npuItem = chatAcceleratorStatusItem(
         key = "npu",
         label = ChatDeviceStatusText.Data("NPU"),
         accelerator = "npu",
         cloud = selectedModelIsCloud,
-        supported = stats.npuSupported,
+        supported = if (npuExecutionObserved) true else stats.npuSupported,
         selectedBackend = selectedBackend,
         actualBackend = npuActualBackend,
         executionObserved = npuExecutionObserved,
         // Without an explicit capability probe or execution proof, NPU is
         // idle/unknown.  A configured LiteRT NPU delegate is not execution.
         unknownValue = R.string.chat_device_status_value_idle,
-        extraDetail = nativeExecutionEvidence?.let { ChatDeviceStatusText.Data(it) }
+        extraDetail = nativeExecutionEvidence?.takeIf { npuExecutionObserved && !selectedModelIsCloud }?.let { ChatDeviceStatusText.Data(it) }
     )
     val freshMemory = memorySample?.takeIf { it.totalKb > 0L }
     val memoryTotal = freshMemory?.totalKb ?: stats.totalMemKb
@@ -212,28 +198,12 @@ internal fun ChatUiState.deviceStatusItems(
     } else {
         listOf(ChatDeviceStatusText.Res(R.string.chat_device_status_memory_not_reported))
     }
-    val temperatureValue: ChatDeviceStatusText = temperatureSample?.let {
-        ChatDeviceStatusText.Data("%.1f°C".format(java.util.Locale.US, it.celsius))
-    } ?: ChatDeviceStatusText.Res(R.string.chat_device_status_value_unavailable)
-    // The band is an enum and the label is a resource id: the sentence itself is assembled by the
-    // panel, so neither the pure function nor the test needs to know a language.
-    val temperatureDetail: List<ChatDeviceStatusText> = temperatureSample?.let {
-        listOf(
-            ChatDeviceStatusText.Res(
-                R.string.chat_device_status_temperature_detail,
-                listOf(
-                    ChatDeviceStatusText.Data(it.source),
-                    ChatDeviceStatusText.Res(chatTemperatureBand(it.celsius).labelRes)
-                )
-            )
-        )
-    } ?: listOf(ChatDeviceStatusText.Res(R.string.chat_device_status_temperature_no_sensor))
     return listOf(
         ChatDeviceStatusItem(
             key = "cpu",
             label = ChatDeviceStatusText.Data("CPU"),
             value = ChatDeviceStatusText.Res(
-                if (!selectedModelIsCloud && stats.loaded && backend.contains("cpu")) {
+                if (cpuActive) {
                     R.string.chat_device_status_value_running
                 } else {
                     R.string.chat_device_status_value_online
@@ -246,7 +216,7 @@ internal fun ChatUiState.deviceStatusItems(
                     ChatDeviceStatusText.Res(R.string.chat_device_status_actual_cloud),
                     ChatDeviceStatusText.Res(R.string.chat_device_status_support_available)
                 )
-                !selectedModelIsCloud && stats.loaded && backend.contains("cpu") -> listOf(
+                cpuActive -> listOf(
                     ChatDeviceStatusText.Res(R.string.chat_device_status_actual_cpu_native_proof),
                     ChatDeviceStatusText.Res(R.string.chat_device_status_support_available)
                 )
@@ -255,8 +225,8 @@ internal fun ChatUiState.deviceStatusItems(
                     ChatDeviceStatusText.Res(R.string.chat_device_status_actual_unconfirmed)
                 )
             },
-            active = !selectedModelIsCloud && stats.loaded && backend.contains("cpu"),
-            tone = if (!selectedModelIsCloud && stats.loaded && backend.contains("cpu")) {
+            active = cpuActive,
+            tone = if (cpuActive) {
                 ChatDeviceStatusTone.ACTIVE
             } else {
                 ChatDeviceStatusTone.NEUTRAL
@@ -277,18 +247,77 @@ internal fun ChatUiState.deviceStatusItems(
                 else -> ChatDeviceStatusTone.NEUTRAL
             }
         ),
-        ChatDeviceStatusItem(
-            key = "temperature",
-            label = ChatDeviceStatusText.Res(R.string.chat_device_status_label_temperature),
-            value = temperatureValue,
-            detail = temperatureDetail,
-            // The warning boundary comes from the band classification, not a second 45f literal.
-            active = temperatureSample?.let {
-                chatTemperatureBand(it.celsius) != TemperatureBand.NORMAL
-            } ?: false,
-            known = temperatureSample != null,
-            tone = temperatureSample?.let { chatTemperatureTone(it.celsius) }
-                ?: ChatDeviceStatusTone.UNKNOWN
-        )
+        temperatureRow(if (temperatureSamples == null) temperatureSample else temperatureSamples.soc)
+    ) + if (temperatureSamples != null) listOf(temperatureRow(temperatureSamples.battery, true)) else emptyList()
+}
+
+private fun temperatureRow(sample: ChatDeviceTemperatureSample?, battery: Boolean = false): ChatDeviceStatusItem {
+    val band = sample?.let {
+        when {
+            !battery -> chatTemperatureBand(it.celsius)
+            it.celsius >= 45f -> TemperatureBand.HOT
+            it.celsius >= 40f -> TemperatureBand.WARM
+            else -> TemperatureBand.NORMAL
+        }
+    }
+    return ChatDeviceStatusItem(
+        key = if (battery) "battery" else "temperature",
+        label = ChatDeviceStatusText.Res(
+            if (battery) R.string.chat_device_status_label_battery else R.string.chat_device_status_label_temperature
+        ),
+        value = sample?.let { ChatDeviceStatusText.Data("%.1f°C".format(java.util.Locale.US, it.celsius)) }
+            ?: ChatDeviceStatusText.Res(R.string.chat_device_status_value_unavailable),
+        detail = listOf(if (sample != null && band != null) {
+            ChatDeviceStatusText.Res(
+                R.string.chat_device_status_temperature_detail,
+                listOf(ChatDeviceStatusText.Data(sample.source), ChatDeviceStatusText.Res(band.labelRes))
+            )
+        } else ChatDeviceStatusText.Res(R.string.chat_device_status_temperature_no_sensor)),
+        active = band != null && band != TemperatureBand.NORMAL,
+        known = sample != null,
+        tone = when (band) {
+            TemperatureBand.HOT -> ChatDeviceStatusTone.CRITICAL
+            TemperatureBand.WARM -> ChatDeviceStatusTone.WARN
+            TemperatureBand.NORMAL -> ChatDeviceStatusTone.NEUTRAL
+            null -> ChatDeviceStatusTone.UNKNOWN
+        }
     )
+}
+
+private data class ExecutionRows(
+    val cpuActive: Boolean = false,
+    val gpuBackend: String? = null,
+    val npuBackend: String? = null,
+    val gpuObserved: Boolean = false,
+    val npuObserved: Boolean = false
+)
+
+internal fun ChatUiState.hasCurrentDeviceStats(): Boolean =
+    stats.loaded && !selectedModelIsCloud &&
+        (selectedModelId == null || localModels.none { it.loaded && it.id != selectedModelId })
+
+private fun ChatUiState.executionRows(): ExecutionRows {
+    if (!hasCurrentDeviceStats()) return ExecutionRows()
+    val backend = stats.backend.trim().lowercase()
+    val nativeActualBackend = stats.actualBackend
+    val actual = normalizeChatAcceleratorBackend(nativeActualBackend)
+    val npuExecutionObserved = stats.npuExecutionObserved || (stats.htpCompletedBatches ?: 0) > 0 ||
+        (stats.backendExecutionObserved && actual == "npu")
+    val gpuExecutionObserved = (stats.gpuCompletedKernels ?: 0) > 0 || (!npuExecutionObserved &&
+        ((stats.hasVerifiedGpuExecution && actual != "npu") || (stats.backendExecutionObserved && actual == "gpu")))
+    val gpuActualBackend = when {
+        gpuExecutionObserved && actual == "gpu" -> nativeActualBackend
+        gpuExecutionObserved -> "gpu"
+        npuExecutionObserved -> null
+        else -> nativeActualBackend
+    }
+    val npuActualBackend = when {
+        npuExecutionObserved && (stats.htpCompletedBatches ?: 0) > 0 -> "HTP"
+        npuExecutionObserved && actual != "npu" -> "npu"
+        gpuExecutionObserved && !npuExecutionObserved -> null
+        else -> nativeActualBackend
+    }
+    val cpuActive = !gpuExecutionObserved && !npuExecutionObserved &&
+        (backend.contains("cpu") || (stats.backendExecutionObserved && actual == "cpu"))
+    return ExecutionRows(cpuActive, gpuActualBackend, npuActualBackend, gpuExecutionObserved, npuExecutionObserved)
 }

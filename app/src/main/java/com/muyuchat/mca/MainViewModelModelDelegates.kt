@@ -30,3 +30,4 @@ fun MainViewModel.loadModel(requestedModel: ModelManifest) = chatModelCoordinato
 fun MainViewModel.verifyModel(model: ModelManifest) = chatModelCoordinator.verifyModel(model)
 fun MainViewModel.unloadModel(model: ModelManifest) = chatModelCoordinator.unloadModel(model)
 fun MainViewModel.deleteModel(model: ModelManifest) = chatModelCoordinator.deleteModel(model)
+fun MainViewModel.cancelModelOperation() = chatModelCoordinator.cancelModelOperation()

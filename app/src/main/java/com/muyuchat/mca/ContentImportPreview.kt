@@ -148,11 +148,30 @@ internal fun contentImportSha256(value: String): String = MessageDigest.getInsta
     .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 internal class ContentImportPreviewStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences("content_import_preview_v1", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences("content_import_preview_v1", Context.MODE_PRIVATE)
+    private val stagedSourceDir = java.io.File(appContext.filesDir, "content_import_preview_sources_v1")
 
     fun save(preview: ContentImportPreview) {
+        val useFileBacking = preview.kind == "knowledge_document"
+        val rawSourceRef = if (useFileBacking) {
+            if (!stagedSourceDir.exists()) stagedSourceDir.mkdirs()
+            val target = java.io.File(stagedSourceDir, "${preview.id}.txt")
+            target.writeText(preview.rawSource, Charsets.UTF_8)
+            target.name
+        } else {
+            null
+        }
+        // Clean up any stale staged files belonging to earlier previews so large text files do not accumulate.
+        if (stagedSourceDir.isDirectory) {
+            stagedSourceDir.listFiles()?.forEach { file ->
+                if (rawSourceRef == null || file.name != rawSourceRef) file.delete()
+            }
+        }
         val payload = JSONObject().put("id", preview.id).put("kind", preview.kind).put("format", preview.format)
-            .put("title", preview.title).put("sourceHash", preview.sourceHash).put("rawSource", preview.rawSource)
+            .put("title", preview.title).put("sourceHash", preview.sourceHash)
+            .put("rawSource", if (useFileBacking) "" else preview.rawSource)
+            .put("rawSourceRef", rawSourceRef)
             .put("scope", preview.scope?.wireName).put("sourceKind", preview.sourceKind?.name)
             .put("knowledgeBaseId", preview.knowledgeBaseId).put("source", preview.source)
             .put("fallbackName", preview.fallbackName)
@@ -169,12 +188,22 @@ internal class ContentImportPreviewStore(context: Context) {
     fun load(): ContentImportPreview? {
         val raw = preferences.getString("pending", null) ?: return null
         return runCatching {
-            // Headroom above the 8 MiB world-book import ceiling: the payload is the JSON-escaped
-            // rawSource plus preview fields, so escaping overhead has to fit too.
-            require(raw.length <= 9_500_000) { "Import preview exceeds its size limit." }
-            val payload = JSONObject(raw)
+            val probe = JSONObject(raw)
+            val rawSourceRef = probe.optString("rawSourceRef").takeIf { it.isNotBlank() && it != "null" }
+            if (rawSourceRef == null) {
+                // Headroom above the 8 MiB world-book import ceiling: the payload is the JSON-escaped
+                // rawSource plus preview fields, so escaping overhead has to fit too.
+                require(raw.length <= 9_500_000) { "Import preview exceeds its size limit." }
+            }
+            val payload = probe
             val owner = payload.getJSONObject("owner")
-            val source = payload.getString("rawSource")
+            val source = if (rawSourceRef != null) {
+                val stagedFile = java.io.File(stagedSourceDir, java.io.File(rawSourceRef).name)
+                require(stagedFile.isFile) { "Staged import preview source is missing." }
+                stagedFile.readText(Charsets.UTF_8)
+            } else {
+                payload.getString("rawSource")
+            }
             require(contentImportSha256(source) == payload.getString("sourceHash"))
             val fields = payload.getJSONArray("fields")
             val warnings = payload.getJSONArray("warnings")
@@ -196,6 +225,9 @@ internal class ContentImportPreviewStore(context: Context) {
     }
 
     fun clear(id: String) {
-        if (load()?.id == id) check(preferences.edit().remove("pending").commit()) { "Import preview could not be cleared." }
+        if (load()?.id == id) {
+            check(preferences.edit().remove("pending").commit()) { "Import preview could not be cleared." }
+            java.io.File(stagedSourceDir, "$id.txt").delete()
+        }
     }
 }

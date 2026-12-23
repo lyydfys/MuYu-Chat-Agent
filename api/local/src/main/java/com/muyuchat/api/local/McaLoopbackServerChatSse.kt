@@ -156,6 +156,32 @@ import java.util.UUID
                     }
                 }
                 throw cancelled
+            } catch (error: Throwable) {
+                if (error is IOException) throw error
+                // The chat body is a cold flow: a concurrent turn winning the single-flight slot,
+                // a shut-down supervisor, or a synchronous body failure can only surface when the
+                // collector starts, after the 200 headers and role frame have already been written.
+                // Close the SSE response with an explicit error frame and [DONE] instead of leaving
+                // a truncated 200 stream with no terminal signal.
+                withContext(NonCancellable) {
+                    runCatching {
+                        synchronized(output) {
+                            if (!terminalSent) {
+                                output.write(
+                                    "data: ${errorJson(
+                                        "generation_failed",
+                                        LocalApiRuntime.publicMessage(
+                                            error.message ?: "Local API generation failed."
+                                        ),
+                                        generationTraceJson(requestId, generationSequence).toString()
+                                    )}\n\n"
+                                )
+                            }
+                            writeTerminalFrame(includeEmptyVisibleError = false, completed = false)
+                            output.flush()
+                        }
+                    }
+                }
             } finally {
                 withContext(NonCancellable) { heartbeat.cancelAndJoin() }
             }
