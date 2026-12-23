@@ -329,7 +329,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "kotlinx-coroutines": "1.9.0",
             "androidx-workmanager": "2.11.0",
             "androidx-room": "2.8.4",
-            "litertlm-android-runtime": "0.16.1",
+            "litertlm-android-runtime": "0.21.0",
             "alibaba-mnn": "3.6.1-mca-patched",
         }
         stale = [

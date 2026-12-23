@@ -52,7 +52,7 @@ CORE_CONTRACT = {
     "stable-diffusion-cpp": "master-mca-pinned",
     "androidx-workmanager": "2.11.0",
     "androidx-room": "2.8.4",
-    "litertlm-android-runtime": "0.16.1",
+    "litertlm-android-runtime": "0.21.0",
 }
 
 LEGACY_MODULE_VERSIONS = {
