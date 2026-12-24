@@ -131,6 +131,7 @@ internal fun ChatDeviceStatusOverlay(
         )
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var showTrends by rememberSaveable { mutableStateOf(false) }
     var memorySample by remember { mutableStateOf<ChatDeviceMemorySample?>(null) }
     var temperatureSamples by remember { mutableStateOf(ChatDeviceTemperatureSamples(null, null)) }
     val latestState by rememberUpdatedState(state)
@@ -402,6 +403,7 @@ internal fun ChatDeviceStatusOverlay(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        UsageTrendToggle(showTrends) { showTrends = !showTrends }
                         McaIconButton(
                             contentDescription = collapsePanelLabel,
                             onClick = {
@@ -452,7 +454,7 @@ internal fun ChatDeviceStatusOverlay(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        ChatDeviceUsageTrend("memory", usageHistory, memoryAccent)
+                        if (showTrends) ChatDeviceUsageTrend("memory", usageHistory, memoryAccent, true)
                     }
                     HorizontalDivider(
                         thickness = 0.5.dp,
@@ -498,7 +500,7 @@ internal fun ChatDeviceStatusOverlay(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            ChatDeviceUsageTrend(item.key, usageHistory, chatAccent)
+                            ChatDeviceUsageTrend(item.key, usageHistory, chatAccent, showTrends)
                         }
                     }
                     if (usageHistory.lastOrNull()?.let { it.gpuEstimated || it.npuEstimated } == true) {

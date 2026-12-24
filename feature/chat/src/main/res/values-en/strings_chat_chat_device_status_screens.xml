@@ -101,4 +101,6 @@
     -->
     <string name="chat_device_status_screens_summary_row">"%1$s %2$s"</string>
 
+    <string name="chat_device_show_charts">Show charts</string>
+    <string name="chat_device_hide_charts">Hide charts</string>
 </resources>

@@ -43,6 +43,23 @@ class ChatDeviceStatusTelemetryTest {
         assertEquals(25f, process.read(1000, 1000, 4))
     }
 
+    @Test fun controlNodesCannotHideTheHottestCpuSensor() {
+        fun zone(id: Int, name: String, raw: Int) {
+            val dir = folder.newFolder("thermal_zone$id")
+            dir.resolve("type").writeText(name)
+            dir.resolve("temp").writeText(raw.toString())
+        }
+        zone(0, "socd", 3)
+        zone(1, "soc_threshold", 90000)
+        zone(2, "soc", 0)
+        zone(3, "cpu-0-1-1", 36500)
+        zone(4, "cpuss-1-0", 32300)
+        zone(5, "cpu-limit", 99000)
+        assertEquals(ChatDeviceTemperatureSample(36.5f, "cpu-0-1-1"), readChatDeviceTemperatureSample(folder.root))
+        zone(6, "soc-thermal", 35100)
+        assertEquals(ChatDeviceTemperatureSample(35.1f, "soc-thermal"), readChatDeviceTemperatureSample(folder.root))
+    }
+
     @Test fun batteryNeverBecomesSoc() {
         val zone = folder.newFolder("thermal_zone1")
         zone.resolve("type").writeText("battery")

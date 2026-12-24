@@ -33,6 +33,10 @@ private fun File.sampleLine(): String? = try {
     null
 }
 
+// "socd" and state-of-charge thresholds are control values, not die temperatures.
+private val dieSensor = Regex("""(?:soc|soc[._-]?(?:thermal|therm|temp|die)|tsens[._-]?tz)(?:[._-]?\d++)*""")
+private val cpuSensor = Regex("""(?:cpu(?:ss)?|apc|cluster|big|little)(?:[._-]?(?:thermal|therm|temp|core|cluster|silver|gold|prime|\d++))*""")
+
 internal fun readChatDeviceTemperatureSample(
     thermalRoot: File = File("/sys/class/thermal")
 ): ChatDeviceTemperatureSample? {
@@ -47,13 +51,14 @@ internal fun readChatDeviceTemperatureSample(
         if (listOf("batt", "pmic", "skin", "charger", "usb", "limit", "trip").any(name::contains))
             return@mapNotNull null
         val rank = when {
-            name.startsWith("soc") && !name.startsWith("soc_threshold") -> 0
-            name.startsWith("cpu") || name.startsWith("apc") -> 1
+            dieSensor.matches(name) && !name.startsWith("tsens") -> 0
+            cpuSensor.matches(name) -> 1
+            dieSensor.matches(name) -> 2
             else -> return@mapNotNull null
         }
         // Linux thermal_zone/temp uses millidegrees Celsius.
         val degrees = zone.resolve("temp").sampleLine()?.toFloatOrNull()?.div(1000f)
-            ?.takeIf { it in -40f..150f } ?: return@mapNotNull null
+            ?.takeIf { it in 1f..150f } ?: return@mapNotNull null
         rank to ChatDeviceTemperatureSample(degrees, type)
     }.minWithOrNull(compareBy<Pair<Int, ChatDeviceTemperatureSample>> { it.first }
         .thenByDescending { it.second.celsius })?.second

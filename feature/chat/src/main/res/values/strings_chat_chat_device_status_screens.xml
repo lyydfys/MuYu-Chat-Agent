@@ -90,4 +90,6 @@
     -->
     <string name="chat_device_status_screens_summary_row">%1$s%2$s</string>
 
+    <string name="chat_device_show_charts">展开图表</string>
+    <string name="chat_device_hide_charts">收起图表</string>
 </resources>

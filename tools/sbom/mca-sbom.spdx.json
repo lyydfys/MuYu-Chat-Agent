@@ -2,14 +2,14 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "creationInfo": {
     "comment": "provenance=repository-input; scan=offline-static; staticFallbackPackages=5; apk=absent",
-    "created": "2026-12-23T16:59:14Z",
+    "created": "2026-12-24T04:09:38Z",
     "creators": [
       "Tool: MCA-SBOM-Generator-2.0.0",
       "Organization: MuYuChat Engineering Team"
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-65d700d6e1606d22e6c3541b928c7d7c5cb7218e4e98b579cb43fe7891534662",
+  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-32e0c3be2f97bd3f7af6ca6729d3408d8259f88614d706ce63cc83b4624cf73c",
   "files": [
     {
       "SPDXID": "SPDXRef-File-agents-worktrees-verify-browser-tool-gradle-libs.versions.toml",
@@ -46725,11 +46725,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "73f4a7c1d0b7bfadbbee588ec0b71bb0c4b806de"
+          "checksumValue": "c88845b91ea88c411f7421257f01913da638dd16"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "5aa2a88bc4f17987a493f56d945cec95457251a36059e6fcea3b5f60ec1d9b95"
+          "checksumValue": "c4e7cd91f86c02cc7ffe62b1c90856f23ef5eab32ad869cee3521de18acea788"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -46741,11 +46741,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "498cb72ba72a9560dacec392c880cb42b431ac96"
+          "checksumValue": "ef29121979a0bc1ad60539b45a88b8e763b05c61"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "a8544c166a8ccab80dc6fbd02e08142c99c0a0ae0bd6a606a31f9425efce65b3"
+          "checksumValue": "67e52554054e8e78c08003234a18b5b17955218b35ff2e2cedb9e33768033eef"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -46757,11 +46757,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "d89ab4ccdd0498482ea56ffa6b05859183cb0f42"
+          "checksumValue": "0ce74b946d671cbf4fd8df8db57521c2aa64a038"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "75d9d75c0993d7d144174656ba32ba1056c4b4061e044109b009412c432bc79e"
+          "checksumValue": "c8e3bf3c34079e4d91012cb65585f20c9692329ba4ec59f7336a1c863e1b75fc"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -49717,11 +49717,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "6cef1f5bbf40644864ec86aa7d0e8ae11f1c80e4"
+          "checksumValue": "2ae7fef75438b31d2c0e1dd7516745423a2bdff9"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "68e8b14e9dec425153ea4edd9a21e389c48026ede46ccc4d9945cf8e9e9bee0f"
+          "checksumValue": "8bf214e836bf16d11ca7e8e781cea104a0553cb599fe818447b42de7fb365ec9"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -51157,11 +51157,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "bf12d1b3440b7837d434170c3518a26eaaf21a13"
+          "checksumValue": "06fc648d4838ffe13466258321daf783372fe6a1"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "08916e1dbd5cf476c685ef29be213797a77a149acb11322fc19941f63cc7b284"
+          "checksumValue": "b071839ccbd84ef9a064b6f7688b2c996af86b6e6b61ffee7b29b16c78325d27"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -64262,7 +64262,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "757cd9fbd03787f9dbc62283135037eec85b450675b3db5a92d9366267e93447"
+          "checksumValue": "2f3038b59f1e21c681a87bd55f0f44aca9c374e60418377ec191f68579423e15"
         }
       ],
       "comment": "provenance=repository-input; gradleProject=:feature:chat; appVersion=0.6.1+27; checksumScope=canonical-file-set",
@@ -64671,7 +64671,7 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "b13ad5cf62e4b36922b9cc1b18c89ece166c12ae"
+        "packageVerificationCodeValue": "e5718ee810bbbb5d280954d2a5e079fca9dbd367"
       },
       "primaryPackagePurpose": "LIBRARY",
       "sourceInfo": "appVersionCode=27; appVersionName=0.6.1; buildFile=feature/chat/build.gradle.kts; gradleProject=:feature:chat",
