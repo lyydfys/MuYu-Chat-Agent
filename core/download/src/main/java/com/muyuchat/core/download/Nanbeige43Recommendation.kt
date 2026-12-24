@@ -1,10 +1,7 @@
 package com.muyuchat.core.download
 
-/**
- * Device-verified Nanbeige4.3-3B IQ4_NL + DFlash2 Q4_0-mix bundle hosted on
- * the MCA ModelScope namespace. Replaces the unbundled official Q4_K_M card as
- * the recommended Nanbeige4.3-3B entry.
- */
+/** Smaller IQ4_NL option alongside the Q4_K_M bundle. Both pin the matching Q4_0-mix draft. */
+
 val NANBEIGE_43_3B_IQ4_NL_DFLASH2: ModelScopeRecommendedModel = run {
     val primary = "Nanbeige4.3-3B-IQ4_NL.gguf"
     ModelScopeRecommendedModel(

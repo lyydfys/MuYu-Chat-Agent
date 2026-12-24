@@ -1,5 +1,7 @@
 # Snapdragon NPU Roadmap
 
+> 历史记录。文中的版本、环境、路径和验证结论只适用于当次工作。当前状态见[实现与验收](../IMPLEMENTATION_STATUS.md)，构建请看[构建指南](BUILD.md)。
+
 This document defines MCA's product-grade path for local multimodal vision and
 local image generation on Snapdragon NPU devices. It is intentionally strict:
 device capability, packaged runtime, complete model bundle, and actual NPU

@@ -1,77 +1,42 @@
-# Implementation Status
+# MCA 实现状态
 
-This file is a compact status note for the current repository state. It avoids
-machine-specific paths and credentials so the project can be shared safely.
+当前源码基线为 **v0.6.1 / versionCode 27**。历史验证报告保留用于追溯，不替代当前版本证据。
 
-## Current Scope
+## 当前能力
 
-- Android multi-module Gradle project with Compose UI for chat, images, model management, Agent diagnostics, tuning, and settings.
-- Local chat runtimes: `llama.cpp`, MNN CPU/OpenCL, LiteRT-LM, and GenieX/QAIRT bundles; concrete package and runtime requirements determine compatibility.
-- Local image runtimes: `stable-diffusion.cpp`, experimental MNN-Diffusion, and QNN/HTP bundles. Device information ranks recommendations and selects a runtime transport; package integrity and real native load/graph execution determine compatibility.
-- Cloud chat/image integrations for OpenAI-compatible, Anthropic Messages, DashScope, and custom endpoints.
-- ModelScope recommendations, resumable downloads, local import, manifests, SHA-256 validation, and atomic MNN component/ZIP installation.
-- Authenticated OpenAI-compatible Local API with model/runtime/profile/tuning control surfaces and redacted request/media trace evidence.
-- Per-model, per-device, per-runtime execution profiles with six signatures, pending/active/LKG transactions, journal recovery, and bounded rollback.
-- Capability discovery, safe bootstrap profiles, correctness canaries, quick/standard/deep tuning, and runtime-specific parameter adapters.
+- Android 多模块 Compose 应用，包含聊天、模型管理、图片、Agent、DSH、视频、设置和 Local API。
+- 本地聊天运行时包括 MNN、GGUF/llama.cpp、LiteRT-LM 和 GenieX/QAIRT。
+- 模型下载支持 ModelScope、Hugging Face 镜像优先、断点续传、SHA-256、分片和原子安装。
+- 本地 API 提供认证的 OpenAI 兼容模型列表、聊天 JSON 和 SSE 流式接口。
 
-## Runtime and Parameter Semantics
+## v0.6.1 验证
 
-- Model load parameters, hot execution parameters, assistant generation parameters, session bindings, and internal evaluation parameters are isolated.
-- Assistant or session changes do not silently rewrite load-bound fields. Authorized load changes produce a pending profile and explicit reload transaction.
-- `llama.cpp`, MNN, and QAIRT use separate field policies; unsupported or unknown advanced fields are quarantined instead of crossing runtime boundaries.
-- First load runs capability discovery and a safe correctness canary. Normal reloads reuse the committed profile for that exact model/device/runtime identity.
-- UI and Local API share the same coordinator, model lifecycle, profile state, signatures, preflight, and request sequencing.
-- Generation start is visible as `GENERATING`; normal completion, errors, stop, clear-chat, and app-background paths return to `READY`, `ERROR`, or `UNLOADED` as appropriate.
-- An idle control plane reports `busy=false`, `code=idle`, and an empty message. Concurrent generation is rejected as `generation_in_progress` before a second request starts.
+- 12GB Snapdragon 8 Elite 真机覆盖升级成功，UID、首次安装时间和 11 个模型文件的路径及大小保持不变。
+- 正式包覆盖后一次内部就绪日志为 367 ms。后台完整核验可持续更久，但不阻塞主界面。
+- 推荐页修正扩展内存导致的容量高估。
+- Nanbeige4.3-3B Q4_K_M + HTP + DFlash2 已接入。草稿缺失时回退主模型。
+- 签名候选包的七道代码题输出哈希一致，单步约 12.59 token/s，动态调度约 14.24 token/s。该数据是原生解码对照，不是端到端承诺。
+- 悬浮状态显示 SoC 热区和电池温度，图表默认收起。
+- 候选阶段 App 单测 6,614 项中 6,601 项通过、13 项跳过，零失败。后续设备状态定向测试 33 项通过，架构规则 20 项通过。未在最终提交重跑全量矩阵。
 
-## Stability and Admission Notes
+最终签名包的 IQ4_NL 在应用中成功加载，本地流式自检 HTTP 200，界面显示约 12.2 token/s。[测试记录](docs/BENCHMARKS.md)区分了候选包、正式包及对应的模型。尚未在正式包完成 Q4_K_M 从下载到完整回答的端到端复测。
 
-- MNN text and multimodal chat use the complete split runtime (`MNN`, `MNN_Express`, `MNN_CL`, `MNNOpenCV`, `MNNAudio`, and `llm`).
-- MNN multimodal input is open by default on compatible `arm64-v8a` devices after one representative device passes both production surfaces. It is not gated by chipset names or per-device `visionValidated` metadata.
-- The representative-device result opens the feature contract only. Every device still derives its own execution profile; thread, batch, KV, context, and tuning values are never copied from the representative device.
-- MNN-Diffusion image generation is a separate experimental capability and must not be confused with MNN multimodal chat.
-- QNN/QAIRT uses device information for advisory package ranking and runtime transport selection. It never removes a user-facing action solely for an unlisted device; corrupt packages, missing required binaries, failed native loads, and failed graph execution remain concrete rejection conditions.
-- Local GGUF remains supported through the updated `llama.cpp` path, including CPU-safe parameter filtering and load-signature recovery.
-- Sparse MoE admission is based on GGUF architecture metadata rather than a `35B-A3B` filename. On devices with up to 16 GiB physical RAM, sparse MoE uses reclaimable file-backed mmap pages, disables mlock and whole-file prefetch, forbids a large-model non-mmap fallback, keeps one sequence, and caps context/batch/ubatch at `4096/2048/256`.
-- Exact verified Qwen3.6 35B-A3B artifacts receive Q4 KV, Flash Attention, and `draft-mtp/2`. Adaptive tuning is now generated for the model being loaded, and the rule-set fingerprint invalidates an earlier profile that accidentally borrowed another model's `spec_type=none` plan. SHA-derived MTP capability still works if the user renames the model.
+## 运行与恢复
 
-## Current Verification (v0.2.3 preparation)
+模型加载参数、每次生成的采样参数和会话绑定分别管理。调优配置与模型、设备和后端身份关联。对比两次运行时先检查实际生效参数、是否重载和回退原因。请求停止后检查执行结束与资源释放，不能只依据页面按钮状态判断。
 
-- Version: `0.2.3`, `versionCode 7`; the signed arm64 package is published as [GitHub Release v0.2.3](https://github.com/lyydfys/MuYu-Chat-Agent/releases/tag/v0.2.3).
-- Full JVM `:app:testDebugUnitTest test` passed on JDK 17: 3,687 tests across debug/release reports, 0 failures, 0 errors, 20 skipped. This includes the local-only admission safeguard; it is not distributed.
-- Debug-only smoke tests live in `src/testDebug` and both suites executed successfully (10 tests). Release test compilation no longer depends on debug-only activities.
-- Native image host tests: 12 compiled and executed successfully.
-- MNN vendor verification passed: commit `d407447e`, patch `074b6cd7…26af1a5`, 34 files. This update does not modify the vendor overlay.
-- Signed APK identity, build validation, and limitations are recorded in [v0.2.3 release notes](docs/releases/v0.2.3.md).
-- No ADB device was available in this preparation run. No new v0.2.3 physical-device, startup-latency, image-quality, or production UI/API acceptance is claimed.
+此前 MNN 视觉和 Qwen3.6 的历史验收保存在[旧版实现记录](https://github.com/lyydfys/MuYu-Chat-Agent/blob/v0.6.1/IMPLEMENTATION_STATUS.md)，不代表这次重测。
 
-## Earlier Device Evidence
+## 兼容性边界
 
-The following records predate v0.2.3 and do not certify the current APK:
+硬件信息只用于推荐排序和运行时选择，不得形成下载、导入或加载门禁。完整性检查、原生加载和真实图执行决定模型是否可运行。
 
-- Formal Elite MainActivity + authenticated Local API MNN vision acceptance passed with distinct request IDs, native sequences 2 then 3, different image hashes, stable model/profile/signatures, `RuntimeOverride=NONE`, `engineLifecycle=ready`, and `generationActive=false`.
-- Formal Elite MainActivity + authenticated Local API Qwen3.6 35B-A3B acceptance also passed on the 12 GB-class device. Effective settings were mmap on, mlock off, no mmap fallback or prefetch, `4096/2048/256`, Q4 KV, Flash Attention, and `draft-mtp/2`; UI request `ui-0bd6319ae25f4bc4a2f68804118fbffc` used native sequence 2 and returned `ELITE_UI_35B_OK`, while API request `chatcmpl-51173d5c49ec4181b78ed446d1e10e8b` used sequence 3 and returned `ELITE_API_35B_OK`.
-- The bounded log window had no App FATAL, ANR, SIGSEGV, SIGABRT, OOM, crash-buffer entry, or process death.
+未宣称任意 Snapdragon 设备都通过 HTP/NPU 验证，也未把 14.24 token/s 扩展为所有设备或端到端页面保证。图片、视频和部分 QAIRT/LiteRT-LM 包仍需按设备、固件、温度和资产逐项验证。
 
-The MNN and Qwen3.6 35B campaigns remain separate feature records. Gemma 4,
-QAIRT, and local image engines keep their own product-surface acceptance
-records.
+## 入口
 
-## Build Verification
-
-Use JDK 17, an Android SDK, the configured native dependencies, and run:
-
-```powershell
-$env:JAVA_HOME='<path-to-jdk-17>'
-$env:ANDROID_HOME='<path-to-android-sdk>'
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat :app:assembleRelease "-Pmca.abis=arm64-v8a" "-PmcaQnnSdkRoot=<path-to-qairt-sdk>"
-```
-
-## Runtime Validation Policy
-
-- A release claim requires the formal `MainActivity` UI and the authenticated Local API; debug activities, native direct calls, and shadow services are diagnostic only.
-- For multimodal acceptance, UI and API must use different real images, request IDs, and monotonically increasing native generation sequences.
-- Record APK/install hash, certificate, device/SoC/ABI, App PID/UID, model/profile identities, all six signatures, media counts/hashes, visible answers, performance, lifecycle closure, and crash-window results.
-- One representative compatible ARM64 device passing both production surfaces completes MNN vision admission. A second device is optional auxiliary evidence only when it shortens the run.
-- Later device-specific failures become explicit exceptions or targeted optimizations; they do not restore a global per-device MNN allowlist.
+- [构建](docs/BUILD.md)
+- [发布](docs/RELEASE.md)
+- [模型兼容性](docs/MODEL_COMPATIBILITY.md)
+- [架构合同](docs/architecture/MCA_PROJECT_HARD_LOCK.md)
+- [v0.6.1 发布说明](docs/releases/v0.6.1.md)

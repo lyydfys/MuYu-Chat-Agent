@@ -146,3 +146,22 @@ MCA 的联网检索不是让本地模型自己访问互联网，而是由 App �
 - API Key 存在本机设置中，优先使用 Android Keystore 加密。
 - 最近检索诊断只保存在本机，可在联网检索设置页清空。
 - 短缓存只保留搜索结果摘要，不保存 API Key；直接 URL 读取不缓存。
+
+## 维护者可选的在线验证
+
+这些用例向真实服务发起请求，可能产生费用。只配置需要验证的服务，使用测试数据。用例通过环境变量读取授权，不把实际密钥写入文档、命令历史或测试报告。
+
+| 用例 | 所需环境变量 |
+|---|---|
+| 读取公开网页 | `MCA_LIVE_WEB_SEARCH_TEST=true` |
+| SearxNG | `MCA_LIVE_SEARXNG_ENDPOINT` |
+| Brave、Tavily、Jina | 对应的 `MCA_LIVE_BRAVE_API_KEY`、`MCA_LIVE_TAVILY_API_KEY` 或 `MCA_LIVE_JINA_API_KEY` |
+| 自定义 JSON 与上下文注入 | `MCA_LIVE_CUSTOM_JSON_ENDPOINT` |
+
+按[构建指南](BUILD.md)配置环境，确认没有其他构建在运行。下面的过滤器只运行主动开启的直接网页读取测试。
+
+```powershell
+.\scripts\verify-code.ps1 -Tests '*WebSearchProviderTest.liveDirectUrlSmokeReadsRealWebPageWhenEnabled'
+```
+
+其他用例见[WebSearchProviderTest](../app/src/test/java/com/muyuchat/mca/WebSearchProviderTest.kt)。检查报告中实际执行和跳过的数量。未提供端点或授权导致的跳过不能计为服务可用。

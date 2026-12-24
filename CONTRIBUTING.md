@@ -2,8 +2,9 @@
 
 Thanks for your interest in MCA.
 
-MCA is an early Android local-first AI workspace. The codebase changes quickly,
-so contributions should be small, focused, and easy to test.
+MCA is an Android local-first AI workspace with a stable signed release line.
+Contributions should be small, focused, compatible with existing user data,
+and easy to verify on the affected runtime.
 
 ## Mandatory Project Contract
 
@@ -16,36 +17,18 @@ each contribution.
 
 ## Development Setup
 
-1. Install JDK 21 to run the complete verification toolchain (Java source targets remain defined by the build scripts).
+1. Install JDK 21 for Gradle and Android tasks. Install a Java 25 runtime and
+   set `JAVA_25_HOME` when running LiteRT-LM engine JVM tests. Java source
+   targets remain defined by the build scripts.
 2. Install Android SDK, NDK, and CMake versions compatible with `gradle/libs.versions.toml`.
 3. Clone with submodules:
 
 ```bash
-git clone --recurse-submodules <repo-url>
+git clone --branch enterprise-refactor --recurse-submodules https://github.com/lyydfys/MuYu-Chat-Agent.git
 ```
 
-4. Build the standard complete APK. The project build contract is documented in
-   [docs/BUILD.md](docs/BUILD.md); it requires both `arm64-v8a` and `x86_64`
-   and a configured QAIRT/QNN SDK:
-
-```bash
-export MCA_QNN_SDK_ROOT=/path/to/qairt-sdk
-./gradlew :app:assembleDebug \
-  -Pmca.abis=arm64-v8a,x86_64 \
-  -PmcaQnnSdkRoot="$MCA_QNN_SDK_ROOT" \
-  -PmcaQnnTypedBindingsRequired=true \
-  --no-daemon --console=plain
-```
-
-On Windows, use the guarded project script:
-
-```powershell
-.\scripts\build.ps1
-```
-
-The script rejects a missing QNN SDK or an APK that is missing either ABI or
-the required native runtime libraries. Do not replace it with an arm64-only
-debug build.
+4. Follow [the build guide](docs/BUILD.md) for the standard dual-ABI debug package. Use [the release guide](docs/RELEASE.md) for signed ARM64 builds. Keep Gradle and native tasks sequential in one checkout.
+5. Start with the [architecture map](docs/ARCHITECTURE.md). Include a regression test, affected runtime, data impact and rollback path. For documentation changes run `python tools/verification/check_current_docs.py`.
 
 ## Contribution Guidelines
 

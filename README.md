@@ -1,33 +1,37 @@
-# MCA - MuYu Chat Agent
+# MCA · MuYu Chat Agent
 
-Android local-first AI workspace: mobile-first local inference engines,
-user-configured cloud APIs, model management, and image-generation engines under
-user control.
+Android 上的本地 AI 工作台。下载模型后，可以离线聊天、编写代码、预览 HTML 和 SVG，也可以通过本地 API 让其他客户端使用手机上的模型。
 
-[![Android CI](https://github.com/lyydfys/MCA/actions/workflows/android-ci.yml/badge.svg)](https://github.com/lyydfys/MCA/actions/workflows/android-ci.yml)
-[![Release](https://img.shields.io/github/v/release/lyydfys/MuYu-Chat-Agent?include_prereleases&label=release)](https://github.com/lyydfys/MuYu-Chat-Agent/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[下载 Android ARM64 正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [中文文档](docs/README.md) · [What's new](docs/releases/v0.6.1.md) · [Apache-2.0](LICENSE)
 
-MCA is an Android-native, local-first AI workspace for people who want direct
-control over models, inference backends, and cloud API connections.
+MCA runs local models on Android and connects to optional cloud providers. Bring your own model or choose a package in the model hub. Model weights and provider credentials are separate from the installer.
 
-The project currently focuses on:
+## Quick start
 
-- Local chat engine management with MNN as the mobile-speed-first route and
-  GGUF / `llama.cpp` as the compatibility route.
-- Cloud chat engines through OpenAI-compatible and Anthropic Messages protocols.
-- User-configured web search with source cards and per-turn context injection.
-- Local and cloud image-generation engine management.
-- ModelScope-oriented model discovery and resumable downloads.
-- A Compose mobile UI for chat, model management, image generation, agent
-  diagnostics, settings, and local API tools.
+1. Install the signed ARM64 APK on Android 8.0 or later. For upgrades, install over the existing release. Uninstalling can remove private data.
+2. Open **模型管理 → 推荐**. Choose a small text model for a first run. Check download size, free storage and memory separately. Existing files can be imported from **本地**.
+3. Load the model and wait for **已就绪**. Ask a short question. For offline use, keep the local model selected and disable web search and network tools.
+4. To use a second client, enable **本地 API → 本机调用** and run the chat self-test. Keep LAN access off unless you need it on a trusted network.
 
-MCA does not include model weights or API keys. Users bring their own local
-models, cloud endpoints, and provider credentials.
+## Choose a workflow
+
+| Goal | Start here |
+|---|---|
+| Everyday chat and vision | [Packages, projectors and cloud protocols](docs/MODEL_COMPATIBILITY.md) |
+| Run Qwen4, MiniCPM5 or Nanbeige locally | [Model choices and memory trade-offs](docs/MODEL_OPTIMIZATION.md) |
+| Understand GPU, HTP and draft decoding | [Inference](docs/INFERENCE_ENGINE.md) · [Benchmarks](docs/BENCHMARKS.md) |
+| Use tools with fewer prompts | [Agent approvals](docs/AGENT_GUIDE.md) |
+| Configure search or providers | [Search](docs/WEB_SEARCH.md) · [Cloud APIs](docs/CLOUD_API.md) |
+| Fix a load, temperature or update problem | [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Work on the app | [Architecture](docs/ARCHITECTURE.md) · [Build](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) |
+
+## Release notes
+
+[v0.6.1](docs/releases/v0.6.1.md) improves startup during model verification, adds Nanbeige Q4_K_M with DFlash2, and fixes memory and temperature reporting. [v0.6.0](docs/releases/v0.6.0.md) covers the larger inference, Agent and media update. See the [release archive](docs/releases/) for older versions.
 
 ## Screenshots
 
-Real-device screenshots from the Android app:
+Device screenshots from earlier builds. Labels and layout may differ in the current release.
 
 | Chat | Workspace | Images | Model recommendations |
 |---|---|---|---|
@@ -53,240 +57,17 @@ The Local API screenshot is redacted before publishing.
 The lightweight GIF above is generated from real-device screenshots. A higher
 quality MP4 is available at [docs/assets/demo/mca-demo.mp4](docs/assets/demo/mca-demo.mp4).
 
-## Status
-
-This repository is an active Android app workspace. The chat and model
-management surfaces are usable, while local image generation is still
-experimental. A complete model bundle is admitted on every compatible device;
-its first real native load and graph execution determine compatibility.
-
-## Release notes
-
-- [Latest stable APK](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest)
-- [v0.6.1](docs/releases/v0.6.1.md) (versionCode 27) improves startup during
-  model verification, corrects inflated RAM estimates and adds Nanbeige Q4_K_M
-  with HTP and an optional DFlash2 draft.
-- [v0.6.0](docs/releases/v0.6.0.md) (versionCode 26) updates
-  on-device inference, Agent tool handling, model downloads and media workflows.
-- [v0.5.1](docs/releases/v0.5.1.md) (versionCode 25) updates Android Node.js to
-  26.15.0 to meet the DSH engine requirement and adds release-time checks for
-  the bundled runtime. ARM64 emulation passed the startup and storage checks.
-  An in-place upgrade from 0.4.4-diag and DSH workspace startup were checked
-  on one ARM64 device. See the [test report](docs/verification/DSH_NODE_2026-12-17.md)
-  for local inference and model-switching limitations.
-- [v0.5.0](docs/releases/v0.5.0.md) (versionCode 24) adds offline HTML and SVG
-  previews, more model downloads, image editing and upscaling, and authenticated
-  SD-WebUI endpoints. DSH now uses 0.3.0-rc.3. Its bundled Android Node.js is
-  below the upstream engine requirement. Device verification is pending.
-- [v0.4.4](docs/releases/v0.4.4.md) (versionCode 23) includes the multi-source
-  APK downloader and DSH 0.2.2-rc.5.
-
-### Earlier releases
-
-- `v0.3.3` (`versionCode 12`) fixes the
-  `Row too big to fit into CursorWindow` failure that made every send fail on
-  a conversation once a single stored row (character card, message body,
-  memory turn) exceeded the 2 MB cursor window, fixes preset names showing a
-  SAF document id, adds three zero-side-effect role-play tools (device clock,
-  arithmetic, dice), enables provider-side prompt caching with a reuse
-  hit-rate panel, and reworks the preset, video and image-translation
-  surfaces. Foldables and tablets keep the same layout as phones. See the
-  [v0.3.3 release notes](docs/releases/v0.3.3.md) for verification and
-  limitations.
-- `v0.3.2` (`versionCode 11`) is the previous release. It fixes the
-  cloud-send crash (a missing active session killed the process) and six other
-  crash shapes, adds batch import for world books and generation presets, and
-  brings a managed Tavern generation-preset library with model bindings,
-  image-model discovery for cloud image engines, a rebuilt settings dashboard
-  with single-flight cleanup controls, and a ranged parallel downloader with
-  speed/ETA for app updates. See the
-  [v0.3.2 release notes](docs/releases/v0.3.2.md) for verification and
-  limitations.
-- `v0.3.1` (`versionCode 10`) is the previous release. It fixes Tavern
-  preset import and the chat-history deletion boundary, moves generation
-  presets to model ownership with role-card field overrides, and switches the
-  project license to Apache-2.0. See the
-  [v0.3.1 release notes](docs/releases/v0.3.1.md).
-- `v0.3.0` (`versionCode 9`) is the previous release. It added the local Agent
-  runtime/workspace, the embedded DSH workspace, the Wan 2.2 video workspace,
-  MediaTek NPU / Anima and Qwen-Image / GenieX routes, Room v35 with migrations,
-  and the pinned in-repo Wan engine archive. It remains under the MIT License.
-  See the [v0.3.0 release notes](docs/releases/v0.3.0.md).
-- `v0.2.4` (`versionCode 8`) is the previous stability release and remains on
-  [GitHub Releases](https://github.com/lyydfys/MuYu-Chat-Agent/releases/tag/v0.2.4).
-- The first public package target is `arm64-v8a` Android devices.
-- Local chat is the primary stable local path.
-- Agent and DSH workspaces are advanced surfaces with their own runtime
-  requirements; they are not required for chat or image generation.
-- Video generation is experimental and device/bundle dependent.
-- Web search is available after the user configures a search provider in
-  Settings. MCA supports manual, smart-auto, and always-on trigger modes for
-  SearxNG, Brave Search, Tavily, Jina Search, and custom JSON search endpoints.
-- Local image generation is experimental and requires complete model bundles.
-  Do not treat phone-side image generation as a guaranteed stable feature yet.
-- Snapdragon NPU work is tracked as a gated roadmap, not a blanket claim. See
-  [docs/SNAPDRAGON_NPU_ROADMAP.md](docs/SNAPDRAGON_NPU_ROADMAP.md) for the
-  device tiers, QNN runtime checks, bundle requirements, and smoke-test gate.
-
 ## Features
 
-- **Local chat**: MNN-format recommendations for the mobile-speed-first route,
-  GGUF / `llama.cpp` compatibility for existing local models, streaming
-  generation, stop support, token speed labels, reasoning-content filtering,
-  and local benchmark support. MNN CPU is the preferred route for recommended
-  mobile chat bundles; GGUF remains the compatibility route for user-supplied
-  models and local vision projector workflows.
-- **Cloud chat**: user-configured OpenAI-compatible or Anthropic Messages
-  endpoints with locally encrypted API key storage.
-- **Vision chat**: cloud multimodal image input for engines explicitly marked
-  as image-capable, plus experimental local multimodal GGUF vision when a
-  matching `mmproj` projector is loaded. Local projector files can be bound from
-  the local model card, downloaded from a model repository and attached to the
-  currently loaded main model, or installed as a ModelScope recommendation
-  bundle such as MiniCPM-V 4.6 Q4 with its matching projector.
-- **Smart web search**: user-configured SearxNG, Brave Search, Tavily, Jina
-  Search, or custom JSON search providers. MCA can identify URLs, detect
-  explicit search intent, expand time-sensitive or documentation-style queries,
-  rank/deduplicate sources, summarize results into the current turn only, and
-  display source cards under the assistant reply. Trigger modes are manual,
-  smart-auto, and always-on; the Settings page keeps recent local search
-  diagnostics for trigger reasons, closed-loop evidence, provider errors,
-  partial expanded-query warnings, expanded queries, source counts, latency,
-  clickable source URLs, provider labels, source snippets, and a local source
-  quality score based on usable sources, readable content length, independent
-  hosts, and safety blocks. Direct URL
-  reading works after web search is enabled even before a search API is
-  configured; keyword search still requires SearxNG, Brave, Tavily, Jina, or a
-  custom JSON endpoint. Custom JSON endpoints can use URL templates such as
-  `/search?q={query}&limit={max_results}` or common `q/query/max_results`
-  parameters. Provider endpoints may be self-hosted, but readable page fetching
-  and direct URL reading block localhost, private LAN, link-local, and reserved
-  addresses by default for safety. When Jina Search is selected with a
-  key, MCA can fall back to Jina Reader for public pages whose direct readable
-  content is too weak, while keeping the same private-network guard. MCA reads multiple
-  direct URLs, expanded search queries, and fetched page bodies concurrently to
-  keep live search responsive on mobile networks. Keyword search successes use
-  a short in-memory local cache to avoid repeating the same provider call within
-  a brief window; direct URL reads are not cached and API keys are never stored
-  in cache entries. The search test in Settings
-  uses the fields currently typed into the form, so users can verify an endpoint
-  before saving it. The closed-loop self-test records whether MCA produced
-  provider results, prompt context, source-card data, quality scoring, and local
-  diagnostics. Settings also includes a no-key public JSON self-check filler so
-  users can verify the integration path before entering their own provider. MCA
-  labels this source as `Public JSON self-check` in the app because it is only a protocol
-  check with limited coverage, not a general web-search engine; production use
-  should rely on a trusted or self-hosted search service. Custom JSON endpoints may return a top-level array, an
-  object containing `results`, `items`, `data`, `hits`, or `organic_results`, or nested
-  variants such as `data.results` and `response.items`. It accepts common URL/title fields such as
-  `url`, `link`, `href`, `html_url`, `story_url`, `canonical_url`, `displayLink`,
-  `formattedUrl`, `source.url`, `title`, `full_name`, `story_title`, and
-  `source.title`, plus summary/body fields such as `summary`, `excerpt`, and
-  `pageContent`. When smart query expansion creates multiple
-  searches, MCA keeps successful sources even if one expanded query fails.
-  Tavily and Jina use `Authorization: Bearer <key>`; Brave uses
-  `X-Subscription-Token` and supports both the Web Search endpoint and the
-  LLM Context endpoint for AI grounding/RAG-style snippets. Public SearxNG
-  instances often rate-limit or disable JSON responses, so a self-hosted or
-  explicitly approved endpoint is recommended for reliable search.
-  Brave and Tavily official API root URLs are accepted and normalized to their
-  search paths during preflight and request execution.
-- **Image page**: MCA image workspace with local/cloud engine switching,
-  prompt composer, generation states, template cards, and image library.
-- **Local image engines**: `stable-diffusion.cpp`, MNN-Diffusion, QNN/HTP,
-  LiteRT Qualcomm, and MediaTek NPUG/DLA bridges with progress/cancel hooks and
-  bundle-aware model registration. QNN, MediaTek, and experimental bundles stay
-  subject to real native load and graph smoke tests; device names only rank
-  recommendations and never hide a package. The Wan video engine ships as a
-  pinned, SHA-verified prebuilt archive inside this repository and is also
-  reproducible with `build-engine.sh`.
-- **Agent workspace**: a local Agent runtime with tool calling, MCP endpoints,
-  memory, approval gates, and workspace UI. It is separate from the chat
-  provider and uses the same local model/runtime ownership.
-- **DSH workspace**: an embedded DeepSeek Harness workspace with its own
-  gateway, browser, accessibility/virtual-screen actions, job lifecycle, and
-  recovery. It is a development-preview surface; provider credentials and
-  workspace setup remain user-controlled.
-- **Video workspace**: Wan 2.2 TI2V-5B text/image-to-video, external
-  `stable-diffusion.cpp` engine, model-asset download and verification,
-  Turbo LoRA, graph editing, and foreground generation. The app pins every
-  model asset and never bundles Wan weights in the APK.
-- **Model hub**: local/imported models, ModelScope recommendations, resumable
-  downloads, file classification, engine grouping, recommendation filters and
-  sorting, fixed/dynamic image-bundle variants, and license-gated downloads.
-  Hugging Face-hosted recommendations open and download through
-  `https://hf-mirror.com` first, with the official Hugging Face endpoint kept
-  only as a fallback when the mirror cannot serve the asset.
-- **Assistants and role cards**: multiple local assistants with system prompts,
-  default model preference, generation parameters, memory/search toggles, and
-  JSON role-card import/export. MCA exports its own `mca.assistant.card` schema
-  and can import common nested character-card `data` fields into a usable
-  system prompt.
-- **Diagnostics and tuning**: local device profiling, model recommendations,
-  benchmark-based tuning, and explainable parameter plans.
-- **Local API**: authenticated OpenAI-compatible local server for trusted
-  same-device and same-LAN clients, including `/v1/models`,
-  `/v1/chat/completions`, image and video generation endpoints, capability
-  discovery, JSON replies, and SSE streaming.
+- **Chat** supports streaming, role cards, per-model generation settings and optional image input. Local packages use GGUF/llama.cpp, MNN, LiteRT-LM or GenieX. Vision requires matching assets and a runtime that accepts images.
+- **Model management** supports local files, ModelScope packages, resumable downloads and integrity checks. A recommendation describes the intended runtime. Check execution diagnostics to see which accelerator ran.
+- **Agent and DSH** offer tool calls and workspace operations. DSH has its own gateway and setup. Review permissions before granting network, file or device access.
+- **Images and video** include cloud image generation and experimental local bundles, including Wan workflows. Text model compatibility does not establish image or video support.
+- **Local API** serves authenticated JSON and SSE. **Cloud chat and search** send selected content to configured services. Review [permissions](docs/PERMISSIONS.md) and [privacy](PRIVACY.md) first.
 
 ## Install
 
-Download the latest alpha APK from
-[GitHub Releases](https://github.com/lyydfys/MuYu-Chat-Agent/releases). Android may ask you
-to allow installation from your browser or file manager.
-
-The APK does not include model weights or cloud credentials. After installing:
-
-1. Add a local chat engine or configure a cloud chat engine. MCA recommends MNN
-   packages first when an equivalent mobile package exists, and keeps GGUF /
-   `llama.cpp` for compatibility. For local vision, use a multimodal
-   recommendation bundle such as MiniCPM-V 4.6 Q4, or import a compatible main
-   GGUF and bind its matching `mmproj` / projector.
-2. Configure an image engine if you want cloud or local image generation.
-3. Configure web search in Settings if you want live search. You can use a
-   self-hosted SearxNG endpoint, Brave Search, Tavily, Jina Search, or a
-   compatible custom JSON endpoint, test the current form values, then choose
-   manual, smart-auto, or always-on triggering. Brave can use either
-   `/res/v1/web/search` for normal search or `/res/v1/llm/context` for
-   grounding-oriented snippets; Brave/Tavily official root URLs are auto-filled
-   to the normal search paths. Direct page reading will refuse
-   localhost, LAN, link-local, and reserved addresses unless a development build
-   explicitly enables private-network fetching. See
-   [docs/WEB_SEARCH.md](docs/WEB_SEARCH.md) for the full configuration,
-   trigger-mode, source-card, and troubleshooting guide.
-   Quick source guide: choose Tavily or Brave for the fastest API-key setup,
-   choose self-hosted SearxNG when privacy and control matter most, choose Jina
-   when page-body extraction needs help, or choose custom JSON when you operate
-   your own search gateway.
-4. Check [docs/PERMISSIONS.md](docs/PERMISSIONS.md) before enabling network or
-   local API workflows.
-5. Check [docs/MODEL_COMPATIBILITY.md](docs/MODEL_COMPATIBILITY.md) before
-   choosing local image bundles or cloud provider protocols.
-
-Release APKs are signed by the project maintainer. Debug APKs are not intended
-for public installation.
-
-Optional live web-search smoke tests for maintainers:
-
-```powershell
-$env:MCA_LIVE_WEB_SEARCH_TEST='true'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveDirectUrlSmokeReadsRealWebPageWhenEnabled
-
-$env:MCA_LIVE_SEARXNG_ENDPOINT='https://your-searxng.example'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveSearxngSmokeUsesConfiguredEndpointWhenProvided
-
-$env:MCA_LIVE_BRAVE_API_KEY='<key>'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveBraveSmokeUsesConfiguredKeyWhenProvided
-
-$env:MCA_LIVE_TAVILY_API_KEY='<key>'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveTavilySmokeUsesConfiguredKeyWhenProvided
-
-$env:MCA_LIVE_JINA_API_KEY='<key>'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveJinaSmokeUsesConfiguredKeyWhenProvided
-
-$env:MCA_LIVE_CUSTOM_JSON_ENDPOINT='https://hn.algolia.com/api/v1/search'
-.\gradlew :app:testDebugUnitTest --tests com.muyuchat.mca.WebSearchProviderTest.liveCustomJsonClosedLoopBuildsPromptSourcesAndDiagnosticsWhenProvided
-```
+Use the [stable release](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest). Download the APK and its matching SHA-256 file from the same version. See [verification and upgrade steps](docs/TROUBLESHOOTING.md).
 
 ## Community and Feedback / 社区与反馈
 
@@ -294,7 +75,7 @@ $env:MCA_LIVE_CUSTOM_JSON_ENDPOINT='https://hn.algolia.com/api/v1/search'
 
 - QQ 群号：`1062951314`
 - [点击链接加入 MCA 交流群](https://qm.qq.com/q/QpooZX8f0O)
-- 可复现的 Bug 和功能建议请同时提交到 [GitHub Issues](https://github.com/lyydfys/MCA/issues)，方便长期跟踪和修复。
+- 可复现的 Bug 和功能建议请同时提交到 [GitHub Issues](https://github.com/lyydfys/MuYu-Chat-Agent/issues)，方便长期跟踪和修复。
 
 <img src="docs/assets/community/mca-qq-group.jpg" alt="MCA 交流群二维码，群号 1062951314" width="360">
 
@@ -357,97 +138,26 @@ $env:MCA_LIVE_CUSTOM_JSON_ENDPOINT='https://hn.algolia.com/api/v1/search'
 
 ## Build Requirements
 
-- Android Studio or command-line Gradle.
-- JDK 21 (the LiteRT-LM dependency ships Java 21 class files; JDK 17 fails
-  `:core:engine` tests with `UnsupportedClassVersionError`).
-- Android SDK with:
-  - Android platform matching `compileSdk`.
-  - Android build tools.
-  - CMake 3.31.6 or compatible version configured by Gradle.
-  - Android NDK matching `gradle/libs.versions.toml`.
-
-The external Wan engine is checked in as a 46.6 MB compressed archive under
-`core/sd-native/prebuilt/`. The `unpackWanEngine` Gradle task verifies its
-SHA-256 pins and extracts the libraries into `src/main/jniLibs` before
-packaging; no LFS or separate download step is required. Model weights are not
-in this repository and are downloaded by the user after installation.
-
-Create a local `local.properties` file or set `ANDROID_HOME`:
-
-```properties
-sdk.dir=/path/to/android-sdk
-```
-
-`local.properties` is ignored by Git.
+Use Android SDK 36 and the NDK pinned in [the version catalog](gradle/libs.versions.toml). Prepare the native SDKs listed in the [build guide](docs/BUILD.md).
 
 ## Clone
 
-This repository uses submodules for native inference backends:
-
 ```bash
-git clone --recurse-submodules <repo-url>
+git clone --branch enterprise-refactor --recurse-submodules https://github.com/lyydfys/MuYu-Chat-Agent.git
 cd MuYu-Chat-Agent
 ```
 
-If you cloned without submodules:
-
-```bash
-git submodule update --init --recursive
-```
+For the exact published source, replace `enterprise-refactor` with `v0.6.1` in the clone command. A tag checkout is detached. Native dependencies include pinned patches and external SDK inputs.
 
 ## Build
 
-The complete local/debug APK build contract is documented in
-[docs/BUILD.md](docs/BUILD.md). Use `scripts/build.ps1` on Windows; it fixes
-the debug build to `arm64-v8a,x86_64`, requires the QAIRT/QNN SDK, and validates
-the packaged native libraries after Gradle finishes.
-
-PowerShell:
-
-```powershell
-$env:JAVA_HOME='<path-to-jdk-21>'
-$env:ANDROID_HOME='<path-to-android-sdk>'
-$env:MCA_QNN_SDK_ROOT='<path-to-qairt-sdk>'
-.\scripts\build.ps1
-```
-
-Bash:
-
-```bash
-export JAVA_HOME=/path/to/jdk-21
-export ANDROID_HOME=/path/to/android-sdk
-export MCA_QNN_SDK_ROOT=/path/to/qairt-sdk
-./gradlew :app:assembleDebug \
-  -Pmca.abis=arm64-v8a,x86_64 \
-  -PmcaQnnSdkRoot="$MCA_QNN_SDK_ROOT" \
-  -PmcaQnnTypedBindingsRequired=true \
-  --no-daemon --console=plain
-```
-
-The debug APK is generated under:
-
-```text
-app/build/outputs/apk/debug/
-```
+Use JDK 21 for Gradle. Engine JVM tests loading LiteRT-LM 0.21.0 need a Java 25 runtime via `JAVA_25_HOME`. Follow the [dual-ABI build guide](docs/BUILD.md) for SDK setup, [signed ARM64 release guide](docs/RELEASE.md) for distribution and [implementation status](IMPLEMENTATION_STATUS.md) for verification scope.
 
 ## Native Backends
 
 ### Local Chat
 
-MCA's product direction is **MNN CPU first, GGUF compatible**. Recommended
-ModelScope chat models prefer MNN packages when a verified equivalent exists,
-while user-supplied GGUF models continue to run through `llama.cpp`.
-MNN chat models are handled as complete engine bundles: `config.json`,
-`llm_config.json`, `llm.mnn`, `llm.mnn.weight`, and `tokenizer.txt` or
-`tokenizer.mtok` must be present before MCA registers or loads the engine.
-
-`core/native` builds `libmca_native.so` for the GGUF-compatible `llama.cpp`
-path and `libmca_mnn_native.so` for the MNN CPU path. With `third_party/llama.cpp`
-present, the module links the Android CPU backend for existing GGUF models. When
-an official MNN Android LLM build is supplied through the Gradle/CMake MNN path
-properties, the MNN runner is linked for `arm64-v8a`; otherwise the MNN JNI
-library remains a clear stub so development builds fail loudly instead of
-silently pretending to run. MNN OpenCL/GPU is not the default path.
+[Runtime selection](docs/INFERENCE_ENGINE.md) depends on the package and successful execution. The signed ARM64 build includes the MCA Hexagon bridge. A CPU or OpenCL development build cannot establish HTP performance.
 
 ### Local Image Generation
 
@@ -470,7 +180,7 @@ selects runtime tuning.
 ## Model and API Compatibility
 
 See [docs/MODEL_COMPATIBILITY.md](docs/MODEL_COMPATIBILITY.md) for the current
-compatibility matrix covering local MNN/GGUF chat, OpenAI-compatible chat,
+compatibility matrix covering GGUF, MNN, LiteRT-LM and GenieX chat, OpenAI-compatible chat,
 Anthropic Messages, cloud/local vision chat, OpenAI Images, DashScope Image,
 custom image paths, and experimental local image bundles.
 
@@ -503,10 +213,7 @@ Supported paths:
 Server-Sent Events. Same-LAN access requires enabling the in-app "open port"
 switch and should only be used on trusted networks.
 
-OpenAI-style image input is accepted for local API requests when the loaded
-local model is either a complete MNN multimodal bundle with `visual.mnn`, or a
-multimodal GGUF with a matching `mmproj` projector, and the native runner
-reports vision ready. MCA accepts image parts in Chat Completions `messages`
+Check vision readiness before sending an image. Examples include an MNN bundle with `visual.mnn` and a multimodal GGUF paired with its `mmproj` projector. MCA accepts image parts in Chat Completions `messages`
 and Responses-style `input` arrays. Image parts may use inline
 `data:image/...;base64,...`, readable local paths, `file:` URLs, or reachable
 `http(s)` image URLs. Android `content://` URIs should be converted to base64
@@ -544,16 +251,7 @@ more detail.
 
 ## Roadmap
 
-- **v0.1 alpha**: local chat, cloud chat, cloud image engines, image workspace,
-  model management, ModelScope-oriented downloads, and release packaging.
-- **v0.2 alpha**: smart web search, source cards, role-card assistants, local
-  API compatibility fixes, web-search diagnostics, and release-grade
-  compatibility documentation.
-- **v0.3**: stabilize local image bundles, improve device compatibility
-  reporting, and refine image generation progress/cancel behavior.
-
-MCA intentionally avoids bundling model weights. Model recommendations and
-download sources must respect each upstream model's license.
+See [implementation status](IMPLEMENTATION_STATUS.md) for measured results and open questions. [Research proposals](docs/proposals/) describe experiments and targets. Model distribution is subject to upstream terms.
 
 ## Third-Party Code
 

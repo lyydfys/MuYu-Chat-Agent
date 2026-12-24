@@ -4,10 +4,30 @@
 `arm64-v8a` 和 `x86_64`，并包含 QAIRT/QNN、MNN、Stable Diffusion 和
 llama.cpp 运行库。
 
+## 获取源码
+
+开发请显式指定分支。复核已发布版本时，把命令中的分支换成对应标签，例如 `v0.6.1`。
+
+```bash
+git clone --branch enterprise-refactor --recurse-submodules https://github.com/lyydfys/MuYu-Chat-Agent.git
+cd MuYu-Chat-Agent
+git submodule status --recursive
+```
+
+已有工作区先确认本地补丁和子模块变更。父仓提交号无法单独说明原生构建输入。
+[版本目录](../gradle/libs.versions.toml)固定 Android SDK 36、最低 API 26 和 NDK 29.0.13113456。使用仓库的 Gradle Wrapper。准备 CMake、QAIRT 和所需原生资产后再构建。
+
+| 任务 | 工具 | 验证范围 |
+|---|---|---|
+| 调试安装包 | `scripts/build.ps1` | 双 ABI、运行库与资产清单 |
+| 引擎 JVM 测试 | JDK 21 启动 Gradle，Java 25 运行测试 | LiteRT-LM 0.21.0 等宿主测试 |
+| 正式签名包 | [发布流程](RELEASE.md) | ARM64、签名、Hexagon、构建来源 |
+
 ## 标准 Windows 构建
 
-先配置 JDK 21、Android SDK 和 QAIRT SDK。LiteRT-LM 的上游 AAR 包含 Java 21
-字节码，宿主单测必须由 JDK 21 或更新版本运行。QNN SDK 路径可以通过下面任意一个
+Gradle 和 Android 编译使用 JDK 21。
+LiteRT-LM 0.21.0 的 AAR 含 Java 25 字节码，若运行引擎 JVM 测试，还要配置
+`JAVA_25_HOME`。QNN SDK 路径可以通过下面任意一个
 环境变量提供；标准脚本会把它们统一到同一个路径：
 
 ```powershell
@@ -15,6 +35,8 @@ $env:JAVA_HOME = 'C:\path\to\jdk-21'
 $env:MCA_QNN_SDK_ROOT = 'C:\path\to\qairt-sdk'
 $env:QNN_SDK_ROOT = $env:MCA_QNN_SDK_ROOT
 $env:QAIRT_SDK_ROOT = $env:MCA_QNN_SDK_ROOT
+$env:ANDROID_HOME = 'C:\path\to\android-sdk'
+$env:JAVA_25_HOME = 'C:\path\to\jdk-25-runtime'
 ```
 
 使用项目脚本构建完整 debug APK：
@@ -49,8 +71,23 @@ $env:QAIRT_SDK_ROOT = $env:MCA_QNN_SDK_ROOT
 
 手动命令仅供排查；使用前必须把 `MCA_QNN_RUNTIME_ROOT` 指向包含完整 HTP runtime 的目录，并执行同等的 APK 文件清单校验。正常构建优先使用标准脚本，因为它会从相邻 QAIRT ZIP 准备 runtime。SDK 头文件目录与 runtime 库目录可能不同，不能只传 `mcaQnnSdkRoot`。
 
+签名 HTP 发行包还要求 `MCA_HEXAGON_SDK_ROOT` 指向包含 `incs` 的 Hexagon
+SDK。缺少该 SDK 时，GGUF 开发构建不包含 MCA 原生 Hexagon 后端。QAIRT 运行库的存在不能替代此项检查。
+
 不要给 debug 或全量验证 APK 使用 `-Pmca.abis=arm64-v8a`。那会删除
 `x86_64` 原生库，使 APK 体积突然减少约 100 MB，并且不能代表完整构建。
+
+## 如何验证修改
+
+一次只运行一项构建或测试，构建期间保持源码和子模块不变。
+
+```powershell
+python tools/verification/check_current_docs.py
+python tools/architecture/check_architecture_rules.py
+.\scripts\verify-code.ps1 -Tests '*AppStartupSkipDiscoveryTest'
+```
+
+引擎单测也可以用 Gradle 参数 `-Pmca.litertTestJavaHome=<Java 25 根目录>` 指定运行时，优先于环境变量。若出现 `UnsupportedClassVersionError`，检查实际测试进程的 Java 版本。[引擎构建脚本](../core/engine/build.gradle.kts)单独指定测试进程，Java 源码目标仍为 17。
 
 ## 构建后必须确认
 
@@ -68,7 +105,7 @@ app/build/outputs/apk/debug/app-debug.apk
 - 两个 ABI 的 `libmca_native.so`、`libmca_mnn_native.so`、
   `libmca_sd_native.so`；
 - `assets/litert-qualcomm/` 下的 Qualcomm LiteRT 运行资源。
-- llama.cpp HTP backend 所支持的 QNN HTP v68/v69/v73/v75/v79/v81 runtime 闭包；v68/v69/v73/v75 必须包含对应主库、CalculatorStub、Skel 和 Stub（v73 还需 QemuDriver）。
+- QAIRT 的 QNN HTP v68/v69/v73/v75/v79/v81 runtime 闭包；v68/v69/v73/v75 必须包含对应主库、CalculatorStub、Skel 和 Stub（v73 还需 QemuDriver）。
 - 两个 ABI 的 MCA、Stable Diffusion、llama.cpp 核心库；arm64 还需完整 MNN CPU/OpenCL runtime。
 
 构建完成后应记录 APK 的字节数、修改时间和 SHA-256。体积不是固定接口，

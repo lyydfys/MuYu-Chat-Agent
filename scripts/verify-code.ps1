@@ -156,15 +156,14 @@ if (-not (Test-Path $env:MCA_QNN_SDK_ROOT)) {
 if (-not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
     throw "JAVA_HOME does not look like a JDK: $env:JAVA_HOME"
 }
-# The LiteRT-LM SDK dependency ships class-file 65.0 (Java 21). Running the build on an older JDK
-# fails five :core:engine tests with UnsupportedClassVersionError while every other module stays
-# green -- observed 2026-10-05 from a shell whose JAVA_HOME was JDK 17, after the app module had
-# already passed. Fail loudly instead of letting a half-green gate through.
+# This checks the Gradle launcher only. Engine JVM tests that load LiteRT-LM
+# 0.21.0 use Java 25 via JAVA_25_HOME or mca.litertTestJavaHome.
+
 $javaMajor = & (Join-Path $env:JAVA_HOME 'bin\java.exe') -version 2>&1 |
     Select-String -Pattern 'version "(\d+)' | ForEach-Object { [int] $_.Matches[0].Groups[1].Value } |
     Select-Object -First 1
 if ($javaMajor -and $javaMajor -lt 21) {
-    throw "JAVA_HOME is JDK $javaMajor; MCA requires JDK 21 (LiteRT-LM SDK classes are class-file 65.0). Unset JAVA_HOME to use the built-in jdk-21 default, or point it at the jdk-21 toolchain."
+    throw "JAVA_HOME is JDK $javaMajor; Set JAVA_HOME to JDK 21 for Gradle. Set JAVA_25_HOME separately for LiteRT-LM engine JVM tests."
 }
 
 # Module -> compile task. All three are Android modules (the two libraries have debug/release

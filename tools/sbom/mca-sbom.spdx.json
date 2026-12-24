@@ -2,14 +2,14 @@
   "SPDXID": "SPDXRef-DOCUMENT",
   "creationInfo": {
     "comment": "provenance=repository-input; scan=offline-static; staticFallbackPackages=5; apk=absent",
-    "created": "2026-12-24T04:09:38Z",
+    "created": "2026-12-24T04:35:33Z",
     "creators": [
       "Tool: MCA-SBOM-Generator-2.0.0",
       "Organization: MuYuChat Engineering Team"
     ]
   },
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-32e0c3be2f97bd3f7af6ca6729d3408d8259f88614d706ce63cc83b4624cf73c",
+  "documentNamespace": "https://muyuchat.com/spdxdocs/mca-5275ac1a3837a512d5fd443f8b9ae389ec936e316bca55cb250c8ea93ee91bf4",
   "files": [
     {
       "SPDXID": "SPDXRef-File-agents-worktrees-verify-browser-tool-gradle-libs.versions.toml",
@@ -27824,11 +27824,11 @@
       "checksums": [
         {
           "algorithm": "SHA1",
-          "checksumValue": "1ab259be74100b9ea9b3fb0e56a48664a1baa3da"
+          "checksumValue": "e7ab9cb6c8b3a97992cafaac704dffe2588eddf0"
         },
         {
           "algorithm": "SHA256",
-          "checksumValue": "a955a3fe14881add4d633fb6eecabde74deeda8d132825b87f939a096ab5587c"
+          "checksumValue": "88e3f0b2ff4d9cdb7799fbb008bf10c7d9bba6dfbfd04d04e6dfc5037ce2df2b"
         }
       ],
       "copyrightText": "NOASSERTION",
@@ -62794,7 +62794,7 @@
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "f97d0b1619810e5e54ca49686ce279dfb4f4283c460715b1c0092ced1870b5dd"
+          "checksumValue": "61e0ebe455c48b60c938dfe1643cb5147e2b446a3e8506a3d9dd018f15980071"
         }
       ],
       "comment": "provenance=repository-input; gradleProject=:core:download; appVersion=0.6.1+27; checksumScope=canonical-file-set",
@@ -62861,7 +62861,7 @@
       "originator": "Organization: MuYuChat MCA Team",
       "packageVerificationCode": {
         "packageVerificationCodeExcludedFiles": [],
-        "packageVerificationCodeValue": "94155f3765db60b0804f208218e392b99d79a806"
+        "packageVerificationCodeValue": "ccd0539ca66bbde2ec53e67ea997bd8db50d3d1a"
       },
       "primaryPackagePurpose": "LIBRARY",
       "sourceInfo": "appVersionCode=27; appVersionName=0.6.1; buildFile=core/download/build.gradle.kts; gradleProject=:core:download",

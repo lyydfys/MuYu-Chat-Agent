@@ -3,13 +3,20 @@
 MCA is a bring-your-own-model and bring-your-own-endpoint Android app. It does
 not include model weights, provider accounts, or API keys.
 
+## Select a package
+
+Start with the exact runtime and asset list on the recommendation card. The same model family may have incompatible GGUF, MNN, LiteRT-LM and GenieX exports. A text-only installation cannot validate vision. Check [model examples](MODEL_OPTIMIZATION.md), [runtime evidence](INFERENCE_ENGINE.md) and [failure recovery](TROUBLESHOOTING.md) before changing settings.
+
 ## Capability Matrix
 
 | Area | Supported path | Status | Notes |
 |---|---|---|---|
-| Local chat | MNN CPU engine bundles | Preferred product route | Recommended local chat entries prefer MNN packages when a verified same-model package exists. MCA can download, import, register, verify, and load complete MNN bundles through the MNN CPU runner when the APK is built with the official MNN Android LLM library; development builds without that library return an explicit native-runner error. A complete chat bundle must include `config.json`, `llm_config.json`, `llm.mnn`, `llm.mnn.weight`, and `tokenizer.txt` or `tokenizer.mtok`. |
+| Local chat | MNN CPU and OpenCL bundles | Package dependent | Choose a complete export with its tokenizer and configuration. MCA can download, import, register, verify, and load complete MNN bundles through the MNN CPU runner when the APK is built with the official MNN Android LLM library; development builds without that library return an explicit native-runner error. A complete chat bundle must include `config.json`, `llm_config.json`, `llm.mnn`, `llm.mnn.weight`, and `tokenizer.txt` or `tokenizer.mtok`. |
 | Local chat | GenieX QAIRT / Snapdragon NPU engine bundles | Experimental verified on one flagship | MCA can read Qualcomm `release_assets.json`, prefer China-friendly Hugging Face mirrors for HF-hosted files, select a matching `geniex_qairt` w4a16 bundle, unpack it, and register it as a `GenieX QAIRT NPU` local engine. On 骁龙 8 Elite, `qualcomm/Qwen3-VL-4B-Instruct` passed cold, repeated direct image, Local API image, cancellation recovery and clean V79 destroy gates. The text-only `qualcomm/Qwen3-4B-Instruct-2507` passed native `system,user` roles, ten exact `42` turns, Local API, second load and clean destroy. Both remain experimental because peak DMA-BUF pressure is device-sensitive; RAM is advisory and does not block download. `qualcomm/Qwen3-8B` remains an unverified high-memory research target. |
-| Local chat | GGUF through `llama.cpp` CPU backend | Compatibility path | Best for user-supplied models, uncommon architectures, local vision projector workflows, and the broader GGUF ecosystem. Performance depends on SoC, RAM, storage, thermal state, and quantization. |
+| Local chat | GGUF / llama.cpp | CPU, OpenCL or Hexagon HTP | Model architecture, operators and runtime support determine placement. Some packages include a separate draft. |
+| Local chat | LiteRT-LM 0.21.0 | Package dependent | Check the intended CPU, GPU or accelerator graph. A Qualcomm compiled package can require a specific runtime. |
+| Local chat | Nanbeige Q4_K_M + DFlash2 | Recommended bundle | Separate checksums for the main file and draft. A missing draft in an existing installation can trigger single-step generation. |
+
 | Cloud chat | OpenAI-compatible chat completions | Supported | Use for OpenAI-style providers, self-hosted gateways, and compatible routing services. User provides Base URL, model name, and API key. |
 | Cloud chat | Anthropic Messages | Supported | Base URL must point to the provider root that exposes Anthropic Messages-style endpoints. MCA does not auto-discover vendor-specific routes. |
 | Cloud vision chat | OpenAI-compatible or Anthropic-compatible image input | Supported alpha | Image attachments are sent as inline image data only when the selected cloud chat engine is marked as supporting image input. Capability is provider/model dependent. |
@@ -163,41 +170,18 @@ files; MCA keeps those URLs unchanged because they are not Hugging Face files.
 Model pages for Hugging Face-hosted recommendations also open on `hf-mirror.com`
 by default.
 
-QNN chat recommendations are gated by the model's public `release_assets.json`
-and by MCA real-device smoke evidence, not by the model family name alone. The
-2026-07-10 asset audit found `geniex_qairt` w4a16 packages for
-`qualcomm/Qwen3-4B`, `qualcomm/Qwen3-4B-Instruct-2507`, `qualcomm/Qwen3-8B`,
-and `qualcomm/Qwen3-VL-4B-Instruct`. The same audit found only
-`geniex_llamacpp` universal assets for `qualcomm/Qwen3.5-0.8B`,
-`qualcomm/Qwen3.5-2B`, `qualcomm/Qwen3-0.6B`, `qualcomm/Qwen3-1.7B`,
-`qualcomm/Qwen3-VL-2B-Instruct`, `qualcomm/Gemma-4-E2B-it`, and
-`qualcomm/Gemma-4-E4B-it`, so MCA must not present those entries as QNN/NPU
-chat engines until Qualcomm publishes matching QAIRT assets. The later
-2026-07-11 real-device regression supersedes the first failed VLM attempt:
-`Qwen3-VL-4B-Instruct` completed two same-process direct image turns and two
-same-process Local API image turns on `SM8750P`, with `visionReady=true`, clean
-destroy, 513-635ms TTFT, and 20.61-22.53 tok/s decode. It is therefore the
-current verified unified QAIRT chat-and-vision candidate for this device. The
-text-only `Qwen3-4B-Instruct-2507` later passed a formal isolated product-worker
-regression with native `system,user` roles, ten exact text turns, Local API,
-second load and clean destroy. An earlier create did reproduce DMA-BUF
-exhaustion (`proc_size` about 6.39GB, `total_size` about 6.21GB), so the model
-remains experimental and memory-sensitive rather than being blocked solely by
-RAM. `Qwen3-8B` remains a 24GB+ research target. A follow-up
-HF mirror search for
-Qualcomm-hosted `Qwen3.6`, `Gemma 4`, `Mistral`, and `Ministral` QAIRT assets
-did not reveal a stronger public `geniex_qairt` chat bundle, so MCA should keep
-those model families on MNN/GGUF routes unless a future `release_assets.json`
-proves a real QAIRT package and a real device produces tokens.
+### Distinguishing exports
 
-| Device tier | Suggested model class | Notes |
-|---|---|---|
-| Entry / older phones | 0.5B to 2B MNN when available; otherwise low/mid-quant GGUF | Prioritize responsiveness and thermal stability. |
-| Mainstream flagship | 3B to 8B MNN when available; otherwise Q4-class GGUF | Best balance for daily local chat. |
-| 12GB+ Snapdragon 8 Elite / 8 Elite Gen 5 | `Qwen3-VL-4B-Instruct` GenieX QAIRT w4a16 | Current verified unified QNN/NPU chat-and-vision candidate on the tested `SM8750P`. Repeated direct and API vision turns passed, but the feature remains experimental until more firmware and device families reproduce the result. |
-| Verified with memory sensitivity | `Qwen3-4B-Instruct-2507` GenieX QAIRT w4a16 | The isolated product worker retained native `system,user` roles and passed ten exact text turns, Local API, second load and clean destroy. Keep it experimental because create still has high DMA-BUF pressure; do not block download solely by RAM. |
-| 24GB+ high-memory Snapdragon flagship | `Qwen3-8B` GenieX QAIRT w4a16 | High-quality QNN/NPU experiment. The 12GB `SM8750P` run reached `qairt_llm_create_start` but did not produce token output, so it should not be promoted as a stable engine yet. |
-| High-memory flagship | 9B+ or MoE active-parameter MNN packages; GGUF fallback for unsupported models | Treat as advanced use; validate memory headroom before long sessions. |
+A Qualcomm repository may contain different release assets. Inspect the export format and required libraries. A `geniex_llamacpp` package does not establish that a `geniex_qairt` graph exists. A separate Gemma LiteRT-LM export has its own compatibility requirements.
+
+| Need | Check before downloading |
+|---|---|
+| Short text chat | Start with a small complete package. Increase context after a successful turn. |
+| Code generation | Check the main quantization, supported draft and sampling mode. |
+| Local vision | Confirm the visual component and the runtime’s vision readiness. Test an actual image. |
+| Large MoE models | Reserve space for all shards and temporary downloads. Monitor runtime memory under load. |
+
+Older measurements in the matrix cover specific packages and devices. For a current acceptance record see [benchmarks](BENCHMARKS.md).
 
 ## Local Image Recommendations
 
@@ -220,12 +204,11 @@ required smoke test pass.
 
 ### Snapdragon NPU Image and Vision Gates
 
-MCA separates four states that should not be collapsed in UI, documentation, or
-release notes:
+Use these stages to locate failures and describe what the evidence establishes.
 
 | State | Meaning | User-facing claim |
 |---|---|---|
-| Device candidate | The SoC is in a supported Snapdragon tier, such as `SM8550`, `SM8750`, or `SM8850`. | "NPU route is available for validation." |
+| Device candidate | Hardware information suggests an accelerator route. | "Candidate route, execution unconfirmed." |
 | Runtime files found | QNN/QAIRT runtime libraries and HTP skel are packaged and detected. | "QNN runtime files were found." |
 | Runtime load not requested | MCA has not attempted the native load probe yet. | "QNN runtime still needs validation." |
 | Runtime load failed | QNN files were found, but the native load probe failed. | "QNN runtime is present but cannot enter smoke validation yet." |
@@ -238,12 +221,9 @@ release notes:
 | Semantic generation passed | Prompt embedding, QNN UNet sampling, QNN VAE decode, and PNG output all completed for the requested bundle. | "This QNN image engine can generate images on this device." |
 | NPU active | Runtime logs prove QNN/HTP graph execution for the actual request. | "This run used Snapdragon NPU." |
 
-For Snapdragon 8 Gen 2 class devices, SD1.5-style QNN image bundles are the
-first target. For Snapdragon 8 Gen 3, Snapdragon 8 Elite, and newer devices,
-SDXL-class QNN bundles may be shown as experimental only after enough memory is
-available. Other devices keep using the CPU/MNN/GGUF compatibility routes.
+For a first image test, start with a smaller complete bundle at its documented resolution. If memory pressure interrupts the run, record the failed stage before changing model size.
 
-Current real-device evidence: on `SM8750P` / Android 16, the SD1.5
+Earlier device evidence for this specific image bundle: on `SM8750P` / Android 16, the SD1.5
 CyberRealistic QNN bundle completed 512x512 semantic generation with MNN CLIP
 conditioning, QNN UNet, and QNN VAE decode. The 4-step smoke run reported
 `npuActive=true`, finite prompt embeddings, and about 185ms per UNet step; the

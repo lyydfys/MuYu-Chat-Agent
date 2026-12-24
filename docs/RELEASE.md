@@ -27,45 +27,27 @@ keyPassword=...
 
 ## Build an arm64 release APK
 
+Use the repository root and the [build prerequisites](BUILD.md). The SDK root below must contain the QAIRT headers and runtime libraries. The separate Hexagon SDK must contain `incs`. Confirm signing configuration and use the same certificate as the installed release.
+
 ```powershell
-$env:JAVA_HOME='<path-to-jdk-21>'
-$env:ANDROID_HOME='<path-to-android-sdk>'
-$env:MCA_QNN_SDK_ROOT='<path-to-qairt-sdk>'
-.\gradlew.bat :app:assembleRelease -Pmca.abis=arm64-v8a
+$env:JAVA_HOME = '<jdk-21>'
+$env:JAVA_25_HOME = '<java-25-runtime>'
+$env:ANDROID_HOME = '<android-sdk>'
+$env:MCA_QNN_SDK_ROOT = '<qairt-sdk>'
+$env:MCA_HEXAGON_SDK_ROOT = '<hexagon-sdk>'
+.\scripts\release.ps1 -OutRoot artifacts/releases/rc
 ```
 
-The APK is generated under:
-
-```text
-app/build/outputs/apk/release/
-```
+Wait for `RELEASE PASS`. The output folder contains the signed APK, checksum and audit directory. Keep the build record under `artifacts/release-build-records/` private. Inspect the signature, 16 KB alignment report, DSH assets, SPDX file, `libggml-hexagon-mca.so` and DSP libraries for v73, v75, v79, v81 and v85. The QNN runtime library list is separate. A successful Gradle task alone does not verify these artifacts.
 
 ## Publish
 
-Do not upload debug APKs as public installer packages. Publish the signed
-arm64 release APK and its SHA-256 checksum as GitHub Release assets.
+1. Update the app version and increment the code. Run the full JVM test matrix, review skipped tests and check relevant native paths. Record any unverified surfaces and actual commands. Keep submodule revisions and patch evidence with the build.
+2. Install the signed APK over the previous version on a device with existing data. Check cold start, re-entry, model inventory, chat, authenticated streaming, cancellation, unload and recovery. Record measurements and limitations separately for each backend.
+3. Push the verified source commit. Create a draft GitHub Release targeting that exact commit. Attach only the signed APK and matching checksum from this run. Compare both asset sizes and SHA-256 digests with local files before publication.
+4. Publish a stable tag only after acceptance. Confirm the release URL, tag commit and update discovery. Mark preview builds as prereleases. If a published binary needs a fix, increment the version and build again to keep existing downloads traceable.
 
-For a stable release, first set a non-prerelease `versionName`, increment
-`versionCode`, run the full JVM test matrix, build the signed arm64 release
-with the QAIRT SDK configured, verify its APK v2 signature, and create a tag
-named `v<version>` at the verified source commit. The release notes must state
-the package version, ABI, checksum, validation commands, and experimental
-capabilities.
-
-For an alpha release, keep the prerelease suffix in `versionName` and create
-the GitHub Release with its prerelease flag enabled.
-
-To refresh an already-published release without a new version, rebuild the
-signed APK, verify its signature and SHA-256, then replace the existing assets
-using the same filenames:
-
-```powershell
-gh release upload v<version> .\MCA-v<version>-arm64-v8a.apk .\MCA-v<version>-arm64-v8a.apk.sha256 --clobber
-```
-
-Do not add a differently named APK for the same version. Update
-`docs/releases/v<version>.md` and the GitHub Release body with the new SHA-256
-and the exact source commit used for the replacement.
+The [v0.6.1 notes](releases/v0.6.1.md) identify a specific artifact. Follow the naming contract below for future builds.
 
 ## In-app update contract
 

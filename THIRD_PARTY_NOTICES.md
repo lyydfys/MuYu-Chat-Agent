@@ -44,6 +44,12 @@ including AndroidX, Jetpack Compose, Kotlin coroutines, OkHttp, Room, WorkManage
 and test libraries. Their licenses are governed by their respective upstream
 projects.
 
+### LiteRT-LM and accelerator dependencies
+
+- [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) is distributed under Apache-2.0. MCA pins `com.google.ai.edge.litertlm:litertlm-android:0.21.0` in the [engine module](core/engine/build.gradle.kts).
+- The [native build](core/native/build.gradle.kts) consumes separately provisioned Qualcomm SDK inputs. Check the applicable QAIRT and Hexagon agreements for each runtime component before redistribution. A project license does not grant rights to the SDK or model weights.
+- [Source SPDX inventory](tools/sbom/mca-sbom.spdx.json) and the release-specific APK inventory cover different inputs. Consult the latter when auditing a binary.
+
 ### GenieX Android
 
 - Current build input: `vendor/geniex/geniex-android-0.10.0-mca1.aar`
