@@ -30,7 +30,7 @@ on:
   pull_request:
   push:
     branches:
-      - master
+      - enterprise-refactor
 
 jobs:
   verify:
@@ -43,7 +43,16 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Set up JDK
+      - name: Set up Java 25 for LiteRT-LM engine tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Save engine test runtime
+        run: echo "JAVA_25_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 21 for Gradle
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -71,12 +80,7 @@ jobs:
       # Every Gradle step below passes it, so no step can accidentally take the fail-closed path
       # and report a confusing SDK error instead of a real compile or test result.
       #
-      # This job pins JDK 21, and that choice is load-bearing. Verified, not assumed: on JDK 17
-      # :core:engine:testDebugUnitTest fails 7 tests with UnsupportedClassVersionError (class
-      # file version 65.0 against 61.0) because litertlm-android targets Java 21. The same
-      # commit on JDK 21 reports 338 suites, 3129 tests, 0 failures, 10 skipped, BUILD
-      # SUCCESSFUL -- so those 7 are an environment artefact, not a code defect, and this job
-      # must stay on 21.
+      # core:engine uses JAVA_25_HOME for its test JVM. Gradle stays on JDK 21.
       - name: Run unit tests (stub QNN bindings)
         run: ./gradlew testDebugUnitTest --stacktrace -PmcaQnnTypedBindingsRequired=false
 
