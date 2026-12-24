@@ -196,6 +196,20 @@ static void check_ignores_tail_and_invalid_samples() {
 }
 
 int main() {
+    mca::llm::NanbeigeVerification v;
+    require(v.choose(7, 48) == 0, "plain response");
+    v.code = true;
+    require(v.choose(7, 47) == 0 && v.choose(7, 48) == 7, "anchor");
+    for (int i=0; i<4; ++i) v.observe(1);
+    require(v.choose(7, 56) == 3 && v.choose(2, 56) == 2, "narrow and cap");
+    v.observe(3);
+    require(v.choose(7, 59) == 7, "expand");
+    int winner = -1;
+    const float scores[] = {0.5f, 1.0f, -1.0f};
+    require(!v.uncertain(scores, 3, false, winner) && winner == 1, "confident row");
+    require(v.uncertain(scores, 3, true, winner), "structural recheck");
+    v.repair(59);
+    require(v.choose(7, 67) == 0, "early repair disables speculation");
     check_disabled_and_metadata();
     check_high_acceptance_never_pauses();
     check_prose_mid_rejected_pause_backoff_and_recovery();

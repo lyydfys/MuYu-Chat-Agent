@@ -429,6 +429,11 @@ int LlamaModelLoader::load_model(
 
     result.model_file_size_bytes = regular_file_size_bytes(request.model_path);
 
+    if (effective.n_gpu_layers != 0 && effective.moe_cache_mib == 0 &&
+        effective.split_mode == "none" && effective.main_gpu == 0) {
+        cache_devices[0] = nanbeige_preferred_device(request.model_path, result.model_file_size_bytes);
+    }
+
     auto restore_load_state_for_attempt = [&]() {
         result.spec_requested = effective.spec_type != "none";
         result.spec_context_ready = false;
@@ -466,6 +471,10 @@ int LlamaModelLoader::load_model(
 
         std::list<std::string> moe_patterns;
         std::vector<llama_model_tensor_buft_override> tensor_overrides;
+        if (effective.moe_cache_mib == 0 && cache_devices[0] && effective.n_gpu_layers != 0) {
+            model_params.devices = cache_devices;
+            model_params.no_host = true;
+        }
         int mapped_layers = effective.n_cpu_moe;
         if (effective.moe_cache_mib > 0) {
             model_params.devices = cache_devices;
@@ -698,7 +707,21 @@ int LlamaModelLoader::load_model(
                 return 15;
             }
             if ((effective.spec_type == "draft-dflash2" || effective.spec_type == "draft-dspark") &&
-                !load_dflash2(request.model_path, ctx_params, cache_devices, result)) return 20;
+                !load_dflash2(request.model_path, ctx_params, cache_devices, result)) {
+                // A legacy profile or a file removed after preflight must not
+                // invalidate an already loaded, healthy Nanbeige target.
+                if (effective.spec_type != "draft-dflash2" || result.model_architecture != "nanbeige" ||
+                    result.mtp_context || result.draft_model) return 20;
+                result.warning_message += "南北阁草稿不可用，本次使用主模型。 " + result.error_message;
+                result.error_message.clear();
+                effective.spec_type = "none";
+                effective.spec_draft_n_max = 0;
+                result.effective_config.spec_type = "none";
+                result.effective_config.spec_draft_n_max = 0;
+                result.spec_requested = false;
+                result.spec_context_ready = false;
+                return 0;
+            }
             if (effective.spec_type == "draft-mca-v3" &&
                 !load_v3_draft(request.model_path, result)) return 20;
             result.spec_context_ready = true;

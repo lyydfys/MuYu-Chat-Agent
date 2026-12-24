@@ -129,7 +129,7 @@ internal fun recommendedFileVia(
 }
 
 /**
- * Resolve a single repository snapshot, primary first, optional companion last.
+ * Resolve pinned repository snapshots, primary first, optional companion last.
  * Keep catalog pins even if the server omits metadata from the file listing.
  */
 internal fun recommendedGgufShardFilesVia(
@@ -139,15 +139,16 @@ internal fun recommendedGgufShardFilesVia(
     val shards = model.ggufShards
     require(shards.isNotEmpty()) { "${model.title} 不是多分片 GGUF 推荐。" }
     val files = port.listGgufFiles(model.repoId, model.revision, model.provider)
-    fun resolve(path: String, size: Long?, sha: String?, label: String): RemoteModelFile {
+    fun resolve(path: String, size: Long?, sha: String?, label: String,
+                source: List<RemoteModelFile> = files, repo: String = model.repoId): RemoteModelFile {
         val expectedPath = path.trim().replace('\\', '/')
         val expectedName = expectedPath.substringAfterLast('/')
         val match = if (model.dflash2Draft != null) {
-            files.singleOrNull { it.path == expectedPath && it.name == expectedName }
+            source.singleOrNull { it.path == expectedPath && it.name == expectedName }
         } else {
-            files.firstOrNull { it.path.equals(expectedPath, ignoreCase = true) }
-                ?: files.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
-        } ?: error("推荐${label}缺失或不唯一：${model.repoId} / $expectedPath")
+            source.firstOrNull { it.path.equals(expectedPath, ignoreCase = true) }
+                ?: source.firstOrNull { it.name.equals(expectedName, ignoreCase = true) }
+        } ?: error("推荐${label}缺失或不唯一：$repo / $expectedPath")
         if (size != null && match.sizeBytes != null) {
             require(match.sizeBytes == size) {
                 "推荐${label}大小不匹配：$expectedName，期望 $size，实际 ${match.sizeBytes}"
@@ -163,7 +164,12 @@ internal fun recommendedGgufShardFilesVia(
     return buildList {
         shards.forEach { add(resolve(it.fileName, it.expectedSizeBytes, it.sha256, "分片")) }
         model.dflash2Draft?.let {
-            add(resolve(DFlash2DraftSpec.FILE_NAME, it.expectedSizeBytes, it.sha256, " DFlash2 草稿"))
+            val origin = it.repository
+            val drafts = origin?.let { repo ->
+                port.listGgufFiles(repo.repoId, repo.revision, model.provider)
+            } ?: files
+            add(resolve(DFlash2DraftSpec.FILE_NAME, it.expectedSizeBytes, it.sha256,
+                " DFlash2 草稿", drafts, origin?.repoId ?: model.repoId))
         }
         model.ggufShardProjector?.let { projector ->
             val projectorFiles = port.listGgufFiles(projector.repoId, projector.revision, projector.provider)

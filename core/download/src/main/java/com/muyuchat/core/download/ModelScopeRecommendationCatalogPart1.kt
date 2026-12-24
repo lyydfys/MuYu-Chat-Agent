@@ -468,6 +468,7 @@ internal val RECOMMENDED_MODELS_PART_1 = listOf(
             projectorFileName = "gemma-4-E2B-it-mmproj.gguf"
         )
     ),
+    NANBEIGE_43_3B_Q4_K_M_DFLASH2,
     NANBEIGE_43_3B_IQ4_NL_DFLASH2,
     ModelScopeRecommendedModel(
         id = "nanbeige43_3b_litertlm_htp",

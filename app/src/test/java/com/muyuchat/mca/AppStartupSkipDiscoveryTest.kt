@@ -17,6 +17,14 @@ import org.junit.Test
  * 原实现于是走进 `startupJob ?: return` —— 按钮静默失效，而这一刻恰恰是最需要它的时刻。
  */
 class AppStartupSkipDiscoveryTest {
+    @Test
+    fun repeatedLauncherDoesNotMasqueradeAsAProcessCrash() {
+        assertFalse(previousProcessInterrupted(true, "live", "live"))
+        assertTrue(previousProcessInterrupted(true, "dead", "live"))
+        assertTrue(previousProcessInterrupted(true, "", "live"))
+        assertFalse(previousProcessInterrupted(false, "dead", "live"))
+    }
+
 
     @Test
     fun `a stale persisted starting flag without a job must restart instead of doing nothing`() {

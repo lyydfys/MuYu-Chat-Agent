@@ -46,6 +46,22 @@ class AdaptiveTuningContractsTest {
     }
 
     @Test
+    fun nanbeigePairUsesSevenOnlyForAnAcceleratedNonPowerSavingPlan() {
+        fun plan(capability: String, mode: PerformanceMode) = TuningEngine().recommendAdaptive(
+            device = device(), modelParametersB = 3.0, modelName = "Nanbeige",
+            runtimeIdentity = identity("nb", setOf(capability, "gpu_offload")),
+            capabilities = ModelTuningCapabilities(runtime = TuningRuntime.LLAMA_CPP,
+                supportsBatchTuning = true, supportsGpuOffload = true),
+            preference = UserPreference(mode), modelSizeBytes = 2_793_675_360L
+        ).executionProfile.loadBound
+        val pair = "nanbeige_q4km_dynamic"
+        assertEquals("draft-dflash2", plan(pair, PerformanceMode.Speed).speculativeType)
+        assertEquals(7, plan(pair, PerformanceMode.Speed).speculativeDraftMax)
+        assertNotEquals("draft-dflash2", plan(pair, PerformanceMode.PowerSave).speculativeType)
+        assertNotEquals("draft-dflash2", plan("nanbeige_unpaired", PerformanceMode.Speed).speculativeType)
+    }
+
+    @Test
     fun codeV3SpeedUsesFullVerificationBlockAndRespectsContextLimit() {
         fun plan(offload: Boolean, cap: Int? = null, mode: PerformanceMode = PerformanceMode.Speed): AdaptiveTuningRecommendation {
             val flags = buildSet {

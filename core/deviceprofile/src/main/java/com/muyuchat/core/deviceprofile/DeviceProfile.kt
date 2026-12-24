@@ -51,7 +51,7 @@ data class DeviceProfile(
         )
 
     val displayTotalRamBytes: Long
-        get() = advertisedRamBytes.takeIf { it > 0L } ?: totalRamBytes
+        get() = nominalRamBytes(totalRamBytes, advertisedRamBytes)
 
     fun toJson(): JSONObject = JSONObject()
         .put("socManufacturer", socManufacturer)
@@ -95,6 +95,18 @@ enum class ThermalStatus {
     Shutdown
 }
 
+/** Estimate the display tier only. Never add swap or use this value as an allocation budget. */
+internal fun nominalRamBytes(total: Long, advertised: Long): Long {
+    if (total <= 0L) return advertised.coerceAtLeast(0L)
+    if (advertised <= 0L) return total
+    val gib = 1L shl 30
+    // Some ROMs include memory expansion in advertisedMem. Allow for reserved physical RAM.
+    if (advertised >= total && advertised - total <= maxOf(gib, total / 6)) return advertised
+    val remainder = total % gib
+    if (remainder == 0L || total > Long.MAX_VALUE - gib) return total
+    return total - remainder + gib
+}
+
 class DeviceProfileReader(private val context: Context) {
     private val appContext = context.applicationContext
 
@@ -106,7 +118,7 @@ class DeviceProfileReader(private val context: Context) {
         val chipsetCode = DeviceAccelerationAnalyzer.normalizeChipsetCode("${soc.manufacturer} ${soc.model}")
         val acceleration = DeviceAccelerationAnalyzer.assess(
             soc = soc,
-            totalRamBytes = memory.advertisedBytes.takeIf { it > 0L } ?: memory.totalBytes,
+            totalRamBytes = nominalRamBytes(memory.totalBytes, memory.advertisedBytes),
             qnnRuntime = QnnRuntimeStatus.inspect(
                 searchDirectories = qnnRuntimeSearchDirectories(),
                 probeLibraries = true,

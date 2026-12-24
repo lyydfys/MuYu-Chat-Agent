@@ -136,6 +136,19 @@ bool validate_header(FILE *file, const ModelLoadResult &target, bool &mixed) {
 
 } // namespace
 
+// Prefer HTP for the two measured dense packages. Other files and devices
+// retain normal backend selection, including user-selected CPU mode.
+ggml_backend_dev_t nanbeige_preferred_device(const std::string &path, std::uint64_t size) {
+    if (size != 2793675360ULL && size != 2490192800ULL) return nullptr;
+    std::unique_ptr<gguf_context, decltype(&gguf_free)> header(
+            gguf_init_from_file(path.c_str(), {true, nullptr}), gguf_free);
+    const auto key = header ? gguf_find_key(header.get(), "general.architecture") : -1;
+    if (key < 0 || gguf_get_kv_type(header.get(), key) != GGUF_TYPE_STRING ||
+        std::string(gguf_get_val_str(header.get(), key)) != "nanbeige") return nullptr;
+    auto *reg = ggml_backend_reg_by_name("HTP");
+    return reg && ggml_backend_reg_dev_count(reg) ? ggml_backend_reg_dev_get(reg, 0) : nullptr;
+}
+
 bool load_dflash2(const std::string &target_path, const llama_context_params &target,
                   ggml_backend_dev_t *devices, ModelLoadResult &result) {
     File file = open_sibling(target_path);

@@ -128,6 +128,10 @@ class LlamaCppRuntimeParameterAdapter(
             sourceByField["n_ubatch"] = "dependency-normalization"
             warnings += "n_ubatch normalized to $divisor because it must divide n_batch=$nBatch"
         }
+        if ("nanbeige_unpaired" in identity.capabilities && requestedLoad["spec_type"] == "draft-dflash2") {
+            normalizeLoad("spec_type", "none", "南北阁配套草稿缺失或不匹配，本次仅使用主模型")
+            normalizeLoad("spec_draft_n_max", 0, "未启用草稿")
+        }
         val specType = requestedLoad["spec_type"]?.toString() ?: "none"
         if (specType == "none") requestedLoad["spec_draft_n_max"] = 0
         val pairedPrefix = specType == "draft-dflash2" &&

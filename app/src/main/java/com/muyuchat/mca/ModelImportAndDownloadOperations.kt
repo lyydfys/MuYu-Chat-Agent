@@ -35,9 +35,10 @@ internal suspend fun reconcileModelIdentitiesFor(
     modelIdentityReferenceMigration: ModelIdentityReferenceMigration,
     store: UiStateWriter<ModelIdentityFields>,
     getDurableChatSessions: () -> List<ChatSessionRecord>,
-    setDurableChatSessions: (List<ChatSessionRecord>) -> Unit
+    setDurableChatSessions: (List<ChatSessionRecord>) -> Unit,
+    startup: Boolean = false
 ) = chatSessionPersistenceMutex.withLock {
-    val result = modelIdentityReferenceMigration.reconcileAndMigrate()
+    val result = modelIdentityReferenceMigration.reconcileAndMigrate(startup)
     if (result.idMapping.isNotEmpty()) {
         fun canonical(id: String?): String? = result.idMapping[id] ?: id
         store.update { state ->

@@ -133,6 +133,8 @@ bool LlamaSpeculativeEngine::prepare_speculative_request(SpeculativeEnvironment 
                 !env.dense_guard_opt_out &&
                 env.spec_draft_n_max >= 2;
         env.dense_guard->reset(env.spec_draft_n_max, enable_guard);
+        env.dense_guard->verification.enabled = enable_guard && env.nanbeige_dynamic &&
+                env.starts_code && env.needs_single_step;
     }
     if (env.draft_history) env.draft_history->begin(size_t(-1));
     if (env.spec_prompt_tokens) env.spec_prompt_tokens->clear();
@@ -362,6 +364,9 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
             result.done = true;
             return result;
         }
+        if (env.dense_guard && env.dense_guard->verification.enabled && env.starts_code) {
+            env.dense_guard->verification.code = env.starts_code(token);
+        }
         if (env.spec_pending_token) *env.spec_pending_token = token;
         if (env.spec_pending_valid) *env.spec_pending_valid = true;
         if (env.draft_history && dflash && env.spec_type == "draft-dflash2" && env.spec_prompt_tokens) {
@@ -396,7 +401,10 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     if (policy && !io && policy->due()) update_policy();
     auto *guard = dflash && env.spec_type == "draft-dflash2" && !policy &&
                   env.dense_guard && env.dense_guard->enabled() ? env.dense_guard : nullptr;
-    const int n_max = policy ? policy->choose(allowed) : (guard ? guard->choose(allowed) : allowed);
+    auto *dynamic = guard && guard->verification.enabled && env.temperature == 0.0f &&
+            env.needs_single_step ? &guard->verification : nullptr;
+    const int n_max = dynamic ? dynamic->choose(allowed, env.completion_tokens) :
+            policy ? policy->choose(allowed) : guard ? guard->choose(allowed) : allowed;
     using Clock = std::chrono::steady_clock;
     const auto start = (policy || guard) ? Clock::now() : Clock::time_point{};
     const auto target_before = policy ? env.timing->target_us : 0;
@@ -404,7 +412,9 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     MoeDraftIoPolicy::Confidence confidence;
     int proposed = 0;
     auto observe = [&](int width, unsigned accepted) {
-        if (guard) {
+        if (dynamic) {
+            if (width > 0) dynamic->observe(int(accepted) + 1);
+        } else if (guard) {
             const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start);
             guard->observe(width, accepted, static_cast<uint64_t>(std::max<int64_t>(1, elapsed.count())));
         }
@@ -451,7 +461,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
 #else
     const bool engine_history = true;
 #endif
-    if (n_max > 0 && dflash && env.spec_type == "draft-dflash2" && !io &&
+    if (!dynamic && n_max > 0 && dflash && env.spec_type == "draft-dflash2" && !io &&
             env.draft_history && engine_history && env.spec_prompt_tokens &&
             env.spec_draft_tokens && env.spec_pending_token) {
         const int history_width = std::min(n_max, 7);
@@ -559,7 +569,7 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
         env.spec_draft_tokens->resize(verify);
         draft_q.resize(verify);
     }
-    const size_t draft_size = env.spec_draft_tokens ? env.spec_draft_tokens->size() : 0;
+    size_t draft_size = env.spec_draft_tokens ? env.spec_draft_tokens->size() : 0;
     if ((int) draft_size + 1 > env.n_batch) {
         if (env.last_error) {
             *env.last_error = env.spec_type + " verification batch exceeds effective n_batch.";
@@ -590,6 +600,31 @@ SpecStepResult LlamaSpeculativeEngine::speculative_step(SpeculativeEnvironment &
     }
     if (env.record_gpu_execution) env.record_gpu_execution();
 
+    // Check before sampler, draft KV injection and streaming publication. Replaying
+    // the current block cannot retract previously emitted tokens or advance RNG.
+    if (dynamic && draft_size && env.needs_single_step(pending_tok, *env.spec_draft_tokens)) {
+        if (!env.trim_speculative_contexts || !env.trim_speculative_contexts(base, "nanbeige recheck")) {
+            result.ok = false;
+            return result;
+        }
+        if (env.is_stopped && env.is_stopped()) {
+            result.done = true;
+            return result;
+        }
+        dynamic->repair(env.completion_tokens);
+        common_speculative_accept(env.speculative, 0, 0);
+        env.spec_draft_tokens->clear();
+        draft_size = 0;
+        mca::llama::batchClear(*env.batch);
+        mca::llama::batchAdd(*env.batch, pending_tok, base, {0}, true);
+        if (llama_decode(env.context, *env.batch) != 0) {
+            if (env.last_error) *env.last_error = "Nanbeige single-step verification failed.";
+            if (env.invalidate_speculative_contexts) env.invalidate_speculative_contexts("nanbeige_recheck_failed");
+            result.ok = false;
+            return result;
+        }
+        phases.finish(&MoeDecodeTiming::target_us);
+    }
     if (!code && !v3 && !common_speculative_process(env.speculative, to_common_batch(*env.batch))) {
         if (env.last_error) {
             *env.last_error = "common_speculative_process failed during " + env.spec_type + " verification.";

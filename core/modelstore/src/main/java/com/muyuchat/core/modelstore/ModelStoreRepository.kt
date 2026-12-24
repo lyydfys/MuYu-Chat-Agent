@@ -20,9 +20,15 @@ class ModelStoreRepository(private val context: Context) {
 
     fun reconcileStableIdentities(): ModelIdentityReconciliation = reconcileStableIdentitiesImpl()
 
+    fun reconcileStartupIdentities(): ModelIdentityReconciliation = reconcileStableIdentitiesImpl(startup = true)
+
     fun pendingIdentityReferenceMigration(): Map<String, String> = pendingIdentityReferenceMigrationImpl()
 
     fun acknowledgeIdentityReferenceMigration() = acknowledgeIdentityReferenceMigrationImpl()
+
+    fun acknowledgeIdentityReferenceMigration(expected: Map<String, String>) = synchronized(MODEL_IMPORT_LOCK) {
+        if (pendingIdentityReferenceMigrationImpl() == expected) acknowledgeIdentityReferenceMigrationImpl()
+    }
 
     fun importFromUris(
         uris: List<Uri>,

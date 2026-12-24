@@ -212,6 +212,15 @@ class TuningEngine {
             modelSizeBytes > device.availableRamBytes
         val adaptivePlan = when {
             runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
+                "nanbeige_q4km_dynamic" in runtimeIdentity.capabilities &&
+                preference.mode != PerformanceMode.PowerSave && capabilities.supportsGpuOffload &&
+                !cannotBeResident -> stablePlan.copy(
+                    advancedJson = LlamaAdvancedParams(
+                        nGpuLayers = -1, splitMode = "none", nParallel = 1,
+                        specType = "draft-dflash2", specDraftNMax = 7
+                    ).toJsonString()
+                )
+            runtimeIdentity.runtime == LocalChatRuntime.LLAMA_CPP &&
                 runtimeIdentity.capabilities.any { it == "minicpm5_lco_hybrid" || it == "minicpm5_lco_dspark" } &&
                 preference.mode != PerformanceMode.PowerSave && capabilities.supportsGpuOffload ->
                 stablePlan.withMiniCpmLco(stableDevice, "minicpm5_lco_dspark" in runtimeIdentity.capabilities)

@@ -42,6 +42,18 @@ class RuntimeParametersTest {
     }
 
     @Test
+    fun missingNanbeigeDraftDoesNotPoisonAStoredLoadRequest() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val req = """{"spec_type":"draft-dflash2","spec_draft_n_max":7}"""
+        fun resolve(cap: String) = adapter.resolveLoadProfile(
+            identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload", cap)), req
+        ).profile.resolvedLoadBoundValues
+        assertEquals("none", resolve("nanbeige_unpaired").value("spec_type"))
+        assertEquals(0, resolve("nanbeige_unpaired").value("spec_draft_n_max"))
+        assertEquals("draft-dflash2", resolve("nanbeige_q4km_dynamic").value("spec_type"))
+    }
+
+    @Test
     fun denseDflash2Block8DefaultsToSevenWithoutChangingSparseMoeOrExplicitOverrides() {
         val adapter = LlamaCppRuntimeParameterAdapter()
         val dense = identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload", "dflash2_block_8"))

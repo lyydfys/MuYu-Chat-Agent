@@ -113,9 +113,9 @@ internal fun normalizeImageReferenceForVideo(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isEmpty()) return null
     return when {
-        trimmed.startsWith("file://", ignoreCase = true) -> {
+        trimmed.startsWith("file:/", ignoreCase = true) -> {
             runCatching { File(URI.create(trimmed)).path }
-                .getOrElse { trimmed.removePrefix("file://").removePrefix("FILE://") }
+                .getOrElse { trimmed.substringAfter(':').removePrefix("//").takeIf { it.startsWith('/') } ?: return null }
                 .trim()
                 .takeIf { it.isNotEmpty() }
         }
@@ -136,7 +136,7 @@ internal fun isVideoImageReferenceReadable(context: Context, reference: String):
                 context.contentResolver.openAssetFileDescriptor(Uri.parse(trimmed), "r")?.use { true } == true
             }.getOrDefault(false)
         }
-        trimmed.startsWith("file://", ignoreCase = true) -> {
+        trimmed.startsWith("file:/", ignoreCase = true) -> {
             val path = normalizeImageReferenceForVideo(trimmed) ?: return false
             val file = File(path)
             file.isFile && file.canRead()

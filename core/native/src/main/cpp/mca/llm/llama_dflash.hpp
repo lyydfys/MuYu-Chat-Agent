@@ -11,6 +11,8 @@ inline bool dflash_mixed_features(const std::string &source, const std::string &
     return name == "RadixArk Dflash2" && base == "Qwen4 35B A3B";
 }
 
+ggml_backend_dev_t nanbeige_preferred_device(const std::string &path, std::uint64_t size);
+
 // The draft borrows the target token embedding. Its context must be released
 // before either model. Loading is explicit and cannot choose another model path.
 bool load_dflash2(const std::string &target_path, const llama_context_params &target,

@@ -2,6 +2,8 @@
 // (T2B16 R7-C5 split).
 
 #include <cstddef>
+#include <cstring>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -170,6 +172,28 @@ mca::llm::SpeculativeEnvironment make_speculative_environment_locked() {
     env.record_gpu_execution = []() { record_gpu_decode_execution_locked(); };
     env.timing = decode_timing_locked();
     env.dense_guard = g_effective_config.moe_cache_mib <= 0 ? &g_dense_draft_guard : nullptr;
+    env.starts_code = [](llama_token token) {
+        char piece[128];
+        const int size = llama_token_to_piece(llama_model_get_vocab(g_model), token, piece, sizeof(piece), 0, false);
+        return size >= 3 && size <= int(sizeof(piece)) &&
+                std::string_view(piece, size).find("```") != std::string_view::npos;
+    };
+    env.needs_single_step = [](llama_token pending, const llama_tokens &draft) {
+        const auto *vocab = llama_model_get_vocab(g_model);
+        const int count = llama_vocab_n_tokens(vocab);
+        for (size_t row = 0; row <= draft.size(); ++row) {
+            char piece[128];
+            const auto input = row ? draft[row - 1] : pending;
+            const int size = llama_token_to_piece(vocab, input, piece, sizeof(piece), 0, false);
+            const bool boundary = size > 0 && size <= int(sizeof(piece)) &&
+                    (piece[size - 1] == '\n' || piece[size - 1] == '`');
+            int best = -1;
+            if (mca::llm::NanbeigeVerification::uncertain(
+                    llama_get_logits_ith(g_context, int(row)), count, boundary, best)) return true;
+            if (row == draft.size() || best != draft[row]) break;
+        }
+        return false;
+    };
     env.draft_history = &g_draft_history;
     return env;
 }
@@ -180,6 +204,13 @@ bool prepare_speculative_request_locked() {
     // environment and no return path can drop it.
     auto env = make_speculative_environment_locked();
     if ((env.spec_type == "draft-dflash2" || env.spec_type == "draft-dspark") && g_draft_model) {
+        char arch[32]{}, type[16]{};
+        env.nanbeige_dynamic = env.spec_type == "draft-dflash2" && env.temperature == 0.0f &&
+                g_model && llama_model_n_layer(g_model) == 44 &&
+                llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)) > 0 &&
+                std::strcmp(arch, "nanbeige") == 0 &&
+                llama_model_meta_val_str(g_model, "general.file_type", type, sizeof(type)) > 0 &&
+                std::strcmp(type, "15") == 0;
         char policy[32]{};
         const int bytes = llama_model_meta_val_str(g_draft_model.get(), "mca.draft.policy",
                                                     policy, sizeof(policy));

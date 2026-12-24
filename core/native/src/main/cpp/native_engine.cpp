@@ -599,6 +599,14 @@ Java_com_muyuchat_core_nativebridge_NativeLlamaBridge_generateNextChunk(JNIEnv *
         auto spec_env = make_speculative_environment_locked();
         const auto chunk = mca::llm::LlamaSpeculativeEngine::generate_chunk(
                 spec_env, g_cached_token_chars, g_completion_tokens, g_n_predict);
+        const auto &verification = g_dense_draft_guard.verification;
+        if (verification.enabled && (g_completion_tokens == 1 || chunk.is_failed ||
+                (g_spec_done || (g_spec_steps > 0 && g_spec_steps % 32 == 0)))) {
+            __android_log_print(ANDROID_LOG_INFO, "MCA-llama",
+                    "nanbeige_dynamic code=%d proposals=%d rechecks=%d width=%d",
+                    int(verification.code), verification.proposals, verification.repairs,
+                    verification.choose(g_effective_config.spec_draft_n_max, int(g_completion_tokens)));
+        }
         mca::llm::DenseDraftGuard::Transition guard_tr{};
         while (g_dense_draft_guard.take_transition(guard_tr)) {
             __android_log_print(ANDROID_LOG_INFO, "MCA-llama",

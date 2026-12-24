@@ -283,6 +283,12 @@ internal fun otherModelIntros(): Map<String, ModelIntro> {
         "bitcpm4_cann_1b_tq2" to bitcpm("1B", "1B 级稠密（1.58-bit 三值 QAT）"),
         "bitcpm4_cann_3b_tq2" to bitcpm("3B", "3B 级稠密（1.58-bit 三值 QAT）"),
         "bitcpm4_cann_8b_tq2" to bitcpm("8B", "8B 级稠密（1.58-bit 三值 QAT）"),
+        "nanbeige43_3b_litertlm_htp" to nanbeige3b.copy(
+            variantNote = "独立 LiteRT-LM HTP 文本模型，约 3.11 GB，使用预编译的循环计算图，无需 GGUF 草稿。"
+        ),
+        "nanbeige43_3b_q4_k_m_dflash2" to nanbeige3b.copy(
+            variantNote = "官方 Q4_K_M 主模型与 DFlash2 Q4_0-mix 草稿配对安装，使用 MCA 内置 HTP 后端。可关闭推测解码以减少内存占用。"
+        ),
         "nanbeige43_3b_iq4_nl_dflash2" to nanbeige3b.copy(
             variantNote = "本包为 imatrix 校准的 IQ4_NL 主模型加配套 DFlash2 Q4_0-mix 草稿，由 MCA 魔搭仓库统一托管；SM8750P 实测 HTP0 模型缓冲 2128 MiB、纯预填充 526.3 t/s、纯解码 11.1 t/s，代码/重复场景配合 DFlash2 可达 15.7–18.2 t/s。"
         ),

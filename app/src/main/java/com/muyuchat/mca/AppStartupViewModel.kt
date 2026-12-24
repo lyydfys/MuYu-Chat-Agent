@@ -139,7 +139,7 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
                 val previous = withContext(Dispatchers.IO) { StartupDiagnostics.read(app) }
                 stamp("diagnostics-read")
                 mark(AppStartupPhase.PREPARING, 0.05f)
-                if (checkPreviousAttempt && previous.optBoolean("starting")) {
+                if (checkPreviousAttempt && StartupDiagnostics.interruptedProcess(previous)) {
                     mutableState.value = AppStartupState(loading = false,
                         problem = "上次启动未完成。可以暂缓扫描模型后进入应用，模型和聊天记录都会保留。",
                         diagnostic = previous.toString(2))
@@ -277,14 +277,28 @@ class AppStartupViewModel(application: Application) : AndroidViewModel(applicati
     }
 }
 
+internal fun previousProcessInterrupted(starting: Boolean, priorRun: String, currentRun: String): Boolean =
+    starting && (priorRun.isBlank() || priorRun != currentRun)
+
 internal object StartupDiagnostics {
+    // Re-entering the launcher may replace an Activity while its constructor is
+    // still running. Only another process lifetime can leave a crash marker.
+    private val processRun = java.util.UUID.randomUUID().toString()
+
+    fun interruptedProcess(previous: JSONObject): Boolean = previousProcessInterrupted(
+        previous.optBoolean("starting"), previous.optString("processRun"), processRun
+    )
+
     private fun file(app: Application) = File(app.filesDir, "diagnostics/startup.json")
+
+    @Synchronized
     fun read(app: Application): JSONObject = runCatching {
         android.util.AtomicFile(file(app)).openRead().bufferedReader().use { JSONObject(it.readText()) }
     }.getOrElse { JSONObject() }
 
+    @Synchronized
     fun record(app: Application, starting: Boolean, error: Throwable?): String {
-        val json = JSONObject().put("starting", starting).put("timeMs", System.currentTimeMillis())
+        val json = JSONObject().put("processRun", processRun).put("starting", starting).put("timeMs", System.currentTimeMillis())
             .put("availableBytes", app.filesDir.usableSpace)
             .put("error", error?.stackTraceToString()?.take(24_000))
             .put("downloadSchedulerError", BackgroundDownloadHealth.failure.value)

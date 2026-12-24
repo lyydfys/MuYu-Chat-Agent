@@ -123,7 +123,17 @@ data class GgufVisionProjectorSpec(
 )
 
 /** Required companion of a paired download. It is never a numbered target shard. */
-data class DFlash2DraftSpec(val expectedSizeBytes: Long, val sha256: String) {
+data class DraftRepository(val repoId: String, val revision: String) {
+    init {
+        require(repoId.matches(Regex("[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+")) && revision.matches(Regex("[0-9a-f]{40}")))
+    }
+}
+
+data class DFlash2DraftSpec(
+    val expectedSizeBytes: Long,
+    val sha256: String,
+    val repository: DraftRepository? = null
+) {
     init {
         require(expectedSizeBytes > 0 && normalizedRemoteSha256OrNull(sha256) != null) {
             "DFlash2 requires an exact byte count and a SHA-256 digest."

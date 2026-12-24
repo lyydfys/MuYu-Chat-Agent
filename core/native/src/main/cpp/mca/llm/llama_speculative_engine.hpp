@@ -71,6 +71,9 @@ struct SpeculativeEnvironment {
     MoeDraftPolicy::MetadataMode draft_mode{MoeDraftPolicy::MetadataMode::disabled};
     DenseDraftGuard *dense_guard{nullptr};
     bool dense_guard_opt_out{false};
+    bool nanbeige_dynamic{false};
+    bool (*starts_code)(llama_token){nullptr};
+    bool (*needs_single_step)(llama_token, const llama_tokens &){nullptr};
     DraftHistory *draft_history{nullptr};
     MoeDecodeTiming *timing{nullptr};
     bool *spec_request_active{nullptr};

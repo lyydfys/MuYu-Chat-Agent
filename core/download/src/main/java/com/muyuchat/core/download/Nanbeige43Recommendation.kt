@@ -38,3 +38,25 @@ val NANBEIGE_43_3B_IQ4_NL_DFLASH2: ModelScopeRecommendedModel = run {
         )
     )
 }
+
+/** Keep the two independently pinned ModelScope snapshots in one atomic installation. */
+val NANBEIGE_43_3B_Q4_K_M_DFLASH2: ModelScopeRecommendedModel = run {
+    val primary = "Nanbeige4.3-3B-Q4_K_M.gguf"
+    val compact = NANBEIGE_43_3B_IQ4_NL_DFLASH2
+    compact.copy(
+        id = "nanbeige43_3b_q4_k_m_dflash2",
+        title = "Nanbeige4.3-3B Q4_K_M · MCA HTP + DFlash2",
+        repoId = "nanbeige/Nanbeige4.3-3B-GGUF",
+        revision = NANBEIGE_43_3B_GGUF_REVISION,
+        description = "原生 HTP 单步验证，搭配 Q4_0-mix 草稿。贪心代码生成按接受情况调整预测宽度，低置信度时单步复核。草稿不可用时使用主模型。两份文件合计约 3.34 GB。",
+        recommendedFileName = primary,
+        priority = 0,
+        quant = "Q4_K_M",
+        tags = listOf("Nanbeige", "3B", "Q4_K_M", "DFlash2", "Hexagon HTP", "中文", "魔搭"),
+        ggufShards = listOf(GgufShardSpec(primary, 2_793_675_360L,
+            "13e6af49c47760a4f05cb438ca6d0828ff351f937e9f3fd78ae87a54b23c67d8")),
+        dflash2Draft = requireNotNull(compact.dflash2Draft).copy(
+            repository = DraftRepository(compact.repoId, compact.revision)
+        )
+    )
+}

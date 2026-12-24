@@ -73,7 +73,7 @@ class RecommendationCatalogTest {
         listOf("MT6989", "").forEach { chipset ->
             val catalog = catalogFor(chipset)
 
-            assertCpuCatalog(catalog)
+            assertCpuCatalog(catalog, matchedGemma = false)
             assertEquals(expectedNpuChatIds(chipset), catalog.npuChat.map { it.id })
             assertQwenImage21GpuCatalog(catalog)
             assertNpuImageCatalog(catalog)
@@ -505,6 +505,7 @@ class RecommendationCatalogTest {
             "qwen25_vl_7b_qairt_w4a16"
         )
         val universal = listOf(
+            "nanbeige43_3b_q4_k_m_dflash2",
             "ling30_tiny_qnn",
             "minicpm5_lco_hybrid",
             "minicpm5_lco_npu_dspark",
@@ -525,18 +526,18 @@ class RecommendationCatalogTest {
         }
     }
 
-    private fun assertCpuCatalog(catalog: RecommendationCatalog) {
+    private fun assertCpuCatalog(catalog: RecommendationCatalog, matchedGemma: Boolean = true) {
         assertEquals(15, catalog.lightChat.size)
         assertEquals(16, catalog.mainChat.size)
         assertEquals(28, catalog.qualityChat.size)
         assertEquals(59, catalog.lightChat.size + catalog.mainChat.size + catalog.qualityChat.size)
-        // The pending E4B/12B NPU placeholders are no longer advertised; only
-        // the published E2B Qualcomm container remains in litertNpu.
-        assertEquals(17, catalog.npuChat.size)
+        // LiteRT packages are presented separately from the GGUF HTP cards.
+        assertEquals(18, catalog.npuChat.size)
         assertEquals(
             listOf(
-                "gemma4_e2b_litertlm_npu"
-            ),
+                "gemma4_e2b_litertlm_npu",
+                "nanbeige43_3b_litertlm_htp"
+            ).let { if (matchedGemma) it else it.reversed() },
             catalog.litertNpu.map { it.id }
         )
         assertEquals(

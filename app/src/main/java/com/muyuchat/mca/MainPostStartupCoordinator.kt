@@ -175,7 +175,7 @@ internal class MainPostStartupCoordinator(
                 )
             }
             val reconcileIdsStartedAt = android.os.SystemClock.elapsedRealtime()
-            reconcileModelIdentities()
+            reconcileModelIdentities(startup = true)
             StartupLog.stamp("reconcile-identities", opStartedAt = reconcileIdsStartedAt)
             val readinessSecondStartedAt = android.os.SystemClock.elapsedRealtime()
             refreshRuntimeReadiness(readinessPort)
@@ -195,8 +195,9 @@ internal class MainPostStartupCoordinator(
         }
     }
 
-    suspend fun reconcileModelIdentities() =
+    suspend fun reconcileModelIdentities(startup: Boolean = false) =
         reconcileModelIdentitiesFor(
+            startup = startup,
             chatSessionPersistenceMutex = chatSessionPersistenceMutex,
             modelIdentityReferenceMigration = modelIdentityReferenceMigration,
             store = modelIdentityStore,

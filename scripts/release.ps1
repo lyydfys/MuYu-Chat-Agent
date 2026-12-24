@@ -202,12 +202,17 @@ try {
         $provenanceBefore = Get-McaSourceProvenance -ProjectRoot $repo
         $record.source.before = Copy-McaSourceSummary $provenanceBefore
         $record.source.before.capturedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
+        if (-not $env:MCA_HEXAGON_SDK_ROOT -or
+            -not (Test-Path -LiteralPath (Join-Path $env:MCA_HEXAGON_SDK_ROOT 'incs') -PathType Container)) {
+            throw "Set MCA_HEXAGON_SDK_ROOT to the Hexagon SDK directory containing incs before building the signed HTP release."
+        }
         Clear-OutputDir (Join-Path $repo 'app\build\outputs\apk\release')
         Clear-OutputDir (Join-Path $repo 'app\build\intermediates\packaged_manifests\release')
         $gradleArgs = @(
             ':app:assembleRelease',
             '-Pmca.abis=arm64-v8a',
             '-Pmca.keepNativeSymbols=false',
+            "-PmcaHexagonSdkRoot=$env:MCA_HEXAGON_SDK_ROOT",
             "-PmcaQnnSdkRoot=$env:MCA_QNN_SDK_ROOT",
             "-PmcaQnnRuntimeRoot=$env:MCA_QNN_SDK_ROOT",
             '-PmcaQnnTypedBindingsRequired=true',
@@ -296,6 +301,13 @@ try {
     $zip = [IO.Compression.ZipFile]::OpenRead($artifactApk)
     try {
         $entries = @($zip.Entries | ForEach-Object FullName)
+        # The GenieX backend and image skeletons have different ABIs.
+        $htpLibraries = @('libggml-hexagon-mca.so') + @(73,75,79,81,85 | ForEach-Object { "libggml-htp-llm-v$_.so" })
+        foreach ($name in $htpLibraries) {
+            $entry = $zip.GetEntry("lib/arm64-v8a/$name")
+            if (-not $entry -or $entry.Length -le 0) { throw "Signed release missing MCA HTP library: $name" }
+        }
+        $record.verification.mcaHtpLibraries = $htpLibraries
         $x64 = @($entries | Where-Object { $_ -like 'lib/x86_64/*' })
         $record.verification.arm64Only = $x64.Count -eq 0
         if ($x64.Count -ne 0) { throw "Release APK unexpectedly contains x86_64 entries: $($x64.Count)" }

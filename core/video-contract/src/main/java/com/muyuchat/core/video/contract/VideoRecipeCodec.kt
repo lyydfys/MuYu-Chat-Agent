@@ -131,6 +131,7 @@ object VideoRecipeCodec {
             append("  \"3\": {\"class_type\": \"VAELoader\", \"inputs\": {\"vae_name\": ").append(jsonString(vae)).append("}},\n")
             var modelRef = "1"
             var clipRef = "2"
+            var clipPort = 0
             var nextId = 20
             recipe.loras.forEach { lora ->
                 val id = (nextId++).toString()
@@ -139,13 +140,14 @@ object VideoRecipeCodec {
                     .append(", \"strength_model\": ").append(lora.weight)
                     .append(", \"strength_clip\": 1.0")
                     .append(", \"model\": [\"").append(modelRef).append("\", 0]")
-                    .append(", \"clip\": [\"").append(clipRef).append("\", 0]}},\n")
+                    .append(", \"clip\": [\"").append(clipRef).append("\", $clipPort]}},\n")
                 modelRef = id
                 clipRef = id
+                clipPort = 1 // LoraLoader emits MODEL on 0 and CLIP on 1.
             }
             append("  \"4\": {\"class_type\": \"ModelSamplingSD3\", \"inputs\": {\"shift\": ").append(shift).append(", \"model\": [\"").append(modelRef).append("\", 0]}},\n")
-            append("  \"5\": {\"class_type\": \"CLIPTextEncode\", \"inputs\": {\"text\": ").append(jsonString(recipe.prompt)).append(", \"clip\": [\"").append(clipRef).append("\", 0]}},\n")
-            append("  \"6\": {\"class_type\": \"CLIPTextEncode\", \"inputs\": {\"text\": ").append(jsonString(recipe.negativePrompt)).append(", \"clip\": [\"").append(clipRef).append("\", 0]}},\n")
+            append("  \"5\": {\"class_type\": \"CLIPTextEncode\", \"inputs\": {\"text\": ").append(jsonString(recipe.prompt)).append(", \"clip\": [\"").append(clipRef).append("\", $clipPort]}},\n")
+            append("  \"6\": {\"class_type\": \"CLIPTextEncode\", \"inputs\": {\"text\": ").append(jsonString(recipe.negativePrompt)).append(", \"clip\": [\"").append(clipRef).append("\", $clipPort]}},\n")
             append("  \"7\": {\"class_type\": \"EmptyHunyuanLatentVideo\", \"inputs\": {\"width\": ").append(recipe.width).append(", \"height\": ").append(recipe.height).append(", \"length\": ").append(recipe.frames).append(", \"batch_size\": 1}},\n")
             append("  \"8\": {\"class_type\": \"KSampler\", \"inputs\": {\"seed\": ").append(recipe.seed).append(", \"steps\": ").append(recipe.steps).append(", \"cfg\": ").append(cfg).append(", \"sampler_name\": ").append(jsonString(recipe.sampler)).append(", \"scheduler\": \"normal\", \"denoise\": 1, \"model\": [\"4\", 0], \"positive\": [\"5\", 0], \"negative\": [\"6\", 0], \"latent_image\": [\"7\", 0]}},\n")
             append("  \"9\": {\"class_type\": \"VAEDecode\", \"inputs\": {\"samples\": [\"8\", 0], \"vae\": [\"3\", 0]}},\n")

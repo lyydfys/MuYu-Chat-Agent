@@ -61,6 +61,27 @@ class Nanbeige43RecommendationTest {
     }
 
     @Test
+    fun q4UsesOfficialTargetAndSeparatePinnedDraft() {
+        val q4 = NANBEIGE_43_3B_Q4_K_M_DFLASH2
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val source = if (request.url.encodedPath.contains("/nanbeige/")) q4 else model
+            assertEquals("/api/v1/models/${source.repoId}/repo/files", request.url.encodedPath)
+            assertEquals(source.revision, request.url.queryParameter("Revision"))
+            val item = if (source == q4) entry(q4.recommendedFileName)
+                .put("Size", 2_793_675_360L) else entry("dflash2.gguf").put("Sha256", hashes.last())
+            val body = JSONObject().put("Data", JSONObject().put("Files", JSONArray().put(item)))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toString().toResponseBody()).build()
+        }.build()
+        val files = ModelScopeClient(http, listOf("https://www.modelscope.cn")).recommendedGgufShardFiles(q4)
+        assertEquals(listOf(q4.repoId, model.repoId), files.map { it.repoId })
+        assertEquals(listOf(q4.revision, model.revision), files.map { it.revision })
+        assertEquals(listOf("Nanbeige4.3-3B-Q4_K_M.gguf", "dflash2.gguf"), files.map { it.relativePath })
+        assertEquals(3_343_662_912L, files.sumOf { requireNotNull(it.sizeBytes) })
+    }
+
+    @Test
     fun singleTargetWithoutDraftIsStillRejectedAsAShardSet() {
         assertTrue(runCatching { model.copy(dflash2Draft = null) }.isFailure)
     }

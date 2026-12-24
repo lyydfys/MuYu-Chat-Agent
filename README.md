@@ -63,6 +63,9 @@ its first real native load and graph execution determine compatibility.
 ## Release notes
 
 - [Latest stable APK](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest)
+- [v0.6.1](docs/releases/v0.6.1.md) (versionCode 27) improves startup during
+  model verification, corrects inflated RAM estimates and adds Nanbeige Q4_K_M
+  with HTP and an optional DFlash2 draft.
 - [v0.6.0](docs/releases/v0.6.0.md) (versionCode 26) updates
   on-device inference, Agent tool handling, model downloads and media workflows.
 - [v0.5.1](docs/releases/v0.5.1.md) (versionCode 25) updates Android Node.js to

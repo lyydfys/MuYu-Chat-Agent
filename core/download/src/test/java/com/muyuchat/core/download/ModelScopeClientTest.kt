@@ -182,7 +182,7 @@ class ModelScopeClientTest {
     fun includesDefaultRecommendedModels() {
         val recommendations = client.recommendedModels()
 
-        assertEquals(135, recommendations.size)
+        assertEquals(136, recommendations.size)
         assertEquals(ModelScopeRecommendedGroup.LIGHT_CHAT, recommendations[0].group)
         val qwen35ExperimentalMnn = recommendations.first { it.id == "qwen35_08b_uncensored_mnn" }
         assertEquals(RecommendedChatRuntime.MNN, qwen35ExperimentalMnn.chatRuntime)
@@ -825,7 +825,7 @@ class ModelScopeClientTest {
         val userFacingChat = client.userFacingRecommendedModels()
             .filter { it.kind == ModelScopeRecommendedKind.CHAT }
 
-        assertEquals(78, userFacingChat.size)
+        assertEquals(79, userFacingChat.size)
         val cpuChat = userFacingChat.filter {
             it.computeBackend != RecommendedComputeBackend.NPU &&
                 it.chatRuntime != RecommendedChatRuntime.GENIEX_QAIRT
@@ -835,7 +835,7 @@ class ModelScopeClientTest {
                 it.chatRuntime == RecommendedChatRuntime.GENIEX_QAIRT
         }
         assertEquals(59, cpuChat.size)
-        assertEquals(19, npuChat.size)
+        assertEquals(20, npuChat.size)
         assertTrue(cpuChat.all { it.status == RecommendedModelStatus.EXPERIMENTAL })
         assertEquals(setOf(RecommendedModelStatus.EXPERIMENTAL), npuChat.map { it.status }.toSet())
         assertTrue(userFacingChat.all { it.downloadable })
@@ -1296,7 +1296,7 @@ class ModelScopeClientTest {
         val allRecommendations = client.recommendedModels()
         val recommendations = client.userFacingRecommendedModels()
 
-        assertEquals(133, recommendations.size)
+        assertEquals(134, recommendations.size)
         assertTrue(recommendations.all { it.visibleInRecommendations })
 
         val cpuChat = recommendations.filter {
@@ -1316,7 +1316,7 @@ class ModelScopeClientTest {
         val npuImage = recommendations.filter { it.section == RecommendedModelSection.NPU_IMAGE }
 
         assertEquals(59, cpuChat.size)
-        assertEquals(19, npuChat.size)
+        assertEquals(20, npuChat.size)
         assertEquals(34, cpuImage.size)
         assertEquals(1, gpuImage.size)
         assertEquals(20, npuImage.size)
@@ -1402,6 +1402,7 @@ class ModelScopeClientTest {
         )
         assertEquals(
             listOf(
+                "nanbeige43_3b_q4_k_m_dflash2",
                 "qwen3_vl_4b_qairt_w4a16",
                 "nanbeige43_3b_iq4_nl_dflash2",
                 "qwen3_4b_2507_qairt_w4a16",

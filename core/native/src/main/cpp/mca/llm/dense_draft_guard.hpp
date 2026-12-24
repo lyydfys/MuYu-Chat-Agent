@@ -2,6 +2,7 @@
 #define MCA_LLM_DENSE_DRAFT_GUARD_HPP
 
 #include <algorithm>
+#include "nanbeige_verification.hpp"
 #include <cstdint>
 
 namespace mca::llm {
@@ -15,6 +16,7 @@ namespace mca::llm {
 // synchronized for lossless re-probing if the workload shifts (e.g. prose -> code).
 class DenseDraftGuard {
 public:
+    NanbeigeVerification verification;
     enum class State {
         disabled,
         drafting,

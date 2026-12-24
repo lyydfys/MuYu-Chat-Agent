@@ -20,6 +20,16 @@ pluginManagement {
     }
 }
 
+// LiteRT-LM 0.21 ships Kotlin 2.4 metadata. Override AGP's bundled 8.13 shrinker.
+buildscript {
+    repositories {
+        google()
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        mavenCentral()
+    }
+    dependencies { classpath("com.android.tools:r8:9.1.57") }
+}
+
 dependencyResolutionManagement {
     val preferPublicRepositories = System.getenv("CI")?.equals("true", ignoreCase = true) == true
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

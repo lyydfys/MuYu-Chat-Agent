@@ -68,9 +68,21 @@ private fun String.isCanonicalSha256(): Boolean = CANONICAL_SHA256.matches(trim(
      * every record has been checked and the replacement manifest is durable.
      * The caller can then migrate external references with [idMapping].
      */
-    internal fun ModelStoreRepository.reconcileStableIdentitiesImpl(): ModelIdentityReconciliation = synchronized(MODEL_IMPORT_LOCK) {
-        val persisted = readPersistedModels()
-        val catalog = listModels()
+    internal fun ModelStoreRepository.reconcileStableIdentitiesImpl(
+        startup: Boolean = false
+    ): ModelIdentityReconciliation = ModelIdentityAudit.serialized {
+        // A concurrent import/rename wins. Never publish a digest for a replaced path.
+        repeat(3) {
+            auditSnapshot(startup)?.let { return@serialized it }
+        }
+        error("核验期间模型目录持续变化，已保留现有记录，请稍后重试。")
+    }
+
+    private fun ModelStoreRepository.auditSnapshot(startup: Boolean): ModelIdentityReconciliation? {
+        val (persisted, catalog) = synchronized(MODEL_IMPORT_LOCK) {
+            val current = listModels()
+            readPersistedModels() to current
+        }
         val retainedCopies = persisted.flatMap { model ->
             model.physicalCopies.filter { copy -> canonicalModelPath(copy.path) != canonicalModelPath(model.path) }
                 .map { copy -> model.copy(
@@ -97,9 +109,23 @@ private fun String.isCanonicalSha256(): Boolean = CANONICAL_SHA256.matches(trim(
         // Audit each physical path independently. A retained copy may have changed
         // since the last reconciliation and must not inherit its parent's id or
         // enter a complete component group before its own byte hash is checked.
-        val checked = (catalog.map { it.copy(physicalCopies = emptyList()) } + retainedCopies)
-            .map(::inspectModelIdentity)
+        val inputs = catalog.map { it.copy(physicalCopies = emptyList()) } + retainedCopies
+        val before = ModelIdentityAudit.snapshot(inputs)
+        val checked = inputs.map { model ->
+            ModelIdentityAudit.inspect(model, before, startup, ::inspectModelIdentity)
+        }
         val result = reconcileStableModelIdentities(checked)
+        return synchronized(MODEL_IMPORT_LOCK) {
+            if (readPersistedModels() != persisted || listModels() != catalog ||
+                before != ModelIdentityAudit.snapshot(inputs)) return@synchronized null
+            commitIdentityAudit(result, persisted)
+            result
+        }
+    }
+
+    private fun ModelStoreRepository.commitIdentityAudit(
+        result: ModelIdentityReconciliation, persisted: List<ModelManifest>
+    ) {
         if (result.models != persisted) {
             val pending = pendingIdentityReferenceMigration()
             val mergedMapping = pending.mapValues { (_, priorTarget) ->
@@ -108,7 +134,6 @@ private fun String.isCanonicalSha256(): Boolean = CANONICAL_SHA256.matches(trim(
             if (mergedMapping.any { (old, new) -> old != new }) writeModelIdentityJournal(mergedMapping)
             save(result.models)
         }
-        result
     }
 
     internal fun ModelStoreRepository.pendingIdentityReferenceMigrationImpl(): Map<String, String> = synchronized(MODEL_IMPORT_LOCK) {

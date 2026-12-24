@@ -6,6 +6,8 @@ import com.muyuchat.core.deviceprofile.DeviceProfile
 import com.muyuchat.core.download.MINICPM5_LCO_DSPARK
 import com.muyuchat.core.download.MINICPM5_LCO_HYBRID
 import com.muyuchat.core.download.MINICPM5_LCO_SHA256
+import com.muyuchat.core.download.NANBEIGE_43_3B_Q4_K_M_DFLASH2
+import com.muyuchat.core.download.NANBEIGE_43_3B_IQ4_NL_DFLASH2
 import com.muyuchat.core.download.QWEN4_HEXQ2K_DFLASH2
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelRuntimeIdentity
@@ -133,7 +135,18 @@ import java.io.File
         )
         // The companion is part of the profile identity. A removed or replaced
         // draft must not inherit a previously committed speculative profile.
-        val capabilities = if (runtime == LocalChatRuntime.LLAMA_CPP &&
+        val nanbeige = if (runtime == LocalChatRuntime.LLAMA_CPP) {
+            listOf(NANBEIGE_43_3B_Q4_K_M_DFLASH2, NANBEIGE_43_3B_IQ4_NL_DFLASH2)
+                .firstOrNull { artifactFingerprint.equals(it.ggufShards.first().sha256, true) }
+        } else null
+        val capabilities = if (nanbeige != null) {
+            when {
+                !nanbeige.matchesDFlash2Pair(root, artifactFingerprint, session) ->
+                    baseCapabilities - "dflash2_block_8" + "nanbeige_unpaired"
+                nanbeige == NANBEIGE_43_3B_Q4_K_M_DFLASH2 -> baseCapabilities + "nanbeige_q4km_dynamic"
+                else -> baseCapabilities + "nanbeige_iq4_paired"
+            }
+        } else if (runtime == LocalChatRuntime.LLAMA_CPP &&
             QWEN4_HEXQ2K_DFLASH2.matchesDFlash2Pair(root, artifactFingerprint, session)
         ) {
             // The main shards are unchanged. Separate persisted Code v3 profiles from Code v2.
