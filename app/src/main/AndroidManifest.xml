@@ -65,6 +65,7 @@
          microphone; a host with no recognizer service or no grant shows no entry rather than a dead
          button. Never used for device admission. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Sensors, GPS and flash are optional hardware: their absence narrows the capability list
          and must never filter the APK off a device. -->
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
@@ -139,6 +140,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="dsh_app_outside_floating_display" />
+        </service>
+
+        <!-- Agent 实时副驾浮窗服务：主屏点击标注、语音插话/急停控制条与后台虚拟屏预览小窗。 -->
+        <service
+            android:name=".overlay.live.AgentLiveOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|microphone"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="agent_live_copilot_overlay" />
         </service>
 
         <service

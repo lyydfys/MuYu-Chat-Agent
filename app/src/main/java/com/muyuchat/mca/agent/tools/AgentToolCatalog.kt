@@ -117,9 +117,10 @@ fun extendedAgentToolCatalog(
     if (deviceSettingsLauncher != null) {
         executors += AgentDeviceNotificationSettingsTool(deviceSettingsLauncher)
     }
-    if (deviceScreenPort != null) executors += AgentScreenTool(deviceScreenPort)
+    val preferVirtual = { com.muyuchat.mca.agent.live.AgentLiveConfig.settings.value.preferVirtualScreen }
+    if (deviceScreenPort != null) executors += AgentScreenTool(deviceScreenPort, preferVirtual)
     if (deviceVirtualScreenPort != null) {
-        executors += AgentVirtualScreenTool(deviceVirtualScreenPort)
+        executors += AgentVirtualScreenTool(deviceVirtualScreenPort, preferVirtual)
     }
     if (httpClient != null) {
         executors += AgentHttpGetTool(httpClient, httpGate)

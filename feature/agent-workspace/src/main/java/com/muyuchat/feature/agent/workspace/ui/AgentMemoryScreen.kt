@@ -102,16 +102,43 @@ internal fun AgentMemoryScreen(
         }
 
         item("memory.openManagement") {
-            McaButton(
-                style = McaButtonStyle.Text,
-                shape = ButtonDefaults.textShape,
-                onClick = actions.settings.onOpenMemoryManagement,
+            AgentSettingsCard(
+                highlighted = true,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
+                    .clickable(onClick = actions.settings.onOpenMemoryManagement)
                     .testTag("agent.memory.openManagement")
             ) {
-                Text(manageEntriesLabel)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = McaIcons.Psychology,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = manageEntriesLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = spacesTrailing,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = McaIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(McaIconSize.S)
+                    )
+                }
             }
         }
 
@@ -123,7 +150,8 @@ internal fun AgentMemoryScreen(
             state.empty -> item("memory.empty") {
                 AgentSettingsEmptyState(
                     title = emptyTitle,
-                    body = emptyBody
+                    body = emptyBody,
+                    icon = McaIcons.Psychology
                 )
             }
 
@@ -141,11 +169,11 @@ internal fun AgentMemoryScreen(
                     body = selectionEmptyBody
                 )
             } else {
-                Column(modifier = Modifier.testTag("memory.selection.info")) {
+                AgentSettingsCard(modifier = Modifier.testTag("memory.selection.info")) {
                     Text(
                         text = selected.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(2.dp))
@@ -190,34 +218,38 @@ private fun MemorySpaceRow(
     } else {
         null
     }
-    Column {
+    AgentSettingsCard(
+        highlighted = selected,
+        modifier = Modifier
+            .clickable(
+                onClickLabel = selectDescription
+            ) { actions.settings.onSelectMemorySpace(space.spaceId) }
+            .testTag("memory.item.${space.spaceId}")
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    onClickLabel = selectDescription
-                ) { actions.settings.onSelectMemorySpace(space.spaceId) }
-                .heightIn(min = 56.dp)
-                .testTag("memory.item.${space.spaceId}")
-                .padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = space.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (selected) {
                         Spacer(Modifier.width(8.dp))
-                        AgentTag(text = selectedTag)
+                        AgentTag(
+                            text = selectedTag,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = rowMeta(space, updatedSuffix),
                     style = MaterialTheme.typography.labelSmall,
@@ -242,7 +274,6 @@ private fun MemorySpaceRow(
                 modifier = Modifier.size(McaIconSize.S)
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

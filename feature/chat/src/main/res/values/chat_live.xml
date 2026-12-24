@@ -1,0 +1,16 @@
+<resources>
+    <string name="chat_live_chat">聊天</string>
+    <string name="chat_live_task">任务</string>
+    <string name="chat_live_background">后台虚拟屏</string>
+    <string name="chat_live_main">当前主屏</string>
+    <string name="chat_live_pip">小窗</string>
+    <string name="chat_live_parcels">后台查一下最近收到的快递并整理</string>
+    <string name="chat_live_virtual">虚拟屏</string>
+    <string name="chat_live_power">打开系统设置帮我检查耗电排行</string>
+    <string name="chat_live_fast">Fast GUI</string>
+    <string name="chat_live_files">整理当前工作区里最近的文件摘要</string>
+    <string name="chat_live_summary">文件整理</string>
+    <string name="chat_live_permission">请在系统设置中允许 MCA 显示悬浮窗，再打开小窗。</string>
+    <string name="chat_live_to_main">切换到当前主屏</string>
+    <string name="chat_live_to_virtual">切换到后台虚拟屏</string>
+</resources>

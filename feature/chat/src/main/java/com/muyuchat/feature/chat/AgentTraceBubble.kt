@@ -17,17 +17,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -186,28 +188,30 @@ internal fun AgentTraceBubble(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 展开会让这张卡长高（新增轨迹行、成本行），而宿主是 `LazyColumn`：
-            // item 的高度由上一次测量决定。`animateContentSize` 让每次内容变化都安排一次
-            // 重新测量与动画，避免新增的行被旧高度裁掉——2026-11-12 真机上成本行明明生成了
-            // （日志可与文案都对），却没出现在语义树里，而同层步骤行在，症状正是这种裁切。
             .animateContentSize()
             .padding(vertical = 6.dp)
             .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f),
-                RoundedCornerShape(14.dp)
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                RoundedCornerShape(18.dp)
+            )
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(18.dp)
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // 成果优先头部：克制的任务徽章，不堆砌杂乱链接与原始 ID
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = McaIcons.Build,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
             Text(
                 text = agentTraceLabel(trace.kind),
@@ -215,82 +219,88 @@ internal fun AgentTraceBubble(
                 fontWeight = FontWeight.SemiBold,
                 color = accent
             )
-            Spacer0()
-            Text(
-                text = trace.turnId.take(8),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (canExpand || canReadAloud || canDistill) {
-                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            }
-            if (canExpand) {
-                Text(
-                    text = expandToggleLabel,
-                    modifier = Modifier
-                        .clickable { expanded = !expanded }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent
-                )
-            }
-            if (canReadAloud) {
-                Text(
-                    text = if (isReadingAloud) stopReadAloudLabel else readAloudLabel,
-                    modifier = Modifier
-                        .clickable {
-                            if (isReadingAloud) chatSpeech?.stop() else chatSpeech?.speak(content)
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accent
-                )
-            }
-            if (canDistill) {
-                // 成功后不再可点（重复沉淀没有意义，只会堆出同名技能）；
-                // 失败与"无工具调用"允许再点一次，但要能看出上一步的结局。
-                val installed = distillResult is ChatSkillDistillResult.Installed
-                Text(
-                    text = when {
-                        installed -> if ((distillResult as ChatSkillDistillResult.Installed).enabled) {
-                            distilledLabel
-                        } else {
-                            distilledDisabledLabel
-                        }
-                        distillResult is ChatSkillDistillResult.NotApplicable -> distillNotApplicableLabel
-                        distillResult is ChatSkillDistillResult.Failed -> distillFailedLabel
-                        else -> distillLabel
-                    },
-                    modifier = Modifier
-                        .clickable(enabled = !distilling && !installed) {
-                            distilling = true
-                            distillScope.launch {
-                                val result = runCatching {
-                                    skillDistillation?.distill(trace.turnId)
-                                }.getOrNull()
-                                distillResult = result ?: ChatSkillDistillResult.Failed
-                                distilling = false
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (installed) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        accent
-                    }
-                )
-            }
         }
-        HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
-        // The summary is the only thing the model ever sees of this turn, so it is also the thing the
-        // user must be able to read without opening the task.
+        // 最终回答置顶突出展示
         val body = content.ifBlank { trace.finalSummary }
         Text(
             text = body.ifBlank { emptySummaryLabel },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
+        // 底部轻操作栏：过程折叠在左下角，朗读与「存为常用技能」胶囊收在右侧
+        if (canExpand || canReadAloud || canDistill) {
+            HorizontalDivider(thickness = McaHairline.Width, color = McaHairline.default())
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (canExpand) {
+                    Text(
+                        text = expandToggleLabel,
+                        modifier = Modifier
+                            .clickable { expanded = !expanded }
+                            .padding(vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                if (canReadAloud) {
+                    Text(
+                        text = if (isReadingAloud) stopReadAloudLabel else readAloudLabel,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .clickable {
+                                if (isReadingAloud) chatSpeech?.stop() else chatSpeech?.speak(content)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (canDistill) {
+                    val installed = distillResult is ChatSkillDistillResult.Installed
+                    Text(
+                        text = when {
+                            installed -> if ((distillResult as ChatSkillDistillResult.Installed).enabled) {
+                                distilledLabel
+                            } else {
+                                distilledDisabledLabel
+                            }
+                            distillResult is ChatSkillDistillResult.NotApplicable -> distillNotApplicableLabel
+                            distillResult is ChatSkillDistillResult.Failed -> distillFailedLabel
+                            else -> distillLabel
+                        },
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (installed) {
+                                    Color(0xFF10B981).copy(alpha = 0.14f)
+                                } else {
+                                    accent.copy(alpha = 0.13f)
+                                }
+                            )
+                            .clickable(enabled = !distilling && !installed) {
+                                distilling = true
+                                distillScope.launch {
+                                    val result = runCatching {
+                                        skillDistillation?.distill(trace.turnId)
+                                    }.getOrNull()
+                                    distillResult = result ?: ChatSkillDistillResult.Failed
+                                    distilling = false
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (installed) Color(0xFF059669) else accent
+                    )
+                }
+            }
+        }
         if (expanded) {
             AgentTurnTimeline(loaded = loaded, loading = loading)
             // The entries live in the expanded area, next to the evidence they act on: the summary
@@ -418,12 +428,26 @@ internal fun AgentApprovalPrompt(
     val denyLabel = stringResource(R.string.agent_trace_bubble_approval_deny)
     val overwritesLabel = stringResource(R.string.agent_trace_bubble_approval_overwrites)
     val expiredLabel = stringResource(R.string.agent_trace_bubble_approval_expired)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                color = Color(0xFFF59E0B).copy(alpha = 0.09f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .border(
+                width = 0.75.dp,
+                color = Color(0xFFF59E0B).copy(alpha = 0.35f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Text(
             text = approvalTitleLabel,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
+            color = Color(0xFFB45309)
         )
         approval.toolLabel?.let { tool ->
             Text(
@@ -443,19 +467,32 @@ internal fun AgentApprovalPrompt(
             Text(
                 text = overwritesLabel,
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.error
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+            modifier = Modifier.padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = allowOnceLabel,
                 modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (approval.actionable) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    )
                     .clickable(enabled = approval.actionable) { onDecide(true) }
-                    .padding(vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (approval.actionable) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -463,9 +500,12 @@ internal fun AgentApprovalPrompt(
             Text(
                 text = denyLabel,
                 modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
                     .clickable(enabled = approval.actionable) { onDecide(false) }
-                    .padding(vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

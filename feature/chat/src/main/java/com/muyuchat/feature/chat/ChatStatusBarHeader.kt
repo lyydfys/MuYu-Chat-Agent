@@ -93,18 +93,40 @@ internal fun ChatStatusBar(
     val cacheEvidence = cacheEvidenceLabel(state.stats).takeIf { state.hasReadyLocalModelForHeader() }
     val modelSubtitle = state.modelHeaderSubtitle()
     val capsuleBorder = BorderStroke(
-        0.5.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.55f)
+        0.75.dp,
+        if (softGlass) {
+            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        }
     )
     val chevronRotation by animateFloatAsState(
         targetValue = if (modelMenuExpanded) 180f else 0f,
         animationSpec = McaMotion.press,
         label = "modelChevronRotation"
     )
+    val topBarSurface = MaterialTheme.colorScheme.surface
+    val topBarBackground = remember(softGlass, topBarSurface) {
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = if (softGlass) {
+                listOf(
+                    topBarSurface.copy(alpha = 0.72f),
+                    topBarSurface.copy(alpha = 0.24f),
+                    androidx.compose.ui.graphics.Color.Transparent
+                )
+            } else {
+                listOf(
+                    topBarSurface,
+                    topBarSurface.copy(alpha = 0.94f),
+                    topBarSurface.copy(alpha = 0.0f)
+                )
+            }
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (softGlass) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.surface)
+            .background(topBarBackground)
             .padding(start = if (compactForLargeText) 12.dp else 18.dp, end = if (compactForLargeText) 12.dp else 18.dp, top = 14.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

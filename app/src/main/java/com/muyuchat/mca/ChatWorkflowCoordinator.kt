@@ -1,5 +1,7 @@
 package com.muyuchat.mca
 
+import com.muyuchat.mca.agent.live.AgentLiveController
+
 import android.app.Application
 import androidx.lifecycle.viewModelScope
 import com.muyuchat.core.engine.ChatGeneratedImageRequest
@@ -147,6 +149,10 @@ internal class ChatWorkflowCoordinator(
             return sendAgentTurn(viewModel, state, preparedInput)
         }
         if (state.agentModeEnabled && preparedInput.imageAttachments.isNotEmpty()) {
+            if (AgentLiveController.runForChat(state.activeChatSessionId) != null) {
+                showStatus("实时插话仅支持文字，请移除图片或等待任务结束。")
+                return false
+            }
             if (state.selectedChatBackend != ChatBackend.CLOUD) {
                 return sendAgentTurn(viewModel, state, preparedInput)
             }
@@ -227,6 +233,8 @@ internal class ChatWorkflowCoordinator(
         if (!chatImageSubmissionPreflight.compareAndSet(false, true)) return false
         val sessionIdForTurn = state.activeChatSessionId
             ?: java.util.UUID.randomUUID().toString()
+        // Pin the destination before model lookup suspends. A replacement task cannot inherit the send.
+        val expectedRun = AgentLiveController.runForChat(sessionIdForTurn)
         val turnNonce = java.util.UUID.randomUUID().toString()
         viewModel.viewModelScope.launch {
             try {
@@ -271,6 +279,7 @@ internal class ChatWorkflowCoordinator(
                     imageAttachments = images
                 )
                 var userTurnPersisted = false
+                if (store.current.activeChatSessionId != state.activeChatSessionId) return@launch
                 val submission = viewModel.submitAgentTurn(
                     input = goal,
                     images = images,
@@ -284,24 +293,34 @@ internal class ChatWorkflowCoordinator(
                         System.currentTimeMillis()
                     ),
                     turnCommandNonce = turnNonce,
+                    expectedRun = expectedRun,
                     unresolvedModelReason = unresolvedReason,
                     onTaskCreatedAccepted = {
                         val occurredAt = System.currentTimeMillis()
                         val rollback = store.current.conversationMutationRollbackState()
                         val committed = store.updateAndGet {
+                            val active = it.activeChatSessionId == state.activeChatSessionId
+                            val previous = it.chatSessions.firstOrNull { record -> record.id == sessionIdForTurn }
+                            // A deleted conversation must not be resurrected by a late task callback.
+                            if (!active && previous == null && state.activeChatSessionId != null) {
+                                return@updateAndGet it
+                            }
+                            val history = if (active) it.messages else previous?.messages ?: state.messages
+                            val messages = history + userMessage
                             val sessions = it.chatSessions.upsertSessionFor(
-                                state = it.snapshot,
+                                state = state,
                                 sessionId = sessionIdForTurn,
-                                messages = it.messages + userMessage,
-                                assistantId = it.selectedAssistantId,
-                                modelMode = it.selectedChatBackend.bindingValue(),
-                                modelId = it.snapshot.currentChatModelId(),
+                                messages = messages,
+                                assistantId = state.selectedAssistantId,
+                                modelMode = state.selectedChatBackend.bindingValue(),
+                                modelId = state.currentChatModelId(),
                                 occurredAt = occurredAt
                             )
-                            it.copy(
-                                input = "",
+                            if (!active) it.copy(chatSessions = sessions)
+                            else it.copy(
+                                input = if (it.input == state.input) "" else it.input,
                                 activeChatSessionId = sessionIdForTurn,
-                                messages = it.messages + userMessage,
+                                messages = messages,
                                 chatSessions = sessions
                             )
                         }
@@ -314,7 +333,9 @@ internal class ChatWorkflowCoordinator(
                     "startRun returned after " + (System.currentTimeMillis() - sendTappedAt) +
                         "ms, runId=" + (submission.runId ?: "<null>")
                 )
-                viewModel.noteAgentRunStarted(submission.runId)
+                if (store.current.activeChatSessionId == sessionIdForTurn) {
+                    viewModel.noteAgentRunStarted(submission.runId)
+                }
                 val failure = submission.failure
                 if (failure != null) {
                     if (userTurnPersisted) {

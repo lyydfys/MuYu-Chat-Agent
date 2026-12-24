@@ -328,7 +328,9 @@ fun ChatScreen(
     // The conversation's in-flight agent run, polled while it exists. A one-second cadence is enough:
     // the counter and the newest step are the only moving parts, and a faster loop would cost a
     // database read per frame for no visible gain.
-    var agentLiveRun by remember { mutableStateOf<ChatAgentLiveRunUi?>(null) }
+    var agentLiveRun by remember(state.activeConversationId, agentLiveRunLoader) {
+        mutableStateOf<ChatAgentLiveRunUi?>(null)
+    }
     LaunchedEffect(state.activeConversationId, agentLiveRunLoader) {
         // An empty key is fine: the loader resolves the run from the app's own bookkeeping, not from
         // the conversation id, so a first message in an unsaved conversation still shows the card.
@@ -625,6 +627,7 @@ fun ChatScreen(
                 onToggleWebSearchForTurn = onToggleWebSearchForTurn,
                 agentMode = state.agentModeEnabled,
                 onAgentModeChange = onChangeAgentMode,
+                showModeSwitcher = state.messages.isEmpty() && agentLiveRun == null,
                 onClearWebSearchResearchMode = onClearWebSearchResearchMode,
                 onSelectWebSearchResearchMode = onSelectWebSearchResearchMode,
                 onOpenWebSearchSettings = onOpenWebSearchSettings,

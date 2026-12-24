@@ -120,6 +120,19 @@ class AgentVirtualScreenToolTest {
     }
 
     @Test
+    fun mainScreenStillAllowsVirtualStatusAndCleanup() = runBlocking {
+        val port = FakePort()
+        val tool = AgentVirtualScreenTool(port) { false }
+        suspend fun call(action: String) = tool.execute(
+            toolCommand(AgentVirtualScreenTool.DESCRIPTOR, """{"action":"$action"}"""), toolContext()
+        )
+        assertEquals("EXECUTION_SURFACE_MISMATCH", call("see").errorCode)
+        call("status")
+        call("close")
+        assertEquals(listOf("status", "close"), port.calls)
+    }
+
+    @Test
     fun `status reports whether the privileged channel is ready`() {
         // 这条字段让模型在尝试 open 之前就知道"特权通道缺失"，
         // 而不是先撞一次 PRIVILEGE_UNAVAILABLE 再解释。

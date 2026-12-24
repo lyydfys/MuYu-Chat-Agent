@@ -173,6 +173,8 @@ internal fun ChatInputBar(
     /** `+` menu "转为 Agent 任务"; durable app state, so the toggle is reported upward. */
     agentMode: Boolean = false,
     onAgentModeChange: (Boolean) -> Unit = {},
+    /** Gemini 风格：仅空会话展示「聊天 | 任务」切换胶囊，进入对话或任务后自动收起。 */
+    showModeSwitcher: Boolean = true,
     /** Clears the next-turn research override when Agent mode is armed instead. */
     onClearWebSearchResearchMode: () -> Unit = {},
     /** One-turn quote shown above the input; null hides the bar. */
@@ -214,7 +216,6 @@ internal fun ChatInputBar(
         imagePromptMode = next.imagePromptMode
         if (next.agentMode != agentMode) {
             onAgentModeChange(next.agentMode)
-        } else {
         }
     }
     // Selecting a research mode arms that mode and clears the other two first. Both entry points
@@ -234,6 +235,13 @@ internal fun ChatInputBar(
     val inputTextColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurface else McaInputText
     val inputPlaceholderColor = if (darkTheme || softGlass) MaterialTheme.colorScheme.onSurfaceVariant else McaInputPlaceholder
     val visibleInput = displayInputWithoutAttachment(input)
+    // Text layout also counts soft wraps caused by font scale or a narrow screen.
+    var multiline by remember { mutableStateOf(false) }
+    val shellShape = if (multiline && visibleInput.isNotEmpty()) {
+        RoundedCornerShape(28.dp)
+    } else {
+        RoundedCornerShape(36.dp)
+    }
     val slashCommandSuggestions = remember(visibleInput) {
         chatSlashCommandSuggestions(visibleInput)
     }
@@ -354,6 +362,7 @@ internal fun ChatInputBar(
             }
         },
         agentMode = composerModes.agentMode,
+        showExecutionSurface = !showModeSwitcher && agentMode,
         onToggleAgentMode = {
             val next = composerModes.toggle(ChatComposerMode.AGENT)
             if (next.agentMode) onClearWebSearchResearchMode()
@@ -389,60 +398,92 @@ internal fun ChatInputBar(
         onSelect = selectResearchMode,
         modifier = modifier
     )
-    Surface(
+    val composerBorderColor by animateColorAsState(
+        targetValue = when {
+            agentMode -> MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.45f else 0.34f)
+            softGlass && !darkTheme -> Color.White.copy(alpha = 0.85f)
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.52f)
+        },
+        label = "composerBorderColor"
+    )
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { onMeasuredHeight(it.height) }
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .mcaSoftGlass(RoundedCornerShape(36.dp), McaSoftGlassTier.Elevated),
-        color = inputShellColor,
-        shape = RoundedCornerShape(36.dp),
-        border = BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (softGlass) 0.28f else 0.55f)
-        ),
-        // Calibrated down from 10dp/8dp: a subtle 4dp shadow + 0.5dp optical hairline gives a clean flagship floating shell.
-        shadowElevation = if (softGlass) 0.dp else 4.dp
+            .navigationBarsPadding()
+            .padding(bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .padding(7.dp)
-                .navigationBarsPadding()
+        val showStarter = showModeSwitcher && !isGenerating
+        AnimatedVisibility(
+            visible = showStarter && agentMode && visibleInput.isBlank() && !attachmentPresent,
+            enter = composerRowEnter,
+            exit = composerRowExit
         ) {
-            AnimatedVisibility(
-                visible = composerStatus != null,
-                enter = composerRowEnter,
-                exit = composerRowExit
+            AgentTaskQuickChipsRow(
+                onPickPrompt = { prompt ->
+                    onInputChange(mergeInputWithExistingAttachment(input, prompt))
+                },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+        }
+        // Gemini 风格「聊天 | 任务」弹簧双态胶囊：仅空会话展示，发出第一条消息或启动任务后平滑收起
+        AnimatedVisibility(
+            visible = showStarter,
+            enter = composerRowEnter,
+            exit = composerRowExit
+        ) {
+            ChatTaskModePillRow(
+                agentMode = agentMode,
+                onSelectAgentMode = { targetAgentMode ->
+                    if (targetAgentMode != agentMode) {
+                        val next = if (targetAgentMode) {
+                            onClearWebSearchResearchMode()
+                            ChatComposerModes(agentMode = true)
+                        } else {
+                            composerModes.disable(ChatComposerMode.AGENT)
+                        }
+                        applyModes(next)
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 14.dp)
+            )
+        }
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .mcaSoftGlass(shellShape, McaSoftGlassTier.Elevated),
+            color = inputShellColor,
+            shape = shellShape,
+            border = BorderStroke(if (agentMode) 1.dp else 0.75.dp, composerBorderColor),
+            shadowElevation = if (softGlass) 0.dp else 6.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
             ) {
-                composerStatusForExit.value?.let { message ->
-                    if (userNotice(message) != null) {
-                        GuidanceNotice(
-                            message,
-                            onOpenModels,
-                            onDismissStatusMessage,
-                            onDismissStatusMessage
-                        )
-                    } else {
-                        ComposerStatusMessage(
-                            message = message,
-                            onDismiss = onDismissStatusMessage,
-                            modifier = Modifier.padding(start = 4.dp, end = 2.dp, bottom = 6.dp)
-                        )
+                AnimatedVisibility(
+                    visible = composerStatus != null,
+                    enter = composerRowEnter,
+                    exit = composerRowExit
+                ) {
+                    composerStatusForExit.value?.let { message ->
+                        if (userNotice(message) != null) {
+                            GuidanceNotice(
+                                message,
+                                onOpenModels,
+                                onDismissStatusMessage,
+                                onDismissStatusMessage
+                            )
+                        } else {
+                            ComposerStatusMessage(
+                                message = message,
+                                onDismiss = onDismissStatusMessage,
+                                modifier = Modifier.padding(start = 4.dp, end = 2.dp, bottom = 6.dp)
+                            )
+                        }
                     }
                 }
-            }
-            // Agent 模式的常驻状态：开启时出现在输入框上方，点一下退出。
-            // 与联网检索胶囊同款同位置 —— 两者都是"这一条消息会怎么发"的开关状态。
-            AnimatedVisibility(
-                visible = agentMode,
-                enter = composerRowEnter,
-                exit = composerRowExit
-            ) {
-                AgentModeChip(
-                    onExit = { onAgentModeChange(false) },
-                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 6.dp)
-                )
-            }
             AnimatedVisibility(
                 visible = composerWebSearchStatus != null,
                 enter = composerRowEnter,
@@ -662,7 +703,8 @@ internal fun ChatInputBar(
                                     onInputChange(mergeInputWithExistingAttachment(input, visibleText))
                                 },
                                 enabled = !isGenerating && !attachmentPreflightRunning,
-                                maxLines = 4,
+                                maxLines = 5,
+                                onTextLayout = { multiline = it.lineCount > 1 },
                                 textStyle = TextStyle(
                                     color = inputTextColor,
                                     fontSize = 15.sp,
@@ -778,6 +820,7 @@ internal fun ChatInputBar(
                     }
                 }
             }
+        }
         }
     }
 }

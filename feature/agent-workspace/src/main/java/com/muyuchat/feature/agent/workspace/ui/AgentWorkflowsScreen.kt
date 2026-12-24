@@ -1,6 +1,7 @@
 package com.muyuchat.feature.agent.workspace.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,11 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.muyuchat.core.designsystem.McaIcons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -107,33 +108,35 @@ internal fun AgentWorkflowsScreen(
             )
         }
 
-        item("workflows.create") {
-            McaButton(
-                style = McaButtonStyle.Outlined,
-                shape = ButtonDefaults.outlinedShape,
-                onClick = actions.settings.onOpenWorkflowCreate,
-                enabled = state.canOpenCreate,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("workflows.create")
+        item("workflows.actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(createLabel)
-            }
-        }
-
-        item("workflows.run") {
-            McaButton(
-                style = McaButtonStyle.Outlined,
-                shape = ButtonDefaults.outlinedShape,
-                onClick = actions.settings.onOpenWorkflowRun,
-                enabled = state.recipes.isNotEmpty(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("workflows.openRun")
-            ) {
-                Text(openRunLabel)
+                McaButton(
+                    style = McaButtonStyle.Primary,
+                    shape = ButtonDefaults.shape,
+                    onClick = actions.settings.onOpenWorkflowCreate,
+                    enabled = state.canOpenCreate,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("workflows.create")
+                ) {
+                    Text(createLabel)
+                }
+                McaButton(
+                    style = McaButtonStyle.Outlined,
+                    shape = ButtonDefaults.outlinedShape,
+                    onClick = actions.settings.onOpenWorkflowRun,
+                    enabled = state.recipes.isNotEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("workflows.openRun")
+                ) {
+                    Text(openRunLabel)
+                }
             }
         }
 
@@ -145,7 +148,8 @@ internal fun AgentWorkflowsScreen(
             state.empty -> item("workflows.empty") {
                 AgentSettingsEmptyState(
                     title = emptyTitle,
-                    body = emptyBody
+                    body = emptyBody,
+                    icon = McaIcons.AccountTree
                 )
             }
 
@@ -213,16 +217,16 @@ private fun WorkflowRecipeRow(
         null
     }
 
-    Column(
+    AgentSettingsCard(
         modifier = Modifier
             .testTag("workflows.item.${recipe.recipeId}")
-            .clickable(onClickLabel = selectDescription, onClick = onClick)
+            .clickable(onClickLabel = selectDescription, onClick = onClick),
+        highlighted = selected
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 8.dp),
+                .heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -251,13 +255,10 @@ private fun WorkflowRecipeRow(
                     )
                 }
             }
+            Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = stateLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(2.dp))
+                AgentTag(text = stateLabel)
+                Spacer(Modifier.height(4.dp))
                 McaButton(
                     style = McaButtonStyle.Text,
                     shape = ButtonDefaults.textShape,
@@ -270,7 +271,6 @@ private fun WorkflowRecipeRow(
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

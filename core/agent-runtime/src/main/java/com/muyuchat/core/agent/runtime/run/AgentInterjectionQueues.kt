@@ -33,11 +33,10 @@ class AgentInterjectionQueues(
     fun enqueue(runId: String, text: String, atMillis: Long): Boolean =
         queueFor(runId).enqueue(text, atMillis)
 
-    /**
-     * Buffers one interjection and reports its stable id (see
-     * [AgentInterjectionQueue.enqueueEntry]). Rejected text never creates a queue for a run whose
-     * only attempted interjection was invalid.
-     */
+    /** See [AgentInterjectionQueue.offerEntry]. Null means the run queue is full. */
+    fun offerEntry(runId: String, text: String, atMillis: Long): AgentInterjectionEnqueue? =
+        queueFor(runId).offerEntry(text, atMillis)
+
     fun enqueueEntry(runId: String, text: String, atMillis: Long): AgentInterjectionEnqueue =
         queueFor(runId).enqueueEntry(text, atMillis)
 

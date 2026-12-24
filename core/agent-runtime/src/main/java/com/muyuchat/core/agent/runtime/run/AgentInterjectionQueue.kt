@@ -59,13 +59,12 @@ class AgentInterjectionQueue(
             is AgentInterjectionEnqueue.Rejected -> false
         }
 
-    /**
-     * Appends [text] and reports the stable id it was stored under.
-     *
-     * Blank or over-long text is rejected with a typed reason rather than an exception, so the caller
-     * can show the real cause. Eviction of the oldest entry is reported separately from rejection:
-     * the new message is always kept, and only the caller decides whether that counts as a loss.
-     */
+    /** Null means full. The caller retains the draft and no earlier entry is lost. */
+    fun offerEntry(text: String, atMillis: Long): AgentInterjectionEnqueue? = synchronized(lock) {
+        if (entries.size >= MAX_ENTRIES) null else enqueueEntry(text, atMillis)
+    }
+
+    /** Returns a stable id on acceptance. Unlike [offerEntry], this may evict the oldest entry. */
     fun enqueueEntry(text: String, atMillis: Long): AgentInterjectionEnqueue {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {

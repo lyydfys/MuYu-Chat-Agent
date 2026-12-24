@@ -95,6 +95,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlin.math.roundToInt
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -109,6 +110,7 @@ internal fun CompactInputActionMenu(
     /** Agent mode is mutually exclusive with image-prompt and research mode (see [ChatComposerModes]). */
     agentMode: Boolean,
     onToggleAgentMode: () -> Unit,
+    showExecutionSurface: Boolean,
     assistantImageToolAvailable: Boolean,
     assistantImageToolUnavailableReason: String,
     assistantImageToolAutoApproval: Boolean,
@@ -251,6 +253,31 @@ internal fun CompactInputActionMenu(
                                 menu.runMenuAction(onToggleAgentMode)
                             }
                         )
+                        if (showExecutionSurface) {
+                            LocalChatAgentLiveBridge.current?.let { bridge ->
+                                val virtual by bridge.preferVirtualScreen.collectAsState()
+                                val destination = !virtual
+                                CompactInputActionRow(
+                                    icon = {
+                                        Icon(McaIcons.Settings, contentDescription = null,
+                                            modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp))
+                                    },
+                                    label = stringResource(
+                                        if (destination) R.string.chat_live_to_virtual else R.string.chat_live_to_main
+                                    ),
+                                    subtitle = stringResource(
+                                        if (destination) R.string.chat_live_main else R.string.chat_live_background
+                                    ),
+                                    actionable = menu.menu.acceptsActions,
+                                    onClick = {
+                                        menu.runMenuAction {
+                                            haptics.tick()
+                                            bridge.selectExecutionSurface(destination)
+                                        }
+                                    }
+                                )
+                            }
+                        }
                         CompactInputActionRow(
                             icon = { Icon(McaIcons.Image, contentDescription = null, modifier = Modifier.size(ComposerMenuMetrics.ROW_ICON_GLYPH_DP.dp)) },
                             label = if (imagePromptMode) {

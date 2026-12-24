@@ -44,10 +44,8 @@ import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
-import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.McaSwitch
 import com.muyuchat.core.designsystem.McaTextField
-import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.feature.agent.workspace.AgentMcpAddDraftUi
 import com.muyuchat.feature.agent.workspace.AgentMcpOperationKind
@@ -86,57 +84,17 @@ internal fun AgentMcpScreen(
     val emptyBody = stringResource(R.string.agent_mcp_screen_empty_body)
     val addServerLabel = stringResource(R.string.agent_mcp_screen_action_add_server)
     val scopeNote = stringResource(R.string.agent_mcp_screen_note_scope)
-    val listState = rememberLazyListState()
-    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
 
-    McaSoftGlassPageScope {
-        Box(modifier = modifier.fillMaxSize().mcaSoftGlassPageCanvas()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    if (!embeddedInSettingsHost) {
-                        TopAppBar(
-                            expandedHeight = 52.dp,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            title = { Text(titleText, style = MaterialTheme.typography.titleMedium) },
-                            navigationIcon = {
-                                McaIconButton(
-                                    contentDescription = backDescription,
-                                    onClick = actions.onCloseMcp
-                                ) {
-                                    Icon(McaIcons.Back, contentDescription = null)
-                                }
-                            },
-                            actions = {
-                                McaButton(
-                                    style = McaButtonStyle.Text,
-                                    shape = ButtonDefaults.textShape,
-                                    onClick = actions.onRefreshMcp,
-                                    enabled = state.busy == null && !state.loading,
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text(refreshLabel)
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                titleContentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        )
-                    }
-                }
-            ) { innerPadding ->
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp)
-                        .testTag("agent.mcp"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
-                ) {
+    AgentSettingsScaffold(
+        title = titleText,
+        listTestTag = "agent.mcp",
+        backDescription = backDescription,
+        onBack = actions.onCloseMcp,
+        onRefresh = actions.onRefreshMcp,
+        refreshEnabled = state.busy == null && !state.loading,
+        modifier = modifier,
+        embeddedInSettingsHost = embeddedInSettingsHost
+    ) {
             val notice = state.notice
             if (notice != null) {
                 item("mcp.notice") {
@@ -176,19 +134,11 @@ internal fun AgentMcpScreen(
                 }
 
                 state.empty -> item("mcp.empty") {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = emptyTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = emptyBody,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    AgentSettingsEmptyState(
+                        title = emptyTitle,
+                        body = emptyBody,
+                        icon = McaIcons.Layers
+                    )
                 }
 
                 else -> items(state.servers, key = { it.serverId }) { server ->
@@ -198,13 +148,12 @@ internal fun AgentMcpScreen(
 
             item("mcp.add") {
                 McaButton(
-                    style = McaButtonStyle.Outlined,
-                    shape = ButtonDefaults.outlinedShape,
+                    style = if (state.empty) McaButtonStyle.Primary else McaButtonStyle.Outlined,
+                    shape = if (state.empty) ButtonDefaults.shape else ButtonDefaults.outlinedShape,
                     onClick = actions.onOpenMcpAddDialog,
                     enabled = state.canAdd,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp)
                         .heightIn(min = 48.dp)
                         .testTag("mcp.add")
                 ) {
@@ -212,16 +161,8 @@ internal fun AgentMcpScreen(
                 }
             }
             item("mcp.note") {
-                Text(
-                    text = scopeNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
-                )
+                AgentSettingsNote(text = scopeNote)
             }
-                }
-            }
-        }
     }
 
     state.removeConfirmation?.let { confirmation ->
@@ -268,12 +209,14 @@ private fun McpServerRow(
         stringResource(R.string.agent_mcp_screen_network_desc_on, server.displayName)
     }
 
-    Column(modifier = Modifier.testTag("mcp.item.${server.serverId}")) {
+    AgentSettingsCard(
+        modifier = Modifier.testTag("mcp.item.${server.serverId}"),
+        highlighted = server.enabled
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 8.dp),
+                .heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -288,11 +231,7 @@ private fun McpServerRow(
                     )
                     if (server.allowLocal) {
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = localBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        AgentTag(text = localBadge)
                     }
                 }
                 Spacer(Modifier.height(2.dp))
@@ -310,6 +249,7 @@ private fun McpServerRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(Modifier.width(8.dp))
             McaSwitch(
                 checked = server.enabled,
                 onCheckedChange = { enabled -> actions.onSetMcpEnabled(server.serverId, enabled) },
@@ -322,11 +262,14 @@ private fun McpServerRow(
                     }
             )
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 4.dp),
+                .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -341,6 +284,7 @@ private fun McpServerRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(Modifier.width(8.dp))
             McaSwitch(
                 checked = server.allowAgentNetwork,
                 onCheckedChange = { allowed ->
@@ -356,7 +300,7 @@ private fun McpServerRow(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
             McaButton(
@@ -374,7 +318,6 @@ private fun McpServerRow(
                 Text(removeLabel)
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

@@ -18,6 +18,32 @@ class AgentInterjectionQueueTest {
     private val queue = AgentInterjectionQueue()
 
     @Test
+    fun concurrentOffersNeverDisplaceAnAcceptedInstruction() {
+        val pool = Executors.newFixedThreadPool(8)
+        val start = CountDownLatch(1)
+        try {
+            val futures = (1..32).map { number ->
+                pool.submit<String?> {
+                    start.await()
+                    val text = "message-$number"
+                    val result = queue.offerEntry(text, number.toLong())
+                    if (result is AgentInterjectionEnqueue.Accepted) {
+                        assertFalse(result.evictedOldest)
+                        text
+                    } else null
+                }
+            }
+            start.countDown()
+            val accepted = futures.mapNotNull { it.get(5, TimeUnit.SECONDS) }
+            assertEquals(AgentInterjectionQueue.MAX_ENTRIES, accepted.size)
+            assertEquals(accepted.toSet(), queue.drainAtStepBoundary().toSet())
+            assertTrue(queue.offerEntry("again", 33L) is AgentInterjectionEnqueue.Accepted)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
     fun enqueueIsVisibleAndDrainEmptiesTheQueue() {
         assertTrue(queue.isEmpty())
 

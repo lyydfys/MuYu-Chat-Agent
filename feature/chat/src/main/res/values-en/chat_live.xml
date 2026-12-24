@@ -1,0 +1,16 @@
+<resources>
+    <string name="chat_live_chat">Chat</string>
+    <string name="chat_live_task">Task</string>
+    <string name="chat_live_background">Virtual screen</string>
+    <string name="chat_live_main">Main screen</string>
+    <string name="chat_live_pip">Preview</string>
+    <string name="chat_live_parcels">Summarize my recent deliveries in the background</string>
+    <string name="chat_live_virtual">Virtual screen</string>
+    <string name="chat_live_power">Open settings and check battery usage by app</string>
+    <string name="chat_live_fast">Fast GUI</string>
+    <string name="chat_live_files">Summarize recent files in this workspace</string>
+    <string name="chat_live_summary">Files</string>
+    <string name="chat_live_permission">Allow MCA to display over other apps in Settings, then reopen the preview.</string>
+    <string name="chat_live_to_main">Switch to main screen</string>
+    <string name="chat_live_to_virtual">Switch to virtual screen</string>
+</resources>

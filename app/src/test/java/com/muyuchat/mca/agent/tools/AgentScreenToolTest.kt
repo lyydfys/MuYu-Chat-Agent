@@ -41,6 +41,19 @@ class AgentScreenToolTest {
     }
 
     @Test
+    fun executionScreenIsCheckedForEveryCall() = runBlocking {
+        val port = RecordingPort()
+        var background = true
+        val tool = AgentScreenTool(port) { background }
+        val cmd = command("""{"action":"read"}""")
+        assertEquals("EXECUTION_SURFACE_MISMATCH", tool.execute(cmd, toolContext()).errorCode)
+        assertTrue(port.actions.isEmpty())
+        background = false
+        tool.execute(cmd, toolContext())
+        assertEquals(1, port.actions.size)
+    }
+
+    @Test
     fun `read returns the screen text the port observed`() {
         val port = RecordingPort(AgentScreenOutcome.Observed("设置\n[0,0 1080x2400] WLAN (tap)"))
         val result = execute(port, """{"action":"read"}""")

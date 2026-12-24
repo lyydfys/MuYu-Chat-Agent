@@ -32,9 +32,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Locale
 import androidx.compose.ui.res.pluralStringResource
 
@@ -88,7 +92,7 @@ internal fun AgentLiveRunCard(
     /** 打开「Agent 任务」列表；null 时队列提示只是文字，不可点。 */
     onOpenTaskList: (() -> Unit)? = null,
 ) {
-    var expanded by remember(run.runId) { mutableStateOf(false) }
+    var expanded by remember(run.runId, run.statusToken) { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
 
 
@@ -104,8 +108,8 @@ internal fun AgentLiveRunCard(
     val pausingLabel = stringResource(R.string.agent_live_run_card_pausing)
     val continueLabel = stringResource(R.string.agent_live_run_card_continue)
     val takeoverHint = stringResource(R.string.agent_live_run_card_takeover_hint)
-    var stopRequested by remember(run.runId) { mutableStateOf(false) }
-    var pauseRequested by remember(run.runId) { mutableStateOf(false) }
+    var stopRequested by remember(run.runId, run.statusToken) { mutableStateOf(false) }
+    var pauseRequested by remember(run.runId, run.statusToken) { mutableStateOf(false) }
     // 暂停后 run 会落到 PAUSED；此时卡片改成「接管中」的说明 + 继续按钮。
     val takeover = agentLiveRunActions(run.statusToken, run.running)
     val paused = takeover.showContinue
@@ -120,39 +124,63 @@ internal fun AgentLiveRunCard(
     // One infinite transition for the whole card rather than per-dot: the dot is the only animated
     // element, and a single driver keeps the card cheap while it is on screen for a long run.
 
+    val liveBridge = LocalChatAgentLiveBridge.current
+    val live = liveBridge?.snapshot?.collectAsState()?.value?.takeIf { it.runId == run.runId }
+    LaunchedEffect(run.runId, run.statusToken, pauseRequested, stopRequested) {
+        if (pauseRequested || stopRequested) {
+            kotlinx.coroutines.delay(5_000L)
+            pauseRequested = false
+            stopRequested = false
+        }
+    }
+    val hasPendingInteraction = interaction?.approval != null || interaction?.question != null
+    val canopyShape = RoundedCornerShape(22.dp)
+    val pillShape = RoundedCornerShape(999.dp)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
-            // 不透明底色 + 投影：这张卡是**覆盖在聊天记录之上**的浮层，
-            // 半透明会让底下的正文透上来，两层文字叠在一起完全读不清
-            //（2026-11-14 真机截图确认）。内联的「Agent 总结」气泡可以用半透明，
-            // 因为它的背后是页面底色；覆盖层不行。
-            .shadow(elevation = 8.dp, shape = RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
+            // 不透明底色 + 投影：这张卡是覆盖在聊天记录之上的紧凑停靠浮岛，
+            // 防止底下正文透上来影响可读性；等待审批/提问时以琥珀边框强调。
+            .shadow(elevation = 10.dp, shape = canopyShape)
+            .background(MaterialTheme.colorScheme.surface, canopyShape)
             .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(14.dp)
+                width = if (hasPendingInteraction) 1.25.dp else 0.75.dp,
+                color = if (hasPendingInteraction) {
+                    Color(0xFFD97706).copy(alpha = 0.7f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+                },
+                shape = canopyShape
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AgentLivePulseDot(running = run.running, accent = accent)
             Text(
                 text = agentLiveRunStatusText(run),
-                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
                 fontWeight = FontWeight.SemiBold,
-                color = accent
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Text(
                 text = stepCountLabel,
-                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        pillShape
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (run.recentSteps.isNotEmpty()) {
@@ -160,27 +188,56 @@ internal fun AgentLiveRunCard(
                     text = detailsToggleLabel,
                     modifier = Modifier
                         .clickable { expanded = !expanded }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall,
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    fontWeight = FontWeight.Medium,
                     color = accent
                 )
             }
         }
 
-        // 动作条：继续（接管完接着跑） / 暂停（把手机交回来） / 停止。
-        // 三个都是异步命令，所以每个都在点击后立刻换文案 —— 否则"点了没反应"和"点了但被拒"在界面上一样。
-        if (onPause != null || onContinue != null || onStop != null) {
+        live?.status?.takeIf { it.isNotBlank() && run.running && !hasPendingInteraction }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        // 统一药丸动作条：小窗看虚拟屏 / 继续 / 暂停 / 停止。
+        // 异步命令在点击后立刻切状态文案，避免用户误判无响应。
+        val showPipPill = live?.canOpen(run.runId) == true
+        if (showPipPill || onPause != null || onContinue != null || onStop != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (showPipPill) {
+                    Text(
+                        text = stringResource(R.string.chat_live_pip),
+                        modifier = Modifier
+                            .background(
+                                Color(0xFF10B981).copy(alpha = 0.14f),
+                                pillShape
+                            )
+                            .border(
+                                0.75.dp,
+                                Color(0xFF10B981).copy(alpha = 0.35f),
+                                pillShape
+                            )
+                            .clickable { liveBridge?.openVirtualScreenPip(run.runId) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF059669)
+                    )
+                }
                 if (paused && onContinue != null) {
                     Text(
                         text = continueLabel,
                         modifier = Modifier
+                            .background(accent.copy(alpha = 0.12f), pillShape)
                             .clickable { onContinue() }
-                            .padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = accent
                     )
@@ -189,26 +246,34 @@ internal fun AgentLiveRunCard(
                     Text(
                         text = if (pauseRequested) pausingLabel else pauseLabel,
                         modifier = Modifier
-                            .clickable {
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                                pillShape
+                            )
+                            .clickable(enabled = !stopRequested && !pauseRequested) {
                                 pauseRequested = true
                                 onPause()
                             }
-                            .padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         fontWeight = FontWeight.SemiBold,
-                        color = accent
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 if (onStop != null) {
                     Text(
                         text = if (stopRequested) stoppingLabel else stopLabel,
                         modifier = Modifier
-                            .clickable {
+                            .background(
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                                pillShape
+                            )
+                            .clickable(enabled = !stopRequested) {
                                 stopRequested = true
                                 onStop()
                             }
-                            .padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.error
                     )

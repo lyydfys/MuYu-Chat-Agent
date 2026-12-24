@@ -45,9 +45,7 @@ import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
-import com.muyuchat.core.designsystem.McaSoftGlassPageScope
 import com.muyuchat.core.designsystem.McaSwitch
-import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 import com.muyuchat.feature.agent.workspace.AgentSkillAdminLimits
 import com.muyuchat.feature.agent.workspace.AgentSkillOperationKind
@@ -93,57 +91,16 @@ internal fun AgentSkillsScreen(
         AgentSkillAdminLimits.MAX_ENABLED_SKILLS
     )
     val scopeNote = stringResource(R.string.agent_skills_screen_note_scope)
-    val listState = rememberLazyListState()
-    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
-
-    McaSoftGlassPageScope {
-        Box(modifier = modifier.fillMaxSize().mcaSoftGlassPageCanvas()) {
-            Scaffold(
-                modifier = Modifier.fillMaxSize(),
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                topBar = {
-                    if (!embeddedInSettingsHost) {
-                        TopAppBar(
-                            expandedHeight = 52.dp,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                            title = { Text("Skills", style = MaterialTheme.typography.titleMedium) },
-                            navigationIcon = {
-                                McaIconButton(
-                                    contentDescription = backDescription,
-                                    onClick = actions.onCloseSkills
-                                ) {
-                                    Icon(McaIcons.Back, contentDescription = null)
-                                }
-                            },
-                            actions = {
-                                McaButton(
-                                    style = McaButtonStyle.Text,
-                                    shape = ButtonDefaults.textShape,
-                                    onClick = actions.onRefreshSkills,
-                                    enabled = state.busy == null && !state.loading,
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Text(refreshLabel)
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                titleContentColor = MaterialTheme.colorScheme.onSurface
-                            )
-                        )
-                    }
-                }
-            ) { innerPadding ->
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .mcaTopScrollEdgeFade(scrolled = canScrollBackward, fadeHeight = 16.dp)
-                        .testTag("agent.skills"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp)
-                ) {
+    AgentSettingsScaffold(
+        title = "Skills",
+        listTestTag = "agent.skills",
+        backDescription = backDescription,
+        onBack = actions.onCloseSkills,
+        onRefresh = actions.onRefreshSkills,
+        refreshEnabled = state.busy == null && !state.loading,
+        modifier = modifier,
+        embeddedInSettingsHost = embeddedInSettingsHost
+    ) {
             val notice = state.notice
             if (notice != null) {
                 item("skills.notice") {
@@ -193,19 +150,11 @@ internal fun AgentSkillsScreen(
                 }
 
                 state.empty -> item("skills.empty") {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = emptyTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = emptyBody,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    AgentSettingsEmptyState(
+                        title = emptyTitle,
+                        body = emptyBody,
+                        icon = McaIcons.AutoAwesome
+                    )
                 }
 
                 else -> items(state.items, key = { it.skillId }) { item ->
@@ -223,16 +172,8 @@ internal fun AgentSkillsScreen(
                 ImportActions(state = state, actions = actions)
             }
             item("skills.note") {
-                Text(
-                    text = scopeNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)
-                )
+                AgentSettingsNote(text = scopeNote)
             }
-                }
-            }
-        }
     }
 
     state.uninstallConfirmation?.let { confirmation ->
@@ -261,32 +202,30 @@ private fun SkillsRow(
     }
     val uninstallLabel = stringResource(R.string.agent_skills_screen_action_uninstall)
 
-    Column(modifier = Modifier.testTag("skills.item.${item.skillId}")) {
+    AgentSettingsCard(
+        modifier = Modifier.testTag("skills.item.${item.skillId}"),
+        highlighted = item.enabled
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = item.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = item.versionLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    AgentTag(text = item.versionLabel)
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = "$stateLabel · ${item.allowedToolsLabel}",
                     style = MaterialTheme.typography.labelSmall,
@@ -314,7 +253,7 @@ private fun SkillsRow(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
             McaButton(
@@ -332,7 +271,6 @@ private fun SkillsRow(
                 Text(uninstallLabel)
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

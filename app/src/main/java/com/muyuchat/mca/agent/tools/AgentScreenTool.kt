@@ -7,6 +7,8 @@ import com.muyuchat.core.agent.contract.AgentToolExecutor
 import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.FrozenToolCommand
+import com.muyuchat.mca.agent.live.AgentFastGuiPolicy
+import com.muyuchat.mca.agent.live.AgentLiveController
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,7 +33,8 @@ import org.json.JSONObject
  * action the user is asked about.
  */
 class AgentScreenTool(
-    private val port: AgentScreenPort
+    private val port: AgentScreenPort,
+    private val preferVirtual: () -> Boolean? = { null }
 ) : AgentToolExecutor,
     com.muyuchat.core.agent.runtime.run.AgentTypedScopeSource {
 
@@ -82,13 +85,26 @@ class AgentScreenTool(
                     "SCREEN_ARGUMENTS_INVALID",
                     "The screen tool needs a supported action and its matching fields."
                 )
+            if (preferVirtual() == true) {
+                return@runBuiltInTool AgentToolResults.failure(
+                    command, descriptor, "EXECUTION_SURFACE_MISMATCH",
+                    "Background screen selected. Use device.virtual_screen or ask the user to switch to the main screen."
+                )
+            }
+            emitLiveScreenFeedback(context.runId, action)
             when (val outcome = port.act(action)) {
                 is AgentScreenOutcome.Observed -> {
-                    val image = outcome.imageDataUrl?.takeIf { candidate ->
-                        // Decide here, not in the envelope builder: a screenshot over the budget would
-                        // push the whole observation into MODEL_CAP truncation, which drops the text
-                        // too. Dropping just the image keeps the observation readable.
-                        AgentToolJson.utf8Size(candidate) <= MAX_IMAGE_DATA_URL_BYTES
+                    val skipImageForFastGui = action is AgentScreenAction.ReadScreen &&
+                        AgentFastGuiPolicy.shouldSkipFallbackScreenshot(outcome.text)
+                    val image = if (skipImageForFastGui) {
+                        null
+                    } else {
+                        outcome.imageDataUrl?.takeIf { candidate ->
+                            // Decide here, not in the envelope builder: a screenshot over the budget would
+                            // push the whole observation into MODEL_CAP truncation, which drops the text
+                            // too. Dropping just the image keeps the observation readable.
+                            AgentToolJson.utf8Size(candidate) <= MAX_IMAGE_DATA_URL_BYTES
+                        }
                     }
                     AgentToolResults.success(
                         command = command,
@@ -101,6 +117,8 @@ class AgentScreenTool(
                         data = JSONObject().put("text", outcome.text).also { data ->
                             if (image != null) {
                                 data.put("imageDataUrl", image)
+                            } else if (skipImageForFastGui && outcome.imageDataUrl != null) {
+                                data.put("fastGuiTextOnly", true)
                             } else if (outcome.imageDataUrl != null) {
                                 data.put("imageDropped", true)
                             }
@@ -135,6 +153,36 @@ class AgentScreenTool(
                 )
             }
         }
+
+    private fun emitLiveScreenFeedback(runId: String, action: AgentScreenAction) {
+        when (action) {
+            is AgentScreenAction.ReadScreen ->
+                AgentLiveController.notifyAgentAction(runId, "正在读取屏幕语义树…")
+            is AgentScreenAction.ReadScreenshot ->
+                AgentLiveController.notifyAgentAction(runId, "正在截取当前屏幕…")
+            is AgentScreenAction.Tap -> {
+                val label = action.text.takeIf { it.isNotBlank() } ?: "(${action.x}, ${action.y})"
+                AgentLiveController.notifyAgentAction(runId, "点击 $label")
+                if (action.x >= 0 && action.y >= 0) {
+                    AgentLiveController.emitScreenTapHighlight(action.x, action.y, action.text)
+                }
+            }
+            is AgentScreenAction.InputText ->
+                AgentLiveController.notifyAgentAction(runId, "正在输入文本…")
+            is AgentScreenAction.Scroll -> {
+                val dir = if (action.forward) "向下滚动页面" else "向上滚动页面"
+                AgentLiveController.notifyAgentAction(runId, dir)
+                AgentLiveController.highlightScroll(action.forward)
+            }
+            is AgentScreenAction.GlobalBack ->
+                AgentLiveController.notifyAgentAction(runId, "执行系统返回")
+            is AgentScreenAction.GlobalHome ->
+                AgentLiveController.notifyAgentAction(runId, "返回手机桌面")
+            is AgentScreenAction.LaunchApp ->
+                AgentLiveController.notifyAgentAction(runId, "启动应用 ${action.target}")
+            is AgentScreenAction.Rejected -> Unit
+        }
+    }
 
     private fun parseAction(normalizedArgumentsJson: String): AgentScreenAction? {
         val root = runCatching { JSONObject(normalizedArgumentsJson) }.getOrNull() ?: return null

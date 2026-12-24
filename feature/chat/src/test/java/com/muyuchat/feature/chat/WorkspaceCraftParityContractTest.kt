@@ -35,11 +35,21 @@ class WorkspaceCraftParityContractTest {
 
     @Test
     fun `agent tuning and admin surfaces wire soft glass page scopes and unified card craft`() {
+        // These pages delegate the background. Check both the caller and the shared implementation.
+        val admin = "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui"
+        val scaffold = repoFile("$admin/AgentSettingsScaffold.kt")
+        val scope = scaffold.indexOf("McaSoftGlassPageScope {")
+        val canvas = scaffold.indexOf(".mcaSoftGlassPageCanvas()")
+        assertTrue(scope >= 0 && canvas > scope && scaffold.indexOf("Scaffold(", canvas) > canvas)
+        listOf("AgentSkillsScreen", "AgentMcpScreen", "AgentToolPackagesScreen", "AgentWorkflowsScreen",
+            "AgentMemoryScreen").forEach { screen ->
+            val page = repoFile("$admin/$screen.kt")
+            assertTrue("$screen must use the shared page canvas", page.contains("AgentSettingsScaffold("))
+            assertFalse("$screen must not draw a second canvas", page.contains(".mcaSoftGlassPageCanvas()"))
+        }
         listOf(
             "feature/agent/src/main/java/com/muyuchat/feature/agent/AgentScreen.kt",
             "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSettingsScaffold.kt",
-            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSkillsScreen.kt",
-            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentMcpScreen.kt",
             "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentTaskDetailScreen.kt",
             "app/src/main/java/com/muyuchat/mca/McaAgentSettingsScreen.kt",
             "feature/dsh-workspace/src/main/java/com/muyuchat/feature/dsh/workspace/ui/DshWorkspaceScreen.kt",

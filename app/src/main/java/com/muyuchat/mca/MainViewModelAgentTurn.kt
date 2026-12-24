@@ -8,6 +8,8 @@ import com.muyuchat.core.agent.contract.AgentRunPolicy
 import com.muyuchat.core.agent.contract.CreateAgentTask
 import com.muyuchat.core.agent.contract.StartAgentRun
 import com.muyuchat.core.engine.ChatMessage
+import com.muyuchat.mca.agent.live.AgentLiveController
+import com.muyuchat.mca.agent.live.AgentLiveController.Steering
 
 /**
  * Hands one chat turn to the agent instead of the chat model.
@@ -41,10 +43,25 @@ internal suspend fun MainViewModel.submitAgentTurn(
     turnCommandNonce: String = java.util.UUID.randomUUID().toString(),
     unresolvedModelReason: String? = null,
     images: List<com.muyuchat.core.engine.ChatImageAttachment> = emptyList(),
+    expectedRun: String?,
     onTaskCreatedAccepted: (suspend () -> Unit)? = null
 ): AgentTurnSubmission {
     val goal = input.trim()
     if (goal.isEmpty()) return AgentTurnSubmission(failure = null)
+
+    when (AgentLiveController.steerChat(sessionId, goal, images.isNotEmpty(), expectedRun)) {
+        Steering.OTHER_CHAT -> Unit
+        Steering.CHANGED -> return AgentTurnSubmission("任务状态已改变，请确认后重发。")
+        Steering.ACCEPTED -> {
+            onTaskCreatedAccepted?.invoke()
+            return AgentTurnSubmission()
+        }
+        Steering.ATTACHMENT -> return AgentTurnSubmission("实时插话仅支持文字，请移除图片或等待任务结束。")
+        Steering.STOPPING -> return AgentTurnSubmission("任务正在停止，请稍后重试。")
+        Steering.FULL -> return AgentTurnSubmission("插话队列已满，请稍后重试。")
+        Steering.INVALID -> return AgentTurnSubmission("插话内容不能为空或超过 2000 字。")
+    }
+
     if (binding == null) {
         return AgentTurnSubmission(
             failure = unresolvedModelReason

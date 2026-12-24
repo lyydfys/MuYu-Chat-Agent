@@ -1,5 +1,6 @@
 package com.muyuchat.mca.priv
 
+import com.muyuchat.mca.agent.live.AgentLiveController
 import com.muyuchat.mca.agent.tools.AgentVirtualScreenOutcome
 import com.muyuchat.mca.agent.tools.AgentVirtualScreenPort
 import com.muyuchat.mca.agent.tools.AgentScreenTool
@@ -110,6 +111,13 @@ internal class EmbeddedVirtualScreenPort(
             session.launchedPackage = packageName
         }
 
+        AgentLiveController.publishVirtualScreenOpened(
+            sessionKey = sessionKey,
+            displayId = session.displayId,
+            widthPx = session.geometry.width,
+            heightPx = session.geometry.height,
+            launchedPackage = session.launchedPackage ?: packageName
+        )
         AgentVirtualScreenOutcome.Opened(
             displayId = session.displayId,
             widthPx = session.geometry.width,
@@ -136,6 +144,7 @@ internal class EmbeddedVirtualScreenPort(
                 heightPx = session.geometry.height
             )
         }
+        AgentLiveController.publishVirtualScreenFrame(sessionKey, bytes)
         val dataUrl = runCatching { encodeImage(bytes) }.getOrNull()
         return AgentVirtualScreenOutcome.Seen(
             text = "虚拟屏画面 ${session.geometry.width}x${session.geometry.height}" +
@@ -174,6 +183,7 @@ internal class EmbeddedVirtualScreenPort(
     override suspend fun close(sessionKey: String): AgentVirtualScreenOutcome = mutex.withLock {
         val session = sessions.remove(sessionKey)
             ?: return@withLock AgentVirtualScreenOutcome.Done("这个会话本来就没有在跑虚拟屏。")
+        AgentLiveController.publishVirtualScreenClosed(sessionKey)
         val reply = channel.command("VDESTROY ${session.displayId}")
         if (reply is PrivProtocol.Reply.Err) {
             return@withLock AgentVirtualScreenOutcome.Failed(
@@ -217,7 +227,9 @@ internal class EmbeddedVirtualScreenPort(
                 message = "input ${action} 退出码 ${result.code}：${result.stderr.take(120)}"
             )
         }
-        AgentVirtualScreenOutcome.Done(success())
+        val detail = success()
+        AgentLiveController.notifyAgentAction(sessionKey, detail)
+        AgentVirtualScreenOutcome.Done(detail)
     }
 
     private fun unavailable(): AgentVirtualScreenOutcome =

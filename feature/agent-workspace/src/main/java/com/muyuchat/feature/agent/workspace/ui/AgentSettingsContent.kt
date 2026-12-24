@@ -1,60 +1,51 @@
 package com.muyuchat.feature.agent.workspace.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.muyuchat.core.designsystem.McaButton
-import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.feature.agent.workspace.AgentSkillAdminLimits
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceActions
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceSurface
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceUiState
-import androidx.compose.ui.res.stringResource
 import com.muyuchat.feature.agent.workspace.R
 
 /**
- * Settings-only surface of the Agent page: MCP, skills, tool packages, memory, workflows.
- *
- * ## Why this exists
- *
- * These five screens are *configuration*, not task work. They used to be reachable only from inside
- * the independent Agent workspace tab (`AgentWorkspaceContent`'s surface navigation), which meant a
- * user who worked entirely from the chat page could never open them. This composable renders the
- * same screens — same state, same actions, same view model — from any caller that owns an
- * [AgentWorkspaceUiState] and [AgentWorkspaceActions], so a second entry point needs no duplicated
- * callback surface (a duplicate would silently stop working for whichever route forgot to map a new
- * intent).
- *
- * ## Why it renders nothing for HOME / DETAIL
- *
- * The caller decides *when* this surface is relevant (a settings entry). Rendering the task list
- * here as a fallback would make "open settings" land on the task list whenever no settings screen
- * happens to be flagged visible, which reads as a broken button. Returning an empty box keeps the
- * caller's own chrome in charge of the back affordance; [preferredSurface] tells the caller which
- * settings surface to open first.
- *
- * ## Contract
- *
- * - Purely presentational: it never opens/closes a settings surface itself, so back handling stays
- *   with the caller (which owns the same `actions.settings` callbacks).
- * - The five screens are unchanged; this only routes to them.
+ * Settings-only surface of the Agent page: an overview hub of the five capability modules
+ * (MCP, skills, tool packages, memory, workflows) that opens each full-screen sub-page on tap.
  */
 @Composable
 fun AgentSettingsContent(
@@ -62,30 +53,62 @@ fun AgentSettingsContent(
     actions: AgentWorkspaceActions,
     modifier: Modifier = Modifier
 ) {
-    // Fall back to the first settings surface when no settings screen is flagged visible.
-    //
-    // The five screens are opened by the view model's own intents (`mcpBinding.open()`, ...), so a
-    // page that is freshly entered reports HOME. Rendering nothing there made the entry look broken:
-    // the tab switched (verified by a visible=true log) but the user still saw the chat page behind
-    // it. Rendering the MCP surface is the honest default — it is the screen that explains itself
-    // (list + "add a server") and needs no configuration to be useful.
-    val requested = when (state.surface) {
-        AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> AgentWorkspaceSurface.MCP
-        else -> state.surface
+    // Null means the overview hub is shown; non-null renders the chosen sub-page full-screen.
+    var activeSurfaceName by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeSurface: AgentWorkspaceSurface? = activeSurfaceName?.let { name ->
+        AgentWorkspaceSurface.entries.firstOrNull { it.name == name }
+    } ?: state.surface.takeUnless {
+        it == AgentWorkspaceSurface.HOME || it == AgentWorkspaceSurface.DETAIL
     }
+
+    fun closeAllSurfaces() {
+        actions.onCloseMcp()
+        actions.onCloseSkills()
+        actions.settings.onCloseToolPackages()
+        actions.settings.onCloseMemory()
+        actions.settings.onCloseWorkflows()
+        activeSurfaceName = null
+    }
+
+    fun openSurface(surface: AgentWorkspaceSurface) {
+        if (surface != AgentWorkspaceSurface.MCP) actions.onCloseMcp()
+        if (surface != AgentWorkspaceSurface.SKILLS) actions.onCloseSkills()
+        if (surface != AgentWorkspaceSurface.TOOL_PACKAGES) actions.settings.onCloseToolPackages()
+        if (surface != AgentWorkspaceSurface.MEMORY) actions.settings.onCloseMemory()
+        if (surface != AgentWorkspaceSurface.WORKFLOWS) actions.settings.onCloseWorkflows()
+        activeSurfaceName = surface.name
+        when (surface) {
+            AgentWorkspaceSurface.MCP -> actions.onOpenMcp()
+            AgentWorkspaceSurface.SKILLS -> actions.onOpenSkills()
+            AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onOpenToolPackages()
+            AgentWorkspaceSurface.MEMORY -> actions.settings.onOpenMemory()
+            AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onOpenWorkflows()
+            AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> Unit
+        }
+    }
+
+    BackHandler(enabled = activeSurface != null) {
+        closeAllSurfaces()
+    }
+
+    if (activeSurface == null) {
+        AgentSettingsOverviewHub(
+            state = state,
+            onOpenSurface = ::openSurface,
+            modifier = modifier
+        )
+        return
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
-        // Without this row the settings entry could only ever show MCP: all five screens exist and
-        // each one is complete, but nothing inside them navigates to a sibling, so 技能 / 工具包 /
-        // 记忆 / 工作流 were reachable only from the (now removed) workspace tab. A user opening
-        // "Agent 配置" therefore saw MCP forever — which reads as four missing pages, not as a
-        // missing switcher.
-        AgentSettingsSurfaceTabs(
-            current = requested,
+        AgentSettingsSubPageHeader(
+            current = activeSurface,
+            state = state,
             actions = actions,
-            state = state
+            onBackToHub = ::closeAllSurfaces
         )
         Box(Modifier.weight(1f)) {
-            when (requested) {
+            when (activeSurface) {
                 AgentWorkspaceSurface.MCP -> AgentMcpScreen(
                     state = state.mcp,
                     actions = actions,
@@ -123,36 +146,202 @@ fun AgentSettingsContent(
                     embeddedInSettingsHost = true
                 )
 
-                // Unreachable: HOME/DETAIL were mapped to MCP above. Kept so the `when` stays
-                // exhaustive when a new surface is added.
                 AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> Unit
             }
         }
     }
 }
 
-/**
- * The five-way switcher at the top of the settings surface.
- *
- * Only opens: closing an individual settings screen is the caller's back affordance, and leaving it
- * to the tabs would let two screens be "open" at once, since `surface` is a single projection of
- * five independent `visible` flags.
- */
+private data class SettingsHubModule(
+    val surface: AgentWorkspaceSurface,
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val badgeHighlighted: Boolean,
+    val icon: ImageVector
+)
+
 @Composable
-private fun AgentSettingsSurfaceTabs(
-    current: AgentWorkspaceSurface,
-    actions: AgentWorkspaceActions,
-    state: AgentWorkspaceUiState
+private fun AgentSettingsOverviewHub(
+    state: AgentWorkspaceUiState,
+    onOpenSurface: (AgentWorkspaceSurface) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    // 分组标签走资源（这是界面上的导航名，必须跟随语言）。
-    val entries = listOf(
-        AgentWorkspaceSurface.MCP to stringResource(R.string.agent_settings_tab_mcp),
-        AgentWorkspaceSurface.SKILLS to stringResource(R.string.agent_settings_tab_skills),
-        AgentWorkspaceSurface.TOOL_PACKAGES to
-            stringResource(R.string.agent_settings_tab_tool_packages),
-        AgentWorkspaceSurface.MEMORY to stringResource(R.string.agent_settings_tab_memory),
-        AgentWorkspaceSurface.WORKFLOWS to stringResource(R.string.agent_settings_tab_workflows)
+    val mcpLabel = stringResource(R.string.agent_settings_tab_mcp)
+    val skillsLabel = stringResource(R.string.agent_settings_tab_skills)
+    val toolPackagesLabel = stringResource(R.string.agent_settings_tab_tool_packages)
+    val memoryLabel = stringResource(R.string.agent_settings_tab_memory)
+    val workflowsLabel = stringResource(R.string.agent_settings_tab_workflows)
+
+    val mcpCount = state.mcp.servers.size
+    val mcpEnabled = state.mcp.enabledCount
+    val skillCount = state.skills.items.size
+    val skillEnabled = state.skills.enabledCount
+    val toolPkgCount = state.settings.toolPackages.items.size +
+        state.settings.toolPackages.executable.items.size
+    val memorySpaceCount = state.settings.memory.spaces.size
+    val memoryItemCount = state.settings.memory.totalItemCount
+    val workflowCount = state.settings.workflows.recipes.size
+
+    val modules = listOf(
+        SettingsHubModule(
+            surface = AgentWorkspaceSurface.MCP,
+            title = mcpLabel,
+            subtitle = stringResource(R.string.agent_mcp_screen_empty_body),
+            badge = if (mcpCount > 0) "$mcpEnabled/$mcpCount 已启用" else "未配置",
+            badgeHighlighted = mcpEnabled > 0,
+            icon = McaIcons.Layers
+        ),
+        SettingsHubModule(
+            surface = AgentWorkspaceSurface.SKILLS,
+            title = skillsLabel,
+            subtitle = stringResource(R.string.agent_skills_screen_empty_body),
+            badge = if (skillCount > 0) {
+                "$skillEnabled/${AgentSkillAdminLimits.MAX_ENABLED_SKILLS} 已启用"
+            } else {
+                "未导入"
+            },
+            badgeHighlighted = skillEnabled > 0,
+            icon = McaIcons.AutoAwesome
+        ),
+        SettingsHubModule(
+            surface = AgentWorkspaceSurface.TOOL_PACKAGES,
+            title = toolPackagesLabel,
+            subtitle = stringResource(R.string.agent_tool_packages_screen_preview_empty_body),
+            badge = if (toolPkgCount > 0) "$toolPkgCount 个工具包" else "未安装",
+            badgeHighlighted = toolPkgCount > 0,
+            icon = McaIcons.Build
+        ),
+        SettingsHubModule(
+            surface = AgentWorkspaceSurface.MEMORY,
+            title = memoryLabel,
+            subtitle = stringResource(R.string.agent_memory_screen_empty_body),
+            badge = if (memoryItemCount > 0) {
+                "$memorySpaceCount 空间 · $memoryItemCount 条"
+            } else if (memorySpaceCount > 0) {
+                "$memorySpaceCount 个空间"
+            } else {
+                "暂无记忆"
+            },
+            badgeHighlighted = memoryItemCount > 0,
+            icon = McaIcons.Psychology
+        ),
+        SettingsHubModule(
+            surface = AgentWorkspaceSurface.WORKFLOWS,
+            title = workflowsLabel,
+            subtitle = stringResource(R.string.agent_workflows_screen_empty_body),
+            badge = if (workflowCount > 0) "$workflowCount 个工作流" else "未创建",
+            badgeHighlighted = workflowCount > 0,
+            icon = McaIcons.AccountTree
+        )
     )
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("agent-settings-hub"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(modules, key = { it.surface.name }) { module ->
+            AgentSettingsCard(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onOpenSurface(module.surface) }
+                    .testTag("agent-settings-tab-${module.surface.name}"),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (module.badgeHighlighted) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = module.icon,
+                                contentDescription = null,
+                                tint = if (module.badgeHighlighted) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = module.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            AgentTag(
+                                text = module.badge,
+                                color = if (module.badgeHighlighted) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                contentColor = if (module.badgeHighlighted) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = module.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = McaIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentSettingsSubPageHeader(
+    current: AgentWorkspaceSurface,
+    state: AgentWorkspaceUiState,
+    actions: AgentWorkspaceActions,
+    onBackToHub: () -> Unit
+) {
+    val title = when (current) {
+        AgentWorkspaceSurface.MCP -> stringResource(R.string.agent_settings_tab_mcp)
+        AgentWorkspaceSurface.SKILLS -> stringResource(R.string.agent_settings_tab_skills)
+        AgentWorkspaceSurface.TOOL_PACKAGES -> stringResource(R.string.agent_settings_tab_tool_packages)
+        AgentWorkspaceSurface.MEMORY -> stringResource(R.string.agent_settings_tab_memory)
+        AgentWorkspaceSurface.WORKFLOWS -> stringResource(R.string.agent_settings_tab_workflows)
+        AgentWorkspaceSurface.HOME, AgentWorkspaceSurface.DETAIL -> ""
+    }
     val refreshAction: (() -> Unit)? = when (current) {
         AgentWorkspaceSurface.MCP -> actions.onRefreshMcp
         AgentWorkspaceSurface.SKILLS -> actions.onRefreshSkills
@@ -172,54 +361,26 @@ private fun AgentSettingsSurfaceTabs(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        McaIconButton(
+            contentDescription = stringResource(R.string.agent_mcp_screen_action_back),
+            onClick = onBackToHub,
+            tint = MaterialTheme.colorScheme.onSurface
         ) {
-            entries.forEach { (surface, label) ->
-                val selected = surface == current
-                McaButton(
-                    style = if (selected) McaButtonStyle.Primary else McaButtonStyle.Outlined,
-                    shape = ButtonDefaults.textShape,
-                    onClick = {
-                        // Close every other settings surface first, then open the chosen one.
-                        //
-                        // `state.surface` is a projection of five independent `visible` flags resolved
-                        // by a fixed priority (MCP > SKILLS > TOOL_PACKAGES > MEMORY > WORKFLOWS). Opening
-                        // a tab without closing the others therefore does nothing visible: the higher
-                        // priority surface keeps winning. On device exactly that happened — tapping 工具包
-                        // / 记忆 / 工作流 left the SKILLS content in place, while tapping MCP appeared to
-                        // work only because MCP is the highest-priority surface anyway.
-                        if (surface != AgentWorkspaceSurface.MCP) actions.onCloseMcp()
-                        if (surface != AgentWorkspaceSurface.SKILLS) actions.onCloseSkills()
-                        if (surface != AgentWorkspaceSurface.TOOL_PACKAGES) {
-                            actions.settings.onCloseToolPackages()
-                        }
-                        if (surface != AgentWorkspaceSurface.MEMORY) actions.settings.onCloseMemory()
-                        if (surface != AgentWorkspaceSurface.WORKFLOWS) actions.settings.onCloseWorkflows()
-                        when (surface) {
-                            AgentWorkspaceSurface.MCP -> actions.onOpenMcp()
-                            AgentWorkspaceSurface.SKILLS -> actions.onOpenSkills()
-                            AgentWorkspaceSurface.TOOL_PACKAGES -> actions.settings.onOpenToolPackages()
-                            AgentWorkspaceSurface.MEMORY -> actions.settings.onOpenMemory()
-                            AgentWorkspaceSurface.WORKFLOWS -> actions.settings.onOpenWorkflows()
-                            else -> Unit
-                        }
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("agent-settings-tab-" + surface.name)
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge)
-                }
-            }
+            Icon(
+                imageVector = McaIcons.Back,
+                contentDescription = null
+            )
         }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
         if (refreshAction != null) {
             McaIconButton(
                 contentDescription = stringResource(R.string.agent_mcp_screen_action_refresh),
@@ -236,15 +397,6 @@ private fun AgentSettingsSurfaceTabs(
     }
 }
 
-/**
- * The settings surface an entry point should open first, and the action that opens it.
- *
- * A settings entry cannot call `binding.open()` directly: those live on the view model, which the
- * caller may not hold. It passes the intent instead, so the same five screens work no matter who
- * owns the view model. Order is deliberate — MCP first because a user who has never configured a
- * server sees the most explanatory screen (it lists servers and explains how to add one), while
- * 技能/工具包 are empty until a package is imported.
- */
 enum class AgentSettingsEntry(val surface: AgentWorkspaceSurface) {
     MCP(AgentWorkspaceSurface.MCP),
     SKILLS(AgentWorkspaceSurface.SKILLS),

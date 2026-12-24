@@ -18,6 +18,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -258,6 +260,81 @@ class ChatComposerVoiceLayoutTest {
         assertEquals("你好世界", receivedTranscript)
     }
 
+    @Test
+    fun taskShortcutsReserveOneTouchRow() {
+        val task = androidx.compose.runtime.mutableStateOf(false)
+        var measured = 0
+        var density = 1f
+        var root: View? = null
+        val port = StubComposerVoicePort()
+        composeRule.setContent {
+            root = LocalView.current
+            density = LocalDensity.current.density
+            McaTheme(darkTheme = false, softGlass = true) {
+                TestComposerHost(
+                    input = "",
+                    voiceInput = ChatVoiceInputUiState(port = port),
+                    agentMode = task.value,
+                    onMeasuredHeight = { measured = it }
+                )
+            }
+        }
+        val initial = composeRule.runOnIdle { measured }
+        composeRule.runOnIdle { task.value = true }
+        composeRule.waitForIdle()
+        maybeCapture(root, "composer-task-empty.png")
+        assertEquals(48f, (measured - initial) / density, 0.6f)
+    }
+
+    @Test
+    fun ongoingTaskHidesStarterButKeepsExplicitScreenChoiceInMenu() {
+        val starter = androidx.compose.runtime.mutableStateOf(true)
+        val bridge = object : ChatAgentLiveBridge {
+            override val preferVirtualScreen = kotlinx.coroutines.flow.MutableStateFlow(true)
+            override val snapshot = kotlinx.coroutines.flow.MutableStateFlow(ChatAgentLiveSnapshot(null, null, ""))
+            override fun selectExecutionSurface(virtual: Boolean) { preferVirtualScreen.value = virtual }
+            override fun openVirtualScreenPip(runId: String) = Unit
+        }
+        val port = StubComposerVoicePort()
+        var more = ""
+        var task = ""
+        var prompt = ""
+        var switchToMain = ""
+        var height = 0
+        var density = 1f
+        composeRule.setContent {
+            density = LocalDensity.current.density
+            more = stringResource(R.string.chat_composer_screens_more_actions)
+            task = stringResource(R.string.chat_live_task)
+            prompt = stringResource(R.string.chat_live_parcels)
+            switchToMain = stringResource(R.string.chat_live_to_main)
+            McaTheme(darkTheme = false, softGlass = false) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalChatAgentLiveBridge provides bridge) {
+                    TestComposerHost(
+                        input = "",
+                        voiceInput = ChatVoiceInputUiState(port = port),
+                        agentMode = true,
+                        showModeSwitcher = starter.value,
+                        onMeasuredHeight = { height = it }
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText(task).assertExists()
+        composeRule.onNodeWithText(prompt).assertExists()
+        val initial = composeRule.runOnIdle { height }
+        composeRule.runOnIdle { starter.value = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(task).assertDoesNotExist()
+        composeRule.onNodeWithText(prompt).assertDoesNotExist()
+        assertEquals(96f, (initial - height) / density, 1f)
+        composeRule.onNodeWithContentDescription(more).performClick()
+        composeRule.onNodeWithText(switchToMain).assertExists()
+        assertTrue(bridge.preferVirtualScreen.value)
+        composeRule.onNodeWithText(switchToMain).performClick()
+        composeRule.runOnIdle { assertTrue(!bridge.preferVirtualScreen.value) }
+    }
+
     private fun maybeCapture(view: View?, fileName: String) {
         val outDir = (System.getenv("MCA_COMPOSER_CAPTURE_DIR") ?: System.getProperty("mca.composer.capture.dir"))
             ?.takeIf { it.isNotBlank() } ?: return
@@ -276,10 +353,16 @@ class ChatComposerVoiceLayoutTest {
 private fun TestComposerHost(
     input: String,
     voiceInput: ChatVoiceInputUiState,
+    agentMode: Boolean = false,
+    showModeSwitcher: Boolean = true,
+    onMeasuredHeight: (Int) -> Unit = {},
     onVoiceTranscript: (String) -> Unit = {}
 ) {
     ChatInputBar(
         onOpenModels = {},
+        agentMode = agentMode,
+        showModeSwitcher = showModeSwitcher,
+        onMeasuredHeight = onMeasuredHeight,
         input = input,
         isGenerating = false,
         selectedImageModelName = null,

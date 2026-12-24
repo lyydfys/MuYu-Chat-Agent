@@ -92,6 +92,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -294,8 +296,20 @@ internal class AgentHostAssembly(
     }
 
     /** Prompt-side adapter over [agentPreferenceMemory]; cached render per store revision. */
-    private val agentPreferencePort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        com.muyuchat.mca.agent.knowledge.MemoryAgentPreferencePort(agentPreferenceMemory)
+    private val agentPreferencePort: com.muyuchat.core.agent.contract.AgentPreferencePort by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        val base = com.muyuchat.mca.agent.knowledge.MemoryAgentPreferencePort(agentPreferenceMemory)
+        object : com.muyuchat.core.agent.contract.AgentPreferencePort {
+            override fun preferenceText(): String {
+                val parts = mutableListOf<String>()
+                val userPrefs = base.preferenceText()
+                if (userPrefs.isNotBlank()) parts += userPrefs
+                if (com.muyuchat.mca.agent.live.AgentFastGuiPolicy.isEnabled()) {
+                    parts += com.muyuchat.mca.agent.live.AgentFastGuiPolicy.FAST_GUI_PROMPT_DIRECTIVE.trim()
+                }
+                parts += com.muyuchat.mca.agent.live.AgentFastGuiPolicy.executionSurfaceDirective()
+                return parts.joinToString("\n")
+            }
+        }
     }
 
     /**
@@ -695,6 +709,9 @@ internal class AgentHostAssembly(
                 }
             }
         }
+        com.muyuchat.mca.agent.live.AgentLiveController.attachContext(
+            application, com.muyuchat.mca.overlay.live.AgentLiveOverlayService,
+        )
         AgentRuntimeAssembly(
             data = data,
             modelPort = modelPort,
@@ -719,8 +736,34 @@ internal class AgentHostAssembly(
                 // writes into. Writing first would be erased on the same state change.
                 agentRunStatusNotifier.update(run)
                 // 「需要你」卡片与状态卡分开维护：状态卡描述"在跑什么"，本卡片只在等人时存在。
-                agentAttentionNotifier.update(run, chatBindingStore.chatFor(run.taskId))
+                val liveChatId = chatBindingStore.chatFor(run.taskId)
+                agentAttentionNotifier.update(run, liveChatId)
                 updateAgentOverlay(run)
+                val liveActive = run.state == com.muyuchat.core.agent.contract.AgentRunState.RUNNING &&
+                    run.lastSequence > 0L
+                if (liveActive) {
+                    com.muyuchat.mca.agent.live.AgentLiveController.registerCancelHandler(run.runId, liveChatId) {
+                        agentOwnerScope.launch {
+                            val live = com.muyuchat.mca.agent.live.AgentLiveController
+                            try {
+                                val confirmed = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                                    requestOverlayStopById(run.runId)
+                                    agentRuntimeRef?.queries?.observeRun(run.runId)
+                                        ?.first { it.run.state.isTerminal } != null
+                                }
+                                if (confirmed == true) live.clearRun(run.runId)
+                                else live.stopUnconfirmed(run.runId)
+                            } catch (e: Exception) {
+                                live.stopUnconfirmed(run.runId)
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                            }
+                        }
+                    }
+                } else if (run.state.isTerminal ||
+                    (run.state != com.muyuchat.core.agent.contract.AgentRunState.STOPPING &&
+                        agentRunProcessGuard.activeStopAction() == null)) {
+                    com.muyuchat.mca.agent.live.AgentLiveController.clearRun(run.runId)
+                }
                 outcome.foregroundUnavailable?.let {
                     // Never abort the run; pause with the typed platform reason so the user can
                     // retry once foreground admission is available again.
@@ -754,6 +797,17 @@ internal class AgentHostAssembly(
             )
         ).also { runtime ->
             agentRuntimeRef = runtime
+            agentOwnerScope.launch {
+                val live = com.muyuchat.mca.agent.live.AgentLiveController
+                live.state.map { it.activeRunId to it.overlayVisible }.distinctUntilChanged()
+                    .collect { (id, visible) ->
+                        if (id == null) return@collect
+                        val run = runtime.queries.observeRun(id).first().run
+                        if (live.state.value.activeRunId == id && live.state.value.overlayVisible == visible) {
+                            updateAgentOverlay(run)
+                        }
+                    }
+            }
             McaGenerationForegroundService.agentStopActionHandler = { intent ->
                 agentRunStopActionRouter.route(AgentRunNotificationProtocol.decodeStopIntent(intent))
             }
@@ -880,10 +934,22 @@ internal class AgentHostAssembly(
      * Hidden the moment the run stops being self-propelling: a stopped run already explains
      * itself in the transcript and the notification, and a floating bar left behind is litter.
      */
+    @Synchronized
     private fun updateAgentOverlay(run: com.muyuchat.core.agent.contract.AgentRun) {
         val controller = runCatching {
             com.muyuchat.core.dsh.a11y.android.DshA11yController.instance
         }.getOrNull() ?: return
+        // Keep accessibility controls until the new control bar is actually attached.
+        val live = com.muyuchat.mca.agent.live.AgentLiveController.state.value
+        val liveOverlayTakesOver = live.overlayVisible && live.activeRunId != null &&
+            (live.activeRunId == run.runId || live.activeRunId == agentRunProcessGuard.activeStopAction()?.runId)
+        if (liveOverlayTakesOver) {
+            if (overlayRunId != null) {
+                overlayRunId = null
+                controller.hideAgentOverlay()
+            }
+            return
+        }
         // No accessibility binding means no overlay window; the in-app card still covers it.
         if (!controller.isRunning) return
         // Only a run that is actually executing gets a capsule.
@@ -960,7 +1026,7 @@ internal class AgentHostAssembly(
         runCatching {
             runtime.requestCancel(
                 com.muyuchat.core.agent.contract.CancelAgentRun(
-                    commandId = "overlay-stop-" + runId,
+                    commandId = "overlay-stop-$runId-$revision",
                     runId = runId,
                     expectedRunRevision = revision
                 )

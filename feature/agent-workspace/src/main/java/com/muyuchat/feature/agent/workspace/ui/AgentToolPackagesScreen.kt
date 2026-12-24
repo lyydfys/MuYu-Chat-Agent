@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.muyuchat.core.designsystem.McaDialog
+import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.feature.agent.workspace.AgentExecutablePackageAction
@@ -134,7 +135,8 @@ internal fun AgentToolPackagesScreen(
             state.empty -> item("toolPackages.empty") {
                 AgentSettingsEmptyState(
                     title = stringResource(R.string.agent_tool_packages_screen_preview_empty_title),
-                    body = stringResource(R.string.agent_tool_packages_screen_preview_empty_body)
+                    body = stringResource(R.string.agent_tool_packages_screen_preview_empty_body),
+                    icon = McaIcons.Build
                 )
             }
 
@@ -257,7 +259,8 @@ internal fun AgentToolPackagesScreen(
                 state.executable.empty -> item("toolPackages.executable.empty") {
                     AgentSettingsEmptyState(
                         title = stringResource(R.string.agent_tool_packages_screen_executable_empty_title),
-                        body = stringResource(R.string.agent_tool_packages_screen_executable_empty_body)
+                        body = stringResource(R.string.agent_tool_packages_screen_executable_empty_body),
+                        icon = McaIcons.Build
                     )
                 }
 
@@ -269,10 +272,10 @@ internal fun AgentToolPackagesScreen(
                 }
             }
             item("toolPackages.executable.actions") {
-                Column(modifier = Modifier.padding(top = 8.dp)) {
+                Column(modifier = Modifier.padding(top = 4.dp)) {
                     McaButton(
-                        style = McaButtonStyle.Outlined,
-                        shape = ButtonDefaults.outlinedShape,
+                        style = if (state.executable.empty) McaButtonStyle.Primary else McaButtonStyle.Outlined,
+                        shape = if (state.executable.empty) ButtonDefaults.shape else ButtonDefaults.outlinedShape,
                         onClick = actions.settings.onInstallExecutableToolPackage,
                         enabled = state.executable.canInstall,
                         modifier = Modifier
@@ -308,12 +311,11 @@ internal fun AgentToolPackagesScreen(
 
 @Composable
 private fun ToolPackageRow(item: AgentToolPackageUiItem) {
-    Column(modifier = Modifier.testTag("toolPackages.item.${item.packageId}")) {
+    AgentSettingsCard(modifier = Modifier.testTag("toolPackages.item.${item.packageId}")) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 8.dp),
+                .heightIn(min = 52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -358,16 +360,15 @@ private fun ToolPackageRow(item: AgentToolPackageUiItem) {
             Spacer(Modifier.width(8.dp))
             AgentTag(text = agentToolPackageCountLabel(item.toolCount))
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
 @Composable
 private fun ToolPackagePreviewCard(preview: AgentToolPackagePreviewUi) {
-    Column(
+    AgentSettingsCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 16.dp)
+            .padding(top = 8.dp)
             .testTag("toolPackages.previewCard")
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -464,11 +465,11 @@ private fun ExecutablePackageRow(
     item: AgentExecutablePackageUiItem,
     actions: AgentWorkspaceActions
 ) {
-    Column(
+    AgentSettingsCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp)
-            .testTag("toolPackages.executable.item.${item.packageId}")
+            .testTag("toolPackages.executable.item.${item.packageId}"),
+        highlighted = item.enabled && !item.revoked
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -573,10 +574,6 @@ private fun ExecutablePackageRow(
                 onAction = actions.settings.onExecutableToolPackageAction
             )
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(top = 8.dp),
-            color = MaterialTheme.colorScheme.outlineVariant
-        )
     }
 }
 

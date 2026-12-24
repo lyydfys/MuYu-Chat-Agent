@@ -10,6 +10,7 @@ import com.muyuchat.core.agent.contract.AgentToolExecutor
 import com.muyuchat.core.agent.contract.AgentToolResult
 import com.muyuchat.core.agent.contract.AgentToolSideEffect
 import com.muyuchat.core.agent.contract.FrozenToolCommand
+import com.muyuchat.mca.agent.live.AgentLiveController
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,7 +39,8 @@ import org.json.JSONObject
  * 由产生原因的那一层负责措辞，工具层只如实转述，避免把用户引去错误的开关。
  */
 class AgentVirtualScreenTool(
-    private val port: AgentVirtualScreenPort
+    private val port: AgentVirtualScreenPort,
+    private val preferVirtual: () -> Boolean? = { null }
 ) : AgentToolExecutor,
     com.muyuchat.core.agent.runtime.run.AgentTypedScopeSource {
 
@@ -72,7 +74,30 @@ class AgentVirtualScreenTool(
                         "action requires."
                 )
             // 一次 run 一块屏：并发放开后两条 run 各自要独立的隐藏屏，否则会互相点乱。
+            if (call.action != ACTION_STATUS && call.action != ACTION_CLOSE && preferVirtual() == false) {
+                return@runBuiltInTool AgentToolResults.failure(
+                    command, descriptor, "EXECUTION_SURFACE_MISMATCH",
+                    "Main screen selected. Use device.screen or ask the user to switch to the virtual screen."
+                )
+            }
             val sessionKey = context.runId
+            when (call.action) {
+                ACTION_OPEN -> AgentLiveController.notifyAgentAction(
+                    sessionKey,
+                    "正在后台虚拟屏启动 ${call.packageName ?: "会话"}…"
+                )
+                ACTION_SEE -> AgentLiveController.notifyAgentAction(sessionKey, "正在观察后台虚拟屏…")
+                ACTION_TAP -> AgentLiveController.notifyAgentAction(
+                    sessionKey,
+                    "虚拟屏点击 (${call.x ?: 1}, ${call.y ?: 1})"
+                )
+                ACTION_SWIPE -> AgentLiveController.notifyAgentAction(sessionKey, "虚拟屏滑动中…")
+                ACTION_KEY -> AgentLiveController.notifyAgentAction(
+                    sessionKey,
+                    "虚拟屏按键 ${call.keyName.orEmpty()}"
+                )
+                ACTION_CLOSE -> AgentLiveController.notifyAgentAction(sessionKey, "正在关闭后台虚拟屏…")
+            }
             val outcome = when (call.action) {
                 ACTION_STATUS -> port.status(sessionKey)
                 ACTION_OPEN -> withTransientRetry {
@@ -239,6 +264,11 @@ class AgentVirtualScreenTool(
         var latest = first
         repeat(TRANSIENT_RETRY_ATTEMPTS) { attempt ->
             kotlinx.coroutines.delay(TRANSIENT_RETRY_DELAY_MILLIS * (attempt + 1))
+            if (preferVirtual() == false) {
+                return AgentVirtualScreenOutcome.Failed(
+                    "EXECUTION_SURFACE_MISMATCH", "Virtual screen retry cancelled after switching screens."
+                )
+            }
             latest = block()
             val stillTransient = when (latest) {
                 is AgentVirtualScreenOutcome.Unavailable -> true
