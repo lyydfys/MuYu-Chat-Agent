@@ -80,6 +80,8 @@ internal suspend fun publishLoadedModelStateFor(
         val modelsAfterLoad = modelStore.listModels()
         val statsAfterLoad = engine.stats.value
         val executionProfileAfterLoad = engine.activeExecutionProfile()
+        val miniStatus = miniCpmStatus(identity.capabilities, executionProfileAfterLoad?.profileId,
+            runCatching { JSONObject(nativeStatsAfterLoad).optString("specType") }.getOrDefault(""))
         cloudApiStore.saveSelectedBackend(ChatBackend.LOCAL)
         val sessionsToPersist = store.updateWithResult { state ->
             val sessions = state.chatSessions.bindSession(
@@ -135,6 +137,7 @@ internal suspend fun publishLoadedModelStateFor(
                     if (memoryAdmission.mode == LocalModelMemoryAdmissionMode.SPARSE_MOE_MMAP) {
                         append("，稀疏 MoE mmap 模式已启用")
                     }
+                    if (miniStatus.isNotBlank()) append("。").append(miniStatus.trimEnd('。'))
                     if (visionReadyAfterLoad) {
                         append("，本地视觉组件已就绪")
                     } else if (visionReadinessWarning != null) {

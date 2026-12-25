@@ -82,7 +82,7 @@ internal fun modelGenerationParamsFromJson(
         stopWords = parsed.stopWords,
         reasoningMode = parsed.reasoningMode,
         hideReasoning = parsed.hideReasoning,
-        advancedJson = if (json.has("advanced_json")) parsed.advancedJson else defaults.advancedJson
+        advancedJson = if (json.has("advanced_json")) parsed.advancedJson else defaults.withoutInheritedModelLoadChoices().advancedJson
     )
 }
 
@@ -113,14 +113,20 @@ internal data class ModelGenerationProfileDocument(
 private val inheritedModelLoadAdvancedFields = setOf(
     "geniex_compute_unit",
     LlamaAdvancedParams.KEY_MOE_CACHE_MIB,
-    LlamaAdvancedParams.KEY_MOE_CACHE_ELASTIC
+    LlamaAdvancedParams.KEY_MOE_CACHE_ELASTIC,
+    "n_gpu_layers",
+    "n_cpu_moe",
+    "split_mode",
+    "main_gpu",
+    "spec_type",
+    "spec_draft_n_max"
 )
 
 /**
  * A new model does not inherit model-scoped load choices from the previously selected model:
  * a GenieX compute unit, or a sparse-MoE expert cache size meant for another model. The
  * adaptive execution profile supplies the new model's own defaults. Other advanced values
- * (sampling-related knobs such as `n_batch` or draft settings) are preserved.
+ * such as `n_batch` are preserved. Draft settings belong to the paired target only.
  */
 internal fun GenerationParams.withoutInheritedModelLoadChoices(): GenerationParams {
     val advanced = runCatching { JSONObject(advancedJson) }.getOrNull() ?: return this
@@ -167,9 +173,13 @@ internal class ModelGenerationProfileStore(context: Context) {
         val profiles = readProfiles()
         profiles[modelKey] = ModelGenerationProfileDocument(
             updatedAt = System.currentTimeMillis(),
-            paramsJson = params.toModelGenerationProfileJson()
+            paramsJson = params.toModelGenerationProfileJson().recordAccelerationEdits(profiles[modelKey]?.paramsJson)
         )
         writeProfiles(profiles)
+    }
+
+    fun accelerationEdits(modelId: String): Set<String> = synchronized(lock) {
+        readProfiles()[ModelGenerationProfileKey.local(modelId)]?.paramsJson?.let(::modelAccelerationEdits).orEmpty()
     }
 
     fun contains(modelKey: String): Boolean = synchronized(lock) {

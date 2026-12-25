@@ -68,9 +68,14 @@ public fun McaTextField(
     showClearButton: Boolean = true,
 ) {
     val softGlass = LocalMcaSoftGlassTheme.current
+    val resolvedShape = if (softGlass && shape == OutlinedTextFieldDefaults.shape) {
+        McaShape.Field
+    } else {
+        shape
+    }
     val fieldModifier = if (softGlass && label == null && supportingText == null) {
         modifier.mcaSoftGlass(
-            shape = shape,
+            shape = resolvedShape,
             tier = McaSoftGlassTier.Regular,
             sampleBackdrop = false,
             enabled = enabled
@@ -115,7 +120,7 @@ public fun McaTextField(
         keyboardActions = keyboardActions,
         textStyle = textStyle,
         interactionSource = interactionSource,
-        shape = shape,
+        shape = resolvedShape,
         colors = colors,
     )
 }

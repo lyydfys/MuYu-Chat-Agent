@@ -92,6 +92,12 @@ internal fun ChatHtmlPreviewActions(identity: ChatMessageIdentity, content: Stri
 
 @Composable
 private fun ChatHtmlPreviewDialog(document: ChatHtmlDocument, dismiss: () -> Unit) {
+    val preview by produceState<ChatHtmlDocument?>(null, document) {
+        value = withContext(Dispatchers.Default) {
+            val recovered = if (document.kind == "HTML") ChatHtmlAnimationRecovery.recover(document.source) else null
+            if (recovered == null) document else document.copy(source = recovered)
+        }
+    }
     var source by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var unavailable by remember { mutableStateOf(false) }
@@ -123,6 +129,9 @@ private fun ChatHtmlPreviewDialog(document: ChatHtmlDocument, dismiss: () -> Uni
                     CopyPreviewSource(document)
                 }
                 HorizontalDivider()
+                if (!source && preview != null && preview !== document && !unavailable) {
+                    Text(stringResource(R.string.chat_html_recovered), modifier = Modifier.padding(horizontal = 12.dp))
+                }
                 when {
                     source -> SelectionContainer {
                         Text(
@@ -136,9 +145,10 @@ private fun ChatHtmlPreviewDialog(document: ChatHtmlDocument, dismiss: () -> Uni
                     unavailable -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.chat_html_unavailable))
                     }
+                    preview == null -> Unit
                     else -> key(revision) {
                         ChatHtmlPreviewSurface(
-                            document = document,
+                            document = requireNotNull(preview),
                             modifier = Modifier.fillMaxSize().testTag("chat.html.surface"),
                             onUnavailable = { unavailable = true }
                         )

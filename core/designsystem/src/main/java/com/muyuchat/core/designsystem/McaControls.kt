@@ -52,6 +52,12 @@ public fun McaChip(
     } else {
         modifier
     }
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val resolvedShape = if (softGlass && shape == FilterChipDefaults.shape) {
+        McaShape.Capsule
+    } else {
+        shape
+    }
     FilterChip(
         selected = selected,
         onClick = {
@@ -63,7 +69,7 @@ public fun McaChip(
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        shape = shape,
+        shape = resolvedShape,
         colors = colors,
         border = border ?: FilterChipDefaults.filterChipBorder(
             enabled = enabled,

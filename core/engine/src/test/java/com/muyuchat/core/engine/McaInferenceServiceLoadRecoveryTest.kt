@@ -358,6 +358,7 @@ class McaInferenceServiceLoadRecoveryTest {
             statsJson = JSONObject()
                 .put("backend", "mnn_cpu")
                 .put("loaded", false)
+                .put("loadFailureCode", "MCA_LOAD_RUNTIME_CONFIG_INVALID")
                 .put("lastError", "bad config")
                 .toString()
         )
@@ -373,6 +374,9 @@ class McaInferenceServiceLoadRecoveryTest {
         )
 
         assertTrue(result.isFailure)
+        val failure = result.exceptionOrNull() as NativeModelLoadFailure
+        assertEquals(-202, failure.returnCode)
+        assertEquals("MCA_LOAD_RUNTIME_CONFIG_INVALID", JSONObject(failure.failureStats).getString("loadFailureCode"))
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("Native loadModel failed: -202"))
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("bad config"))
         assertTrue(runner.requestStopCalls >= 2)

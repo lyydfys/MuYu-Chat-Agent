@@ -65,7 +65,10 @@ internal object LocalModelLoadFailureClassifier {
         val lower = detail.lowercase()
 
         return when {
-            lower.contains("completion config changes load-bound") ||
+            lower.contains("native effective parameter verification failed") ||
+                lower.contains("正式加载的参数签名") ||
+                lower.contains("正式加载参数签名") ||
+                lower.contains("completion config changes load-bound") ||
                 lower.contains("load signature mismatch") ||
                 lower.contains("reload the model before generating") -> failure(
                 LocalModelLoadFailureKind.LOAD_SIGNATURE_MISMATCH,
@@ -141,7 +144,9 @@ internal object LocalModelLoadFailureClassifier {
                 detail
             )
 
-            lower.contains("no backends are loaded") ||
+            lower.contains("no registered htp session") ||
+                lower.contains("mca_requested_backend_unavailable") ||
+                lower.contains("no backends are loaded") ||
                 lower.contains("no llama.cpp ggml backend devices") ||
                 lower.contains("no usable non-cpu") ||
                 lower.contains("backend unavailable") -> failure(
@@ -361,7 +366,7 @@ internal object LocalModelLoadFailureClassifier {
             detail
         )
 
-        "BACKEND_UNAVAILABLE" -> failure(
+        "MCA_REQUESTED_BACKEND_UNAVAILABLE", "REQUESTED_BACKEND_UNAVAILABLE", "BACKEND_UNAVAILABLE" -> failure(
             LocalModelLoadFailureKind.BACKEND_UNAVAILABLE,
             "本地推理后端未就绪。请确认安装的是完整 APK，并在诊断中检查 backendReady 和已注册 backend。",
             detail

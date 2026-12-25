@@ -85,7 +85,8 @@ class AgentPromptedLoopCoordinator(
     private val preferencePort: com.muyuchat.core.agent.contract.AgentPreferencePort =
         com.muyuchat.core.agent.contract.AgentPreferencePort.NONE,
     /** Per-step watchdog; the loop's calls live in `AgentLoopWatchdogCalls.kt`. */
-    internal val stepWatchdog: AgentStepWatchdog = AgentStepWatchdog()
+    internal val stepWatchdog: AgentStepWatchdog = AgentStepWatchdog(),
+    private val localClockAnswer: ((AgentTask, AgentRun) -> String?)? = null
 ) : AgentRunExecutor {
 
     internal val codec: StrictJsonCodec = StrictAgentJsonCodec()
@@ -318,6 +319,12 @@ class AgentPromptedLoopCoordinator(
                 // arrival order, as user text before the model sees this step.
                 val drained = interjectionQueues.drainAsEntries(currentRun.runId, clock.nowMillis())
                 if (drained.isNotEmpty()) entries.addAll(drained)
+                if (resume == null && catalogOverride == null && entries.isEmpty() && stepIndex == 0) {
+                    localClockAnswer?.invoke(task, currentRun)?.let { answer ->
+                        return completed(currentRun, spent, transcript(entries, stepIndex, repairs),
+                            answer, emptyList())
+                    }
+                }
                 // Operation knowledge is resolved once per step from the run's own goal, so a
                 // retry inside the step cannot see a different fragment than the first attempt.
                 val operationKnowledge = knowledgePort.relevantKnowledgeSafely(task.goal)
@@ -742,12 +749,8 @@ class AgentPromptedLoopCoordinator(
                                 }
                                 entries += AgentTranscriptEntry.AssistantEnvelope(modelResult.visibleText)
                                 stepIndex += 1
-                                return AgentLoopResult.Completed(
-                                    run = currentRun.copy(spentBudget = spent),
-                                    transcript = transcript(entries, stepIndex, repairs),
-                                    finalText = message.text,
-                                    artifactIds = message.artifactIds
-                                )
+                                return completed(currentRun, spent, transcript(entries, stepIndex, repairs),
+                                    message.text, message.artifactIds)
                             }
                         }
                     }

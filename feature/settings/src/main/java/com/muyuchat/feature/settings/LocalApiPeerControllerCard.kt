@@ -134,35 +134,21 @@ internal fun parsePeerStatusResponse(json: String): PeerStatusSnapshot {
 internal fun LocalApiPeerControllerCard(
     defaultPeerUrl: String,
     defaultApiKey: String,
-    peerTakeoverEnabled: Boolean = false,
-    peerTakeoverUrl: String = "",
-    peerTakeoverApiKey: String = "",
-    peerTakeoverModelId: String? = null,
-    peerTakeoverUpscalerId: String? = null,
-    onPeerTakeoverChange: (
-        enabled: Boolean,
-        baseUrl: String,
-        apiKey: String,
-        selectedModel: String?,
-        selectedUpscaler: String?
-    ) -> Unit = { _, _, _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val initHint = stringResource(R.string.local_api_peer_controller_status_idle)
     val badUrlMessage = stringResource(R.string.local_api_peer_controller_bad_url)
     val busyStateBusy = stringResource(R.string.local_api_peer_controller_state_busy)
     val busyStateFree = stringResource(R.string.local_api_peer_controller_state_free)
-    var peerUrl by rememberSaveable {
-        mutableStateOf(
-            normalizePeerBaseUrl(peerTakeoverUrl.ifBlank { defaultPeerUrl })
-        )
+    var peerUrl by rememberSaveable { mutableStateOf(normalizePeerBaseUrl(defaultPeerUrl)) }
+    // A local API key must never follow an edited host or enter saved instance state.
+    var peerKey by remember(peerUrl, defaultApiKey) {
+        mutableStateOf(if (peerUrl == normalizePeerBaseUrl(defaultPeerUrl)) defaultApiKey else "")
     }
-    var peerKey by rememberSaveable { mutableStateOf(peerTakeoverApiKey.ifBlank { defaultApiKey }) }
-    var models by remember { mutableStateOf<List<PeerModelChoice>>(emptyList()) }
-    var upscalers by remember { mutableStateOf<List<PeerUpscalerChoice>>(emptyList()) }
-    var selectedUpscalerId by rememberSaveable { mutableStateOf(peerTakeoverUpscalerId) }
-    var peerStatus by remember { mutableStateOf<PeerStatusSnapshot?>(null) }
-    var controllerMessage by rememberSaveable { mutableStateOf(initHint) }
+    var models by remember(peerUrl, peerKey) { mutableStateOf<List<PeerModelChoice>>(emptyList()) }
+    var upscalers by remember(peerUrl, peerKey) { mutableStateOf<List<PeerUpscalerChoice>>(emptyList()) }
+    var peerStatus by remember(peerUrl, peerKey) { mutableStateOf<PeerStatusSnapshot?>(null) }
+    var controllerMessage by remember(peerUrl, peerKey) { mutableStateOf(initHint) }
     var busy by remember { mutableStateOf(false) }
     var showStandby by rememberSaveable { mutableStateOf(false) }
 
@@ -172,10 +158,6 @@ internal fun LocalApiPeerControllerCard(
         if (modelsCode in 200..299) {
             models = parsePeerModelsResponse(modelsBody)
             upscalers = parsePeerUpscalersResponse(modelsBody)
-            if (selectedUpscalerId == null) {
-                selectedUpscalerId = upscalers.firstOrNull { it.selected }?.id
-                    ?: upscalers.firstOrNull()?.id
-            }
         }
         if (statusCode in 200..299) {
             val snapshot = parsePeerStatusResponse(statusBody)
@@ -204,6 +186,7 @@ internal fun LocalApiPeerControllerCard(
         )
         McaTextField(
             value = peerUrl,
+            enabled = !busy,
             onValueChange = { peerUrl = it },
             label = { Text(stringResource(R.string.local_api_peer_controller_url_label)) },
             placeholder = { Text("http://192.168.1.100:11435") },
@@ -212,6 +195,7 @@ internal fun LocalApiPeerControllerCard(
         )
         McaTextField(
             value = peerKey,
+            enabled = !busy,
             onValueChange = { peerKey = it },
             label = { Text(stringResource(R.string.local_api_peer_controller_key_label)) },
             singleLine = true,
@@ -309,15 +293,6 @@ internal fun LocalApiPeerControllerCard(
                                     )
                                     if (code in 200..299) {
                                         refreshPeer(base, peerKey)
-                                        if (peerTakeoverEnabled) {
-                                            onPeerTakeoverChange(
-                                                true,
-                                                base,
-                                                peerKey,
-                                                entry.id,
-                                                selectedUpscalerId ?: peerTakeoverUpscalerId
-                                            )
-                                        }
                                     } else {
                                         controllerMessage = "HTTP $code"
                                     }
@@ -345,101 +320,14 @@ internal fun LocalApiPeerControllerCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 upscalers.forEach { upscaler ->
-                    val chosen = upscaler.id == (selectedUpscalerId ?: peerTakeoverUpscalerId) ||
-                        (selectedUpscalerId == null && upscaler.selected)
-                    McaChip(
-                        selected = chosen,
-                        enabled = !busy,
-                        onClick = {
-                            selectedUpscalerId = upscaler.id
-                            val base = normalizePeerBaseUrl(peerUrl)
-                            if (peerTakeoverEnabled && base.isNotEmpty()) {
-                                onPeerTakeoverChange(
-                                    true,
-                                    base,
-                                    peerKey,
-                                    peerStatus?.selectedModel ?: peerTakeoverModelId,
-                                    upscaler.id
-                                )
-                            }
-                        },
-                        label = { Text(upscaler.name) }
+                    Text(
+                        text = upscaler.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (upscaler.selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-        }
-        McaButton(
-            style = if (peerTakeoverEnabled) McaButtonStyle.Tonal else McaButtonStyle.Primary,
-            enabled = !busy,
-            onClick = {
-                val base = normalizePeerBaseUrl(peerUrl)
-                if (peerTakeoverEnabled) {
-                    onPeerTakeoverChange(false, base, peerKey, null, null)
-                } else {
-                    if (base.isEmpty()) {
-                        controllerMessage = badUrlMessage
-                        return@McaButton
-                    }
-                    scope.launch {
-                        busy = true
-                        try {
-                            val (statusCode, statusBody) = peerHttpRequest(
-                                "GET",
-                                "$base/v1/mca/peer/status",
-                                peerKey
-                            )
-                            if (statusCode !in 200..299) {
-                                controllerMessage = "HTTP $statusCode"
-                                return@launch
-                            }
-                            val snap = parsePeerStatusResponse(statusBody)
-                            peerStatus = snap
-                            val (modelsCode, modelsBody) = peerHttpRequest(
-                                "GET",
-                                "$base/v1/mca/peer/models",
-                                peerKey
-                            )
-                            if (modelsCode in 200..299) {
-                                models = parsePeerModelsResponse(modelsBody)
-                                upscalers = parsePeerUpscalersResponse(modelsBody)
-                            }
-                            val chosenModel = snap.selectedModel
-                                ?: models.firstOrNull { it.selected }?.id
-                                ?: models.firstOrNull()?.id
-                                ?: peerTakeoverModelId
-                            val chosenUpscaler = selectedUpscalerId
-                                ?: upscalers.firstOrNull { it.selected }?.id
-                                ?: upscalers.firstOrNull()?.id
-                                ?: peerTakeoverUpscalerId
-                            selectedUpscalerId = chosenUpscaler
-                            onPeerTakeoverChange(true, base, peerKey, chosenModel, chosenUpscaler)
-                        } catch (error: Throwable) {
-                            controllerMessage = error.message ?: "Peer error"
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = if (peerTakeoverEnabled) {
-                    stringResource(R.string.local_api_peer_controller_takeover_disable)
-                } else {
-                    stringResource(R.string.local_api_peer_controller_takeover_enable)
-                }
-            )
-        }
-        if (peerTakeoverEnabled) {
-            Text(
-                text = stringResource(
-                    R.string.local_api_peer_controller_takeover_active_badge,
-                    peerTakeoverModelId ?: peerTakeoverUrl.ifBlank { peerUrl }
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
         }
         Text(
             text = controllerMessage,

@@ -44,4 +44,5 @@
     <!-- Prompt bar placeholder passed in by the workspace (ImagePromptBar placeholder argument) -->
     <string name="image_workspace_screens_prompt_placeholder">Describe the image</string>
 
+    <string name="image_workspace_screens_prompt_required">Enter an image prompt</string>
 </resources>

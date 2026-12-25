@@ -83,6 +83,14 @@ class LlamaCppRuntimeParameterAdapter(
             )
         }
 
+        if ("minicpm5_lco_unpaired" in identity.capabilities &&
+            requestedLoad["spec_type"] in setOf("draft-dspark", "draft-dflash2")
+        ) {
+            normalizeLoad("spec_type", "none", "MiniCPM5 配套草稿未通过校验，本次仅使用主模型")
+            normalizeLoad("spec_draft_n_max", 0, "未启用草稿")
+            normalizeLoad("moe_cache_mib", 0, "退出 DSpark 专家缓存配置")
+            normalizeLoad("moe_cache_elastic", false, "退出 DSpark 专家缓存配置")
+        }
         val expertCache = ((requestedLoad["moe_cache_mib"] as? Number)?.toInt() ?: 0) > 0
         if (expertCache) {
             normalizeLoad("n_cpu_moe", 0, "the expert cache maps all trunk experts automatically")

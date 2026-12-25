@@ -82,6 +82,10 @@ internal interface ImageUpscalePort {
 /** Tile edge for the ESRGAN worker; moved here with its only consumer. */
 internal const val IMAGE_UPSCALE_TILE_SIZE = 128
 
+internal fun upscaleTargetLabel(width: Int, height: Int, scale: Int): String =
+    if (width > 0 && height > 0) " · ${width.toLong() * scale}x${height.toLong() * scale}"
+    else " · ${scale}x"
+
 internal class ImageUpscaleOwner(private val port: ImageUpscalePort) {
 
     private val localImageUpscaleLifecycleLock = Any()
@@ -107,9 +111,11 @@ internal class ImageUpscaleOwner(private val port: ImageUpscalePort) {
     fun hasActiveUpscale(): Boolean = activeImageUpscaleJobId != null
 
 
-private fun LocalImageProgress.toImageUpscaleMessage(): String {
+    private fun LocalImageProgress.toImageUpscaleMessage(spec: ImageUpscaleJobSpec): String {
         val elapsedSeconds = (elapsedMs / 1_000L).coerceAtLeast(0L)
-        val size = if (width > 0 && height > 0) " · ${width}x$height" else ""
+        // Native tile progress can report the intermediate 4x canvas even for a 2x request.
+        val source = spec.sourceImageSnapshot
+        val size = upscaleTargetLabel(source.width, source.height, spec.targetScale)
         val tileTag = if (steps > 1 && step in 0..steps) " ($step/$steps 块)" else ""
         return when {
             cancelRequested || phase == "cancelling" -> "正在停止图片放大 · ${elapsedSeconds}s"
@@ -231,7 +237,7 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
                             if (job?.id == requestId && !job.status.terminal) {
                                 state.copy(
                                     imageUpscaleJob = job.copy(
-                                        message = progress.toImageUpscaleMessage(),
+                                        message = progress.toImageUpscaleMessage(spec),
                                         step = progress.step.coerceAtLeast(0),
                                         totalSteps = progress.steps.coerceAtLeast(0)
                                     )
@@ -535,8 +541,7 @@ private fun LocalImageProgress.toImageUpscaleMessage(): String {
                     targetScale = scale,
                     tileSize = IMAGE_UPSCALE_TILE_SIZE,
                     threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 5),
-                    requestId = requestId,
-                    allowRemotePeer = false
+                    requestId = requestId
                 )
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) { port.localImageWorkerClient.cancel(requestId) }

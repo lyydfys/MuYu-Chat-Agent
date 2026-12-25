@@ -105,7 +105,24 @@ class ModelBundleInstaller(
 
         plan.targets.forEach { target ->
             currentCoroutineContext().ensureActive()
-            if (reusableStagedDigest(target) != null) return@forEach
+            if (reusableStagedDigest(target) != null) {
+                // The UI aggregates per-path bytes, including siblings verified on an earlier attempt.
+                val bytes = target.stagedFile.length()
+                onProgress(
+                    DownloadTaskSnapshot(
+                        repoId = target.remote.repoId,
+                        revision = target.remote.revision,
+                        fileName = target.remote.name,
+                        url = target.remote.downloadUrl,
+                        expectedLength = bytes,
+                        downloadedBytes = bytes,
+                        tempFile = target.tempFile,
+                        finalFile = target.finalFile,
+                        status = DownloadStatus.DONE
+                    )
+                )
+                return@forEach
+            }
             if (target.stagedFile.exists() && !target.stagedFile.delete()) {
                 throw IOException("Unable to remove invalid staged file: ${target.stagedFile}")
             }

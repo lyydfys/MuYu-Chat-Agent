@@ -298,8 +298,8 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = providers.gradleProperty("mca.targetSdk").orElse(libs.versions.targetSdk).get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 27
-        versionName = "0.6.1"
+        versionCode = 28
+        versionName = "0.7.0"
 
         ndk {
             abiFilters += mcaAbiFilters
@@ -738,6 +738,9 @@ dependencies {
     // MCP Streamable HTTP wire messages are untrusted JSON; parse them with the same strict
     // streaming-core policy family as the Agent control protocol (no databind/reflection).
     implementation(libs.jackson.core)
+    // 内置无线调试（ADB over Wi-Fi）TLS 1.3 配对需要 RFC 5705/8446 keying material exporter。
+    implementation(libs.bouncycastle.bctls)
+    implementation(libs.bouncycastle.bcprov)
     implementation("com.google.re2j:re2j:1.8")
     ksp(libs.androidx.room.compiler)
 

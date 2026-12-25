@@ -5,4 +5,5 @@
     <string name="chat_html_close">关闭预览</string>
     <string name="chat_html_restart">重新播放</string>
     <string name="chat_html_unavailable">此设备暂时无法显示网页。请查看源码或重试。</string>
+    <string name="chat_html_recovered">检测到脚本中混入 CSS，已尝试修复预览。源码和复制内容保持原样。</string>
 </resources>

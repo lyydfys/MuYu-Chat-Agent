@@ -114,6 +114,8 @@ internal suspend fun ManagedModelDownloadInstaller.downloadRecommendedGgufShardS
                             ),
                             downloadStatus = if (snapshot.status == DownloadStatus.DONE) DownloadStatus.RUNNING else snapshot.status,
                             statusMessage = when {
+                                snapshot.status == DownloadStatus.FAILED && !snapshot.errorMessage.isNullOrBlank() ->
+                                    "$progressPath · ${snapshot.errorMessage}"
                                 projector != null && progressPath == projector.relativePath ->
                                     "正在下载视觉投影器：$progressPath"
                                 hasDraft && progressPath == DFlash2DraftSpec.FILE_NAME ->

@@ -1987,8 +1987,15 @@ class ModelScopeClientTest {
                 throw AssertionError("Sana bundle resolution reached its repository lookup")
             }
             .build()
-        val guardedClient = ModelScopeClient(client = networkClient)
+        val guardedClient = ModelScopeClient(client = networkClient, endpoints = listOf("https://modelscope.invalid"))
         val recommendation = guardedClient.recommendedModels().single { it.id == "mnn_sana_edit_v2" }
+        val pinned = ModelScopeClient(client = networkClient).recommendedImageBundleFiles(recommendation)
+        assertEquals(0, requestCount.get())
+        assertEquals(
+            requireNotNull(recommendation.imageEngineBundle).requiredComponents.map { it.relativePath }.toSet(),
+            pinned.map { it.relativePath }.toSet()
+        )
+        assertTrue(pinned.all { it.downloadUrl.startsWith("https://modelscope.cn/models/lyydfys/") })
 
         val failure = runCatching {
             guardedClient.recommendedImageBundleFiles(recommendation)

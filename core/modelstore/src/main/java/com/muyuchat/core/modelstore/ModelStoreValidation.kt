@@ -5,6 +5,12 @@ import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 
+internal fun matchesRecoveredGguf(root: File, file: File, fingerprint: String): Boolean =
+    isFastRecoveryFingerprint(fingerprint) && runCatching {
+        ModelShardSet.isCompleteSet(file) &&
+            fastManagedRecoveryFingerprint(root, ModelShardSet.shardFiles(file)).equals(fingerprint, true)
+    }.getOrDefault(false)
+
     internal fun ModelStoreRepository.verifyImpl(id: String): Boolean {
         val model = getModel(id) ?: return false
         val file = File(model.path)
@@ -26,8 +32,9 @@ import java.security.MessageDigest
             ChatModelRuntime.GENIEX_LLAMA_CPP -> {
                 if (!file.isFile || file.length() != model.sizeBytes) return false
                 val actualSha256 = runCatching { sha256(file) }.getOrNull() ?: return false
-                val mainVerified = isFastRecoveryFingerprint(model.sha256) ||
-                    actualSha256.equals(model.sha256, ignoreCase = true)
+                val mainVerified = if (isFastRecoveryFingerprint(model.sha256)) {
+                    matchesRecoveredGguf(managedModelDir, file, model.sha256)
+                } else actualSha256.equals(model.sha256, ignoreCase = true)
                 if (!mainVerified) return false
 
                 val projector = model.visionProjectorPath?.let(::File)
@@ -68,7 +75,17 @@ import java.security.MessageDigest
         if (model.runtime == ChatModelRuntime.LITERT_LM) {
             return validateLiteRtLmLoadPreflight(file, model.sizeBytes)
         }
-        val compatibility = validateGgufLoadPreflight(file, model.sizeBytes, expectedSha256 = model.sha256)
+        val recovery = isFastRecoveryFingerprint(model.sha256)
+        val compatibility = validateGgufLoadPreflight(
+            file, model.sizeBytes, expectedSha256 = model.sha256.takeUnless { recovery }
+        )
+        if (recovery && compatibility.canLoad) {
+            // Discovery stores a bounded metadata fingerprint, never the file SHA.
+            // Recheck its managed shard set and promote only after full verification.
+            if (!matchesRecoveredGguf(managedModelDir, file, model.sha256) || !verifyImpl(id)) {
+                return ModelCompatibilityResult(false, "扫描模型校验失败", "请刷新本地模型并检查文件与分片是否完整")
+            }
+        }
         if (!compatibility.canLoad) return compatibility
         val projectorCompatibility = model.visionProjectorPath?.let { path ->
             validateGgufProjectorLoadPreflight(

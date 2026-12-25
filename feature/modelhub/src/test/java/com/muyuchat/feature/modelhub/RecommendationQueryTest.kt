@@ -505,4 +505,30 @@ class RecommendationQueryTest {
             cleared.toStorageToken().substringAfterLast('|')
         )
     }
+
+    @Test
+    fun cpuImagePartitionSortsEachGroupByStatusPriorityRamAndSize() {
+        val catalog = catalogFor()
+        val partitioned = partitionCpuImageModels(catalog.cpuImage)
+        val editIds = partitioned.getValue(RecommendationCpuImageGroup.EDIT).map { it.id }
+        assertEquals("mnn_sana_edit_v2", editIds.first())
+
+        partitioned.values.forEach { group ->
+            assertEquals(
+                "默认折叠应只展示组内排序第 1 项",
+                group.take(1).map { it.id },
+                collapsedRecommendationModels(group).map { it.id }
+            )
+            val statusOrder = group.map {
+                when (it.status) {
+                    com.muyuchat.core.download.RecommendedModelStatus.RECOMMENDED -> 0
+                    com.muyuchat.core.download.RecommendedModelStatus.EXPERIMENTAL -> 1
+                    com.muyuchat.core.download.RecommendedModelStatus.IN_DEVELOPMENT -> 2
+                    com.muyuchat.core.download.RecommendedModelStatus.PENDING_INTEGRATION -> 3
+                    com.muyuchat.core.download.RecommendedModelStatus.NOT_RECOMMENDED -> 4
+                }
+            }
+            assertEquals("同组内应按推荐状态从高到低排序", statusOrder.sorted(), statusOrder)
+        }
+    }
 }

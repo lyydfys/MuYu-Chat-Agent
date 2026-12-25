@@ -15,6 +15,7 @@ import com.muyuchat.core.download.kindLabel
 import com.muyuchat.core.deviceprofile.DeviceAccelerationAnalyzer
 import com.muyuchat.core.modelstore.ModelManifest
 import java.util.Locale
+import com.muyuchat.core.download.installedGgufBytes
 import com.muyuchat.core.download.isSnapdragonChipsetCode
 
 internal data class RecommendationCatalog(
@@ -291,6 +292,20 @@ internal fun recommendedLocalChatModel(
     val sourceRevision = mnnBundle?.revision ?: visionMain?.revision ?: model.revision
     val expectedFileName = model.recommendedFileName.normalizedModelFileName()
     val expectedFileStem = expectedFileName.removeSuffix(".zip")
+    if (model.ggufShards.isNotEmpty()) {
+        return localModels.firstOrNull { local ->
+            val first = model.ggufShards.first()
+            val projection = model.ggufShardProjector
+            local.runtimeMatchesRecommendation(model) &&
+                local.integrityState == com.muyuchat.core.modelstore.ModelIntegrityState.COMPLETE &&
+                local.repoId.equals(sourceRepo, true) && local.revision == sourceRevision &&
+                local.fileName.normalizedModelFileName() == expectedFileName &&
+                (first.expectedSizeBytes == null || first.expectedSizeBytes == local.sizeBytes) &&
+                (first.sha256 == null || first.sha256.equals(local.sha256, true)) &&
+                (projection?.sha256 == null || projection.sha256.equals(local.visionProjectorSha256, true)) &&
+                model.installedGgufBytes(java.io.File(local.path), local.visionProjectorPath) != null
+        }
+    }
     return localModels.firstOrNull { local ->
         val repoMatches = sourceRepo.isNotBlank() && local.repoId.equals(sourceRepo, ignoreCase = true)
         val revisionMatches = sourceRevision.isNotBlank() && local.revision.equals(sourceRevision, ignoreCase = true)

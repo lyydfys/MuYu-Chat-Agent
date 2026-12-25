@@ -80,6 +80,20 @@ class ExecutionProfileMergingTest {
         assertEquals(3072, JSONObject(params.advancedJson).getInt("moe_cache_mib"))
     }
 
+    @Test
+    fun newAndLegacyModelsDoNotInheritSpeculationFromAnotherTarget() {
+        val previous = GenerationParams(advancedJson = """{"spec_type":"draft-dspark","spec_draft_n_max":7,"n_batch":128}""")
+        val legacy = modelGenerationParamsFromJson(JSONObject(), previous)
+        for (params in listOf(legacy, previous.withoutInheritedModelLoadChoices())) {
+            val advanced = JSONObject(params.advancedJson)
+            assertFalse(advanced.has("spec_type"))
+            assertFalse(advanced.has("spec_draft_n_max"))
+            assertEquals(128, advanced.getInt("n_batch"))
+        }
+        val own = modelGenerationParamsFromJson(previous.toModelGenerationProfileJson(), GenerationParams())
+        assertEquals("draft-dspark", JSONObject(own.advancedJson).getString("spec_type"))
+    }
+
     // ---- buildLoadParamsFor ------------------------------------------------------------
 
     @Test
@@ -175,6 +189,55 @@ class ExecutionProfileMergingTest {
     }
 
     // ---- mergeUserRequestedIntoProfile -------------------------------------------------
+
+    @Test
+    fun miniCpmPackageDoesNotReuseAnInheritedDraftCodeOrPlacement() {
+        val id = identity().copy(capabilities = setOf("gpu_offload", "sparse_moe", "minicpm5_lco_dspark"))
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val fast = adapter.resolveLoadProfile(id,
+            """{"n_gpu_layers":-1,"spec_type":"draft-dspark","spec_draft_n_max":7,"moe_cache_mib":6144,"moe_cache_elastic":true}""").profile
+        val old = adapter.resolveLoadProfile(id,
+            """{"n_gpu_layers":29,"n_cpu_moe":28,"spec_type":"draft-code","spec_draft_n_max":3}""").profile
+        val global = setOf("n_gpu_layers", "n_cpu_moe", "spec_type", "spec_draft_n_max", "n_ctx")
+        val allowed = packageLoadOverrides(id.capabilities, global, emptySet())
+        assertEquals(setOf("n_ctx"), allowed)
+        assertFalse(old.matchesPackageDefaults(fast, allowed))
+        assertTrue(fast.matchesPackageDefaults(fast, allowed))
+        assertEquals("draft-dspark", mergeUserRequestedIntoProfile(fast, old, allowed).resolvedLoadBoundValues.value("spec_type"))
+        assertEquals(global, packageLoadOverrides(setOf("sparse_moe"), global, emptySet()))
+        assertEquals(setOf("n_ctx", "spec_type"), packageLoadOverrides(setOf("minicpm5_lco_hybrid"), global, setOf("spec_type")))
+    }
+
+    @Test
+    fun newChoicesAreScopedAndAutoRestoresPackagePlacement() {
+        fun doc(layer: Int, spec: String) = JSONObject().put("advanced_json",
+            JSONObject().put("n_gpu_layers", layer).put("spec_type", spec))
+        val legacy = doc(29, "draft-code")
+        assertTrue(modelAccelerationEdits(legacy).isEmpty())
+        assertEquals(setOf("n_gpu_layers"), modelAccelerationEdits(doc(0, "none")))
+        val cpu = doc(0, "none").recordAccelerationEdits(legacy)
+        assertEquals(setOf("n_gpu_layers", "spec_type"), modelAccelerationEdits(cpu))
+        val auto = doc(-1, "none").recordAccelerationEdits(cpu)
+        assertEquals(setOf("spec_type"), modelAccelerationEdits(auto))
+    }
+
+    @Test
+    fun mergedCpuExpertOverrideCannotContradictTheNativeCacheMapping() {
+        val id = identity().copy(capabilities = setOf("gpu_offload", "sparse_moe"))
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val base = adapter.resolveLoadProfile(id,
+            """{"n_gpu_layers":-1,"moe_cache_mib":6144,"moe_cache_elastic":true,"n_ubatch":32,"n_cpu_moe":0}""").profile
+        val manual = adapter.resolveLoadProfile(id, """{"n_cpu_moe":28,"n_gpu_layers":29}""").profile
+        val merged = mergeUserRequestedIntoProfile(base, manual, setOf("n_gpu_layers", "n_cpu_moe"))
+        assertEquals(28, merged.desiredLoadBoundValues.value("n_cpu_moe"))
+        assertEquals(0, merged.resolvedLoadBoundValues.value("n_cpu_moe"))
+        assertEquals(29, merged.resolvedLoadBoundValues.value("n_gpu_layers"))
+        assertEquals(6144, merged.resolvedLoadBoundValues.value("moe_cache_mib"))
+        assertSame(merged, merged.normalizedExpertPlacement())
+        val cpu = adapter.resolveLoadProfile(id, """{"n_gpu_layers":0}""").profile
+        val switched = mergeUserRequestedIntoProfile(base, cpu, setOf("n_gpu_layers"))
+        assertEquals(0, switched.resolvedLoadBoundValues.value("moe_cache_mib"))
+    }
 
     @Test
     fun disablingMtpWithoutADraftLengthResetsOnlyTheResolvedDraftLimit() {

@@ -8,6 +8,13 @@ import org.junit.Test
 import com.muyuchat.mca.presentation.existingImageModelChoiceIds
 
 class ImageUpscaleProductClosureTest {
+    @org.junit.Test
+    fun progressLabelUsesRequestedScale() {
+        org.junit.Assert.assertEquals(" · 2048x2048", upscaleTargetLabel(1024, 1024, 2))
+        org.junit.Assert.assertEquals(" · 768x1536", upscaleTargetLabel(256, 512, 3))
+        org.junit.Assert.assertEquals(" · 2x", upscaleTargetLabel(0, 0, 2))
+    }
+
     @Test
     fun `snapshot ownership keeps every existing image model regardless of configuration`() {
         assertEquals(

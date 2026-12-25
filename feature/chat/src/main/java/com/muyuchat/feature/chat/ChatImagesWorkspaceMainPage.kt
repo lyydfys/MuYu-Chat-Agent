@@ -133,7 +133,7 @@ internal fun ImagesWorkspaceMainPageSection(bindings: ImagesWorkspaceOverlayBind
                      prompt = imagePrompt,
                      onMeasureImagePromptTokens = onMeasureImagePromptTokens,
                      onPromptChange = { imagePrompt = it },
-                    onSubmitPrompt = { enqueueImagePrompt(imagePrompt, notify) },
+                    onSubmitPrompt = { text -> enqueueImagePrompt(text, notify) },
                     onCancelGeneration = onCancelImageGeneration,
                     onRetryJob = { job -> onRetryImageGeneration(job.id) },
                     onRecreateImageAsset = onRecreateImageAsset,

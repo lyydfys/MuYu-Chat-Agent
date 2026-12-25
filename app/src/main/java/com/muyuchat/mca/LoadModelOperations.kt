@@ -5,6 +5,8 @@ import android.util.Log
 import com.muyuchat.core.advisor.AgentAdvisor
 import com.muyuchat.core.deviceprofile.DeviceProfileReader
 import com.muyuchat.core.engine.McaInferenceService
+import com.muyuchat.core.engine.LocalBackendFallbackPolicy
+import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.awaitLifecycleIdle
 import com.muyuchat.core.engine.recycleIsolatedWorkerAfterUnload
 import com.muyuchat.core.modelstore.ModelManifest
@@ -258,6 +260,7 @@ internal suspend fun CoroutineScope.runLoadModelBody(
     // 一次恢复授权只允许一次回滚。若本次加载消费了该授权却失败，必须在这里把事务收尾；
     // 否则 journal 会停在 RECOVERING，之后每次加载都被钉在刚失败的回滚 profile 上，再也加载不了。
     var consumedRecoveryPlan: RuntimeRecoveryPlan? = null
+    var componentStatus = ""
 
     try {
         if (memoryAdmission.mode == LocalModelMemoryAdmissionMode.SPARSE_MOE_MMAP) {
@@ -280,6 +283,11 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         installationScopeId = installationScopeId,
         qairtAdmissionPassed = qairtAdmissionPassed
     )
+    componentStatus = when {
+        "minicpm5_lco_unpaired" in identity.capabilities -> miniCpmStatus(identity.capabilities, null, "")
+        "minicpm5_lco_dspark" in identity.capabilities -> "MiniCPM5 主模型和 DSpark 文件均已通过 SHA-256 校验。"
+        else -> ""
+    }
     runtimeProfileStore.upsertIdentity(identity.toRuntimeIdentityEntity())
 
     val persistedState = runtimeProfileStore.currentRuntimeState(identity.identityHash)
@@ -290,6 +298,12 @@ internal suspend fun CoroutineScope.runLoadModelBody(
     val persistedProfile = recoveryPlan?.rollbackProfileId?.let {
         runtimeProfileStore.reconstructedProfile(it)
     } ?: persistedState?.activeExecutionProfile
+    store.update { it.copy(modelLoadStage = "正在解析模型运行配置") }
+    val overrides = packageLoadOverrides(
+        identity.capabilities, admission.runtimeUserOverrideFields,
+        if (identity.capabilities.isMiniCpmPackage()) modelGenerationProfileStore.accelerationEdits(model.id)
+        else emptySet()
+    )
     val profileResolution = resolveLoadModelProfileFor(
         tuningOwner = tuningOwner,
         model = model,
@@ -300,7 +314,9 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         engine = engine,
         runtimeProfileStore = runtimeProfileStore,
         params = params,
-        persistedProfile = persistedProfile
+        persistedProfile = persistedProfile,
+        overrideFields = overrides,
+        recovering = recoveryPlan != null
     )
     val bootstrapProfile = profileResolution.bootstrapProfile
     val adaptive = profileResolution.adaptive
@@ -459,14 +475,31 @@ internal suspend fun CoroutineScope.runLoadModelBody(
     // LLAMA, MNN, and QAIRT keep the long-lived native handle in a worker process.
     // The load Result still owns concrete runtime failures and recovery decisions.
     store.update { it.copy(modelLoadStage = "正在加载模型，首次加载可能较慢") }
-    val nativeLoad = engine.loadModel(
+    suspend fun attempt(profile: ModelExecutionProfile) = engine.loadModel(
         modelPath = model.path,
         runtime = runtime,
-        params = loadParams,
+        params = if (profile === bootstrapProfile) loadParams else model.loadParamsForExecutionProfile(profile),
         qairtBundleSha256 = qairtBundleSha256,
         runtimeIdentity = identity,
-        executionProfile = bootstrapProfile
+        executionProfile = profile
     )
+    var attemptedProfile = bootstrapProfile
+    var nativeLoad = attempt(bootstrapProfile)
+    val firstError = nativeLoad.exceptionOrNull()
+    if (firstError != null && runtime == LocalChatRuntime.LLAMA_CPP &&
+        recoveryPlan == null && stagedBootstrapTransactionId == null && !engine.hasActiveLifecycleLease() &&
+        loadParams.fallbackPolicy != LocalBackendFallbackPolicy.REQUIRE_REQUESTED_BACKEND &&
+        canRetryGgufLoad(firstError, bootstrapProfile.runtimeValuesJson(), overrides)
+    ) {
+        store.update { it.copy(modelLoadStage = "加速配置失败，正在重试 CPU 主模型…") }
+        attemptedProfile = engine.resolveExecutionProfile(
+            identity, ggufMainOnlyValues(bootstrapProfile.runtimeValuesJson()).toString(),
+            MAIN_ONLY_PREFIX + UUID.randomUUID(),
+            nextExecutionProfileRevision(bootstrapProfile.revision, runtimeProfileStore.profiles(identity.identityHash).map { it.revision })
+        ).profile
+        componentStatus += "加速配置失败，已尝试 CPU 主模型。"
+        nativeLoad = attempt(attemptedProfile)
+    }
     if (nativeLoad.isFailure && runtimeBeforeLoad != null &&
         engine.nativeRuntimeReleaseObservedNow()
     ) {
@@ -503,13 +536,13 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         else -> null
     }
     store.update { it.copy(modelLoadStage = "正在确认模型运行配置") }
-    val formalProfile = engine.activeExecutionProfile() ?: bootstrapProfile
-    require(formalProfile.profileId == bootstrapProfile.profileId) {
+    val formalProfile = engine.activeExecutionProfile() ?: attemptedProfile
+    require(formalProfile.profileId == attemptedProfile.profileId) {
         "正式加载激活了非预期 profile。"
     }
     val formalSignatures = engine.parameterSignatureSnapshot()
         ?: error("正式加载未发布参数签名快照。")
-    require(bootstrapProfile.matchesExactParameterSignatures(formalSignatures)) {
+    require(attemptedProfile.matchesExactParameterSignatures(formalSignatures)) {
         "正式加载的参数签名与隔离进程验证的 profile 不一致。"
     }
 
@@ -528,7 +561,8 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         stagedBootstrapTransactionId = null
         stagedBootstrapIdentityKey = null
     }
-    if (needsBootstrapCommit && !ordinaryBootstrapRuntime) {
+    if ((needsBootstrapCommit || attemptedProfile !== bootstrapProfile) && !ordinaryBootstrapRuntime) {
+        store.update { it.copy(modelLoadStage = "正在保存已验证的模型配置") }
         persistBootstrapProfileFor(
             runtimeProfileStore, engine,
             profile = formalProfile,
@@ -636,12 +670,11 @@ internal suspend fun CoroutineScope.runLoadModelBody(
         ) {
             nativeReplacementOccurred = true
         }
-        val nativeStats = engine.nativeStatsJsonOrEmpty()
-        val failure = LocalModelLoadFailureClassifier.classify(error.message, nativeStats)
+        val failureMessage = loadFailureMessage(error, store.current.modelLoadStage, componentStatus)
         val bootstrapRecovery = runCatching {
             rejectStagedBootstrap(error, "BOOTSTRAP_LOAD")
         }.getOrNull()
-        val restoredProfileId = recoverAfterNativeReplacement("加载失败：${failure.userMessage}")
+        val restoredProfileId = recoverAfterNativeReplacement(failureMessage)
         runCatching {
             completeBootstrapRecoveryIfRestored(bootstrapRecovery, restoredProfileId)
         }

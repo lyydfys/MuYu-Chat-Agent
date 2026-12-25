@@ -155,11 +155,6 @@ internal object CreateLocalGeneratedImageAssetOperations {
             }
             throw error
         }
-        val isRemotePeer = result.executionMetadataJson.isNotBlank() &&
-            runCatching {
-                org.json.JSONObject(result.executionMetadataJson)
-                    .optBoolean("remotePeerExecution", false)
-            }.getOrDefault(false)
         val effectiveBundleRoot = model.bundleRoot
             ?.takeIf(String::isNotBlank)
             ?.let(::File)
@@ -172,8 +167,8 @@ internal object CreateLocalGeneratedImageAssetOperations {
             prompt == preparedPromptExecution.effectivePrompt &&
                 options.negativePrompt == preparedPromptExecution.effectiveNegativePrompt
         ) { "Local image worker inputs do not match prepared prompt execution evidence." }
-        val effectivePromptExecution = if (isRemotePeer || model.runtime == LocalImageRuntime.MEDIATEK_NEURON) {
-            // Remote peer and Neuron worker provenance bypass local desktop/device SD execution proof rebinding.
+        val effectivePromptExecution = if (model.runtime == LocalImageRuntime.MEDIATEK_NEURON) {
+            // Neuron uses its own execution evidence.
             preparedPromptExecution
         } else {
             val effectiveProfile = resolveLocalImageExecutionProfile(
@@ -195,20 +190,16 @@ internal object CreateLocalGeneratedImageAssetOperations {
         }
         val nativeGenerationMetadata = generationMetadata
             .copy(promptExecution = effectivePromptExecution)
-            .let { meta ->
-                if (isRemotePeer) {
-                    meta.withNativeExecution(result.executionMetadataJson)
-                } else {
-                    meta.withNativeExecution(port.executionWithQnnVerificationEvidence(
-                        model = model,
-                        result = result,
-                        options = options,
-                        requestId = batchLineage?.parentRequestId ?: requestId,
-                        attemptId = requestId,
-                        entryPoint = QnnImageEvidenceEntryPoint.MAIN_ACTIVITY
-                    ))
-                }
-            }
+            .withNativeExecution(
+                port.executionWithQnnVerificationEvidence(
+                    model = model,
+                    result = result,
+                    options = options,
+                    requestId = batchLineage?.parentRequestId ?: requestId,
+                    attemptId = requestId,
+                    entryPoint = QnnImageEvidenceEntryPoint.MAIN_ACTIVITY
+                )
+            )
         val timestamp = System.currentTimeMillis()
         val requestToken = requestId.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48)
         return port.imageAssetWriteMutex.withLock {

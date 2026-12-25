@@ -316,7 +316,11 @@ internal fun AgentLiveRunCard(
         // The reason leads when there is one: a stopped run whose cause is hidden is what made a
         // user report "打开 QQ 永远失败，也看不到具体原因". It sits in the error colour so it does
         // not read as another progress line.
-        if (run.reasonLabel.isNotBlank()) {
+        val userPause = run.reasonLabel == "reason:USER_REQUESTED" &&
+            (run.statusToken == "PAUSING" || paused)
+        if (userPause && !paused) {
+            Text(text = pausingLabel, style = MaterialTheme.typography.bodySmall)
+        } else if (!userPause && run.reasonLabel.isNotBlank()) {
             Text(
                 text = agentStopReasonText(run.reasonLabel),
                 style = MaterialTheme.typography.bodySmall,

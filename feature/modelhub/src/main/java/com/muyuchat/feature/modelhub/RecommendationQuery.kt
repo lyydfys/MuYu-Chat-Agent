@@ -56,7 +56,7 @@ internal enum class RecommendationImageSeries(val label: String) {
     OPEN_FRONTIER("HiDream / Chroma 等")
 }
 
-/** CPU/通用生图区的三大定位子分组（全部直展，不折叠隐藏）。 */
+/** CPU/通用生图区的三大定位子分组（默认各展示 1 个首选卡片并折叠其余项，组内按推荐度/优先级/内存门槛/体积排序）。 */
 internal enum class RecommendationCpuImageGroup {
     TURBO,
     EDIT,
@@ -230,6 +230,21 @@ internal fun ModelScopeRecommendedModel.recommendationImageSeries(): Recommendat
     }
 }
 
+private fun cpuImageStatusRank(status: com.muyuchat.core.download.RecommendedModelStatus): Int = when (status) {
+    com.muyuchat.core.download.RecommendedModelStatus.RECOMMENDED -> 0
+    com.muyuchat.core.download.RecommendedModelStatus.EXPERIMENTAL -> 1
+    com.muyuchat.core.download.RecommendedModelStatus.IN_DEVELOPMENT -> 2
+    com.muyuchat.core.download.RecommendedModelStatus.PENDING_INTEGRATION -> 3
+    com.muyuchat.core.download.RecommendedModelStatus.NOT_RECOMMENDED -> 4
+}
+
+private val cpuImageGroupComparator: Comparator<ModelScopeRecommendedModel> =
+    compareBy<ModelScopeRecommendedModel> { cpuImageStatusRank(it.status) }
+        .thenBy { it.priority }
+        .thenBy { if (it.minRamGb > 0) it.minRamGb else Int.MAX_VALUE }
+        .thenBy { recommendationDownloadSizeBytes(it) ?: Long.MAX_VALUE }
+        .thenBy { it.id }
+
 internal fun partitionCpuImageModels(
     models: List<ModelScopeRecommendedModel>
 ): Map<RecommendationCpuImageGroup, List<ModelScopeRecommendedModel>> {
@@ -245,9 +260,9 @@ internal fun partitionCpuImageModels(
         }
     }
     return mapOf(
-        RecommendationCpuImageGroup.TURBO to turboModels,
-        RecommendationCpuImageGroup.EDIT to editModels,
-        RecommendationCpuImageGroup.QUALITY to qualityModels
+        RecommendationCpuImageGroup.TURBO to turboModels.sortedWith(cpuImageGroupComparator),
+        RecommendationCpuImageGroup.EDIT to editModels.sortedWith(cpuImageGroupComparator),
+        RecommendationCpuImageGroup.QUALITY to qualityModels.sortedWith(cpuImageGroupComparator)
     )
 }
 

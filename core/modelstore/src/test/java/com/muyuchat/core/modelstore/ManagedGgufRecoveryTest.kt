@@ -11,6 +11,31 @@ import java.nio.file.Files
 
 class ManagedGgufRecoveryTest {
     @Test
+    fun changingDirectoryDefersMigrationWithoutPublishingAnUnstableMapping() {
+        var attempts = 0
+        val original = listOf(manifest(path = File("original.gguf")))
+        val deferred = reconcileStableSnapshot({ attempts++; null }, { original })
+        assertEquals(3, attempts)
+        assertEquals(original, deferred.models)
+        assertTrue(deferred.idMapping.isEmpty())
+        assertTrue(deferred.diagnostics.isNotEmpty())
+        val stable = ModelIdentityReconciliation(original, mapOf("old" to "new"), emptyList())
+        assertEquals(stable, reconcileStableSnapshot({ stable }, { error("must not fall back") }))
+    }
+
+    @Test
+    fun recoveredFingerprintOnlyMatchesItsOwnUnchangedManagedFiles() {
+        val root = Files.createTempDirectory("recovered-preflight").toFile()
+        val file = writeGguf(File(root, "target.gguf"))
+        val fingerprint = fastManagedRecoveryFingerprint(root, listOf(file))
+        assertTrue(matchesRecoveredGguf(root, file, fingerprint))
+        assertTrue(!matchesRecoveredGguf(root, file, "a".repeat(64)))
+        assertTrue(!matchesRecoveredGguf(root, writeGguf(File(root, "other.gguf")), fingerprint))
+        file.appendBytes(byteArrayOf(1))
+        assertTrue(!matchesRecoveredGguf(root, file, fingerprint))
+    }
+
+    @Test
     fun nestedGgufIsRecoveredWhileRegisteredTopLevelModelIsNotDuplicated() {
         val root = Files.createTempDirectory("managed-gguf-recovery").toFile()
         val registered = writeGguf(File(root, "registered.gguf"))

@@ -72,11 +72,25 @@ private fun String.isCanonicalSha256(): Boolean = CANONICAL_SHA256.matches(trim(
         startup: Boolean = false
     ): ModelIdentityReconciliation = ModelIdentityAudit.serialized {
         // A concurrent import/rename wins. Never publish a digest for a replaced path.
-        repeat(3) {
-            auditSnapshot(startup)?.let { return@serialized it }
-        }
-        error("核验期间模型目录持续变化，已保留现有记录，请稍后重试。")
+        reconcileStableSnapshot(
+            audit = { auditSnapshot(startup) },
+            persisted = { synchronized(MODEL_IMPORT_LOCK) { readPersistedModels() } }
+        )
     }
+
+// A download or external copy can outlast every attempt. No unstable record
+// may be committed or remapped. The next refresh will take a fresh snapshot.
+internal fun reconcileStableSnapshot(
+    audit: () -> ModelIdentityReconciliation?,
+    persisted: () -> List<ModelManifest>
+): ModelIdentityReconciliation {
+    repeat(3) { audit()?.let { return it } }
+    return ModelIdentityReconciliation(
+        models = persisted(),
+        idMapping = emptyMap(),
+        diagnostics = listOf("核验期间模型目录持续变化，已保留现有记录，请稍后刷新。")
+    )
+}
 
     private fun ModelStoreRepository.auditSnapshot(startup: Boolean): ModelIdentityReconciliation? {
         val (persisted, catalog) = synchronized(MODEL_IMPORT_LOCK) {

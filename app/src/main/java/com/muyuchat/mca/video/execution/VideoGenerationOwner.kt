@@ -240,6 +240,12 @@ class VideoGenerationOwner(
                 )
             }
 
+            com.muyuchat.core.video.contract.VideoBackendKind.CLOUD_API ->
+                return VideoSubmitResult.Rejected(
+                    VideoErrorCode.INPUT_INVALID,
+                    "云视频需要通过 CloudVideoPort 显式提交，不能使用本地执行快照",
+                )
+
             com.muyuchat.core.video.contract.VideoBackendKind.FAKE -> {
                 return VideoSubmitResult.Rejected(VideoErrorCode.BACKEND_UNAVAILABLE, "FAKE 后端不可用于生产提交")
             }

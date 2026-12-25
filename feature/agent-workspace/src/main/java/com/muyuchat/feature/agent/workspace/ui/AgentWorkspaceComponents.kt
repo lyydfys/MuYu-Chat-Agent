@@ -5,6 +5,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import com.muyuchat.feature.agent.workspace.R
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,10 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.feature.agent.workspace.AgentStatusTone
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceErrorUi
 import com.muyuchat.feature.agent.workspace.AgentWorkspaceStatus
@@ -58,16 +64,17 @@ internal fun AgentStatusChip(
         AgentStatusTone.ERROR -> MaterialTheme.colorScheme.onErrorContainer
         AgentStatusTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val softGlass = LocalMcaSoftGlassTheme.current
     Surface(
         modifier = modifier,
         color = container,
-        shape = RoundedCornerShape(6.dp)
+        shape = if (softGlass) McaShape.Capsule else RoundedCornerShape(6.dp)
     ) {
         Text(
             // 走 token→资源翻译，而不是直接用中文兜底：这个组件目前没有调用方，
             // 但谁将来用它，语言应当已经是对的（与任务详情页/问题卡同一口径）。
             text = agentWorkspaceStatusLabel(status, statusLabel(status)),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium,
             color = content
         )
@@ -81,11 +88,12 @@ internal fun AgentTag(
     color: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
     Text(
         text = text,
         modifier = modifier
-            .background(color, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .background(color, if (softGlass) McaShape.Capsule else RoundedCornerShape(4.dp))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         style = MaterialTheme.typography.labelSmall,
         color = contentColor
     )
@@ -126,20 +134,38 @@ internal fun AgentInlineBanner(
     onDismiss: (() -> Unit)? = null
 ) {
     val dismissDescription = stringResource(R.string.agent_workspace_components_banner_dismiss)
-    val container = if (isError) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val container = when {
+        isError && softGlass -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isDark) 0.72f else 0.86f)
+        isError -> MaterialTheme.colorScheme.errorContainer
+        softGlass -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.52f else 0.66f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = if (isError) {
         MaterialTheme.colorScheme.onErrorContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val bannerShape = if (softGlass) McaShape.Field else RoundedCornerShape(8.dp)
+    val border = if (softGlass) {
+        BorderStroke(
+            0.75.dp,
+            if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+            else if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            else Color.White.copy(alpha = 0.82f)
+        )
+    } else {
+        null
+    }
     Surface(
-        modifier = modifier.fillMaxWidth().padding(top = 8.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .mcaSoftGlass(bannerShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
         color = container,
-        shape = RoundedCornerShape(8.dp)
+        shape = bannerShape,
+        border = border
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),

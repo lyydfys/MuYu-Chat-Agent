@@ -11,14 +11,8 @@ import com.muyuchat.api.local.McaLoopbackServer
 import com.muyuchat.api.local.imagePromptExecutionSha256
 import com.muyuchat.mca.LocalImageGenerationOptions
 import com.muyuchat.mca.LocalImageInputDraft
-import com.muyuchat.mca.LocalImageModelRecord
 import com.muyuchat.mca.LocalImageProgress
-import com.muyuchat.mca.LocalImageRuntime
 import com.muyuchat.mca.LocalImageTaskMode
-import com.muyuchat.mca.LocalImageWorkerCancelledException
-import com.muyuchat.mca.LocalImageWorkerClient
-import com.muyuchat.mca.upscale
-import com.muyuchat.mca.LocalImagePreparedUpscaler
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.HttpURLConnection
@@ -30,7 +24,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -115,7 +108,6 @@ class PeerImageRemoteClientTest {
 
     @Before
     fun setUp() {
-        PeerImageRemoteSession.resetForTest()
         clientContext = FakePeerContext(tempFolder.newFolder("peer-client"))
         ownerToken = Any()
         LocalApiRuntime.claimOwner(ownerToken) {}
@@ -152,15 +144,29 @@ class PeerImageRemoteClientTest {
 
     @After
     fun tearDown() {
-        PeerImageRemoteSession.resetForTest()
         server.shutdown()
         LocalApiRuntime.releaseOwner(ownerToken)
     }
 
     @Test
+    fun upgradeDisablesOnlyTakeoverAndPreservesHostSettings() {
+        val prefs = clientContext.getSharedPreferences("mca_api", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("peer_remote_image_enabled", true)
+            .putString("peer_remote_image_base_url", "http://127.0.0.1:11435")
+            .putBoolean("api_enabled", true)
+            .putString("api_key", "test-only")
+            .apply()
+        repeat(2) { retireLegacyImageTakeover(clientContext) }
+        assertFalse(prefs.contains("peer_remote_image_enabled"))
+        assertTrue(prefs.getBoolean("api_enabled", false))
+        assertEquals("test-only", prefs.getString("api_key", null))
+        assertEquals("http://127.0.0.1:11435", prefs.getString("peer_remote_image_base_url", null))
+    }
+
+    @Test
     fun `loopback end to end txt2img img2img upscale status polling and stop cancel`() = runBlocking {
         val capturedBodies = CopyOnWriteArrayList<String>()
-        val activeJob = AtomicReference<CompletableDeferred<String>?>(null)
         val generationStarted = CountDownLatch(1)
         val previewBase64 = Base64.getEncoder().encodeToString(sampleRgbaPngBytes)
         val statusBusy = AtomicBoolean(false)
@@ -333,14 +339,13 @@ class PeerImageRemoteClientTest {
                 .toString()
         }
 
-        val config = PeerImageRemoteSession.activate(
-            context = clientContext,
+        val config = PeerImageRemoteConfig(
             baseUrl = "http://127.0.0.1:$serverPort",
             apiKey = "peer-secret-key",
             remoteModelId = "image:sd15_peer_test",
             remoteUpscalerId = "realesrgan_4x"
         )
-        assertTrue(config.active)
+        assertEquals("127.0.0.1:$serverPort", config.hostLabel())
 
         // Verify /v1/mca/peer/models includes additive upscalers array
         val peerModelsConn = (URL("http://127.0.0.1:$serverPort/v1/mca/peer/models").openConnection() as HttpURLConnection).apply {
@@ -350,20 +355,9 @@ class PeerImageRemoteClientTest {
         peerModelsConn.disconnect()
         assertEquals("realesrgan_4x", peerModelsJson.getJSONArray("upscalers").getJSONObject(0).getString("id"))
 
-        val workerClient = LocalImageWorkerClient(clientContext)
-        val dummyModel = LocalImageModelRecord(
-            id = java.util.UUID.randomUUID().toString(),
-            displayName = "Dummy",
-            path = File(clientContext.cacheDirInternal, "dummy.gguf").absolutePath,
-            fileName = "dummy.gguf",
-            sizeBytes = 64L,
-            sha256 = "0".repeat(64),
-            runtime = LocalImageRuntime.STABLE_DIFFUSION_CPP
-        )
-
-        // 1. Remote txt2img through LocalImageWorkerClient
-        val txtResult = workerClient.generate(
-            model = dummyModel,
+        // Exercise the host as an explicit external client, never through the local worker.
+        val txtResult = PeerImageProtocolFixture.generateRemote(
+            appContext = clientContext, config = config,
             prompt = "a luminous lantern",
             options = LocalImageGenerationOptions(width = 512, height = 512, steps = 8, seed = 42),
             inputDraft = LocalImageInputDraft(taskMode = LocalImageTaskMode.TEXT_TO_IMAGE),
@@ -375,8 +369,8 @@ class PeerImageRemoteClientTest {
         // 2. Remote img2img with init image & mask forwarded cleanly
         val initFile = File(clientContext.cacheDirInternal, "src.png").apply { writeBytes(sampleRgbaPngBytes) }
         val maskFile = File(clientContext.cacheDirInternal, "mask.png").apply { writeBytes(sampleRgbaPngBytes) }
-        val img2imgResult = workerClient.generate(
-            model = dummyModel,
+        val img2imgResult = PeerImageProtocolFixture.generateRemote(
+            appContext = clientContext, config = config,
             prompt = "edit sky",
             options = LocalImageGenerationOptions(width = 512, height = 512, steps = 6, seed = 7),
             inputDraft = LocalImageInputDraft(
@@ -389,29 +383,22 @@ class PeerImageRemoteClientTest {
         )
         assertArrayEquals(sampleRgbaPngBytes, img2imgResult.bytes)
 
-        // 3. Remote upscale through LocalImageWorkerClient.upscale
-        val upscaled = workerClient.upscale(
+        // 3. Remote upscale is still available to LAN clients.
+        val upscaled = PeerImageProtocolFixture.upscaleRemote(
+            appContext = clientContext, config = config,
             inputImageReference = initFile.absolutePath,
-            upscaler = LocalImagePreparedUpscaler(
-                id = java.util.UUID.randomUUID().toString(),
-                name = "Dummy",
-                path = initFile.absolutePath,
-                sha256 = "0".repeat(64),
-                sizeBytes = 64L
-            ),
             targetScale = 2,
             requestId = "peer-upscale-1"
         )
         assertArrayEquals(sampleRgbaPngBytes, upscaled.bytes)
         assertTrue(capturedBodies.any { it.contains("\"scale\":2") && it.contains("\"upscaler\":\"realesrgan_4x\"") })
 
-        // 4. Live status polling + client cancel forwarding -> /v1/mca/peer/stop
+        // 4. Live status polling + explicit controller stop -> /v1/mca/peer/stop
         statusBusy.set(false)
         val serverCancelled = CountDownLatch(1)
         LocalApiRuntime.imageGenerationProvider = { _, _ ->
             statusBusy.set(true)
             val wait = CompletableDeferred<String>()
-            activeJob.set(wait)
             generationStarted.countDown()
             try {
                 wait.await()
@@ -428,8 +415,8 @@ class PeerImageRemoteClientTest {
         val observedProgress = CopyOnWriteArrayList<LocalImageProgress>()
         supervisorScope {
             val deferred = async(Dispatchers.IO) {
-                workerClient.generate(
-                    model = dummyModel,
+                PeerImageProtocolFixture.generateRemote(
+                    appContext = clientContext, config = config,
                     prompt = "slow job",
                     options = LocalImageGenerationOptions(width = 512, height = 512, steps = 8, seed = 99),
                     requestId = "peer-cancel-1",
@@ -448,17 +435,15 @@ class PeerImageRemoteClientTest {
                 observedProgress.any { it.step == 3 && it.steps == 8 && it.previewPath.isNotEmpty() }
             )
 
-            assertTrue(workerClient.cancel("peer-cancel-1"))
-            val cancelledOk = try {
-                deferred.await()
-                false
-            } catch (_: LocalImageWorkerCancelledException) {
-                true
-            }
-            assertTrue(cancelledOk)
+            assertTrue(deferred.isActive)
+            assertEquals(1, PeerImageProtocolFixture.stop(config))
+            val failure = runCatching { deferred.await() }.exceptionOrNull()
+            assertTrue("Expected a stopped request, got $failure",
+                failure is com.muyuchat.mca.LocalImageWorkerException &&
+                    failure.message.orEmpty().contains("HTTP 409") &&
+                    failure.message.orEmpty().contains("image_generation_cancelled"))
             assertTrue(serverCancelled.await(5, TimeUnit.SECONDS))
         }
-        workerClient.close()
-        assertFalse(PeerImageRemoteSession.deactivate(clientContext).enabled)
+        assertFalse(clientContext.getSharedPreferences("mca_api", 0).contains("peer_remote_image_enabled"))
     }
 }

@@ -69,6 +69,19 @@ class Qwen4Hexq2kRecommendationTest {
     }
 
     @Test
+    fun publishedTransportKeepsTheLegacyDirectoryAndResumeKeys() {
+        val before = client(names.indices.map { i ->
+            entry(names[i]).put("Size", sizes[i]).put("Sha256", hashes[i])
+        }).recommendedGgufShardFiles(model)
+        val after = ModelScopeClient().recommendedGgufShardFiles(model)
+        assertEquals(before.map { it.sourceIdentity() }, after.map { it.sourceIdentity() })
+        assertEquals(modelBundleSourceIdentity(before, "gguf-shards"), modelBundleSourceIdentity(after, "gguf-shards"))
+        assertEquals(allNames, after.map { it.relativePath })
+        assertEquals(allHashes, after.map { it.sha256 })
+        assertTrue(after.all { it.downloadUrl.startsWith("https://modelscope.cn/models/${model.repoId}/resolve/") })
+    }
+
+    @Test
     fun retiredDraftCannotBeInstalledWithUnchangedTargetShards() {
         val old = entry("dflash2.gguf").put("Size", 335_442_144L)
             .put("Sha256", "bd4bf359b94162a51afc369074a8707f099ec5fbfb8876dc8f1eed5b2c71b8e2")
@@ -101,18 +114,27 @@ class Qwen4Hexq2kRecommendationTest {
     }
 
     @Test
-    fun cancellingDraftPreservesStagedShardsAndRetryInstallsOnlyVerifiedSiblings() = runBlocking {
+    fun cancellingDraftPreservesStagedShardsAndRetryInstallsOnlyVerifiedSiblings() =
+        checkResume(names.last())
+
+    @Test
+    fun retryAt96PercentOnlyRequestsTheProjector() {
+        assertEquals(96.51, 100.0 * sizes.sum() / allSizes.sum(), 0.01)
+        checkResume(projectorName)
+    }
+
+    private fun checkResume(interruptedFile: String) = runBlocking {
         val parent = Files.createTempDirectory("mca-paired-gguf").toFile()
         try {
             val root = File(parent, "pair")
             val files = client(names.map(::entry)).recommendedGgufShardFiles(model).map { file ->
                 file.copy(sizeBytes = file.name.length.toLong(), sha256 = sha256(file.name))
             }
-            var cancelDraft = true
+            var interrupt = true
             val requests = mutableListOf<String>()
             val installer = ModelBundleInstaller(BundleComponentDownloader { remote, temp, staged, progress ->
                 requests += remote.name
-                if (cancelDraft && remote.name == names.last()) throw CancellationException("draft interrupted")
+                if (interrupt && remote.name == interruptedFile) throw CancellationException("interrupted")
                 staged.writeText(remote.name)
                 DownloadTaskSnapshot(
                     repoId = remote.repoId, revision = remote.revision, fileName = remote.name,
@@ -123,9 +145,14 @@ class Qwen4Hexq2kRecommendationTest {
             val cancelled = runCatching { installer.install(root, files) }.exceptionOrNull()
             assertTrue(cancelled is CancellationException)
             assertFalse(root.exists())
-            cancelDraft = false
-            val result = installer.install(root, files)
-            assertEquals(names + "dflash2.gguf" + projectorName, requests)
+            interrupt = false
+            val resumed = mutableListOf<DownloadTaskSnapshot>()
+            val result = installer.install(root, files) { resumed += it }
+            assertEquals(allNames, resumed.map { it.fileName })
+            assertEquals(files.sumOf { it.sizeBytes!! }, resumed.sumOf { it.downloadedBytes })
+            val interruptedIndex = allNames.indexOf(interruptedFile)
+            assertEquals(allNames.take(interruptedIndex + 1) + allNames.drop(interruptedIndex), requests)
+            assertEquals(allNames.map { File(root, it) }, resumed.map { it.finalFile })
             assertEquals(allNames, result.files.map { it.relativePath })
             assertTrue(allNames.all { File(root, it).readText() == it })
             assertTrue(installer.verifyInstalledBundle(root).isVerified)

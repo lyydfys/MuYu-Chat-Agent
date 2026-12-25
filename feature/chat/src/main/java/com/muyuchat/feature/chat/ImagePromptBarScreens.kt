@@ -369,7 +369,7 @@ internal fun ImagePromptBar(
         prompt: String,
     ) -> ImagePromptTokenMeasurement?)?,
     onOpenPhoto: () -> Unit,
-    onSubmit: () -> Unit,
+    onSubmit: (String) -> Unit,
     placeholder: String = "",
     isGenerating: Boolean = false,
     onStop: () -> Unit = {},
@@ -551,27 +551,19 @@ internal fun ImagePromptBar(
                 val submitInteraction = remember { MutableInteractionSource() }
                 FloatingActionButton(
                     onClick = {
-                        when {
-                            isGenerating -> {
-                                haptics.stop()
-                                onStop()
-                            }
-                            !translationBusy && !negativeTranslationBusy -> {
-                                if (prompt.isNotBlank()) haptics.confirm() else haptics.tick()
-                                onSubmit()
-                            }
-                            // 原项目经穷尽枚举分派（ChatScreen.kt:11451-11454）：
-                            // 只要不在生成中即走 SUBMIT -> onSubmit()，不因翻译忙标志而静默。
-                            // 此处补全兜底，保持与原项目一致的行为（避免标志卡 true 时点击完全无反应）。
-                            else -> {
-                                if (prompt.isNotBlank()) haptics.confirm() else haptics.tick()
-                                onSubmit()
-                            }
+                        if (isGenerating) {
+                            haptics.stop()
+                            onStop()
+                        } else {
+                            // Use the editor snapshot from this click, including an outstanding IME edit.
+                            val text = fieldValue.text
+                            if (text.isNotBlank()) haptics.confirm() else haptics.tick()
+                            onSubmit(text)
                         }
                     },
                     containerColor = when {
                         isGenerating -> submitAccent
-                        prompt.isBlank() -> if (darkTheme) {
+                        fieldValue.text.isBlank() -> if (darkTheme) {
                             MaterialTheme.colorScheme.surfaceVariant
                         } else {
                             Color(0xFFE5ECF8)

@@ -3,9 +3,6 @@ package com.muyuchat.mca
 import android.os.RemoteException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
 import com.muyuchat.mca.LocalImageWorkerClient.ActiveRequest
 
 internal suspend fun LocalImageWorkerClient.upscale(
@@ -15,32 +12,8 @@ internal suspend fun LocalImageWorkerClient.upscale(
         tileSize: Int = 128,
         threads: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 5),
         requestId: String = UUID.randomUUID().toString(),
-        allowRemotePeer: Boolean = true,
         onProgress: (LocalImageProgress) -> Unit = {}
     ): LocalImageResult {
-        val remotePeer = if (allowRemotePeer) {
-            com.muyuchat.mca.peer.PeerImageRemoteSession.snapshot(appContext).takeIf { it.active }
-        } else {
-            null
-        }
-        if (remotePeer != null) {
-            return executionGate.run(requestId, "remote_upscale") {
-                val job = currentCoroutineContext()[Job]
-                if (job != null) activeRemotePeerJobs[requestId] = job
-                try {
-                    com.muyuchat.mca.peer.PeerImageRemoteClient.upscaleRemote(
-                        appContext = appContext,
-                        config = remotePeer,
-                        inputImageReference = inputImageReference,
-                        targetScale = targetScale,
-                        requestId = requestId,
-                        onProgress = onProgress
-                    )
-                } finally {
-                    activeRemotePeerJobs.remove(requestId)
-                }
-            }
-        }
         return executionGate.run(requestId, "upscale") {
         require(inputImageReference.isNotBlank()) { "Upscale input image reference must not be blank." }
         val request = ActiveRequest(

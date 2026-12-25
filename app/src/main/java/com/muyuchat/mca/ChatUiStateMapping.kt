@@ -512,13 +512,7 @@ internal fun buildChatUiState(
                     selectedImageModelName = if (state.selectedImageBackend == ImageBackend.CLOUD) {
                         state.cloudModels.firstOrNull { it.id == state.selectedCloudImageModelId && it.kind == CloudModelKind.IMAGE }?.modelName
                     } else {
-                        val localName = state.localImageModels.firstOrNull { it.id == state.selectedLocalImageModelId }?.displayName
-                        val remotePeer = com.muyuchat.mca.peer.PeerImageRemoteSession.currentIfInitialized()?.takeIf { it.active }
-                        if (remotePeer != null) {
-                            "远程主机：${remotePeer.hostLabel()} (${remotePeer.remoteModelId ?: localName ?: "默认"})"
-                        } else {
-                            localName
-                        }
+                        state.localImageModels.firstOrNull { it.id == state.selectedLocalImageModelId }?.displayName
                     },
                     selectedImageModelIsCloud = state.selectedImageBackend == ImageBackend.CLOUD,
                     assistantImageToolAvailable = assistantImageToolPermission.available,

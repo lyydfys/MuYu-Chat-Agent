@@ -1,6 +1,7 @@
 package com.muyuchat.feature.agent.workspace.ui
 
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.mcaGlassCardBorder
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +42,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaIconButton
+import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSoftGlassPageScope
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.core.designsystem.mcaTopScrollEdgeFade
 
@@ -136,24 +142,30 @@ internal fun AgentSettingsScaffold(
 internal fun AgentSettingsCard(
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val containerColor = if (highlighted) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val cardShape = if (softGlass) McaShape.Card else RoundedCornerShape(16.dp)
+    val containerColor = when {
+        highlighted && softGlass -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.34f else 0.48f)
+        highlighted -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+        softGlass -> MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.78f else 0.84f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
     }
-    val borderColor = if (highlighted) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val border = when {
+        highlighted -> BorderStroke(if (softGlass) 0.75.dp else 1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (softGlass) 0.42f else 0.55f))
+        softGlass -> mcaGlassCardBorder()
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     }
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        shape = cardShape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = border
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),

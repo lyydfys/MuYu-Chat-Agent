@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,10 +38,13 @@ import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 import com.muyuchat.core.designsystem.McaDialog
 import com.muyuchat.core.designsystem.McaHairline
+import com.muyuchat.core.designsystem.McaTextField
 import com.muyuchat.core.designsystem.McaTonal
 import com.muyuchat.mca.priv.PrivChannelGuideText
 import com.muyuchat.mca.priv.PrivChannelHints
 import com.muyuchat.mca.priv.PrivChannelState
+import com.muyuchat.mca.priv.adb.PrivAdbActivationState
+import com.muyuchat.mca.priv.adb.PrivAdbPairingService
 
 /**
  * Interactive configuration dialog for the privileged channel.
@@ -70,6 +76,17 @@ internal fun PrivChannelSetupDialog(
         PrivChannelGuideText.commandFor(scriptPath, packageName)
     }
     var copied by remember(command) { mutableStateOf(false) }
+    val activationState by PrivAdbPairingService.activationState.collectAsState()
+    var manualPort by remember { mutableStateOf("") }
+    var manualCode by remember { mutableStateOf("") }
+    LaunchedEffect(activationState) {
+        if (activationState is PrivAdbActivationState.PairingPortReady && manualPort.isBlank()) {
+            manualPort = (activationState as PrivAdbActivationState.PairingPortReady).pairingPort.toString()
+        }
+        if (activationState is PrivAdbActivationState.Succeeded) {
+            onRecheck()
+        }
+    }
 
     McaDialog(
         onDismissRequest = onDismiss,
@@ -135,6 +152,66 @@ internal fun PrivChannelSetupDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !privilegeReady) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        McaButton(
+                            style = McaButtonStyle.Primary,
+                            onClick = {
+                                PrivAdbPairingService.startSearching(context)
+                                openDeveloperOptions(context)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.priv_pair_button))
+                        }
+                        McaButton(
+                            style = McaButtonStyle.Outlined,
+                            onClick = { PrivAdbPairingService.quickStart(context) }
+                        ) {
+                            Text(stringResource(R.string.priv_quick))
+                        }
+                    }
+                    ActivationStatusBanner(
+                        state = activationState,
+                        onCancel = { PrivAdbPairingService.stop(context) }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        McaTextField(
+                            value = manualPort,
+                            onValueChange = { manualPort = it.filter { ch -> ch in '0'..'9' }.take(5) },
+                            label = { Text(stringResource(R.string.priv_port)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        McaTextField(
+                            value = manualCode,
+                            onValueChange = { manualCode = it.filter { ch -> ch in '0'..'9' }.take(6) },
+                            label = { Text(stringResource(R.string.priv_code)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    McaButton(
+                        style = McaButtonStyle.Tonal,
+                        enabled = (manualPort.toIntOrNull() ?: -1) in 1..65_535 && manualCode.length == 6,
+                        onClick = {
+                            val port = manualPort.toIntOrNull() ?: return@McaButton
+                            PrivAdbPairingService.submitManualPairing(context, port, manualCode)
+                            manualCode = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.priv_submit))
+                    }
+                }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),

@@ -7,6 +7,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.muyuchat.core.video.contract.CloudVideoPort
 import com.muyuchat.core.video.contract.MiniMaxH3AssetPort
 import com.muyuchat.core.video.contract.VideoI2vHandoffPort
 import com.muyuchat.core.video.contract.VideoImportPort
@@ -57,6 +58,8 @@ fun VideoWorkspaceRoute(
     recentImagesPort: VideoRecentImagesPort? = null,
     /** One-shot handoff port for T2I → I2V direct jump. */
     i2vHandoffPort: VideoI2vHandoffPort? = null,
+    /** Multi-provider async Cloud Video API port (explicit user selection only). */
+    cloudVideoPort: CloudVideoPort? = null,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -76,6 +79,7 @@ fun VideoWorkspaceRoute(
             promptExpander,
             recentImagesPort,
             i2vHandoffPort,
+            cloudVideoPort,
         ),
     )
     VideoWorkspaceScreen(
@@ -100,6 +104,7 @@ private fun videoWorkspaceViewModelFactory(
     promptExpander: VideoPromptExpanderPort?,
     recentImagesPort: VideoRecentImagesPort?,
     i2vHandoffPort: VideoI2vHandoffPort?,
+    cloudVideoPort: CloudVideoPort?,
 ): ViewModelProvider.Factory = viewModelFactory {
     initializer {
         VideoWorkspaceViewModel(
@@ -118,6 +123,7 @@ private fun videoWorkspaceViewModelFactory(
             promptExpander = promptExpander,
             recentImagesPort = recentImagesPort,
             i2vHandoffPort = i2vHandoffPort,
+            cloudVideoPort = cloudVideoPort,
         )
     }
 }

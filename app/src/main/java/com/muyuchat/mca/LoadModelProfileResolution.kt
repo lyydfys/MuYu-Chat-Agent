@@ -54,7 +54,9 @@ internal suspend fun resolveLoadModelProfileFor(
     engine: McaInferenceService,
     runtimeProfileStore: ModelRuntimeProfileStore,
     params: GenerationParams,
-    persistedProfile: ModelExecutionProfile?
+    persistedProfile: ModelExecutionProfile?,
+    overrideFields: Set<String>,
+    recovering: Boolean = false
 ): LoadModelProfileResolution {
     val capabilities = tuningOwner.modelTuningCapabilities(model, identity, qairtAdmissionPassed)
     val adaptive = tuningOwner.buildAdaptiveTuningRecommendation(model, identity, device, capabilities)
@@ -64,6 +66,10 @@ internal suspend fun resolveLoadModelProfileFor(
     // retain it only when it agrees with the model-declared advisory
     // backend (or when the user explicitly overrode backend).
     val reusablePersistedProfile = persistedProfile?.takeIf { persisted ->
+        if (recovering && identity.capabilities.isMiniCpmPackage()) return@takeIf true
+        if (!persisted.matchesPackageDefaults(adaptive.executionProfile.engineProfile, overrideFields)) return@takeIf false
+        // A temporary failure must not permanently pin the next launch to CPU.
+        if (persisted.profileId.startsWith(MAIN_ONLY_PREFIX)) return@takeIf false
         val preferred = capabilities.preferredBackend
         preferred == null || "backend" in admission.runtimeUserOverrideFields ||
             persisted.resolvedLoadBoundValues.value("backend")?.toString()
@@ -71,7 +77,14 @@ internal suspend fun resolveLoadModelProfileFor(
     }
     var bootstrapProfile = reusablePersistedProfile ?: adaptive.executionProfile.engineProfile
     val persistedRevisions = runtimeProfileStore.profiles(identity.identityHash).map { it.revision }
-    val overrides = modelLoadOverrideFields(identity.runtime, params, admission.runtimeUserOverrideFields)
+    if (!recovering && persistedProfile != null && reusablePersistedProfile == null) {
+        bootstrapProfile = bootstrapProfile.copy(
+            profileId = "resume-auto-${UUID.randomUUID()}",
+            revision = nextExecutionProfileRevision(bootstrapProfile.revision, persistedRevisions)
+        )
+    }
+    val overrides = if (recovering && identity.capabilities.isMiniCpmPackage()) emptySet()
+        else modelLoadOverrideFields(identity.runtime, params, overrideFields)
     if (overrides.isNotEmpty()) {
         val requested = engine.resolveExecutionProfile(
             identity = identity,
@@ -83,6 +96,22 @@ internal suspend fun resolveLoadModelProfileFor(
             base = bootstrapProfile,
             requested = requested,
             authoritativeFields = overrides
+        )
+    }
+    if (!recovering && identity.capabilities.isMiniCpmPackage() &&
+        "n_gpu_layers" in overrides && bootstrapProfile.resolvedLoadBoundValues.value("n_gpu_layers") == 0 &&
+        bootstrapProfile.resolvedLoadBoundValues.value("spec_type") == "draft-dspark" && "spec_type" !in overrides
+    ) {
+        bootstrapProfile = engine.resolveExecutionProfile(
+            identity, ggufMainOnlyValues(bootstrapProfile.runtimeValuesJson()).toString(),
+            "manual-cpu-${UUID.randomUUID()}", nextExecutionProfileRevision(bootstrapProfile.revision, persistedRevisions)
+        ).profile
+    }
+    val normalized = bootstrapProfile.normalizedExpertPlacement()
+    if (normalized !== bootstrapProfile) {
+        bootstrapProfile = normalized.copy(
+            profileId = "placement-${UUID.randomUUID()}",
+            revision = nextExecutionProfileRevision(bootstrapProfile.revision, persistedRevisions)
         )
     }
     // Older persisted llama profiles left prompt batching at one thread

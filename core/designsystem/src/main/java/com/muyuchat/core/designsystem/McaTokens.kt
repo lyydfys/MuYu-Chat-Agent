@@ -68,12 +68,35 @@ public object McaShape {
     /** In-card secondary action pill. */
     public val CardAction: RoundedCornerShape = RoundedCornerShape(12.dp)
 
+    /** Soft-glass text field corner radius. */
+    public val Field: RoundedCornerShape = RoundedCornerShape(16.dp)
+
     public val Card: RoundedCornerShape = RoundedCornerShape(20.dp)
+
+    /** Opaque docked floating islands (e.g. AgentLiveRunCard). */
+    public val Island: RoundedCornerShape = RoundedCornerShape(22.dp)
+
+    /** Modal dialogs. */
+    public val Dialog: RoundedCornerShape = RoundedCornerShape(24.dp)
 
     public val Sheet: RoundedCornerShape = RoundedCornerShape(28.dp)
 
+    /** Floating chat composer single-line vs multi-line capsule. */
+    public val ComposerSingle: RoundedCornerShape = RoundedCornerShape(36.dp)
+    public val ComposerMulti: RoundedCornerShape = RoundedCornerShape(28.dp)
+
     /** True capsule at any height. */
     public val Capsule: RoundedCornerShape = RoundedCornerShape(percent = 50)
+}
+
+/** Shared Gemini-inspired breathing room and layout rhythm tokens. */
+public object McaSpacing {
+    public val PageHorizontal: Dp = 16.dp
+    public val CardPadding: Dp = 16.dp
+    public val SectionGap: Dp = 16.dp
+    public val ItemGap: Dp = 10.dp
+    public val CompactHorizontal: Dp = 14.dp
+    public val CompactVertical: Dp = 11.dp
 }
 
 /**

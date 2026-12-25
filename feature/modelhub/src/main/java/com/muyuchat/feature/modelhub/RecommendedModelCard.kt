@@ -140,9 +140,20 @@ internal fun rememberRecommendedCardState(
             }
         }
     }
-    val localChatModel = remember(model, localModels) {
+    val localChatModel = if (model.ggufShards.isEmpty()) remember(model, localModels) {
         recommendedLocalChatModel(model, localModels)
+    } else androidx.compose.runtime.key(model, localModels) {
+        androidx.compose.runtime.produceState<ModelManifest?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                recommendedLocalChatModel(model, localModels)
+            }
+        }.value
     }
+    val installedChatBytes = if (model.ggufShards.isNotEmpty()) {
+        model.ggufShards.sumOf { it.expectedSizeBytes ?: 0L } +
+            (model.dflash2Draft?.expectedSizeBytes ?: 0L) +
+            (model.ggufShardProjector?.expectedSizeBytes ?: 0L)
+    } else 0L
     val localImageVerificationPassed = localImageModel != null && localImageModel.verificationStatus in setOf(
         "PASSED", "MNN_SMOKE_PASSED", "QNN_IMAGE_SMOKE_PASSED", "QNN_SMOKE_PASSED", "QNN_PIPELINE_PROBE_PASSED"
     )
@@ -174,7 +185,7 @@ internal fun rememberRecommendedCardState(
     val chatInstalledLine = if (localChatModel != null) {
         stringResource(
             R.string.recommended_model_card_local_status_installed,
-            formatBytes(localChatModel.sizeBytes)
+            formatBytes(installedChatBytes.takeIf { it > 0L } ?: localChatModel.sizeBytes)
         )
     } else {
         null
@@ -185,7 +196,7 @@ internal fun rememberRecommendedCardState(
     ) {
         stringResource(
             R.string.recommended_model_card_local_status_qnn_pending,
-            formatBytes(localChatModel.sizeBytes)
+            formatBytes(installedChatBytes.takeIf { it > 0L } ?: localChatModel.sizeBytes)
         )
     } else {
         null

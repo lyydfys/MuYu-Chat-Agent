@@ -152,6 +152,22 @@ internal fun SimpleVideoCreationSection(
     val preferHevc by viewModel.preferHevcEncoding.collectAsStateWithLifecycle()
     val loraCatalog by viewModel.loraCatalog.collectAsStateWithLifecycle()
     val loraSelections by viewModel.customLoraSelections.collectAsStateWithLifecycle()
+    val executionEngineMode by viewModel.executionEngineMode.collectAsStateWithLifecycle()
+    val cloudConfig by viewModel.cloudSettings.cloudConfig.collectAsStateWithLifecycle()
+    val cloudCapabilities by viewModel.cloudSettings.cloudCapabilities.collectAsStateWithLifecycle()
+    val cloudModels by viewModel.cloudSettings.cloudModels.collectAsStateWithLifecycle()
+    val cloudModelsLoading by viewModel.cloudSettings.cloudModelsLoading.collectAsStateWithLifecycle()
+    val cloudProbeResult by viewModel.cloudSettings.cloudProbeResult.collectAsStateWithLifecycle()
+    val cloudProbing by viewModel.cloudSettings.cloudProbing.collectAsStateWithLifecycle()
+    val cloudMode by viewModel.cloudMode.collectAsStateWithLifecycle()
+    val cloudAspectRatio by viewModel.cloudSettings.cloudAspectRatio.collectAsStateWithLifecycle()
+    val cloudResolution by viewModel.cloudSettings.cloudResolution.collectAsStateWithLifecycle()
+    val cloudDurationSec by viewModel.cloudSettings.cloudDurationSec.collectAsStateWithLifecycle()
+    val cloudGenerateAudio by viewModel.cloudSettings.cloudGenerateAudio.collectAsStateWithLifecycle()
+    val cloudProgress by viewModel.cloudProgress.collectAsStateWithLifecycle()
+    val cloudLastResult by viewModel.cloudLastResult.collectAsStateWithLifecycle()
+    val isCloudEngine = executionEngineMode == VideoWorkspaceViewModel.ExecutionEngineMode.CLOUD
+    var showLocalPostProcess by rememberSaveable { mutableStateOf(false) }
     val isH3Selected = modelFamily == "minimax_h3"
     val h3EtaSeconds = if (isH3Selected) viewModel.estimateCurrentEtaSeconds() else 0
     val localContext = LocalContext.current
@@ -204,9 +220,43 @@ internal fun SimpleVideoCreationSection(
             .fillMaxWidth()
             .testTag("video.simple_creation"),
     ) {
-        // Keep a single fixed-height bar during CHECKING/VERIFYING/READY so the controls below never
-        // shift vertically once verification completes; only auto-expand when user action is needed.
-        if (showCompactModelBar) {
+        // Doubao / Gemini-style top engine toggle: Local Offline vs Cloud Fast API
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PresetPill(
+                label = stringResource(R.string.video_engine_switch_local),
+                selected = !isCloudEngine,
+                onClick = { viewModel.setExecutionEngineMode(VideoWorkspaceViewModel.ExecutionEngineMode.LOCAL) },
+                modifier = Modifier.weight(1f).testTag("video.engine_switch_local"),
+            )
+            PresetPill(
+                label = stringResource(R.string.video_engine_switch_cloud),
+                selected = isCloudEngine,
+                onClick = { viewModel.setExecutionEngineMode(VideoWorkspaceViewModel.ExecutionEngineMode.CLOUD) },
+                modifier = Modifier.weight(1f).testTag("video.engine_switch_cloud"),
+            )
+        }
+
+        if (isCloudEngine) {
+            VideoCloudConfigCard(
+                config = cloudConfig,
+                models = cloudModels,
+                modelsLoading = cloudModelsLoading,
+                probeResult = cloudProbeResult,
+                probing = cloudProbing,
+                onSelectProtocol = viewModel.cloudSettings::selectCloudProtocol,
+                onUpdateConfig = viewModel.cloudSettings::updateCloudConfig,
+                onFetchModels = viewModel.cloudSettings::refreshCloudModels,
+                onProbe = viewModel.cloudSettings::probeCloudConnection,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else if (showCompactModelBar) {
+            // Keep a single fixed-height bar during CHECKING/VERIFYING/READY so the controls below never
+            // shift vertically once verification completes; only auto-expand when user action is needed.
             CompactModelStatusBar(
                 phase = modelPhase,
                 expanded = showModelDetails,
@@ -237,12 +287,40 @@ internal fun SimpleVideoCreationSection(
                     .padding(12.dp)
                     .animateContentSize(McaMotion.sizeChangePx),
             ) {
-                if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO) {
+                val showFirstFrame = if (isCloudEngine) {
+                    cloudMode != com.muyuchat.core.video.contract.CloudVideoMode.TEXT_TO_VIDEO
+                } else {
+                    mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO
+                }
+                if (showFirstFrame) {
                     SimpleFirstFramePicker(
                         uriString = inputImageUri,
                         onPick = onPickImage,
                         onClear = onClearImage,
                     )
+                    if (isCloudEngine && cloudMode == com.muyuchat.core.video.contract.CloudVideoMode.FIRST_LAST_FRAME) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            McaButton(
+                                onClick = onPickEndFrame,
+                                style = McaButtonStyle.Outlined,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.video_cloud_end_frame_pick))
+                            }
+                            if (!h3EndImageUri.isNullOrBlank()) {
+                                McaButton(
+                                    onClick = { viewModel.setMiniMaxH3EndImageUri(null) },
+                                    style = McaButtonStyle.Text,
+                                ) {
+                                    Text(stringResource(R.string.video_cloud_end_frame_clear))
+                                }
+                            }
+                        }
+                    }
                     if (recentImagesWired || recentImages.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         VideoRecentImagesStrip(
@@ -375,7 +453,26 @@ internal fun SimpleVideoCreationSection(
             }
         }
 
-        // One-tap parameters card: aspect ratio, duration (4k+1 frames), speed/quality profile.
+        if (isCloudEngine) {
+            SimpleCloudOptionsCard(
+                cloudMode = cloudMode,
+                capabilities = cloudCapabilities,
+                aspectRatio = cloudAspectRatio,
+                resolution = cloudResolution,
+                durationSec = cloudDurationSec,
+                generateAudio = cloudGenerateAudio,
+                progress = cloudProgress,
+                lastResult = cloudLastResult,
+                onSelectMode = viewModel::setCloudMode,
+                onSelectAspectRatio = viewModel.cloudSettings::setCloudAspectRatio,
+                onSelectResolution = viewModel.cloudSettings::setCloudResolution,
+                onSelectDurationSec = viewModel.cloudSettings::setCloudDurationSec,
+                onToggleAudio = viewModel.cloudSettings::setCloudGenerateAudio,
+                onCancelCloud = viewModel::cancelCloudVideo,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        } else {
+        // One-tap local parameters card: aspect ratio, duration (4k+1 frames), speed/quality profile.
         Surface(
             color = MaterialTheme.colorScheme.surface,
             shape = McaShape.Card,
@@ -700,39 +797,68 @@ internal fun SimpleVideoCreationSection(
             }
         }
 
-        SimpleLoraAndPostProcessCard(
-            modelFamily = modelFamily,
-            ditMode = h3DitMode,
-            loraEntries = loraCatalog,
-            loraSelections = loraSelections,
-            rifeFactor = interpolationFactor,
-            upscaleMode = h3UpscaleMode,
-            faceRestoreEnabled = h3FaceRestore,
-            audioEnabled = h3AudioEnabled,
-            wan22DitQuant = wan22DitQuant,
-            postEnhanceEnabled = postEnhanceEnabled,
-            preferHevc = preferHevc,
-            etaSeconds = h3EtaSeconds,
-            endImageUri = h3EndImageUri,
-            isImageToVideo = mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO,
-            onToggleLora = { entry -> viewModel.toggleCustomLora(entry.id, entry.defaultWeight) },
-            onLoraWeightChange = { id, w -> viewModel.setCustomLoraWeight(id, w) },
-            onImportLora = onImportLora,
-            onSelectRifeFactor = viewModel::setInterpolationFactor,
-            onToggleUpscale2x = {
-                viewModel.setMiniMaxH3UpscaleMode(if (h3UpscaleMode == "esrgan_2x") "off" else "esrgan_2x")
-            },
-            onToggleFaceRestore = { viewModel.setMiniMaxH3FaceRestoreEnabled(!h3FaceRestore) },
-            onToggleAudio = { viewModel.setMiniMaxH3AudioEnabled(!h3AudioEnabled) },
-            onToggleWan22DitQuant = {
-                viewModel.setWan22DitQuant(if (wan22DitQuant == "q4_k_m") "q4_0" else "q4_k_m")
-            },
-            onTogglePostEnhance = { viewModel.setVideoPostEnhanceEnabled(!postEnhanceEnabled) },
-            onTogglePreferHevc = { viewModel.setPreferHevcEncoding(!preferHevc) },
-            onPickEndFrame = onPickEndFrame,
-            onClearEndFrame = { viewModel.setMiniMaxH3EndImageUri(null) },
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        // Keep Simple Mode clean like Doubao/Gemini: tuck engineering post-processing toggles in a drawer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button) { showLocalPostProcess = !showLocalPostProcess }
+                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .testTag("video.simple_more_postprocess_toggle"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(
+                    if (showLocalPostProcess) R.string.video_simple_more_postprocess_hide
+                    else R.string.video_simple_more_postprocess_show,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (showLocalPostProcess) "▲" else "▼",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (showLocalPostProcess) {
+            SimpleLoraAndPostProcessCard(
+                modelFamily = modelFamily,
+                ditMode = h3DitMode,
+                loraEntries = loraCatalog,
+                loraSelections = loraSelections,
+                rifeFactor = interpolationFactor,
+                upscaleMode = h3UpscaleMode,
+                faceRestoreEnabled = h3FaceRestore,
+                audioEnabled = h3AudioEnabled,
+                wan22DitQuant = wan22DitQuant,
+                postEnhanceEnabled = postEnhanceEnabled,
+                preferHevc = preferHevc,
+                etaSeconds = h3EtaSeconds,
+                endImageUri = h3EndImageUri,
+                isImageToVideo = mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO,
+                onToggleLora = { entry -> viewModel.toggleCustomLora(entry.id, entry.defaultWeight) },
+                onLoraWeightChange = { id, w -> viewModel.setCustomLoraWeight(id, w) },
+                onImportLora = onImportLora,
+                onSelectRifeFactor = viewModel::setInterpolationFactor,
+                onToggleUpscale2x = {
+                    viewModel.setMiniMaxH3UpscaleMode(if (h3UpscaleMode == "esrgan_2x") "off" else "esrgan_2x")
+                },
+                onToggleFaceRestore = { viewModel.setMiniMaxH3FaceRestoreEnabled(!h3FaceRestore) },
+                onToggleAudio = { viewModel.setMiniMaxH3AudioEnabled(!h3AudioEnabled) },
+                onToggleWan22DitQuant = {
+                    viewModel.setWan22DitQuant(if (wan22DitQuant == "q4_k_m") "q4_0" else "q4_k_m")
+                },
+                onTogglePostEnhance = { viewModel.setVideoPostEnhanceEnabled(!postEnhanceEnabled) },
+                onTogglePreferHevc = { viewModel.setPreferHevcEncoding(!preferHevc) },
+                onPickEndFrame = onPickEndFrame,
+                onClearEndFrame = { viewModel.setMiniMaxH3EndImageUri(null) },
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        }
 
         // Honest shortcut into the preserved ComfyUI-style advanced workspace.
         Row(
@@ -1023,7 +1149,7 @@ private fun SimpleFirstFramePicker(
 }
 
 @Composable
-private fun OptionGroup(
+internal fun OptionGroup(
     label: String,
     content: @Composable () -> Unit,
 ) {
@@ -1072,7 +1198,7 @@ private fun QuickExampleChip(
 }
 
 @Composable
-private fun PresetPill(
+internal fun PresetPill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

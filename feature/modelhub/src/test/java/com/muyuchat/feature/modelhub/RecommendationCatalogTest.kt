@@ -179,6 +179,20 @@ class RecommendationCatalogTest {
     }
 
     @Test
+    fun sameFirstShardDoesNotProveAnInstalledBundle() {
+        val model = com.muyuchat.core.download.QWEN4_HEXQ2K_DFLASH2
+        val first = model.ggufShards.first()
+        val partial = ModelManifest(
+            id = "q4exp", displayName = "Qwen4 HEXQ2K experiment",
+            path = "/missing/" + first.fileName, source = ModelSource.MODELSCOPE,
+            fileName = first.fileName, sizeBytes = first.expectedSizeBytes!!, sha256 = first.sha256!!
+        )
+        assertEquals(null, recommendedLocalChatModel(model, listOf(partial)))
+        assertEquals(null, recommendedLocalChatModel(model,
+            listOf(partial.copy(repoId = model.repoId, revision = model.revision))))
+    }
+
+    @Test
     fun remoteFileFilterSearchesLoadedResultsWithoutChangingBlankQueryOrder() {
         val files = listOf(
             RemoteModelFile(

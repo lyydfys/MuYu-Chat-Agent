@@ -110,27 +110,41 @@ internal fun RemoteWorkflowSection(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                McaButton(
-                    onClick = {
-                        if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_720P_REFINE)) {
-                            refineFeedback = refine720pApplied
-                        }
-                    },
-                    style = McaButtonStyle.Tonal,
-                    modifier = Modifier.weight(1f).testTag("video.remote_refine_720p"),
-                ) {
-                    Text(refine720pLabel)
+                val apply720p: () -> Unit = {
+                    if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_720P_REFINE)) {
+                        refineFeedback = refine720pApplied
+                    }
                 }
-                McaButton(
-                    onClick = {
-                        if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_1080P_CINEMA)) {
-                            refineFeedback = refine1080pApplied
-                        }
-                    },
-                    style = McaButtonStyle.Outlined,
-                    modifier = Modifier.weight(1f).testTag("video.remote_refine_1080p"),
+                A11yLabeledControl(
+                    contentDescription = refine720pLabel,
+                    onClick = apply720p,
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text(refine1080pLabel)
+                    McaButton(
+                        onClick = apply720p,
+                        style = McaButtonStyle.Tonal,
+                        modifier = Modifier.fillMaxWidth().testTag("video.remote_refine_720p"),
+                    ) {
+                        Text(refine720pLabel)
+                    }
+                }
+                val apply1080p: () -> Unit = {
+                    if (onApplyRefinePreset(com.muyuchat.feature.video.workspace.RemoteVideoRefinePreset.REMOTE_1080P_CINEMA)) {
+                        refineFeedback = refine1080pApplied
+                    }
+                }
+                A11yLabeledControl(
+                    contentDescription = refine1080pLabel,
+                    onClick = apply1080p,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    McaButton(
+                        onClick = apply1080p,
+                        style = McaButtonStyle.Outlined,
+                        modifier = Modifier.fillMaxWidth().testTag("video.remote_refine_1080p"),
+                    ) {
+                        Text(refine1080pLabel)
+                    }
                 }
             }
             refineFeedback?.let { feedback ->

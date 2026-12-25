@@ -14,7 +14,7 @@
     <string name="local_api_peer_host_test_init">Test the authenticated SD WebUI peer model catalog endpoint (requires Bearer API Key).</string>
     <string name="local_api_peer_host_testing">Testing peer image endpoint…</string>
     <string name="local_api_peer_controller_title">LAN Peer Controller &amp; OLED Standby</string>
-    <string name="local_api_peer_controller_subtitle">Connect to another MCA host on your LAN to browse models, switch its default checkpoint or stop active jobs, and switch into burn-in-safe OLED standby.</string>
+    <string name="local_api_peer_controller_subtitle">Browse models, switch the default model or stop a job on the host. Local generation and upscaling always run on this device. For remote generation, add an SD WebUI connector in Model Hub.</string>
     <string name="local_api_peer_controller_url_label">Peer Host URL</string>
     <string name="local_api_peer_controller_key_label">Peer API Key</string>
     <string name="local_api_peer_controller_refresh">Sync Models &amp; Status</string>
@@ -28,7 +28,4 @@
     <string name="local_api_peer_host_oled_shield_button">Open 0-Pixel OLED Standby Shield</string>
     <string name="local_api_peer_host_oled_shield_hint">Screen fades completely off in 5s · Tap to wake / Double-tap to exit</string>
     <string name="local_api_peer_controller_upscalers_label">Peer Upscalers</string>
-    <string name="local_api_peer_controller_takeover_enable">Use This Remote Host for Image &amp; Upscale</string>
-    <string name="local_api_peer_controller_takeover_disable">Disable Remote Takeover (Return Local)</string>
-    <string name="local_api_peer_controller_takeover_active_badge">Remote host active: %1$s</string>
 </resources>

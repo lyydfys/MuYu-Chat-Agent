@@ -27,25 +27,41 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Clean-room HTTP client dispatching local chat/gallery image generation and super-resolution to a
- * remote MCA LAN host (`McaLoopbackServer`) with live 250ms status/preview polling and explicit
- * `/v1/mca/peer/stop` cancellation forwarding.
- */
-internal object PeerImageRemoteClient {
+/** Explicit loopback consumer to exercise the LAN server independently of local inference. */
+internal data class PeerImageRemoteConfig(
+    val baseUrl: String,
+    val apiKey: String,
+    val remoteModelId: String?,
+    val remoteUpscalerId: String?,
+) {
+    fun hostLabel(): String = java.net.URI(baseUrl).authority
+}
+
+internal object PeerImageProtocolFixture {
     private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 300_000
+    private const val READ_TIMEOUT_MS = 45_000
     private const val STATUS_POLL_INTERVAL_MS = 250L
     private const val STATUS_READ_TIMEOUT_MS = 5_000
+
+    fun stop(config: PeerImageRemoteConfig): Int {
+        val response = httpPostJson(
+            url = "${config.baseUrl}/v1/mca/peer/stop",
+            apiKey = config.apiKey,
+            requestId = "test-stop",
+            body = "{}",
+            readTimeoutMs = STATUS_READ_TIMEOUT_MS
+        )
+        return JSONObject(response).getInt("cancelled_image_requests")
+    }
 
     suspend fun generateRemote(
         appContext: Context,
         config: PeerImageRemoteConfig,
         prompt: String,
         options: LocalImageGenerationOptions,
-        inputDraft: LocalImageInputDraft,
+        inputDraft: LocalImageInputDraft = LocalImageInputDraft(),
         requestId: String,
-        onProgress: (LocalImageProgress) -> Unit
+        onProgress: (LocalImageProgress) -> Unit = {}
     ): LocalImageResult = withContext(Dispatchers.IO) {
         val baseUrl = config.baseUrl.trimEnd('/')
         require(baseUrl.isNotBlank()) { "Remote peer host URL is empty." }
@@ -221,7 +237,7 @@ internal object PeerImageRemoteClient {
         inputImageReference: String,
         targetScale: Int,
         requestId: String,
-        onProgress: (LocalImageProgress) -> Unit
+        onProgress: (LocalImageProgress) -> Unit = {}
     ): LocalImageResult = withContext(Dispatchers.IO) {
         val baseUrl = config.baseUrl.trimEnd('/')
         require(baseUrl.isNotBlank()) { "Remote peer host URL is empty." }

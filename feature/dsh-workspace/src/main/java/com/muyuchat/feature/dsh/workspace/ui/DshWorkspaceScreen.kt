@@ -7,6 +7,7 @@ import com.muyuchat.core.designsystem.McaIcons
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
 
+import com.muyuchat.core.designsystem.mcaGlassCardBorder
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -50,10 +51,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaMotion
+import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSoftGlassPageScope
+import com.muyuchat.core.designsystem.McaSoftGlassTier
 import com.muyuchat.core.designsystem.mcaEnterReveal
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import com.muyuchat.feature.dsh.workspace.R
 import com.muyuchat.feature.dsh.workspace.DshFailureProjection
@@ -397,12 +402,27 @@ private fun DshPageErrorBanner(
             error.statusCode
         )
     }
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val bannerShape = if (softGlass) McaShape.Card else MaterialTheme.shapes.medium
+    val containerColor = if (softGlass) {
+        MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.86f else 0.92f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder(darkAlpha = 0.36f)
+    } else {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    }
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        tonalElevation = 3.dp
+        modifier = modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(bannerShape, McaSoftGlassTier.Elevated, sampleBackdrop = false),
+        shape = bannerShape,
+        color = containerColor,
+        border = border,
+        tonalElevation = if (softGlass) 0.dp else 3.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

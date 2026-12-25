@@ -5,4 +5,5 @@
     <string name="chat_html_close">Close preview</string>
     <string name="chat_html_restart">Restart preview</string>
     <string name="chat_html_unavailable">This page could not be displayed. View the source or try again.</string>
+    <string name="chat_html_recovered">CSS found in a script. Preview recovery applied. Source and copy keep the original.</string>
 </resources>

@@ -2,7 +2,7 @@
 
 Android 上的本地 AI 工作台。下载模型后，可以离线聊天、编写代码、预览 HTML 和 SVG，也可以通过本地 API 让其他客户端使用手机上的模型。
 
-[下载 Android ARM64 正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [中文文档](docs/README.md) · [What's new](docs/releases/v0.6.1.md) · [Apache-2.0](LICENSE)
+[下载 Android ARM64 正式版](https://github.com/lyydfys/MuYu-Chat-Agent/releases/latest) · [中文文档](docs/README.md) · [What's new](docs/releases/v0.7.0.md) · [Apache-2.0](LICENSE)
 
 MCA runs local models on Android and connects to optional cloud providers. Bring your own model or choose a package in the model hub. Model weights and provider credentials are separate from the installer.
 
@@ -27,7 +27,7 @@ MCA runs local models on Android and connects to optional cloud providers. Bring
 
 ## Release notes
 
-[v0.6.1](docs/releases/v0.6.1.md) improves startup during model verification, adds Nanbeige Q4_K_M with DFlash2, and fixes memory and temperature reporting. [v0.6.0](docs/releases/v0.6.0.md) covers the larger inference, Agent and media update. See the [release archive](docs/releases/) for older versions.
+[v0.7.0](docs/releases/v0.7.0.md) adds MiniCPM5 acceleration defaults, live Agent controls and cloud video workflows, and fixes model loading and local image generation. [v0.6.1](docs/releases/v0.6.1.md) improves startup during model verification, adds Nanbeige Q4_K_M with DFlash2, and fixes memory and temperature reporting. [v0.6.0](docs/releases/v0.6.0.md) covers the larger inference, Agent and media update. See the [release archive](docs/releases/) for older versions.
 
 ## Screenshots
 
@@ -147,7 +147,7 @@ git clone --branch enterprise-refactor --recurse-submodules https://github.com/l
 cd MuYu-Chat-Agent
 ```
 
-For the exact published source, replace `enterprise-refactor` with `v0.6.1` in the clone command. A tag checkout is detached. Native dependencies include pinned patches and external SDK inputs.
+For the exact published source, replace `enterprise-refactor` with `v0.7.0` in the clone command. A tag checkout is detached. Native dependencies include pinned patches and external SDK inputs.
 
 ## Build
 

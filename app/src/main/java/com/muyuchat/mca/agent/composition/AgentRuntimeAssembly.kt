@@ -337,6 +337,12 @@ class AgentRuntimeAssembly(
     )
 
     private val modelExecutor = AgentPromptedLoopCoordinator(
+        localClockAnswer = { task, run ->
+            if (run.modelBinding.capabilityEvidenceVersion == com.muyuchat.mca.agent.data.AGENT_LOCAL_IMAGES) null
+            else com.muyuchat.mca.agent.projection.AgentClockQuery.answer(
+                task.goal, java.time.Instant.ofEpochMilli(wallClock()), java.time.ZoneId.systemDefault()
+            )
+        },
         decoderFactory = { keys -> PromptedV1TurnDecoder(PromptedV1Decoder({ keys })) },
         serializer = serializer,
         systemPromptBuilder = com.muyuchat.mca.agent.testing.MinimalDebugPromptBuilder.decorate(
@@ -529,13 +535,14 @@ class AgentRuntimeAssembly(
             history = history,
             inputFileName = seedFileName
         )
-        val goalWithHint = seed.goalHint?.let { hint -> "${command.goal}\n\n$hint" } ?: command.goal
+        val clockOnly = localImages.isEmpty() && com.muyuchat.mca.agent.projection.AgentClockQuery.matches(command.goal)
+        val goalWithHint = seed.goalHint?.takeUnless { clockOnly }?.let { hint -> "${command.goal}\n\n$hint" } ?: command.goal
         val result = createTask(command.copy(goal = goalWithHint))
         if (result is AgentCommandResult.Accepted && localImages.isNotEmpty()) {
             val receipt = requireNotNull(result.creationReceipt)
             data.saveLocalImages(receipt.workspaceId, receipt.taskId, localImages)
         }
-        if (result is AgentCommandResult.Accepted && !seed.isEmpty) {
+        if (result is AgentCommandResult.Accepted && !clockOnly && !seed.isEmpty) {
             val receipt = result.creationReceipt
             if (receipt != null) {
                 runCatching {

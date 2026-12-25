@@ -12,6 +12,15 @@ import org.junit.Test
  * 这组用例把"什么时候该给哪个"钉住，避免以后为了某个状态把两个按钮同时放出来。
  */
 class AgentLiveRunActionsTest {
+    @Test
+    fun pendingTransitionsDoNotOfferAnotherPauseOrPrematureResume() {
+        for (token in listOf("PAUSING", "STOPPING")) {
+            val actions = agentLiveRunActions(token, running = true)
+            assertFalse(actions.showPause)
+            assertFalse(actions.showContinue)
+        }
+    }
+
 
     @Test
     fun `a running run offers pause and not continue`() {

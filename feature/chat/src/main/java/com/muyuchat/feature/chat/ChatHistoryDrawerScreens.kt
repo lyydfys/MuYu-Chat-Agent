@@ -265,6 +265,7 @@ internal fun ChatHistoryDrawer(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned(revealTracker),
+        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
         drawerContainerColor = MaterialTheme.colorScheme.background
     ) {
         Box(
@@ -339,7 +340,7 @@ internal fun ChatHistoryDrawer(
                                     },
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium,
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = RoundedCornerShape(999.dp),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(
                                         onSearch = { keyboardController?.hide() }

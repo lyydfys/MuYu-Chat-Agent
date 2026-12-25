@@ -3,9 +3,16 @@ package com.muyuchat.feature.video.workspace
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.muyuchat.core.video.contract.CloudVideoExecutionResult
+import com.muyuchat.core.video.contract.CloudVideoMode
+import com.muyuchat.core.video.contract.CloudVideoPort
+import com.muyuchat.core.video.contract.CloudVideoRequest
 import com.muyuchat.core.video.contract.MiniMaxH3AssetPort
 import com.muyuchat.core.video.contract.MiniMaxH3AssetState
+import com.muyuchat.core.video.contract.VideoDagPlanResult
+import com.muyuchat.core.video.contract.VideoDagPlanner
 import com.muyuchat.core.video.contract.VideoDeleteResult
+import com.muyuchat.core.video.contract.VideoExecutionTarget
 import com.muyuchat.core.video.contract.VideoErrorCode
 import com.muyuchat.core.video.contract.VideoImportPort
 import com.muyuchat.core.video.contract.VideoImportPreview
@@ -76,7 +83,7 @@ class VideoWorkspaceViewModel(
     private val modelAssetPort: VideoModelAssetPort? = null,
     /**
      * Persisted experimental-backend switch. `null` means the composition root did not wire a
-     * preference store: the page still works and the switch stays off (the default), it just cannot
+     * preference store: the page still works and the switch starts enabled, it just cannot
      * remember a user choice.
      */
     private val enginePreference: VideoExperimentalEnginePreference? = null,
@@ -108,6 +115,8 @@ class VideoWorkspaceViewModel(
     private val recentImagesPort: VideoRecentImagesPort? = null,
     /** One-shot handoff port for T2I → I2V direct jump. */
     private val i2vHandoffPort: VideoI2vHandoffPort? = null,
+    /** Multi-provider async Cloud Video API port (explicit user selection only). */
+    private val cloudVideoPort: CloudVideoPort? = null,
 ) : ViewModel() {
 
     enum class TemplateMode { TEXT_TO_VIDEO, IMAGE_TO_VIDEO }
@@ -115,6 +124,8 @@ class VideoWorkspaceViewModel(
     enum class ViewMode { SIMPLIFIED, ADVANCED }
 
     enum class AdvancedSubTab { PARAMS, WORKFLOW }
+
+    enum class ExecutionEngineMode { LOCAL, CLOUD }
 
     enum class RecentImageSelectionOutcome {
         IMAGE_ONLY,
@@ -127,6 +138,14 @@ class VideoWorkspaceViewModel(
         val canUndo: Boolean,
         val canRedo: Boolean,
     )
+
+    /**
+     * Initialize before the editor: a missing or unreadable draft needs the engine default
+     * to select the first sampler. Restored documents retain their saved sampler.
+     */
+    private val _externalEngineEnabled =
+        MutableStateFlow(enginePreference?.isExternalEngineEnabled() ?: true)
+    val externalEngineEnabled: StateFlow<Boolean> = _externalEngineEnabled.asStateFlow()
 
     private val editor = VideoGraphEditorState(
         initialDocument = restoreDraft() ?: defaultWorkspaceTemplate(),
@@ -149,6 +168,9 @@ class VideoWorkspaceViewModel(
             },
         )
     }
+
+    private val _nodeTargetOverrides = MutableStateFlow<Map<String, VideoExecutionTarget>>(emptyMap())
+    val nodeTargetOverrides: StateFlow<Map<String, VideoExecutionTarget>> = _nodeTargetOverrides.asStateFlow()
 
     private val _mode = MutableStateFlow(TemplateMode.TEXT_TO_VIDEO)
     val mode: StateFlow<TemplateMode> = _mode.asStateFlow()
@@ -372,14 +394,6 @@ class VideoWorkspaceViewModel(
         _miniMaxH3StyleLoras.value = next
         enginePreference?.setMiniMaxH3StyleLoras(next)
     }
-
-    /**
-     * External-engine switch. Defaults to ON; only an explicit user opt-out persists false and
-     * falls back to the built-in engine. Every submit records the choice per run.
-     */
-    private val _externalEngineEnabled =
-        MutableStateFlow(enginePreference?.isExternalEngineEnabled() ?: true)
-    val externalEngineEnabled: StateFlow<Boolean> = _externalEngineEnabled.asStateFlow()
 
     /** Full Wan VAE decode (~30-40 min per 480p clip) instead of the TAE head (~6 min). Default off for speed. */
     private val _fullVaeDecode =
@@ -667,6 +681,7 @@ class VideoWorkspaceViewModel(
     )
 
     fun switchTemplate(mode: TemplateMode) {
+        _nodeTargetOverrides.value = emptyMap()
         val current = editor.document
         val preservedPrompt = (current.node("n_input")?.params?.get("prompt") as? VideoNodeValue.TextValue)?.text.orEmpty()
         val preservedNegative =
@@ -728,7 +743,7 @@ class VideoWorkspaceViewModel(
         }
     }
 
-    /** Persists and applies the backend switch; the value is read only at submit. */
+    /** Persists and applies the backend switch; submissions freeze the current value. */
     fun setExternalEngineEnabled(enabled: Boolean) {
         _externalEngineEnabled.value = enabled
         enginePreference?.setExternalEngineEnabled(enabled)
@@ -1725,6 +1740,7 @@ class VideoWorkspaceViewModel(
 
     /** Loads a previewed/saved import into the editor and persists the new draft. */
     fun loadImportedDocument(document: VideoWorkflowDocument) {
+        _nodeTargetOverrides.value = emptyMap()
         editor.resetTo(document)
         _selectedNodeId.value = null
         _lastConnectRejection.value = null
@@ -2006,6 +2022,103 @@ class VideoWorkspaceViewModel(
         val encoded = VideoDraftCodec.encode(editor.document)
         savedState[KEY_DRAFT] = encoded
         runCatching { draftStore?.save(encoded) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Multi-provider Cloud Video API & Hybrid Cloud-Edge DAG state
+    // -------------------------------------------------------------------------
+
+    val cloudVideoWired: Boolean get() = cloudVideoPort != null
+
+    private val _executionEngineMode = MutableStateFlow(ExecutionEngineMode.LOCAL)
+    val executionEngineMode: StateFlow<ExecutionEngineMode> = _executionEngineMode.asStateFlow()
+
+    private val _cloudMode = MutableStateFlow(CloudVideoMode.TEXT_TO_VIDEO)
+    val cloudMode: StateFlow<CloudVideoMode> = _cloudMode.asStateFlow()
+
+    private val cloudRuns = CloudVideoRunOwner(viewModelScope, savedState, cloudVideoPort)
+    val cloudProgress = cloudRuns.progress
+    val cloudLastResult = cloudRuns.result
+    internal val cloudHistory = cloudRuns.history
+    internal val cloudHistoryFailed = cloudRuns.historyFailed
+    internal fun refreshCloudHistory() = cloudRuns.refresh(cloudSettings.cloudConfig.value)
+    internal fun resumeCloudVideo(id: String) = cloudRuns.resume(cloudSettings.cloudConfig.value, id)
+    internal fun forgetCloudVideo(id: String) = cloudRuns.forget(cloudSettings.cloudConfig.value, id)
+    internal val cloudSettings = CloudVideoSettings(viewModelScope, cloudVideoPort) { config ->
+        if (_executionEngineMode.value == ExecutionEngineMode.CLOUD) cloudRuns.restore(config)
+    }
+
+    fun setExecutionEngineMode(mode: ExecutionEngineMode) {
+        _executionEngineMode.value = mode
+        if (mode == ExecutionEngineMode.CLOUD) cloudRuns.restore(cloudSettings.cloudConfig.value)
+    }
+
+    fun setCloudMode(mode: CloudVideoMode) {
+        _cloudMode.value = mode
+        if (mode == CloudVideoMode.TEXT_TO_VIDEO) {
+            switchTemplate(TemplateMode.TEXT_TO_VIDEO)
+        } else {
+            switchTemplate(TemplateMode.IMAGE_TO_VIDEO)
+        }
+    }
+
+    internal fun advancedRoute(overrides: Map<String, VideoExecutionTarget>) =
+        resolveVideoRoute(editor.document, overrides)
+
+    fun submitCloudVideo(advanced: Boolean = false, onFinished: (CloudVideoExecutionResult) -> Unit = {}) {
+        val graph = editor.document
+        val topology = if (advanced) {
+            cloudTopology(graph, _nodeTargetOverrides.value)
+                ?: return cloudRuns.reject("UNSUPPORTED_GRAPH", "Unsupported cloud workflow", onFinished)
+        } else emptyList()
+        val textNode = graph.nodes.firstOrNull { it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId }
+        val prompt = (textNode?.params?.get("prompt") as? VideoNodeValue.TextValue)?.text.orEmpty().trim()
+        val negPrompt = (textNode?.params?.get("negative_prompt") as? VideoNodeValue.TextValue)?.text.orEmpty().trim()
+        val mode = when {
+            !advanced -> _cloudMode.value
+            topology.any { it.typeId == VideoNodeTypeId.INPUT_IMAGE.typeId } -> CloudVideoMode.IMAGE_TO_VIDEO
+            else -> CloudVideoMode.TEXT_TO_VIDEO
+        }
+        if (prompt.isEmpty() && mode == CloudVideoMode.TEXT_TO_VIDEO) {
+            return cloudRuns.reject("EMPTY_PROMPT", "Prompt is required", onFinished)
+        }
+        val firstFrame = if (mode != CloudVideoMode.TEXT_TO_VIDEO) _inputImageUri.value else null
+        val lastFrame = if (mode == CloudVideoMode.FIRST_LAST_FRAME) _miniMaxH3EndImageUri.value else null
+        if (mode != CloudVideoMode.TEXT_TO_VIDEO && firstFrame.isNullOrBlank() ||
+            mode == CloudVideoMode.FIRST_LAST_FRAME && lastFrame.isNullOrBlank()) {
+            return cloudRuns.reject("MISSING_FRAME", "Missing input frame", onFinished)
+        }
+        val condition = graph.nodes.firstOrNull { it.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId }
+        val req = CloudVideoRequest(
+            workflow = topology,
+            seed = if (advanced) (condition?.params?.get("seed") as? VideoNodeValue.LongValue)?.value else null,
+            prompt = prompt,
+            negativePrompt = negPrompt,
+            mode = mode,
+            aspectRatio = cloudSettings.cloudAspectRatio.value,
+            resolution = cloudSettings.cloudResolution.value,
+            durationSec = cloudSettings.cloudDurationSec.value,
+            generateAudio = cloudSettings.cloudGenerateAudio.value && cloudSettings.cloudCapabilities.value.supportsAudio,
+            firstFrameUri = firstFrame,
+            lastFrameUri = lastFrame,
+        )
+        cloudRuns.start(cloudSettings.cloudConfig.value, req, done = onFinished)
+    }
+
+    fun cancelCloudVideo() = cloudRuns.cancel()
+
+    fun setNodeExecutionTarget(nodeId: String, target: VideoExecutionTarget) {
+        _nodeTargetOverrides.value = _nodeTargetOverrides.value + (nodeId to target)
+    }
+
+    fun currentDagPlan(): VideoDagPlanResult {
+        val specs = VideoDagPlanner.fromWorkflowDocument(editor.document, _nodeTargetOverrides.value)
+        return VideoDagPlanner.planWaves(specs)
+    }
+
+    fun downstreamNodesForRerun(nodeId: String): Set<String> {
+        val specs = VideoDagPlanner.fromWorkflowDocument(editor.document, _nodeTargetOverrides.value)
+        return VideoDagPlanner.downstreamNodeIds(specs, nodeId)
     }
 
     companion object {

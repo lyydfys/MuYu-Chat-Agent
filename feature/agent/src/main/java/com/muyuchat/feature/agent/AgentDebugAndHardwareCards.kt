@@ -43,11 +43,24 @@ internal fun AgentSurfaceCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val containerColor = if (softGlass) {
+        if (isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder()
+    } else {
+        McaHairline.stroke()
+    }
     Surface(
         modifier = modifier.mcaSoftGlass(McaShape.Card, McaSoftGlassTier.Regular, sampleBackdrop = false),
-        color = MaterialTheme.colorScheme.surface,
+        color = containerColor,
         shape = McaShape.Card,
-        border = McaHairline.stroke(),
+        border = border,
         shadowElevation = 0.dp,
         content = content
     )

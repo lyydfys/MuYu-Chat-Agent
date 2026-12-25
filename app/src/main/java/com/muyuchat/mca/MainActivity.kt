@@ -45,7 +45,6 @@ import com.muyuchat.feature.dsh.workspace.ui.DshPipHost
 import com.muyuchat.feature.video.workspace.VideoWorkspaceRoute
 import com.muyuchat.feature.modelhub.*
 import com.muyuchat.feature.settings.*
-import com.muyuchat.mca.peer.rememberMcaPeerTakeoverBinding
 import com.muyuchat.mca.presentation.*
 import com.muyuchat.mca.video.model.Wan22Ti2v5bProfiles
 import com.muyuchat.mca.video.settings.VideoDraftFileStore
@@ -560,6 +559,7 @@ private fun McaApp(
                     promptExpander = viewModel.runtimeAssembly.videoHost.promptExpander,
                     recentImagesPort = viewModel.runtimeAssembly.videoHost.recentImagesPort,
                     i2vHandoffPort = viewModel.runtimeAssembly.videoHost.i2vHandoffPort,
+                    cloudVideoPort = viewModel.runtimeAssembly.videoHost.cloudVideoPort,
                     onExit = closePage,
                     modifier = pageModifier,
                 )
@@ -729,11 +729,12 @@ private fun McaApp(
                 onDismissStart = { if (appMenuOpen) appMenuOpen = true },
                 onDismiss = { onTab(AppTab.CHAT) }
             ) { pageModifier, closePage ->
-                val peer = rememberMcaPeerTakeoverBinding(viewModel::showStatus)
                 LocalApiToolScreen(
-                    state = state.settingsUiState(), onApiToggle = viewModel::toggleApi, onRestToggle = viewModel::toggleRest, onBack = closePage, modifier = pageModifier,
-                    peerTakeoverEnabled = peer.enabled, peerTakeoverUrl = peer.url, peerTakeoverApiKey = peer.apiKey,
-                    peerTakeoverModelId = peer.modelId, peerTakeoverUpscalerId = peer.upscalerId, onPeerTakeoverChange = peer.onChange
+                    state = state.settingsUiState(),
+                    onApiToggle = viewModel::toggleApi,
+                    onRestToggle = viewModel::toggleRest,
+                    onBack = closePage,
+                    modifier = pageModifier
                 )
             }
 

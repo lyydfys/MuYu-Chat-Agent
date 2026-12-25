@@ -617,10 +617,16 @@ internal fun RuntimeSurfaceCard(
 ) {
     val dark = LocalMcaDarkTheme.current
     val softGlass = LocalMcaSoftGlassTheme.current
-    val surfaceColor = if (softGlass && dark) {
-        MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceColor = if (softGlass) {
+        if (dark) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
     } else {
         MaterialTheme.colorScheme.surface
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder()
+    } else {
+        McaHairline.stroke(alpha = if (dark) 0.76f else 0.58f)
     }
     Surface(
         modifier = modifier
@@ -628,7 +634,7 @@ internal fun RuntimeSurfaceCard(
             .mcaSoftGlass(McaShape.Card, McaSoftGlassTier.Regular, sampleBackdrop = false),
         color = surfaceColor,
         shape = McaShape.Card,
-        border = McaHairline.stroke(alpha = if (dark) 0.76f else 0.58f),
+        border = border,
         shadowElevation = 0.dp
     ) {
         Column(

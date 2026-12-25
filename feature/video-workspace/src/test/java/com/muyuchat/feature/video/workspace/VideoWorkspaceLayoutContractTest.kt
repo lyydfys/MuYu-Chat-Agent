@@ -43,15 +43,15 @@ class VideoWorkspaceLayoutContractTest {
 
     @Test
     fun `nested agent settings top bars clear duplicate insets and match compact height`() {
-        listOf(
-            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSettingsScaffold.kt",
-            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentSkillsScreen.kt",
-            "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui/AgentMcpScreen.kt",
-        ).forEach { relative ->
-            val source = repoFile(relative)
-            assertTrue("$relative must clear nested Scaffold insets", source.contains("contentWindowInsets = WindowInsets(0, 0, 0, 0)"))
-            assertTrue("$relative must clear nested TopAppBar insets", source.contains("windowInsets = WindowInsets(0, 0, 0, 0)"))
-            assertTrue("$relative must use compact 52dp top bar height", source.contains("expandedHeight = 52.dp"))
+        val dir = "feature/agent-workspace/src/main/java/com/muyuchat/feature/agent/workspace/ui"
+        val shell = repoFile("$dir/AgentSettingsScaffold.kt")
+        assertTrue("Shared scaffold must clear nested insets", shell.contains("contentWindowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue("Shared top bar must clear nested insets", shell.contains("windowInsets = WindowInsets(0, 0, 0, 0)"))
+        assertTrue("Shared top bar must stay compact", shell.contains("expandedHeight = 52.dp"))
+        listOf("Skills", "Mcp", "Memory", "ToolPackages", "Workflows").forEach { page ->
+            val source = repoFile("$dir/Agent${page}Screen.kt")
+            assertTrue("$page must use the shared shell", source.contains("AgentSettingsScaffold("))
+            assertTrue("$page must not add nested bars", !Regex("""\b(Scaffold|TopAppBar)\s*\(""").containsMatchIn(source))
         }
     }
 

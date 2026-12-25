@@ -9,7 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,11 +51,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaIconButton
 import com.muyuchat.core.designsystem.McaIconSize
 import com.muyuchat.core.designsystem.McaIcons
+import com.muyuchat.core.designsystem.McaShape
 import com.muyuchat.core.designsystem.McaSoftGlassPageScope
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.core.designsystem.mcaSoftGlassPageCanvas
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -343,6 +348,7 @@ internal fun AgentSettingsScreen(
                                 state = embeddedState,
                                 scriptPath = embeddedScriptPath,
                                 packageName = context.packageName,
+                                onActivated = { triggerPrivilegeRecheck(updateDialogFeedback = false) },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
                         }
@@ -440,39 +446,73 @@ private fun AgentSettingsTopModeSwitcher(
     onSelect: (Int) -> Unit
 ) {
     val tabs = listOf("基础与权限", "扩展与自动化")
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val trackShape = if (softGlass) McaShape.Capsule else RoundedCornerShape(14.dp)
+    val tabShape = if (softGlass) McaShape.Capsule else RoundedCornerShape(10.dp)
+    val trackBorder = if (softGlass) {
+        BorderStroke(
+            0.75.dp,
+            if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+            else Color.White.copy(alpha = 0.84f)
+        )
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .mcaSoftGlass(trackShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        shape = trackShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (softGlass) (if (isDark) 0.42f else 0.50f) else 0.5f),
+        border = trackBorder
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             tabs.forEachIndexed { index, label ->
                 val selected = selectedIndex == index
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSelect(index) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.surface
+                        .heightIn(min = 48.dp)
+                        .clip(tabShape)
+                        .selectable(selected = selected, role = Role.Tab) { onSelect(index) }
+                        .then(
+                            if (selected && softGlass) {
+                                Modifier.mcaSoftGlass(tabShape, McaSoftGlassTier.Pill, sampleBackdrop = false)
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    shape = tabShape,
+                    color = when {
+                        selected && softGlass -> if (isDark) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.94f)
+                        }
+                        selected -> MaterialTheme.colorScheme.surface
+                        else -> Color.Transparent
+                    },
+                    border = if (selected && softGlass) {
+                        BorderStroke(
+                            0.75.dp,
+                            if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        )
                     } else {
-                        Color.Transparent
+                        null
                     }
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -480,10 +520,10 @@ private fun AgentSettingsTopModeSwitcher(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            color = when {
+                                selected && softGlass -> MaterialTheme.colorScheme.primary
+                                selected -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
                         if (index == 0 && capabilitiesAttentionNeeded) {

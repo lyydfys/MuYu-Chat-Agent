@@ -108,6 +108,19 @@ internal fun AgentPromptedLoopCoordinator.pause(
     error = exceeded.error
 )
 
+internal fun AgentPromptedLoopCoordinator.completed(
+    run: AgentRun,
+    spent: com.muyuchat.core.agent.contract.AgentSpentBudget,
+    transcript: AgentLoopTranscript,
+    text: String,
+    artifactIds: List<String>
+): AgentLoopResult.Completed = AgentLoopResult.Completed(
+    run = run.copy(spentBudget = spent),
+    transcript = transcript,
+    finalText = text,
+    artifactIds = artifactIds
+)
+
 internal fun AgentPromptedLoopCoordinator.transcript(
     entries: List<AgentTranscriptEntry>,
     stepIndex: Int,

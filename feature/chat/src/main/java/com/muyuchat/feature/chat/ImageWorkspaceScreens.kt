@@ -171,7 +171,7 @@ internal fun ImagesWorkspaceScreen(
         prompt: String,
     ) -> ImagePromptTokenMeasurement?)?,
     onPromptChange: (String) -> Unit,
-    onSubmitPrompt: () -> Unit,
+    onSubmitPrompt: (String) -> Unit,
     onCancelGeneration: () -> Unit,
     onRetryJob: (ImageGenerationUiJob) -> Unit,
     onRecreateImageAsset: (String) -> Unit,
@@ -325,14 +325,19 @@ internal fun ImagesWorkspaceScreen(
     val textualInversionLimitMessage =
         stringResource(R.string.image_workspace_screens_textual_inversion_selection_limit)
 
-    fun submitFromImages() {
+    val missingPrompt = stringResource(R.string.image_workspace_screens_prompt_required)
+    fun submitFromImages(editorText: String) {
         inputError = null
         onDismissStatusMessage()
-        val cleanPrompt = prompt.trim()
-        if (cleanPrompt.isBlank()) return
+        val cleanPrompt = editorText.trim()
+        android.util.Log.i("MCA-LocalImage", "workspace click mode=$taskMode chars=${cleanPrompt.length}")
+        fun reject(message: String) {
+            inputError = message
+            notify(message)
+        }
+        if (cleanPrompt.isBlank()) return reject(missingPrompt)
         if (taskMode !in supportedTaskModes) {
-            inputError = generationModeUnsupportedMessage
-            return
+            return reject(generationModeUnsupportedMessage)
         }
         val ready = when (taskMode) {
             ImageGenerationUiTaskMode.TEXT_TO_IMAGE -> true
@@ -344,15 +349,14 @@ internal fun ImagesWorkspaceScreen(
             ImageGenerationUiTaskMode.CONTROL -> controlImageUri != null
         }
         if (!ready) {
-            inputError = imageInputRequiredMessage
-            return
+            return reject(imageInputRequiredMessage)
         }
         if (selectedImageModelId == null) {
             onOpenModels()
             return
         }
         pendingConversationPrompt = cleanPrompt
-        onSubmitPrompt()
+        onSubmitPrompt(cleanPrompt)
     }
 
     val selectedTextualInversionIdsForAutocomplete = selectedTextualInversionIds.toSet()
@@ -672,7 +676,13 @@ internal fun ImagesWorkspaceScreen(
         }
         ImagePromptBar(
             prompt = prompt,
-            onPromptChange = onPromptChange,
+            onPromptChange = { text ->
+                if (inputError == missingPrompt && text.isNotBlank()) {
+                    inputError = null
+                    if (statusMessage == missingPrompt) onDismissStatusMessage()
+                }
+                onPromptChange(text)
+            },
             modelId = selectedImageModelId,
             onMeasureTokens = onMeasureImagePromptTokens,
             onTranslatePrompt = onTranslateImagePrompt,
@@ -695,7 +705,7 @@ internal fun ImagesWorkspaceScreen(
             },
             // Local function references compare equal even when captured prompt/model values
             // differ. Use a lambda so Compose refreshes the send action with the current input.
-            onSubmit = { submitFromImages() },
+            onSubmit = { text -> submitFromImages(text) },
             placeholder = stringResource(R.string.image_workspace_screens_prompt_placeholder),
             isGenerating = isImageGenerating,
             onStop = onCancelGeneration,

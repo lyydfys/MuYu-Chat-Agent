@@ -156,6 +156,8 @@ import java.io.File
                 root.name == MINICPM5_LCO_HYBRID.recommendedFileName -> baseCapabilities + "minicpm5_lco_hybrid"
                 MINICPM5_LCO_DSPARK.matchesDFlash2Pair(root, artifactFingerprint, session) ->
                     baseCapabilities + "minicpm5_lco_dspark"
+                root.name == MINICPM5_LCO_DSPARK.recommendedFileName ->
+                    baseCapabilities - "dflash2_block_8" + "minicpm5_lco_unpaired"
                 else -> baseCapabilities
             }
         } else {

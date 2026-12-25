@@ -1,6 +1,7 @@
 package com.muyuchat.mca
 
 import com.muyuchat.core.engine.GenerationParams
+import com.muyuchat.core.engine.LlamaCppRuntimeParameterAdapter
 import com.muyuchat.core.engine.LoadParams
 import com.muyuchat.core.engine.LocalChatRuntime
 import com.muyuchat.core.engine.ModelExecutionProfile
@@ -143,7 +144,7 @@ internal fun mergeUserRequestedIntoProfile(
         userOverrides = base.userOverrides + selected,
         quarantinedOverrides = (base.quarantinedOverrides + requested.quarantinedOverrides)
             .distinctBy { it.field }
-    )
+    ).normalizedExpertPlacement()
     return if (merged.resolvedLoadSignature.digest == base.resolvedLoadSignature.digest &&
         merged.committedExecutionSignature.digest == base.committedExecutionSignature.digest
     ) {
@@ -151,6 +152,25 @@ internal fun mergeUserRequestedIntoProfile(
     } else {
         merged
     }
+}
+
+/**
+ * Both partial overrides and older profiles can combine a cache from one
+ * configuration with CPU expert layers from another. Reapply the adapter to
+ * the complete placement before signing. Keep the user request for editing.
+ */
+internal fun ModelExecutionProfile.normalizedExpertPlacement(): ModelExecutionProfile {
+    if (runtimeIdentity.runtime != LocalChatRuntime.LLAMA_CPP) return this
+    val current = resolvedLoadBoundValues
+    // A partial profile (e.g. just an MTP edit) does not select a backend.
+    if ("n_gpu_layers" !in current.fields) return this
+    if (((current.value("moe_cache_mib") as? Number)?.toInt() ?: 0) <= 0) return this
+    val normalized = LlamaCppRuntimeParameterAdapter()
+        .resolveLoadProfile(runtimeIdentity, runtimeValuesJson().toString(), profileId, revision)
+        .profile.resolvedLoadBoundValues
+    val placement = setOf("n_cpu_moe", "moe_cache_mib", "n_ubatch", "n_batch", "n_parallel", "mmap", "mlock")
+    val effective = current.plus(normalized.only(placement.intersect(current.fields)))
+    return if (current.differences(effective).isEmpty()) this else copy(resolvedLoadBoundValues = effective)
 }
 
 /**

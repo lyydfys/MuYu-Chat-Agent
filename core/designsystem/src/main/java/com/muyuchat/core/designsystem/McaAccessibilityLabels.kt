@@ -12,6 +12,9 @@ package com.muyuchat.core.designsystem
  * allowed ("关闭研究模式选择", "复制代码"); they must start from the canonical verb below.
  */
 public object McaActionLabels {
+    /** Navigate back to the preceding screen. */
+    public const val BACK: String = "返回"
+
     /** Close/dismiss a layer that has no more specific subject. */
     public const val CLOSE: String = "关闭"
 

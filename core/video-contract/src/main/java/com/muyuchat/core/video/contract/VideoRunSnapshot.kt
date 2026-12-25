@@ -160,6 +160,9 @@ enum class VideoBackendKind {
     /** Remote workflow server, explicitly selected by the user (V3). */
     REMOTE_COMFY,
 
+    /** Commercial or gateway async Cloud Video API, explicitly selected by the user. */
+    CLOUD_API,
+
     /** Fake/test adapter. Development and tests only; never a production capability claim. */
     FAKE,
 }

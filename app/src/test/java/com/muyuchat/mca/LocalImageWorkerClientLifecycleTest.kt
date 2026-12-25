@@ -8,6 +8,22 @@ import org.junit.Test
 
 class LocalImageWorkerClientLifecycleTest {
     @Test
+    fun localWorkersCannotBeReroutedByPeerPreferences() {
+        val generation = functionBody(localImageWorkerClientSource(), "suspend fun generate(")
+        val upscale = functionBody(localImageWorkerSource("LocalImageWorkerClientUpscale.kt"),
+            "internal suspend fun LocalImageWorkerClient.upscale(")
+        for ((operation, body) in listOf("generate" to generation, "upscale" to upscale)) {
+            assertTrue(body.contains("executionGate.run(requestId, \"$operation\")"))
+            assertFalse(body.contains("PeerImageRemote"))
+            assertFalse(body.contains("allowRemotePeer"))
+            assertFalse(body.contains("remote_$operation"))
+        }
+        val assets = localImageWorkerSource("CreateLocalGeneratedImageAssetOperations.kt")
+        assertFalse(assets.contains("remotePeerExecution"))
+        assertTrue(assets.contains("port.executionWithQnnVerificationEvidence("))
+    }
+
+    @Test
     fun upscaleStartsBoundedWatchdogAfterAcceptanceAndPreservesTimeoutTermination() {
         val source = localImageWorkerSource("LocalImageWorkerClientUpscale.kt")
         val upscale = functionBody(source, "internal suspend fun LocalImageWorkerClient.upscale(")

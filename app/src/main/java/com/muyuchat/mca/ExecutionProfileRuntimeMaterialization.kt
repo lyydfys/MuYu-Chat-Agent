@@ -130,7 +130,7 @@ internal fun ModelExecutionProfile.matchesExactParameterSignatures(
         snapshot.effective?.digest == effective.digest
 }
 
-private fun ModelExecutionProfile.runtimeValuesJson() = resolvedLoadBoundValues
+internal fun ModelExecutionProfile.runtimeValuesJson() = resolvedLoadBoundValues
     .plus(hotExecutionValues)
     .plus(modelBehaviorValues)
     .toJsonObject()

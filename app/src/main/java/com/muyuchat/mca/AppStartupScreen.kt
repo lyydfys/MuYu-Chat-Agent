@@ -2,6 +2,7 @@ package com.muyuchat.mca
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import com.muyuchat.core.designsystem.mcaGlassCardBorder
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -62,8 +63,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
+import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
+import com.muyuchat.core.designsystem.McaShape
+import com.muyuchat.core.designsystem.McaSoftGlassTier
+import com.muyuchat.core.designsystem.mcaSoftGlass
 import com.muyuchat.feature.chat.McaBrandLogo
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -442,6 +448,19 @@ private fun NoticeCard(
     footnote: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val cardShape = McaShape.Card
+    val containerColor = if (softGlass) {
+        colors.surface.copy(alpha = if (isDark) 0.78f else 0.86f)
+    } else {
+        colors.surface
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder()
+    } else {
+        BorderStroke(1.dp, colors.outlineVariant)
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -449,10 +468,11 @@ private fun NoticeCard(
                 val p = reveal(delay)
                 alpha = p
                 translationY = (1f - p) * 14.dp.toPx()
-            },
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
+            }
+            .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
+        shape = cardShape,
+        color = containerColor,
+        border = border,
         tonalElevation = 0.dp,
     ) {
         Column(

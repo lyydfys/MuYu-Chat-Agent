@@ -1,6 +1,9 @@
 package com.muyuchat.feature.video.workspace.ui
 
 import android.content.Intent
+import com.muyuchat.core.video.contract.CloudVideoExecutionResult
+import com.muyuchat.feature.video.workspace.AdvancedVideoRoute
+import com.muyuchat.core.designsystem.mcaGlassCardBorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -61,6 +64,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.muyuchat.core.designsystem.LocalMcaDarkTheme
 import com.muyuchat.core.designsystem.LocalMcaSoftGlassTheme
 import com.muyuchat.core.designsystem.McaButton
 import com.muyuchat.core.designsystem.McaButtonStyle
@@ -272,6 +276,26 @@ internal fun VideoWorkspaceScreen(
     }
     val inputImageUri by viewModel.inputImageUri.collectAsStateWithLifecycle()
     val recentImages by viewModel.recentImages.collectAsStateWithLifecycle()
+    val executionEngineMode by viewModel.executionEngineMode.collectAsStateWithLifecycle()
+    val cloudConfig by viewModel.cloudSettings.cloudConfig.collectAsStateWithLifecycle()
+    val cloudModels by viewModel.cloudSettings.cloudModels.collectAsStateWithLifecycle()
+    val cloudModelsLoading by viewModel.cloudSettings.cloudModelsLoading.collectAsStateWithLifecycle()
+    val cloudProbeResult by viewModel.cloudSettings.cloudProbeResult.collectAsStateWithLifecycle()
+    val cloudProbing by viewModel.cloudSettings.cloudProbing.collectAsStateWithLifecycle()
+    val cloudProgress by viewModel.cloudProgress.collectAsStateWithLifecycle()
+    val nodeTargetOverrides by viewModel.nodeTargetOverrides.collectAsStateWithLifecycle()
+    val cloudOutcome by viewModel.cloudLastResult.collectAsStateWithLifecycle()
+    LaunchedEffect(cloudOutcome) {
+        if (viewMode != VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
+            when (val result = cloudOutcome) {
+                is CloudVideoExecutionResult.Succeeded -> submitNotice =
+                    context.getString(R.string.video_cloud_status_succeeded, result.localVideoPath)
+                is CloudVideoExecutionResult.Failed -> submitNotice = result.message
+                is CloudVideoExecutionResult.Canceled -> submitNotice = context.getString(R.string.video_cloud_status_canceled)
+                null -> Unit
+            }
+        }
+    }
     var recentImageFeedback by remember { mutableStateOf<String?>(null) }
     var recentPromptCandidate by remember { mutableStateOf<com.muyuchat.core.video.contract.VideoRecentImage?>(null) }
     val recentSelectedWithPromptNotice = stringResource(R.string.video_recent_images_selected_with_prompt)
@@ -521,6 +545,13 @@ internal fun VideoWorkspaceScreen(
                                 alpha = if (softGlass) 0.28f else 0.48f,
                             ),
                         )
+                        val advanced = viewMode != VideoWorkspaceViewModel.ViewMode.SIMPLIFIED
+                        val route = if (advanced) viewModel.advancedRoute(nodeTargetOverrides) else null
+                        val cloudSelected = if (advanced) route == AdvancedVideoRoute.CLOUD
+                            else executionEngineMode == VideoWorkspaceViewModel.ExecutionEngineMode.CLOUD
+                        if (cloudSelected) {
+                            CloudJobHistory(viewModel, cloudConfig, cloudProgress.stage) { submitNotice = null }
+                        }
                         if (viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED) {
                             val activeNotice = submitNotice ?: promptNotice
                             val activeTag = if (submitNotice != null) "video.submit_notice" else "video.prompt_fill_notice"
@@ -584,8 +615,27 @@ internal fun VideoWorkspaceScreen(
                                     }
                                 }
                             }
+                            val isCloudRunning = cloudProgress.stage in setOf(
+                                com.muyuchat.core.video.contract.CloudVideoStage.PREPARING,
+                                com.muyuchat.core.video.contract.CloudVideoStage.SUBMITTING,
+                                com.muyuchat.core.video.contract.CloudVideoStage.QUEUED,
+                                com.muyuchat.core.video.contract.CloudVideoStage.GENERATING,
+                                com.muyuchat.core.video.contract.CloudVideoStage.DOWNLOADING,
+                                com.muyuchat.core.video.contract.CloudVideoStage.PUBLISHING,
+                            )
                             val generate: () -> Unit = {
-                                if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO &&
+                                if (route == AdvancedVideoRoute.UNSUPPORTED && !isCloudRunning) {
+                                    submitNotice = context.getString(R.string.video_dag_unsupported)
+                                } else if (cloudSelected || isCloudRunning) {
+                                    if (isCloudRunning) {
+                                        viewModel.cancelCloudVideo()
+                                        submitNotice = context.getString(R.string.video_cloud_status_canceled)
+                                    } else {
+                                        promptNotice = null
+                                        submitNotice = null
+                                        viewModel.submitCloudVideo(advanced = advanced)
+                                    }
+                                } else if (mode == VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO &&
                                     inputImageUri.isNullOrBlank()
                                 ) {
                                     promptNotice = null
@@ -604,6 +654,8 @@ internal fun VideoWorkspaceScreen(
                             }
                             val generateLabel = stringResource(
                                 when {
+                                    isCloudRunning -> R.string.video_cloud_cancel_cta
+                                    cloudSelected -> R.string.video_cloud_generate_cta
                                     !viewModel.executionWired -> R.string.video_workspace_screen_generate_unwired
                                     viewMode == VideoWorkspaceViewModel.ViewMode.SIMPLIFIED ->
                                         R.string.video_simple_generate_cta
@@ -611,11 +663,11 @@ internal fun VideoWorkspaceScreen(
                                 },
                             )
                             A11yLabeledControl(
-                                contentDescription = stringResource(
+                                contentDescription = if (cloudSelected || isCloudRunning) generateLabel else stringResource(
                                     if (viewModel.executionWired) R.string.video_workspace_screen_generate_video
                                     else R.string.video_workspace_screen_generate_video_unwired,
                                 ),
-                                stateDescription = if (viewModel.executionWired) {
+                                stateDescription = if (cloudSelected || isCloudRunning || viewModel.executionWired) {
                                     null
                                 } else {
                                     stringResource(R.string.video_workspace_screen_execution_unwired_state)
@@ -742,6 +794,25 @@ internal fun VideoWorkspaceScreen(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                         if (advancedSubTab == VideoWorkspaceViewModel.AdvancedSubTab.PARAMS) {
+                            VideoCloudConfigCard(
+                                config = cloudConfig,
+                                models = cloudModels,
+                                modelsLoading = cloudModelsLoading,
+                                probeResult = cloudProbeResult,
+                                probing = cloudProbing,
+                                initiallyExpanded = false,
+                                onSelectProtocol = viewModel.cloudSettings::selectCloudProtocol,
+                                onUpdateConfig = viewModel.cloudSettings::updateCloudConfig,
+                                onFetchModels = viewModel.cloudSettings::refreshCloudModels,
+                                onProbe = viewModel.cloudSettings::probeCloudConnection,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            VideoHybridDagPanel(
+                                planResult = viewModel.currentDagPlan(),
+                                targetOverrides = nodeTargetOverrides,
+                                onSetNodeTarget = viewModel::setNodeExecutionTarget,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
                             EngineDecodeSettingsCard(
                                 externalEngineEnabled = externalEngineEnabled,
                                 onExternalEngineChange = viewModel::setExternalEngineEnabled,
@@ -1381,13 +1452,26 @@ private fun EngineDecodeSettingsCard(
     val sectionTitle = stringResource(R.string.video_workspace_screen_engine_section_title)
     val changeScope = stringResource(R.string.video_workspace_screen_engine_change_scope)
     val defaultNotice = stringResource(R.string.video_workspace_screen_engine_default_notice)
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val cardShape = if (softGlass) McaShape.Card else McaShape.CardAction
+    val containerColor = if (softGlass) {
+        MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.78f else 0.84f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder()
+    } else {
+        BorderStroke(McaHairline.Width, McaHairline.default())
+    }
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = McaShape.CardAction,
-        border = BorderStroke(McaHairline.Width, McaHairline.default()),
+        color = containerColor,
+        shape = cardShape,
+        border = border,
         modifier = modifier
             .fillMaxWidth()
-            .mcaSoftGlass(McaShape.CardAction, McaSoftGlassTier.Regular, sampleBackdrop = false)
+            .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false)
             .testTag("video.engine_settings"),
     ) {
         Column(Modifier.padding(vertical = 2.dp)) {

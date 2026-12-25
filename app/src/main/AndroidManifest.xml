@@ -142,6 +142,18 @@
                 android:value="dsh_app_outside_floating_display" />
         </service>
 
+        <!-- 内置特权通道机内无线调试配对与启动服务：监听本机 mDNS 配对端口，通过通知栏
+             RemoteInput 接收 6 位配对码并拉起内置 PrivServer（mca-priv.jar）。 -->
+        <service
+            android:name=".priv.adb.PrivAdbPairingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="adb_wireless_pairing" />
+        </service>
+
         <!-- Agent 实时副驾浮窗服务：主屏点击标注、语音插话/急停控制条与后台虚拟屏预览小窗。 -->
         <service
             android:name=".overlay.live.AgentLiveOverlayService"

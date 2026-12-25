@@ -226,59 +226,64 @@ class ModelScopeClient(
         }
 
     /**
-     * Resolves the provider's artifact set and then swaps in mirror transfer URLs. Mirror trees
+     * Uses the pinned MCA catalog when available. For other recommendations, mirror trees
      * are listed first as the preferred source; the provider result still owns the size/SHA-256
      * contract, so a mirror may only change where the identical bytes are transferred from.
      */
     private fun resolveWithMirrors(
         model: ModelScopeRecommendedModel,
-        resolveProvider: () -> List<RemoteModelFile>
+        resolveProvider: (ModelScopeRecommendedCatalogPort) -> List<RemoteModelFile>
     ): List<RemoteModelFile> {
+        // Explicit custom endpoints own their own catalog, never redirect them to public infrastructure.
+        if (endpoints == DEFAULT_ENDPOINTS && huggingFaceEndpoints == DEFAULT_HUGGING_FACE_ENDPOINTS) {
+            val published = PublishedModelScopeCatalog.portFor(model, modelScopeRecommendedPort)
+            if (published != null) return resolveProvider(published)
+        }
         val mirrorListings = mirrorListingsFor(model)
-        return applyMirrorDownloadSources(modelScopeMirrorPort, mirrorListings, resolveProvider())
+        return applyMirrorDownloadSources(modelScopeMirrorPort, mirrorListings, resolveProvider(modelScopeRecommendedPort))
     }
 
     fun listRecommendedFiles(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
     ): List<RemoteModelFile> = resolveWithMirrors(model) {
-        listRecommendedFilesVia(modelScopeRecommendedPort, model, preferredQairtChipsets)
+        listRecommendedFilesVia(it, model, preferredQairtChipsets)
     }
 
     fun recommendedFile(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
     ): RemoteModelFile = resolveWithMirrors(model) {
-        listOf(recommendedFileVia(modelScopeRecommendedPort, model, preferredQairtChipsets))
+        listOf(recommendedFileVia(it, model, preferredQairtChipsets))
     }.single()
 
     fun recommendedMnnBundleFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
         resolveWithMirrors(model) {
-            recommendedMnnBundleFilesVia(modelScopeRecommendedPort, model)
+            recommendedMnnBundleFilesVia(it, model)
         }
 
     fun recommendedImageBundleFiles(
         model: ModelScopeRecommendedModel,
         preferredQairtChipsets: List<String> = emptyList()
     ): List<RemoteModelFile> = resolveWithMirrors(model) {
-        recommendedImageBundleFilesVia(modelScopeRecommendedPort, model, preferredQairtChipsets)
+        recommendedImageBundleFilesVia(it, model, preferredQairtChipsets)
     }
 
     fun recommendedVisionBundleFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
         resolveWithMirrors(model) {
-            recommendedVisionBundleFilesVia(modelScopeRecommendedPort, model)
+            recommendedVisionBundleFilesVia(it, model)
         }
 
     fun recommendedGgufShardFiles(model: ModelScopeRecommendedModel): List<RemoteModelFile> =
         resolveWithMirrors(model) {
-            recommendedGgufShardFilesVia(modelScopeRecommendedPort, model)
+            recommendedGgufShardFilesVia(it, model)
         }
 
     fun recommendedQairtChatFile(
         model: ModelScopeRecommendedModel,
         preferredChipsets: List<String> = emptyList()
     ): RemoteModelFile = resolveWithMirrors(model) {
-        listOf(recommendedQairtChatFileVia(modelScopeRecommendedPort, model, preferredChipsets))
+        listOf(recommendedQairtChatFileVia(it, model, preferredChipsets))
     }.single()
 
 

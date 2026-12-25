@@ -45,6 +45,8 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
             var cachedNativeStats: JSONObject? = null
             val reasoningFilter = ReasoningContentFilter(startsInsideReasoning = promptEndsInsideReasoning)
             val stopFilter = StreamingStopFilter(activeRequest.params.stopWords)
+            val page = request.messages.lastOrNull()?.takeIf { it.role == Role.USER }
+                ?.let { HtmlOnlyCompletion.forPrompt(it.content) }
             val reasoningLoopGuard = ReasoningLoopGuard()
             val hideReasoning = request.params.hideReasoning || request.params.reasoningMode == ReasoningMode.OFF
             var reasoningStartedAt: Long? = null
@@ -120,7 +122,12 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                     } else {
                         cachedNativeStats
                     }
-                    val filtered = reasoningFilter.filter(chunk)
+                    val parsed = reasoningFilter.filter(chunk)
+                    val filtered = if (page == null) parsed else parsed.copy(visible = page.accept(parsed.visible))
+                    if (page?.complete == true) {
+                        mnnGenerationWasInterrupted = shouldRefreshMnnAfterRequest
+                        runner.requestStop()
+                    }
                     if (filtered.visible.any { !it.isWhitespace() }) {
                         visibleOutputSeen = true
                     }
@@ -136,7 +143,7 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                             }
                         }
                     }
-                    if (!stopFilter.stopped && !stopForReasoningLoop &&
+                    if (page?.complete != true && !stopFilter.stopped && !stopForReasoningLoop &&
                         runner.runtime == LocalChatRuntime.LLAMA_CPP &&
                         (nativeStats?.optJSONObject("moeCache")?.optInt("layers") ?: 0) > 0
                     ) {
@@ -268,7 +275,7 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                             )
                         )
                     }
-                    if (stopForReasoningLoop || stopFilter.stopped) break
+                    if (page?.complete == true || stopForReasoningLoop || stopFilter.stopped) break
                 }
                 if (stopRequested()) {
                     val cancelled = finalStats.copy(lastError = "Generation cancelled by its request owner.")
@@ -295,7 +302,9 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                         mnnGenerationWasInterrupted = true
                     }
                 }
-                val stopTail = reasoningFilter.filter(stopFilter.finish())
+                val stopTail = reasoningFilter.filter(stopFilter.finish()).let { part ->
+                    if (page == null) part else part.copy(visible = page.accept(part.visible))
+                }
                 if (stopTail.visible.isNotEmpty() || (!hideReasoning && stopTail.reasoning.isNotEmpty())) {
                     if (stopTail.visible.any { !it.isWhitespace() }) visibleOutputSeen = true
                     emitGenerated(GenerateEvent.Chunk(
@@ -305,7 +314,9 @@ internal suspend fun McaInferenceService.runDecodeSamplingLoop(
                         reasoningDurationMs = reasoningDurationMs
                     ))
                 }
-                val remaining = reasoningFilter.finish()
+                val remaining = reasoningFilter.finish().let { part ->
+                    if (page == null) part else part.copy(visible = page.accept(part.visible))
+                }
                 if (remaining.reasoning.isNotBlank() && !hideReasoning) {
                     val now = clock.nowMs()
                     val reasoningStart = reasoningStartedAt ?: now.also { reasoningStartedAt = it }

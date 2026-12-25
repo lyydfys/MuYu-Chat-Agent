@@ -4,12 +4,14 @@ package com.muyuchat.feature.modelhub
 
 import com.muyuchat.core.designsystem.*
 
+import com.muyuchat.core.designsystem.mcaGlassCardBorder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,16 +72,37 @@ internal fun ModelImportProgressCard(
 
 @Composable
 internal fun StatusMessageCard(message: String, isError: Boolean = false) {
-    val background = if (isError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
+    val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
+    val background = when {
+        isError && softGlass -> MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isDark) 0.72f else 0.86f)
+        isError -> MaterialTheme.colorScheme.errorContainer
+        softGlass -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.52f else 0.66f)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
     val foreground = if (isError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = if (softGlass) McaShape.Field else RoundedCornerShape(12.dp)
+    val border = if (softGlass) {
+        BorderStroke(
+            0.75.dp,
+            if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.28f)
+            else if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+            else Color.White.copy(alpha = 0.80f)
+        )
+    } else {
+        null
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .mcaSoftGlass(shape, McaSoftGlassTier.Regular, sampleBackdrop = false),
         color = background,
-        shape = RoundedCornerShape(12.dp)
+        shape = shape,
+        border = border
     ) {
         Text(
             text = message,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
             color = foreground,
             lineHeight = 18.sp
@@ -152,17 +176,29 @@ internal fun EmptyCard(title: String, body: String) {
 @Composable
 internal fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val softGlass = LocalMcaSoftGlassTheme.current
-    val cardShape = RoundedCornerShape(18.dp)
+    val isDark = LocalMcaDarkTheme.current
+    val cardShape = if (softGlass) McaShape.Card else RoundedCornerShape(18.dp)
+    val containerColor = if (softGlass) {
+        if (isDark) MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val border = if (softGlass) {
+        mcaGlassCardBorder()
+    } else {
+        McaHairline.stroke()
+    }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .mcaSoftGlass(cardShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (softGlass) 0.dp else 0.5.dp),
-        border = McaHairline.stroke(),
+        border = border,
         shape = cardShape
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 

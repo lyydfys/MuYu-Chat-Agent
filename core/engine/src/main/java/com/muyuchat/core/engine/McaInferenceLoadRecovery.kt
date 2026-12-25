@@ -14,6 +14,13 @@ import java.io.File
 import java.util.UUID
 
 
+/** Keep the failed runner's evidence across cleanup. Never query the replacement runner for it. */
+class NativeModelLoadFailure internal constructor(
+    val returnCode: Int,
+    val failureStats: String,
+    message: String
+) : IllegalStateException(message)
+
 internal suspend fun McaInferenceService.loadModelImpl(
         modelPath: String,
         runtime: LocalChatRuntime = LocalChatRuntime.MNN_CPU,
@@ -164,11 +171,11 @@ internal suspend fun McaInferenceService.loadModelImpl(
                 val started = clock.nowMs()
                 val rc = runner.loadModel(modelPath, nativeLoadParamsJson)
                 if (rc != 0) {
-                    val nativeStats = nativeStatsJson()
+                    val nativeStats = runCatching { nativeStatsJson() }.getOrDefault("{}")
                     val nativeError = runCatching {
                         JSONObject(nativeStats).optString("lastError").takeIf { it.isNotBlank() }
                     }.getOrNull()
-                    error(
+                    throw NativeModelLoadFailure(rc, nativeStats,
                         buildString {
                             append("Native loadModel failed: ").append(rc)
                             if (!nativeError.isNullOrBlank()) append("；").append(nativeError.trim())

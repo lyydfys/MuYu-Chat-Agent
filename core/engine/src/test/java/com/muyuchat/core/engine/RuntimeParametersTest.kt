@@ -42,6 +42,21 @@ class RuntimeParametersTest {
     }
 
     @Test
+    fun missingMiniCpmDraftClearsSpecAndCacheOnlyForUnpairedModel() {
+        val adapter = LlamaCppRuntimeParameterAdapter()
+        val req = """{"spec_type":"draft-dspark","spec_draft_n_max":7,"moe_cache_mib":6144,"moe_cache_elastic":true}"""
+        fun resolve(cap: String) = adapter.resolveLoadProfile(
+            identity(LocalChatRuntime.LLAMA_CPP, capabilities = setOf("gpu_offload", cap)), req
+        ).profile.resolvedLoadBoundValues
+        val alone = resolve("minicpm5_lco_unpaired")
+        assertEquals("none", alone.value("spec_type"))
+        assertEquals(0, alone.value("spec_draft_n_max"))
+        assertEquals(0, alone.value("moe_cache_mib"))
+        assertEquals(false, alone.value("moe_cache_elastic"))
+        assertEquals("draft-dspark", resolve("minicpm5_lco_dspark").value("spec_type"))
+    }
+
+    @Test
     fun missingNanbeigeDraftDoesNotPoisonAStoredLoadRequest() {
         val adapter = LlamaCppRuntimeParameterAdapter()
         val req = """{"spec_type":"draft-dflash2","spec_draft_n_max":7}"""

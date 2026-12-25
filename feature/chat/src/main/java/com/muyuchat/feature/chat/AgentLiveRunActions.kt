@@ -25,7 +25,8 @@ internal data class AgentLiveRunActions(
  */
 internal fun agentLiveRunActions(statusToken: String, running: Boolean): AgentLiveRunActions =
     AgentLiveRunActions(
-        showPause = running && statusToken != AGENT_RUN_STATUS_PAUSED,
+        showPause = running && statusToken != AGENT_RUN_STATUS_PAUSED &&
+            statusToken != "PAUSING" && statusToken != "STOPPING",
         showContinue = statusToken == AGENT_RUN_STATUS_PAUSED
     )
 

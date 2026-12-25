@@ -35,4 +35,5 @@
     <!-- 图片提示栏的占位文案（ImagePromptBar 的 placeholder 实参） -->
     <string name="image_workspace_screens_prompt_placeholder">描述图像</string>
 
+    <string name="image_workspace_screens_prompt_required">请输入图片提示词</string>
 </resources>

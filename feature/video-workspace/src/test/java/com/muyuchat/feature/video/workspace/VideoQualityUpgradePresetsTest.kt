@@ -1,5 +1,6 @@
 package com.muyuchat.feature.video.workspace
 
+import androidx.lifecycle.SavedStateHandle
 import com.muyuchat.core.video.contract.VideoNodeTypeId
 import com.muyuchat.core.video.contract.VideoNodeValue
 import com.muyuchat.core.video.contract.isWanAlignedFrameCount
@@ -9,6 +10,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VideoQualityUpgradePresetsTest {
+
+    @Test
+    fun freshWorkspaceSelectsSamplerBeforeFirstSubmit() {
+        val prefs = InMemoryQualityPrefs()
+        assertEquals(VideoSamplerPreset.LCM.samplerId, sampler(workspace()))
+        prefs.setExternalEngineEnabled(false)
+        assertEquals(VideoSamplerPreset.EULER.samplerId, sampler(workspace(enginePreference = prefs)))
+    }
+
+    @Test
+    fun invalidDraftUsesPreferenceButReopeningKeepsSavedSampler() {
+        val store = object : VideoDraftStore {
+            var data = "invalid"
+            override fun load() = data
+            override fun save(encoded: String) { data = encoded }
+        }
+        val prefs = InMemoryQualityPrefs()
+        fun open() = workspace(enginePreference = prefs, draftStore = store)
+        assertEquals(VideoSamplerPreset.LCM.samplerId, sampler(open()))
+        prefs.setExternalEngineEnabled(false)
+        assertEquals(VideoSamplerPreset.LCM.samplerId, sampler(open()))
+    }
+
+    private fun sampler(vm: VideoWorkspaceViewModel): String {
+        val node = vm.document().nodes.single { it.typeId == VideoNodeTypeId.WAN_SAMPLER.typeId }
+        return (node.params.getValue("sampler") as VideoNodeValue.TextValue).text
+    }
 
     @Test
     fun `full vae quality preset uses 6 steps to avoid decoding 4-step noise`() {
@@ -29,7 +57,7 @@ class VideoQualityUpgradePresetsTest {
         }
 
         val prefs = InMemoryQualityPrefs()
-        val vm = VideoWorkspaceViewModel(enginePreference = prefs)
+        val vm = workspace(enginePreference = prefs)
         vm.switchTemplate(VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO)
         vm.setInputImage("file:///data/user/0/app/files/gen.png")
         vm.updatePrompt("cinematic neon rain reflection")
@@ -55,7 +83,7 @@ class VideoQualityUpgradePresetsTest {
     @Test
     fun `view model persists wan22 dit quant, post enhance, and hevc preferences`() {
         val prefs = InMemoryQualityPrefs()
-        val vm = VideoWorkspaceViewModel(enginePreference = prefs)
+        val vm = workspace(enginePreference = prefs)
 
         assertEquals("q4_0", vm.wan22DitQuant.value)
         assertTrue(vm.videoPostEnhanceEnabled.value)
@@ -72,6 +100,14 @@ class VideoQualityUpgradePresetsTest {
         assertTrue(vm.preferHevcEncoding.value)
         assertTrue(prefs.preferHevcEncoding())
     }
+
+    private fun workspace(
+        enginePreference: VideoExperimentalEnginePreference? = null,
+        draftStore: VideoDraftStore? = null,
+    ) = VideoWorkspaceViewModel(
+        savedState = SavedStateHandle(), port = null, importPort = null, remotePort = null,
+        enginePreference = enginePreference, draftStore = draftStore,
+    )
 
     private class InMemoryQualityPrefs : VideoExperimentalEnginePreference {
         private var external = true

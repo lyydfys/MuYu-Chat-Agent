@@ -42,10 +42,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -459,7 +464,7 @@ private fun ModelHubHeader(
 ) {
     Column(
         modifier = Modifier.animateContentSize(McaMotion.sizeChangePx),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -613,21 +618,35 @@ private fun ModelHubSegmentedTabs(
     onSection: (ModelHubSection) -> Unit
 ) {
     val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
     val compactForLargeText = LocalDensity.current.fontScale >= 1.5f
-    val trackShape = RoundedCornerShape(14.dp)
+    val trackShape = if (softGlass && !compactForLargeText) McaShape.Capsule else RoundedCornerShape(16.dp)
+    val trackBorder = if (softGlass) {
+        BorderStroke(
+            0.75.dp,
+            if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+            else Color.White.copy(alpha = 0.84f)
+        )
+    } else {
+        McaHairline.stroke()
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .mcaSoftGlass(trackShape, McaSoftGlassTier.Regular, sampleBackdrop = false),
-        color = if (softGlass) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.44f) else MaterialTheme.colorScheme.surface,
+        color = if (softGlass) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.42f else 0.50f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         shape = trackShape,
-        border = McaHairline.stroke()
+        border = trackBorder
     ) {
         if (compactForLargeText) {
             // Five equal segments cannot hold 2.0x labels; wrap them instead of clipping the last
             // one, the same adaptation the settings tabs use.
             FlowRow(
-                modifier = Modifier.fillMaxWidth().padding(2.dp),
+                modifier = Modifier.fillMaxWidth().padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -640,7 +659,7 @@ private fun ModelHubSegmentedTabs(
                 }
             }
         } else {
-            Row(modifier = Modifier.fillMaxWidth().padding(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(3.dp)) {
                 ModelHubSection.entries.forEach { item ->
                     ModelHubTab(
                         item = item,
@@ -662,13 +681,18 @@ private fun ModelHubTab(
     modifier: Modifier = Modifier
 ) {
     val softGlass = LocalMcaSoftGlassTheme.current
+    val isDark = LocalMcaDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
-    val tabShape = RoundedCornerShape(12.dp)
+    val tabShape = if (softGlass) McaShape.Capsule else RoundedCornerShape(12.dp)
     val tabContainerColor by animateColorAsState(
         targetValue = when {
-            active && softGlass -> MaterialTheme.colorScheme.surfaceBright
+            active && softGlass -> if (isDark) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.94f)
+            }
             active -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            else -> androidx.compose.ui.graphics.Color.Transparent
+            else -> Color.Transparent
         },
         animationSpec = McaColorMotion.state,
         label = "modelHubTabContainerColor"
@@ -677,15 +701,28 @@ private fun ModelHubTab(
         targetValue = when {
             active && softGlass -> MaterialTheme.colorScheme.primary
             active -> MaterialTheme.colorScheme.onPrimaryContainer
-            else -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = McaColorMotion.state,
         label = "modelHubTabContentColor"
     )
+    val activeBorder = when {
+        !active -> null
+        softGlass -> BorderStroke(
+            0.75.dp,
+            if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        )
+        else -> BorderStroke(McaHairline.Width, McaHairline.selected(MaterialTheme.colorScheme.primary))
+    }
     Surface(
         onClick = { onSection(item) },
         modifier = modifier
-            .heightIn(min = 46.dp)
+            .heightIn(min = 48.dp)
+            .semantics {
+                role = Role.Tab
+                selected = active
+            }
             .mcaPressScale(interactionSource)
             .then(
                 if (active) {
@@ -696,12 +733,12 @@ private fun ModelHubTab(
             ),
         interactionSource = interactionSource,
         color = tabContainerColor,
-        border = if (active) BorderStroke(McaHairline.Width, McaHairline.selected(MaterialTheme.colorScheme.primary)) else null,
+        border = activeBorder,
         shape = tabShape
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
             Text(
                 stringResource(item.titleRes),

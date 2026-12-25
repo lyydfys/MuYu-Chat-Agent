@@ -1,6 +1,7 @@
 package com.muyuchat.mca.composition
 
 import android.app.Application
+import com.muyuchat.core.video.contract.CloudVideoPort
 import com.muyuchat.core.video.contract.MiniMaxH3AssetPort
 import com.muyuchat.core.video.contract.VideoI2vHandoffPort
 import com.muyuchat.core.video.contract.VideoModelAssetPort
@@ -8,6 +9,7 @@ import com.muyuchat.core.video.contract.VideoPromptExpanderPort
 import com.muyuchat.core.video.contract.VideoRecentImagesPort
 import com.muyuchat.core.video.contract.VideoRifeAssetPort
 import com.muyuchat.core.video.contract.VideoWorkflowPort
+import com.muyuchat.mca.video.cloud.CloudVideoExecutionAdapter
 import com.muyuchat.mca.video.image.RoomVideoRecentImagesAdapter
 import com.muyuchat.mca.video.image.VideoI2vHandoffStore
 import com.muyuchat.mca.McaRoomDatabase
@@ -184,6 +186,11 @@ internal class VideoHostAssembly(
 
     /** Read-only port exposing recent local generated images for I2V quick-pick. */
     val recentImagesPort: VideoRecentImagesPort get() = recentImagesAdapter
+
+    private val cloudVideoAdapter by lazy { CloudVideoExecutionAdapter(appContext) }
+
+    /** Multi-provider async Cloud Video API port (explicit user selection only). */
+    val cloudVideoPort: CloudVideoPort get() = cloudVideoAdapter
 }
 
 /**

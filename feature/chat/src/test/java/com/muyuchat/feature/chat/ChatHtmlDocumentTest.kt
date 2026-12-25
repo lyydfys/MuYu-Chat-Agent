@@ -7,6 +7,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatHtmlDocumentTest {
+    @Test fun invalidAnimationBranchIsRecoveredOnlyForPreview() {
+        val raw = """<html><style>.stage {aspect-ratio: 1; overflow: hidden;}</style>
+            <div class="stage"><svg viewBox="0 0 1 1"></svg><svg viewBox="0 0 1 1"><line x1="1" cy="3" y2="5"/></svg></div>
+            <script>const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            if (!reduced) { /* motion */ .wheel { animation: spin 1s infinite; transform-origin: center; }
+            @keyframes spin { to { transform: rotate(360deg); } } }
+            else { * { animation: none !important; } }</script></html>"""
+        val fixed = requireNotNull(ChatHtmlAnimationRecovery.recover(raw))
+        assertTrue(fixed.contains("@media (prefers-reduced-motion:no-preference)"))
+        assertTrue(fixed.contains(".stage>svg{grid-area:1/1"))
+        assertTrue(fixed.contains("transform-box:fill-box"))
+        assertTrue(fixed.contains(" y1=\"3\""))
+        assertFalse(fixed.contains("<script>"))
+        assertEquals(raw, chatHtmlDocuments(raw).single().source)
+        assertEquals(null, ChatHtmlAnimationRecovery.recover(raw.replace(".wheel", "run(); .wheel")))
+    }
+
     private val page = "<!doctype html><html lang=\"zh\"><body>鹈鹕 🚲</body></html>"
 
     @Test

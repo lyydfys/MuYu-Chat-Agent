@@ -9,7 +9,9 @@ import com.muyuchat.core.video.contract.VideoImportSaveResult
 import com.muyuchat.core.video.contract.VideoLoraBinding
 import com.muyuchat.core.video.contract.VideoLoraEntry
 import com.muyuchat.core.video.contract.VideoLoraFamily
-import com.muyuchat.core.video.contract.VideoLoraSource
+import com.muyuchat.core.video.contract.VideoLocalEngine
+import com.muyuchat.core.video.contract.VideoCancelResult
+import com.muyuchat.core.video.contract.VideoRetryCommand
 import com.muyuchat.core.video.contract.VideoMediaAssetId
 import com.muyuchat.core.video.contract.VideoMediaProjection
 import com.muyuchat.core.video.contract.VideoMediaRunDetails
@@ -26,7 +28,7 @@ import com.muyuchat.core.video.contract.VideoSubmitResult
 import com.muyuchat.core.video.contract.VideoWorkflowDocument
 import com.muyuchat.core.video.contract.VideoWorkflowPort
 import com.muyuchat.feature.video.workspace.lora.VideoCustomLoraStore
-import com.muyuchat.feature.video.workspace.lora.VideoLoraSelectionCodec
+import com.muyuchat.core.video.contract.VideoLoraSelectionCodec
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +41,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
 
 /**
  * Unit tests closing Slices 1, 3, and 4:
@@ -48,14 +57,18 @@ import org.junit.rules.TemporaryFolder
  * - Simplified mode prompt expansion success & honest unavailable fallback
  * - `continueFromLastFrame` restoring seed & `restoreFromMedia` restoring full recipe/LoRA stack
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class VideoWorkspaceSlicesClosureTest {
+
+    @Before fun installMainDispatcher() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    @After fun restoreMainDispatcher() = Dispatchers.resetMain()
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     @Test
     fun importedLoraArbitraryBindAndSkip_persistsToDocumentMetadataAndSelections() = runBlocking {
-        val baseDoc = VideoWorkflowTemplates.wanTextToVideo()
+        val baseDoc = VideoWorkflowTemplates.textToVideoTemplate()
         val fakeImport = object : VideoImportPort {
             override suspend fun previewWorkflowApi(
                 json: String,
@@ -70,7 +83,7 @@ class VideoWorkspaceSlicesClosureTest {
                 json: String,
                 fileName: String?,
             ): VideoImportSaveResult = VideoImportSaveResult.Saved(
-                revisionId = VideoRevisionId("rev_imported_1"),
+                revisionId = VideoRevisionId("rev-imported-1"),
                 document = baseDoc,
                 runnable = true,
                 diagnostics = emptyList(),
@@ -92,9 +105,9 @@ class VideoWorkspaceSlicesClosureTest {
             id = "custom_cinematic_v2",
             displayName = "Cinematic Local V2",
             filePath = "/storage/loras/cinematic_v2.safetensors",
-            fileSizeBytes = 123_456L,
+            sizeBytes = 123_456L,
             family = VideoLoraFamily.WAN22,
-            source = VideoLoraSource.USER_IMPORTED,
+            sha256 = "a".repeat(64),
             defaultWeight = 0.8,
         )
 
@@ -111,7 +124,7 @@ class VideoWorkspaceSlicesClosureTest {
 
         assertEquals(1, savedCallbackCount)
         assertTrue(vm.importState.value is ImportUiState.Saved)
-        val doc = vm.document.value
+        val doc = vm.document()
         assertEquals(
             "missing_remote_style.safetensors=custom_cinematic_v2@0.90",
             doc.metadata["comfy.lora_bindings"],
@@ -152,7 +165,7 @@ class VideoWorkspaceSlicesClosureTest {
         val store = VideoCustomLoraStore(dir)
 
         val invalidScheme = store.importFromUrl("not-a-valid-url", "bad.safetensors")
-        assertTrue(invalidScheme.isFailure)
+        assertTrue(invalidScheme is VideoCustomLoraStore.ImportResult.Rejected)
         assertEquals(0, dir.listFiles().orEmpty().count { it.name.endsWith(".part") })
 
         val failingStream = object : InputStream() {
@@ -165,8 +178,8 @@ class VideoWorkspaceSlicesClosureTest {
                 throw IOException("simulated truncated stream")
             }
         }
-        val streamResult = store.importFromStream(failingStream, "broken.safetensors")
-        assertTrue(streamResult.isFailure)
+        val streamResult = store.importFromStream("broken.safetensors", { failingStream })
+        assertTrue(streamResult is VideoCustomLoraStore.ImportResult.Rejected)
         assertEquals(0, dir.listFiles().orEmpty().count { it.name.endsWith(".part") })
         assertEquals(0, dir.listFiles().orEmpty().count { it.name.endsWith(".safetensors") })
     }
@@ -210,7 +223,7 @@ class VideoWorkspaceSlicesClosureTest {
 
     @Test
     fun continueFromLastFrame_restoresSeedPromptAndSwitchesToI2v() {
-        val runId = VideoRunId("run_seed_42")
+        val runId = VideoRunId("run-seed-42")
         val fakePort = FakeRunDetailsPort(
             detailsByRun = mapOf(
                 runId to VideoMediaRunDetails(
@@ -223,7 +236,7 @@ class VideoWorkspaceSlicesClosureTest {
                     steps = 4L,
                     sampler = "lcm",
                     seed = 987654321L,
-                    modelFamily = "wan22",
+                    engine = VideoLocalEngine.DEFAULT,
                 ),
             ),
         )
@@ -236,7 +249,7 @@ class VideoWorkspaceSlicesClosureTest {
         vm.updatePrompt("")
 
         val media = VideoMediaProjection(
-            mediaId = VideoMediaAssetId("media_1"),
+            mediaId = VideoMediaAssetId("media-1"),
             runId = runId,
             mimeType = "video/mp4",
             reference = "content://mca/video/media_1",
@@ -255,13 +268,13 @@ class VideoWorkspaceSlicesClosureTest {
         assertEquals(VideoWorkspaceViewModel.TemplateMode.IMAGE_TO_VIDEO, vm.mode.value)
         assertEquals("/tmp/last_frame.jpg", vm.inputImageUri.value)
         assertEquals("海边落日帆船慢镜头", currentPromptOf(vm))
-        val condNode = vm.document.value.nodes.first { it.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId }
+        val condNode = vm.document().nodes.first { it.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId }
         assertEquals(987654321L, (condNode.params["seed"] as VideoNodeValue.LongValue).value)
     }
 
     @Test
     fun restoreFromMedia_restoresFamilyDitModeResolutionFramesSeedAndLoraStack() {
-        val runId = VideoRunId("run_h3_full")
+        val runId = VideoRunId("run-h3-full")
         val fakePort = FakeRunDetailsPort(
             detailsByRun = mapOf(
                 runId to VideoMediaRunDetails(
@@ -274,7 +287,7 @@ class VideoWorkspaceSlicesClosureTest {
                     steps = 6L,
                     sampler = "euler",
                     seed = 135792468L,
-                    modelFamily = "minimax_h3",
+                    engine = VideoLocalEngine.MINIMAX_H3,
                     ditMode = "q4_k",
                     loraSpecs = listOf(
                         VideoLoraBinding(path = "/storage/loras/h3_ink.safetensors", weight = 0.75),
@@ -294,15 +307,15 @@ class VideoWorkspaceSlicesClosureTest {
             id = "h3_ink_custom",
             displayName = "H3 Ink",
             filePath = "/storage/loras/h3_ink.safetensors",
-            fileSizeBytes = 64_000L,
+            sizeBytes = 64_000L,
             family = VideoLoraFamily.MINIMAX_H3,
-            source = VideoLoraSource.USER_IMPORTED,
+            sha256 = "a".repeat(64),
             defaultWeight = 0.8,
         )
         vm.updateLoraCatalog(listOf(h3Lora))
 
         val media = VideoMediaProjection(
-            mediaId = VideoMediaAssetId("media_h3"),
+            mediaId = VideoMediaAssetId("media-h3"),
             runId = runId,
             mimeType = "video/mp4",
             reference = "content://mca/video/media_h3",
@@ -324,7 +337,7 @@ class VideoWorkspaceSlicesClosureTest {
         assertEquals(576, vm.miniMaxH3Height.value)
         assertEquals(22, vm.miniMaxH3Frames.value)
         assertEquals("古风庭院落樱微风", currentPromptOf(vm))
-        val condNode = vm.document.value.nodes.first { it.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId }
+        val condNode = vm.document().nodes.first { it.typeId == VideoNodeTypeId.WAN_CONDITIONING.typeId }
         assertEquals(135792468L, (condNode.params["seed"] as VideoNodeValue.LongValue).value)
         val activeLora = vm.customLoraSelections.value.firstOrNull { it.id == "h3_ink_custom" }
         assertNotNull(activeLora)
@@ -333,7 +346,7 @@ class VideoWorkspaceSlicesClosureTest {
     }
 
     private fun currentPromptOf(vm: VideoWorkspaceViewModel): String {
-        val textNode = vm.document.value.nodes.first { it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId }
+        val textNode = vm.document().nodes.first { it.typeId == VideoNodeTypeId.INPUT_TEXT.typeId }
         return (textNode.params["prompt"] as? VideoNodeValue.TextValue)?.text.orEmpty()
     }
 
@@ -375,16 +388,17 @@ class VideoWorkspaceSlicesClosureTest {
     private class FakeRunDetailsPort(
         private val detailsByRun: Map<VideoRunId, VideoMediaRunDetails>,
     ) : VideoWorkflowPort {
-        override val runs: Flow<List<VideoRunProjection>> = emptyFlow()
-        override val media: Flow<List<VideoMediaProjection>> = emptyFlow()
+        override fun observeRuns(): Flow<List<VideoRunProjection>> = emptyFlow()
+        override fun observeMedia(): Flow<List<VideoMediaProjection>> = emptyFlow()
         override suspend fun saveRevision(document: VideoWorkflowDocument): VideoRevisionResult =
-            VideoRevisionResult.Saved(VideoRevisionId("rev_1"))
+            VideoRevisionResult.Saved(VideoRevisionId("rev-1"))
 
         override suspend fun submit(command: VideoSubmitCommand): VideoSubmitResult =
             VideoSubmitResult.Rejected(VideoErrorCode.BACKEND_UNAVAILABLE, "test")
 
-        override suspend fun cancel(runId: VideoRunId) = Unit
-        override suspend fun retry(runId: VideoRunId): VideoSubmitResult =
+        override fun observeRun(runId: VideoRunId): Flow<VideoRunProjection?> = emptyFlow()
+        override suspend fun requestCancel(runId: VideoRunId): VideoCancelResult = error("unexpected cancel")
+        override suspend fun retry(runId: VideoRunId, command: VideoRetryCommand): VideoSubmitResult =
             VideoSubmitResult.Rejected(VideoErrorCode.BACKEND_UNAVAILABLE, "test")
 
         override suspend fun deleteMedia(mediaId: VideoMediaAssetId): VideoDeleteResult =

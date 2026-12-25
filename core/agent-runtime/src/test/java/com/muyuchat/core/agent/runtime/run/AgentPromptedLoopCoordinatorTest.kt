@@ -65,6 +65,16 @@ class AgentPromptedLoopCoordinatorTest {
     private val descriptor = AgentV1ToolSpecs.descriptor(AgentV1ToolSpecs.WORKSPACE_READ_TEXT, validator)
 
     @Test
+    fun localClockCompletesWithoutStartingModelOrTools() = runTest {
+        val (journal, task, run) = setup()
+        val port = QueueModelPort(mutableListOf())
+        val result = coordinator(journal, port, FakeToolCatalog(emptyMap()), instantAnswer = { _, _ -> "12:30" })
+            .execute(run, task, null, AgentModelProgressSink { })
+        assertEquals("12:30", (result as AgentLoopResult.Completed).finalText)
+        assertTrue(port.requests.isEmpty())
+    }
+
+    @Test
     fun validFinalCompletesWithTwoMessageTranscriptAndOneTerminallessAttempt() = runTest {
         val (journal, task, run) = setup()
         val port = QueueModelPort(mutableListOf(AgentModelResult.Success(AgentTestFixtures.finalEnvelope("完成 ✅"))))
@@ -968,7 +978,8 @@ class AgentPromptedLoopCoordinatorTest {
         attemptRegistry: AgentActiveAttemptRegistry = AgentActiveAttemptRegistry(),
         provider: AgentRunToolCatalogProvider? = null,
         interjectionQueues: AgentInterjectionQueues = AgentInterjectionQueues(),
-        stepWatchdog: AgentStepWatchdog = AgentStepWatchdog()
+        stepWatchdog: AgentStepWatchdog = AgentStepWatchdog(),
+        instantAnswer: ((AgentTask, AgentRun) -> String?)? = null
     ): AgentPromptedLoopCoordinator {
         return AgentPromptedLoopCoordinator(
             decoderFactory = { keys -> PromptedV1TurnDecoder(PromptedV1Decoder({ keys }, codec)) },
@@ -991,7 +1002,8 @@ class AgentPromptedLoopCoordinatorTest {
             clock = clock,
             attemptRegistry = attemptRegistry,
             interjectionQueues = interjectionQueues,
-            stepWatchdog = stepWatchdog
+            stepWatchdog = stepWatchdog,
+            localClockAnswer = instantAnswer
         )
     }
 

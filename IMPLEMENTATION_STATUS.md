@@ -1,6 +1,6 @@
 # MCA 实现状态
 
-当前源码基线为 **v0.6.1 / versionCode 27**。历史验证报告保留用于追溯，不替代当前版本证据。
+当前源码基线为 **v0.7.0 / versionCode 28**。历史验证报告保留用于追溯，不替代当前版本证据。
 
 ## 当前能力
 
@@ -39,4 +39,5 @@
 - [发布](docs/RELEASE.md)
 - [模型兼容性](docs/MODEL_COMPATIBILITY.md)
 - [架构合同](docs/architecture/MCA_PROJECT_HARD_LOCK.md)
+- [v0.7.0 发布说明](docs/releases/v0.7.0.md)
 - [v0.6.1 发布说明](docs/releases/v0.6.1.md)

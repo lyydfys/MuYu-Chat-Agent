@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.muyuchat.core.designsystem.rememberMcaNotify
 import com.muyuchat.feature.chat.ChatAgentLiveBridge
 import com.muyuchat.feature.chat.ChatSkillDistillation
 import com.muyuchat.feature.chat.LocalChatAgentLiveBridge
@@ -32,7 +33,8 @@ internal fun ChatSkillDistillationHost(
 ) {
     val context = LocalContext.current.applicationContext
     val bridgeScope = rememberCoroutineScope()
-    val liveBridge = remember(context, bridgeScope) {
+    val notifyUser = rememberMcaNotify()
+    val liveBridge = remember(context, bridgeScope, notifyUser) {
         AgentLiveController.attachContext(context, AgentLiveOverlayService)
         object : ChatAgentLiveBridge {
             override val preferVirtualScreen: StateFlow<Boolean> =
@@ -51,10 +53,7 @@ internal fun ChatSkillDistillationHost(
             override fun openVirtualScreenPip(runId: String) {
                 if (!AgentLiveController.state.value.chatSnapshot().canOpen(runId)) return
                 if (!AgentLiveController.hasOverlayPermission(context)) {
-                    android.widget.Toast.makeText(
-                        context, com.muyuchat.feature.chat.R.string.chat_live_permission,
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    notifyUser(context.getString(com.muyuchat.feature.chat.R.string.chat_live_permission))
                     return
                 }
                 if (!AgentLiveController.expandVirtualScreen(runId)) return
