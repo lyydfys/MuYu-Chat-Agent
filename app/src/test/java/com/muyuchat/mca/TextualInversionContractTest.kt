@@ -10,6 +10,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -348,14 +349,24 @@ class TextualInversionContractTest {
     }
 
     @Test
-    fun cancellationWhileAcquiredLeaseIsReturningReleasesTheStoreLock() = runBlocking {
+    fun cancellationWhileAcquiredLeaseIsReturningReleasesTheStoreLock() =
+        checkCancelledLeaseReturn(Dispatchers.IO)
+
+    @Test
+    fun cancellationWithoutDispatcherChangeAlsoReleasesTheStoreLock() =
+        checkCancelledLeaseReturn(Dispatchers.Unconfined, Dispatchers.Unconfined)
+
+    private fun checkCancelledLeaseReturn(
+        io: CoroutineDispatcher,
+        caller: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
+    ) = runBlocking(caller) {
         val noBackupRoot = temporaryFolder.newFolder("no-backup-lease-return-cancel")
         val artifact = installLegacyArtifact(noBackupRoot, "lease-return-cancel")
         val operationJob = AtomicReference<Job?>(null)
         val returnedLease = AtomicReference<TextualInversionSelectionLease?>(null)
         val store = TextualInversionStore(
             noBackupRoot = noBackupRoot,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = io,
             afterSelectionLeaseAcquired = { operationJob.get()?.cancel() }
         )
         val operation = launch(start = CoroutineStart.LAZY) {
@@ -375,7 +386,9 @@ class TextualInversionContractTest {
         operation.join()
 
         assertTrue(operation.isCancelled)
-        assertTrue(returnedLease.get() == null)
+        val unexpectedLease = returnedLease.get()
+        unexpectedLease?.close()
+        assertTrue(unexpectedLease == null)
         assertTrue(withTimeout(5_000) { store.clear(artifact.id) })
     }
 

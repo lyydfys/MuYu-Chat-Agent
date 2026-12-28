@@ -198,6 +198,8 @@ internal suspend fun TextualInversionStore.acquireSelectionLeaseImpl(
                 afterSelectionLeaseAcquired()
                 acquiredLease
             }
+            // A synchronous return from NonCancellable may skip the dispatch cancellation check.
+            callerContext.ensureActive()
             undeliveredLease.set(null)
             lease
         } catch (failure: Throwable) {
