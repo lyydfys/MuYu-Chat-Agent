@@ -39,7 +39,9 @@ class DshCompletionRuntimeClosureTest : DshGatewayServerTestBase() {
 
     @Test
     fun packagedPayloadLockMatchesTheArchiveOnDisk() {
-        val root = System.getProperty("dsh.completion.repo") ?: "E:/MAC"
+        val root = System.getProperty("dsh.completion.repo")?.let { java.io.File(it) }
+            ?: generateSequence(java.io.File("").canonicalFile) { it.parentFile }
+                .first { java.io.File(it, "settings.gradle.kts").isFile }
         val payload = java.io.File(root, "core/dsh-runtime/src/main/assets/dsh/payload.zip")
         val lockFile = java.io.File(root, "scripts/dsh/payload-lock.json")
         assertTrue("payload archive missing: $payload", payload.isFile)

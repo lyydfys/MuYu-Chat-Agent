@@ -85,7 +85,7 @@ internal fun DshComponentGate(
                 }
                 if (advanced) OutlinedTextField(
                     value = mirror, onValueChange = { mirror = it }, singleLine = true,
-                    label = { Text("HTTPS 镜像目录，留空使用 GitHub") }, modifier = Modifier.fillMaxWidth()
+                    label = { Text("HTTPS 镜像目录，留空自动测速选路") }, modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = { manage = true; owner.download(base, channel) },
@@ -94,7 +94,7 @@ internal fun DshComponentGate(
                 OutlinedButton(
                     onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()
                 ) { Text("从本地导入 .mcadsh") }
-                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "使用官方源" else "设置备用下载源") }
+                TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "使用自动选路" else "设置备用下载源") }
                 if (state.cached) OutlinedButton(onClick = owner::repair) { Text("校验并修复组件") }
                 state.previous?.let { version ->
                     OutlinedButton(onClick = owner::rollback) { Text("回退到 $version") }

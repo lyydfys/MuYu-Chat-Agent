@@ -4,6 +4,9 @@ import android.app.Application
 import android.net.Uri
 import com.muyuchat.core.dsh.runtime.payload.DshComponent
 import com.muyuchat.core.dsh.runtime.payload.DshComponentStore
+import com.muyuchat.mca.GitHubAcceleratorProber
+import com.muyuchat.mca.SharedPreferencesGitHubAcceleratorProbeCache
+import com.muyuchat.mca.updateNetworkCost
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +42,18 @@ internal class DshComponentOwner(
     private val backupBeforeSwitch: () -> Unit,
     private val change: suspend (() -> Unit) -> Unit
 ) {
-    private val transfer = DshComponentTransfer(store)
+    private val transfer = DshComponentTransfer(
+        store,
+        DshReleaseRoutes(
+            GitHubAcceleratorProber(
+                client = dshProbeClient(),
+                cache = SharedPreferencesGitHubAcceleratorProbeCache(
+                    app.getSharedPreferences("dsh_download_routes", android.content.Context.MODE_PRIVATE)
+                ),
+                networkCost = { updateNetworkCost(app) }
+            )
+        )
+    )
     private val mutable = MutableStateFlow(DshComponentState())
     val state = mutable.asStateFlow()
     private var job: Job? = null
@@ -122,9 +136,12 @@ internal class DshComponentOwner(
     }
 
     fun download(base: String, channel: String) = run("正在获取签名清单") {
+        mutable.update { it.copy(downloading = true) }
         val item = transfer.check(base, channel)
-        mutable.update { it.copy(downloading = true, message = "正在下载 ${item.manifest.payloadVersion}") }
-        install(item, transfer.download(base, item, ::percent))
+        val file = transfer.download(base, item, ::percent) { label ->
+            mutable.update { it.copy(progress = null, message = label) }
+        }
+        install(item, file)
     }
 
     fun importPackage(uri: Uri) = run("正在导入组件") {
@@ -145,6 +162,7 @@ internal class DshComponentOwner(
         check(!hasClosure()) { "请先在控制台退出已激活的独立版本" }
         change {
             changed.set(true)
+            transfer.clearParts()
             store.uninstall()
         }
         "组件已移除，账号、会话和工作区已保留"

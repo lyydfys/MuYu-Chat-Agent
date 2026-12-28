@@ -75,6 +75,16 @@ jobs:
         shell: pwsh
         run: ./tools/vendor/bootstrap-mnn-vendor.ps1
 
+      - name: Verify and stage the signed DSH component for JVM tests
+        run: |
+          set -euo pipefail
+          id=b506861eb0dd086611ddb9ababa5ff83b408a132990329ebdbc4ffa61a6e0282
+          package="$RUNNER_TEMP/dsh.mcadsh"
+          curl --fail --location --retry 3 --max-time 240 --proto '=https' \
+            "https://github.com/lyydfys/MuYu-Chat-Agent/releases/download/dsh-runtime/$id.mcadsh" -o "$package"
+          echo "1ebe0e055369e19b69ba6dc5c1df8b3bd410a58884af15b9e1057a164d7229b3  $package" | sha256sum -c -
+          python3 scripts/dsh/stage-ci-component.py "$package"
+
       - name: State write authority and typed composition boundaries
         run: |
           python3 -m unittest discover -s tools/architecture -p test_state_write_boundaries.py -v
@@ -86,7 +96,7 @@ jobs:
       #
       # core:engine uses JAVA_25_HOME for its test JVM. Gradle stays on JDK 21.
       - name: Run unit tests (stub QNN bindings)
-        run: ./gradlew testDebugUnitTest --stacktrace -PmcaQnnTypedBindingsRequired=false
+        run: ./gradlew testDebugUnitTest --continue --stacktrace -PmcaQnnTypedBindingsRequired=false
 
       - name: Compile debug sources (stub QNN bindings)
         run: ./gradlew :app:compileDebugKotlin --stacktrace -PmcaQnnTypedBindingsRequired=false
