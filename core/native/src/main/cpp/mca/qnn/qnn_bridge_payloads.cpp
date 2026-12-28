@@ -146,6 +146,9 @@ std::string qnn_pipeline_probe_json(
             quote("QNN pipeline requires unet.bin and vae_decoder.bin in the bundle root.") + "}";
     }
 
+#if !MCA_QNN_SYSTEM_LOADER_HAS_SDK
+    return R"({"ok":false,"backend":"qnn_htp","pipelineProbe":true,"executionStage":"sdk_headers_missing","message":"QNN SDK headers were not available at build time."})";
+#else
     QnnExecutableGraph unet;
     if (!unet.load(runtime, unet_path, graph_name)) {
         return std::string("{\"ok\":false,\"backend\":\"qnn_htp\",\"pipelineProbe\":true,\"executionStage\":\"unet_load_failed\",\"message\":") +
@@ -306,6 +309,7 @@ std::string qnn_pipeline_probe_json(
         return release_failure_json("unet", release_error);
     }
     return success_json;
+#endif
 }
 
 bool smoke_context_identity_matches(
@@ -427,6 +431,7 @@ std::string smoke_json(
         smoke_spec_with_file.complete &&
         smoke_spec_with_file.tensor_buffer_plan_ready;
     GraphSmokeResult graph_smoke;
+#if MCA_QNN_SYSTEM_LOADER_HAS_SDK
     if (graph_metadata_ready) {
         graph_smoke = run_typed_qnn_graph_smoke(
             runtime,
@@ -435,6 +440,7 @@ std::string smoke_json(
             smoke_spec_json
         );
     }
+#endif
     smoke_spec_with_file.metadata_contract_matched = graph_smoke.metadata_contract_matched;
     smoke_spec_with_file.output_values_finite = graph_smoke.output_values_finite;
     smoke_spec_with_file.output_validation_passed = graph_smoke.output_validation_passed;

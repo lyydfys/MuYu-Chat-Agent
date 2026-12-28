@@ -85,7 +85,9 @@ using namespace mca::qnn;
 // different symbol from ::mca::qnn::g_qnn_context_execution_mutex and one that nothing defines, so
 // it would both fail to link and silently drop the serialisation of QNN context execution.
 
+#if MCA_WITH_QNN_SDK_HEADERS
 #include "qnn_sdxl_isolated_phases.hpp"
+#endif
 
 #if __has_include(<nlohmann/json.hpp>)
 #include <nlohmann/json.hpp>
@@ -167,6 +169,10 @@ jboolean qnn_jni_boolean_guard(const char* operation, Callback&& callback) noexc
 
 
 #if MCA_WITH_QNN_SDK_HEADERS
+
+using mca::qnn::qnn_pipeline_probe_json;
+using mca::qnn::qnn_semantic_generate_json;
+using mca::qnn::qnn_upscale_image_json;
 
 // With the QNN SDK headers present the implementations of the six entry points below live in the
 // mca/qnn/*.cpp modules (qnn_semantic_pipeline, qnn_model_execution_pipeline, ...), which are
@@ -350,7 +356,7 @@ Java_com_muyuchat_core_nativebridge_NativeQnnBridge_runImagePipelineProbe(
         const std::string params_json = jstring_to_std(env, paramsJson);
         const std::string output_path = jstring_to_std(env, outputPath);
         std::lock_guard<std::timed_mutex> context_execution_lock(::mca::qnn::g_qnn_context_execution_mutex);
-        return qnn_pipeline_probe_json(
+        return ::qnn_pipeline_probe_json(
             bundle_root,
             runtime_dirs_json,
             params_json,
@@ -369,7 +375,7 @@ Java_com_muyuchat_core_nativebridge_NativeQnnBridge_runImageSemanticGenerate(
         jstring embeddingsPath,
         jstring outputPath) noexcept {
     return qnn_jni_json_guard(env, "runImageSemanticGenerate", [&]() {
-        return qnn_semantic_generate_json(
+        return ::qnn_semantic_generate_json(
             jstring_to_std(env, bundleRoot),
             jstring_to_std(env, runtimeDirsJson),
             jstring_to_std(env, paramsJson),
@@ -455,7 +461,7 @@ Java_com_muyuchat_core_nativebridge_NativeQnnBridge_runUpscaleImage(
         const std::string input = jstring_to_std(env, inputPath);
         const std::string params = jstring_to_std(env, paramsJson);
         const std::string output = jstring_to_std(env, outputPath);
-        return qnn_upscale_image_json(upscaler, runtime_dirs, input, params, output);
+        return ::qnn_upscale_image_json(upscaler, runtime_dirs, input, params, output);
     });
 }
 
